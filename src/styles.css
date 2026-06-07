@@ -477,8 +477,8 @@ img {
   display: flex;
   flex-flow: row wrap;
   gap: 7px;
-  max-height: 126px;
-  overflow: auto;
+  max-height: none;
+  overflow: visible;
   padding-right: 2px;
   scrollbar-color: rgba(200, 164, 90, 0.45) transparent;
 }
@@ -522,7 +522,7 @@ img {
 }
 
 .favorites-filter {
-  min-height: 100%;
+  min-height: 0;
 }
 
 .favorites-filter [data-slot="field"] {
@@ -564,6 +564,7 @@ img {
 
 .filter-sheet .filter-options {
   max-height: 168px;
+  overflow: auto;
 }
 
 .filter-sheet-footer {
