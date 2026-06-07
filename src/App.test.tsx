@@ -64,10 +64,13 @@ const mockData = {
   ],
 };
 
-function getImageVersionSelect(): HTMLSelectElement {
-  const select = screen.getByLabelText('图片版本');
-  if (!(select instanceof HTMLSelectElement)) throw new Error('Missing image version select');
-  return select;
+function getImageVersionCombobox(): HTMLElement {
+  return screen.getByRole('combobox', { name: '图片版本' });
+}
+
+async function selectImageVersion(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(getImageVersionCombobox());
+  await user.click(await screen.findByRole('option', { name: label }));
 }
 
 describe('App', () => {
@@ -105,14 +108,39 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'new-lin.png');
-    expect(getImageVersionSelect()).toHaveValue('v50');
+    expect(getImageVersionCombobox()).toHaveTextContent('5.0');
 
-    await user.selectOptions(getImageVersionSelect(), 'v49');
+    await selectImageVersion(user, '4.9');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'old-lin.png');
-    expect(getImageVersionSelect()).toHaveValue('v49');
+    expect(getImageVersionCombobox()).toHaveTextContent('4.9');
 
     const qiaoCard = screen.getByTestId('character-card-乔梦玉');
     expect(within(qiaoCard).getByRole('img', { name: '乔梦玉' })).toHaveAttribute('src', 'qiao.png');
+  });
+
+  it('renders the image version selector as a shadcn select trigger', async () => {
+    render(<App />);
+
+    await screen.findByText('林若悠');
+
+    expect(screen.getByRole('combobox', { name: '图片版本' })).not.toBeInstanceOf(HTMLSelectElement);
+  });
+
+  it('disables realm groups that do not match the selected worlds', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByText('林若悠');
+
+    const worldGroup = screen.getByRole('group', { name: /世界/ });
+    await user.click(within(worldGroup).getByRole('checkbox', { name: '玄天界' }));
+    await user.click(within(worldGroup).getByRole('checkbox', { name: '未知' }));
+
+    const xuantianRealms = screen.getByRole('group', { name: /玄天界境界/ });
+    const immortalRealms = screen.getByRole('group', { name: /仙界境界/ });
+
+    expect(within(xuantianRealms).getByRole('checkbox', { name: '合体期' })).toBeDisabled();
+    expect(within(immortalRealms).getByRole('checkbox', { name: '玄仙境' })).not.toBeDisabled();
   });
 
   it('ignores corrupt local storage and uses default image version', async () => {
@@ -123,7 +151,7 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'new-lin.png');
-    expect(getImageVersionSelect()).toHaveValue('v50');
+    expect(getImageVersionCombobox()).toHaveTextContent('5.0');
   });
 
   it('renders a text avatar when a card image fails to load', async () => {

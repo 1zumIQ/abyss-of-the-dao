@@ -25,6 +25,30 @@ export type World = (typeof WORLDS)[number];
 export type RealmTier = (typeof REALM_TIERS)[number];
 export type ImageVersion = 'v49' | 'v50';
 
+export const XUANTIAN_REALM_TIERS = [
+  '凡人',
+  '炼气期',
+  '筑基期',
+  '金丹期',
+  '元婴期',
+  '化神期',
+  '炼虚期',
+  '合体期',
+  '大乘期',
+  '渡劫期',
+] as const satisfies readonly RealmTier[];
+
+export const IMMORTAL_REALM_TIERS = [
+  '真仙境',
+  '金仙境',
+  '玄仙境',
+  '仙帝境',
+  '半步超脱境',
+  '超脱境',
+] as const satisfies readonly RealmTier[];
+
+export const UNKNOWN_REALM_TIERS = ['未知'] as const satisfies readonly RealmTier[];
+
 export interface CharacterImages {
   v49: string;
   v50: string;
