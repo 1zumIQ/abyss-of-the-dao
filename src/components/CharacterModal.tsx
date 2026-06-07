@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 
 interface CharacterModalProps {
@@ -66,9 +67,9 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section ref={dialogRef} className="character-modal" role="dialog" aria-modal="true" aria-label={character.name} onMouseDown={(event) => event.stopPropagation()}>
-        <button ref={closeButtonRef} type="button" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-          <X aria-hidden="true" size={20} />
-        </button>
+        <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
+          <X aria-hidden="true" />
+        </Button>
         <div className="modal-media">{image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar large">{character.name.slice(0, 2)}</div>}</div>
         <div className="modal-content">
           <h2>{character.name}</h2>

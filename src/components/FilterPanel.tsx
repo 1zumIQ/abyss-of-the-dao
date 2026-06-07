@@ -1,4 +1,13 @@
-import { Image, Search } from 'lucide-react';
+import { useId } from 'react';
+import { Image, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { GENDERS, REALM_TIERS, WORLDS, type Gender, type ImageVersion, type RealmTier, type World } from '../domain/character';
 
 interface FilterPanelProps {
@@ -14,6 +23,9 @@ interface FilterPanelProps {
   onFavoritesOnlyChange: (value: boolean) => void;
   imageVersion: ImageVersion;
   onImageVersionChange: (value: ImageVersion) => void;
+  totalCount: number;
+  resultCount: number;
+  onResetFilters: () => void;
 }
 
 function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
@@ -23,41 +35,147 @@ function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
   return next;
 }
 
+function setAllValues<T>(values: readonly T[]): Set<T> {
+  return new Set(values);
+}
+
+function getActiveFilterCount(props: FilterPanelProps): number {
+  return [
+    props.query.trim().length > 0,
+    props.genders.size !== GENDERS.length,
+    props.worlds.size !== WORLDS.length,
+    props.realms.size !== REALM_TIERS.length,
+    props.favoritesOnly,
+  ].filter(Boolean).length;
+}
+
 export function FilterPanel(props: FilterPanelProps) {
+  const activeFilterCount = getActiveFilterCount(props);
+
   return (
     <section className="filter-panel" aria-label="人物筛选">
-      <label className="search-field">
-        <Search aria-hidden="true" size={18} />
-        <span className="sr-only">搜索人物</span>
-        <input
-          role="searchbox"
-          aria-label="搜索人物"
-          value={props.query}
-          onChange={(event) => props.onQueryChange(event.target.value)}
-          placeholder="搜索姓名、别名、身份、设定..."
-        />
-      </label>
+      <div className="filter-toolbar">
+        <SearchField query={props.query} onQueryChange={props.onQueryChange} />
 
-      <div className="control-row" aria-label="图片版本">
-        <Image aria-hidden="true" size={18} />
-        <button type="button" className={props.imageVersion === 'v50' ? 'active' : ''} aria-pressed={props.imageVersion === 'v50'} onClick={() => props.onImageVersionChange('v50')}>
-          使用 5.0 图片
-        </button>
-        <button type="button" className={props.imageVersion === 'v49' ? 'active' : ''} aria-pressed={props.imageVersion === 'v49'} onClick={() => props.onImageVersionChange('v49')}>
-          使用 4.9 图片
-        </button>
+        <div className="filter-toolbar-meta" aria-label="筛选状态">
+          <Badge variant="secondary">
+            {props.resultCount}/{props.totalCount} 位
+          </Badge>
+          {activeFilterCount > 0 ? <Badge variant="outline">{activeFilterCount} 项筛选</Badge> : null}
+        </div>
+
+        <div className="filter-actions">
+          <Button type="button" variant="ghost" size="sm" onClick={props.onResetFilters} disabled={activeFilterCount === 0}>
+            <RotateCcw data-icon="inline-start" />
+            重置
+          </Button>
+          <MobileFilterSheet {...props} activeFilterCount={activeFilterCount} />
+        </div>
       </div>
 
-      <div className="filter-groups">
-        <CheckboxGroup title="性别" values={GENDERS} selected={props.genders} onChange={props.onGendersChange} />
-        <CheckboxGroup title="世界" values={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} />
-        <CheckboxGroup title="境界" values={REALM_TIERS} selected={props.realms} onChange={props.onRealmsChange} />
-        <label className="checkbox-pill">
-          <input type="checkbox" checked={props.favoritesOnly} onChange={(event) => props.onFavoritesOnlyChange(event.target.checked)} />
-          只看收藏
-        </label>
+      <div className="filter-desktop">
+        <FilterGroups {...props} idPrefix="desktop" />
       </div>
     </section>
+  );
+}
+
+function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (value: string) => void }) {
+  return (
+    <InputGroup className="filter-search">
+      <InputGroupInput
+        role="searchbox"
+        aria-label="搜索人物"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder="搜索姓名、别名、身份、设定..."
+      />
+      <InputGroupAddon align="inline-start" className="filter-search-icon">
+        <Search aria-hidden="true" />
+      </InputGroupAddon>
+    </InputGroup>
+  );
+}
+
+function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number }) {
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="mobile-filter-trigger">
+          <SlidersHorizontal data-icon="inline-start" />
+          筛选
+          {props.activeFilterCount > 0 ? <Badge variant="secondary">{props.activeFilterCount}</Badge> : null}
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="bottom" showCloseButton={false} className="filter-sheet">
+        <SheetHeader>
+          <SheetTitle>人物筛选</SheetTitle>
+          <SheetDescription>
+            当前显示 {props.resultCount} / {props.totalCount} 位人物
+          </SheetDescription>
+        </SheetHeader>
+        <div className="filter-sheet-body">
+          <ImageVersionControl imageVersion={props.imageVersion} onImageVersionChange={props.onImageVersionChange} />
+          <FilterGroups {...props} idPrefix="mobile" />
+        </div>
+        <SheetFooter className="filter-sheet-footer">
+          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={props.activeFilterCount === 0}>
+            <RotateCcw data-icon="inline-start" />
+            重置筛选
+          </Button>
+          <SheetClose asChild>
+            <Button type="button">应用筛选</Button>
+          </SheetClose>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export function ImageVersionControl({ imageVersion, onImageVersionChange }: { imageVersion: ImageVersion; onImageVersionChange: (value: ImageVersion) => void }) {
+  const selectId = useId();
+
+  return (
+    <div className="image-version-control">
+      <label className="control-heading" htmlFor={selectId}>
+        <Image aria-hidden="true" />
+        <span>图片版本</span>
+      </label>
+      <NativeSelect
+        id={selectId}
+        className="image-version-select"
+        size="sm"
+        value={imageVersion}
+        onChange={(event) => {
+          onImageVersionChange(event.target.value as ImageVersion);
+        }}
+      >
+        <NativeSelectOption value="v50">5.0</NativeSelectOption>
+        <NativeSelectOption value="v49">4.9</NativeSelectOption>
+      </NativeSelect>
+    </div>
+  );
+}
+
+function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
+  return (
+    <div className="filter-groups">
+      <CheckboxGroup title="性别" values={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
+      <CheckboxGroup title="世界" values={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
+      <CheckboxGroup title="境界" values={REALM_TIERS} selected={props.realms} onChange={props.onRealmsChange} idPrefix={`${props.idPrefix}-realm`} />
+      <FieldSet className="filter-group-card favorites-filter">
+        <FieldLegend>收藏</FieldLegend>
+        <Field orientation="horizontal">
+          <Checkbox id={`${props.idPrefix}-favorites-only`} checked={props.favoritesOnly} onCheckedChange={(checked) => props.onFavoritesOnlyChange(checked === true)} />
+          <FieldContent>
+            <FieldLabel htmlFor={`${props.idPrefix}-favorites-only`}>
+              <Star aria-hidden="true" />
+              只看收藏
+            </FieldLabel>
+          </FieldContent>
+        </Field>
+      </FieldSet>
+    </div>
   );
 }
 
@@ -66,21 +184,46 @@ function CheckboxGroup<T extends string>({
   values,
   selected,
   onChange,
+  idPrefix,
 }: {
   title: string;
   values: readonly T[];
   selected: Set<T>;
   onChange: (value: Set<T>) => void;
+  idPrefix: string;
 }) {
+  const selectedCount = selected.size;
+
   return (
-    <fieldset className="checkbox-group">
-      <legend>{title}</legend>
-      {values.map((value) => (
-        <label className="checkbox-pill" key={value}>
-          <input type="checkbox" checked={selected.has(value)} onChange={() => onChange(toggleSetValue(selected, value))} />
-          {value}
-        </label>
-      ))}
-    </fieldset>
+    <FieldSet className="filter-group-card">
+      <div className="filter-group-head">
+        <FieldLegend>
+          {title}
+          <span>{selectedCount}/{values.length}</span>
+        </FieldLegend>
+        <div className="filter-group-actions">
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(values))} disabled={selectedCount === values.length}>
+            全选
+          </Button>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
+            清空
+          </Button>
+        </div>
+      </div>
+      <Separator />
+      <FieldGroup data-slot="checkbox-group" className="filter-options">
+        {values.map((value) => {
+          const id = `${idPrefix}-${value}`;
+          return (
+            <Field className="filter-option" orientation="horizontal" key={value}>
+              <Checkbox id={id} checked={selected.has(value)} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
+              <FieldContent>
+                <FieldLabel htmlFor={id}>{value}</FieldLabel>
+              </FieldContent>
+            </Field>
+          );
+        })}
+      </FieldGroup>
+    </FieldSet>
   );
 }

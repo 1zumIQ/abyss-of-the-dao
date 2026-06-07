@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Heart } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 
 interface CharacterCardProps {
@@ -30,15 +32,15 @@ export function CharacterCard({ character, imageVersion, favorite, onToggleFavor
           <h2>{character.name}</h2>
           <p>{character.identity || character.position || '身份未载'}</p>
           <div className="badges">
-            <span>{character.gender}</span>
-            <span>{character.world}</span>
-            <span>{character.realm || character.realmTier}</span>
+            <Badge variant="outline">{character.gender}</Badge>
+            <Badge variant="outline">{character.world}</Badge>
+            <Badge variant="outline">{character.realm || character.realmTier}</Badge>
           </div>
         </div>
       </button>
-      <button type="button" className={favorite ? 'favorite active' : 'favorite'} aria-label={favorite ? `取消收藏 ${character.name}` : `收藏 ${character.name}`} onClick={() => onToggleFavorite(character.name)}>
-        <Heart aria-hidden="true" size={18} fill={favorite ? 'currentColor' : 'none'} />
-      </button>
+      <Button type="button" variant="ghost" size="icon" className={favorite ? 'favorite active' : 'favorite'} aria-label={favorite ? `取消收藏 ${character.name}` : `收藏 ${character.name}`} onClick={() => onToggleFavorite(character.name)}>
+        <Heart aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
+      </Button>
     </article>
   );
 }
