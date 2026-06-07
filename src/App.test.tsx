@@ -112,6 +112,53 @@ describe('App', () => {
     expect(screen.queryByText(/当前显示/)).not.toBeInTheDocument();
   });
 
+  it('omits unknown filter options from the filter panel', async () => {
+    render(<App />);
+
+    await screen.findByText('林若悠');
+
+    const filterPanel = screen.getByRole('region', { name: '人物筛选' });
+    expect(within(filterPanel).queryByRole('checkbox', { name: '未知' })).not.toBeInTheDocument();
+    expect(within(filterPanel).queryByRole('group', { name: /未知境界/ })).not.toBeInTheDocument();
+  });
+
+  it('places favorites with the result count and reset action in one toolbar row', async () => {
+    render(<App />);
+
+    await screen.findByText('林若悠');
+
+    const statusRow = screen.getByLabelText('筛选状态与快捷操作');
+    expect(within(statusRow).getByText('2/2 位')).toBeInTheDocument();
+    expect(within(statusRow).getByRole('checkbox', { name: '只看收藏' })).toBeInTheDocument();
+    expect(within(statusRow).getByRole('button', { name: /重置/ })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '收藏' })).not.toBeInTheDocument();
+  });
+
+  it('lets filter categories collapse and keeps affiliations collapsed by default', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByText('林若悠');
+
+    const filterPanel = screen.getByRole('region', { name: '人物筛选' });
+    const genderToggle = within(filterPanel).getByRole('button', { name: /性别/ });
+    const affiliationToggle = within(filterPanel).getByRole('button', { name: /宗门\/势力/ });
+
+    expect(genderToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(filterPanel).getByRole('checkbox', { name: '女' })).toBeInTheDocument();
+
+    await user.click(genderToggle);
+    expect(genderToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(filterPanel).queryByRole('checkbox', { name: '女' })).not.toBeInTheDocument();
+
+    expect(affiliationToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(filterPanel).queryByRole('group', { name: /玄天界势力/ })).not.toBeInTheDocument();
+
+    await user.click(affiliationToggle);
+    expect(affiliationToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(filterPanel).getByRole('group', { name: /玄天界势力/ })).toBeInTheDocument();
+  });
+
   it('toggles image versions and falls back when the selected version is missing', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -156,7 +203,6 @@ describe('App', () => {
 
     const worldGroup = screen.getByRole('group', { name: /世界/ });
     await user.click(within(worldGroup).getByRole('checkbox', { name: '玄天界' }));
-    await user.click(within(worldGroup).getByRole('checkbox', { name: '未知' }));
 
     const xuantianRealms = screen.getByRole('group', { name: /玄天界境界/ });
     const immortalRealms = screen.getByRole('group', { name: /仙界境界/ });
