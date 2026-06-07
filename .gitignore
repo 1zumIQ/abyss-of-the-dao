@@ -6,5 +6,8 @@ dist/
 wheels/
 *.egg-info
 
+# JavaScript-generated files
+node_modules/
+
 # Virtual environments
 .venv
