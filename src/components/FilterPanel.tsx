@@ -40,10 +40,10 @@ export function FilterPanel(props: FilterPanelProps) {
 
       <div className="control-row" aria-label="图片版本">
         <Image aria-hidden="true" size={18} />
-        <button type="button" className={props.imageVersion === 'v50' ? 'active' : ''} onClick={() => props.onImageVersionChange('v50')}>
+        <button type="button" className={props.imageVersion === 'v50' ? 'active' : ''} aria-pressed={props.imageVersion === 'v50'} onClick={() => props.onImageVersionChange('v50')}>
           使用 5.0 图片
         </button>
-        <button type="button" className={props.imageVersion === 'v49' ? 'active' : ''} onClick={() => props.onImageVersionChange('v49')}>
+        <button type="button" className={props.imageVersion === 'v49' ? 'active' : ''} aria-pressed={props.imageVersion === 'v49'} onClick={() => props.onImageVersionChange('v49')}>
           使用 4.9 图片
         </button>
       </div>

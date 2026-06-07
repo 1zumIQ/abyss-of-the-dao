@@ -11,6 +11,15 @@ import { useLocalStorageState } from './hooks/useLocalStorage';
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const IMAGE_VERSION_KEY = 'daoyuan_character_gallery_image_version';
 
+function sanitizeFavoriteList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.every((item): item is string => typeof item === 'string') ? value : value.filter((item): item is string => typeof item === 'string');
+}
+
+function sanitizeImageVersion(value: unknown): ImageVersion {
+  return value === 'v49' || value === 'v50' ? value : 'v50';
+}
+
 export function App() {
   const [data, setData] = useState<CharacterData | null>(null);
   const [error, setError] = useState('');
@@ -19,11 +28,21 @@ export function App() {
   const [worlds, setWorlds] = useState<Set<World>>(() => new Set(WORLDS));
   const [realms, setRealms] = useState<Set<RealmTier>>(() => new Set(REALM_TIERS));
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [favoriteList, setFavoriteList] = useLocalStorageState<string[]>(FAVORITES_KEY, []);
-  const [imageVersion, setImageVersion] = useLocalStorageState<ImageVersion>(IMAGE_VERSION_KEY, 'v50');
+  const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_KEY, []);
+  const [storedImageVersion, setStoredImageVersion] = useLocalStorageState<unknown>(IMAGE_VERSION_KEY, 'v50');
   const [selected, setSelected] = useState<CharacterRecord | null>(null);
 
+  const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
+  const imageVersion = useMemo(() => sanitizeImageVersion(storedImageVersion), [storedImageVersion]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
+
+  useEffect(() => {
+    if (storedFavoriteList !== favoriteList) setStoredFavoriteList(favoriteList);
+  }, [favoriteList, setStoredFavoriteList, storedFavoriteList]);
+
+  useEffect(() => {
+    if (storedImageVersion !== imageVersion) setStoredImageVersion(imageVersion);
+  }, [imageVersion, setStoredImageVersion, storedImageVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +72,7 @@ export function App() {
   }, [data, favoriteNames, favoritesOnly, genders, query, realms, worlds]);
 
   function toggleFavorite(name: string) {
-    setFavoriteList(favoriteNames.has(name) ? favoriteList.filter((item) => item !== name) : [...favoriteList, name]);
+    setStoredFavoriteList(favoriteNames.has(name) ? favoriteList.filter((item) => item !== name) : [...favoriteList, name]);
   }
 
   function retry() {
@@ -84,7 +103,7 @@ export function App() {
         favoritesOnly={favoritesOnly}
         onFavoritesOnlyChange={setFavoritesOnly}
         imageVersion={imageVersion}
-        onImageVersionChange={setImageVersion}
+        onImageVersionChange={setStoredImageVersion}
       />
 
       {filtered.length === 0 ? (
