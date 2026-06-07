@@ -1,0 +1,99 @@
+export const GENDERS = ['男', '女', '未知'] as const;
+export const WORLDS = ['玄天界', '仙界', '未知'] as const;
+export const REALM_TIERS = [
+  '凡人',
+  '炼气期',
+  '筑基期',
+  '金丹期',
+  '元婴期',
+  '化神期',
+  '炼虚期',
+  '合体期',
+  '大乘期',
+  '渡劫期',
+  '真仙境',
+  '金仙境',
+  '玄仙境',
+  '仙帝境',
+  '半步超脱境',
+  '超脱境',
+  '未知',
+] as const;
+
+export type Gender = (typeof GENDERS)[number];
+export type World = (typeof WORLDS)[number];
+export type RealmTier = (typeof REALM_TIERS)[number];
+export type ImageVersion = 'v49' | 'v50';
+
+export interface CharacterImages {
+  v49: string;
+  v50: string;
+}
+
+export interface CharacterRecord {
+  id: number;
+  name: string;
+  aliases: string[];
+  enabled: boolean;
+  sourceComment: string;
+  identity: string;
+  position: string;
+  gender: Gender;
+  world: World;
+  realm: string;
+  realmTier: RealmTier;
+  race: string;
+  appearance: string;
+  personality: string;
+  ability: string;
+  deeds: string;
+  rawText: string;
+  images: CharacterImages;
+}
+
+export interface CharacterData {
+  schemaVersion: 1;
+  sourceVersion: '5.0';
+  generatedAt: string;
+  stats: {
+    sourceEntries: number;
+    characterCount: number;
+    imageCount49: number;
+    imageCount50: number;
+    excludedEntries: number;
+    namelessCount: number;
+    missingRealmCount: number;
+    missingImageCount: number;
+  };
+  characters: CharacterRecord[];
+}
+
+const realmPatterns: Array<[RealmTier, RegExp]> = [
+  ['半步超脱境', /半步超脱/],
+  ['超脱境', /超脱/],
+  ['仙帝境', /仙帝/],
+  ['玄仙境', /玄仙/],
+  ['金仙境', /金仙/],
+  ['真仙境', /真仙/],
+  ['渡劫期', /渡劫/],
+  ['大乘期', /大乘/],
+  ['合体期', /合体/],
+  ['炼虚期', /炼虚/],
+  ['化神期', /化神/],
+  ['元婴期', /元婴/],
+  ['金丹期', /金丹/],
+  ['筑基期', /筑基/],
+  ['炼气期', /炼气/],
+  ['凡人', /凡人|未修炼/],
+];
+
+export function normalizeRealmTier(value: string | undefined): RealmTier {
+  const text = (value ?? '').trim();
+  if (!text) return '未知';
+  return realmPatterns.find(([, pattern]) => pattern.test(text))?.[0] ?? '未知';
+}
+
+export function realmSortWeight(realm: RealmTier): number {
+  const index = REALM_TIERS.indexOf(realm);
+  return index === -1 ? REALM_TIERS.length - 1 : index;
+}
