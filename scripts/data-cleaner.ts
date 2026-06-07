@@ -1,9 +1,14 @@
 import vm from 'node:vm';
 import {
+  GENDERS,
+  REALM_TIERS,
+  WORLDS,
   normalizeRealmTier,
   type CharacterData,
+  type CharacterImages,
   type CharacterRecord,
   type Gender,
+  type RealmTier,
   type World,
 } from '../src/domain/character';
 
@@ -24,6 +29,25 @@ interface RawSource {
 }
 
 type ImageMap = Record<string, string>;
+export interface CharacterOverlay {
+  name?: string;
+  aliases?: string[];
+  identity?: string;
+  position?: string;
+  gender?: Gender;
+  world?: World;
+  realm?: string;
+  realmTier?: RealmTier;
+  race?: string;
+  appearance?: string;
+  personality?: string;
+  ability?: string;
+  deeds?: string;
+  images?: Partial<CharacterImages>;
+}
+
+export type CharacterOverlayMap = Record<string, CharacterOverlay>;
+
 type ParsedFieldName =
   | '姓名'
   | '名称'
@@ -224,11 +248,13 @@ export function buildCharacterData(
   images49: ImageMap,
   images50: ImageMap,
   now = new Date(),
+  overlays: CharacterOverlayMap = {},
 ): CharacterData {
   const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
   const characterEntries = entries.filter(isCharacterEntry);
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(entry, images49, images50))
+    .map((character) => applyCharacterOverlay(character, overlays))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
 
@@ -243,10 +269,98 @@ export function buildCharacterData(
       imageCount50: Object.keys(images50).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
+      missingGenderCount: characters.filter((character) => character.gender === '未知').length,
       missingRealmCount: characters.filter((character) => character.realmTier === '未知').length,
       missingImageCount: characters.filter((character) => !character.images.v49 && !character.images.v50).length,
     },
     characters,
+  };
+}
+
+export function extractReferenceCharacterOverlays(source: string): CharacterOverlayMap {
+  const genders = extractImageMapFromDeclaration(source, 'characterGenders');
+  const worlds = extractImageMapFromDeclaration(source, 'characterWorlds');
+  const realms = extractImageMapFromDeclaration(source, 'characterRealms');
+  const names = new Set([...Object.keys(genders), ...Object.keys(worlds), ...Object.keys(realms)]);
+  const overlays: CharacterOverlayMap = {};
+
+  for (const name of names) {
+    const overlay: CharacterOverlay = {};
+
+    if (genders[name]) {
+      overlay.gender = normalizeOverlayGender(genders[name], `characterGenders.${name}`);
+    }
+    if (worlds[name]) {
+      overlay.world = normalizeOverlayWorld(worlds[name], `characterWorlds.${name}`);
+    }
+    if (realms[name]) {
+      overlay.realm = normalizeInlineText(realms[name]);
+    }
+
+    overlays[normalizeInlineText(name)] = overlay;
+  }
+
+  return overlays;
+}
+
+export function parseCharacterOverlayMap(value: unknown, label = 'character overlay'): CharacterOverlayMap {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object keyed by character name`);
+  }
+
+  const overlays: CharacterOverlayMap = {};
+  for (const [rawName, rawOverlay] of Object.entries(value)) {
+    const name = normalizeInlineText(rawName);
+    if (!name) {
+      throw new Error(`${label} contains an empty character name`);
+    }
+    if (!isPlainObject(rawOverlay)) {
+      throw new Error(`${label}.${name} must be an object`);
+    }
+
+    overlays[name] = parseCharacterOverlay(rawOverlay, `${label}.${name}`);
+  }
+
+  return overlays;
+}
+
+export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): CharacterOverlayMap {
+  const merged: CharacterOverlayMap = {};
+
+  for (const map of maps) {
+    for (const [rawName, overlay] of Object.entries(map)) {
+      const name = normalizeInlineText(rawName);
+      if (!name) continue;
+      merged[name] = mergeCharacterOverlay(merged[name], overlay);
+    }
+  }
+
+  return merged;
+}
+
+export function applyCharacterOverlay(character: CharacterRecord, overlays: CharacterOverlayMap): CharacterRecord {
+  const overlay = overlays[character.name];
+  if (!overlay) return character;
+
+  const realm = overlay.realm ?? character.realm;
+  const realmTier = overlay.realmTier ?? (overlay.realm === undefined ? character.realmTier : normalizeRealmTier(realm));
+
+  return {
+    ...character,
+    name: overlay.name ?? character.name,
+    aliases: overlay.aliases ?? character.aliases,
+    identity: overlay.identity ?? character.identity,
+    position: overlay.position ?? character.position,
+    gender: overlay.gender ?? character.gender,
+    world: overlay.world ?? character.world,
+    realm,
+    realmTier,
+    race: overlay.race ?? character.race,
+    appearance: overlay.appearance ?? character.appearance,
+    personality: overlay.personality ?? character.personality,
+    ability: overlay.ability ?? character.ability,
+    deeds: overlay.deeds ?? character.deeds,
+    images: overlay.images ? { ...character.images, ...overlay.images } : character.images,
   };
 }
 
@@ -282,6 +396,91 @@ export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images5
       v50: images50[name] ?? '',
     },
   };
+}
+
+function parseCharacterOverlay(value: Record<string, unknown>, label: string): CharacterOverlay {
+  const overlay: CharacterOverlay = {};
+
+  if ('aliases' in value) {
+    if (!Array.isArray(value.aliases) || !value.aliases.every((item) => typeof item === 'string')) {
+      throw new Error(`${label}.aliases must be an array of strings`);
+    }
+    overlay.aliases = value.aliases.map(normalizeInlineText).filter(Boolean);
+  }
+
+  for (const field of ['name', 'identity', 'position', 'realm', 'race', 'appearance', 'personality', 'ability', 'deeds'] as const) {
+    if (field in value) {
+      overlay[field] = readOverlayString(value[field], `${label}.${field}`);
+    }
+  }
+
+  if ('gender' in value) {
+    overlay.gender = normalizeOverlayGender(readOverlayString(value.gender, `${label}.gender`), `${label}.gender`);
+  }
+
+  if ('world' in value) {
+    overlay.world = normalizeOverlayWorld(readOverlayString(value.world, `${label}.world`), `${label}.world`);
+  }
+
+  if ('realmTier' in value) {
+    overlay.realmTier = normalizeOverlayRealmTier(readOverlayString(value.realmTier, `${label}.realmTier`), `${label}.realmTier`);
+  }
+
+  if ('images' in value) {
+    overlay.images = parseOverlayImages(value.images, `${label}.images`);
+  }
+
+  return overlay;
+}
+
+function parseOverlayImages(value: unknown, label: string): Partial<CharacterImages> {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+
+  const images: Partial<CharacterImages> = {};
+  for (const version of ['v49', 'v50'] as const) {
+    if (version in value) {
+      images[version] = readOverlayString(value[version], `${label}.${version}`);
+    }
+  }
+  return images;
+}
+
+function mergeCharacterOverlay(base: CharacterOverlay | undefined, overlay: CharacterOverlay): CharacterOverlay {
+  if (!base) return overlay;
+
+  return {
+    ...base,
+    ...overlay,
+    aliases: overlay.aliases ?? base.aliases,
+    images: overlay.images ? { ...base.images, ...overlay.images } : base.images,
+  };
+}
+
+function readOverlayString(value: unknown, label: string): string {
+  if (typeof value !== 'string') {
+    throw new Error(`${label} must be a string`);
+  }
+  return normalizeInlineText(value);
+}
+
+function normalizeOverlayGender(value: string, label: string): Gender {
+  if (GENDERS.includes(value as Gender)) return value as Gender;
+  throw new Error(`${label} must be one of: ${GENDERS.join(', ')}`);
+}
+
+function normalizeOverlayWorld(value: string, label: string): World {
+  const normalized = normalizeInlineText(value);
+  if (normalized === '玄') return '玄天界';
+  if (normalized === '仙') return '仙界';
+  if (WORLDS.includes(normalized as World)) return normalized as World;
+  throw new Error(`${label} must be one of: ${WORLDS.join(', ')}, 玄, 仙`);
+}
+
+function normalizeOverlayRealmTier(value: string, label: string): RealmTier {
+  if (REALM_TIERS.includes(value as RealmTier)) return value as RealmTier;
+  throw new Error(`${label} must be one of: ${REALM_TIERS.join(', ')}`);
 }
 
 function extractFields(content: string): Record<string, string[]> {
@@ -372,6 +571,10 @@ function normalizeText(value: string): string {
 
 function normalizeInlineText(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function normalizeFieldValue(value: string): string {

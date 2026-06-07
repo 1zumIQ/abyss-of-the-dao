@@ -86,6 +86,7 @@ export interface CharacterData {
     imageCount50: number;
     excludedEntries: number;
     namelessCount: number;
+    missingGenderCount: number;
     missingRealmCount: number;
     missingImageCount: number;
   };
