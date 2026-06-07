@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,13 +27,73 @@ function getMvuStatusScript(source: unknown): string {
   return script.replaceString;
 }
 
+export function selectLatestIsoTimestamp(timestamps: string[]): Date {
+  if (timestamps.length === 0) {
+    throw new Error('At least one timestamp is required');
+  }
+
+  const timestampMs = timestamps.map((timestamp) => {
+    const parsed = Date.parse(timestamp);
+    if (!Number.isFinite(parsed)) {
+      throw new Error(`Invalid timestamp: ${timestamp}`);
+    }
+
+    return parsed;
+  });
+
+  return new Date(Math.max(...timestampMs));
+}
+
+function getSourceDateEpochTimestamp(): Date | undefined {
+  const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
+  if (!sourceDateEpoch) {
+    return undefined;
+  }
+
+  if (!/^\d+$/.test(sourceDateEpoch)) {
+    throw new Error('SOURCE_DATE_EPOCH must be a non-negative integer epoch timestamp');
+  }
+
+  return new Date(Number(sourceDateEpoch) * 1000);
+}
+
+function getGitCommitTimestampForSourceFile(pathname: string): string | undefined {
+  const relativePath = path.relative(root, pathname).replaceAll(path.sep, '/');
+
+  try {
+    return (
+      execFileSync('git', ['-C', root, 'log', '-1', '--format=%cI', '--', relativePath], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() || undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
   if (pathnames.length === 0) {
     throw new Error('At least one source file is required');
   }
 
-  const latestMtimeMs = Math.max(...pathnames.map((pathname) => fs.statSync(pathname).mtimeMs));
-  return new Date(latestMtimeMs);
+  const gitTimestamps = pathnames.map(getGitCommitTimestampForSourceFile);
+  if (gitTimestamps.every((timestamp): timestamp is string => Boolean(timestamp))) {
+    return selectLatestIsoTimestamp(gitTimestamps);
+  }
+
+  const sourceDateEpochTimestamp = getSourceDateEpochTimestamp();
+  if (sourceDateEpochTimestamp) {
+    return sourceDateEpochTimestamp;
+  }
+
+  const missingPaths = pathnames
+    .filter((_, index) => !gitTimestamps[index])
+    .map((pathname) => path.relative(root, pathname))
+    .join(', ');
+  throw new Error(
+    `Cannot determine deterministic generatedAt for ${missingPaths}. Run in a git checkout with source history or set SOURCE_DATE_EPOCH.`,
+  );
 }
 
 function main() {
