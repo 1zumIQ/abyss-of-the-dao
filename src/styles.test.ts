@@ -19,4 +19,15 @@ describe('styles', () => {
     expect(readRule('.filter-desktop .realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
     expect(readRule('.filter-desktop .realm-options .filter-option')).toContain('width: 100%;');
   });
+
+  it('keeps character card metadata aligned across variable descriptions', () => {
+    expect(readRule('.card-body')).toContain('display: flex;');
+    expect(readRule('.card-body')).toContain('flex-direction: column;');
+    expect(readRule('.card-body')).toContain('height: 136px;');
+    expect(readRule('.card-body h2')).toContain('white-space: nowrap;');
+    expect(readRule('.card-body h2')).toContain('text-overflow: ellipsis;');
+    expect(readRule('.card-body p')).toContain('height: 2.9em;');
+    expect(readRule('.card-body p')).toContain('-webkit-line-clamp: 2;');
+    expect(readRule('.badges')).toContain('margin-top: auto;');
+  });
 });
