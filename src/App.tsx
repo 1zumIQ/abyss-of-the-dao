@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CharacterCard } from './components/CharacterCard';
 import { CharacterModal } from './components/CharacterModal';
-import { FilterPanel } from './components/FilterPanel';
+import { FilterPanel, ImageVersionControl } from './components/FilterPanel';
 import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { loadCharacterData } from './data/loadCharacterData';
 import { GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
@@ -79,16 +79,29 @@ export function App() {
     window.location.reload();
   }
 
+  function resetFilters() {
+    setQuery('');
+    setGenders(new Set(GENDERS));
+    setWorlds(new Set(WORLDS));
+    setRealms(new Set(REALM_TIERS));
+    setFavoritesOnly(false);
+  }
+
   if (error) return <ErrorState message={error} onRetry={retry} />;
   if (!data) return <LoadingState />;
 
   return (
     <main className="app-shell">
       <header className="page-header">
-        <h1>《道渊》人物小全</h1>
-        <p>
-          共 {data.characters.length} 位人物，当前显示 {filtered.length} 位
-        </p>
+        <div className="page-header-copy">
+          <h1>《道渊》人物小全</h1>
+          <p>
+            共 {data.characters.length} 位人物，当前显示 {filtered.length} 位
+          </p>
+        </div>
+        <div className="page-version-control">
+          <ImageVersionControl imageVersion={imageVersion} onImageVersionChange={setStoredImageVersion} />
+        </div>
       </header>
 
       <FilterPanel
@@ -104,6 +117,9 @@ export function App() {
         onFavoritesOnlyChange={setFavoritesOnly}
         imageVersion={imageVersion}
         onImageVersionChange={setStoredImageVersion}
+        totalCount={data.characters.length}
+        resultCount={filtered.length}
+        onResetFilters={resetFilters}
       />
 
       {filtered.length === 0 ? (

@@ -64,6 +64,12 @@ const mockData = {
   ],
 };
 
+function getImageVersionSelect(): HTMLSelectElement {
+  const select = screen.getByLabelText('图片版本');
+  if (!(select instanceof HTMLSelectElement)) throw new Error('Missing image version select');
+  return select;
+}
+
 describe('App', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -99,13 +105,11 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'new-lin.png');
-    expect(screen.getByRole('button', { name: '使用 5.0 图片' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '使用 4.9 图片' })).toHaveAttribute('aria-pressed', 'false');
+    expect(getImageVersionSelect()).toHaveValue('v50');
 
-    await user.click(screen.getByRole('button', { name: '使用 4.9 图片' }));
+    await user.selectOptions(getImageVersionSelect(), 'v49');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'old-lin.png');
-    expect(screen.getByRole('button', { name: '使用 5.0 图片' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: '使用 4.9 图片' })).toHaveAttribute('aria-pressed', 'true');
+    expect(getImageVersionSelect()).toHaveValue('v49');
 
     const qiaoCard = screen.getByTestId('character-card-乔梦玉');
     expect(within(qiaoCard).getByRole('img', { name: '乔梦玉' })).toHaveAttribute('src', 'qiao.png');
@@ -119,7 +123,7 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'new-lin.png');
-    expect(screen.getByRole('button', { name: '使用 5.0 图片' })).toHaveAttribute('aria-pressed', 'true');
+    expect(getImageVersionSelect()).toHaveValue('v50');
   });
 
   it('renders a text avatar when a card image fails to load', async () => {
