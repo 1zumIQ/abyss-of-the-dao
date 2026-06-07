@@ -131,16 +131,20 @@ describe('App', () => {
     expect(within(linCard).getByText('林若')).toBeInTheDocument();
   });
 
-  it('opens and closes the details modal', async () => {
+  it('opens the details modal with close focus and closes it with Escape', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
+    await user.click(openButton);
     expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByText('原始设定')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+    expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(openButton).toHaveFocus();
   });
 
   it('renders a text avatar when a modal image fails to load', async () => {
