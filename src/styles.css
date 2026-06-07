@@ -731,6 +731,13 @@ img {
   border-top: 1px solid rgba(194, 163, 91, 0.16);
 }
 
+.card-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
 .card-body h2,
 .modal-content h2 {
   margin: 0;
@@ -741,7 +748,22 @@ img {
 }
 
 .card-body h2 {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-affiliation {
+  flex: 0 1 46%;
+  min-width: 0;
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

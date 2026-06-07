@@ -24,8 +24,12 @@ describe('styles', () => {
     expect(readRule('.card-body')).toContain('display: flex;');
     expect(readRule('.card-body')).toContain('flex-direction: column;');
     expect(readRule('.card-body')).toContain('height: 136px;');
+    expect(readRule('.card-heading')).toContain('display: flex;');
+    expect(readRule('.card-heading')).toContain('align-items: baseline;');
     expect(readRule('.card-body h2')).toContain('white-space: nowrap;');
     expect(readRule('.card-body h2')).toContain('text-overflow: ellipsis;');
+    expect(readRule('.card-affiliation')).toContain('text-align: right;');
+    expect(readRule('.card-affiliation')).toContain('white-space: nowrap;');
     expect(readRule('.card-body p')).toContain('height: 2.9em;');
     expect(readRule('.card-body p')).toContain('-webkit-line-clamp: 2;');
     expect(readRule('.badges')).toContain('margin-top: auto;');

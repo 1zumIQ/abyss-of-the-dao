@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRealmTier } from './character';
+import { AFFILIATIONS, normalizeRealmTier } from './character';
 import { filterCharacters } from './filterCharacters';
 import type { CharacterRecord } from './character';
 
@@ -44,6 +44,36 @@ const characters: CharacterRecord[] = [
     realm: '',
     realmTier: '未知',
     rawText: '没有境界',
+    images: { v49: '', v50: '' },
+  },
+  {
+    id: 4,
+    name: '苏媚',
+    aliases: ['苏贵妃'],
+    enabled: true,
+    sourceComment: '人物详细：苏媚',
+    affiliation: '合欢宗、南梁古国',
+    affiliations: ['合欢宗', '南梁古国'],
+    gender: '女',
+    world: '玄天界',
+    realm: '金丹后期',
+    realmTier: '金丹期',
+    rawText: '苏媚 合欢宗暗子 南梁王贵妃',
+    images: { v49: '', v50: '' },
+  },
+  {
+    id: 5,
+    name: '孔灵月',
+    aliases: ['孔雀'],
+    enabled: true,
+    sourceComment: '人物详情：孔灵月',
+    affiliation: '五色孔雀族',
+    affiliations: ['五色孔雀族'],
+    gender: '女',
+    world: '玄天界',
+    realm: '八阶初期妖帝',
+    realmTier: '大乘期',
+    rawText: '孔灵月 五色孔雀族长',
     images: { v49: '', v50: '' },
   },
 ];
@@ -98,5 +128,33 @@ describe('filterCharacters', () => {
     });
 
     expect(result.map((item) => item.name)).toEqual(['林若悠']);
+  });
+
+  it('matches any affiliation when a character belongs to multiple factions', () => {
+    const result = filterCharacters(characters, {
+      query: '',
+      genders: new Set(['男', '女', '未知']),
+      worlds: new Set(['玄天界', '仙界', '未知']),
+      realms: new Set(['金丹期', '合体期', '玄仙境', '未知']),
+      affiliations: new Set(['南梁古国']),
+      favoritesOnly: false,
+      favoriteNames: new Set(),
+    });
+
+    expect(result.map((item) => item.name)).toEqual(['苏媚']);
+  });
+
+  it('keeps specific real-data factions visible under the default affiliation filter', () => {
+    const result = filterCharacters(characters, {
+      query: '',
+      genders: new Set(['男', '女', '未知']),
+      worlds: new Set(['玄天界', '仙界', '未知']),
+      realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知']),
+      affiliations: new Set(AFFILIATIONS),
+      favoritesOnly: false,
+      favoriteNames: new Set(),
+    });
+
+    expect(result.map((item) => item.name)).toContain('孔灵月');
   });
 });

@@ -59,7 +59,9 @@
     "affiliation": "散修"
   },
   "萧婉儿": {
-    "affiliation": "大周仙朝"
+    "affiliations": [
+      "南梁古国"
+    ]
   },
   "冰凤": {
     "affiliation": "大周仙朝"
@@ -68,7 +70,10 @@
     "affiliation": "大周仙朝"
   },
   "苏媚": {
-    "affiliation": "合欢宗"
+    "affiliations": [
+      "合欢宗",
+      "南梁古国"
+    ]
   },
   "李牧": {
     "affiliation": "大周仙朝"

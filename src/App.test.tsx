@@ -136,6 +136,18 @@ describe('App', () => {
     expect(screen.getByRole('combobox', { name: '图片版本' })).not.toBeInstanceOf(HTMLSelectElement);
   });
 
+  it('keeps the card summary separate from the right-aligned affiliation', async () => {
+    render(<App />);
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const heading = within(linCard).getByRole('heading', { name: '林若悠' });
+    const headingRow = heading.closest('.card-heading');
+
+    expect(headingRow).not.toBeNull();
+    expect(within(headingRow as HTMLElement).getByText('玉灵宫')).toBeInTheDocument();
+    expect(within(linCard).getByText('玉灵宫圣女')).toBeInTheDocument();
+  });
+
   it('disables realm groups that do not match the selected worlds', async () => {
     const user = userEvent.setup();
     render(<App />);

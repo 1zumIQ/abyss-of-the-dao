@@ -24,6 +24,9 @@
       "enabled": true,
       "sourceComment": "详细人物:林若悠",
       "affiliation": "玉灵宫",
+      "affiliations": [
+        "玉灵宫"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -48,6 +51,9 @@
       "enabled": true,
       "sourceComment": "详细人物：宫银叶",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "筑基期",
@@ -68,7 +74,11 @@
       ],
       "enabled": true,
       "sourceComment": "详细人物:慕欣心",
-      "affiliation": "天庭",
+      "affiliation": "天庭、云上瑶池",
+      "affiliations": [
+        "天庭",
+        "云上瑶池"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "仙帝境",
@@ -89,6 +99,9 @@
       "enabled": true,
       "sourceComment": "人物详情：青衣",
       "affiliation": "柳蛇族",
+      "affiliations": [
+        "柳蛇族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -108,6 +121,9 @@
       "enabled": true,
       "sourceComment": "人物详情：幽悦",
       "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -132,6 +148,9 @@
       "enabled": true,
       "sourceComment": "人物详情：凌月",
       "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -155,6 +174,9 @@
       "enabled": true,
       "sourceComment": "人物详情：阴罗长老",
       "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -175,6 +197,9 @@
       "enabled": true,
       "sourceComment": "人物详情：晚絮长老",
       "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -195,6 +220,9 @@
       "enabled": true,
       "sourceComment": "人物详情：瑶汐宫主",
       "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -218,6 +246,9 @@
       "enabled": false,
       "sourceComment": "人物详情：林雪",
       "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -238,6 +269,9 @@
       "enabled": true,
       "sourceComment": "人物详情：白薇",
       "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -258,6 +292,9 @@
       "enabled": true,
       "sourceComment": "人物详情：苏清雪",
       "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -278,6 +315,9 @@
       "enabled": true,
       "sourceComment": "人物详情：玄虚掌教",
       "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "大乘期",
@@ -298,6 +338,9 @@
       "enabled": true,
       "sourceComment": "人物详情：陆雪琪",
       "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -324,6 +367,9 @@
       "enabled": true,
       "sourceComment": "人物详情：紫薇",
       "affiliation": "天机阁",
+      "affiliations": [
+        "天机阁"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -344,6 +390,9 @@
       "enabled": true,
       "sourceComment": "人物详情：曦和",
       "affiliation": "太阳神宫",
+      "affiliations": [
+        "太阳神宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -364,6 +413,9 @@
       "enabled": true,
       "sourceComment": "人物详情：血神·绯月",
       "affiliation": "血神宫",
+      "affiliations": [
+        "血神宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -384,6 +436,9 @@
       "enabled": true,
       "sourceComment": "人物详情：天妤夫人",
       "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -403,6 +458,9 @@
       "enabled": true,
       "sourceComment": "人物详情：叶清",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -423,6 +481,9 @@
       "enabled": true,
       "sourceComment": "人物详情：龙傲飞",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -443,6 +504,9 @@
       "enabled": false,
       "sourceComment": "人物详情：苏沐雪",
       "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -462,6 +526,9 @@
       "enabled": true,
       "sourceComment": "人物详情：叶冰",
       "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -481,6 +548,9 @@
       "enabled": true,
       "sourceComment": "人物详情：炎帝",
       "affiliation": "太阳神宫",
+      "affiliations": [
+        "太阳神宫"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "大乘期",
@@ -500,6 +570,9 @@
       "enabled": true,
       "sourceComment": "人物详情：秦心",
       "affiliation": "血神宫",
+      "affiliations": [
+        "血神宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -523,6 +596,9 @@
       "enabled": true,
       "sourceComment": "人物详情：红绡",
       "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -550,6 +626,9 @@
       "enabled": true,
       "sourceComment": "人物详情：苏琉璃",
       "affiliation": "九尾天狐族",
+      "affiliations": [
+        "九尾天狐族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -574,6 +653,9 @@
       "enabled": true,
       "sourceComment": "人物详情：秦无夜",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -593,6 +675,9 @@
       "enabled": true,
       "sourceComment": "人物详情：云舒窈",
       "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -612,6 +697,9 @@
       "enabled": true,
       "sourceComment": "人物详情：大衍长老",
       "affiliation": "天机阁",
+      "affiliations": [
+        "天机阁"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -636,6 +724,9 @@
       "enabled": true,
       "sourceComment": "人物详情：烈阳长老",
       "affiliation": "太阳神宫",
+      "affiliations": [
+        "太阳神宫"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -655,6 +746,9 @@
       "enabled": true,
       "sourceComment": "人物详情：构军",
       "affiliation": "血神宫",
+      "affiliations": [
+        "血神宫"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -677,6 +771,9 @@
       "enabled": true,
       "sourceComment": "人物详情：林欣",
       "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -701,6 +798,9 @@
       "enabled": true,
       "sourceComment": "人物详情：慧空",
       "affiliation": "大雷音寺",
+      "affiliations": [
+        "大雷音寺"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "大乘期",
@@ -722,6 +822,9 @@
       "enabled": true,
       "sourceComment": "人物详情：般若",
       "affiliation": "大雷音寺",
+      "affiliations": [
+        "大雷音寺"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -746,6 +849,9 @@
       "enabled": true,
       "sourceComment": "人物详情：韩月灵",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -772,6 +878,9 @@
       "enabled": true,
       "sourceComment": "人物详情：林妙音",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -797,6 +906,9 @@
       "enabled": true,
       "sourceComment": "人物详情：广慧",
       "affiliation": "大雷音寺",
+      "affiliations": [
+        "大雷音寺"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -821,6 +933,9 @@
       "enabled": true,
       "sourceComment": "人物详情：幽梦",
       "affiliation": "万魂殿",
+      "affiliations": [
+        "万魂殿"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -844,6 +959,9 @@
       "enabled": true,
       "sourceComment": "人物详情：噬魂长老",
       "affiliation": "万魂殿",
+      "affiliations": [
+        "万魂殿"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -875,6 +993,9 @@
       "enabled": true,
       "sourceComment": "人物详细：冰凤",
       "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -905,6 +1026,9 @@
       "enabled": true,
       "sourceComment": "人物详细：姬紫月",
       "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -930,7 +1054,11 @@
       ],
       "enabled": true,
       "sourceComment": "人物详细：苏媚",
-      "affiliation": "合欢宗",
+      "affiliation": "合欢宗、南梁古国",
+      "affiliations": [
+        "合欢宗",
+        "南梁古国"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "金丹期",
@@ -949,7 +1077,10 @@
       ],
       "enabled": true,
       "sourceComment": "人物详细：萧婉儿",
-      "affiliation": "大周仙朝",
+      "affiliation": "南梁古国",
+      "affiliations": [
+        "南梁古国"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "凡人",
@@ -979,6 +1110,9 @@
       "enabled": true,
       "sourceComment": "人物详细：姬昊天",
       "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "大乘期",
@@ -1010,6 +1144,9 @@
       "enabled": true,
       "sourceComment": "人物详细：李牧",
       "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -1029,6 +1166,9 @@
       "enabled": true,
       "sourceComment": "人物详细：萧衍 (梁王)",
       "affiliation": "南梁古国",
+      "affiliations": [
+        "南梁古国"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "凡人",
@@ -1046,6 +1186,9 @@
       "enabled": true,
       "sourceComment": "人物详情：青练",
       "affiliation": "柳蛇族",
+      "affiliations": [
+        "柳蛇族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -1065,6 +1208,9 @@
       "enabled": true,
       "sourceComment": "妖族人物：敖凌霜",
       "affiliation": "蛟龙一族",
+      "affiliations": [
+        "蛟龙一族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -1087,6 +1233,9 @@
       "enabled": true,
       "sourceComment": "妖族人物：袁琪",
       "affiliation": "神猿族",
+      "affiliations": [
+        "神猿族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -1107,7 +1256,10 @@
       ],
       "enabled": true,
       "sourceComment": "人物详情：孔灵月",
-      "affiliation": "妖族",
+      "affiliation": "五色孔雀族",
+      "affiliations": [
+        "五色孔雀族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -1129,6 +1281,9 @@
       "enabled": true,
       "sourceComment": "妖族人物：蛛心儿",
       "affiliation": "万蛛谷",
+      "affiliations": [
+        "万蛛谷"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -1148,7 +1303,10 @@
       ],
       "enabled": true,
       "sourceComment": "人物详情：苏千媚",
-      "affiliation": "妖族",
+      "affiliation": "九尾天狐族",
+      "affiliations": [
+        "九尾天狐族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -1169,6 +1327,9 @@
       "enabled": true,
       "sourceComment": "人物详情：江楚楚",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -1188,6 +1349,9 @@
       "enabled": true,
       "sourceComment": "人物详情:苏灿灿",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼气期",
@@ -1207,6 +1371,9 @@
       "enabled": true,
       "sourceComment": "人物详情:苏辰",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1226,6 +1393,9 @@
       "enabled": true,
       "sourceComment": "详情人物:慕清弦",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "元婴期",
@@ -1243,6 +1413,9 @@
       "enabled": true,
       "sourceComment": "详情人物:温月清",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1260,6 +1433,9 @@
       "enabled": true,
       "sourceComment": "详情人物:温小暖",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "筑基期",
@@ -1277,6 +1453,9 @@
       "enabled": true,
       "sourceComment": "仙界人物详情：玖柒",
       "affiliation": "云上瑶池",
+      "affiliations": [
+        "云上瑶池"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "超脱境",
@@ -1298,6 +1477,9 @@
       "enabled": true,
       "sourceComment": "详细人物:韩立",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1320,6 +1502,9 @@
       "enabled": true,
       "sourceComment": "详细人物:南宫婉",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1339,6 +1524,9 @@
       "enabled": true,
       "sourceComment": "详细人物:银月",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1359,6 +1547,9 @@
       "enabled": true,
       "sourceComment": "详细人物:石昊",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "凡人",
@@ -1376,6 +1567,9 @@
       "enabled": true,
       "sourceComment": "详细人物:白小纯",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "筑基期",
@@ -1393,6 +1587,9 @@
       "enabled": true,
       "sourceComment": "详细人物:候小妹",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "筑基初期",
@@ -1412,6 +1609,9 @@
       "enabled": true,
       "sourceComment": "详细人物:古月方源",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "筑基期",
@@ -1431,6 +1631,9 @@
       "enabled": true,
       "sourceComment": "详细人物:宋文",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1448,6 +1651,9 @@
       "enabled": true,
       "sourceComment": "详细人物设定:商心慈",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "凡人（未修炼）",
@@ -1468,6 +1674,9 @@
       "enabled": true,
       "sourceComment": "详细人物:嫣雨烟",
       "affiliation": "万法宗",
+      "affiliations": [
+        "万法宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -1487,6 +1696,9 @@
       "enabled": true,
       "sourceComment": "详细人物:唐弎",
       "affiliation": "万法宗",
+      "affiliations": [
+        "万法宗"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "筑基期",
@@ -1507,6 +1719,9 @@
       "enabled": true,
       "sourceComment": "详细人物:银黎",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -1524,6 +1739,9 @@
       "enabled": true,
       "sourceComment": "详细人物:红蝶",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1541,6 +1759,9 @@
       "enabled": true,
       "sourceComment": "详细人物:王林",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -1562,6 +1783,9 @@
       "enabled": true,
       "sourceComment": "详细人物:楚星绾",
       "affiliation": "天庭",
+      "affiliations": [
+        "天庭"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -1582,6 +1806,9 @@
       "enabled": true,
       "sourceComment": "详细人物：灵玥",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼气期",
@@ -1603,6 +1830,9 @@
       "enabled": true,
       "sourceComment": "详细人物:上官玥",
       "affiliation": "天庭",
+      "affiliations": [
+        "天庭"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "金仙境",
@@ -1622,6 +1852,9 @@
       "enabled": true,
       "sourceComment": "详细人物:秦浅月",
       "affiliation": "万魂殿",
+      "affiliations": [
+        "万魂殿"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -1641,6 +1874,9 @@
       "enabled": true,
       "sourceComment": "详细人物:许千寻",
       "affiliation": "万法宗",
+      "affiliations": [
+        "万法宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -1660,6 +1896,9 @@
       "enabled": true,
       "sourceComment": "详细人物:玄清",
       "affiliation": "万法宗",
+      "affiliations": [
+        "万法宗"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -1681,6 +1920,9 @@
       "enabled": true,
       "sourceComment": "详细人物:柳依依",
       "affiliation": "天庭",
+      "affiliations": [
+        "天庭"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -1701,6 +1943,9 @@
       "enabled": true,
       "sourceComment": "详细人物:顾长枫",
       "affiliation": "玉灵宫",
+      "affiliations": [
+        "玉灵宫"
+      ],
       "gender": "男",
       "world": "仙界",
       "realm": "仙帝境",
@@ -1722,6 +1967,9 @@
       "enabled": true,
       "sourceComment": "详细人物:萧玉寒",
       "affiliation": "玉灵宫",
+      "affiliations": [
+        "玉灵宫"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "金仙境",
@@ -1742,6 +1990,9 @@
       "enabled": true,
       "sourceComment": "详细人物:苏清禾",
       "affiliation": "玉灵宫",
+      "affiliations": [
+        "玉灵宫"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -1762,6 +2013,9 @@
       "enabled": true,
       "sourceComment": "详细人物:云糯糯",
       "affiliation": "玉灵宫",
+      "affiliations": [
+        "玉灵宫"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -1783,6 +2037,9 @@
       "enabled": true,
       "sourceComment": "详细人物:苏绾影",
       "affiliation": "极乐宗",
+      "affiliations": [
+        "极乐宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "仙帝境",
@@ -1803,6 +2060,9 @@
       "enabled": true,
       "sourceComment": "详细人物:凌阮阮",
       "affiliation": "极乐宗",
+      "affiliations": [
+        "极乐宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -1824,6 +2084,9 @@
       "enabled": true,
       "sourceComment": "详细人物:叶倾心",
       "affiliation": "极乐宗",
+      "affiliations": [
+        "极乐宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -1845,6 +2108,9 @@
       "enabled": true,
       "sourceComment": "详细人物:汐怡",
       "affiliation": "极乐宗",
+      "affiliations": [
+        "极乐宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -1866,6 +2132,9 @@
       "enabled": true,
       "sourceComment": "详细人物:桃夭夭",
       "affiliation": "极乐宗",
+      "affiliations": [
+        "极乐宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -1887,6 +2156,9 @@
       "enabled": true,
       "sourceComment": "详细人物:顾幽梵",
       "affiliation": "阴煞宗",
+      "affiliations": [
+        "阴煞宗"
+      ],
       "gender": "男",
       "world": "仙界",
       "realm": "仙帝境",
@@ -1908,6 +2180,9 @@
       "enabled": true,
       "sourceComment": "详细人物:苏珞刹",
       "affiliation": "阴煞宗",
+      "affiliations": [
+        "阴煞宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "金仙境",
@@ -1929,6 +2204,9 @@
       "enabled": true,
       "sourceComment": "详细人物:霖仙怡",
       "affiliation": "阴煞宗",
+      "affiliations": [
+        "阴煞宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -1950,6 +2228,9 @@
       "enabled": true,
       "sourceComment": "详细人物:冥霜儿",
       "affiliation": "阴煞宗",
+      "affiliations": [
+        "阴煞宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -1971,6 +2252,9 @@
       "enabled": true,
       "sourceComment": "详细人物:楚玉璃",
       "affiliation": "阴煞宗",
+      "affiliations": [
+        "阴煞宗"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -1991,6 +2275,9 @@
       "enabled": true,
       "sourceComment": "详细人物:白玖璃",
       "affiliation": "上古妖族圣地",
+      "affiliations": [
+        "上古妖族圣地"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "仙帝境",
@@ -2011,6 +2298,9 @@
       "enabled": true,
       "sourceComment": "详细人物:青木璇",
       "affiliation": "上古妖族圣地",
+      "affiliations": [
+        "上古妖族圣地"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2032,6 +2322,9 @@
       "enabled": true,
       "sourceComment": "详细人物:璃杏",
       "affiliation": "上古妖族圣地",
+      "affiliations": [
+        "上古妖族圣地"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -2053,6 +2346,9 @@
       "enabled": true,
       "sourceComment": "详细人物:杜月菲",
       "affiliation": "上古妖族圣地",
+      "affiliations": [
+        "上古妖族圣地"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -2073,6 +2369,9 @@
       "enabled": true,
       "sourceComment": "详细人物:慕容无尘",
       "affiliation": "先天仙族",
+      "affiliations": [
+        "先天仙族"
+      ],
       "gender": "男",
       "world": "仙界",
       "realm": "仙帝境",
@@ -2093,6 +2392,9 @@
       "enabled": true,
       "sourceComment": "详细人物:慕容初袖",
       "affiliation": "先天仙族",
+      "affiliations": [
+        "先天仙族"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2113,6 +2415,9 @@
       "enabled": true,
       "sourceComment": "详细人物:慕容落羽",
       "affiliation": "先天仙族",
+      "affiliations": [
+        "先天仙族"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2133,6 +2438,9 @@
       "enabled": true,
       "sourceComment": "详细人物:萌梦",
       "affiliation": "先天仙族",
+      "affiliations": [
+        "先天仙族"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -2153,6 +2461,9 @@
       "enabled": true,
       "sourceComment": "详细人物:钰仙儿",
       "affiliation": "真灵血脉",
+      "affiliations": [
+        "真灵血脉"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "仙帝境",
@@ -2174,6 +2485,9 @@
       "enabled": true,
       "sourceComment": "详细人物:青渝",
       "affiliation": "真灵血脉",
+      "affiliations": [
+        "真灵血脉"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2194,6 +2508,9 @@
       "enabled": true,
       "sourceComment": "详细人物:齐天麟",
       "affiliation": "真灵血脉",
+      "affiliations": [
+        "真灵血脉"
+      ],
       "gender": "男",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2214,6 +2531,9 @@
       "enabled": true,
       "sourceComment": "详细人物:风梧音",
       "affiliation": "真灵血脉",
+      "affiliations": [
+        "真灵血脉"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2234,6 +2554,9 @@
       "enabled": true,
       "sourceComment": "详细人物:秦汐雅",
       "affiliation": "真灵血脉",
+      "affiliations": [
+        "真灵血脉"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "真仙境",
@@ -2254,6 +2577,9 @@
       "enabled": true,
       "sourceComment": "详细人物:凌天辰",
       "affiliation": "太古王族",
+      "affiliations": [
+        "太古王族"
+      ],
       "gender": "男",
       "world": "仙界",
       "realm": "仙帝境",
@@ -2275,6 +2601,9 @@
       "enabled": true,
       "sourceComment": "详细人物:凌紫嫣",
       "affiliation": "太古王族",
+      "affiliations": [
+        "太古王族"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2294,6 +2623,9 @@
       "enabled": true,
       "sourceComment": "详细人物:叶婷",
       "affiliation": "太古王族",
+      "affiliations": [
+        "太古王族"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "金仙境",
@@ -2311,6 +2643,9 @@
       "enabled": true,
       "sourceComment": "详细人物:舞弦琴",
       "affiliation": "云上瑶池",
+      "affiliations": [
+        "云上瑶池"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "玄仙境",
@@ -2335,6 +2670,9 @@
       "enabled": true,
       "sourceComment": "详细人物：星宿",
       "affiliation": "星道宗",
+      "affiliations": [
+        "星道宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -2356,6 +2694,9 @@
       "enabled": true,
       "sourceComment": "详细人物：红莲",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "金丹期",
@@ -2375,6 +2716,9 @@
       "enabled": true,
       "sourceComment": "详细人物：南可熙",
       "affiliation": "云上瑶池",
+      "affiliations": [
+        "云上瑶池"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "半步超脱境",
@@ -2394,6 +2738,9 @@
       "enabled": true,
       "sourceComment": "详细人物：凤灵儿",
       "affiliation": "星道宗",
+      "affiliations": [
+        "星道宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -2411,6 +2758,9 @@
       "enabled": true,
       "sourceComment": "详细人物：公孙清",
       "affiliation": "星道宗",
+      "affiliations": [
+        "星道宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "元婴期",
@@ -2430,6 +2780,9 @@
       "enabled": true,
       "sourceComment": "人物详情：乔梦玉",
       "affiliation": "阵天宗",
+      "affiliations": [
+        "阵天宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -2449,6 +2802,9 @@
       "enabled": true,
       "sourceComment": "人物详情：元容",
       "affiliation": "符韵门",
+      "affiliations": [
+        "符韵门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -2468,6 +2824,9 @@
       "enabled": true,
       "sourceComment": "人物详情：玄璃",
       "affiliation": "青玉宗",
+      "affiliations": [
+        "青玉宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -2487,6 +2846,9 @@
       "enabled": true,
       "sourceComment": "人物详情：阳宇",
       "affiliation": "灵墟宗",
+      "affiliations": [
+        "灵墟宗"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "合体期",
@@ -2506,6 +2868,9 @@
       "enabled": true,
       "sourceComment": "人物详情：林寒绾",
       "affiliation": "湮丹宗",
+      "affiliations": [
+        "湮丹宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -2525,6 +2890,9 @@
       "enabled": true,
       "sourceComment": "人物详情：朱离",
       "affiliation": "湮丹宗",
+      "affiliations": [
+        "湮丹宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -2544,6 +2912,9 @@
       "enabled": true,
       "sourceComment": "人物详情：侯景",
       "affiliation": "阵天宗",
+      "affiliations": [
+        "阵天宗"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -2560,7 +2931,10 @@
       "aliases": [],
       "enabled": true,
       "sourceComment": "人物详情：长孙镜华",
-      "affiliation": "妖族",
+      "affiliation": "柳蛇族",
+      "affiliations": [
+        "柳蛇族"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "元婴期",
@@ -2578,6 +2952,9 @@
       "enabled": true,
       "sourceComment": "人物详情：柳青螭",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -2597,6 +2974,9 @@
       "enabled": true,
       "sourceComment": "人物详情：希夷",
       "affiliation": "天机阁",
+      "affiliations": [
+        "天机阁"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "渡劫期",
@@ -2614,6 +2994,9 @@
       "enabled": true,
       "sourceComment": "人物详情：辟易川",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -2631,6 +3014,9 @@
       "enabled": true,
       "sourceComment": "人物详情：欧阳灵",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "元婴期",
@@ -2650,6 +3036,9 @@
       "enabled": true,
       "sourceComment": "人物详情：黑姬结灯",
       "affiliation": "符韵门",
+      "affiliations": [
+        "符韵门"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -2669,6 +3058,9 @@
       "enabled": true,
       "sourceComment": "人物详情：李未晞",
       "affiliation": "云上瑶池",
+      "affiliations": [
+        "云上瑶池"
+      ],
       "gender": "女",
       "world": "仙界",
       "realm": "半步超脱境",
@@ -2689,6 +3081,9 @@
       "enabled": true,
       "sourceComment": "人物详情：阴丽华",
       "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘期",
@@ -2706,6 +3101,9 @@
       "enabled": true,
       "sourceComment": "人物详情：九歌",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神期",
@@ -2723,6 +3121,9 @@
       "enabled": true,
       "sourceComment": "人物详情：晏青",
       "affiliation": "湮丹宗",
+      "affiliations": [
+        "湮丹宗"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "金丹期",
@@ -2740,6 +3141,9 @@
       "enabled": true,
       "sourceComment": "人物详情：小D",
       "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体期",
@@ -2759,6 +3163,9 @@
       "enabled": true,
       "sourceComment": "人物详情：白祈昼",
       "affiliation": "阵天宗",
+      "affiliations": [
+        "阵天宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚期",
@@ -2776,6 +3183,9 @@
       "enabled": true,
       "sourceComment": "人物详情：璃宫花火",
       "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体中期",
@@ -2796,6 +3206,9 @@
       "enabled": true,
       "sourceComment": "人物详情：紫澪",
       "affiliation": "蓬莱仙岛",
+      "affiliations": [
+        "蓬莱仙岛"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "六阶后期（对标修士炼虚后期）",
@@ -2816,6 +3229,9 @@
       "enabled": true,
       "sourceComment": "人物详情:金玉满",
       "affiliation": "黑金阁",
+      "affiliations": [
+        "黑金阁"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘初期",
@@ -2833,6 +3249,9 @@
       "enabled": true,
       "sourceComment": "人物详情:小翠",
       "affiliation": "万宝楼",
+      "affiliations": [
+        "万宝楼"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "元婴初期",
@@ -2852,6 +3271,9 @@
       "enabled": true,
       "sourceComment": "人物详情:万金柝",
       "affiliation": "万宝楼",
+      "affiliations": [
+        "万宝楼"
+      ],
       "gender": "男",
       "world": "玄天界",
       "realm": "大乘初期",
@@ -2871,6 +3293,9 @@
       "enabled": true,
       "sourceComment": "人物详情:万璇玑",
       "affiliation": "万宝楼",
+      "affiliations": [
+        "万宝楼"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神初期",
@@ -2888,6 +3313,9 @@
       "enabled": true,
       "sourceComment": "人物详情:叶焚渊",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "合体中期",
@@ -2907,6 +3335,9 @@
       "enabled": true,
       "sourceComment": "人物详情:显宝",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "大乘初期",
@@ -2924,6 +3355,9 @@
       "enabled": true,
       "sourceComment": "人物详情:海伊",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "元婴中期（坊市活动时常伪装为筑基中期）",
@@ -2941,6 +3375,9 @@
       "enabled": true,
       "sourceComment": "人物详情:柳舞蝶",
       "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "筑基初期",
@@ -2958,6 +3395,9 @@
       "enabled": true,
       "sourceComment": "人物详情：白疏影",
       "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "化神初期",

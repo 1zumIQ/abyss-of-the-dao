@@ -48,5 +48,22 @@ describe('real data build', () => {
       gender: '女',
       images: expect.objectContaining({ v49: expect.stringContaining('https://') }),
     });
+    expect(data.characters.find((item) => item.name === '苏媚')).toMatchObject({
+      affiliation: '合欢宗、南梁古国',
+      affiliations: ['合欢宗', '南梁古国'],
+    });
+    expect(data.characters.find((item) => item.name === '萧婉儿')).toMatchObject({
+      affiliation: '南梁古国',
+      affiliations: ['南梁古国'],
+    });
+    expect(data.characters.find((item) => item.name === '李牧')).toMatchObject({
+      affiliation: '大周仙朝',
+      affiliations: ['大周仙朝'],
+    });
+    expect(data.characters.find((item) => item.name === '长孙镜华')).toMatchObject({
+      affiliation: '柳蛇族',
+      affiliations: ['柳蛇族'],
+    });
+    expect(data.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
   });
 });
