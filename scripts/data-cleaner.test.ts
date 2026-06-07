@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCharacterData,
+  extractReferenceCharacterOverlays,
   extractImageMapFromDeclaration,
   isCharacterEntry,
   parseCharacterEntry,
@@ -207,5 +208,99 @@ describe('buildCharacterData', () => {
     expect(result.stats.characterCount).toBe(1);
     expect(result.stats.excludedEntries).toBe(1);
     expect(result.characters[0]?.name).toBe('林若悠');
+  });
+
+  it('applies overlays after generated character parsing', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 41,
+              comment: '详细人物:青衣',
+              enabled: true,
+              keys: ['青衣'],
+              content: '姓名：青衣\n身份：柳蛇族最高领袖',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(source, {}, {}, new Date('2026-06-08T00:00:00.000Z'), {
+      青衣: {
+        gender: '女',
+        world: '玄天界',
+        realm: '合体期',
+      },
+    });
+
+    expect(result.stats.missingGenderCount).toBe(0);
+    expect(result.stats.missingRealmCount).toBe(0);
+    expect(result.characters[0]).toMatchObject({
+      name: '青衣',
+      identity: '柳蛇族最高领袖',
+      gender: '女',
+      world: '玄天界',
+      realm: '合体期',
+      realmTier: '合体期',
+    });
+  });
+
+  it('allows overlays to repair generated display names and images', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 151,
+              comment: '详细人物:候小妹',
+              enabled: true,
+              keys: ['候小妹'],
+              content: '侯小妹人物设定：\n- 境界：筑基初期',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(source, {}, {}, new Date('2026-06-08T00:00:00.000Z'), {
+      候小妹: {
+        name: '侯小妹',
+        gender: '女',
+        images: { v49: 'hou.png' },
+      },
+    });
+
+    expect(result.characters[0]).toMatchObject({
+      name: '侯小妹',
+      gender: '女',
+      images: { v49: 'hou.png', v50: '' },
+    });
+  });
+});
+
+describe('extractReferenceCharacterOverlays', () => {
+  it('converts reference html metadata maps into character overlays', () => {
+    const html = `
+      <script>
+        const characterGenders = { "青衣": "女", "辟易川": "男" };
+        const characterWorlds = { "青衣": "玄", "辟易川": "仙" };
+        const characterRealms = { "青衣": "合体期", "辟易川": "金丹后期" };
+      </script>
+    `;
+
+    expect(extractReferenceCharacterOverlays(html)).toEqual({
+      青衣: {
+        gender: '女',
+        world: '玄天界',
+        realm: '合体期',
+      },
+      辟易川: {
+        gender: '男',
+        world: '仙界',
+        realm: '金丹后期',
+      },
+    });
   });
 });
