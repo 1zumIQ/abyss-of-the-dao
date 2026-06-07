@@ -210,7 +210,6 @@ describe('App', () => {
     const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
     await user.click(openButton);
     expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.getByText('原始设定')).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
 
@@ -240,9 +239,52 @@ describe('App', () => {
     expect(within(dialog).queryByRole('heading', { name: '性格' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('heading', { name: '功法/能力' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('heading', { name: '事迹' })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('heading', { name: '原始设定' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: '原始设定' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('heading', { name: '角色信息' })).toBeInTheDocument();
     expect(within(dialog).getByText('功法/能力：空明幻体')).toBeInTheDocument();
+  });
+
+  it('correctly parses and renders non-standard bold syntax and list bullets', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...mockData,
+        characters: [
+          {
+            ...mockData.characters[0],
+            name: '龙傲飞',
+            rawText: [
+              '角色信息',
+              '**名称:** 龙傲飞',
+              '**职位:** 散修 / 天命之子',
+              '**境界:** 金丹初期',
+              '角色外观',
+              '**外貌描述:**',
+              '相貌算不上顶尖英俊，但棱角分明。',
+              '功法/能力',
+              '**血脉:** 真龙血脉 (稀薄，但正在觉醒)',
+              '**替死之术:**可使用一具替死傀儡',
+            ].join('\n'),
+          },
+        ],
+      }),
+    } as Response);
+
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-龙傲飞');
+    await user.click(within(card).getByRole('button', { name: '查看 龙傲飞 详情' }));
+
+    const dialog = screen.getByRole('dialog', { name: '龙傲飞' });
+
+    const nameLabel = within(dialog).getByText('名称:');
+    expect(nameLabel.tagName).toBe('STRONG');
+    expect(nameLabel.closest('li')).toBeNull();
+
+    const descLabel = within(dialog).getByText('外貌描述:');
+    expect(descLabel.tagName).toBe('STRONG');
+    expect(descLabel.closest('li')).toBeNull();
   });
 
   it('renders a text avatar when a modal image fails to load', async () => {
