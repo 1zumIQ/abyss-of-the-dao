@@ -18,13 +18,61 @@ function readRuleAfter(marker: string, selector: string): string {
 
 describe('styles', () => {
   it('keeps the desktop filter wide enough for three realm columns', () => {
-    expect(readRule('.content-layout')).toContain('grid-template-columns: 392px minmax(0, 1fr);');
+    expect(readRule('.app-shell')).toContain('--desktop-filter-width: 392px;');
+    expect(readRule('.filter-panel')).toContain('width: var(--desktop-filter-width);');
+  });
+
+  it('pins the desktop filter while keeping the gallery centered on the viewport', () => {
+    expect(readRule('.app-shell')).toContain('--desktop-filter-rail: calc(var(--desktop-page-gutter) + var(--desktop-filter-width) + var(--desktop-filter-gap));');
+    expect(readRule('.app-shell')).toContain('--desktop-safe-content-width: calc(100vw - var(--desktop-filter-rail) - var(--desktop-filter-rail));');
+    expect(readRule('.app-shell')).toContain('width: min(1380px, calc(100% - 32px), max(840px, var(--desktop-safe-content-width)));');
+    expect(readRule('.app-shell')).toContain('margin: 0 auto;');
+    expect(readRule('.content-layout')).toContain('display: block;');
+    expect(readRule('.filter-panel')).toContain('position: fixed;');
+    expect(readRule('.filter-panel')).toContain('top: var(--desktop-page-gutter);');
+    expect(readRule('.filter-panel')).toContain('bottom: var(--desktop-page-gutter);');
+    expect(readRule('.filter-panel')).toContain('left: var(--desktop-page-gutter);');
+    expect(readRule('.filter-panel')).toContain('overflow-y: auto;');
+    expect(readRule('.filter-panel')).toContain('box-shadow: 0 22px 56px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(228, 200, 120, 0.08);');
+
+    const mobileMarker = '@media (max-width: 720px)';
+    expect(readRuleAfter(mobileMarker, '.app-shell')).toContain('margin: 0 auto;');
+    expect(readRuleAfter(mobileMarker, '.content-layout')).toContain('display: block;');
+    expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('position: relative;');
+    expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('width: auto;');
+    expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('overflow: hidden;');
   });
 
   it('lays out desktop realm options as three aligned columns', () => {
     expect(readRule('.filter-desktop .realm-options')).toContain('display: grid;');
     expect(readRule('.filter-desktop .realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
     expect(readRule('.filter-desktop .realm-options .filter-option')).toContain('width: 100%;');
+  });
+
+  it('keeps filter status, favorites, and reset on one compact row', () => {
+    expect(readRule('.filter-toolbar-status')).toContain('display: flex;');
+    expect(readRule('.filter-toolbar-status')).toContain('align-items: center;');
+    expect(readRule('.filter-toolbar-status')).toContain('justify-content: space-between;');
+    expect(readRule('.toolbar-favorites')).toContain('white-space: nowrap;');
+    expect(readRule('.toolbar-favorites')).toContain('min-height: 30px;');
+  });
+
+  it('styles filter groups as collapsible accordion sections', () => {
+    expect(readRule('.filter-accordion-trigger')).toContain('width: 100%;');
+    expect(readRule('.filter-accordion-trigger')).toContain('justify-content: space-between;');
+    expect(readRule('.filter-accordion-panel[hidden]')).toContain('display: none;');
+  });
+
+  it('uses the compact filter flow before narrow desktops crowd the fixed panel', () => {
+    const compactMarker = '@media (max-width: 1500px)';
+
+    expect(readRuleAfter(compactMarker, '.app-shell')).toContain('width: min(1380px, calc(100% - 32px));');
+    expect(readRuleAfter(compactMarker, '.app-shell')).toContain('margin: 0 auto;');
+    expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('position: relative;');
+    expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('width: auto;');
+    expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('overflow: hidden;');
+    expect(readRuleAfter(compactMarker, '.filter-desktop')).toContain('display: none;');
+    expect(readRuleAfter(compactMarker, '.mobile-filter-trigger')).toContain('display: inline-flex;');
   });
 
   it('keeps character card metadata aligned across variable descriptions', () => {
