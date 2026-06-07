@@ -102,6 +102,14 @@ describe('App', () => {
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
   });
 
+  it('does not show result count copy in the page header', async () => {
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(screen.queryByText(/共\s*\d+\s*位人物/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/当前显示/)).not.toBeInTheDocument();
+  });
+
   it('toggles image versions and falls back when the selected version is missing', async () => {
     const user = userEvent.setup();
     render(<App />);

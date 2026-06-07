@@ -232,7 +232,7 @@ img {
 
 .content-layout {
   display: grid;
-  grid-template-columns: 304px minmax(0, 1fr);
+  grid-template-columns: 392px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -264,12 +264,6 @@ img {
   font-weight: 600;
   line-height: 1.04;
   letter-spacing: 0;
-}
-
-.page-header p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.98rem;
 }
 
 .page-version-control {
@@ -547,6 +541,30 @@ img {
   overflow: visible;
   padding-right: 2px;
   scrollbar-color: rgba(200, 164, 90, 0.45) transparent;
+}
+
+.filter-desktop .realm-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  padding-right: 0;
+}
+
+.filter-desktop .realm-options .filter-option {
+  width: 100%;
+  min-height: 34px;
+  gap: 5px;
+  padding-inline: 6px;
+}
+
+.filter-desktop .realm-options .filter-option [data-slot="field-content"],
+.filter-desktop .realm-options .filter-option [data-slot="field-label"] {
+  min-width: 0;
+}
+
+.filter-desktop .realm-options .filter-option [data-slot="field-label"] {
+  width: 100%;
+  font-size: 0.8rem;
 }
 
 .filter-option {

@@ -95,9 +95,6 @@ export function App() {
       <header className="page-header">
         <div className="page-header-copy">
           <h1>《道渊》人物小全</h1>
-          <p>
-            共 {data.characters.length} 位人物，当前显示 {filtered.length} 位
-          </p>
         </div>
         <div className="page-version-control">
           <ImageVersionControl imageVersion={imageVersion} onImageVersionChange={setStoredImageVersion} />
