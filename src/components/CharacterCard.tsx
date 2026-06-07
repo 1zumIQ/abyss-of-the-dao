@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 
 interface CharacterCardProps {
@@ -34,7 +35,7 @@ export function CharacterCard({ character, imageVersion, favorite, onToggleFavor
           <div className="badges">
             <Badge variant="outline">{character.gender}</Badge>
             <Badge variant="outline">{character.world}</Badge>
-            <Badge variant="outline">{character.realm || character.realmTier}</Badge>
+            <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>
         </div>
       </button>

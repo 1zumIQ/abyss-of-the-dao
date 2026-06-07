@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 
 interface CharacterModalProps {
@@ -87,7 +88,7 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
     ['性别', character.gender],
     ['世界', character.world],
     ['宗门/势力', character.affiliation || '未载'],
-    ['境界', character.realm || character.realmTier],
+    ['境界', displayRealmLabel(character.realm, character.realmTier)],
     ['启用状态', character.enabled ? '启用' : '未启用'],
   ];
 

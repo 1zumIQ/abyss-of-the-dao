@@ -112,6 +112,11 @@ export function normalizeRealmTier(value: string | undefined): RealmTier {
   return realmPatterns.find(([, pattern]) => pattern.test(text))?.[0] ?? '未知';
 }
 
+export function displayRealmLabel(realm: string | undefined, realmTier: RealmTier): string {
+  const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
+  return label || realmTier;
+}
+
 export function realmSortWeight(realm: RealmTier): number {
   const index = REALM_TIERS.indexOf(realm);
   return index === -1 ? REALM_TIERS.length - 1 : index;

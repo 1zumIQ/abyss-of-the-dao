@@ -173,6 +173,36 @@ describe('App', () => {
     expect(within(linCard).getByText('林若')).toBeInTheDocument();
   });
 
+  it('hides parenthetical realm notes on character cards', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...mockData,
+        characters: [
+          {
+            ...mockData.characters[0],
+            name: '商心慈',
+            realm: '凡人（未修炼）',
+            realmTier: '凡人',
+          },
+        ],
+      }),
+    } as Response);
+
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-商心慈');
+    expect(within(card).getByText('凡人')).toBeInTheDocument();
+    expect(within(card).queryByText('凡人（未修炼）')).not.toBeInTheDocument();
+
+    await user.click(within(card).getByRole('button', { name: '查看 商心慈 详情' }));
+    const infoGrid = screen.getByRole('dialog', { name: '商心慈' }).querySelector('.info-grid');
+    expect(infoGrid).not.toBeNull();
+    expect(within(infoGrid as HTMLElement).getByText('凡人')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('凡人（未修炼）')).not.toBeInTheDocument();
+  });
+
   it('opens the details modal with close focus and closes it with Escape', async () => {
     const user = userEvent.setup();
     render(<App />);
