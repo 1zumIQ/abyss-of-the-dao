@@ -9,6 +9,13 @@ function readRule(selector: string): string {
   return styles.match(new RegExp(`${escapedSelector}\\s*{([^}]*)}`, 'm'))?.[1] ?? '';
 }
 
+function readRuleAfter(marker: string, selector: string): string {
+  const markerIndex = styles.indexOf(marker);
+  expect(markerIndex).toBeGreaterThanOrEqual(0);
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return styles.slice(markerIndex).match(new RegExp(`${escapedSelector}\\s*{([^}]*)}`, 'm'))?.[1] ?? '';
+}
+
 describe('styles', () => {
   it('keeps the desktop filter wide enough for three realm columns', () => {
     expect(readRule('.content-layout')).toContain('grid-template-columns: 392px minmax(0, 1fr);');
@@ -33,5 +40,17 @@ describe('styles', () => {
     expect(readRule('.card-body p')).toContain('height: 2.9em;');
     expect(readRule('.card-body p')).toContain('-webkit-line-clamp: 2;');
     expect(readRule('.badges')).toContain('margin-top: auto;');
+  });
+
+  it('lets mobile modal media follow image height without blur fill', () => {
+    const mobileMarker = '@media (max-width: 720px)';
+
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('min-height: 0;');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('max-height: none;');
+    expect(readRuleAfter(mobileMarker, '.modal-media .media-blur-bg')).toContain('display: none;');
+    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('width: auto;');
+    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('height: auto;');
+    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-width: 100%;');
+    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-height: 48vh;');
   });
 });

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
@@ -16,16 +16,34 @@ function imageFor(character: CharacterRecord, version: ImageVersion): string {
 }
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
+const MIN_MODAL_MEDIA_ASPECT = 0.62;
+const MAX_MODAL_MEDIA_ASPECT = 0.78;
+
+type ModalMediaStyle = CSSProperties & {
+  '--modal-media-aspect': string;
+};
+
+function clampModalMediaAspect(width: number, height: number): number {
+  if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
+  return Math.min(MAX_MODAL_MEDIA_ASPECT, Math.max(MIN_MODAL_MEDIA_ASPECT, width / height));
+}
+
+function formatModalMediaAspect(aspect: number): string {
+  return aspect.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+}
 
 export function CharacterModal({ character, imageVersion, onClose }: CharacterModalProps) {
   const image = imageFor(character, imageVersion);
   const [imageFailed, setImageFailed] = useState(false);
+  const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setImageFailed(false);
+    setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
   }, [character.name, image]);
 
   useEffect(() => {
@@ -66,17 +84,30 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
     };
   }, [onClose]);
 
+  function handleImageLoad(event: SyntheticEvent<HTMLImageElement>) {
+    setMediaAspect(clampModalMediaAspect(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight));
+  }
+
+  function handleImageError() {
+    setImageFailed(true);
+    setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+  }
+
+  const mediaStyle: ModalMediaStyle = {
+    '--modal-media-aspect': formatModalMediaAspect(mediaAspect),
+  };
+
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section ref={dialogRef} className="character-modal" role="dialog" aria-modal="true" aria-label={character.name} onMouseDown={(event) => event.stopPropagation()}>
         <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
           <X aria-hidden="true" />
         </Button>
-        <div className="modal-media">
+        <div className="modal-media" style={mediaStyle}>
           {image && !imageFailed ? (
             <>
               <div className="media-blur-bg" style={{ backgroundImage: `url(${image})` }} />
-              <img src={image} alt={character.name} onError={() => setImageFailed(true)} />
+              <img src={image} alt={character.name} onLoad={handleImageLoad} onError={handleImageError} />
             </>
           ) : (
             <div className="text-avatar large">{character.name.slice(0, 2)}</div>
