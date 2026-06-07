@@ -225,9 +225,20 @@ img {
 }
 
 .app-shell {
-  width: min(1180px, calc(100% - 32px));
+  width: min(1380px, calc(100% - 32px));
   margin: 0 auto;
   padding: 28px 0 54px;
+}
+
+.content-layout {
+  display: grid;
+  grid-template-columns: 304px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.results-panel {
+  min-width: 0;
 }
 
 .page-header {
@@ -268,11 +279,12 @@ img {
 }
 
 .filter-panel {
-  position: relative;
+  position: sticky;
+  top: 16px;
   display: grid;
   gap: 0;
-  overflow: hidden;
-  margin-bottom: 24px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   border: 1px solid var(--line);
   border-radius: 6px;
   background:
@@ -291,9 +303,9 @@ img {
 
 .filter-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: 10px;
   padding: 14px 16px;
   border-bottom: 1px solid rgba(194, 163, 91, 0.2);
 }
@@ -353,7 +365,7 @@ img {
 }
 
 .filter-actions {
-  justify-content: flex-end;
+  justify-content: space-between;
 }
 
 .filter-actions [data-slot="button"],
@@ -368,7 +380,7 @@ img {
 .filter-desktop {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 12px;
   align-items: start;
   padding: 14px 16px 16px;
 }
@@ -404,28 +416,24 @@ img {
 }
 
 .image-version-select {
-  min-width: 72px;
-}
-
-.image-version-select [data-slot="native-select"] {
-  min-width: 72px;
+  min-width: 78px;
   border-color: rgba(211, 177, 99, 0.28);
   border-radius: 5px;
   color: var(--text);
   background: rgba(242, 234, 216, 0.055);
 }
 
-.image-version-select [data-slot="native-select"]:hover {
+.image-version-select:hover {
   background: rgba(242, 234, 216, 0.08);
 }
 
-.image-version-select [data-slot="native-select-icon"] {
+.image-version-select svg {
   color: var(--gold);
 }
 
 .filter-groups {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }
@@ -437,10 +445,6 @@ img {
   border: 1px solid rgba(194, 163, 91, 0.2);
   border-radius: 6px;
   background: rgba(10, 13, 9, 0.36);
-}
-
-.filter-group-card:nth-child(3) {
-  grid-column: 1 / -1;
 }
 
 .filter-group-head {
@@ -471,6 +475,68 @@ img {
 
 .filter-group-actions [data-slot="button"] {
   color: var(--text-muted);
+}
+
+.realm-group-list,
+.realm-group-block,
+.realm-subgroup {
+  display: grid;
+  gap: 10px;
+}
+
+.realm-group-list {
+  gap: 12px;
+}
+
+.realm-subgroup {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.realm-subgroup-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.realm-subgroup-title span {
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.realm-subgroup[data-disabled="true"] .realm-subgroup-title,
+.realm-subgroup[data-disabled="true"] .realm-subgroup-title span {
+  color: var(--text-muted);
+}
+
+.realm-subgroup[data-disabled="true"] .filter-option {
+  border-color: rgba(242, 234, 216, 0.09);
+  background: rgba(242, 234, 216, 0.02);
+}
+
+.realm-subgroup[data-disabled="true"] .filter-option:has([data-state="checked"]) {
+  border-color: rgba(242, 234, 216, 0.12);
+  background: rgba(242, 234, 216, 0.035);
+}
+
+.realm-subgroup[data-disabled="true"] .filter-option:hover {
+  border-color: rgba(242, 234, 216, 0.09);
+  background: rgba(242, 234, 216, 0.02);
+}
+
+.realm-subgroup[data-disabled="true"] .filter-option [data-slot="field-label"] {
+  color: var(--text-muted);
+}
+
+.realm-separator {
+  opacity: 0.74;
 }
 
 .filter-options {
@@ -891,8 +957,20 @@ img {
 
 @media (max-width: 720px) {
   .app-shell {
-    width: min(100% - 20px, 1180px);
+    width: min(100% - 20px, 1380px);
     padding-top: 18px;
+  }
+
+  .content-layout {
+    display: block;
+  }
+
+  .filter-panel {
+    position: relative;
+    top: auto;
+    max-height: none;
+    overflow: hidden;
+    margin-bottom: 16px;
   }
 
   .page-header {

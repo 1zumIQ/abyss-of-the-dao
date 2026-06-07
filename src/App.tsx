@@ -104,40 +104,44 @@ export function App() {
         </div>
       </header>
 
-      <FilterPanel
-        query={query}
-        onQueryChange={setQuery}
-        genders={genders}
-        onGendersChange={setGenders}
-        worlds={worlds}
-        onWorldsChange={setWorlds}
-        realms={realms}
-        onRealmsChange={setRealms}
-        favoritesOnly={favoritesOnly}
-        onFavoritesOnlyChange={setFavoritesOnly}
-        imageVersion={imageVersion}
-        onImageVersionChange={setStoredImageVersion}
-        totalCount={data.characters.length}
-        resultCount={filtered.length}
-        onResetFilters={resetFilters}
-      />
+      <div className="content-layout">
+        <FilterPanel
+          query={query}
+          onQueryChange={setQuery}
+          genders={genders}
+          onGendersChange={setGenders}
+          worlds={worlds}
+          onWorldsChange={setWorlds}
+          realms={realms}
+          onRealmsChange={setRealms}
+          favoritesOnly={favoritesOnly}
+          onFavoritesOnlyChange={setFavoritesOnly}
+          imageVersion={imageVersion}
+          onImageVersionChange={setStoredImageVersion}
+          totalCount={data.characters.length}
+          resultCount={filtered.length}
+          onResetFilters={resetFilters}
+        />
 
-      {filtered.length === 0 ? (
-        <EmptyState />
-      ) : (
-        <section className="character-grid" aria-label="人物列表">
-          {filtered.map((character) => (
-            <CharacterCard
-              key={character.id}
-              character={character}
-              imageVersion={imageVersion}
-              favorite={favoriteNames.has(character.name)}
-              onToggleFavorite={toggleFavorite}
-              onOpen={setSelected}
-            />
-          ))}
-        </section>
-      )}
+        <div className="results-panel">
+          {filtered.length === 0 ? (
+            <EmptyState />
+          ) : (
+            <section className="character-grid" aria-label="人物列表">
+              {filtered.map((character) => (
+                <CharacterCard
+                  key={character.id}
+                  character={character}
+                  imageVersion={imageVersion}
+                  favorite={favoriteNames.has(character.name)}
+                  onToggleFavorite={toggleFavorite}
+                  onOpen={setSelected}
+                />
+              ))}
+            </section>
+          )}
+        </div>
+      </div>
 
       {selected ? <CharacterModal character={selected} imageVersion={imageVersion} onClose={() => setSelected(null)} /> : null}
     </main>

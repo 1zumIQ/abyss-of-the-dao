@@ -5,10 +5,21 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { GENDERS, REALM_TIERS, WORLDS, type Gender, type ImageVersion, type RealmTier, type World } from '../domain/character';
+import {
+  GENDERS,
+  IMMORTAL_REALM_TIERS,
+  REALM_TIERS,
+  UNKNOWN_REALM_TIERS,
+  WORLDS,
+  XUANTIAN_REALM_TIERS,
+  type Gender,
+  type ImageVersion,
+  type RealmTier,
+  type World,
+} from '../domain/character';
 
 interface FilterPanelProps {
   query: string;
@@ -39,6 +50,10 @@ function setAllValues<T>(values: readonly T[]): Set<T> {
   return new Set(values);
 }
 
+function countSelectedValues<T>(values: readonly T[], selected: Set<T>): number {
+  return values.filter((value) => selected.has(value)).length;
+}
+
 function getActiveFilterCount(props: FilterPanelProps): number {
   return [
     props.query.trim().length > 0,
@@ -48,6 +63,17 @@ function getActiveFilterCount(props: FilterPanelProps): number {
     props.favoritesOnly,
   ].filter(Boolean).length;
 }
+
+const IMAGE_VERSION_LABELS: Record<ImageVersion, string> = {
+  v50: '5.0',
+  v49: '4.9',
+};
+
+const REALM_GROUPS = [
+  { title: '玄天界境界', world: '玄天界', values: XUANTIAN_REALM_TIERS },
+  { title: '仙界境界', world: '仙界', values: IMMORTAL_REALM_TIERS },
+  { title: '未知境界', world: '未知', values: UNKNOWN_REALM_TIERS },
+] as const satisfies readonly { title: string; world: World; values: readonly RealmTier[] }[];
 
 export function FilterPanel(props: FilterPanelProps) {
   const activeFilterCount = getActiveFilterCount(props);
@@ -133,26 +159,31 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
 }
 
 export function ImageVersionControl({ imageVersion, onImageVersionChange }: { imageVersion: ImageVersion; onImageVersionChange: (value: ImageVersion) => void }) {
+  const labelId = useId();
   const selectId = useId();
 
   return (
     <div className="image-version-control">
-      <label className="control-heading" htmlFor={selectId}>
+      <label className="control-heading" htmlFor={selectId} id={labelId}>
         <Image aria-hidden="true" />
         <span>图片版本</span>
       </label>
-      <NativeSelect
-        id={selectId}
-        className="image-version-select"
-        size="sm"
+      <Select
         value={imageVersion}
-        onChange={(event) => {
-          onImageVersionChange(event.target.value as ImageVersion);
+        onValueChange={(value) => {
+          onImageVersionChange(value as ImageVersion);
         }}
       >
-        <NativeSelectOption value="v50">5.0</NativeSelectOption>
-        <NativeSelectOption value="v49">4.9</NativeSelectOption>
-      </NativeSelect>
+        <SelectTrigger id={selectId} aria-labelledby={labelId} className="image-version-select" size="sm">
+          <SelectValue>{IMAGE_VERSION_LABELS[imageVersion]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectItem value="v50">5.0</SelectItem>
+            <SelectItem value="v49">4.9</SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -162,7 +193,7 @@ function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
     <div className="filter-groups">
       <CheckboxGroup title="性别" values={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
       <CheckboxGroup title="世界" values={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
-      <CheckboxGroup title="境界" values={REALM_TIERS} selected={props.realms} onChange={props.onRealmsChange} idPrefix={`${props.idPrefix}-realm`} />
+      <RealmCheckboxGroup selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
       <FieldSet className="filter-group-card favorites-filter">
         <FieldLegend>收藏</FieldLegend>
         <Field orientation="horizontal">
@@ -195,7 +226,7 @@ function CheckboxGroup<T extends string>({
   const selectedCount = selected.size;
 
   return (
-    <FieldSet className="filter-group-card">
+    <FieldSet className="filter-group-card" aria-label={title}>
       <div className="filter-group-head">
         <FieldLegend>
           {title}
@@ -221,6 +252,70 @@ function CheckboxGroup<T extends string>({
                 <FieldLabel htmlFor={id}>{value}</FieldLabel>
               </FieldContent>
             </Field>
+          );
+        })}
+      </FieldGroup>
+    </FieldSet>
+  );
+}
+
+function RealmCheckboxGroup({
+  selected,
+  onChange,
+  worlds,
+  idPrefix,
+}: {
+  selected: Set<RealmTier>;
+  onChange: (value: Set<RealmTier>) => void;
+  worlds: Set<World>;
+  idPrefix: string;
+}) {
+  const selectedCount = selected.size;
+
+  return (
+    <FieldSet className="filter-group-card realm-filter" aria-label="境界">
+      <div className="filter-group-head">
+        <FieldLegend>
+          境界
+          <span>{selectedCount}/{REALM_TIERS.length}</span>
+        </FieldLegend>
+        <div className="filter-group-actions">
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(REALM_TIERS))} disabled={selectedCount === REALM_TIERS.length}>
+            全选
+          </Button>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
+            清空
+          </Button>
+        </div>
+      </div>
+      <FieldGroup className="realm-group-list">
+        {REALM_GROUPS.map((group, index) => {
+          const enabled = worlds.has(group.world);
+          const groupSelectedCount = countSelectedValues(group.values, selected);
+
+          return (
+            <div className="realm-group-block" key={group.title}>
+              {index > 0 ? <Separator className="realm-separator" /> : null}
+              <FieldSet className="realm-subgroup" aria-label={group.title} data-disabled={!enabled} disabled={!enabled}>
+                <FieldLegend variant="label" className="realm-subgroup-title">
+                  {group.title}
+                  <span>{groupSelectedCount}/{group.values.length}</span>
+                </FieldLegend>
+                <FieldGroup data-slot="checkbox-group" className="filter-options realm-options">
+                  {group.values.map((value) => {
+                    const id = `${idPrefix}-${value}`;
+                    return (
+                      <Field className="filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
+                        <Checkbox id={id} checked={selected.has(value)} disabled={!enabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
+                        <FieldContent>
+                          <FieldLabel htmlFor={id}>{value}</FieldLabel>
+                        </FieldContent>
+                      </Field>
+                    );
+                  })}
+                </FieldGroup>
+              </FieldSet>
+            </div>
           );
         })}
       </FieldGroup>
