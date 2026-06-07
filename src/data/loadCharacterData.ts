@@ -1,7 +1,7 @@
 import type { CharacterData } from '../domain/character';
 
 export async function loadCharacterData(): Promise<CharacterData> {
-  const response = await fetch('/data.json');
+  const response = await fetch(new URL('data.json', document.baseURI).toString());
   if (!response.ok) {
     throw new Error(`无法加载 data.json: ${response.status}`);
   }
