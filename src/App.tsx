@@ -1,8 +1,110 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CharacterCard } from './components/CharacterCard';
+import { CharacterModal } from './components/CharacterModal';
+import { FilterPanel } from './components/FilterPanel';
+import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
+import { loadCharacterData } from './data/loadCharacterData';
+import { GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
+import { filterCharacters } from './domain/filterCharacters';
+import { useLocalStorageState } from './hooks/useLocalStorage';
+
+const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
+const IMAGE_VERSION_KEY = 'daoyuan_character_gallery_image_version';
+
 export function App() {
+  const [data, setData] = useState<CharacterData | null>(null);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
+  const [worlds, setWorlds] = useState<Set<World>>(() => new Set(WORLDS));
+  const [realms, setRealms] = useState<Set<RealmTier>>(() => new Set(REALM_TIERS));
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoriteList, setFavoriteList] = useLocalStorageState<string[]>(FAVORITES_KEY, []);
+  const [imageVersion, setImageVersion] = useLocalStorageState<ImageVersion>(IMAGE_VERSION_KEY, 'v50');
+  const [selected, setSelected] = useState<CharacterRecord | null>(null);
+
+  const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError('');
+    loadCharacterData()
+      .then((nextData) => {
+        if (!cancelled) setData(nextData);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : '人物数据加载失败');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    if (!data) return [];
+    return filterCharacters(data.characters, {
+      query,
+      genders,
+      worlds,
+      realms,
+      favoritesOnly,
+      favoriteNames,
+    });
+  }, [data, favoriteNames, favoritesOnly, genders, query, realms, worlds]);
+
+  function toggleFavorite(name: string) {
+    setFavoriteList(favoriteNames.has(name) ? favoriteList.filter((item) => item !== name) : [...favoriteList, name]);
+  }
+
+  function retry() {
+    window.location.reload();
+  }
+
+  if (error) return <ErrorState message={error} onRetry={retry} />;
+  if (!data) return <LoadingState />;
+
   return (
     <main className="app-shell">
-      <h1>《道渊》人物小全</h1>
-      <p>静态前端初始化完成。</p>
+      <header className="page-header">
+        <h1>《道渊》人物小全</h1>
+        <p>
+          共 {data.characters.length} 位人物，当前显示 {filtered.length} 位
+        </p>
+      </header>
+
+      <FilterPanel
+        query={query}
+        onQueryChange={setQuery}
+        genders={genders}
+        onGendersChange={setGenders}
+        worlds={worlds}
+        onWorldsChange={setWorlds}
+        realms={realms}
+        onRealmsChange={setRealms}
+        favoritesOnly={favoritesOnly}
+        onFavoritesOnlyChange={setFavoritesOnly}
+        imageVersion={imageVersion}
+        onImageVersionChange={setImageVersion}
+      />
+
+      {filtered.length === 0 ? (
+        <EmptyState />
+      ) : (
+        <section className="character-grid" aria-label="人物列表">
+          {filtered.map((character) => (
+            <CharacterCard
+              key={character.id}
+              character={character}
+              imageVersion={imageVersion}
+              favorite={favoriteNames.has(character.name)}
+              onToggleFavorite={toggleFavorite}
+              onOpen={setSelected}
+            />
+          ))}
+        </section>
+      )}
+
+      {selected ? <CharacterModal character={selected} imageVersion={imageVersion} onClose={() => setSelected(null)} /> : null}
     </main>
   );
 }

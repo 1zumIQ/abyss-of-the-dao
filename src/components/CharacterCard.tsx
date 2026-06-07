@@ -1,0 +1,38 @@
+import { Heart } from 'lucide-react';
+import type { CharacterRecord, ImageVersion } from '../domain/character';
+
+interface CharacterCardProps {
+  character: CharacterRecord;
+  imageVersion: ImageVersion;
+  favorite: boolean;
+  onToggleFavorite: (name: string) => void;
+  onOpen: (character: CharacterRecord) => void;
+}
+
+function imageFor(character: CharacterRecord, version: ImageVersion): string {
+  return character.images[version] || character.images[version === 'v50' ? 'v49' : 'v50'];
+}
+
+export function CharacterCard({ character, imageVersion, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
+  const image = imageFor(character, imageVersion);
+
+  return (
+    <article className="character-card" data-testid={`character-card-${character.name}`}>
+      <button type="button" className="card-open" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
+        {image ? <img src={image} alt={character.name} onError={(event) => event.currentTarget.classList.add('image-error')} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
+        <div className="card-body">
+          <h2>{character.name}</h2>
+          <p>{character.identity || character.position || '身份未载'}</p>
+          <div className="badges">
+            <span>{character.gender}</span>
+            <span>{character.world}</span>
+            <span>{character.realm || character.realmTier}</span>
+          </div>
+        </div>
+      </button>
+      <button type="button" className={favorite ? 'favorite active' : 'favorite'} aria-label={favorite ? `取消收藏 ${character.name}` : `收藏 ${character.name}`} onClick={() => onToggleFavorite(character.name)}>
+        <Heart aria-hidden="true" size={18} fill={favorite ? 'currentColor' : 'none'} />
+      </button>
+    </article>
+  );
+}
