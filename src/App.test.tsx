@@ -309,4 +309,21 @@ describe('App', () => {
 
     expect(within(dialog).getByText('林若')).toBeInTheDocument();
   });
+
+  it('caps wide modal images to the desktop media aspect range', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const modalMedia = dialog.querySelector<HTMLElement>('.modal-media');
+    const image = within(dialog).getByRole('img', { name: '林若悠' });
+
+    Object.defineProperty(image, 'naturalWidth', { value: 1536, configurable: true });
+    Object.defineProperty(image, 'naturalHeight', { value: 1024, configurable: true });
+    fireEvent.load(image);
+
+    expect(modalMedia).not.toBeNull();
+    expect(modalMedia).toHaveStyle({ '--modal-media-aspect': '0.78' });
+  });
 });

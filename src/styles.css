@@ -862,7 +862,7 @@ img {
   position: relative;
   display: flex;
   flex-direction: row;
-  width: min(1040px, 100%);
+  width: min(1240px, 100%);
   max-height: calc(100vh - 48px);
   min-height: 420px;
   overflow: hidden;
@@ -877,7 +877,8 @@ img {
   display: flex;
   justify-content: center;
   align-items: center;
-  flex: 0 0 clamp(220px, 35%, 360px);
+  flex: 0 1 clamp(360px, calc((100vh - 48px) * var(--modal-media-aspect, 0.667)), min(620px, 52vw));
+  min-width: 320px;
   overflow: hidden;
   border-right: 1px solid rgba(194, 163, 91, 0.18);
   background: var(--panel-soft);
@@ -912,6 +913,7 @@ img {
   gap: 16px;
   padding: 24px;
   overflow-y: auto;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -1114,10 +1116,26 @@ img {
     position: relative;
     flex: 0 0 auto;
     height: auto;
-    min-height: 260px;
-    max-height: 48vh;
+    min-height: 0;
+    max-height: none;
+    min-width: 0;
     border-right: 0;
     border-bottom: 1px solid rgba(194, 163, 91, 0.18);
+  }
+
+  .modal-media .media-blur-bg {
+    display: none;
+  }
+
+  .modal-media img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 48vh;
+  }
+
+  .modal-media .text-avatar.large {
+    min-height: 260px;
   }
 
   .modal-content {
