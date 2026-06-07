@@ -1,10 +1,11 @@
-import { realmSortWeight, type CharacterRecord, type Gender, type RealmTier, type World } from './character';
+import { realmSortWeight, type Affiliation, type CharacterRecord, type Gender, type RealmTier, type World } from './character';
 
 export interface CharacterFilters {
   query: string;
   genders: Set<Gender>;
   worlds: Set<World>;
   realms: Set<RealmTier>;
+  affiliations: Set<Affiliation>;
   favoritesOnly: boolean;
   favoriteNames: Set<string>;
 }
@@ -32,6 +33,7 @@ export function filterCharacters(characters: CharacterRecord[], filters: Charact
       if (!filters.genders.has(character.gender)) return false;
       if (!filters.worlds.has(character.world)) return false;
       if (!filters.realms.has(character.realmTier)) return false;
+      if (filters.affiliations.size > 0 && !filters.affiliations.has(character.affiliation as Affiliation)) return false;
       if (filters.favoritesOnly && !filters.favoriteNames.has(character.name)) return false;
       return true;
     })

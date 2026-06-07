@@ -9,12 +9,16 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import {
+  AFFILIATIONS,
   GENDERS,
+  IMMORTAL_AFFILIATIONS,
   IMMORTAL_REALM_TIERS,
   REALM_TIERS,
   UNKNOWN_REALM_TIERS,
   WORLDS,
+  XUANTIAN_AFFILIATIONS,
   XUANTIAN_REALM_TIERS,
+  type Affiliation,
   type Gender,
   type ImageVersion,
   type RealmTier,
@@ -30,6 +34,8 @@ interface FilterPanelProps {
   onWorldsChange: (value: Set<World>) => void;
   realms: Set<RealmTier>;
   onRealmsChange: (value: Set<RealmTier>) => void;
+  affiliations: Set<Affiliation>;
+  onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
   imageVersion: ImageVersion;
@@ -60,6 +66,7 @@ function getActiveFilterCount(props: FilterPanelProps): number {
     props.genders.size !== GENDERS.length,
     props.worlds.size !== WORLDS.length,
     props.realms.size !== REALM_TIERS.length,
+    props.affiliations.size !== AFFILIATIONS.length,
     props.favoritesOnly,
   ].filter(Boolean).length;
 }
@@ -74,6 +81,11 @@ const REALM_GROUPS = [
   { title: '仙界境界', world: '仙界', values: IMMORTAL_REALM_TIERS },
   { title: '未知境界', world: '未知', values: UNKNOWN_REALM_TIERS },
 ] as const satisfies readonly { title: string; world: World; values: readonly RealmTier[] }[];
+
+const AFFILIATION_GROUPS = [
+  { title: '玄天界势力', world: '玄天界', values: XUANTIAN_AFFILIATIONS },
+  { title: '仙界势力', world: '仙界', values: IMMORTAL_AFFILIATIONS },
+] as const satisfies readonly { title: string; world: World; values: readonly Affiliation[] }[];
 
 export function FilterPanel(props: FilterPanelProps) {
   const activeFilterCount = getActiveFilterCount(props);
@@ -194,6 +206,7 @@ function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
       <CheckboxGroup title="性别" values={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
       <CheckboxGroup title="世界" values={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
       <RealmCheckboxGroup selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
+      <AffiliationCheckboxGroup selected={props.affiliations} onChange={props.onAffiliationsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-affiliation`} />
       <FieldSet className="filter-group-card favorites-filter">
         <FieldLegend>收藏</FieldLegend>
         <Field orientation="horizontal">
@@ -290,6 +303,70 @@ function RealmCheckboxGroup({
       </div>
       <FieldGroup className="realm-group-list">
         {REALM_GROUPS.map((group, index) => {
+          const enabled = worlds.has(group.world);
+          const groupSelectedCount = countSelectedValues(group.values, selected);
+
+          return (
+            <div className="realm-group-block" key={group.title}>
+              {index > 0 ? <Separator className="realm-separator" /> : null}
+              <FieldSet className="realm-subgroup" aria-label={group.title} data-disabled={!enabled} disabled={!enabled}>
+                <FieldLegend variant="label" className="realm-subgroup-title">
+                  {group.title}
+                  <span>{groupSelectedCount}/{group.values.length}</span>
+                </FieldLegend>
+                <FieldGroup data-slot="checkbox-group" className="filter-options realm-options">
+                  {group.values.map((value) => {
+                    const id = `${idPrefix}-${value}`;
+                    return (
+                      <Field className="filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
+                        <Checkbox id={id} checked={selected.has(value)} disabled={!enabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
+                        <FieldContent>
+                          <FieldLabel htmlFor={id}>{value}</FieldLabel>
+                        </FieldContent>
+                      </Field>
+                    );
+                  })}
+                </FieldGroup>
+              </FieldSet>
+            </div>
+          );
+        })}
+      </FieldGroup>
+    </FieldSet>
+  );
+}
+
+function AffiliationCheckboxGroup({
+  selected,
+  onChange,
+  worlds,
+  idPrefix,
+}: {
+  selected: Set<Affiliation>;
+  onChange: (value: Set<Affiliation>) => void;
+  worlds: Set<World>;
+  idPrefix: string;
+}) {
+  const selectedCount = selected.size;
+
+  return (
+    <FieldSet className="filter-group-card realm-filter" aria-label="宗门/势力">
+      <div className="filter-group-head">
+        <FieldLegend>
+          宗门/势力
+          <span>{selectedCount}/{AFFILIATIONS.length}</span>
+        </FieldLegend>
+        <div className="filter-group-actions">
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(AFFILIATIONS))} disabled={selectedCount === AFFILIATIONS.length}>
+            全选
+          </Button>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
+            清空
+          </Button>
+        </div>
+      </div>
+      <FieldGroup className="realm-group-list">
+        {AFFILIATION_GROUPS.map((group, index) => {
           const enabled = worlds.has(group.world);
           const groupSelectedCount = countSelectedValues(group.values, selected);
 

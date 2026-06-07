@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCharacterData,
+  cleanupAffiliation,
+  extractAffiliationMap,
+  extractKnownFactions,
   extractReferenceCharacterOverlays,
   extractImageMapFromDeclaration,
   isCharacterEntry,
@@ -55,7 +58,7 @@ describe('parseCharacterEntry', () => {
       id: 2,
       name: '林若悠',
       aliases: ['玉灵宫圣女', '空明幻体'],
-      affiliation: '玉灵宫圣女',
+      affiliation: '玉灵宫',
       gender: '未知',
       world: '仙界',
       realm: '玄仙初期',
@@ -91,7 +94,7 @@ describe('parseCharacterEntry', () => {
     );
 
     expect(character.name).toBe('乔梦玉');
-    expect(character.affiliation).toBe('阵天宗宗主');
+    expect(character.affiliation).toBe('阵天宗');
     expect(character.gender).toBe('女');
     expect(character.world).toBe('玄天界');
     expect(character.realmTier).toBe('合体期');
@@ -166,7 +169,7 @@ describe('parseCharacterEntry', () => {
       {},
     );
 
-    expect(character.affiliation).toBe('柳蛇族最高领袖');
+    expect(character.affiliation).toBe('柳蛇族');
     expect(character.realm).toBe('七阶大圆满妖圣');
   });
 
@@ -285,7 +288,7 @@ describe('buildCharacterData', () => {
     expect(result.stats.missingRealmCount).toBe(0);
     expect(result.characters[0]).toMatchObject({
       name: '青衣',
-      affiliation: '柳蛇族最高领袖',
+      affiliation: '柳蛇族',
       gender: '女',
       world: '玄天界',
       realm: '合体期',
@@ -348,5 +351,112 @@ describe('extractReferenceCharacterOverlays', () => {
         realm: '金丹后期',
       },
     });
+  });
+});
+
+describe('extractAffiliationMap', () => {
+  it('extracts character-to-faction mapping from key-person entries', () => {
+    const entries = [
+      {
+        id: 5,
+        comment: '仙界关键人物',
+        content: [
+          '## 云上瑶池',
+          '- 瑶池之主\u00b7玖柒（女）:超脱境',
+          '- 瑶池理事\u00b7南可熙（女）:半步超脱',
+          '## 天庭',
+          '- 大帝\u00b7慕欣心（女）：仙帝大圆满',
+          '- 公主\u00b7楚星绾（女）：玄仙大圆满',
+        ].join('\n'),
+      },
+      {
+        id: 36,
+        comment: '玄天界关键人物',
+        content: [
+          '# 正道顶尖四大宗门关键人物',
+          '## 广寒宫（女修圣地）',
+          '- 宫主\u00b7瑶汐：大乘后期',
+          '- 圣女\u00b7林雪：化神后期',
+          '# 散修天骄关键人物',
+          '## 高阶散修（炼虚及以上）',
+          '- 叶清（女）：炼虚中期',
+        ].join('\n'),
+      },
+    ];
+
+    const map = extractAffiliationMap(entries);
+    expect(map).toMatchObject({
+      玖柒: '云上瑶池',
+      南可熙: '云上瑶池',
+      慕欣心: '天庭',
+      楚星绾: '天庭',
+      瑶汐: '广寒宫',
+      林雪: '广寒宫',
+      叶清: '散修',
+    });
+  });
+});
+
+describe('extractKnownFactions', () => {
+  it('extracts faction names from bracket-colon format', () => {
+    const entries = [
+      {
+        id: 37,
+        comment: '玄天界主要势力与组织',
+        content: [
+          '# 玄天界主要顶尖势力与组织',
+          '- [广寒宫: 北冥雪原宗门]',
+          '- [蜀山剑门: 中州顶尖剑修宗门]',
+          '- [柳蛇族: 青木域大型妖族]',
+        ].join('\n'),
+      },
+    ];
+
+    const factions = extractKnownFactions(entries);
+    expect(factions).toContain('广寒宫');
+    expect(factions).toContain('蜀山剑门');
+    expect(factions).toContain('柳蛇族');
+    // Also includes static factions
+    expect(factions).toContain('云上瑶池');
+    expect(factions).toContain('天庭');
+  });
+});
+
+describe('cleanupAffiliation', () => {
+  const factions = [
+    '上古妖族圣地', '云上瑶池', '大周仙朝', '九尾天狐族', '柳蛇族',
+    '广寒宫', '蜀山剑门', '万法宗', '合欢宗', '大雷音寺', '万宝楼',
+    '散修',
+  ];
+
+  it('extracts faction from position suffix', () => {
+    expect(cleanupAffiliation('广寒宫圣女', factions)).toBe('广寒宫');
+    expect(cleanupAffiliation('蜀山剑门掌门', factions)).toBe('蜀山剑门');
+    expect(cleanupAffiliation('万法宗宗主', factions)).toBe('万法宗');
+    expect(cleanupAffiliation('合欢宗长老', factions)).toBe('合欢宗');
+  });
+
+  it('matches known faction in long text', () => {
+    expect(cleanupAffiliation('万法宗圣女，名义上为\u201c唐弎\u201d守节的贞妻', factions)).toBe('万法宗');
+    expect(cleanupAffiliation('万宝楼万璇玑贴身侍女，万宝楼收养孤儿', factions)).toBe('万宝楼');
+  });
+
+  it('extracts 散修 from mixed descriptions', () => {
+    expect(cleanupAffiliation('现代穿越者、散修、神级选择系统宿主', factions)).toBe('散修');
+    expect(cleanupAffiliation('散修（苏灿灿的母亲，苏辰的道侣）', factions)).toBe('散修');
+  });
+
+  it('keeps short affiliations as-is', () => {
+    expect(cleanupAffiliation('散修', factions)).toBe('散修');
+    expect(cleanupAffiliation('散修 / 魔女', factions)).toBe('散修');
+    expect(cleanupAffiliation('天庭公主', factions)).toBe('天庭');
+  });
+
+  it('strips faction from 柳蛇族最高领袖', () => {
+    expect(cleanupAffiliation('柳蛇族最高领袖', factions)).toBe('柳蛇族');
+  });
+
+  it('returns empty for empty input', () => {
+    expect(cleanupAffiliation('', factions)).toBe('');
   });
 });

@@ -64,6 +64,7 @@ describe('filterCharacters', () => {
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
       realms: new Set(['合体期', '玄仙境', '未知']),
+      affiliations: new Set(),
       favoritesOnly: false,
       favoriteNames: new Set(),
     });
@@ -77,6 +78,7 @@ describe('filterCharacters', () => {
       genders: new Set(['女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
       realms: new Set(['合体期', '玄仙境', '未知']),
+      affiliations: new Set(),
       favoritesOnly: false,
       favoriteNames: new Set(),
     });
@@ -90,6 +92,7 @@ describe('filterCharacters', () => {
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
       realms: new Set(['合体期', '玄仙境', '未知']),
+      affiliations: new Set(),
       favoritesOnly: true,
       favoriteNames: new Set(['林若悠']),
     });
