@@ -60,6 +60,14 @@ describe('real data build', () => {
       affiliation: '大周仙朝',
       affiliations: ['大周仙朝'],
     });
+    expect(data.characters.find((item) => item.name === '孔灵月')).toMatchObject({
+      affiliation: '五色孔雀族',
+      affiliations: ['五色孔雀族'],
+    });
+    expect(data.characters.find((item) => item.name === '苏千媚')).toMatchObject({
+      affiliation: '九尾天狐族',
+      affiliations: ['九尾天狐族'],
+    });
     expect(data.characters.find((item) => item.name === '长孙镜华')).toMatchObject({
       affiliation: '柳蛇族',
       affiliations: ['柳蛇族'],
