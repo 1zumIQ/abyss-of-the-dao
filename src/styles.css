@@ -859,12 +859,14 @@ img {
 }
 
 .character-modal {
+  --modal-desktop-height: min(calc(100vh - 48px), 760px);
   position: relative;
   display: flex;
   flex-direction: row;
   width: min(1240px, 100%);
-  max-height: calc(100vh - 48px);
-  min-height: 420px;
+  height: var(--modal-desktop-height);
+  max-height: var(--modal-desktop-height);
+  min-height: min(420px, var(--modal-desktop-height));
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -877,7 +879,7 @@ img {
   display: flex;
   justify-content: center;
   align-items: center;
-  flex: 0 1 clamp(360px, calc((100vh - 48px) * var(--modal-media-aspect, 0.667)), min(620px, 52vw));
+  flex: 0 1 clamp(360px, calc(var(--modal-desktop-height) * var(--modal-media-aspect, 0.667)), min(620px, 52vw));
   min-width: 320px;
   overflow: hidden;
   border-right: 1px solid rgba(194, 163, 91, 0.18);
@@ -1110,6 +1112,9 @@ img {
 
   .character-modal {
     flex-direction: column;
+    height: auto;
+    max-height: calc(100vh - 48px);
+    min-height: 0;
   }
 
   .modal-media {

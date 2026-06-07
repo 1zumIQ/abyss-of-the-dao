@@ -42,6 +42,17 @@ describe('styles', () => {
     expect(readRule('.badges')).toContain('margin-top: auto;');
   });
 
+  it('decouples desktop modal media height from text content height', () => {
+    expect(readRule('.character-modal')).toContain('--modal-desktop-height: min(calc(100vh - 48px), 760px);');
+    expect(readRule('.character-modal')).toContain('height: var(--modal-desktop-height);');
+    expect(readRule('.character-modal')).toContain('max-height: var(--modal-desktop-height);');
+    expect(readRule('.modal-media')).toContain('calc(var(--modal-desktop-height) * var(--modal-media-aspect, 0.667))');
+
+    const mobileMarker = '@media (max-width: 720px)';
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: auto;');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100vh - 48px);');
+  });
+
   it('lets mobile modal media follow image height without blur fill', () => {
     const mobileMarker = '@media (max-width: 720px)';
 
