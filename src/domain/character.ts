@@ -49,6 +49,26 @@ export const IMMORTAL_REALM_TIERS = [
 
 export const UNKNOWN_REALM_TIERS = ['未知'] as const satisfies readonly RealmTier[];
 
+export const XUANTIAN_AFFILIATIONS = [
+  '广寒宫', '蜀山剑门', '昆仑道门', '大雷音寺',
+  '天机阁', '太阳神宫', '万法宗', '星道宗', '大周仙朝',
+  '血神宫', '万魂殿', '合欢宗', '尸魔宗',
+  '万宝楼', '黑金阁',
+  '柳蛇族', '九尾天狐族', '蛟龙一族', '神猿族', '万蛛谷',
+  '阵天宗', '符韵门', '青玉宗', '灵墟宗', '湮丹宗',
+  '南梁古国', '蓬莱仙岛',
+  '散修',
+] as const;
+
+export const IMMORTAL_AFFILIATIONS = [
+  '云上瑶池', '天庭', '玉灵宫', '极乐宗', '阴煞宗',
+  '上古妖族圣地', '先天仙族', '真灵血脉', '太古王族',
+] as const;
+
+export const AFFILIATIONS = [...XUANTIAN_AFFILIATIONS, ...IMMORTAL_AFFILIATIONS] as const;
+
+export type Affiliation = (typeof AFFILIATIONS)[number];
+
 export interface CharacterImages {
   v49: string;
   v50: string;

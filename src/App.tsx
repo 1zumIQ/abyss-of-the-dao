@@ -4,7 +4,7 @@ import { CharacterModal } from './components/CharacterModal';
 import { FilterPanel, ImageVersionControl } from './components/FilterPanel';
 import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { loadCharacterData } from './data/loadCharacterData';
-import { GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
+import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
 import { filterCharacters } from './domain/filterCharacters';
 import { useLocalStorageState } from './hooks/useLocalStorage';
 
@@ -27,6 +27,7 @@ export function App() {
   const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
   const [worlds, setWorlds] = useState<Set<World>>(() => new Set(WORLDS));
   const [realms, setRealms] = useState<Set<RealmTier>>(() => new Set(REALM_TIERS));
+  const [affiliations, setAffiliations] = useState<Set<Affiliation>>(() => new Set(AFFILIATIONS));
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_KEY, []);
   const [storedImageVersion, setStoredImageVersion] = useLocalStorageState<unknown>(IMAGE_VERSION_KEY, 'v50');
@@ -66,10 +67,11 @@ export function App() {
       genders,
       worlds,
       realms,
+      affiliations,
       favoritesOnly,
       favoriteNames,
     });
-  }, [data, favoriteNames, favoritesOnly, genders, query, realms, worlds]);
+  }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
 
   function toggleFavorite(name: string) {
     setStoredFavoriteList(favoriteNames.has(name) ? favoriteList.filter((item) => item !== name) : [...favoriteList, name]);
@@ -84,6 +86,7 @@ export function App() {
     setGenders(new Set(GENDERS));
     setWorlds(new Set(WORLDS));
     setRealms(new Set(REALM_TIERS));
+    setAffiliations(new Set(AFFILIATIONS));
     setFavoritesOnly(false);
   }
 
@@ -111,6 +114,8 @@ export function App() {
           onWorldsChange={setWorlds}
           realms={realms}
           onRealmsChange={setRealms}
+          affiliations={affiliations}
+          onAffiliationsChange={setAffiliations}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
           imageVersion={imageVersion}

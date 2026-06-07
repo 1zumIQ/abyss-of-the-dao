@@ -29,6 +29,13 @@ interface RawSource {
 }
 
 type ImageMap = Record<string, string>;
+type AffiliationMap = Record<string, string>;
+
+const KNOWN_FACTIONS_STATIC = [
+  '云上瑶池', '天庭', '玉灵宫', '极乐宗', '阴煞宗',
+  '上古妖族圣地', '先天仙族', '真灵血脉', '太古王族',
+  '万蛛谷',
+] as const;
 export interface CharacterOverlay {
   name?: string;
   aliases?: string[];
@@ -249,9 +256,11 @@ export function buildCharacterData(
   overlays: CharacterOverlayMap = {},
 ): CharacterData {
   const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
+  const affiliationMap = extractAffiliationMap(entries);
+  const knownFactions = extractKnownFactions(entries);
   const characterEntries = entries.filter(isCharacterEntry);
   const characters = characterEntries
-    .map((entry) => parseCharacterEntry(entry, images49, images50))
+    .map((entry) => parseCharacterEntry(entry, images49, images50, affiliationMap, knownFactions))
     .map((character) => applyCharacterOverlay(character, overlays))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
@@ -356,7 +365,13 @@ export function applyCharacterOverlay(character: CharacterRecord, overlays: Char
   };
 }
 
-export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images50: ImageMap): CharacterRecord {
+export function parseCharacterEntry(
+  entry: RawEntry,
+  images49: ImageMap,
+  images50: ImageMap,
+  affiliationMap: AffiliationMap = {},
+  knownFactions: string[] = [],
+): CharacterRecord {
   const content = normalizeText(entry.content ?? '');
   const fields = extractFields(content);
   const comment = normalizeInlineText(entry.comment ?? '');
@@ -367,6 +382,8 @@ export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images5
     ...((fields['别名'] ?? []).flatMap(splitAliases).filter((alias) => alias !== name)),
   ]);
   const realm = firstNonEmpty(fields['境界']);
+  const rawAffiliation = firstNonEmpty(fields['宗门/势力']);
+  const affiliation = affiliationMap[name] ?? cleanupAffiliation(rawAffiliation, knownFactions);
 
   return {
     id: entry.id ?? -1,
@@ -374,7 +391,7 @@ export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images5
     aliases,
     enabled: entry.enabled !== false,
     sourceComment: comment,
-    affiliation: firstNonEmpty(fields['宗门/势力']),
+    affiliation,
     gender: normalizeGender(firstNonEmpty(fields['性别'])),
     world: normalizeWorld(firstNonEmpty(fields['世界']), comment, realm, content),
     realm,
@@ -599,4 +616,142 @@ function normalizeFieldValue(value: string): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// ---------------------------------------------------------------------------
+// Affiliation extraction from world-book entries
+// ---------------------------------------------------------------------------
+
+const keyPersonCommentPattern = /(仙界关键人物|玄天界关键人物)/;
+const factionListCommentPattern = /玄天界主要势力/;
+
+/**
+ * Parse 仙界关键人物 / 玄天界关键人物 entries to build a character→faction map.
+ * Format example:
+ *   ## 广寒宫（女修圣地）
+ *   - 宫主·瑶汐：大乘后期…
+ *   - 圣女·萧曦月：…
+ */
+export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
+  const map: AffiliationMap = {};
+  const keyPersonEntries = entries.filter((e) => keyPersonCommentPattern.test(e.comment ?? ''));
+
+  for (const entry of keyPersonEntries) {
+    const content = entry.content ?? '';
+    let currentFaction = '';
+
+    for (const line of content.split(/\n/)) {
+      const trimmed = line.trim();
+
+      // Match section headers like: ## 广寒宫（女修圣地）  or  ## 散修天骄关键人物
+      const headerMatch = trimmed.match(/^#{1,3}\s*(.+?)\s*$/);
+      if (headerMatch) {
+        const headerText = headerMatch[1]
+          .replace(/[（(][^）)]*[）)]/g, '')  // remove parenthetical notes
+          .replace(/关键人物/g, '')
+          .replace(/[：:].*/g, '')
+          .trim();
+
+        // Sub-categorization headers like "正道顶尖四大宗门关键人物" → skip, keep current faction
+        if (/^(正道|中立|魔道|邪道|顶尖|大型|中型|小型|高阶|中阶|中低阶|低阶|散修天骄)/.test(headerText)) {
+          // If it's a 散修 section, set faction to 散修
+          if (/散修/.test(headerText)) {
+            currentFaction = '散修';
+          }
+          continue;
+        }
+
+        if (headerText) {
+          currentFaction = headerText;
+        }
+        continue;
+      }
+
+      // Match character lines like: - 宫主·瑶汐：…  or  - 瑶汐（女）：…
+      if (!currentFaction) continue;
+      const charMatch = trimmed.match(
+        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:（[^）]*）)?\s*[：:]/,
+      );
+      if (charMatch?.[1]) {
+        const charName = normalizeInlineText(charMatch[1]);
+        if (charName && !map[charName]) {
+          map[charName] = currentFaction;
+        }
+      }
+    }
+  }
+
+  return map;
+}
+
+/**
+ * Extract known faction names from 玄天界主要势力与组织 plus static faction names.
+ * Format: - [广寒宫: 北冥雪原宗门…]
+ */
+export function extractKnownFactions(entries: RawEntry[]): string[] {
+  const factions = new Set<string>(KNOWN_FACTIONS_STATIC);
+  const factionEntries = entries.filter((e) => factionListCommentPattern.test(e.comment ?? ''));
+
+  for (const entry of factionEntries) {
+    const content = entry.content ?? '';
+    const matches = content.matchAll(/\[([^:：\]]+)[：:]/g);
+    for (const match of matches) {
+      const name = normalizeInlineText(match[1]);
+      if (name) factions.add(name);
+    }
+  }
+
+  return [...factions].sort((a, b) => b.length - a.length);
+}
+
+/** Title/position suffixes that follow a faction name */
+const positionSuffixes = /(?:之主|宗主|宫主|掌门|掌教|阁主|门主|圣女|佛女|长老|大长老|太上长老|首座|执法长老|传功长老|外交长老|刑罚长老|大师姐|小师妹|弟子|内门弟子|外门弟子|亲传|大小姐|侍女|贴身侍女|理事|执事|外务执事|公主|圣子|帝女|女王|王女|少主|族长|大祭司|统领|监军|国主|皇帝|太后|大帝|神女|神将|仙官|宗主亲传|圣魂女|谷主|总楼主|堂主)$/;
+
+/**
+ * Clean up a raw affiliation string to extract just the faction name.
+ * Priority: match known faction → strip position suffix → take first segment → truncate.
+ */
+export function cleanupAffiliation(raw: string, knownFactions: string[]): string {
+  if (!raw) return '';
+
+  // Split by common delimiters
+  const segments = raw.split(/[，,、。；;（(]/);
+  const firstSegment = segments[0].trim();
+
+  // 1. Try to find a known faction name in any segment (prioritize first)
+  for (const segment of segments) {
+    const trimmed = segment.trim();
+    for (const faction of knownFactions) {
+      if (trimmed.includes(faction)) {
+        return faction;
+      }
+    }
+  }
+
+  // 2. Try to strip position suffixes from first segment
+  const stripped = firstSegment.replace(positionSuffixes, '');
+  if (stripped !== firstSegment && stripped.length >= 2) {
+    if (stripped.length <= 8) {
+      return stripped;
+    }
+  }
+
+  // 3. Try broader suffix stripping (e.g., 最高领袖, 现任宫主)
+  const broadStripped = firstSegment.replace(/(?:最高领袖|现任宫主|首席大弟子|执剑神将|掌灯小仙官|内门弟子|外门弟子|护宗神兽|天骄|长老之一)$/, '');
+  if (broadStripped !== firstSegment && broadStripped.length >= 2 && broadStripped.length <= 8) {
+    return broadStripped;
+  }
+
+  // 4. Check if it contains 散修
+  if (/散修/.test(raw)) {
+    return '散修';
+  }
+
+  // 5. If the first segment is short enough, use it as-is
+  if (firstSegment.length <= 10) {
+    return firstSegment;
+  }
+
+  // 6. Last resort: truncate to first segment but cap length
+  return firstSegment.slice(0, 10);
 }
