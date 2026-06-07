@@ -935,20 +935,9 @@ img {
   padding-top: 2px;
 }
 
-.markdown-section h3 {
-  margin: 0 0 8px;
-  color: var(--gold-bright);
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
 .markdown-body {
   display: grid;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid rgba(194, 163, 91, 0.16);
-  border-radius: 5px;
-  background: rgba(9, 12, 8, 0.5);
 }
 
 .markdown-body h4,
