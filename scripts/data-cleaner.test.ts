@@ -95,6 +95,78 @@ describe('parseCharacterEntry', () => {
     expect(character.realmTier).toBe('合体期');
     expect(character.images.v50).toBe('qiao.png');
   });
+
+  it('does not include adjacent inline fields in the character name', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 312,
+        comment: '人物详情：宫银叶',
+        enabled: true,
+        keys: ['宫银叶'],
+        content: '姓名：宫银叶 年龄：24岁\n境界：金丹期',
+      },
+      {},
+      { 宫银叶: 'gong.png' },
+    );
+
+    expect(character.name).toBe('宫银叶');
+    expect(character.images.v50).toBe('gong.png');
+  });
+
+  it('uses known headings as field boundaries', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 313,
+        comment: '人物详情：青衣',
+        enabled: true,
+        keys: ['青衣'],
+        content: ['姓名：青衣', '境界：大乘期', '## 角色外观', '青色衣裙。'].join('\n'),
+      },
+      {},
+      {},
+    );
+
+    expect(character.realm).toBe('大乘期');
+    expect(character.rawText).toContain('## 角色外观');
+  });
+
+  it('maps compound identity and realm labels', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 314,
+        comment: '人物详情：辟易川',
+        enabled: true,
+        keys: ['辟易川'],
+        content: '姓名：辟易川 身份/称号：北境妖王 实力等级：金丹后期',
+      },
+      {},
+      { 辟易川: 'bi.png' },
+    );
+
+    expect(character.name).toBe('辟易川');
+    expect(character.identity).toBe('北境妖王');
+    expect(character.realm).toBe('金丹后期');
+    expect(character.images.v50).toBe('bi.png');
+  });
+
+  it('uses adjacent label-like sections as boundaries', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 315,
+        comment: '妖族人物：青衣',
+        enabled: true,
+        keys: ['青衣'],
+        content: ['姓名：青衣', '身份：柳蛇族最高领袖', '生存事迹: 幼年崛起。', '境界：七阶大圆满妖圣'].join(
+          '\n',
+        ),
+      },
+      {},
+      {},
+    );
+
+    expect(character.identity).toBe('柳蛇族最高领袖');
+    expect(character.realm).toBe('七阶大圆满妖圣');
+  });
 });
 
 describe('buildCharacterData', () => {

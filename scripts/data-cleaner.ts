@@ -24,27 +24,135 @@ interface RawSource {
 }
 
 type ImageMap = Record<string, string>;
+type ParsedFieldName =
+  | '姓名'
+  | '名称'
+  | '身份'
+  | '职位'
+  | '地位'
+  | '性别'
+  | '境界'
+  | '种族'
+  | '外貌'
+  | '角色外观'
+  | '性格'
+  | '能力'
+  | '功法'
+  | '神通'
+  | '事迹';
 
 const includeCommentPattern = /(人物详情|详细人物|人物详细|详情人物|仙界人物详情|妖族人物|详细人物设定)/;
 const excludeCommentPattern = /(地点|势力|物品|灵宠|秘境|功法|境界|体系|规则|状态栏|战斗|时间|变量|内容控制|地图)/;
-const labelNames = [
-  '姓名',
-  '名称',
-  '身份',
-  '职位',
-  '地位',
-  '性别',
-  '境界',
-  '种族',
-  '外貌',
-  '角色外观',
-  '性格',
-  '能力',
-  '功法',
-  '神通',
-  '事迹',
-];
 const nonNameWords = /(身法|步|体|诀|经|法|剑|手镯|护身|钓竿|大帝|宗主|圣女|长老|掌教|阁主|夫人|大兄|少主|公主|王|帝)$/;
+const fieldAliases = new Map<string, ParsedFieldName | undefined>([
+  ['姓名', '姓名'],
+  ['名称', '名称'],
+  ['名字', '名称'],
+  ['道号', '名称'],
+  ['别名', undefined],
+  ['身份', '身份'],
+  ['身份/称号', '身份'],
+  ['身份称号', '身份'],
+  ['称号', '身份'],
+  ['职位', '职位'],
+  ['职业', '职位'],
+  ['地位', '地位'],
+  ['宗门地位', '地位'],
+  ['性别', '性别'],
+  ['境界', '境界'],
+  ['修为', '境界'],
+  ['实力等级', '境界'],
+  ['等级', '境界'],
+  ['种族', '种族'],
+  ['年龄', undefined],
+  ['灵根', undefined],
+  ['体质', '能力'],
+  ['特殊体质', '能力'],
+  ['外貌', '外貌'],
+  ['容貌', '外貌'],
+  ['外貌描述', '外貌'],
+  ['外貌特征', '外貌'],
+  ['角色外观', '角色外观'],
+  ['形体', '外貌'],
+  ['面容', '外貌'],
+  ['衣着习惯', '外貌'],
+  ['足部', '外貌'],
+  ['性格', '性格'],
+  ['角色性格', '性格'],
+  ['核心性格', '性格'],
+  ['性格与行为', '性格'],
+  ['行事作风', '性格'],
+  ['行为习惯', '性格'],
+  ['能力', '能力'],
+  ['核心能力', '能力'],
+  ['特殊手段', '能力'],
+  ['底牌', '能力'],
+  ['功法', '功法'],
+  ['功法能力', '功法'],
+  ['功法/能力', '功法'],
+  ['主修功法', '功法'],
+  ['主修', '功法'],
+  ['核心', '能力'],
+  ['神通', '神通'],
+  ['本命法器', '能力'],
+  ['法宝', '能力'],
+  ['护身法宝', '能力'],
+  ['拥有武器', '能力'],
+  ['特殊技能与道具', '能力'],
+  ['特性', '能力'],
+  ['事迹', '事迹'],
+  ['地位事迹', '事迹'],
+  ['宗门地位/事迹', '事迹'],
+  ['行为记录', '事迹'],
+  ['特殊经历', '事迹'],
+  ['人生理念', '事迹'],
+  ['行动准则', '事迹'],
+  ['禁忌/厌恶', undefined],
+  ['兴趣爱好', undefined],
+  ['典型行为模式', undefined],
+  ['优点', undefined],
+  ['缺点', undefined],
+  ['口头禅/常用语', undefined],
+  ['内在表现', undefined],
+  ['基础', undefined],
+  ['基础信息', undefined],
+  ['基本信息', undefined],
+  ['角色信息', undefined],
+  ['其他', undefined],
+  ['出身', undefined],
+]);
+const sectionHeadingNames = [
+  '基础',
+  '基础信息',
+  '基本信息',
+  '角色信息',
+  '外貌',
+  '外貌特征',
+  '角色外观',
+  '角色性格',
+  '性格与行为',
+  '能力',
+  '核心能力',
+  '功法能力',
+  '功法/能力',
+  '特殊技能与道具',
+  '地位事迹',
+  '宗门地位/事迹',
+  '行为记录',
+  '其他',
+];
+const labelPatternSource = [...fieldAliases.keys()]
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join('|');
+const sectionHeadingPatternSource = sectionHeadingNames
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join('|');
+const genericBoundaryLabelPatternSource = '[\\u3400-\\u9fff\\w/()（）-]{2,32}';
+const inlineBoundaryPattern = new RegExp(
+  `[ \\t]+(?:${labelPatternSource}|${genericBoundaryLabelPatternSource})\\s*[:：].*$`,
+);
 
 export function extractImageMapFromDeclaration(source: string, declarationName: string): ImageMap {
   const startToken = `const ${declarationName} =`;
@@ -179,21 +287,27 @@ export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images5
 function extractFields(content: string): Record<string, string[]> {
   const fields: Record<string, string[]> = {};
   const labelPattern = new RegExp(
-    `(?:^|\\n|\\s{2,}|[-·*#]\\s*)(?:[-·*#\\s]*)(?:\\*\\*)?(${labelNames.join('|')})(?:\\*\\*)?\\s*[:：]\\s*`,
-    'g',
+    [
+      `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${labelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
+      `(?:^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-·][ \\t]*)?(?:\\*\\*)?(${sectionHeadingPatternSource})(?:\\*\\*)?[ \\t]*$`,
+      `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${genericBoundaryLabelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
+    ].join('|'),
+    'gm',
   );
   const matches = [...content.matchAll(labelPattern)];
 
   for (let index = 0; index < matches.length; index += 1) {
     const match = matches[index];
-    const label = match?.[1];
+    const label = match?.[1] ?? match?.[2] ?? match?.[3];
     if (!label) continue;
+    const fieldName = fieldAliases.get(label);
+    if (!fieldName) continue;
 
     const start = (match.index ?? 0) + match[0].length;
     const end = matches[index + 1]?.index ?? content.length;
     const value = normalizeFieldValue(content.slice(start, end));
     if (!value) continue;
-    fields[label] = [...(fields[label] ?? []), value];
+    fields[fieldName] = [...(fields[fieldName] ?? []), value];
   }
 
   return fields;
@@ -218,6 +332,7 @@ function isLikelyName(value: string): boolean {
 
 function cleanupName(value: string): string {
   return normalizeInlineText(value)
+    .replace(inlineBoundaryPattern, '')
     .replace(/\(.+\)$/, '')
     .replace(/（.+）$/, '')
     .replace(/^(血神·)/, '')
@@ -263,5 +378,10 @@ function normalizeFieldValue(value: string): string {
   return normalizeText(value)
     .replace(/^\s*[-·]\s*/gm, '')
     .replace(/\*\*/g, '')
+    .replace(inlineBoundaryPattern, '')
     .trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
