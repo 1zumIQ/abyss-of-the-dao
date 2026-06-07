@@ -3,6 +3,7 @@ import {
   GENDERS,
   REALM_TIERS,
   WORLDS,
+  AFFILIATIONS,
   normalizeRealmTier,
   type CharacterData,
   type CharacterImages,
@@ -29,17 +30,14 @@ interface RawSource {
 }
 
 type ImageMap = Record<string, string>;
-type AffiliationMap = Record<string, string>;
+type AffiliationMap = Record<string, string[]>;
 
-const KNOWN_FACTIONS_STATIC = [
-  '云上瑶池', '天庭', '玉灵宫', '极乐宗', '阴煞宗',
-  '上古妖族圣地', '先天仙族', '真灵血脉', '太古王族',
-  '万蛛谷',
-] as const;
+const KNOWN_FACTIONS_STATIC = AFFILIATIONS;
 export interface CharacterOverlay {
   name?: string;
   aliases?: string[];
   affiliation?: string;
+  affiliations?: string[];
   gender?: Gender;
   world?: World;
   realm?: string;
@@ -351,12 +349,16 @@ export function applyCharacterOverlay(character: CharacterRecord, overlays: Char
 
   const realm = overlay.realm ?? character.realm;
   const realmTier = overlay.realmTier ?? (overlay.realm === undefined ? character.realmTier : normalizeRealmTier(realm));
+  const overlayAffiliations = overlay.affiliations ?? (overlay.affiliation === undefined ? undefined : splitAffiliationList(overlay.affiliation));
+  const affiliations = overlayAffiliations ?? character.affiliations ?? splitAffiliationList(character.affiliation);
+  const affiliation = overlay.affiliation ?? (overlayAffiliations ? formatAffiliations(affiliations) : character.affiliation);
 
   return {
     ...character,
     name: overlay.name ?? character.name,
     aliases: overlay.aliases ?? character.aliases,
-    affiliation: overlay.affiliation ?? character.affiliation,
+    affiliation,
+    affiliations,
     gender: overlay.gender ?? character.gender,
     world: overlay.world ?? character.world,
     realm,
@@ -383,7 +385,13 @@ export function parseCharacterEntry(
   ]);
   const realm = firstNonEmpty(fields['境界']);
   const rawAffiliation = firstNonEmpty(fields['宗门/势力']);
-  const affiliation = affiliationMap[name] ?? cleanupAffiliation(rawAffiliation, knownFactions);
+  const mappedAffiliations = affiliationMap[name] ?? [];
+  const rawAffiliations = cleanupAffiliations(rawAffiliation, knownFactions);
+  const affiliations = uniqueStrings([
+    ...(mappedAffiliations.length > 0 ? rawAffiliations.filter((affiliation) => isKnownAffiliation(affiliation, knownFactions)) : rawAffiliations),
+    ...mappedAffiliations,
+  ]);
+  const affiliation = formatAffiliations(affiliations);
 
   return {
     id: entry.id ?? -1,
@@ -392,6 +400,7 @@ export function parseCharacterEntry(
     enabled: entry.enabled !== false,
     sourceComment: comment,
     affiliation,
+    affiliations,
     gender: normalizeGender(firstNonEmpty(fields['性别'])),
     world: normalizeWorld(firstNonEmpty(fields['世界']), comment, realm, content),
     realm,
@@ -412,6 +421,13 @@ function parseCharacterOverlay(value: Record<string, unknown>, label: string): C
       throw new Error(`${label}.aliases must be an array of strings`);
     }
     overlay.aliases = value.aliases.map(normalizeInlineText).filter(Boolean);
+  }
+
+  if ('affiliations' in value) {
+    if (!Array.isArray(value.affiliations) || !value.affiliations.every((item) => typeof item === 'string')) {
+      throw new Error(`${label}.affiliations must be an array of strings`);
+    }
+    overlay.affiliations = uniqueStrings(value.affiliations.map(normalizeInlineText).filter(Boolean));
   }
 
   for (const field of ['name', 'affiliation', 'realm'] as const) {
@@ -635,6 +651,7 @@ const factionListCommentPattern = /玄天界主要势力/;
 export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
   const map: AffiliationMap = {};
   const keyPersonEntries = entries.filter((e) => keyPersonCommentPattern.test(e.comment ?? ''));
+  const knownFactions = extractKnownFactions(entries);
 
   for (const entry of keyPersonEntries) {
     const content = entry.content ?? '';
@@ -646,36 +663,19 @@ export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
       // Match section headers like: ## 广寒宫（女修圣地）  or  ## 散修天骄关键人物
       const headerMatch = trimmed.match(/^#{1,3}\s*(.+?)\s*$/);
       if (headerMatch) {
-        const headerText = headerMatch[1]
-          .replace(/[（(][^）)]*[）)]/g, '')  // remove parenthetical notes
-          .replace(/关键人物/g, '')
-          .replace(/[：:].*/g, '')
-          .trim();
-
-        // Sub-categorization headers like "正道顶尖四大宗门关键人物" → skip, keep current faction
-        if (/^(正道|中立|魔道|邪道|顶尖|大型|中型|小型|高阶|中阶|中低阶|低阶|散修天骄)/.test(headerText)) {
-          // If it's a 散修 section, set faction to 散修
-          if (/散修/.test(headerText)) {
-            currentFaction = '散修';
-          }
-          continue;
-        }
-
-        if (headerText) {
-          currentFaction = headerText;
-        }
+        currentFaction = normalizeKeyPersonHeaderFaction(headerMatch[1], knownFactions);
         continue;
       }
 
       // Match character lines like: - 宫主·瑶汐：…  or  - 瑶汐（女）：…
-      if (!currentFaction) continue;
       const charMatch = trimmed.match(
-        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:（[^）]*）)?\s*[：:]/,
+        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:[（(][^）)]*[）)])?\s*[：:]/,
       );
       if (charMatch?.[1]) {
         const charName = normalizeInlineText(charMatch[1]);
-        if (charName && !map[charName]) {
-          map[charName] = currentFaction;
+        const lineAffiliations = currentFaction ? [currentFaction] : findKnownFactionsInText(trimmed, knownFactions);
+        if (charName) {
+          addMappedAffiliations(map, charName, lineAffiliations);
         }
       }
     }
@@ -712,10 +712,15 @@ const positionSuffixes = /(?:之主|宗主|宫主|掌门|掌教|阁主|门主|�
  * Priority: match known faction → strip position suffix → take first segment → truncate.
  */
 export function cleanupAffiliation(raw: string, knownFactions: string[]): string {
-  if (!raw) return '';
+  return cleanupAffiliations(raw, knownFactions)[0] ?? '';
+}
+
+export function cleanupAffiliations(raw: string, knownFactions: string[]): string[] {
+  if (!raw) return [];
+  const found: string[] = [];
 
   // Split by common delimiters
-  const segments = raw.split(/[，,、。；;（(]/);
+  const segments = raw.split(/[，,、。；;（(\/／+]/);
   const firstSegment = segments[0].trim();
 
   // 1. Try to find a known faction name in any segment (prioritize first)
@@ -723,35 +728,87 @@ export function cleanupAffiliation(raw: string, knownFactions: string[]): string
     const trimmed = segment.trim();
     for (const faction of knownFactions) {
       if (trimmed.includes(faction)) {
-        return faction;
+        found.push(faction);
       }
     }
   }
+  if (found.length > 0) return uniqueStrings(found);
 
   // 2. Try to strip position suffixes from first segment
   const stripped = firstSegment.replace(positionSuffixes, '');
   if (stripped !== firstSegment && stripped.length >= 2) {
     if (stripped.length <= 8) {
-      return stripped;
+      return [stripped];
     }
   }
 
   // 3. Try broader suffix stripping (e.g., 最高领袖, 现任宫主)
   const broadStripped = firstSegment.replace(/(?:最高领袖|现任宫主|首席大弟子|执剑神将|掌灯小仙官|内门弟子|外门弟子|护宗神兽|天骄|长老之一)$/, '');
   if (broadStripped !== firstSegment && broadStripped.length >= 2 && broadStripped.length <= 8) {
-    return broadStripped;
+    return [broadStripped];
   }
 
   // 4. Check if it contains 散修
   if (/散修/.test(raw)) {
-    return '散修';
+    return ['散修'];
   }
 
   // 5. If the first segment is short enough, use it as-is
   if (firstSegment.length <= 10) {
-    return firstSegment;
+    return [firstSegment];
   }
 
   // 6. Last resort: truncate to first segment but cap length
-  return firstSegment.slice(0, 10);
+  return [firstSegment.slice(0, 10)];
+}
+
+function addMappedAffiliations(map: AffiliationMap, name: string, affiliations: string[]): void {
+  const normalized = affiliations.map(normalizeInlineText).filter(Boolean);
+  if (normalized.length === 0) return;
+  map[name] = uniqueStrings([...(map[name] ?? []), ...normalized]);
+}
+
+function normalizeKeyPersonHeaderFaction(rawHeader: string, knownFactions: string[]): string {
+  const headerText = normalizeInlineText(rawHeader)
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/关键人物/g, '')
+    .replace(/[：:].*/g, '')
+    .trim();
+
+  if (/随机相遇指令/.test(headerText) || /^(玄天界|仙界)$/.test(headerText)) {
+    return '';
+  }
+
+  const known = findKnownFactionsInText(headerText, knownFactions);
+  if (known[0]) return known[0];
+  if (/散修/.test(headerText)) return '散修';
+
+  return '';
+}
+
+function findKnownFactionsInText(text: string, knownFactions: string[]): string[] {
+  const found: string[] = [];
+  for (const faction of knownFactions) {
+    if (text.includes(faction)) {
+      found.push(faction);
+    }
+  }
+  return uniqueStrings(found);
+}
+
+function isKnownAffiliation(value: string, knownFactions: string[]): boolean {
+  return knownFactions.includes(value);
+}
+
+function splitAffiliationList(value: string): string[] {
+  return uniqueStrings(
+    value
+      .split(/[、,，;；/／+]/)
+      .map(normalizeInlineText)
+      .filter(Boolean),
+  );
+}
+
+function formatAffiliations(affiliations: string[]): string {
+  return affiliations.join('、');
 }

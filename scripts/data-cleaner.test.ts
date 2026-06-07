@@ -154,6 +154,44 @@ describe('parseCharacterEntry', () => {
     expect(character.images.v50).toBe('bi.png');
   });
 
+  it('combines raw and mapped affiliations into a stable multi-affiliation list', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 82,
+        comment: '人物详细：苏媚',
+        enabled: true,
+        keys: ['苏媚', '苏贵妃'],
+        content: ['## 角色信息', '**名称:** 苏媚 (苏贵妃)', '**职位:** 南梁王贵妃 / 合欢宗暗子', '**境界:** 金丹后期'].join('\n'),
+      },
+      {},
+      {},
+      { 苏媚: ['南梁古国'] },
+      ['合欢宗', '南梁古国'],
+    );
+
+    expect(character.affiliations).toEqual(['合欢宗', '南梁古国']);
+    expect(character.affiliation).toBe('合欢宗、南梁古国');
+  });
+
+  it('does not merge low-confidence raw identity fragments when a mapped affiliation exists', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 14,
+        comment: '详细人物:凌阮阮',
+        enabled: true,
+        keys: ['凌阮阮'],
+        content: ['**姓名**：凌阮阮', '**身份**：极乐圣女', '**境界**：玄仙后期'].join('\n'),
+      },
+      {},
+      {},
+      { 凌阮阮: ['极乐宗'] },
+      ['极乐宗'],
+    );
+
+    expect(character.affiliations).toEqual(['极乐宗']);
+    expect(character.affiliation).toBe('极乐宗');
+  });
+
   it('uses adjacent label-like sections as boundaries', () => {
     const character = parseCharacterEntry(
       {
@@ -386,14 +424,67 @@ describe('extractAffiliationMap', () => {
 
     const map = extractAffiliationMap(entries);
     expect(map).toMatchObject({
-      玖柒: '云上瑶池',
-      南可熙: '云上瑶池',
-      慕欣心: '天庭',
-      楚星绾: '天庭',
-      瑶汐: '广寒宫',
-      林雪: '广寒宫',
-      叶清: '散修',
+      玖柒: ['云上瑶池'],
+      南可熙: ['云上瑶池'],
+      慕欣心: ['天庭'],
+      楚星绾: ['天庭'],
+      瑶汐: ['广寒宫'],
+      林雪: ['广寒宫'],
+      叶清: ['散修'],
     });
+  });
+
+  it('normalizes category headers that contain concrete faction names', () => {
+    const entries = [
+      {
+        id: 36,
+        comment: '玄天界关键人物',
+        content: [
+          '# 散修天骄关键人物',
+          '## 中低阶散修（金丹）',
+          '- 龙傲飞（男）：金丹初期',
+          '# 顶尖势力大周仙朝关键人物',
+          '- 铁血侯·李牧：合体后期',
+          '# 凡人国度-南梁古国关键人物',
+          '- 长乐公主·萧婉儿：凡人',
+          '- 苏贵妃·苏媚：金丹初期，合欢宗暗子',
+        ].join('\n'),
+      },
+    ];
+
+    const map = extractAffiliationMap(entries);
+    expect(map).toMatchObject({
+      龙傲飞: ['散修'],
+      李牧: ['大周仙朝'],
+      萧婉儿: ['南梁古国'],
+      苏媚: ['南梁古国'],
+    });
+  });
+
+  it('does not use generic category headers as affiliations', () => {
+    const entries = [
+      {
+        id: 36,
+        comment: '玄天界关键人物',
+        content: [
+          '# 妖族关键人物',
+          '- 孔灵月（女）：五色孔雀族长，八阶初期妖帝',
+          '- 长孙镜华：四阶初期，柳蛇族长老之女',
+        ].join('\n'),
+      },
+      {
+        id: 37,
+        comment: '玄天界主要势力与组织',
+        content: ['- [五色孔雀族: 东极青木域妖族]', '- [柳蛇族: 青木域大型妖族]'].join('\n'),
+      },
+    ];
+
+    const map = extractAffiliationMap(entries);
+    expect(map).toMatchObject({
+      孔灵月: ['五色孔雀族'],
+      长孙镜华: ['柳蛇族'],
+    });
+    expect(Object.values(map).flat()).not.toContain('妖族');
   });
 });
 

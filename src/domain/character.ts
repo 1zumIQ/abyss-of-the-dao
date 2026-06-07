@@ -54,7 +54,7 @@ export const XUANTIAN_AFFILIATIONS = [
   '天机阁', '太阳神宫', '万法宗', '星道宗', '大周仙朝',
   '血神宫', '万魂殿', '合欢宗', '尸魔宗',
   '万宝楼', '黑金阁',
-  '柳蛇族', '九尾天狐族', '蛟龙一族', '神猿族', '万蛛谷',
+  '柳蛇族', '九尾天狐族', '五色孔雀族', '蛟龙一族', '神猿族', '万蛛谷',
   '阵天宗', '符韵门', '青玉宗', '灵墟宗', '湮丹宗',
   '南梁古国', '蓬莱仙岛',
   '散修',
@@ -80,7 +80,15 @@ export interface CharacterRecord {
   aliases: string[];
   enabled: boolean;
   sourceComment: string;
+  description?: string;
+  identity?: string;
+  position?: string;
+  appearance?: string;
+  personality?: string;
+  ability?: string;
+  deeds?: string;
   affiliation: string;
+  affiliations?: string[];
   gender: Gender;
   world: World;
   realm: string;
@@ -135,6 +143,14 @@ export function normalizeRealmTier(value: string | undefined): RealmTier {
 export function displayRealmLabel(realm: string | undefined, realmTier: RealmTier): string {
   const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
   return label || realmTier;
+}
+
+export function characterAffiliations(character: Pick<CharacterRecord, 'affiliation' | 'affiliations'>): string[] {
+  if (character.affiliations?.length) return character.affiliations;
+  return character.affiliation
+    .split(/[、,，;；/／+]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 export function realmSortWeight(realm: RealmTier): number {

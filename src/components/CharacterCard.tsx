@@ -17,8 +17,65 @@ function imageFor(character: CharacterRecord, version: ImageVersion): string {
   return character.images[version] || character.images[version === 'v50' ? 'v49' : 'v50'];
 }
 
+const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
+const summaryLabels = new Set(['身份', '职位', '职业', '称号', '地位', '外貌', '外观', '外貌描述', '性格', '性格特质', '特点', '特征', '能力', '核心能力', '现状']);
+const metadataLabels = new Set(['姓名', '名称', '名字', '别名', '年龄', '性别', '种族', '灵根', '境界', '修为', '宗门', '宗门/势力', '所属宗门', '所属势力', '世界', '贞洁']);
+
+function cleanSummaryText(value: string | undefined): string {
+  return (value ?? '')
+    .replace(/\*\*/g, '')
+    .replace(/^#+\s*/, '')
+    .replace(/^[\s\-·*]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isUsefulSummary(value: string, affiliation: string): boolean {
+  if (!value || value === '未知' || value === '未载') return false;
+  return value !== affiliation;
+}
+
+function isSectionHeading(value: string): boolean {
+  return /^(角色信息|角色外观|人物设定|功法\/能力|能力与手段|性格与心理|身份地位\/事迹|宗门地位\/事迹|地位事迹)$/.test(value);
+}
+
+function summaryFromRawText(rawText: string, affiliation: string): string {
+  const fallbackLines: string[] = [];
+
+  for (const rawLine of rawText.split(/\n+/)) {
+    const line = cleanSummaryText(rawLine);
+    if (!line || isSectionHeading(line)) continue;
+    if (/[：:]$/.test(line)) continue;
+
+    const labelMatch = line.match(/^([^:：]{1,12})[:：]\s*(.+)$/);
+    if (!labelMatch) {
+      if (isUsefulSummary(line, affiliation)) fallbackLines.push(line);
+      continue;
+    }
+
+    const label = cleanSummaryText(labelMatch[1]);
+    const value = cleanSummaryText(labelMatch[2]);
+    if (metadataLabels.has(label) || !isUsefulSummary(value, affiliation)) continue;
+    if (summaryLabels.has(label)) return value;
+    fallbackLines.push(value);
+  }
+
+  return fallbackLines.find((line) => isUsefulSummary(line, affiliation)) ?? '简介未载';
+}
+
+function cardSummary(character: CharacterRecord): string {
+  for (const field of summaryFieldOrder) {
+    const value = cleanSummaryText(character[field]);
+    if (isUsefulSummary(value, character.affiliation)) return value;
+  }
+
+  return summaryFromRawText(character.rawText, character.affiliation);
+}
+
 export function CharacterCard({ character, imageVersion, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
   const image = imageFor(character, imageVersion);
+  const affiliation = character.affiliation || '宗门/势力未载';
+  const summary = cardSummary(character);
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
@@ -30,8 +87,13 @@ export function CharacterCard({ character, imageVersion, favorite, onToggleFavor
       <button type="button" className="card-open" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
         {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="card-body">
-          <h2>{character.name}</h2>
-          <p>{character.affiliation || '宗门/势力未载'}</p>
+          <div className="card-heading">
+            <h2>{character.name}</h2>
+            <span className="card-affiliation" title={affiliation}>
+              {affiliation}
+            </span>
+          </div>
+          <p>{summary}</p>
           <div className="badges">
             <Badge variant="outline">{character.gender}</Badge>
             <Badge variant="outline">{character.world}</Badge>
