@@ -60,17 +60,11 @@ export interface CharacterRecord {
   aliases: string[];
   enabled: boolean;
   sourceComment: string;
-  identity: string;
-  position: string;
+  affiliation: string;
   gender: Gender;
   world: World;
   realm: string;
   realmTier: RealmTier;
-  race: string;
-  appearance: string;
-  personality: string;
-  ability: string;
-  deeds: string;
   rawText: string;
   images: CharacterImages;
 }

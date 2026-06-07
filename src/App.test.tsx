@@ -27,6 +27,7 @@ const mockData = {
       aliases: ['玉灵宫圣女'],
       enabled: true,
       sourceComment: '详细人物:林若悠',
+      affiliation: '玉灵宫',
       identity: '玉灵宫圣女',
       position: '',
       gender: '女',
@@ -38,7 +39,7 @@ const mockData = {
       personality: '天然呆',
       ability: '空明幻体',
       deeds: '误入上古穷奇巢穴',
-      rawText: '姓名 林若悠 玉灵宫圣女',
+      rawText: ['## 角色信息', '**姓名**：林若悠', '**性格**：天然呆', '- 功法/能力：空明幻体'].join('\n'),
       images: { v49: 'old-lin.png', v50: 'new-lin.png' },
     },
     {
@@ -47,6 +48,7 @@ const mockData = {
       aliases: ['阵天宗宗主'],
       enabled: true,
       sourceComment: '人物详情：乔梦玉',
+      affiliation: '阵天宗',
       identity: '阵天宗宗主',
       position: '',
       gender: '女',
@@ -185,6 +187,32 @@ describe('App', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(openButton).toHaveFocus();
+  });
+
+  it('renders only base metadata cards before markdown details', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const infoGrid = dialog.querySelector('.info-grid');
+    expect(infoGrid).not.toBeNull();
+    expect(within(infoGrid as HTMLElement).getByText('别名')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByText('性别')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByText('世界')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByText('宗门/势力')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByText('境界')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByText('启用状态')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('身份')).not.toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('职位')).not.toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('种族')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: '性格' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: '功法/能力' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: '事迹' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: '原始设定' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: '角色信息' })).toBeInTheDocument();
+    expect(within(dialog).getByText('功法/能力：空明幻体')).toBeInTheDocument();
   });
 
   it('renders a text avatar when a modal image fails to load', async () => {

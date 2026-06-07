@@ -30,7 +30,7 @@ export function CharacterCard({ character, imageVersion, favorite, onToggleFavor
         {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="card-body">
           <h2>{character.name}</h2>
-          <p>{character.identity || character.position || '身份未载'}</p>
+          <p>{character.affiliation || '宗门/势力未载'}</p>
           <div className="badges">
             <Badge variant="outline">{character.gender}</Badge>
             <Badge variant="outline">{character.world}</Badge>

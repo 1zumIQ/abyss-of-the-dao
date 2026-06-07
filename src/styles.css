@@ -894,7 +894,7 @@ img {
 
 .info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -916,38 +916,58 @@ img {
   overflow-wrap: anywhere;
 }
 
-.text-section,
-.raw-section {
+.markdown-section {
   padding-top: 2px;
 }
 
-.text-section h3,
-.raw-section summary {
+.markdown-section h3 {
   margin: 0 0 8px;
   color: var(--gold-bright);
   font-size: 0.95rem;
   font-weight: 700;
 }
 
-.raw-section summary {
-  cursor: pointer;
-}
-
-.text-section p,
-.raw-section pre {
-  margin: 0;
-  color: #e7deca;
-  font-size: 0.94rem;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.raw-section pre {
+.markdown-body {
+  display: grid;
+  gap: 10px;
   padding: 12px;
   border: 1px solid rgba(194, 163, 91, 0.16);
   border-radius: 5px;
   background: rgba(9, 12, 8, 0.5);
+}
+
+.markdown-body h4,
+.markdown-body p,
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0;
+}
+
+.markdown-body h4 {
+  color: #f0d891;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.markdown-body p,
+.markdown-body li {
+  color: #e7deca;
+  font-size: 0.94rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  display: grid;
+  gap: 5px;
+  padding-left: 1.2rem;
+}
+
+.markdown-body strong {
+  color: #f3e5bc;
+  font-weight: 700;
 }
 
 @media (max-width: 920px) {
@@ -1063,5 +1083,15 @@ img {
 
   .modal-content {
     padding: 18px;
+  }
+
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .info-grid {
+    grid-template-columns: 1fr;
   }
 }

@@ -114,7 +114,7 @@ function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (
         aria-label="搜索人物"
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
-        placeholder="搜索姓名、别名、身份、设定..."
+        placeholder="搜索姓名、别名、宗门/势力、设定..."
       />
       <InputGroupAddon align="inline-start" className="filter-search-icon">
         <Search aria-hidden="true" />
