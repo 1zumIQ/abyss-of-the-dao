@@ -72,7 +72,16 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
         <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
           <X aria-hidden="true" />
         </Button>
-        <div className="modal-media">{image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar large">{character.name.slice(0, 2)}</div>}</div>
+        <div className="modal-media">
+          {image && !imageFailed ? (
+            <>
+              <div className="media-blur-bg" style={{ backgroundImage: `url(${image})` }} />
+              <img src={image} alt={character.name} onError={() => setImageFailed(true)} />
+            </>
+          ) : (
+            <div className="text-avatar large">{character.name.slice(0, 2)}</div>
+          )}
+        </div>
         <div className="modal-content">
           <h2>{character.name}</h2>
           <InfoGrid character={character} />
