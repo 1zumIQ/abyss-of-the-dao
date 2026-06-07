@@ -1,11 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildCharacterData, extractImageMapFromDeclaration } from './data-cleaner';
+import {
+  buildCharacterData,
+  extractImageMapFromDeclaration,
+  extractReferenceCharacterOverlays,
+  mergeCharacterOverlayMaps,
+  parseCharacterOverlayMap,
+} from './data-cleaner';
 
 const root = process.cwd();
 const sourceJsonPath = path.join(root, 'data/《道渊》5.0版本.json');
 const referenceHtmlPath = path.join(root, 'html/道渊4.9人物小全.html');
+const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 
 describe('real data build', () => {
   it('extracts images and only keeps character entries', () => {
@@ -16,11 +23,18 @@ describe('real data build', () => {
     ).replaceString;
     const images49 = extractImageMapFromDeclaration(html, 'characters');
     const images50 = extractImageMapFromDeclaration(mvuScript, 'charPortraits');
-    const data = buildCharacterData(source, images49, images50, new Date('2026-06-08T00:00:00.000Z'));
+    const overlays = mergeCharacterOverlayMaps(
+      extractReferenceCharacterOverlays(html),
+      parseCharacterOverlayMap(JSON.parse(fs.readFileSync(manualOverlayPath, 'utf8')) as unknown, 'data/character-overrides.json'),
+    );
+    const data = buildCharacterData(source, images49, images50, new Date('2026-06-08T00:00:00.000Z'), overlays);
 
     expect(data.stats.sourceEntries).toBe(285);
     expect(data.stats.imageCount49).toBe(136);
     expect(data.stats.imageCount50).toBe(148);
+    expect(data.stats.missingGenderCount).toBe(0);
+    expect(data.stats.missingRealmCount).toBe(0);
+    expect(data.stats.missingImageCount).toBe(0);
     expect(data.characters.length).toBeGreaterThanOrEqual(140);
     expect(data.characters.length).toBeLessThanOrEqual(170);
     expect(data.characters.some((item) => /地点|势力|物品|灵宠|秘境/.test(item.sourceComment))).toBe(false);
@@ -30,5 +44,9 @@ describe('real data build', () => {
     });
     expect(data.characters.find((item) => item.name === '乔梦玉')).toBeTruthy();
     expect(data.characters.find((item) => item.name === '白疏影')).toBeTruthy();
+    expect(data.characters.find((item) => item.name === '侯小妹')).toMatchObject({
+      gender: '女',
+      images: expect.objectContaining({ v49: expect.stringContaining('https://') }),
+    });
   });
 });
