@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildCharacterData, extractImageMapFromDeclaration } from './data-cleaner';
 
 const root = process.cwd();
@@ -25,13 +26,23 @@ function getMvuStatusScript(source: unknown): string {
   return script.replaceString;
 }
 
+export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
+  if (pathnames.length === 0) {
+    throw new Error('At least one source file is required');
+  }
+
+  const latestMtimeMs = Math.max(...pathnames.map((pathname) => fs.statSync(pathname).mtimeMs));
+  return new Date(latestMtimeMs);
+}
+
 function main() {
   const source = readJson(sourceJsonPath);
   const html = fs.readFileSync(referenceHtmlPath, 'utf8');
   const mvuStatusScript = getMvuStatusScript(source);
   const images49 = extractImageMapFromDeclaration(html, 'characters');
   const images50 = extractImageMapFromDeclaration(mvuStatusScript, 'charPortraits');
-  const data = buildCharacterData(source, images49, images50);
+  const generatedAt = getGeneratedAtForSourceFiles([sourceJsonPath, referenceHtmlPath]);
+  const data = buildCharacterData(source, images49, images50, generatedAt);
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
@@ -49,4 +60,6 @@ function main() {
   console.log(`[data] wrote ${path.relative(root, outputPath)}`);
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
