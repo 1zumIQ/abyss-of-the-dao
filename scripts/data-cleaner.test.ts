@@ -55,14 +55,16 @@ describe('parseCharacterEntry', () => {
       id: 2,
       name: '林若悠',
       aliases: ['玉灵宫圣女', '空明幻体'],
-      identity: '玉灵宫圣女',
+      affiliation: '玉灵宫圣女',
       gender: '未知',
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      race: '人族',
       images: { v49: 'old.png', v50: 'new.png' },
     });
+    expect(character).not.toHaveProperty('personality');
+    expect(character).not.toHaveProperty('ability');
+    expect(character).not.toHaveProperty('deeds');
   });
 
   it('parses colon and bullet label formats', () => {
@@ -89,8 +91,7 @@ describe('parseCharacterEntry', () => {
     );
 
     expect(character.name).toBe('乔梦玉');
-    expect(character.position).toBe('');
-    expect(character.identity).toBe('阵天宗宗主');
+    expect(character.affiliation).toBe('阵天宗宗主');
     expect(character.gender).toBe('女');
     expect(character.world).toBe('玄天界');
     expect(character.realmTier).toBe('合体期');
@@ -145,7 +146,7 @@ describe('parseCharacterEntry', () => {
     );
 
     expect(character.name).toBe('辟易川');
-    expect(character.identity).toBe('北境妖王');
+    expect(character.affiliation).toBe('北境妖王');
     expect(character.realm).toBe('金丹后期');
     expect(character.images.v50).toBe('bi.png');
   });
@@ -165,8 +166,53 @@ describe('parseCharacterEntry', () => {
       {},
     );
 
-    expect(character.identity).toBe('柳蛇族最高领袖');
+    expect(character.affiliation).toBe('柳蛇族最高领袖');
     expect(character.realm).toBe('七阶大圆满妖圣');
+  });
+
+  it('only extracts the stable base fields and preserves details in raw markdown', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 316,
+        comment: '人物详情：林若悠',
+        enabled: false,
+        keys: ['林若悠', '玉灵宫圣女'],
+        content: [
+          '## 角色信息',
+          '姓名：林若悠',
+          '别名：若悠、小悠',
+          '性别：女',
+          '世界：仙界',
+          '宗门/势力：玉灵宫',
+          '境界：玄仙初期',
+          '种族：人族',
+          '性格：天然呆。',
+          '功法/能力：空明幻体。',
+          '地位事迹：误入上古穷奇巢穴。',
+        ].join('\n'),
+      },
+      {},
+      {},
+    );
+
+    expect(character).toMatchObject({
+      name: '林若悠',
+      aliases: ['玉灵宫圣女', '若悠', '小悠'],
+      enabled: false,
+      affiliation: '玉灵宫',
+      gender: '女',
+      world: '仙界',
+      realm: '玄仙初期',
+      realmTier: '玄仙境',
+      rawText: expect.stringContaining('功法/能力：空明幻体。'),
+    });
+    expect(character).not.toHaveProperty('identity');
+    expect(character).not.toHaveProperty('position');
+    expect(character).not.toHaveProperty('race');
+    expect(character).not.toHaveProperty('appearance');
+    expect(character).not.toHaveProperty('personality');
+    expect(character).not.toHaveProperty('ability');
+    expect(character).not.toHaveProperty('deeds');
   });
 });
 
@@ -239,7 +285,7 @@ describe('buildCharacterData', () => {
     expect(result.stats.missingRealmCount).toBe(0);
     expect(result.characters[0]).toMatchObject({
       name: '青衣',
-      identity: '柳蛇族最高领袖',
+      affiliation: '柳蛇族最高领袖',
       gender: '女',
       world: '玄天界',
       realm: '合体期',

@@ -13,9 +13,7 @@ function searchableText(character: CharacterRecord): string {
   return [
     character.name,
     ...character.aliases,
-    character.identity,
-    character.position,
-    character.race,
+    character.affiliation,
     character.realm,
     character.realmTier,
     character.rawText,

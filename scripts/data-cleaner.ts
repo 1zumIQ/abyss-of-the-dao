@@ -32,17 +32,11 @@ type ImageMap = Record<string, string>;
 export interface CharacterOverlay {
   name?: string;
   aliases?: string[];
-  identity?: string;
-  position?: string;
+  affiliation?: string;
   gender?: Gender;
   world?: World;
   realm?: string;
   realmTier?: RealmTier;
-  race?: string;
-  appearance?: string;
-  personality?: string;
-  ability?: string;
-  deeds?: string;
   images?: Partial<CharacterImages>;
 }
 
@@ -51,19 +45,11 @@ export type CharacterOverlayMap = Record<string, CharacterOverlay>;
 type ParsedFieldName =
   | '姓名'
   | '名称'
-  | '身份'
-  | '职位'
-  | '地位'
+  | '别名'
+  | '宗门/势力'
   | '性别'
-  | '境界'
-  | '种族'
-  | '外貌'
-  | '角色外观'
-  | '性格'
-  | '能力'
-  | '功法'
-  | '神通'
-  | '事迹';
+  | '世界'
+  | '境界';
 
 const includeCommentPattern = /(人物详情|详细人物|人物详细|详情人物|仙界人物详情|妖族人物|详细人物设定)/;
 const excludeCommentPattern = /(地点|势力|物品|灵宠|秘境|功法|境界|体系|规则|状态栏|战斗|时间|变量|内容控制|地图)/;
@@ -73,64 +59,76 @@ const fieldAliases = new Map<string, ParsedFieldName | undefined>([
   ['名称', '名称'],
   ['名字', '名称'],
   ['道号', '名称'],
-  ['别名', undefined],
-  ['身份', '身份'],
-  ['身份/称号', '身份'],
-  ['身份称号', '身份'],
-  ['称号', '身份'],
-  ['职位', '职位'],
-  ['职业', '职位'],
-  ['地位', '地位'],
-  ['宗门地位', '地位'],
+  ['别名', '别名'],
+  ['别称', '别名'],
+  ['绰号', '别名'],
+  ['宗门/势力', '宗门/势力'],
+  ['宗门势力', '宗门/势力'],
+  ['宗门', '宗门/势力'],
+  ['势力', '宗门/势力'],
+  ['所属宗门', '宗门/势力'],
+  ['所属势力', '宗门/势力'],
+  ['所属', '宗门/势力'],
+  ['阵营', '宗门/势力'],
+  ['身份', '宗门/势力'],
+  ['身份/称号', '宗门/势力'],
+  ['身份称号', '宗门/势力'],
+  ['称号', '宗门/势力'],
+  ['职位', '宗门/势力'],
+  ['职业', '宗门/势力'],
+  ['地位', '宗门/势力'],
+  ['宗门地位', '宗门/势力'],
   ['性别', '性别'],
+  ['世界', '世界'],
+  ['所在世界', '世界'],
   ['境界', '境界'],
   ['修为', '境界'],
   ['实力等级', '境界'],
   ['等级', '境界'],
-  ['种族', '种族'],
+  ['种族', undefined],
   ['年龄', undefined],
   ['灵根', undefined],
-  ['体质', '能力'],
-  ['特殊体质', '能力'],
-  ['外貌', '外貌'],
-  ['容貌', '外貌'],
-  ['外貌描述', '外貌'],
-  ['外貌特征', '外貌'],
-  ['角色外观', '角色外观'],
-  ['形体', '外貌'],
-  ['面容', '外貌'],
-  ['衣着习惯', '外貌'],
-  ['足部', '外貌'],
-  ['性格', '性格'],
-  ['角色性格', '性格'],
-  ['核心性格', '性格'],
-  ['性格与行为', '性格'],
-  ['行事作风', '性格'],
-  ['行为习惯', '性格'],
-  ['能力', '能力'],
-  ['核心能力', '能力'],
-  ['特殊手段', '能力'],
-  ['底牌', '能力'],
-  ['功法', '功法'],
-  ['功法能力', '功法'],
-  ['功法/能力', '功法'],
-  ['主修功法', '功法'],
-  ['主修', '功法'],
-  ['核心', '能力'],
-  ['神通', '神通'],
-  ['本命法器', '能力'],
-  ['法宝', '能力'],
-  ['护身法宝', '能力'],
-  ['拥有武器', '能力'],
-  ['特殊技能与道具', '能力'],
-  ['特性', '能力'],
-  ['事迹', '事迹'],
-  ['地位事迹', '事迹'],
-  ['宗门地位/事迹', '事迹'],
-  ['行为记录', '事迹'],
-  ['特殊经历', '事迹'],
-  ['人生理念', '事迹'],
-  ['行动准则', '事迹'],
+  ['体质', undefined],
+  ['特殊体质', undefined],
+  ['外貌', undefined],
+  ['容貌', undefined],
+  ['外貌描述', undefined],
+  ['外貌特征', undefined],
+  ['角色外观', undefined],
+  ['形体', undefined],
+  ['面容', undefined],
+  ['衣着习惯', undefined],
+  ['足部', undefined],
+  ['性格', undefined],
+  ['角色性格', undefined],
+  ['核心性格', undefined],
+  ['性格与行为', undefined],
+  ['行事作风', undefined],
+  ['行为习惯', undefined],
+  ['能力', undefined],
+  ['核心能力', undefined],
+  ['特殊手段', undefined],
+  ['底牌', undefined],
+  ['功法', undefined],
+  ['功法能力', undefined],
+  ['功法/能力', undefined],
+  ['主修功法', undefined],
+  ['主修', undefined],
+  ['核心', undefined],
+  ['神通', undefined],
+  ['本命法器', undefined],
+  ['法宝', undefined],
+  ['护身法宝', undefined],
+  ['拥有武器', undefined],
+  ['特殊技能与道具', undefined],
+  ['特性', undefined],
+  ['事迹', undefined],
+  ['地位事迹', undefined],
+  ['宗门地位/事迹', undefined],
+  ['行为记录', undefined],
+  ['特殊经历', undefined],
+  ['人生理念', undefined],
+  ['行动准则', undefined],
   ['禁忌/厌恶', undefined],
   ['兴趣爱好', undefined],
   ['典型行为模式', undefined],
@@ -349,17 +347,11 @@ export function applyCharacterOverlay(character: CharacterRecord, overlays: Char
     ...character,
     name: overlay.name ?? character.name,
     aliases: overlay.aliases ?? character.aliases,
-    identity: overlay.identity ?? character.identity,
-    position: overlay.position ?? character.position,
+    affiliation: overlay.affiliation ?? character.affiliation,
     gender: overlay.gender ?? character.gender,
     world: overlay.world ?? character.world,
     realm,
     realmTier,
-    race: overlay.race ?? character.race,
-    appearance: overlay.appearance ?? character.appearance,
-    personality: overlay.personality ?? character.personality,
-    ability: overlay.ability ?? character.ability,
-    deeds: overlay.deeds ?? character.deeds,
     images: overlay.images ? { ...character.images, ...overlay.images } : character.images,
   };
 }
@@ -370,7 +362,10 @@ export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images5
   const comment = normalizeInlineText(entry.comment ?? '');
   const keys = (entry.keys ?? []).map(normalizeInlineText).filter(Boolean);
   const name = pickName(fields, comment, keys, content);
-  const aliases = keys.filter((key) => key !== name);
+  const aliases = uniqueStrings([
+    ...keys.filter((key) => key !== name),
+    ...((fields['别名'] ?? []).flatMap(splitAliases).filter((alias) => alias !== name)),
+  ]);
   const realm = firstNonEmpty(fields['境界']);
 
   return {
@@ -379,17 +374,11 @@ export function parseCharacterEntry(entry: RawEntry, images49: ImageMap, images5
     aliases,
     enabled: entry.enabled !== false,
     sourceComment: comment,
-    identity: firstNonEmpty(fields['身份'], fields['地位']),
-    position: firstNonEmpty(fields['职位']),
+    affiliation: firstNonEmpty(fields['宗门/势力']),
     gender: normalizeGender(firstNonEmpty(fields['性别'])),
-    world: normalizeWorld(comment, realm, content),
+    world: normalizeWorld(firstNonEmpty(fields['世界']), comment, realm, content),
     realm,
     realmTier: normalizeRealmTier(realm),
-    race: firstNonEmpty(fields['种族']),
-    appearance: firstNonEmpty(fields['外貌'], fields['角色外观']),
-    personality: firstNonEmpty(fields['性格']),
-    ability: firstNonEmpty(fields['能力'], fields['功法'], fields['神通']),
-    deeds: firstNonEmpty(fields['事迹']),
     rawText: content,
     images: {
       v49: images49[name] ?? '',
@@ -408,7 +397,7 @@ function parseCharacterOverlay(value: Record<string, unknown>, label: string): C
     overlay.aliases = value.aliases.map(normalizeInlineText).filter(Boolean);
   }
 
-  for (const field of ['name', 'identity', 'position', 'realm', 'race', 'appearance', 'personality', 'ability', 'deeds'] as const) {
+  for (const field of ['name', 'affiliation', 'realm'] as const) {
     if (field in value) {
       overlay[field] = readOverlayString(value[field], `${label}.${field}`);
     }
@@ -539,13 +528,36 @@ function cleanupName(value: string): string {
     .trim();
 }
 
+function splitAliases(value: string): string[] {
+  return value
+    .split(/[、,，;；|\/／]/)
+    .map(normalizeInlineText)
+    .filter(Boolean);
+}
+
+function uniqueStrings(values: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const value of values) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+
+  return result;
+}
+
 function normalizeGender(value: string): Gender {
   if (/男/.test(value)) return '男';
   if (/女/.test(value)) return '女';
   return '未知';
 }
 
-function normalizeWorld(comment: string, realm: string, content: string): World {
+function normalizeWorld(explicitWorld: string, comment: string, realm: string, content: string): World {
+  if (explicitWorld === '玄' || /玄天界/.test(explicitWorld)) return '玄天界';
+  if (explicitWorld === '仙' || /仙界/.test(explicitWorld)) return '仙界';
+  if (explicitWorld === '未知') return '未知';
   if (/仙界/.test(comment) || /真仙|金仙|玄仙|仙帝|超脱/.test(realm)) return '仙界';
   if (/玄天界/.test(comment) || /炼气|筑基|金丹|元婴|化神|炼虚|合体|大乘|渡劫|凡人/.test(realm)) return '玄天界';
   if (/仙界/.test(content)) return '仙界';

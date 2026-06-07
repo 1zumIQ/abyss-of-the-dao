@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
@@ -74,14 +74,7 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
         <div className="modal-content">
           <h2>{character.name}</h2>
           <InfoGrid character={character} />
-          <TextSection title="外貌" value={character.appearance} />
-          <TextSection title="性格" value={character.personality} />
-          <TextSection title="功法/能力" value={character.ability} />
-          <TextSection title="事迹" value={character.deeds} />
-          <details className="raw-section" open>
-            <summary>原始设定</summary>
-            <pre>{character.rawText}</pre>
-          </details>
+          <MarkdownSection value={character.rawText} />
         </div>
       </section>
     </div>
@@ -90,15 +83,13 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
 
 function InfoGrid({ character }: { character: CharacterRecord }) {
   const rows = [
-    ['别名', character.aliases.join('、')],
+    ['别名', character.aliases.join('、') || '未载'],
     ['性别', character.gender],
     ['世界', character.world],
-    ['身份', character.identity],
-    ['职位', character.position],
-    ['种族', character.race],
+    ['宗门/势力', character.affiliation || '未载'],
     ['境界', character.realm || character.realmTier],
     ['启用状态', character.enabled ? '启用' : '未启用'],
-  ].filter(([, value]) => value);
+  ];
 
   return (
     <dl className="info-grid">
@@ -112,12 +103,118 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
   );
 }
 
-function TextSection({ title, value }: { title: string; value: string }) {
+type MarkdownBlock =
+  | { type: 'heading'; text: string }
+  | { type: 'paragraph'; lines: string[] }
+  | { type: 'list'; ordered: boolean; items: string[] };
+
+function MarkdownSection({ value }: { value: string }) {
   if (!value) return null;
   return (
-    <section className="text-section">
-      <h3>{title}</h3>
-      <p>{value}</p>
+    <section className="markdown-section">
+      <h3>原始设定</h3>
+      <div className="markdown-body">{parseMarkdownBlocks(value).map(renderMarkdownBlock)}</div>
     </section>
   );
+}
+
+function parseMarkdownBlocks(value: string): MarkdownBlock[] {
+  const blocks: MarkdownBlock[] = [];
+  let paragraphLines: string[] = [];
+  let listBlock: Extract<MarkdownBlock, { type: 'list' }> | null = null;
+
+  function flushParagraph() {
+    if (paragraphLines.length === 0) return;
+    blocks.push({ type: 'paragraph', lines: paragraphLines });
+    paragraphLines = [];
+  }
+
+  function flushList() {
+    if (!listBlock) return;
+    blocks.push(listBlock);
+    listBlock = null;
+  }
+
+  for (const rawLine of value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')) {
+    const line = rawLine.trimEnd();
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+
+    const heading = trimmed.match(/^(#{1,6})\s*(.+)$/);
+    if (heading) {
+      flushParagraph();
+      flushList();
+      blocks.push({ type: 'heading', text: heading[2].trim() });
+      continue;
+    }
+
+    const bullet = trimmed.match(/^[-*·]\s*(.+)$/);
+    const ordered = trimmed.match(/^\d+[.、]\s*(.+)$/);
+    if (bullet || ordered) {
+      flushParagraph();
+      const nextOrdered = Boolean(ordered);
+      if (listBlock && listBlock.ordered !== nextOrdered) flushList();
+      listBlock ??= { type: 'list', ordered: nextOrdered, items: [] };
+      listBlock.items.push((bullet?.[1] ?? ordered?.[1] ?? '').trim());
+      continue;
+    }
+
+    flushList();
+    paragraphLines.push(trimmed);
+  }
+
+  flushParagraph();
+  flushList();
+  return blocks;
+}
+
+function renderMarkdownBlock(block: MarkdownBlock, index: number) {
+  const keyPrefix = `md-${index}`;
+
+  if (block.type === 'heading') {
+    return <h4 key={keyPrefix}>{renderInlineMarkdown(block.text, keyPrefix)}</h4>;
+  }
+
+  if (block.type === 'list') {
+    const ListTag = block.ordered ? 'ol' : 'ul';
+    return (
+      <ListTag key={keyPrefix}>
+        {block.items.map((item, itemIndex) => (
+          <li key={`${keyPrefix}-${itemIndex}`}>{renderInlineMarkdown(item, `${keyPrefix}-${itemIndex}`)}</li>
+        ))}
+      </ListTag>
+    );
+  }
+
+  return (
+    <p key={keyPrefix}>
+      {block.lines.map((line, lineIndex) => (
+        <Fragment key={`${keyPrefix}-${lineIndex}`}>
+          {lineIndex > 0 ? <br /> : null}
+          {renderInlineMarkdown(line, `${keyPrefix}-${lineIndex}`)}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
+function renderInlineMarkdown(value: string, keyPrefix: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const pattern = /\*\*([^*]+)\*\*/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(value))) {
+    if (match.index > lastIndex) nodes.push(value.slice(lastIndex, match.index));
+    nodes.push(<strong key={`${keyPrefix}-strong-${match.index}`}>{match[1]}</strong>);
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < value.length) nodes.push(value.slice(lastIndex));
+  return nodes;
 }
