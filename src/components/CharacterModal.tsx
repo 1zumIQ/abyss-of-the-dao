@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 
@@ -13,6 +14,11 @@ function imageFor(character: CharacterRecord, version: ImageVersion): string {
 
 export function CharacterModal({ character, imageVersion, onClose }: CharacterModalProps) {
   const image = imageFor(character, imageVersion);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [character.name, image]);
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
@@ -20,7 +26,7 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
         <button type="button" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
           <X aria-hidden="true" size={20} />
         </button>
-        <div className="modal-media">{image ? <img src={image} alt={character.name} /> : <div className="text-avatar large">{character.name.slice(0, 2)}</div>}</div>
+        <div className="modal-media">{image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar large">{character.name.slice(0, 2)}</div>}</div>
         <div className="modal-content">
           <h2>{character.name}</h2>
           <InfoGrid character={character} />

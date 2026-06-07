@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Heart } from 'lucide-react';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 
@@ -15,11 +16,16 @@ function imageFor(character: CharacterRecord, version: ImageVersion): string {
 
 export function CharacterCard({ character, imageVersion, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
   const image = imageFor(character, imageVersion);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [character.name, image]);
 
   return (
     <article className="character-card" data-testid={`character-card-${character.name}`}>
       <button type="button" className="card-open" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
-        {image ? <img src={image} alt={character.name} onError={(event) => event.currentTarget.classList.add('image-error')} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
+        {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="card-body">
           <h2>{character.name}</h2>
           <p>{character.identity || character.position || '身份未载'}</p>
