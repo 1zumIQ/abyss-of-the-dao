@@ -40,7 +40,7 @@ function formatModalMediaAspect(aspect: number): string {
 
 // --- Character name linking via remark plugin ---
 
-const CHARACTER_LINK_PROTOCOL = 'character:';
+const CHARACTER_LINK_PROTOCOL = 'character://';
 
 /** Build a regex that matches any character name in the given set, longest first. */
 function buildNamePattern(names: string[]): RegExp | null {
@@ -314,7 +314,7 @@ function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: Ma
       h6: 'h4',
       a: ({ href, children }: { href?: string; children?: ReactNode }) => {
         if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
-          const name = href.slice(CHARACTER_LINK_PROTOCOL.length);
+          const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
           return (
             <a
               className="character-link"
