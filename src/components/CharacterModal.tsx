@@ -29,8 +29,10 @@ const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
 const MIN_MODAL_MEDIA_ASPECT = 0.62;
 const MAX_MODAL_MEDIA_ASPECT = 0.78;
 const MOBILE_MODAL_MAX_WIDTH = 720;
-const MOBILE_ANCHOR_TOLERANCE = 1;
+const MOBILE_ANCHOR_TOLERANCE = 8;
+const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 420;
+const MOBILE_TRANSITION_GUARD_MS = 80;
 
 type ModalMediaStyle = CSSProperties & {
   '--modal-media-aspect': string;
@@ -181,8 +183,12 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
+  const [isCollapsing, setIsCollapsing] = useState(false);
   const touchStartY = useRef(0);
   const expandTransitionTimeout = useRef<number | null>(null);
+  const collapseTransitionTimeout = useRef<number | null>(null);
+  const anchorCache = useRef(0);
+  const transitionGuard = useRef(false);
 
   const clearExpandTransition = useCallback(() => {
     if (expandTransitionTimeout.current == null) return;
@@ -190,13 +196,30 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     expandTransitionTimeout.current = null;
   }, []);
 
-  const getMobileSummaryAnchor = useCallback(() => {
+  const clearCollapseTransition = useCallback(() => {
+    if (collapseTransitionTimeout.current == null) return;
+    window.clearTimeout(collapseTransitionTimeout.current);
+    collapseTransitionTimeout.current = null;
+  }, []);
+
+  const computeAnchor = useCallback(() => {
     const summary = summaryRef.current;
     const content = contentRef.current;
     if (!summary || !content) return 0;
     const contentPaddingTop = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
     return summary.offsetHeight + contentPaddingTop;
   }, []);
+
+  const updateAnchorCache = useCallback(() => {
+    anchorCache.current = computeAnchor();
+    return anchorCache.current;
+  }, [computeAnchor]);
+
+  /** Return the cached anchor value for hot-path scroll handlers. */
+  const getMobileSummaryAnchor = useCallback(() => {
+    // Use the cached value if available; fall back to live computation.
+    return anchorCache.current || computeAnchor();
+  }, [computeAnchor]);
 
   const focusDialogOutsideSummary = useCallback(() => {
     const activeElement = document.activeElement;
@@ -207,7 +230,8 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 
   const snapContentToDetailsAnchor = useCallback((behavior: ScrollBehavior = 'auto') => {
     const content = contentRef.current;
-    const anchor = getMobileSummaryAnchor();
+    // Always recompute the anchor for snapping to catch layout changes.
+    const anchor = updateAnchorCache();
     if (content && anchor > 0) {
       content.style.setProperty('--modal-summary-anchor', `${anchor}px`);
       if (typeof content.scrollTo === 'function') {
@@ -220,38 +244,49 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
       }
       content.scrollTop = anchor;
     }
-  }, [getMobileSummaryAnchor]);
+  }, [updateAnchorCache]);
 
   const collapseToDetailsAnchor = useCallback(() => {
+    if (transitionGuard.current || isCollapsing || isExpanding) return;
+    transitionGuard.current = true;
+    window.setTimeout(() => { transitionGuard.current = false; }, MOBILE_COLLAPSE_TRANSITION_MS);
+    clearCollapseTransition();
     clearExpandTransition();
     setIsExpanding(false);
+    setIsCollapsing(true);
     focusDialogOutsideSummary();
     setIsCollapsed(true);
-    requestAnimationFrame(() => snapContentToDetailsAnchor('smooth'));
-  }, [clearExpandTransition, focusDialogOutsideSummary, snapContentToDetailsAnchor]);
+    
+    snapContentToDetailsAnchor('auto');
+
+    collapseTransitionTimeout.current = window.setTimeout(() => {
+      setIsCollapsing(false);
+      collapseTransitionTimeout.current = null;
+      snapContentToDetailsAnchor('auto');
+    }, MOBILE_COLLAPSE_TRANSITION_MS);
+  }, [clearCollapseTransition, clearExpandTransition, focusDialogOutsideSummary, snapContentToDetailsAnchor, isCollapsing, isExpanding]);
 
   const expandToFirstAnchor = useCallback(() => {
+    if (transitionGuard.current || isCollapsing || isExpanding) return;
+    transitionGuard.current = true;
+    window.setTimeout(() => { transitionGuard.current = false; }, MOBILE_COLLAPSE_TRANSITION_MS);
+    clearCollapseTransition();
     clearExpandTransition();
     setIsExpanding(true);
     setIsCollapsed(false);
-    requestAnimationFrame(() => {
-      if (contentRef.current) {
-        if (typeof contentRef.current.scrollTo === 'function') {
-          try {
-            contentRef.current.scrollTo({ top: 0, behavior: 'auto' });
-            return;
-          } catch {
-            // Fall back for DOM implementations without smooth scroll options.
-          }
-        }
-        contentRef.current.scrollTop = 0;
-      }
-    });
+
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+
     expandTransitionTimeout.current = window.setTimeout(() => {
       setIsExpanding(false);
       expandTransitionTimeout.current = null;
+      if (contentRef.current) {
+        contentRef.current.scrollTop = 0;
+      }
     }, MOBILE_COLLAPSE_TRANSITION_MS);
-  }, [clearExpandTransition]);
+  }, [clearCollapseTransition, clearExpandTransition, isCollapsing, isExpanding]);
 
   const hasReachedDetailsAnchor = useCallback(
     (scrollTop: number) => {
@@ -264,7 +299,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   const moveExpandedAnchor = useCallback(
     (deltaY: number) => {
       const content = contentRef.current;
-      if (!content || deltaY <= 0) return false;
+      if (!content || deltaY <= 0 || isCollapsing || isExpanding) return false;
       const anchor = getMobileSummaryAnchor();
       if (anchor <= 0) return false;
 
@@ -274,7 +309,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
       }
       return true;
     },
-    [collapseToDetailsAnchor, getMobileSummaryAnchor, hasReachedDetailsAnchor],
+    [collapseToDetailsAnchor, getMobileSummaryAnchor, hasReachedDetailsAnchor, isCollapsing, isExpanding],
   );
 
   const handleMobileTouchStart = useCallback((e: React.TouchEvent) => {
@@ -283,7 +318,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   }, []);
 
   const handleMobileTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!isMobileModalViewport()) return;
+    if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
     const touchY = e.touches[0].clientY;
     const diffY = touchStartY.current - touchY;
     const target = e.target instanceof Element ? e.target : null;
@@ -293,51 +328,73 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
       e.preventDefault();
       touchStartY.current = touchY;
     } else if (isCollapsed && diffY < -15) {
-      if (contentRef.current && contentRef.current.scrollTop <= 0) {
+      if (contentRef.current && contentRef.current.scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
         expandToFirstAnchor();
       }
     }
-  }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor]);
+  }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor, isCollapsing, isExpanding]);
 
   const handleMobileWheel = useCallback((e: React.WheelEvent) => {
-    if (!isMobileModalViewport()) return;
+    if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
     const target = e.target instanceof Element ? e.target : null;
     const startedInContent = target?.closest('.modal-content');
 
     if (!isCollapsed && e.deltaY > 0 && !startedInContent && moveExpandedAnchor(e.deltaY)) {
       e.preventDefault();
     } else if (isCollapsed && e.deltaY < 0) {
-      if (contentRef.current && contentRef.current.scrollTop <= 0) {
+      if (contentRef.current && contentRef.current.scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
         expandToFirstAnchor();
       }
     }
-  }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor]);
+  }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor, isCollapsing, isExpanding]);
 
   const handleMobileScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    if (!isMobileModalViewport()) return;
+    if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
     const scrollTop = e.currentTarget.scrollTop;
     if (!isCollapsed && hasReachedDetailsAnchor(scrollTop)) {
       collapseToDetailsAnchor();
-    } else if (isCollapsed && scrollTop <= 0) {
+    } else if (isCollapsed && scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
       expandToFirstAnchor();
     }
-  }, [collapseToDetailsAnchor, expandToFirstAnchor, hasReachedDetailsAnchor, isCollapsed]);
+  }, [collapseToDetailsAnchor, expandToFirstAnchor, hasReachedDetailsAnchor, isCollapsed, isCollapsing, isExpanding]);
 
   useEffect(() => {
-    if (!isCollapsed || !isMobileModalViewport()) return;
-    focusDialogOutsideSummary();
-    snapContentToDetailsAnchor('smooth');
-    const frame = requestAnimationFrame(() => snapContentToDetailsAnchor('smooth'));
-    const midTransition = window.setTimeout(() => snapContentToDetailsAnchor('smooth'), MOBILE_COLLAPSE_TRANSITION_MS / 2);
-    const afterTransition = window.setTimeout(() => snapContentToDetailsAnchor('auto'), MOBILE_COLLAPSE_TRANSITION_MS);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(midTransition);
-      window.clearTimeout(afterTransition);
-    };
-  }, [focusDialogOutsideSummary, isCollapsed, snapContentToDetailsAnchor]);
+    if (!isMobileModalViewport()) return;
 
-  useEffect(() => clearExpandTransition, [clearExpandTransition]);
+    if (isCollapsing) {
+      focusDialogOutsideSummary();
+      updateAnchorCache();
+      snapContentToDetailsAnchor('auto');
+      
+      const frame = requestAnimationFrame(() => {
+        snapContentToDetailsAnchor('auto');
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [isCollapsing, snapContentToDetailsAnchor, focusDialogOutsideSummary, updateAnchorCache]);
+
+  useEffect(() => {
+    if (!isMobileModalViewport()) return;
+
+    if (isExpanding) {
+      if (contentRef.current) {
+        contentRef.current.scrollTop = 0;
+      }
+      const frame = requestAnimationFrame(() => {
+        if (contentRef.current) {
+          contentRef.current.scrollTop = 0;
+        }
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [isExpanding]);
+
+  useEffect(() => {
+    return () => {
+      clearCollapseTransition();
+      clearExpandTransition();
+    };
+  }, [clearCollapseTransition, clearExpandTransition]);
 
   // Preview overlay states
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -359,6 +416,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     isPreviewOpenRef.current = isPreviewOpen;
   }, [isPreviewOpen]);
 
+
   useEffect(() => {
     setImageFailed(false);
     setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
@@ -369,10 +427,12 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     isFirstRender.current = true; // reset first render when navigating characters
     setIsCollapsed(false); // reset collapsed state on navigation
     setIsExpanding(false);
+    setIsCollapsing(false);
+    clearCollapseTransition();
     clearExpandTransition();
     // Scroll content to top when navigating to a new character
     contentRef.current?.scrollTo(0, 0);
-  }, [character.name, clearExpandTransition, image]);
+  }, [character.name, clearCollapseTransition, clearExpandTransition, image]);
 
   useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -592,7 +652,11 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
             <div className="text-avatar large">{character.name.slice(0, 2)}</div>
           )}
         </div>
-        <div ref={contentRef} className="modal-content" onScroll={handleMobileScroll}>
+        <div
+          ref={contentRef}
+          className={['modal-content', (isCollapsing || isExpanding) && 'is-transitioning'].filter(Boolean).join(' ')}
+          onScroll={handleMobileScroll}
+        >
           <div ref={summaryRef} className="modal-summary">
             <div className="modal-header">
               <h2>{character.name}</h2>
