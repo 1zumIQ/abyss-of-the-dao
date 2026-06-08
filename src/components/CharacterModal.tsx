@@ -681,7 +681,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
                 </Button>
               </div>
             </div>
-            <InfoGrid character={character} />
+            <InfoGrid key={character.name} character={character} />
           </div>
           <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>
@@ -774,20 +774,63 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 }
 
 function InfoGrid({ character }: { character: CharacterRecord }) {
+  const [isAliasExpanded, setIsAliasExpanded] = useState(false);
+  const aliases = character.aliases;
+  const hasManyAliases = aliases.length > 1 && aliases.join('、').length > 24;
+
+  const displayAliases = useMemo(() => {
+    if (!aliases.length) return '未载';
+    if (!hasManyAliases || isAliasExpanded) return aliases.join('、');
+
+    let currentLength = 0;
+    const visible: string[] = [];
+    for (const alias of aliases) {
+      if (currentLength + alias.length > 20 && visible.length >= 1) {
+        break;
+      }
+      visible.push(alias);
+      currentLength += alias.length + 1;
+    }
+    if (visible.length === 0 && aliases.length > 0) {
+      visible.push(aliases[0]);
+    }
+    return visible.join('、');
+  }, [aliases, hasManyAliases, isAliasExpanded]);
+
   const rows = [
-    ['别名', character.aliases.join('、') || '未载'],
-    ['世界', character.world],
-    ['宗门/势力', character.affiliation || '未载'],
-    ['境界', displayRealmLabel(character.realm, character.realmTier)],
-    ['性别', character.gender],
+    { label: '别名', value: aliases, isAlias: true },
+    { label: '世界', value: character.world },
+    { label: '宗门/势力', value: character.affiliation || '未载' },
+    { label: '境界', value: displayRealmLabel(character.realm, character.realmTier) },
+    { label: '性别', value: character.gender },
   ];
 
   return (
     <dl className="info-grid">
-      {rows.map(([label, value]) => (
-        <div key={label} className={label === '别名' ? 'info-grid-alias' : undefined}>
+      {rows.map(({ label, value, isAlias }) => (
+        <div key={label} className={isAlias ? 'info-grid-alias' : undefined}>
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd>
+            {isAlias ? (
+              hasManyAliases ? (
+                <>
+                  <span>{displayAliases}</span>
+                  {!isAliasExpanded && <span className="alias-ellipsis">...</span>}
+                  <button
+                    type="button"
+                    className="alias-toggle-btn"
+                    onClick={() => setIsAliasExpanded(!isAliasExpanded)}
+                  >
+                    {isAliasExpanded ? '收起' : '展开'}
+                  </button>
+                </>
+              ) : (
+                (value as string[]).join('、') || '未载'
+              )
+            ) : (
+              value as string
+            )}
+          </dd>
         </div>
       ))}
     </dl>

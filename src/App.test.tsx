@@ -637,4 +637,56 @@ describe('App', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('truncates long alias lists and toggles full visibility on button click', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...mockData,
+        characters: [
+          {
+            ...mockData.characters[0],
+            name: '冰凤',
+            aliases: [
+              '大周帝后',
+              '凤仪宫主',
+              '九天玄凤金红色凤袍',
+              '面若银盘',
+              '目似水杏',
+              '凤羽花钿',
+              '《天风涅槃经》'
+            ],
+          },
+        ],
+      }),
+    } as Response);
+
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-冰凤');
+    await user.click(within(card).getByRole('button', { name: '查看 冰凤 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '冰凤' });
+    const infoGrid = dialog.querySelector('.info-grid');
+    expect(infoGrid).not.toBeNull();
+
+    // Should be truncated initially: should display the first few but not all, and should show '展开' button
+    expect(within(infoGrid as HTMLElement).getByText('大周帝后、凤仪宫主、九天玄凤金红色凤袍')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('面若银盘')).not.toBeInTheDocument();
+    
+    const toggleBtn = within(infoGrid as HTMLElement).getByRole('button', { name: '展开' });
+    expect(toggleBtn).toBeInTheDocument();
+
+    // Click '展开' to show all aliases
+    await user.click(toggleBtn);
+    expect(within(infoGrid as HTMLElement).getByText('大周帝后、凤仪宫主、九天玄凤金红色凤袍、面若银盘、目似水杏、凤羽花钿、《天风涅槃经》')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByRole('button', { name: '收起' })).toBeInTheDocument();
+
+    // Click '收起' to collapse again
+    await user.click(within(infoGrid as HTMLElement).getByRole('button', { name: '收起' }));
+    expect(within(infoGrid as HTMLElement).getByText('大周帝后、凤仪宫主、九天玄凤金红色凤袍')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('面若银盘')).not.toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByRole('button', { name: '展开' })).toBeInTheDocument();
+  });
 });
