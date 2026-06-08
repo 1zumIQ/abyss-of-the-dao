@@ -1280,7 +1280,7 @@ img {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 8px;
     padding: 12px 10px;
   }
@@ -1376,10 +1376,12 @@ img {
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
     --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));
     --modal-mobile-collapsed-media-height: clamp(200px, 28dvh, 240px);
+    --modal-mobile-summary-window-height: clamp(174px, 32dvh, 232px);
+    --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
-    height: auto;
-    max-height: calc(100vh - 72px);
-    max-height: calc(100dvh - 72px);
+    height: var(--modal-mobile-expanded-frame-height);
+    max-height: min(calc(100vh - 72px), var(--modal-mobile-expanded-frame-height));
+    max-height: min(calc(100dvh - 72px), var(--modal-mobile-expanded-frame-height));
     min-height: 0;
     position: relative;
     transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
@@ -1387,8 +1389,8 @@ img {
   }
 
   .character-modal.is-collapsed {
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
+    height: var(--modal-mobile-expanded-frame-height);
+    max-height: var(--modal-mobile-expanded-frame-height);
   }
 
   .modal-media {
@@ -1419,8 +1421,13 @@ img {
   }
 
   .character-modal.is-expanding .modal-media {
-    transition: height 0.38s cubic-bezier(0.7, 0, 0.84, 0),
-                max-height 0.38s cubic-bezier(0.7, 0, 0.84, 0);
+    transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                max-height 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .character-modal.is-expanding {
+    height: var(--modal-mobile-expanded-frame-height);
+    max-height: var(--modal-mobile-expanded-frame-height);
   }
 
   .modal-media .media-blur-bg {
@@ -1434,6 +1441,10 @@ img {
     height: 100%;
     object-fit: contain;
     z-index: 1;
+  }
+
+  .character-modal.is-expanding .modal-media img {
+    object-position: top center;
   }
 
   /* Collapsed state: smaller image, side gaps allowed */
@@ -1467,8 +1478,8 @@ img {
   }
 
   .character-modal:not(.is-collapsed) .modal-content {
-    flex: 0 1 auto;
-    max-height: clamp(174px, 32dvh, 232px);
+    flex: 0 0 var(--modal-mobile-summary-window-height);
+    max-height: var(--modal-mobile-summary-window-height);
     overflow-y: auto;
     scrollbar-width: none;
   }
