@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { CharacterCard } from './components/CharacterCard';
-import { CharacterModal } from './components/CharacterModal';
+const CharacterModal = lazy(() =>
+  import('./components/CharacterModal').then((m) => ({ default: m.CharacterModal }))
+);
 import { FilterPanel, ImageVersionControl } from './components/FilterPanel';
 import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { loadCharacterData } from './data/loadCharacterData';
@@ -146,14 +148,16 @@ export function App() {
       </div>
 
       {selected ? (
-        <CharacterModal
-          character={selected}
-          allCharacters={data.characters}
-          imageVersion={imageVersion}
-          favoriteNames={favoriteNames}
-          onToggleFavorite={toggleFavorite}
-          onClose={() => setSelected(null)}
-        />
+        <Suspense fallback={null}>
+          <CharacterModal
+            character={selected}
+            allCharacters={data.characters}
+            imageVersion={imageVersion}
+            favoriteNames={favoriteNames}
+            onToggleFavorite={toggleFavorite}
+            onClose={() => setSelected(null)}
+          />
+        </Suspense>
       ) : null}
     </main>
   );
