@@ -44,10 +44,16 @@ const CHARACTER_LINK_PROTOCOL = 'character:';
 
 /** Build a regex that matches any character name in the given set, longest first. */
 function buildNamePattern(names: string[]): RegExp | null {
-  if (names.length === 0) return null;
-  const sorted = [...names].sort((a, b) => b.length - a.length);
+  const unique = [...new Set(names.filter(Boolean))];
+  if (unique.length === 0) return null;
+  const sorted = unique.sort((a, b) => b.length - a.length);
   const escaped = sorted.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return new RegExp(`(${escaped.join('|')})`, 'g');
+}
+
+/** Allow character: protocol links through, sanitize everything else. */
+function characterUrlTransform(url: string): string {
+  return url.startsWith(CHARACTER_LINK_PROTOCOL) ? url : defaultUrlTransform(url);
 }
 
 /**
@@ -55,7 +61,7 @@ function buildNamePattern(names: string[]): RegExp | null {
  * with a `character:` protocol so they can be intercepted by a custom
  * react-markdown link component.
  */
-function remarkCharacterLinks(namePattern: RegExp, currentName: string): Plugin<[], Root> {
+function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>): Plugin<[], Root> {
   return () => (tree: Root) => {
     visit(tree, 'text', (node: Text, index, parent) => {
       if (!parent || index == null) return;
@@ -67,8 +73,8 @@ function remarkCharacterLinks(namePattern: RegExp, currentName: string): Plugin<
 
       while ((match = namePattern.exec(text)) !== null) {
         const name = match[1];
-        // Don't link the current character's own name
-        if (name === currentName) continue;
+        // Don't link the current character's own name or aliases
+        if (excludeNames.has(name)) continue;
         const start = match.index;
         if (start > lastIndex) {
           parts.push({ type: 'text', value: text.slice(lastIndex, start) });
@@ -111,6 +117,24 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     }
     return map;
   }, [allCharacters]);
+
+  /** All matchable names: primary names + aliases from every character. */
+  const allMatchableNames = useMemo(() => {
+    const names: string[] = [];
+    for (const c of allCharacters) {
+      names.push(c.name);
+      for (const alias of c.aliases) {
+        if (alias) names.push(alias);
+      }
+    }
+    return names;
+  }, [allCharacters]);
+
+  /** Names to exclude from linking (current character's name + aliases). */
+  const currentExcludeNames = useMemo(
+    () => new Set([character.name, ...character.aliases.filter(Boolean)]),
+    [character],
+  );
 
   const navigateTo = useCallback(
     (name: string) => {
@@ -232,7 +256,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
         <div ref={contentRef} className="modal-content">
           <h2>{character.name}</h2>
           <InfoGrid character={character} />
-          <MarkdownSection value={character.rawText} characterNames={allCharacters.map((c) => c.name)} currentName={character.name} onNavigate={navigateTo} />
+          <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>
       </section>
     </div>
@@ -264,21 +288,21 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
 interface MarkdownSectionProps {
   value: string;
   characterNames: string[];
-  currentName: string;
+  excludeNames: ReadonlySet<string>;
   onNavigate: (name: string) => void;
 }
 
-function MarkdownSection({ value, characterNames, currentName, onNavigate }: MarkdownSectionProps) {
+function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: MarkdownSectionProps) {
   if (!value) return null;
 
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
   const remarkPlugins = useMemo(() => {
     const plugins: Plugin[] = [remarkBreaks];
     if (namePattern) {
-      plugins.push(remarkCharacterLinks(namePattern, currentName));
+      plugins.push(remarkCharacterLinks(namePattern, excludeNames));
     }
     return plugins;
-  }, [namePattern, currentName]);
+  }, [namePattern, excludeNames]);
 
   const components = useMemo<Components>(
     () => ({
@@ -323,9 +347,7 @@ function MarkdownSection({ value, characterNames, currentName, onNavigate }: Mar
         <ReactMarkdown
           remarkPlugins={remarkPlugins}
           components={components}
-          urlTransform={(url) =>
-            url.startsWith(CHARACTER_LINK_PROTOCOL) ? url : defaultUrlTransform(url)
-          }
+          urlTransform={characterUrlTransform}
         >
           {value}
         </ReactMarkdown>
