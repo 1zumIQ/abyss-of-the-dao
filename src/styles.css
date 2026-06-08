@@ -184,6 +184,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   color: var(--text);
   background:
     linear-gradient(180deg, rgba(226, 200, 120, 0.045), transparent 240px),
@@ -725,6 +726,7 @@ img {
 
 .filter-sheet {
   max-height: min(88vh, 760px);
+  max-height: min(88dvh, 760px);
   border-color: var(--line);
   border-radius: 14px 14px 0 0;
   background: var(--panel);
