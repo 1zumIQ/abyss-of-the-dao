@@ -5,7 +5,7 @@ import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
-import type { Plugin } from 'unified';
+import type { Plugin, PluggableList } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
 
@@ -61,7 +61,7 @@ function characterUrlTransform(url: string): string {
  * with a `character:` protocol so they can be intercepted by a custom
  * react-markdown link component.
  */
-function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>): Plugin<[], Root> {
+function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     visit(tree, 'text', (node: Text, index, parent) => {
       if (!parent || index == null) return;
@@ -297,7 +297,7 @@ function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: Ma
 
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
   const remarkPlugins = useMemo(() => {
-    const plugins: Plugin[] = [remarkBreaks];
+    const plugins: PluggableList = [remarkBreaks];
     if (namePattern) {
       plugins.push(remarkCharacterLinks(namePattern, excludeNames));
     }
