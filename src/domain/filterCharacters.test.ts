@@ -94,7 +94,7 @@ describe('filterCharacters', () => {
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
       realms: new Set(['合体期', '玄仙境', '未知']),
-      affiliations: new Set(),
+      affiliations: new Set(AFFILIATIONS),
       favoritesOnly: false,
       favoriteNames: new Set(),
     });
@@ -102,18 +102,32 @@ describe('filterCharacters', () => {
     expect(result.map((item) => item.name)).toEqual(['乔梦玉']);
   });
 
-  it('combines filters and sorts unknown realms last', () => {
+  it('combines filters and sorts by realm tier', () => {
     const result = filterCharacters(characters, {
       query: '',
       genders: new Set(['女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
       realms: new Set(['合体期', '玄仙境', '未知']),
+      affiliations: new Set(AFFILIATIONS),
+      favoritesOnly: false,
+      favoriteNames: new Set(),
+    });
+
+    expect(result.map((item) => item.name)).toEqual(['乔梦玉', '林若悠']);
+  });
+
+  it('returns no characters when no affiliations are selected', () => {
+    const result = filterCharacters(characters, {
+      query: '',
+      genders: new Set(['男', '女', '未知']),
+      worlds: new Set(['玄天界', '仙界', '未知']),
+      realms: new Set(['金丹期', '合体期', '玄仙境', '未知']),
       affiliations: new Set(),
       favoritesOnly: false,
       favoriteNames: new Set(),
     });
 
-    expect(result.map((item) => item.name)).toEqual(['乔梦玉', '林若悠', '未知人']);
+    expect(result).toEqual([]);
   });
 
   it('filters favorites by name', () => {
@@ -122,7 +136,7 @@ describe('filterCharacters', () => {
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
       realms: new Set(['合体期', '玄仙境', '未知']),
-      affiliations: new Set(),
+      affiliations: new Set(AFFILIATIONS),
       favoritesOnly: true,
       favoriteNames: new Set(['林若悠']),
     });

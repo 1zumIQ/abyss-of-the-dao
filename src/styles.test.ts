@@ -22,11 +22,13 @@ describe('styles', () => {
     expect(readRule('.filter-panel')).toContain('width: var(--desktop-filter-width);');
   });
 
-  it('pins the desktop filter while keeping the gallery centered on the viewport', () => {
+  it('pins the desktop filter while centering the gallery in the remaining desktop area', () => {
     expect(readRule('.app-shell')).toContain('--desktop-filter-rail: calc(var(--desktop-page-gutter) + var(--desktop-filter-width) + var(--desktop-filter-gap));');
     expect(readRule('.app-shell')).toContain('--desktop-safe-content-width: calc(100vw - var(--desktop-filter-rail) - var(--desktop-filter-rail));');
-    expect(readRule('.app-shell')).toContain('width: min(1380px, calc(100% - 32px), max(840px, var(--desktop-safe-content-width)));');
-    expect(readRule('.app-shell')).toContain('margin: 0 auto;');
+    expect(readRule('.app-shell')).toContain('--desktop-content-shift: calc((var(--desktop-filter-width) + var(--desktop-filter-gap)) / 2);');
+    expect(readRule('.app-shell')).toContain('--desktop-shell-width: min(1380px, calc(100% - 32px), max(840px, var(--desktop-safe-content-width)));');
+    expect(readRule('.app-shell')).toContain('width: var(--desktop-shell-width);');
+    expect(readRule('.app-shell')).toContain('margin: 0 0 0 calc((100vw - var(--desktop-shell-width)) / 2 + var(--desktop-content-shift));');
     expect(readRule('.content-layout')).toContain('display: block;');
     expect(readRule('.filter-panel')).toContain('position: fixed;');
     expect(readRule('.filter-panel')).toContain('top: var(--desktop-page-gutter);');
@@ -50,6 +52,9 @@ describe('styles', () => {
   });
 
   it('keeps filter status, favorites, and reset on one compact row', () => {
+    expect(readRule('.filter-panel')).toContain('grid-template-rows: auto minmax(0, 1fr);');
+    expect(readRule('.filter-toolbar')).toContain('align-self: start;');
+    expect(readRule('.filter-toolbar')).toContain('align-content: start;');
     expect(readRule('.filter-toolbar-status')).toContain('display: flex;');
     expect(readRule('.filter-toolbar-status')).toContain('align-items: center;');
     expect(readRule('.filter-toolbar-status')).toContain('justify-content: space-between;');
@@ -58,8 +63,15 @@ describe('styles', () => {
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
-    expect(readRule('.filter-accordion-trigger')).toContain('width: 100%;');
+    expect(readRule('.filter-group-head')).toContain('justify-content: flex-start;');
+    expect(readRule('.filter-group-head')).toContain('overflow: hidden;');
+    expect(readRule('.filter-accordion-trigger')).toContain('flex: 0 1 auto;');
+    expect(readRule('.filter-accordion-trigger')).toContain('width: auto;');
     expect(readRule('.filter-accordion-trigger')).toContain('justify-content: space-between;');
+    expect(readRule('.filter-group-actions')).toContain('justify-content: flex-start;');
+    expect(readRule('.filter-group-actions [data-slot="button"]')).toContain('height: 20px;');
+    expect(readRule('.filter-group-actions [data-slot="button"]')).toContain('padding-inline: 5px;');
+    expect(readRule('.filter-group-actions [data-slot="button"]')).toContain('font-size: 0.66rem;');
     expect(readRule('.filter-accordion-panel[hidden]')).toContain('display: none;');
   });
 
