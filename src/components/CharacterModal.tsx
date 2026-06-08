@@ -3,11 +3,11 @@ import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import type { Plugin } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
-import { visit } from 'unist-util-visit';
+import { visit, SKIP } from 'unist-util-visit';
 
 interface CharacterModalProps {
   character: CharacterRecord;
@@ -86,6 +86,7 @@ function remarkCharacterLinks(namePattern: RegExp, currentName: string): Plugin<
         parts.push({ type: 'text', value: text.slice(lastIndex) });
       }
       parent.children.splice(index, 1, ...parts);
+      return [SKIP, index + parts.length];
     });
   };
 }
@@ -319,7 +320,13 @@ function MarkdownSection({ value, characterNames, currentName, onNavigate }: Mar
   return (
     <section className="markdown-section">
       <div className="markdown-body">
-        <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
+        <ReactMarkdown
+          remarkPlugins={remarkPlugins}
+          components={components}
+          urlTransform={(url) =>
+            url.startsWith(CHARACTER_LINK_PROTOCOL) ? url : defaultUrlTransform(url)
+          }
+        >
           {value}
         </ReactMarkdown>
       </div>
