@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, X } from 'lucide-react';
+import { ArrowLeft, ChevronUp, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { displayRealmLabel } from '../domain/character';
@@ -289,12 +289,22 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     }, MOBILE_COLLAPSE_TRANSITION_MS);
   }, [clearCollapseTransition, clearExpandTransition, isCollapsing, isExpanding]);
 
+  const getMobileCollapseThreshold = useCallback(() => {
+    const summary = summaryRef.current;
+    const content = contentRef.current;
+    if (!summary || !content) return 15;
+    const S = summary.offsetHeight;
+    const V = content.clientHeight;
+    const contentPaddingTop = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
+    return Math.max(15, S + contentPaddingTop - V);
+  }, []);
+
   const hasReachedDetailsAnchor = useCallback(
     (scrollTop: number) => {
-      const anchor = getMobileSummaryAnchor();
-      return anchor > 0 ? scrollTop >= anchor - MOBILE_ANCHOR_TOLERANCE : scrollTop > 10;
+      const threshold = getMobileCollapseThreshold();
+      return scrollTop >= threshold - 4;
     },
-    [getMobileSummaryAnchor],
+    [getMobileCollapseThreshold],
   );
 
   const moveExpandedAnchor = useCallback(
@@ -701,7 +711,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
             }
           }}
         >
-          <ChevronDown className="mobile-scroll-arrow" />
+          <ChevronUp className="mobile-scroll-arrow" />
         </div>
       )}
 

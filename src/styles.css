@@ -1497,6 +1497,10 @@ img {
     gap: 10px;
   }
 
+  .character-modal:not(.is-collapsed) .modal-summary {
+    min-height: calc(var(--modal-mobile-summary-window-height) - 28px);
+  }
+
   .character-modal:not(.is-collapsed) .modal-content {
     flex: 0 0 var(--modal-mobile-summary-window-height);
     max-height: var(--modal-mobile-summary-window-height);
@@ -1517,6 +1521,17 @@ img {
 
   .modal-content.is-transitioning {
     overflow-y: hidden !important;
+  }
+
+  .character-modal .markdown-section {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .character-modal.is-collapsed:not(.is-expanding) .markdown-section {
+    opacity: 1;
+    pointer-events: auto;
   }
 
 
