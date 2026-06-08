@@ -270,9 +270,20 @@ function FilterAccordionSection({
             <span>{title}</span>
             <span>{countLabel}</span>
           </span>
-          <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </Button>
         <div className="filter-group-actions">{actions}</div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="filter-accordion-toggle"
+          aria-label={open ? '收起筛选组' : '展开筛选组'}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <ChevronDown data-icon="inline-end" aria-hidden="true" />
+        </Button>
       </div>
       <div id={panelId} className="filter-accordion-panel" hidden={!open}>
         {children}
