@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronUp, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
@@ -13,10 +13,12 @@ import { FavoriteButton } from './FavoriteButton';
 interface CharacterModalProps {
   character: CharacterRecord;
   allCharacters: CharacterRecord[];
+  filteredCharacters: CharacterRecord[];
   imageVersion: ImageVersion;
   onClose: () => void;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
+  onSelectCharacter?: (character: CharacterRecord) => void;
 }
 
 
@@ -117,16 +119,33 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
   };
 }
 
-export function CharacterModal({ character: initialCharacter, allCharacters, imageVersion, onClose, favoriteNames, onToggleFavorite }: CharacterModalProps) {
+export function CharacterModal({
+  character: initialCharacter,
+  allCharacters,
+  filteredCharacters,
+  imageVersion,
+  onClose,
+  favoriteNames,
+  onToggleFavorite,
+  onSelectCharacter,
+}: CharacterModalProps) {
+  const [prevInitialCharacter, setPrevInitialCharacter] = useState(initialCharacter);
   const [history, setHistory] = useState<CharacterRecord[]>([initialCharacter]);
+  const [animState, setAnimState] = useState<'idle' | 'exit-left' | 'exit-right' | 'enter-left' | 'enter-right' | 'resetting' | 'exit-left-swipe' | 'exit-right-swipe' | 'enter-swipe'>('idle');
+  const [dragX, setDragX] = useState(0);
+  const [isDraggingCard, setIsDraggingCard] = useState(false);
+  const [lastSwipeDirection, setLastSwipeDirection] = useState<'left' | 'right' | null>(null);
+
+  const gestureType = useRef<'none' | 'horizontal' | 'vertical'>('none');
+
+  if (initialCharacter !== prevInitialCharacter) {
+    setPrevInitialCharacter(initialCharacter);
+    setHistory([initialCharacter]);
+  }
+
   const character = history[history.length - 1];
   const canGoBack = history.length > 1;
   const isFavorite = favoriteNames.has(character.name);
-
-  // Reset history when the externally-selected character changes
-  useEffect(() => {
-    setHistory([initialCharacter]);
-  }, [initialCharacter]);
 
   const characterMap = useMemo(() => {
     const map = new Map<string, CharacterRecord>();
@@ -171,6 +190,141 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
   }, []);
 
+  const currentIndex = useMemo(() => {
+    if (!filteredCharacters || filteredCharacters.length === 0) return -1;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const idx = filteredCharacters.findIndex((c) => c.id === history[i].id);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }, [filteredCharacters, history]);
+
+  const handlePrev = useCallback(() => {
+    if (animState !== 'idle') return;
+    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return;
+    const prevIndex = (currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length;
+    setAnimState('exit-right');
+    setTimeout(() => {
+      onSelectCharacter?.(filteredCharacters[prevIndex]);
+      setAnimState('enter-left');
+    }, 240);
+  }, [currentIndex, filteredCharacters, onSelectCharacter, animState]);
+
+  const handleNext = useCallback(() => {
+    if (animState !== 'idle') return;
+    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return;
+    const nextIndex = (currentIndex + 1) % filteredCharacters.length;
+    setAnimState('exit-left');
+    setTimeout(() => {
+      onSelectCharacter?.(filteredCharacters[nextIndex]);
+      setAnimState('enter-right');
+    }, 240);
+  }, [currentIndex, filteredCharacters, onSelectCharacter, animState]);
+
+  const handleNextSwipe = useCallback(() => {
+    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) {
+      setDragX(0);
+      return;
+    }
+    const nextIndex = (currentIndex + 1) % filteredCharacters.length;
+    setAnimState('exit-left-swipe');
+    setDragX(-window.innerWidth);
+    setTimeout(() => {
+      onSelectCharacter?.(filteredCharacters[nextIndex]);
+      setDragX(0);
+      setAnimState('enter-swipe');
+      setLastSwipeDirection(null);
+    }, 240);
+  }, [currentIndex, filteredCharacters, onSelectCharacter]);
+
+  const handlePrevSwipe = useCallback(() => {
+    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) {
+      setDragX(0);
+      return;
+    }
+    const prevIndex = (currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length;
+    setAnimState('exit-right-swipe');
+    setDragX(window.innerWidth);
+    setTimeout(() => {
+      onSelectCharacter?.(filteredCharacters[prevIndex]);
+      setDragX(0);
+      setAnimState('enter-swipe');
+      setLastSwipeDirection(null);
+    }, 240);
+  }, [currentIndex, filteredCharacters, onSelectCharacter]);
+
+  const progress = useMemo(() => {
+    if (typeof window === 'undefined') return 0;
+    return Math.min(1, Math.abs(dragX) / 120);
+  }, [dragX]);
+
+  const incomingCharacter = useMemo(() => {
+    if (!filteredCharacters || filteredCharacters.length <= 1) return null;
+    let dir: 'left' | 'right' | null = null;
+    if (dragX < 0 || animState === 'exit-left-swipe') {
+      dir = 'left';
+    } else if (dragX > 0 || animState === 'exit-right-swipe') {
+      dir = 'right';
+    } else if (animState === 'resetting') {
+      dir = lastSwipeDirection;
+    }
+
+    if (dir === 'left') {
+      const idx = (currentIndex + 1) % filteredCharacters.length;
+      return filteredCharacters[idx];
+    }
+    if (dir === 'right') {
+      const idx = (currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length;
+      return filteredCharacters[idx];
+    }
+    return null;
+  }, [dragX, animState, currentIndex, filteredCharacters, lastSwipeDirection]);
+
+  const fgStyle = useMemo<CSSProperties>(() => {
+    if (!isMobileModalViewport()) return {};
+    const style: CSSProperties = {};
+    if (isDraggingCard || animState === 'resetting' || animState === 'exit-left-swipe' || animState === 'exit-right-swipe') {
+      style.transform = `translateX(${dragX}px) rotate(${dragX * 0.04}deg)`;
+      style.opacity = 1 - Math.abs(dragX) / (window.innerWidth * 1.5);
+      if (isDraggingCard) {
+        style.transition = 'none';
+      } else if (animState === 'resetting') {
+        style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
+      } else {
+        style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease';
+      }
+    }
+    return style;
+  }, [dragX, isDraggingCard, animState]);
+
+  const bgStyle = useMemo<CSSProperties>(() => {
+    if (!isMobileModalViewport()) return {};
+    const scale = 0.92 + 0.08 * progress;
+    const opacity = progress;
+    const style: CSSProperties = {
+      transform: `scale(${scale})`,
+      opacity: opacity,
+    };
+    if (isDraggingCard) {
+      style.transition = 'none';
+    } else {
+      style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease';
+    }
+    return style;
+  }, [progress, isDraggingCard]);
+
+  const nextImage = useMemo(() => {
+    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
+    const nextChar = filteredCharacters[(currentIndex + 1) % filteredCharacters.length];
+    return imageFor(nextChar, imageVersion);
+  }, [currentIndex, filteredCharacters, imageVersion]);
+
+  const prevImage = useMemo(() => {
+    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
+    const prevChar = filteredCharacters[(currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length];
+    return imageFor(prevChar, imageVersion);
+  }, [currentIndex, filteredCharacters, imageVersion]);
+
   const image = imageFor(character, imageVersion);
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
@@ -184,6 +338,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
   const [isCollapsing, setIsCollapsing] = useState(false);
+  const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const expandTransitionTimeout = useRef<number | null>(null);
   const collapseTransitionTimeout = useRef<number | null>(null);
@@ -324,25 +479,89 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 
   const handleMobileTouchStart = useCallback((e: React.TouchEvent) => {
     if (!isMobileModalViewport()) return;
+    touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
+    gestureType.current = 'none';
+    setIsDraggingCard(false);
   }, []);
 
   const handleMobileTouchMove = useCallback((e: React.TouchEvent) => {
     if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
+    const touchX = e.touches[0].clientX;
     const touchY = e.touches[0].clientY;
-    const diffY = touchStartY.current - touchY;
-    const target = e.target instanceof Element ? e.target : null;
-    const startedInContent = target?.closest('.modal-content');
+    const diffX = touchX - touchStartX.current;
+    const diffY = touchY - touchStartY.current;
 
-    if (!isCollapsed && diffY > 0 && !startedInContent && moveExpandedAnchor(diffY)) {
+    if (gestureType.current === 'none') {
+      const absX = Math.abs(diffX);
+      const absY = Math.abs(diffY);
+      if (absX > 10 || absY > 10) {
+        if (absX > absY) {
+          gestureType.current = 'horizontal';
+          setIsDraggingCard(true);
+        } else {
+          gestureType.current = 'vertical';
+        }
+      }
+    }
+
+    if (gestureType.current === 'horizontal') {
+      setDragX(diffX);
+      if (diffX < 0) {
+        setLastSwipeDirection('left');
+      } else if (diffX > 0) {
+        setLastSwipeDirection('right');
+      }
       e.preventDefault();
-      touchStartY.current = touchY;
-    } else if (isCollapsed && diffY < -15) {
-      if (contentRef.current && contentRef.current.scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
-        expandToFirstAnchor();
+      return;
+    }
+
+    if (gestureType.current === 'vertical') {
+      const diffYScroll = touchStartY.current - touchY;
+      const target = e.target instanceof Element ? e.target : null;
+      const startedInContent = target?.closest('.modal-content');
+
+      if (!isCollapsed && diffYScroll > 0 && !startedInContent && moveExpandedAnchor(diffYScroll)) {
+        e.preventDefault();
+        touchStartY.current = touchY;
+      } else if (isCollapsed && diffYScroll < -15) {
+        if (contentRef.current && contentRef.current.scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
+          expandToFirstAnchor();
+        }
       }
     }
   }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor, isCollapsing, isExpanding]);
+
+  const handleMobileTouchEnd = useCallback((e: React.TouchEvent) => {
+    const wasHorizontal = gestureType.current === 'horizontal';
+    setIsDraggingCard(false);
+    gestureType.current = 'none';
+
+    if (!isMobileModalViewport() || isCollapsing || isExpanding) {
+      setDragX(0);
+      setLastSwipeDirection(null);
+      return;
+    }
+
+    if (wasHorizontal) {
+      const threshold = 120;
+      if (dragX < -threshold) {
+        handleNextSwipe();
+      } else if (dragX > threshold) {
+        handlePrevSwipe();
+      } else {
+        setAnimState('resetting');
+        setDragX(0);
+        setTimeout(() => {
+          setAnimState('idle');
+          setLastSwipeDirection(null);
+        }, 200);
+      }
+    } else {
+      setDragX(0);
+      setLastSwipeDirection(null);
+    }
+  }, [dragX, isCollapsing, isExpanding, handleNextSwipe, handlePrevSwipe]);
 
   const handleMobileWheel = useCallback((e: React.WheelEvent) => {
     if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
@@ -422,6 +641,35 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 
   const isPreviewOpenRef = useRef(isPreviewOpen);
   const isFirstRender = useRef(true);
+
+  // Keyboard navigation listener
+  useEffect(() => {
+    function handleKeyboardNav(event: KeyboardEvent) {
+      if (isPreviewOpen) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        handlePrev();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        handleNext();
+      }
+    }
+    document.addEventListener('keydown', handleKeyboardNav);
+    return () => document.removeEventListener('keydown', handleKeyboardNav);
+  }, [handlePrev, handleNext, isPreviewOpen]);
+
+  // Card entry transition driver
+  useEffect(() => {
+    if (animState === 'enter-right' || animState === 'enter-left' || animState === 'enter-swipe') {
+      const raf = requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setAnimState('idle');
+        });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [character.id, animState]);
+
   useEffect(() => {
     isPreviewOpenRef.current = isPreviewOpen;
   }, [isPreviewOpen]);
@@ -626,67 +874,154 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     '--modal-image-height-ratio': formatModalMediaAspect(1 / imageAspect),
   };
 
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+  const renderCard = (char: CharacterRecord, isBg: boolean) => {
+    const isFav = favoriteNames.has(char.name);
+    const charImage = imageFor(char, imageVersion);
+
+    const currentDialogRef = isBg ? undefined : dialogRef;
+    const currentContentRef = isBg ? undefined : contentRef;
+    const currentSummaryRef = isBg ? undefined : summaryRef;
+    const currentCloseBtnRef = isBg ? undefined : closeButtonRef;
+    const currentPreviewTriggerRef = isBg ? undefined : previewTriggerRef;
+
+    return (
       <section
-        ref={dialogRef}
-        className={['character-modal', isCollapsed && 'is-collapsed', isExpanding && 'is-expanding'].filter(Boolean).join(' ')}
+        ref={currentDialogRef}
+        className={[
+          'character-modal',
+          isBg ? 'is-bg-card' : 'is-fg-card',
+          isCollapsed && 'is-collapsed',
+          isExpanding && 'is-expanding',
+          !isBg && animState !== 'resetting' && animState !== 'exit-left-swipe' && animState !== 'exit-right-swipe' && animState,
+        ].filter(Boolean).join(' ')}
+        style={isBg ? bgStyle : fgStyle}
         role="dialog"
         aria-modal="true"
-        aria-label={character.name}
-        tabIndex={-1}
-        onMouseDown={(event) => event.stopPropagation()}
-        onTouchStart={handleMobileTouchStart}
-        onTouchMove={handleMobileTouchMove}
-        onWheel={handleMobileWheel}
+        aria-label={char.name}
+        tabIndex={isBg ? -1 : 0}
+        onTouchStart={isBg ? undefined : handleMobileTouchStart}
+        onTouchMove={isBg ? undefined : handleMobileTouchMove}
+        onTouchEnd={isBg ? undefined : handleMobileTouchEnd}
+        onWheel={isBg ? undefined : handleMobileWheel}
       >
-        {canGoBack && (
+        {!isBg && (
+          <button
+            type="button"
+            className="mobile-nav-overlay-btn prev"
+            onClick={handlePrev}
+            disabled={!filteredCharacters || filteredCharacters.length <= 1}
+            aria-label="上一个角色"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+        )}
+
+        {!isBg && (
+          <button
+            type="button"
+            className="mobile-nav-overlay-btn next"
+            onClick={handleNext}
+            disabled={!filteredCharacters || filteredCharacters.length <= 1}
+            aria-label="下一个角色"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        )}
+
+        {canGoBack && !isBg && (
           <Button type="button" variant="ghost" size="icon" className="icon-button modal-back" aria-label="返回上一角色" onClick={goBack}>
             <ArrowLeft aria-hidden="true" />
           </Button>
         )}
 
         <div className="modal-media" style={mediaStyle}>
-          {image && !imageFailed ? (
-            <button
-              ref={previewTriggerRef}
-              type="button"
-              className="media-preview-trigger"
-              aria-label={`预览 ${character.name} 大图`}
-              onClick={() => setIsPreviewOpen(true)}
-            >
-              <div className="media-blur-bg" style={{ backgroundImage: `url(${image})` }} />
-              <img src={image} alt={character.name} onLoad={handleImageLoad} onError={handleImageError} />
-            </button>
+          {charImage && !imageFailed ? (
+            isBg ? (
+              <div className="media-preview-trigger">
+                <div className="media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
+                <img src={charImage} alt={char.name} />
+              </div>
+            ) : (
+              <button
+                ref={currentPreviewTriggerRef}
+                type="button"
+                className="media-preview-trigger"
+                aria-label={`预览 ${char.name} 大图`}
+                onClick={() => setIsPreviewOpen(true)}
+              >
+                <div className="media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
+                <img src={charImage} alt={char.name} onLoad={handleImageLoad} onError={handleImageError} />
+              </button>
+            )
           ) : (
-            <div className="text-avatar large">{character.name.slice(0, 2)}</div>
+            <div className="text-avatar large">{char.name.slice(0, 2)}</div>
           )}
         </div>
         <div
-          ref={contentRef}
-          className={['modal-content', (isCollapsing || isExpanding) && 'is-transitioning'].filter(Boolean).join(' ')}
-          onScroll={handleMobileScroll}
+          ref={currentContentRef}
+          className={[
+            'modal-content',
+            (isCollapsing || isExpanding) && 'is-transitioning',
+          ].filter(Boolean).join(' ')}
+          onScroll={isBg ? undefined : handleMobileScroll}
         >
-          <div ref={summaryRef} className="modal-summary">
+          <div ref={currentSummaryRef} className="modal-summary">
             <div className="modal-header">
-              <h2>{character.name}</h2>
+              <h2>{char.name}</h2>
               <div className="modal-header-actions">
                 <FavoriteButton
-                  characterName={character.name}
-                  favorite={isFavorite}
+                  characterName={char.name}
+                  favorite={isFav}
                   onToggleFavorite={onToggleFavorite}
                 />
-                <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-                  <X aria-hidden="true" />
-                </Button>
+                {!isBg && (
+                  <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
+                    <X aria-hidden="true" />
+                  </Button>
+                )}
               </div>
             </div>
-            <InfoGrid key={character.name} character={character} />
+            <InfoGrid key={char.name} character={char} />
           </div>
-          <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
+          <MarkdownSection value={char.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>
       </section>
+    );
+  };
 
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <div className="modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+        {/* Desktop Prev Button */}
+        <button
+          type="button"
+          className="desktop-nav-btn prev"
+          onClick={handlePrev}
+          disabled={!filteredCharacters || filteredCharacters.length <= 1}
+          aria-label="上一个角色"
+        >
+          <ChevronLeft className="w-6 h-6" />
+        </button>
+
+        {/* Render Background Card (Incoming character) */}
+        {incomingCharacter && renderCard(incomingCharacter, true)}
+
+        {/* Render Foreground Card (Active character) */}
+        {renderCard(character, false)}
+
+        {/* Desktop Next Button */}
+        <button
+          type="button"
+          className="desktop-nav-btn next"
+          onClick={handleNext}
+          disabled={!filteredCharacters || filteredCharacters.length <= 1}
+          aria-label="下一个角色"
+        >
+          <ChevronRight className="w-6 h-6" />
+        </button>
+      </div>
+
+      {/* Mobile Scroll Cue Arrow */}
       {!isCollapsed && (
         <div
           className="mobile-scroll-arrow-container"
@@ -769,6 +1104,12 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
           </div>
         </div>
       )}
+      
+      {/* Hidden image preloaders to cache next/prev character cards */}
+      <div style={{ display: 'none', width: 0, height: 0, overflow: 'hidden' }} aria-hidden="true">
+        {nextImage && <img src={nextImage} alt="" />}
+        {prevImage && <img src={prevImage} alt="" />}
+      </div>
     </div>
   );
 }
