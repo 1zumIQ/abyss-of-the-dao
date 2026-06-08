@@ -1112,7 +1112,20 @@ img {
 .markdown-body ol {
   display: grid;
   gap: 5px;
-  padding-left: 1.2rem;
+  padding-left: 0;
+  list-style: none;
+}
+
+.markdown-body li {
+  padding-left: 1em;
+  text-indent: -1em;
+}
+
+.markdown-body li::before {
+  content: "·";
+  color: rgba(228, 200, 120, 0.5);
+  margin-right: 0.3em;
+  font-weight: 700;
 }
 
 .markdown-body strong {
