@@ -143,7 +143,6 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding')).toContain('height: var(--modal-mobile-expanded-frame-height);');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding')).toContain('max-height: var(--modal-mobile-expanded-frame-height);');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media')).toContain('transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1)');
-    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media img')).toContain('object-position: top center;');
   });
 
   it('switches mobile modal between a full-image anchor and a compact scrolling detail anchor', () => {

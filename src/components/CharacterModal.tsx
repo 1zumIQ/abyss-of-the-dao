@@ -683,6 +683,8 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
           role="button"
           tabIndex={0}
           aria-label="展开详情"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             collapseToDetailsAnchor();
