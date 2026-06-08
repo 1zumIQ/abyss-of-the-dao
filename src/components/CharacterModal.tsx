@@ -292,9 +292,18 @@ interface MarkdownSectionProps {
   onNavigate: (name: string) => void;
 }
 
+/**
+ * Strip leading whitespace from each line so that YAML-style indented content
+ * (e.g. `    - list item`) is parsed as proper Markdown instead of code blocks.
+ */
+function normalizeMarkdown(text: string): string {
+  return text.replace(/^[ \t]+/gm, '');
+}
+
 function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: MarkdownSectionProps) {
   if (!value) return null;
 
+  const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
@@ -349,7 +358,7 @@ function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: Ma
           components={components}
           urlTransform={characterUrlTransform}
         >
-          {value}
+          {normalized}
         </ReactMarkdown>
       </div>
     </section>
