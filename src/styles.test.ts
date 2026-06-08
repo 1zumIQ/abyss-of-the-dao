@@ -113,8 +113,8 @@ describe('styles', () => {
     expect(readRule('.modal-media')).toContain('flex: 0 1 var(--modal-media-width);');
 
     const mobileMarker = '@media (max-width: 720px)';
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: auto;');
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100dvh - 72px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: var(--modal-mobile-expanded-frame-height);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: min(calc(100dvh - 72px), var(--modal-mobile-expanded-frame-height));');
   });
 
   it('prevents modal scroll chaining into the page', () => {
@@ -140,7 +140,10 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('width: 100%;');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('transition: height 0.38s cubic-bezier(0.16, 1, 0.3, 1)');
     expect(readRuleAfter(mobileMarker, '.character-modal:not(.is-collapsed) .modal-media')).toContain('aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));');
-    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media')).toContain('transition: height 0.38s cubic-bezier(0.7, 0, 0.84, 0)');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding')).toContain('height: var(--modal-mobile-expanded-frame-height);');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding')).toContain('max-height: var(--modal-mobile-expanded-frame-height);');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media')).toContain('transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media img')).toContain('object-position: top center;');
   });
 
   it('switches mobile modal between a full-image anchor and a compact scrolling detail anchor', () => {
@@ -148,6 +151,7 @@ describe('styles', () => {
 
     expect(readRule('.mobile-scroll-arrow-container')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.modal-backdrop')).toContain('flex-direction: column;');
+    expect(readRuleAfter(mobileMarker, '.modal-backdrop')).toContain('justify-content: flex-start;');
     expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('object-fit: contain;');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-media')).toContain('height: var(--modal-mobile-collapsed-media-height);');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-content')).toContain('overflow-y: auto;');
