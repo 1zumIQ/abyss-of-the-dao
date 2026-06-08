@@ -109,7 +109,8 @@ describe('styles', () => {
     expect(readRule('.character-modal')).toContain('--modal-desktop-height: min(calc(100dvh - 48px), 760px);');
     expect(readRule('.character-modal')).toContain('height: var(--modal-desktop-height);');
     expect(readRule('.character-modal')).toContain('max-height: var(--modal-desktop-height);');
-    expect(readRule('.modal-media')).toContain('calc(var(--modal-desktop-height) * var(--modal-media-aspect, 0.667))');
+    expect(readRule('.character-modal')).toContain('calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667))');
+    expect(readRule('.modal-media')).toContain('flex: 0 1 var(--modal-media-width);');
 
     const mobileMarker = '@media (max-width: 720px)';
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: auto;');
@@ -122,15 +123,12 @@ describe('styles', () => {
     expect(readRule('.modal-content')).toContain('overscroll-behavior: contain;');
   });
 
-  it('lets mobile modal media follow image height without blur fill', () => {
+  it('lets mobile modal media follow image aspect ratio with blur fill and a height cap', () => {
     const mobileMarker = '@media (max-width: 720px)';
 
-    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('min-height: 0;');
-    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('max-height: none;');
-    expect(readRuleAfter(mobileMarker, '.modal-media .media-blur-bg')).toContain('display: none;');
-    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('width: auto;');
-    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('height: auto;');
-    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-width: 100%;');
-    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-height: 48dvh;');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-max-height: 48dvh;');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('aspect-ratio: var(--modal-media-aspect, 0.667);');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('max-height: var(--modal-mobile-max-height);');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('width: 100%;');
   });
 });
