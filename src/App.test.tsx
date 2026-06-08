@@ -134,6 +134,19 @@ describe('App', () => {
     expect(screen.queryByRole('group', { name: '收藏' })).not.toBeInTheDocument();
   });
 
+  it('marks the active filter count separately from the mobile filter button count', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByText('林若悠');
+    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '阵天宗');
+
+    const mobileFilterTrigger = screen.getAllByRole('button', { name: /筛选/ }).find((button) => button.classList.contains('mobile-filter-trigger'));
+
+    expect(screen.getByText('1 项筛选')).toHaveClass('filter-toolbar-active-count');
+    expect(mobileFilterTrigger).toHaveTextContent('1');
+  });
+
   it('lets filter categories collapse and keeps affiliations collapsed by default', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -292,6 +305,25 @@ describe('App', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(openButton).toHaveFocus();
+  });
+
+  it('locks page scrolling while the details modal is open', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
+    expect(document.body.style.overflow).toBe('');
+
+    await user.click(openButton);
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.body.style.position).toBe('fixed');
+    expect(document.body.style.width).toBe('100%');
+
+    await user.keyboard('{Escape}');
+    expect(document.body.style.overflow).toBe('');
+    expect(document.body.style.position).toBe('');
+    expect(document.body.style.width).toBe('');
   });
 
   it('renders only base metadata cards before markdown details', async () => {

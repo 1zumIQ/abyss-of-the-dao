@@ -959,6 +959,7 @@ img {
   display: grid;
   place-items: center;
   padding: 24px;
+  overscroll-behavior: contain;
   background: rgba(5, 6, 4, 0.78);
 }
 
@@ -972,6 +973,7 @@ img {
   max-height: var(--modal-desktop-height);
   min-height: min(420px, var(--modal-desktop-height));
   overflow: hidden;
+  overscroll-behavior: contain;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--panel-strong);
@@ -1019,6 +1021,7 @@ img {
   gap: 16px;
   padding: 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-width: 0;
   min-height: 0;
 }
@@ -1142,6 +1145,10 @@ img {
 
   .mobile-filter-trigger {
     display: inline-flex;
+  }
+
+  .filter-toolbar-active-count {
+    display: none;
   }
 }
 
