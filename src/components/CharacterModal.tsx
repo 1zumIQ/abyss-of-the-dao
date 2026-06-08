@@ -1,7 +1,6 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronUp, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
@@ -670,10 +669,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
         >
           <div ref={summaryRef} className="modal-summary">
             <div className="modal-header">
-              <div className="modal-title-with-tag">
-                <h2>{character.name}</h2>
-                <Badge variant="outline" className="gender-tag">{character.gender}</Badge>
-              </div>
+              <h2>{character.name}</h2>
               <div className="modal-header-actions">
                 <FavoriteButton
                   characterName={character.name}
@@ -783,7 +779,7 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
     ['世界', character.world],
     ['宗门/势力', character.affiliation || '未载'],
     ['境界', displayRealmLabel(character.realm, character.realmTier)],
-    ['启用状态', character.enabled ? '启用' : '未启用'],
+    ['性别', character.gender],
   ];
 
   return (

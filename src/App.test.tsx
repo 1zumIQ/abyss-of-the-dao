@@ -376,12 +376,12 @@ describe('App', () => {
     const infoGrid = dialog.querySelector('.info-grid');
     expect(infoGrid).not.toBeNull();
     expect(within(infoGrid as HTMLElement).getByText('别名')).toBeInTheDocument();
-    expect(within(infoGrid as HTMLElement).queryByText('性别')).not.toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).getByText('性别')).toBeInTheDocument();
     expect(within(dialog).getByText('女')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).getByText('世界')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).getByText('宗门/势力')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).getByText('境界')).toBeInTheDocument();
-    expect(within(infoGrid as HTMLElement).getByText('启用状态')).toBeInTheDocument();
+    expect(within(infoGrid as HTMLElement).queryByText('启用状态')).not.toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).queryByText('身份')).not.toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).queryByText('职位')).not.toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).queryByText('种族')).not.toBeInTheDocument();
