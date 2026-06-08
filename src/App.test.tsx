@@ -461,6 +461,8 @@ describe('App', () => {
 
     expect(modalMedia).not.toBeNull();
     expect(modalMedia).toHaveStyle({ '--modal-media-aspect': '0.78' });
+    expect(modalMedia).toHaveStyle({ '--modal-image-aspect': '1.5' });
+    expect(modalMedia).toHaveStyle({ '--modal-image-height-ratio': '0.667' });
   });
 
   it('collapses the mobile modal only after the name and metadata cards pass the anchor', async () => {
@@ -533,6 +535,47 @@ describe('App', () => {
     expect(scrollTop).toBe(220);
 
     Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
+  });
+
+  it('uses a reversed media transition when returning the mobile modal to the first anchor', async () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    const user = userEvent.setup();
+
+    try {
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+      const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+      const content = dialog.querySelector<HTMLElement>('.modal-content');
+      const summary = dialog.querySelector<HTMLElement>('.modal-summary');
+
+      expect(content).not.toBeNull();
+      expect(summary).not.toBeNull();
+
+      Object.defineProperty(summary, 'offsetHeight', { value: 220, configurable: true });
+
+      let scrollTop = 220;
+      Object.defineProperty(content as HTMLElement, 'scrollTop', {
+        configurable: true,
+        get: () => scrollTop,
+        set: (value) => {
+          scrollTop = value;
+        },
+      });
+
+      fireEvent.scroll(content as HTMLElement);
+
+      await waitFor(() => expect(dialog).toHaveClass('is-collapsed'));
+
+      scrollTop = 0;
+      fireEvent.scroll(content as HTMLElement);
+
+      await waitFor(() => expect(dialog).not.toHaveClass('is-collapsed'));
+      expect(dialog).toHaveClass('is-expanding');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
+    }
   });
 
   it('opens and closes the image preview overlay, and manages keyboard Escape / focus trap', async () => {

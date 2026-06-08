@@ -124,15 +124,23 @@ describe('styles', () => {
     expect(readRule('.modal-content')).toContain('overflow-anchor: none;');
   });
 
-  it('sizes mobile modal media with explicit animated expanded and detail heights', () => {
+  it('sizes mobile modal media from the uncropped image ratio and animates both directions', () => {
     const mobileMarker = '@media (max-width: 720px)';
 
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-expanded-media-height: clamp(280px, calc(100dvh - 320px), 540px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-expanded-media-max-height: clamp(280px, calc(100dvh - 320px), 540px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-width: min(calc(100vw - 20px), 430px, calc(var(--modal-mobile-expanded-media-max-height) * var(--modal-image-aspect, var(--modal-media-aspect, 0.667))));');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-modal-border-width: 2px;');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-media-border-width: 1px;');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));');
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-collapsed-media-height: clamp(200px, 28dvh, 240px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('width: var(--modal-mobile-width);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('aspect-ratio: var(--modal-media-aspect, 0.667);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('height: var(--modal-mobile-expanded-media-height);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('width: 100%;');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('transition: height 0.38s cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(readRuleAfter(mobileMarker, '.character-modal:not(.is-collapsed) .modal-media')).toContain('aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media')).toContain('transition: height 0.38s cubic-bezier(0.7, 0, 0.84, 0)');
   });
 
   it('switches mobile modal between a full-image anchor and a compact scrolling detail anchor', () => {
@@ -140,7 +148,7 @@ describe('styles', () => {
 
     expect(readRule('.mobile-scroll-arrow-container')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.modal-backdrop')).toContain('flex-direction: column;');
-    expect(readRuleAfter(mobileMarker, '.character-modal:not(.is-collapsed) .modal-media img')).toContain('object-fit: cover;');
+    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('object-fit: contain;');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-media')).toContain('height: var(--modal-mobile-collapsed-media-height);');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-content')).toContain('overflow-y: auto;');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-content')).toContain('padding-bottom: calc(var(--modal-summary-anchor, 220px) + 14px);');
