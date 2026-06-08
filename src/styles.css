@@ -1756,3 +1756,205 @@ img {
     white-space: normal;
   }
 }
+
+/* --- Character Detail Navigation Arrows --- */
+.modal-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(1240px, 100%);
+  height: var(--modal-desktop-height);
+  pointer-events: none;
+}
+
+.character-modal,
+.desktop-nav-btn,
+.mobile-nav-row {
+  pointer-events: auto;
+}
+
+.desktop-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(228, 200, 120, 0.25);
+  border-radius: 50%;
+  color: var(--gold-bright);
+  background: rgba(15, 18, 13, 0.65);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.desktop-nav-btn:hover:not(:disabled) {
+  background: rgba(15, 18, 13, 0.9);
+  border-color: rgba(228, 200, 120, 0.6);
+  color: #f0d891;
+  transform: translateY(-50%) scale(1.08);
+}
+
+.desktop-nav-btn:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.desktop-nav-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+  border-color: rgba(228, 200, 120, 0.1);
+  color: var(--text-muted);
+}
+
+.desktop-nav-btn.prev {
+  right: 100%;
+  margin-right: 24px;
+}
+
+.desktop-nav-btn.next {
+  left: 100%;
+  margin-left: 24px;
+}
+
+.mobile-nav-row {
+  display: none;
+}
+
+/* Responsive adjustment for narrower desktop viewports */
+@media (max-width: 1384px) {
+  .desktop-nav-btn.prev {
+    right: auto;
+    left: 16px;
+    margin-right: 0;
+  }
+
+  .desktop-nav-btn.next {
+    left: auto;
+    right: 16px;
+    margin-left: 0;
+  }
+}
+
+/* Mobile viewports */
+@media (max-width: 720px) {
+  .modal-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: auto;
+    pointer-events: none;
+  }
+
+  .desktop-nav-btn {
+    display: none;
+  }
+
+  .mobile-nav-overlay-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: var(--gold-bright);
+    background: rgba(15, 18, 13, 0.55);
+    border: 1px solid rgba(228, 200, 120, 0.24);
+    border-radius: 50%;
+    width: 34px;
+    height: 34px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+    transition: all 0.2s ease;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-nav-overlay-btn:active:not(:disabled) {
+    transform: translateY(-50%) scale(0.92);
+    background: rgba(15, 18, 13, 0.85);
+  }
+
+  .mobile-nav-overlay-btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+  }
+
+  .mobile-nav-overlay-btn.prev {
+    left: 8px;
+  }
+
+  .mobile-nav-overlay-btn.next {
+    right: 8px;
+  }
+}
+
+.mobile-nav-overlay-btn {
+  display: none;
+}
+
+/* Card slide transition animations */
+.character-modal {
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.character-modal.exit-left {
+  transform: translateX(-100vw) rotate(-6deg);
+  opacity: 0;
+}
+
+.character-modal.exit-right {
+  transform: translateX(100vw) rotate(6deg);
+  opacity: 0;
+}
+
+.character-modal.enter-left {
+  transform: translateX(-100vw) rotate(-6deg);
+  opacity: 0;
+  transition: none !important;
+}
+
+.character-modal.enter-right {
+  transform: translateX(100vw) rotate(6deg);
+  opacity: 0;
+  transition: none !important;
+}
+
+.character-modal.enter-swipe {
+  transform: none !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+
+.character-modal.idle {
+  transform: translateX(0) rotate(0);
+  opacity: 1;
+}
+
+.character-modal.is-bg-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.character-modal.is-fg-card {
+  position: relative;
+  z-index: 2;
+}
+

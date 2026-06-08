@@ -689,4 +689,77 @@ describe('App', () => {
     expect(within(infoGrid as HTMLElement).queryByText('面若银盘')).not.toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).getByRole('button', { name: '展开' })).toBeInTheDocument();
   });
+
+  const sleep = async (ms: number) => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  };
+
+  it('navigates through characters using next/prev buttons and keyboard arrow keys', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    
+    const nextBtn = screen.getAllByRole('button', { name: '下一个角色' });
+    const prevBtn = screen.getAllByRole('button', { name: '上一个角色' });
+    
+    expect(nextBtn).toHaveLength(2);
+    expect(prevBtn).toHaveLength(2);
+    
+    await user.click(nextBtn[0]);
+    expect(await screen.findByRole('dialog', { name: '乔梦玉' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '林若悠' })).not.toBeInTheDocument();
+    
+    await sleep(300);
+    await user.click(nextBtn[0]);
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    
+    await sleep(300);
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByRole('dialog', { name: '乔梦玉' })).toBeInTheDocument();
+    
+    await sleep(300);
+    await user.keyboard('{ArrowLeft}');
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+  });
+
+  it('navigates on mobile using horizontal swipe gestures', async () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    const user = userEvent.setup();
+
+    try {
+      render(<App />);
+
+      const card = await screen.findByTestId('character-card-林若悠');
+      await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+      
+      const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+      expect(dialog).toBeInTheDocument();
+      
+      // Swipe left (next character: should go to 乔梦玉)
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 200, clientY: 100 }] });
+      fireEvent.touchMove(dialog, { touches: [{ clientX: 50, clientY: 100 }] });
+      fireEvent.touchEnd(dialog, { changedTouches: [{ clientX: 50, clientY: 100 }] });
+      
+      expect(await screen.findByRole('dialog', { name: '乔梦玉' })).toBeInTheDocument();
+      
+      await sleep(300);
+      
+      const dialog2 = screen.getByRole('dialog', { name: '乔梦玉' });
+      // Swipe right (prev character: should go to 林若悠)
+      fireEvent.touchStart(dialog2, { touches: [{ clientX: 100, clientY: 100 }] });
+      fireEvent.touchMove(dialog2, { touches: [{ clientX: 250, clientY: 100 }] });
+      fireEvent.touchEnd(dialog2, { changedTouches: [{ clientX: 250, clientY: 100 }] });
+      
+      expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
+    }
+  });
 });

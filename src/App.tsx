@@ -152,10 +152,12 @@ export function App() {
           <CharacterModal
             character={selected}
             allCharacters={data.characters}
+            filteredCharacters={filtered}
             imageVersion={imageVersion}
             favoriteNames={favoriteNames}
             onToggleFavorite={toggleFavorite}
             onClose={() => setSelected(null)}
+            onSelectCharacter={setSelected}
           />
         </Suspense>
       ) : null}
