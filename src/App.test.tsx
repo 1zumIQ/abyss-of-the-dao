@@ -67,7 +67,7 @@ const mockData = {
 };
 
 function getImageVersionCombobox(): HTMLElement {
-  return screen.getByRole('combobox', { name: '图片版本' });
+  return screen.getByRole('combobox', { name: '版本' });
 }
 
 async function selectImageVersion(user: ReturnType<typeof userEvent.setup>, label: string) {
@@ -211,7 +211,7 @@ describe('App', () => {
 
     await screen.findByText('林若悠');
 
-    expect(screen.getByRole('combobox', { name: '图片版本' })).not.toBeInstanceOf(HTMLSelectElement);
+    expect(screen.getByRole('combobox', { name: '版本' })).not.toBeInstanceOf(HTMLSelectElement);
   });
 
   it('keeps the card summary separate from the right-aligned affiliation', async () => {

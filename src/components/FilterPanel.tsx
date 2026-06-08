@@ -192,7 +192,7 @@ export function ImageVersionControl({ imageVersion, onImageVersionChange }: { im
     <div className="image-version-control">
       <label className="control-heading" htmlFor={selectId} id={labelId}>
         <Image aria-hidden="true" />
-        <span>图片版本</span>
+        <span>版本</span>
       </label>
       <Select
         value={imageVersion}

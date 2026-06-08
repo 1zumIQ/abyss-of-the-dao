@@ -1533,7 +1533,7 @@ export function FilterPanel(props: FilterPanelProps) {
         />
       </label>
 
-      <div className="control-row" aria-label="图片版本">
+      <div className="control-row" aria-label="版本">
         <Image aria-hidden="true" size={18} />
         <button type="button" className={props.imageVersion === 'v50' ? 'active' : ''} onClick={() => props.onImageVersionChange('v50')}>
           使用 5.0 图片
