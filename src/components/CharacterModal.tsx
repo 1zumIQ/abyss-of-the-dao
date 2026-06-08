@@ -48,7 +48,18 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
 
   useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const scrollY = window.scrollY;
+    const previousBodyStyle = {
+      overflow: document.body.style.overflow,
+      position: document.body.style.position,
+      top: document.body.style.top,
+      width: document.body.style.width,
+    };
     closeButtonRef.current?.focus();
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.width = '100%';
 
     function focusableElements() {
       return Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []).filter((element) => element.tabIndex >= 0);
@@ -80,6 +91,11 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousBodyStyle.overflow;
+      document.body.style.position = previousBodyStyle.position;
+      document.body.style.top = previousBodyStyle.top;
+      document.body.style.width = previousBodyStyle.width;
+      if (scrollY > 0) window.scrollTo(0, scrollY);
       priorFocusRef.current?.focus();
     };
   }, [onClose]);

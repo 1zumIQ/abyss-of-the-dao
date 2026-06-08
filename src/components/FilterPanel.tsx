@@ -106,7 +106,11 @@ export function FilterPanel(props: FilterPanelProps) {
             <Badge variant="secondary">
               {props.resultCount}/{props.totalCount} 位
             </Badge>
-            {activeFilterCount > 0 ? <Badge variant="outline">{activeFilterCount} 项筛选</Badge> : null}
+            {activeFilterCount > 0 ? (
+              <Badge variant="outline" className="filter-toolbar-active-count">
+                {activeFilterCount} 项筛选
+              </Badge>
+            ) : null}
           </div>
 
           <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />

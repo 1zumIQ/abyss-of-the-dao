@@ -87,6 +87,7 @@ describe('styles', () => {
     expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('overflow: hidden;');
     expect(readRuleAfter(compactMarker, '.filter-desktop')).toContain('display: none;');
     expect(readRuleAfter(compactMarker, '.mobile-filter-trigger')).toContain('display: inline-flex;');
+    expect(readRuleAfter(compactMarker, '.filter-toolbar-active-count')).toContain('display: none;');
   });
 
   it('keeps character card metadata aligned across variable descriptions', () => {
@@ -113,6 +114,12 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 720px)';
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: auto;');
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100vh - 48px);');
+  });
+
+  it('prevents modal scroll chaining into the page', () => {
+    expect(readRule('.modal-backdrop')).toContain('overscroll-behavior: contain;');
+    expect(readRule('.character-modal')).toContain('overscroll-behavior: contain;');
+    expect(readRule('.modal-content')).toContain('overscroll-behavior: contain;');
   });
 
   it('lets mobile modal media follow image height without blur fill', () => {
