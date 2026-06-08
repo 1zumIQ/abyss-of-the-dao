@@ -379,9 +379,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
             <ArrowLeft aria-hidden="true" />
           </Button>
         )}
-        <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-          <X aria-hidden="true" />
-        </Button>
+
         <div className="modal-media" style={mediaStyle}>
           {image && !imageFailed ? (
             <button
@@ -401,11 +399,16 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
         <div ref={contentRef} className="modal-content">
           <div className="modal-header">
             <h2>{character.name}</h2>
-            <FavoriteButton
-              characterName={character.name}
-              favorite={isFavorite}
-              onToggleFavorite={onToggleFavorite}
-            />
+            <div className="modal-header-actions">
+              <FavoriteButton
+                characterName={character.name}
+                favorite={isFavorite}
+                onToggleFavorite={onToggleFavorite}
+              />
+              <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
+                <X aria-hidden="true" />
+              </Button>
+            </div>
           </div>
           <InfoGrid character={character} />
           <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
