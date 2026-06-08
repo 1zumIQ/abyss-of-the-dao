@@ -129,7 +129,7 @@ describe('App', () => {
 
     const statusRow = screen.getByLabelText('筛选状态与快捷操作');
     expect(within(statusRow).getByText('2/2 位')).toBeInTheDocument();
-    expect(within(statusRow).getByRole('checkbox', { name: '只看收藏' })).toBeInTheDocument();
+    expect(within(statusRow).getByRole('checkbox', { name: '收藏' })).toBeInTheDocument();
     expect(within(statusRow).getByRole('button', { name: /重置/ })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '收藏' })).not.toBeInTheDocument();
   });
