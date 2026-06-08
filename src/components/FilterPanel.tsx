@@ -236,7 +236,7 @@ function FavoritesToggle({
       <FieldContent>
         <FieldLabel htmlFor={id}>
           <Star aria-hidden="true" />
-          只看收藏
+          收藏
         </FieldLabel>
       </FieldContent>
     </Field>
