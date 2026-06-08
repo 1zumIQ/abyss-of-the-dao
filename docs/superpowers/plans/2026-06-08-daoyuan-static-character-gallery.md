@@ -1549,7 +1549,7 @@ export function FilterPanel(props: FilterPanelProps) {
         <CheckboxGroup title="境界" values={REALM_TIERS} selected={props.realms} onChange={props.onRealmsChange} />
         <label className="checkbox-pill">
           <input type="checkbox" checked={props.favoritesOnly} onChange={(event) => props.onFavoritesOnlyChange(event.target.checked)} />
-          只看收藏
+          收藏
         </label>
       </div>
     </section>
