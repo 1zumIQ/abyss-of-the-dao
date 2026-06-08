@@ -129,9 +129,25 @@ describe('App', () => {
 
     const statusRow = screen.getByLabelText('筛选状态与快捷操作');
     expect(within(statusRow).getByText('2/2 位')).toBeInTheDocument();
-    expect(within(statusRow).getByRole('checkbox', { name: '收藏' })).toBeInTheDocument();
+    expect(within(statusRow).getByRole('button', { name: '收藏' })).toBeInTheDocument();
     expect(within(statusRow).getByRole('button', { name: /重置/ })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '收藏' })).not.toBeInTheDocument();
+  });
+
+  it('adds is-pinned class to the filter panel when scrolled past threshold', async () => {
+    render(<App />);
+    await screen.findByText('林若悠');
+
+    const filterPanel = screen.getByRole('region', { name: '人物筛选' });
+    expect(filterPanel).not.toHaveClass('is-pinned');
+
+    Object.defineProperty(window, 'scrollY', { value: 50, writable: true });
+    fireEvent.scroll(window);
+    expect(filterPanel).toHaveClass('is-pinned');
+
+    Object.defineProperty(window, 'scrollY', { value: 0, writable: true });
+    fireEvent.scroll(window);
+    expect(filterPanel).not.toHaveClass('is-pinned');
   });
 
   it('marks the active filter count separately from the mobile filter button count', async () => {

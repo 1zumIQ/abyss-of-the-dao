@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useState, useEffect, useRef } from 'react';
 import { ChevronDown, Image, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -95,9 +95,25 @@ const AFFILIATION_GROUPS = [
 
 export function FilterPanel(props: FilterPanelProps) {
   const activeFilterCount = getActiveFilterCount(props);
+  const [isPinned, setIsPinned] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleScroll = () => {
+      setIsPinned(window.scrollY > 20);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, []);
 
   return (
-    <section className="filter-panel" aria-label="人物筛选">
+    <section className={`filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
       <div className="filter-toolbar">
         <SearchField query={props.query} onQueryChange={props.onQueryChange} />
 

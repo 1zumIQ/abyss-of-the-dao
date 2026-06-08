@@ -40,7 +40,7 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 720px)';
     expect(readRuleAfter(mobileMarker, '.app-shell')).toContain('margin: 0 auto;');
     expect(readRuleAfter(mobileMarker, '.content-layout')).toContain('display: block;');
-    expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('position: relative;');
+    expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('position: sticky;');
     expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('width: auto;');
     expect(readRuleAfter(mobileMarker, '.filter-panel')).toContain('overflow: hidden;');
   });
@@ -82,7 +82,7 @@ describe('styles', () => {
 
     expect(readRuleAfter(compactMarker, '.app-shell')).toContain('width: min(1380px, calc(100% - 32px));');
     expect(readRuleAfter(compactMarker, '.app-shell')).toContain('margin: 0 auto;');
-    expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('position: relative;');
+    expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('position: sticky;');
     expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('width: auto;');
     expect(readRuleAfter(compactMarker, '.filter-panel')).toContain('overflow: hidden;');
     expect(readRuleAfter(compactMarker, '.filter-desktop')).toContain('display: none;');
