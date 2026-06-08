@@ -114,21 +114,36 @@ describe('styles', () => {
 
     const mobileMarker = '@media (max-width: 720px)';
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: auto;');
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100dvh - 48px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100dvh - 72px);');
   });
 
   it('prevents modal scroll chaining into the page', () => {
     expect(readRule('.modal-backdrop')).toContain('overscroll-behavior: contain;');
     expect(readRule('.character-modal')).toContain('overscroll-behavior: contain;');
     expect(readRule('.modal-content')).toContain('overscroll-behavior: contain;');
+    expect(readRule('.modal-content')).toContain('overflow-anchor: none;');
   });
 
-  it('lets mobile modal media follow image aspect ratio with blur fill and a height cap', () => {
+  it('sizes mobile modal media with explicit animated expanded and detail heights', () => {
     const mobileMarker = '@media (max-width: 720px)';
 
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-max-height: 48dvh;');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-expanded-media-height: clamp(280px, calc(100dvh - 320px), 540px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-collapsed-media-height: clamp(200px, 28dvh, 240px);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('aspect-ratio: var(--modal-media-aspect, 0.667);');
-    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('max-height: var(--modal-mobile-max-height);');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('height: var(--modal-mobile-expanded-media-height);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('width: 100%;');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('transition: height 0.38s cubic-bezier(0.16, 1, 0.3, 1)');
+  });
+
+  it('switches mobile modal between a full-image anchor and a compact scrolling detail anchor', () => {
+    const mobileMarker = '@media (max-width: 720px)';
+
+    expect(readRule('.mobile-scroll-arrow-container')).toContain('display: none;');
+    expect(readRuleAfter(mobileMarker, '.modal-backdrop')).toContain('flex-direction: column;');
+    expect(readRuleAfter(mobileMarker, '.character-modal:not(.is-collapsed) .modal-media img')).toContain('object-fit: cover;');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-media')).toContain('height: var(--modal-mobile-collapsed-media-height);');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-content')).toContain('overflow-y: auto;');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-content')).toContain('padding-bottom: calc(var(--modal-summary-anchor, 220px) + 14px);');
+    expect(readRuleAfter(mobileMarker, '.mobile-scroll-arrow-container')).toContain('display: flex;');
   });
 });

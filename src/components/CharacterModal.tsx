@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
@@ -28,6 +28,9 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled
 const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
 const MIN_MODAL_MEDIA_ASPECT = 0.62;
 const MAX_MODAL_MEDIA_ASPECT = 0.78;
+const MOBILE_MODAL_MAX_WIDTH = 720;
+const MOBILE_ANCHOR_TOLERANCE = 1;
+const MOBILE_COLLAPSE_TRANSITION_MS = 420;
 
 type ModalMediaStyle = CSSProperties & {
   '--modal-media-aspect': string;
@@ -40,6 +43,10 @@ function clampModalMediaAspect(width: number, height: number): number {
 
 function formatModalMediaAspect(aspect: number): string {
   return aspect.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+function isMobileModalViewport(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth <= MOBILE_MODAL_MAX_WIDTH;
 }
 
 // --- Character name linking via remark plugin ---
@@ -162,6 +169,149 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   const dialogRef = useRef<HTMLElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const touchStartY = useRef(0);
+
+  const getMobileSummaryAnchor = useCallback(() => {
+    const summary = summaryRef.current;
+    const content = contentRef.current;
+    if (!summary || !content) return 0;
+    const contentPaddingTop = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
+    return summary.offsetHeight + contentPaddingTop;
+  }, []);
+
+  const focusDialogOutsideSummary = useCallback(() => {
+    const activeElement = document.activeElement;
+    if (activeElement instanceof HTMLElement && summaryRef.current?.contains(activeElement)) {
+      dialogRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const snapContentToDetailsAnchor = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const content = contentRef.current;
+    const anchor = getMobileSummaryAnchor();
+    if (content && anchor > 0) {
+      content.style.setProperty('--modal-summary-anchor', `${anchor}px`);
+      if (typeof content.scrollTo === 'function') {
+        try {
+          content.scrollTo({ top: anchor, behavior });
+          return;
+        } catch {
+          // Fall back for DOM implementations without smooth scroll options.
+        }
+      }
+      content.scrollTop = anchor;
+    }
+  }, [getMobileSummaryAnchor]);
+
+  const collapseToDetailsAnchor = useCallback(() => {
+    focusDialogOutsideSummary();
+    setIsCollapsed(true);
+    requestAnimationFrame(() => snapContentToDetailsAnchor('smooth'));
+  }, [focusDialogOutsideSummary, snapContentToDetailsAnchor]);
+
+  const expandToFirstAnchor = useCallback(() => {
+    setIsCollapsed(false);
+    requestAnimationFrame(() => {
+      if (contentRef.current) {
+        if (typeof contentRef.current.scrollTo === 'function') {
+          try {
+            contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          } catch {
+            // Fall back for DOM implementations without smooth scroll options.
+          }
+        }
+        contentRef.current.scrollTop = 0;
+      }
+    });
+  }, []);
+
+  const hasReachedDetailsAnchor = useCallback(
+    (scrollTop: number) => {
+      const anchor = getMobileSummaryAnchor();
+      return anchor > 0 ? scrollTop >= anchor - MOBILE_ANCHOR_TOLERANCE : scrollTop > 10;
+    },
+    [getMobileSummaryAnchor],
+  );
+
+  const moveExpandedAnchor = useCallback(
+    (deltaY: number) => {
+      const content = contentRef.current;
+      if (!content || deltaY <= 0) return false;
+      const anchor = getMobileSummaryAnchor();
+      if (anchor <= 0) return false;
+
+      content.scrollTop = Math.min(anchor, content.scrollTop + deltaY);
+      if (hasReachedDetailsAnchor(content.scrollTop)) {
+        collapseToDetailsAnchor();
+      }
+      return true;
+    },
+    [collapseToDetailsAnchor, getMobileSummaryAnchor, hasReachedDetailsAnchor],
+  );
+
+  const handleMobileTouchStart = useCallback((e: React.TouchEvent) => {
+    if (!isMobileModalViewport()) return;
+    touchStartY.current = e.touches[0].clientY;
+  }, []);
+
+  const handleMobileTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isMobileModalViewport()) return;
+    const touchY = e.touches[0].clientY;
+    const diffY = touchStartY.current - touchY;
+    const target = e.target instanceof Element ? e.target : null;
+    const startedInContent = target?.closest('.modal-content');
+
+    if (!isCollapsed && diffY > 0 && !startedInContent && moveExpandedAnchor(diffY)) {
+      e.preventDefault();
+      touchStartY.current = touchY;
+    } else if (isCollapsed && diffY < -15) {
+      if (contentRef.current && contentRef.current.scrollTop <= 0) {
+        expandToFirstAnchor();
+      }
+    }
+  }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor]);
+
+  const handleMobileWheel = useCallback((e: React.WheelEvent) => {
+    if (!isMobileModalViewport()) return;
+    const target = e.target instanceof Element ? e.target : null;
+    const startedInContent = target?.closest('.modal-content');
+
+    if (!isCollapsed && e.deltaY > 0 && !startedInContent && moveExpandedAnchor(e.deltaY)) {
+      e.preventDefault();
+    } else if (isCollapsed && e.deltaY < 0) {
+      if (contentRef.current && contentRef.current.scrollTop <= 0) {
+        expandToFirstAnchor();
+      }
+    }
+  }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor]);
+
+  const handleMobileScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    if (!isMobileModalViewport()) return;
+    const scrollTop = e.currentTarget.scrollTop;
+    if (!isCollapsed && hasReachedDetailsAnchor(scrollTop)) {
+      collapseToDetailsAnchor();
+    } else if (isCollapsed && scrollTop <= 0) {
+      expandToFirstAnchor();
+    }
+  }, [collapseToDetailsAnchor, expandToFirstAnchor, hasReachedDetailsAnchor, isCollapsed]);
+
+  useEffect(() => {
+    if (!isCollapsed || !isMobileModalViewport()) return;
+    focusDialogOutsideSummary();
+    snapContentToDetailsAnchor('smooth');
+    const frame = requestAnimationFrame(() => snapContentToDetailsAnchor('smooth'));
+    const midTransition = window.setTimeout(() => snapContentToDetailsAnchor('smooth'), MOBILE_COLLAPSE_TRANSITION_MS / 2);
+    const afterTransition = window.setTimeout(() => snapContentToDetailsAnchor('auto'), MOBILE_COLLAPSE_TRANSITION_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(midTransition);
+      window.clearTimeout(afterTransition);
+    };
+  }, [focusDialogOutsideSummary, isCollapsed, snapContentToDetailsAnchor]);
 
   // Preview overlay states
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -190,6 +340,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     setIsZoomed(false);
     setPan({ x: 0, y: 0 });
     isFirstRender.current = true; // reset first render when navigating characters
+    setIsCollapsed(false); // reset collapsed state on navigation
     // Scroll content to top when navigating to a new character
     contentRef.current?.scrollTo(0, 0);
   }, [character.name, image]);
@@ -373,7 +524,18 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section ref={dialogRef} className="character-modal" role="dialog" aria-modal="true" aria-label={character.name} onMouseDown={(event) => event.stopPropagation()}>
+      <section
+        ref={dialogRef}
+        className={`character-modal ${isCollapsed ? 'is-collapsed' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={character.name}
+        tabIndex={-1}
+        onMouseDown={(event) => event.stopPropagation()}
+        onTouchStart={handleMobileTouchStart}
+        onTouchMove={handleMobileTouchMove}
+        onWheel={handleMobileWheel}
+      >
         {canGoBack && (
           <Button type="button" variant="ghost" size="icon" className="icon-button modal-back" aria-label="返回上一角色" onClick={goBack}>
             <ArrowLeft aria-hidden="true" />
@@ -396,24 +558,32 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
             <div className="text-avatar large">{character.name.slice(0, 2)}</div>
           )}
         </div>
-        <div ref={contentRef} className="modal-content">
-          <div className="modal-header">
-            <h2>{character.name}</h2>
-            <div className="modal-header-actions">
-              <FavoriteButton
-                characterName={character.name}
-                favorite={isFavorite}
-                onToggleFavorite={onToggleFavorite}
-              />
-              <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-                <X aria-hidden="true" />
-              </Button>
+        <div ref={contentRef} className="modal-content" onScroll={handleMobileScroll}>
+          <div ref={summaryRef} className="modal-summary">
+            <div className="modal-header">
+              <h2>{character.name}</h2>
+              <div className="modal-header-actions">
+                <FavoriteButton
+                  characterName={character.name}
+                  favorite={isFavorite}
+                  onToggleFavorite={onToggleFavorite}
+                />
+                <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
             </div>
+            <InfoGrid character={character} />
           </div>
-          <InfoGrid character={character} />
           <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>
       </section>
+
+      {!isCollapsed && (
+        <div className="mobile-scroll-arrow-container" aria-hidden="true">
+          <ChevronDown className="mobile-scroll-arrow" />
+        </div>
+      )}
 
       {/* Fullscreen Image Preview Overlay */}
       {isPreviewOpen && (

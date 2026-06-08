@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -463,6 +463,78 @@ describe('App', () => {
     expect(modalMedia).toHaveStyle({ '--modal-media-aspect': '0.78' });
   });
 
+  it('collapses the mobile modal only after the name and metadata cards pass the anchor', async () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const content = dialog.querySelector<HTMLElement>('.modal-content');
+    const summary = dialog.querySelector<HTMLElement>('.modal-summary');
+
+    expect(content).not.toBeNull();
+    expect(summary).not.toBeNull();
+
+    Object.defineProperty(summary, 'offsetHeight', { value: 220, configurable: true });
+
+    Object.defineProperty(content as HTMLElement, 'scrollTop', { value: 120, configurable: true, writable: true });
+    fireEvent.scroll(content as HTMLElement);
+
+    expect(dialog).not.toHaveClass('is-collapsed');
+
+    Object.defineProperty(content as HTMLElement, 'scrollTop', { value: 220, configurable: true, writable: true });
+    fireEvent.scroll(content as HTMLElement);
+
+    expect(dialog).toHaveClass('is-collapsed');
+    expect(dialog).toHaveFocus();
+
+    Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
+  });
+
+  it('snaps the mobile details view to the metadata anchor after collapsing', async () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const content = dialog.querySelector<HTMLElement>('.modal-content');
+    const summary = dialog.querySelector<HTMLElement>('.modal-summary');
+
+    expect(content).not.toBeNull();
+    expect(summary).not.toBeNull();
+
+    Object.defineProperty(summary, 'offsetHeight', { value: 220, configurable: true });
+
+    let scrollTop = 220;
+    const scrollTo = vi.fn((options: ScrollToOptions) => {
+      if (typeof options.top === 'number') {
+        scrollTop = options.top;
+      }
+    });
+    Object.defineProperty(content as HTMLElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value) => {
+        scrollTop = value;
+      },
+    });
+    Object.defineProperty(content as HTMLElement, 'scrollTo', { configurable: true, value: scrollTo });
+
+    fireEvent.scroll(content as HTMLElement);
+
+    await waitFor(() => expect(dialog).toHaveClass('is-collapsed'));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+    expect(scrollTop).toBe(220);
+
+    Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
+  });
+
   it('opens and closes the image preview overlay, and manages keyboard Escape / focus trap', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -517,4 +589,3 @@ describe('App', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
-
