@@ -2542,7 +2542,7 @@
                     "constant": false,
                     "selective": true,
                     "insertion_order": 100,
-                    "enabled": false,
+                    "enabled": true,
                     "position": "after_char",
                     "use_regex": true,
                     "extensions": {
@@ -3097,7 +3097,7 @@
                     "constant": false,
                     "selective": true,
                     "insertion_order": 100,
-                    "enabled": false,
+                    "enabled": true,
                     "position": "after_char",
                     "use_regex": true,
                     "extensions": {

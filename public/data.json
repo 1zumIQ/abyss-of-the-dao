@@ -243,7 +243,7 @@
         "千年一遇至高体质",
         "天生亲和太阴大道"
       ],
-      "enabled": false,
+      "enabled": true,
       "sourceComment": "人物详情：林雪",
       "affiliation": "广寒宫",
       "affiliations": [
@@ -501,7 +501,7 @@
         "广寒宫执法长老",
         "掌宗门刑罚"
       ],
-      "enabled": false,
+      "enabled": true,
       "sourceComment": "人物详情：苏沐雪",
       "affiliation": "广寒宫",
       "affiliations": [
