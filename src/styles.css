@@ -1122,9 +1122,9 @@ img {
 }
 
 .markdown-body li::before {
-  content: "·";
-  color: rgba(228, 200, 120, 0.5);
-  margin-right: 0.3em;
+  content: "•";
+  color: var(--gold-bright);
+  margin-right: 0.5em;
   font-weight: 700;
 }
 
