@@ -508,7 +508,10 @@ interface MarkdownSectionProps {
  * (e.g. `    - list item`) is parsed as proper Markdown instead of code blocks.
  */
 function normalizeMarkdown(text: string): string {
-  return text.replace(/^[ \t]+/gm, '');
+  let normalized = text.replace(/^[ \t]+/gm, '');
+  // Insert space after closing ** if followed immediately by Chinese or alphanumeric character
+  normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
+  return normalized;
 }
 
 function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: MarkdownSectionProps) {
