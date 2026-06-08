@@ -129,13 +129,21 @@ export function FilterPanel(props: FilterPanelProps) {
             ) : null}
           </div>
 
-          <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
+          <div className="filter-toolbar-actions">
+            <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={props.onResetFilters}
+              disabled={activeFilterCount === 0}
+              aria-label="重置"
+            >
+              <RotateCcw aria-hidden="true" />
+            </Button>
+          </div>
 
           <div className="filter-actions">
-            <Button type="button" variant="ghost" size="sm" onClick={props.onResetFilters} disabled={activeFilterCount === 0}>
-              <RotateCcw data-icon="inline-start" />
-              重置
-            </Button>
             <MobileFilterSheet {...props} activeFilterCount={activeFilterCount} />
           </div>
         </div>
@@ -255,13 +263,13 @@ function FavoritesToggle({
       id={id}
       type="button"
       variant="ghost"
-      size="sm"
+      size="icon-sm"
       className={`toolbar-favorites ${favoritesOnly ? 'is-active' : ''}`}
       onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
       aria-pressed={favoritesOnly}
+      aria-label="收藏"
     >
-      <Star data-icon="inline-start" aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
-      收藏
+      <Star aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
     </Button>
   );
 }
