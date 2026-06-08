@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -567,6 +567,11 @@ describe('App', () => {
       fireEvent.scroll(content as HTMLElement);
 
       await waitFor(() => expect(dialog).toHaveClass('is-collapsed'));
+
+      // Wait for the collapse transition and guard to complete
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      });
 
       scrollTop = 0;
       fireEvent.scroll(content as HTMLElement);

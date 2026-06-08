@@ -1495,6 +1495,11 @@ img {
     overflow-y: auto;
   }
 
+  .modal-content.is-transitioning {
+    overflow-y: hidden !important;
+  }
+
+
   @keyframes mobile-scroll-cue {
     0%, 20%, 50%, 80%, 100% {
       transform: translateY(0);
