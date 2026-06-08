@@ -117,9 +117,10 @@ export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
     .filter((_, index) => !gitTimestamps[index])
     .map((pathname) => path.relative(root, pathname))
     .join(', ');
-  throw new Error(
-    `Cannot determine deterministic generatedAt for ${missingPaths}. Run in a git checkout with source history or set SOURCE_DATE_EPOCH.`,
+  console.warn(
+    `Cannot determine deterministic generatedAt for ${missingPaths}. Using current time as fallback. Run in a git checkout with source history or set SOURCE_DATE_EPOCH.`,
   );
+  return new Date();
 }
 
 function main() {

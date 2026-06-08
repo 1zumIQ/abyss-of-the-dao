@@ -10,8 +10,13 @@ export interface CharacterFilters {
   favoriteNames: Set<string>;
 }
 
+const searchCache = new WeakMap<CharacterRecord, string>();
+
 function searchableText(character: CharacterRecord): string {
-  return [
+  let text = searchCache.get(character);
+  if (text !== undefined) return text;
+
+  text = [
     character.name,
     ...character.aliases,
     character.affiliation,
@@ -23,6 +28,9 @@ function searchableText(character: CharacterRecord): string {
     .filter(Boolean)
     .join('\n')
     .toLocaleLowerCase('zh-CN');
+
+  searchCache.set(character, text);
+  return text;
 }
 
 export function filterCharacters(characters: CharacterRecord[], filters: CharacterFilters): CharacterRecord[] {
