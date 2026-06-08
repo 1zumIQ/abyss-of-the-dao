@@ -1443,9 +1443,6 @@ img {
     z-index: 1;
   }
 
-  .character-modal.is-expanding .modal-media img {
-    object-position: top center;
-  }
 
   /* Collapsed state: smaller image, side gaps allowed */
   .character-modal.is-collapsed .modal-media {
