@@ -8,13 +8,17 @@ import remarkBreaks from 'remark-breaks';
 import type { Plugin, PluggableList } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
+import { FavoriteButton } from './FavoriteButton';
 
 interface CharacterModalProps {
   character: CharacterRecord;
   allCharacters: CharacterRecord[];
   imageVersion: ImageVersion;
   onClose: () => void;
+  favoriteNames: Set<string>;
+  onToggleFavorite: (name: string) => void;
 }
+
 
 function imageFor(character: CharacterRecord, version: ImageVersion): string {
   return character.images[version] || character.images[version === 'v50' ? 'v49' : 'v50'];
@@ -97,10 +101,11 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
   };
 }
 
-export function CharacterModal({ character: initialCharacter, allCharacters, imageVersion, onClose }: CharacterModalProps) {
+export function CharacterModal({ character: initialCharacter, allCharacters, imageVersion, onClose, favoriteNames, onToggleFavorite }: CharacterModalProps) {
   const [history, setHistory] = useState<CharacterRecord[]>([initialCharacter]);
   const character = history[history.length - 1];
   const canGoBack = history.length > 1;
+  const isFavorite = favoriteNames.has(character.name);
 
   // Reset history when the externally-selected character changes
   useEffect(() => {
@@ -308,6 +313,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   }, [isZoomed]);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    e.preventDefault();
     const touch = e.touches[0];
     touchStartPos.current = { x: touch.clientX, y: touch.clientY };
     if (!isZoomed) return;
@@ -316,6 +322,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   }, [isZoomed, pan.x, pan.y]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    e.preventDefault();
     if (!isDragging) return;
     const touch = e.touches[0];
     const newX = touch.clientX - dragStart.current.x;
@@ -324,6 +331,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   }, [isDragging]);
 
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+    e.preventDefault();
     setIsDragging(false);
     if (e.changedTouches.length > 0) {
       const touch = e.changedTouches[0];
@@ -391,7 +399,14 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
           )}
         </div>
         <div ref={contentRef} className="modal-content">
-          <h2>{character.name}</h2>
+          <div className="modal-header">
+            <h2>{character.name}</h2>
+            <FavoriteButton
+              characterName={character.name}
+              favorite={isFavorite}
+              onToggleFavorite={onToggleFavorite}
+            />
+          </div>
           <InfoGrid character={character} />
           <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>

@@ -342,6 +342,29 @@ describe('App', () => {
     expect(document.body.style.width).toBe('');
   });
 
+  it('toggles character favorite status within the details modal', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-林若悠');
+    const cardFavBtn = within(card).getByRole('button', { name: '收藏 林若悠' });
+    expect(cardFavBtn).toBeInTheDocument();
+
+    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+
+    const modalFavBtn = within(dialog).getByRole('button', { name: '收藏 林若悠' });
+    expect(modalFavBtn).toBeInTheDocument();
+
+    await user.click(modalFavBtn);
+
+    expect(within(dialog).getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+
+    expect(within(card).getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
+  });
+
   it('renders only base metadata cards before markdown details', async () => {
     const user = userEvent.setup();
     render(<App />);
