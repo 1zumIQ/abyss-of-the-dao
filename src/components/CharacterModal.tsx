@@ -614,7 +614,23 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
       </section>
 
       {!isCollapsed && (
-        <div className="mobile-scroll-arrow-container" aria-hidden="true">
+        <div
+          className="mobile-scroll-arrow-container"
+          role="button"
+          tabIndex={0}
+          aria-label="展开详情"
+          onClick={(e) => {
+            e.stopPropagation();
+            collapseToDetailsAnchor();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              collapseToDetailsAnchor();
+            }
+          }}
+        >
           <ChevronDown className="mobile-scroll-arrow" />
         </div>
       )}
