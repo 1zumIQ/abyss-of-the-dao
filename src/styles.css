@@ -1366,3 +1366,130 @@ img {
     grid-template-columns: 1fr;
   }
 }
+
+/* Character Large Image Preview Styles */
+.media-preview-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: zoom-in;
+  position: relative;
+  z-index: 1;
+  outline: none;
+}
+
+.media-preview-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.image-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 8, 5, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  opacity: 0;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.preview-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 10000;
+}
+
+.preview-image-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.preview-img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+  touch-action: none;
+}
+
+.preview-img.zoomed {
+  cursor: grab;
+  max-width: 90vw;
+  max-height: 90vh;
+  width: auto;
+  height: auto;
+}
+
+.preview-img.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.preview-tip {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(8, 10, 7, 0.76);
+  border: 1px solid rgba(194, 163, 91, 0.26);
+  color: #efe7d4;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+  z-index: 10000;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .media-preview-trigger {
+    height: auto;
+    max-height: 48vh;
+    max-height: 48dvh;
+  }
+
+  .preview-tip {
+    bottom: 16px;
+    font-size: 0.74rem;
+    padding: 6px 14px;
+    width: max-content;
+    max-width: 88vw;
+    text-align: center;
+    white-space: normal;
+  }
+}
+

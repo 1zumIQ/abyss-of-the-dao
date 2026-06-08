@@ -158,9 +158,33 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
+  // Preview overlay states
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  const previewTriggerRef = useRef<HTMLButtonElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const previewCloseButtonRef = useRef<HTMLButtonElement>(null);
+
+  const dragStart = useRef({ x: 0, y: 0 });
+  const mouseDownPos = useRef({ x: 0, y: 0 });
+  const touchStartPos = useRef({ x: 0, y: 0 });
+
+  const isPreviewOpenRef = useRef(isPreviewOpen);
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    isPreviewOpenRef.current = isPreviewOpen;
+  }, [isPreviewOpen]);
+
   useEffect(() => {
     setImageFailed(false);
     setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setIsPreviewOpen(false);
+    setIsZoomed(false);
+    setPan({ x: 0, y: 0 });
+    isFirstRender.current = true; // reset first render when navigating characters
     // Scroll content to top when navigating to a new character
     contentRef.current?.scrollTo(0, 0);
   }, [character.name, image]);
@@ -181,13 +205,22 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     document.body.style.width = '100%';
 
     function focusableElements() {
+      if (isPreviewOpenRef.current) {
+        return Array.from(previewRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []).filter((element) => element.tabIndex >= 0);
+      }
       return Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []).filter((element) => element.tabIndex >= 0);
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        if (isPreviewOpenRef.current) {
+          setIsPreviewOpen(false);
+          setIsZoomed(false);
+          setPan({ x: 0, y: 0 });
+        } else {
+          onClose();
+        }
         return;
       }
 
@@ -198,10 +231,13 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
       const last = focusable[focusable.length - 1];
       if (!first || !last) return;
 
-      if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
+      const activeEl = document.activeElement;
+      const container = isPreviewOpenRef.current ? previewRef.current : dialogRef.current;
+
+      if (event.shiftKey && (activeEl === first || !container?.contains(activeEl))) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && activeEl === last) {
         event.preventDefault();
         first.focus();
       }
@@ -219,6 +255,19 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     };
   }, [onClose]);
 
+  // Focus management when preview opens/closes
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    if (isPreviewOpen) {
+      previewCloseButtonRef.current?.focus();
+    } else {
+      previewTriggerRef.current?.focus();
+    }
+  }, [isPreviewOpen]);
+
   function handleImageLoad(event: SyntheticEvent<HTMLImageElement>) {
     setMediaAspect(clampModalMediaAspect(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight));
   }
@@ -227,6 +276,88 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     setImageFailed(true);
     setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
   }
+
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    mouseDownPos.current = { x: e.clientX, y: e.clientY };
+    if (!isZoomed) return;
+    e.preventDefault();
+    setIsDragging(true);
+    dragStart.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+  }, [isZoomed, pan.x, pan.y]);
+
+  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    if (!isDragging) return;
+    const newX = e.clientX - dragStart.current.x;
+    const newY = e.clientY - dragStart.current.y;
+    setPan({ x: newX, y: newY });
+  }, [isDragging]);
+
+  const handleMouseUp = useCallback((e: React.MouseEvent) => {
+    setIsDragging(false);
+    const dx = e.clientX - mouseDownPos.current.x;
+    const dy = e.clientY - mouseDownPos.current.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 5) {
+      if (isZoomed) {
+        setIsZoomed(false);
+        setPan({ x: 0, y: 0 });
+      } else {
+        setIsZoomed(true);
+      }
+    }
+  }, [isZoomed]);
+
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    touchStartPos.current = { x: touch.clientX, y: touch.clientY };
+    if (!isZoomed) return;
+    setIsDragging(true);
+    dragStart.current = { x: touch.clientX - pan.x, y: touch.clientY - pan.y };
+  }, [isZoomed, pan.x, pan.y]);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isDragging) return;
+    const touch = e.touches[0];
+    const newX = touch.clientX - dragStart.current.x;
+    const newY = touch.clientY - dragStart.current.y;
+    setPan({ x: newX, y: newY });
+  }, [isDragging]);
+
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+    setIsDragging(false);
+    if (e.changedTouches.length > 0) {
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - touchStartPos.current.x;
+      const dy = touch.clientY - touchStartPos.current.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 5) {
+        if (isZoomed) {
+          setIsZoomed(false);
+          setPan({ x: 0, y: 0 });
+        } else {
+          setIsZoomed(true);
+        }
+      }
+    }
+  }, [isZoomed]);
+
+  const closePreview = useCallback(() => {
+    setIsPreviewOpen(false);
+    setIsZoomed(false);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const isTouchDevice = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  }, []);
+
+  const tipText = useMemo(() => {
+    if (isTouchDevice) {
+      return isZoomed ? '单指拖拽可移动图片，轻触图片缩小' : '轻触图片放大，轻触背景关闭';
+    }
+    return isZoomed ? '拖拽可移动图片，点击图片缩小' : '点击图片放大，点击背景关闭';
+  }, [isTouchDevice, isZoomed]);
 
   const mediaStyle: ModalMediaStyle = {
     '--modal-media-aspect': formatModalMediaAspect(mediaAspect),
@@ -245,10 +376,16 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
         </Button>
         <div className="modal-media" style={mediaStyle}>
           {image && !imageFailed ? (
-            <>
+            <button
+              ref={previewTriggerRef}
+              type="button"
+              className="media-preview-trigger"
+              aria-label={`预览 ${character.name} 大图`}
+              onClick={() => setIsPreviewOpen(true)}
+            >
               <div className="media-blur-bg" style={{ backgroundImage: `url(${image})` }} />
               <img src={image} alt={character.name} onLoad={handleImageLoad} onError={handleImageError} />
-            </>
+            </button>
           ) : (
             <div className="text-avatar large">{character.name.slice(0, 2)}</div>
           )}
@@ -259,6 +396,65 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
           <MarkdownSection value={character.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>
       </section>
+
+      {/* Fullscreen Image Preview Overlay */}
+      {isPreviewOpen && (
+        <div
+          ref={previewRef}
+          className="image-preview-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${character.name} 图片预览`}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) {
+              closePreview();
+            }
+          }}
+        >
+          <Button
+            ref={previewCloseButtonRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="icon-button preview-close"
+            aria-label="关闭预览"
+            onClick={closePreview}
+          >
+            <X aria-hidden="true" />
+          </Button>
+
+          <div
+            className="preview-image-container"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget) {
+                closePreview();
+              }
+            }}
+          >
+            <img
+              src={image}
+              alt={character.name}
+              className={`preview-img ${isZoomed ? 'zoomed' : ''} ${isDragging ? 'dragging' : ''}`}
+              style={{
+                transform: isZoomed ? `translate(${pan.x}px, ${pan.y}px) scale(2)` : undefined,
+              }}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              draggable={false}
+            />
+          </div>
+
+          <div className="preview-tip">
+            {tipText}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

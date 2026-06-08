@@ -438,4 +438,59 @@ describe('App', () => {
     expect(modalMedia).not.toBeNull();
     expect(modalMedia).toHaveStyle({ '--modal-media-aspect': '0.78' });
   });
+
+  it('opens and closes the image preview overlay, and manages keyboard Escape / focus trap', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Open character details modal
+    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+
+    // Verify trigger is present and clickable
+    const previewTrigger = within(dialog).getByRole('button', { name: '预览 林若悠 大图' });
+    expect(previewTrigger).toBeInTheDocument();
+
+    // Click trigger to open preview
+    await user.click(previewTrigger);
+
+    // Verify preview overlay is open
+    const previewDialog = screen.getByRole('dialog', { name: '林若悠 图片预览' });
+    expect(previewDialog).toBeInTheDocument();
+
+    // Verify focus is set to the close preview button
+    const closePreviewBtn = within(previewDialog).getByRole('button', { name: '关闭预览' });
+    expect(closePreviewBtn).toHaveFocus();
+
+    // Press Escape to close preview
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '林若悠 图片预览' })).not.toBeInTheDocument();
+
+    // Focus should be restored to the preview trigger button
+    expect(previewTrigger).toHaveFocus();
+
+    // Open it again to test clicking background to close
+    await user.click(previewTrigger);
+    const previewDialog2 = screen.getByRole('dialog', { name: '林若悠 图片预览' });
+    expect(previewDialog2).toBeInTheDocument();
+
+    // Click the background to close
+    fireEvent.mouseDown(previewDialog2);
+    expect(screen.queryByRole('dialog', { name: '林若悠 图片预览' })).not.toBeInTheDocument();
+    expect(previewTrigger).toHaveFocus();
+
+    // Open it again to test Escape close sequence
+    await user.click(previewTrigger);
+    expect(screen.getByRole('dialog', { name: '林若悠 图片预览' })).toBeInTheDocument();
+    
+    // First escape closes preview
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '林若悠 图片预览' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+
+    // Second escape closes modal
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
+
