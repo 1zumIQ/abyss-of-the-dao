@@ -106,14 +106,14 @@ describe('styles', () => {
   });
 
   it('decouples desktop modal media height from text content height', () => {
-    expect(readRule('.character-modal')).toContain('--modal-desktop-height: min(calc(100vh - 48px), 760px);');
+    expect(readRule('.character-modal')).toContain('--modal-desktop-height: min(calc(100dvh - 48px), 760px);');
     expect(readRule('.character-modal')).toContain('height: var(--modal-desktop-height);');
     expect(readRule('.character-modal')).toContain('max-height: var(--modal-desktop-height);');
     expect(readRule('.modal-media')).toContain('calc(var(--modal-desktop-height) * var(--modal-media-aspect, 0.667))');
 
     const mobileMarker = '@media (max-width: 720px)';
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('height: auto;');
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100vh - 48px);');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('max-height: calc(100dvh - 48px);');
   });
 
   it('prevents modal scroll chaining into the page', () => {
@@ -131,6 +131,6 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('width: auto;');
     expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('height: auto;');
     expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-width: 100%;');
-    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-height: 48vh;');
+    expect(readRuleAfter(mobileMarker, '.modal-media img')).toContain('max-height: 48dvh;');
   });
 });
