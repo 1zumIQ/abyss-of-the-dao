@@ -34,10 +34,7 @@ export function filterCharacters(characters: CharacterRecord[], filters: Charact
       if (!filters.genders.has(character.gender)) return false;
       if (!filters.worlds.has(character.world)) return false;
       if (!filters.realms.has(character.realmTier)) return false;
-      if (
-        filters.affiliations.size > 0 &&
-        !characterAffiliations(character).some((affiliation) => filters.affiliations.has(affiliation as Affiliation))
-      ) {
+      if (!characterAffiliations(character).some((affiliation) => filters.affiliations.has(affiliation as Affiliation))) {
         return false;
       }
       if (filters.favoritesOnly && !filters.favoriteNames.has(character.name)) return false;

@@ -159,6 +159,24 @@ describe('App', () => {
     expect(within(filterPanel).getByRole('group', { name: /玄天界势力/ })).toBeInTheDocument();
   });
 
+  it('treats clearing affiliation filters as selecting no affiliations', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByText('林若悠');
+
+    const filterPanel = screen.getByRole('region', { name: '人物筛选' });
+    const affiliationGroup = within(filterPanel).getByRole('group', { name: '宗门/势力' });
+
+    await user.click(within(affiliationGroup).getByRole('button', { name: /宗门\/势力/ }));
+    await user.click(within(affiliationGroup).getByRole('button', { name: '清空' }));
+
+    expect(screen.getByText('0/2 位')).toBeInTheDocument();
+    expect(screen.getByText('未找到匹配的人物')).toBeInTheDocument();
+    expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
+    expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+  });
+
   it('toggles image versions and falls back when the selected version is missing', async () => {
     const user = userEvent.setup();
     render(<App />);
