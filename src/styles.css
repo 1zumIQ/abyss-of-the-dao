@@ -1280,7 +1280,7 @@ img {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 8px;
     padding: 12px 10px;
   }
@@ -1380,8 +1380,8 @@ img {
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
     height: var(--modal-mobile-expanded-frame-height);
-    max-height: min(calc(100vh - 72px), var(--modal-mobile-expanded-frame-height));
-    max-height: min(calc(100dvh - 72px), var(--modal-mobile-expanded-frame-height));
+    max-height: min(calc(100vh - 32px), var(--modal-mobile-expanded-frame-height));
+    max-height: min(calc(100dvh - 32px), var(--modal-mobile-expanded-frame-height));
     min-height: 0;
     position: relative;
     transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
@@ -1513,15 +1513,28 @@ img {
     align-items: center;
     flex: 0 0 auto;
     color: var(--gold-bright);
-    pointer-events: none;
+    pointer-events: auto;
+    cursor: pointer;
     background: rgba(15, 18, 13, 0.75);
     border: 1px solid rgba(228, 200, 120, 0.32);
     border-radius: 999px;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     animation: mobile-scroll-cue 2s infinite;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.25s ease, background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-scroll-arrow-container:hover {
+    background: rgba(15, 18, 13, 0.92);
+    border-color: rgba(228, 200, 120, 0.56);
+    transform: scale(1.08);
+  }
+
+  .mobile-scroll-arrow-container:active {
+    transform: scale(0.94);
+    animation: none;
   }
 
   .mobile-scroll-arrow {
