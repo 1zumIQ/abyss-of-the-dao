@@ -1,12 +1,17 @@
-import { type CSSProperties, type SyntheticEvent, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
+import type { Plugin } from 'unified';
+import type { Root, Text, PhrasingContent } from 'mdast';
+import { visit } from 'unist-util-visit';
+
 interface CharacterModalProps {
   character: CharacterRecord;
+  allCharacters: CharacterRecord[];
   imageVersion: ImageVersion;
   onClose: () => void;
 }
@@ -33,17 +38,106 @@ function formatModalMediaAspect(aspect: number): string {
   return aspect.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
 }
 
-export function CharacterModal({ character, imageVersion, onClose }: CharacterModalProps) {
+// --- Character name linking via remark plugin ---
+
+const CHARACTER_LINK_PROTOCOL = 'character:';
+
+/** Build a regex that matches any character name in the given set, longest first. */
+function buildNamePattern(names: string[]): RegExp | null {
+  if (names.length === 0) return null;
+  const sorted = [...names].sort((a, b) => b.length - a.length);
+  const escaped = sorted.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(${escaped.join('|')})`, 'g');
+}
+
+/**
+ * Remark plugin: converts character names found in text nodes into links
+ * with a `character:` protocol so they can be intercepted by a custom
+ * react-markdown link component.
+ */
+function remarkCharacterLinks(namePattern: RegExp, currentName: string): Plugin<[], Root> {
+  return () => (tree: Root) => {
+    visit(tree, 'text', (node: Text, index, parent) => {
+      if (!parent || index == null) return;
+      const text = node.value;
+      namePattern.lastIndex = 0;
+      const parts: PhrasingContent[] = [];
+      let lastIndex = 0;
+      let match: RegExpExecArray | null;
+
+      while ((match = namePattern.exec(text)) !== null) {
+        const name = match[1];
+        // Don't link the current character's own name
+        if (name === currentName) continue;
+        const start = match.index;
+        if (start > lastIndex) {
+          parts.push({ type: 'text', value: text.slice(lastIndex, start) });
+        }
+        parts.push({
+          type: 'link',
+          url: `${CHARACTER_LINK_PROTOCOL}${name}`,
+          children: [{ type: 'text', value: name }],
+        });
+        lastIndex = start + name.length;
+      }
+
+      if (parts.length === 0) return;
+      if (lastIndex < text.length) {
+        parts.push({ type: 'text', value: text.slice(lastIndex) });
+      }
+      parent.children.splice(index, 1, ...parts);
+    });
+  };
+}
+
+export function CharacterModal({ character: initialCharacter, allCharacters, imageVersion, onClose }: CharacterModalProps) {
+  const [history, setHistory] = useState<CharacterRecord[]>([initialCharacter]);
+  const character = history[history.length - 1];
+  const canGoBack = history.length > 1;
+
+  // Reset history when the externally-selected character changes
+  useEffect(() => {
+    setHistory([initialCharacter]);
+  }, [initialCharacter]);
+
+  const characterMap = useMemo(() => {
+    const map = new Map<string, CharacterRecord>();
+    for (const c of allCharacters) {
+      map.set(c.name, c);
+      for (const alias of c.aliases) {
+        if (!map.has(alias)) map.set(alias, c);
+      }
+    }
+    return map;
+  }, [allCharacters]);
+
+  const navigateTo = useCallback(
+    (name: string) => {
+      const target = characterMap.get(name);
+      if (target && target.name !== character.name) {
+        setHistory((prev) => [...prev, target]);
+      }
+    },
+    [character.name, characterMap],
+  );
+
+  const goBack = useCallback(() => {
+    setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+  }, []);
+
   const image = imageFor(character, imageVersion);
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setImageFailed(false);
     setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    // Scroll content to top when navigating to a new character
+    contentRef.current?.scrollTo(0, 0);
   }, [character.name, image]);
 
   useEffect(() => {
@@ -116,6 +210,11 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section ref={dialogRef} className="character-modal" role="dialog" aria-modal="true" aria-label={character.name} onMouseDown={(event) => event.stopPropagation()}>
+        {canGoBack && (
+          <Button type="button" variant="ghost" size="icon" className="icon-button modal-back" aria-label="返回上一角色" onClick={goBack}>
+            <ArrowLeft aria-hidden="true" />
+          </Button>
+        )}
         <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
           <X aria-hidden="true" />
         </Button>
@@ -129,10 +228,10 @@ export function CharacterModal({ character, imageVersion, onClose }: CharacterMo
             <div className="text-avatar large">{character.name.slice(0, 2)}</div>
           )}
         </div>
-        <div className="modal-content">
+        <div ref={contentRef} className="modal-content">
           <h2>{character.name}</h2>
           <InfoGrid character={character} />
-          <MarkdownSection value={character.rawText} />
+          <MarkdownSection value={character.rawText} characterNames={allCharacters.map((c) => c.name)} currentName={character.name} onNavigate={navigateTo} />
         </div>
       </section>
     </div>
@@ -161,22 +260,66 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
   );
 }
 
-function MarkdownSection({ value }: { value: string }) {
+interface MarkdownSectionProps {
+  value: string;
+  characterNames: string[];
+  currentName: string;
+  onNavigate: (name: string) => void;
+}
+
+function MarkdownSection({ value, characterNames, currentName, onNavigate }: MarkdownSectionProps) {
   if (!value) return null;
+
+  const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
+  const remarkPlugins = useMemo(() => {
+    const plugins: Plugin[] = [remarkBreaks];
+    if (namePattern) {
+      plugins.push(remarkCharacterLinks(namePattern, currentName));
+    }
+    return plugins;
+  }, [namePattern, currentName]);
+
+  const components = useMemo<Components>(
+    () => ({
+      h1: 'h4',
+      h2: 'h4',
+      h3: 'h4',
+      h4: 'h4',
+      h5: 'h4',
+      h6: 'h4',
+      a: ({ href, children }: { href?: string; children?: ReactNode }) => {
+        if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
+          const name = href.slice(CHARACTER_LINK_PROTOCOL.length);
+          return (
+            <a
+              className="character-link"
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(name);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onNavigate(name);
+                }
+              }}
+            >
+              {children}
+            </a>
+          );
+        }
+        return <a href={href}>{children}</a>;
+      },
+    }),
+    [onNavigate],
+  );
+
   return (
     <section className="markdown-section">
       <div className="markdown-body">
-        <ReactMarkdown
-          remarkPlugins={[remarkBreaks]}
-          components={{
-            h1: 'h4',
-            h2: 'h4',
-            h3: 'h4',
-            h4: 'h4',
-            h5: 'h4',
-            h6: 'h4'
-          }}
-        >
+        <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
           {value}
         </ReactMarkdown>
       </div>

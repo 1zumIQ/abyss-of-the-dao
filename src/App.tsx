@@ -145,7 +145,7 @@ export function App() {
         </div>
       </div>
 
-      {selected ? <CharacterModal character={selected} imageVersion={imageVersion} onClose={() => setSelected(null)} /> : null}
+      {selected ? <CharacterModal character={selected} allCharacters={data.characters} imageVersion={imageVersion} onClose={() => setSelected(null)} /> : null}
     </main>
   );
 }

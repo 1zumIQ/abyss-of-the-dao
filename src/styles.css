@@ -1117,6 +1117,35 @@ img {
   font-weight: 700;
 }
 
+.character-link {
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-decoration-color: rgba(228, 200, 120, 0.4);
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+  border-radius: 2px;
+}
+
+.character-link:hover {
+  color: #f0d891;
+  text-decoration-color: rgba(228, 200, 120, 0.8);
+  background: rgba(228, 200, 120, 0.08);
+}
+
+.character-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.modal-back {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 10;
+}
+
 @media (max-width: 1500px) {
   .app-shell {
     width: min(1380px, calc(100% - 32px));
