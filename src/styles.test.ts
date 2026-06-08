@@ -63,12 +63,14 @@ describe('styles', () => {
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
-    expect(readRule('.filter-group-head')).toContain('justify-content: flex-start;');
+    expect(readRule('.filter-group-head')).toContain('display: grid;');
+    expect(readRule('.filter-group-head')).toContain('grid-template-columns: minmax(0, 1fr) auto auto;');
     expect(readRule('.filter-group-head')).toContain('overflow: hidden;');
-    expect(readRule('.filter-accordion-trigger')).toContain('flex: 0 1 auto;');
-    expect(readRule('.filter-accordion-trigger')).toContain('width: auto;');
-    expect(readRule('.filter-accordion-trigger')).toContain('justify-content: space-between;');
+    expect(readRule('.filter-accordion-trigger')).toContain('width: 100%;');
+    expect(readRule('.filter-accordion-trigger')).toContain('justify-content: flex-start;');
     expect(readRule('.filter-group-actions')).toContain('justify-content: flex-start;');
+    expect(readRule('.filter-accordion-toggle')).toContain('justify-self: end;');
+    expect(readRule('.filter-accordion-toggle')).toContain('width: 20px;');
     expect(readRule('.filter-group-actions [data-slot="button"]')).toContain('height: 20px;');
     expect(readRule('.filter-group-actions [data-slot="button"]')).toContain('padding-inline: 5px;');
     expect(readRule('.filter-group-actions [data-slot="button"]')).toContain('font-size: 0.66rem;');

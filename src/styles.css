@@ -476,18 +476,18 @@ img {
 }
 
 .filter-group-head {
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 6px;
   align-items: center;
   overflow: hidden;
 }
 
 .filter-accordion-trigger {
-  flex: 0 1 auto;
-  width: auto;
+  width: 100%;
   min-width: 0;
   height: auto;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   padding: 0;
   color: var(--text);
@@ -495,17 +495,27 @@ img {
 }
 
 .filter-accordion-trigger:hover,
-.filter-accordion-trigger[aria-expanded="true"] {
+.filter-accordion-trigger[aria-expanded="true"],
+.filter-accordion-toggle:hover,
+.filter-accordion-toggle[aria-expanded="true"] {
   background: transparent;
   color: var(--text);
 }
 
-.filter-accordion-trigger svg {
+.filter-accordion-toggle {
+  justify-self: end;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0;
+}
+
+.filter-accordion-toggle svg {
   color: var(--gold);
   transition: transform 140ms ease;
 }
 
-.filter-accordion-trigger[aria-expanded="true"] svg {
+.filter-accordion-toggle[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 
