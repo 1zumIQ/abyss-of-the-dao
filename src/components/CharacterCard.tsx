@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Heart } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
+import { FavoriteButton } from './FavoriteButton';
 
 interface CharacterCardProps {
   character: CharacterRecord;
@@ -101,9 +100,11 @@ export function CharacterCard({ character, imageVersion, favorite, onToggleFavor
           </div>
         </div>
       </button>
-      <Button type="button" variant="ghost" size="icon" className={favorite ? 'favorite active' : 'favorite'} aria-label={favorite ? `取消收藏 ${character.name}` : `收藏 ${character.name}`} onClick={() => onToggleFavorite(character.name)}>
-        <Heart aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
-      </Button>
+      <FavoriteButton
+        characterName={character.name}
+        favorite={favorite}
+        onToggleFavorite={onToggleFavorite}
+      />
     </article>
   );
 }

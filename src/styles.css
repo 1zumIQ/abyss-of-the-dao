@@ -1033,6 +1033,21 @@ img {
   font-size: 1.55rem;
 }
 
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.modal-header .favorite {
+  position: relative;
+  top: auto;
+  right: auto;
+  flex-shrink: 0;
+}
+
 .modal-close {
   position: absolute;
   top: 10px;
