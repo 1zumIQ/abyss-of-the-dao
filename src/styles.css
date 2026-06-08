@@ -1169,14 +1169,28 @@ img {
   }
 
   .filter-panel {
-    position: relative;
-    top: auto;
+    position: sticky;
+    top: 12px;
     bottom: auto;
     left: auto;
+    z-index: 10;
     width: auto;
     max-height: none;
     overflow: hidden;
     margin-bottom: 16px;
+    transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .filter-panel.is-pinned {
+    box-shadow: 
+      0 16px 40px -10px rgba(0, 0, 0, 0.85), 
+      0 0 0 1.5px rgba(228, 200, 120, 0.24);
+    border-color: rgba(228, 200, 120, 0.38);
+    background:
+      linear-gradient(180deg, rgba(228, 200, 120, 0.05), transparent 96px),
+      rgba(23, 26, 20, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .filter-toolbar {
@@ -1232,14 +1246,16 @@ img {
   }
 
   .filter-panel {
-    position: relative;
-    top: auto;
+    position: sticky;
+    top: 8px;
     bottom: auto;
     left: auto;
+    z-index: 10;
     width: auto;
     max-height: none;
     overflow: hidden;
     margin-bottom: 16px;
+    transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .page-header {
