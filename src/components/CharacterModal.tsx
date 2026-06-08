@@ -34,11 +34,18 @@ const MOBILE_COLLAPSE_TRANSITION_MS = 420;
 
 type ModalMediaStyle = CSSProperties & {
   '--modal-media-aspect': string;
+  '--modal-image-aspect': string;
+  '--modal-image-height-ratio': string;
 };
 
 function clampModalMediaAspect(width: number, height: number): number {
   if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
   return Math.min(MAX_MODAL_MEDIA_ASPECT, Math.max(MIN_MODAL_MEDIA_ASPECT, width / height));
+}
+
+function getModalImageAspect(width: number, height: number): number {
+  if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
+  return width / height;
 }
 
 function formatModalMediaAspect(aspect: number): string {
@@ -165,6 +172,7 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   const image = imageFor(character, imageVersion);
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
+  const [imageAspect, setImageAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
@@ -172,7 +180,15 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   const summaryRef = useRef<HTMLDivElement>(null);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isExpanding, setIsExpanding] = useState(false);
   const touchStartY = useRef(0);
+  const expandTransitionTimeout = useRef<number | null>(null);
+
+  const clearExpandTransition = useCallback(() => {
+    if (expandTransitionTimeout.current == null) return;
+    window.clearTimeout(expandTransitionTimeout.current);
+    expandTransitionTimeout.current = null;
+  }, []);
 
   const getMobileSummaryAnchor = useCallback(() => {
     const summary = summaryRef.current;
@@ -207,18 +223,22 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   }, [getMobileSummaryAnchor]);
 
   const collapseToDetailsAnchor = useCallback(() => {
+    clearExpandTransition();
+    setIsExpanding(false);
     focusDialogOutsideSummary();
     setIsCollapsed(true);
     requestAnimationFrame(() => snapContentToDetailsAnchor('smooth'));
-  }, [focusDialogOutsideSummary, snapContentToDetailsAnchor]);
+  }, [clearExpandTransition, focusDialogOutsideSummary, snapContentToDetailsAnchor]);
 
   const expandToFirstAnchor = useCallback(() => {
+    clearExpandTransition();
+    setIsExpanding(true);
     setIsCollapsed(false);
     requestAnimationFrame(() => {
       if (contentRef.current) {
         if (typeof contentRef.current.scrollTo === 'function') {
           try {
-            contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+            contentRef.current.scrollTo({ top: 0, behavior: 'auto' });
             return;
           } catch {
             // Fall back for DOM implementations without smooth scroll options.
@@ -227,7 +247,11 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
         contentRef.current.scrollTop = 0;
       }
     });
-  }, []);
+    expandTransitionTimeout.current = window.setTimeout(() => {
+      setIsExpanding(false);
+      expandTransitionTimeout.current = null;
+    }, MOBILE_COLLAPSE_TRANSITION_MS);
+  }, [clearExpandTransition]);
 
   const hasReachedDetailsAnchor = useCallback(
     (scrollTop: number) => {
@@ -313,6 +337,8 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
     };
   }, [focusDialogOutsideSummary, isCollapsed, snapContentToDetailsAnchor]);
 
+  useEffect(() => clearExpandTransition, [clearExpandTransition]);
+
   // Preview overlay states
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
@@ -336,14 +362,17 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   useEffect(() => {
     setImageFailed(false);
     setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setImageAspect(DEFAULT_MODAL_MEDIA_ASPECT);
     setIsPreviewOpen(false);
     setIsZoomed(false);
     setPan({ x: 0, y: 0 });
     isFirstRender.current = true; // reset first render when navigating characters
     setIsCollapsed(false); // reset collapsed state on navigation
+    setIsExpanding(false);
+    clearExpandTransition();
     // Scroll content to top when navigating to a new character
     contentRef.current?.scrollTo(0, 0);
-  }, [character.name, image]);
+  }, [character.name, clearExpandTransition, image]);
 
   useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -425,12 +454,15 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
   }, [isPreviewOpen]);
 
   function handleImageLoad(event: SyntheticEvent<HTMLImageElement>) {
-    setMediaAspect(clampModalMediaAspect(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight));
+    const { naturalWidth, naturalHeight } = event.currentTarget;
+    setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
+    setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
   }
 
   function handleImageError() {
     setImageFailed(true);
     setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setImageAspect(DEFAULT_MODAL_MEDIA_ASPECT);
   }
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -520,13 +552,15 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 
   const mediaStyle: ModalMediaStyle = {
     '--modal-media-aspect': formatModalMediaAspect(mediaAspect),
+    '--modal-image-aspect': formatModalMediaAspect(imageAspect),
+    '--modal-image-height-ratio': formatModalMediaAspect(1 / imageAspect),
   };
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section
         ref={dialogRef}
-        className={`character-modal ${isCollapsed ? 'is-collapsed' : ''}`}
+        className={['character-modal', isCollapsed && 'is-collapsed', isExpanding && 'is-expanding'].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-label={character.name}
