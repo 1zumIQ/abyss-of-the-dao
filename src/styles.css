@@ -965,6 +965,7 @@ img {
 
 .character-modal {
   --modal-desktop-height: min(calc(100vh - 48px), 760px);
+  --modal-desktop-height: min(calc(100dvh - 48px), 760px);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -1289,6 +1290,7 @@ img {
     flex-direction: column;
     height: auto;
     max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
     min-height: 0;
   }
 
@@ -1312,6 +1314,7 @@ img {
     height: auto;
     max-width: 100%;
     max-height: 48vh;
+    max-height: 48dvh;
   }
 
   .modal-media .text-avatar.large {
