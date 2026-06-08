@@ -235,15 +235,18 @@ function FavoritesToggle({
   onFavoritesOnlyChange: (value: boolean) => void;
 }) {
   return (
-    <Field className="toolbar-favorites" orientation="horizontal">
-      <Checkbox id={id} checked={favoritesOnly} onCheckedChange={(checked) => onFavoritesOnlyChange(checked === true)} />
-      <FieldContent>
-        <FieldLabel htmlFor={id}>
-          <Star aria-hidden="true" />
-          收藏
-        </FieldLabel>
-      </FieldContent>
-    </Field>
+    <Button
+      id={id}
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={`toolbar-favorites ${favoritesOnly ? 'is-active' : ''}`}
+      onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
+      aria-pressed={favoritesOnly}
+    >
+      <Star data-icon="inline-start" aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
+      只看收藏
+    </Button>
   );
 }
 
