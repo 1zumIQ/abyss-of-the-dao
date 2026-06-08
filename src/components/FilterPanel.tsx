@@ -245,7 +245,7 @@ function FavoritesToggle({
       aria-pressed={favoritesOnly}
     >
       <Star data-icon="inline-start" aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
-      只看收藏
+      收藏
     </Button>
   );
 }
