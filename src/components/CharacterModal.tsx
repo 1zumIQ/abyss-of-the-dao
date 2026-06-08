@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
@@ -659,7 +660,10 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
         >
           <div ref={summaryRef} className="modal-summary">
             <div className="modal-header">
-              <h2>{character.name}</h2>
+              <div className="modal-title-with-tag">
+                <h2>{character.name}</h2>
+                <Badge variant="outline" className="gender-tag">{character.gender}</Badge>
+              </div>
               <div className="modal-header-actions">
                 <FavoriteButton
                   characterName={character.name}
@@ -766,7 +770,6 @@ export function CharacterModal({ character: initialCharacter, allCharacters, ima
 function InfoGrid({ character }: { character: CharacterRecord }) {
   const rows = [
     ['别名', character.aliases.join('、') || '未载'],
-    ['性别', character.gender],
     ['世界', character.world],
     ['宗门/势力', character.affiliation || '未载'],
     ['境界', displayRealmLabel(character.realm, character.realmTier)],
@@ -776,7 +779,7 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
   return (
     <dl className="info-grid">
       {rows.map(([label, value]) => (
-        <div key={label}>
+        <div key={label} className={label === '别名' ? 'info-grid-alias' : undefined}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
