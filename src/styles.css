@@ -1051,24 +1051,6 @@ img {
   width: 100%;
 }
 
-.modal-title-with-tag {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.gender-tag {
-  height: auto;
-  border-color: rgba(194, 163, 91, 0.22) !important;
-  border-radius: 4px !important;
-  padding: 2px 6px !important;
-  color: #d9cfb7 !important;
-  background: rgba(242, 234, 216, 0.035) !important;
-  font-size: 0.76rem !important;
-  font-weight: 500 !important;
-  line-height: 1.2 !important;
-  white-space: nowrap;
-}
 
 .modal-header-actions {
   display: flex;
