@@ -302,7 +302,8 @@ describe('App', () => {
     expect(within(card).queryByText('凡人（未修炼）')).not.toBeInTheDocument();
 
     await user.click(within(card).getByRole('button', { name: '查看 商心慈 详情' }));
-    const infoGrid = screen.getByRole('dialog', { name: '商心慈' }).querySelector('.info-grid');
+    const dialog = await screen.findByRole('dialog', { name: '商心慈' });
+    const infoGrid = dialog.querySelector('.info-grid');
     expect(infoGrid).not.toBeNull();
     expect(within(infoGrid as HTMLElement).getByText('凡人')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).queryByText('凡人（未修炼）')).not.toBeInTheDocument();
@@ -314,7 +315,7 @@ describe('App', () => {
 
     const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
     await user.click(openButton);
-    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
 
@@ -331,7 +332,7 @@ describe('App', () => {
     expect(document.body.style.overflow).toBe('');
 
     await user.click(openButton);
-    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     expect(document.body.style.overflow).toBe('hidden');
     expect(document.body.style.position).toBe('fixed');
     expect(document.body.style.width).toBe('100%');
@@ -351,7 +352,7 @@ describe('App', () => {
     expect(cardFavBtn).toBeInTheDocument();
 
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
     const modalFavBtn = within(dialog).getByRole('button', { name: '收藏 林若悠' });
     expect(modalFavBtn).toBeInTheDocument();
@@ -371,7 +372,7 @@ describe('App', () => {
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
 
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const infoGrid = dialog.querySelector('.info-grid');
     expect(infoGrid).not.toBeNull();
     expect(within(infoGrid as HTMLElement).getByText('别名')).toBeInTheDocument();
@@ -423,7 +424,7 @@ describe('App', () => {
     const card = await screen.findByTestId('character-card-龙傲飞');
     await user.click(within(card).getByRole('button', { name: '查看 龙傲飞 详情' }));
 
-    const dialog = screen.getByRole('dialog', { name: '龙傲飞' });
+    const dialog = await screen.findByRole('dialog', { name: '龙傲飞' });
 
     const nameLabel = within(dialog).getByText('名称:');
     expect(nameLabel.tagName).toBe('STRONG');
@@ -439,7 +440,7 @@ describe('App', () => {
     render(<App />);
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     fireEvent.error(within(dialog).getByRole('img', { name: '林若悠' }));
 
     expect(within(dialog).getByText('林若')).toBeInTheDocument();
@@ -450,7 +451,7 @@ describe('App', () => {
     render(<App />);
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const modalMedia = dialog.querySelector<HTMLElement>('.modal-media');
     const image = within(dialog).getByRole('img', { name: '林若悠' });
 
@@ -468,7 +469,7 @@ describe('App', () => {
 
     // Open character details modal
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
     // Verify trigger is present and clickable
     const previewTrigger = within(dialog).getByRole('button', { name: '预览 林若悠 大图' });
