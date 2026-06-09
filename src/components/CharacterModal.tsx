@@ -894,7 +894,10 @@ export function CharacterModal({
           isExpanding && 'is-expanding',
           !isBg && animState !== 'resetting' && animState !== 'exit-left-swipe' && animState !== 'exit-right-swipe' && animState,
         ].filter(Boolean).join(' ')}
-        style={isBg ? bgStyle : fgStyle}
+        style={{
+          ...mediaStyle,
+          ...(isBg ? bgStyle : fgStyle)
+        } as CSSProperties}
         role="dialog"
         aria-modal="true"
         aria-label={char.name}
