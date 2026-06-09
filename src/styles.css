@@ -1425,6 +1425,8 @@ img {
     --modal-mobile-summary-window-height: clamp(24dvh, 30dvh, 32dvh);
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
+    min-width: var(--modal-mobile-width);
+    max-width: var(--modal-mobile-width);
     height: var(--modal-mobile-expanded-frame-height);
     max-height: min(calc(100vh - 4vh), var(--modal-mobile-expanded-frame-height));
     max-height: min(calc(100dvh - 4dvh), var(--modal-mobile-expanded-frame-height));
