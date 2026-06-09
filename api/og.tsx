@@ -2,8 +2,12 @@ import React from 'react';
 import { ImageResponse } from '@vercel/og';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
-import { displayRealmLabel } from '../src/domain/character';
 import rawData from '../public/data.json' with { type: 'json' };
+
+function displayRealmLabel(realm: string | undefined, realmTier: string): string {
+  const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
+  return label || realmTier;
+}
 
 async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   try {
