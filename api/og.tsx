@@ -3,7 +3,7 @@ import { ImageResponse } from '@vercel/og';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import { displayRealmLabel } from '../src/domain/character';
-import rawData from '../public/data.json';
+import rawData from '../public/data.json' with { type: 'json' };
 
 async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   try {
