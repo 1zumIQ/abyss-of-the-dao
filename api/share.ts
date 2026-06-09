@@ -21,7 +21,6 @@ export function GET(request: Request) {
   }
 
   const title = `${character.name} - 《道渊》人物小全`;
-  const description = character.description || `${character.name}的详情与介绍`;
   const redirectPath = `/?name=${encodeURIComponent(character.name)}`;
   const ogImageUrl = new URL('/api/og', origin);
   ogImageUrl.searchParams.set('name', character.name);
@@ -36,11 +35,9 @@ export function GET(request: Request) {
   <meta charset="utf-8">
   <title>${escapeHtmlAttribute(title)}</title>
   <meta property="og:title" content="${escapeHtmlAttribute(title)}" />
-  <meta property="og:description" content="${escapeHtmlAttribute(description)}" />
   <meta property="og:image" content="${escapeHtmlAttribute(ogImageUrl.toString())}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtmlAttribute(title)}" />
-  <meta name="twitter:description" content="${escapeHtmlAttribute(description)}" />
   <meta name="twitter:image" content="${escapeHtmlAttribute(ogImageUrl.toString())}" />
   <script>
     window.location.replace(${JSON.stringify(redirectPath)});
