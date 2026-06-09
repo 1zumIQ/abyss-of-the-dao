@@ -4,10 +4,6 @@ import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import { displayRealmLabel } from '../src/domain/character';
 import rawData from '../public/data.json';
 
-export const config = {
-  runtime: 'edge',
-};
-
 async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   try {
     const url = `https://fonts.googleapis.com/css2?family=Noto+Sans+SC&text=${encodeURIComponent(text)}`;
