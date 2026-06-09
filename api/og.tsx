@@ -6,6 +6,12 @@ import { getQueryParam, getRequestOrigin } from './http';
 type OgModule = typeof import('@vercel/og');
 type ImageResponseConstructor = OgModule['ImageResponse'];
 
+// Vercel's dependency tracer needs a static reference so @vercel/og is bundled.
+// This branch is never executed; runtime loading stays on dynamic import below.
+if (false) {
+  require.resolve("@vercel/og");
+}
+
 // Keep this as a real dynamic import. TypeScript downlevels import() to require()
 // in CommonJS output, which fails for @vercel/og in Vercel's Node runtime.
 const importModule = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<OgModule>;
