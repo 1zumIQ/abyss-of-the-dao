@@ -1433,9 +1433,8 @@ img {
     max-height: min(94dvh, var(--modal-mobile-expanded-frame-height));
     min-height: 0;
     position: relative;
-    transition: height 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-                max-height 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-                width 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+                width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Modal height remains capped by viewport min-height in collapsed state */
@@ -1482,10 +1481,6 @@ img {
   /* Modal height remains capped by viewport min-height in expanding state */
   .character-modal.is-expanding {
     height: var(--modal-mobile-expanded-frame-height);
-    max-height: min(94dvh, var(--modal-mobile-expanded-frame-height));
-    transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
-                max-height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
-                width 0.84s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .modal-media .media-blur-bg {
