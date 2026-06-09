@@ -389,15 +389,19 @@ export function CharacterModal({
     const anchor = updateAnchorCache();
     if (content && anchor > 0) {
       content.style.setProperty('--modal-summary-anchor', `${anchor}px`);
-      if (typeof content.scrollTo === 'function') {
-        try {
-          content.scrollTo({ top: anchor, behavior });
-          return;
-        } catch {
-          // Fall back for DOM implementations without smooth scroll options.
+      // Only snap/scroll if the current scroll position is less than or equal to the anchor
+      // to avoid jumping back after the user has scrolled past it.
+      if (content.scrollTop <= anchor) {
+        if (typeof content.scrollTo === 'function') {
+          try {
+            content.scrollTo({ top: anchor, behavior });
+            return;
+          } catch {
+            // Fall back for DOM implementations without smooth scroll options.
+          }
         }
+        content.scrollTop = anchor;
       }
-      content.scrollTop = anchor;
     }
   }, [updateAnchorCache]);
 
@@ -412,7 +416,7 @@ export function CharacterModal({
     focusDialogOutsideSummary();
     setIsCollapsed(true);
     
-    snapContentToDetailsAnchor('auto');
+    snapContentToDetailsAnchor('smooth');
 
     collapseTransitionTimeout.current = window.setTimeout(() => {
       setIsCollapsing(false);
@@ -431,7 +435,15 @@ export function CharacterModal({
     setIsCollapsed(false);
 
     if (contentRef.current) {
-      contentRef.current.scrollTop = 0;
+      if (typeof contentRef.current.scrollTo === 'function') {
+        try {
+          contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch {
+          contentRef.current.scrollTop = 0;
+        }
+      } else {
+        contentRef.current.scrollTop = 0;
+      }
     }
 
     expandTransitionTimeout.current = window.setTimeout(() => {
@@ -593,10 +605,9 @@ export function CharacterModal({
     if (isCollapsing) {
       focusDialogOutsideSummary();
       updateAnchorCache();
-      snapContentToDetailsAnchor('auto');
       
       const frame = requestAnimationFrame(() => {
-        snapContentToDetailsAnchor('auto');
+        snapContentToDetailsAnchor('smooth');
       });
       return () => cancelAnimationFrame(frame);
     }
@@ -606,12 +617,13 @@ export function CharacterModal({
     if (!isMobileModalViewport()) return;
 
     if (isExpanding) {
-      if (contentRef.current) {
-        contentRef.current.scrollTop = 0;
-      }
       const frame = requestAnimationFrame(() => {
         if (contentRef.current) {
-          contentRef.current.scrollTop = 0;
+          try {
+            contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+          } catch {
+            contentRef.current.scrollTop = 0;
+          }
         }
       });
       return () => cancelAnimationFrame(frame);
