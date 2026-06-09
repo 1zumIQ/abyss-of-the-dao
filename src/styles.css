@@ -1415,19 +1415,19 @@ img {
 
   .character-modal {
     flex-direction: column;
-    --modal-mobile-expanded-media-max-height: clamp(280px, calc(100dvh - 320px), 540px);
-    --modal-mobile-width: min(calc(100vw - 20px), 430px, calc(var(--modal-mobile-expanded-media-max-height) * var(--modal-image-aspect, var(--modal-media-aspect, 0.667))));
+    --modal-mobile-expanded-media-max-height: clamp(38dvh, calc(100dvh - 44dvh), 75dvh);
+    --modal-mobile-width: min(calc(100vw - 20px), 430px);
     --modal-mobile-modal-border-width: 2px;
     --modal-mobile-media-border-width: 1px;
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
     --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));
-    --modal-mobile-collapsed-media-height: clamp(200px, 28dvh, 240px);
-    --modal-mobile-summary-window-height: clamp(190px, 34dvh, 240px);
+    --modal-mobile-collapsed-media-height: clamp(25dvh, 28dvh, 33dvh);
+    --modal-mobile-summary-window-height: clamp(24dvh, 34dvh, 33dvh);
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
     height: var(--modal-mobile-expanded-frame-height);
-    max-height: min(calc(100vh - 32px), var(--modal-mobile-expanded-frame-height));
-    max-height: min(calc(100dvh - 32px), var(--modal-mobile-expanded-frame-height));
+    max-height: min(calc(100vh - 4vh), var(--modal-mobile-expanded-frame-height));
+    max-height: min(calc(100dvh - 4dvh), var(--modal-mobile-expanded-frame-height));
     min-height: 0;
     position: relative;
     transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
