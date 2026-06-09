@@ -139,11 +139,11 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('aspect-ratio: var(--modal-media-aspect, 0.667);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('height: var(--modal-mobile-expanded-media-height);');
     expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('width: 100%;');
-    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('transition: height 0.58s cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(readRuleAfter(mobileMarker, '.modal-media')).toContain('transition: height 0.78s cubic-bezier(0.16, 1, 0.3, 1)');
     expect(readRuleAfter(mobileMarker, '.character-modal:not(.is-collapsed) .modal-media')).toContain('aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding')).toContain('height: var(--modal-mobile-expanded-frame-height);');
     expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding')).not.toContain('max-height: var(--modal-mobile-expanded-frame-height);');
-    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media')).toContain('transition: height 0.64s cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-expanding .modal-media')).toContain('transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1)');
   });
 
   it('switches mobile modal between a full-image anchor and a compact scrolling detail anchor', () => {
