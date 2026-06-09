@@ -127,7 +127,7 @@ describe('styles', () => {
   it('sizes mobile modal media from the uncropped image ratio and animates both directions', () => {
     const mobileMarker = '@media (max-width: 720px)';
 
-    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-expanded-media-max-height: 52dvh;');
+    expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-expanded-media-max-height: 60dvh;');
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-width: min(var(--modal-mobile-width-max), calc(var(--modal-mobile-expanded-media-max-height) * var(--modal-image-aspect, var(--modal-media-aspect, 0.667))));');
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-modal-border-width: 0.125rem;');
     expect(readRuleAfter(mobileMarker, '.character-modal')).toContain('--modal-mobile-media-border-width: 0.0625rem;');

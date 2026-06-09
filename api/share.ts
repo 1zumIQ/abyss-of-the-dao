@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
-import data from '../public/data.json';
+import data from '../public/data.json' with { type: 'json' };
 
 export default function handler(req: VercelRequest, res: VercelResponse) {
   const name = req.query.name as string | undefined;
