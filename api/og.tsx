@@ -1,12 +1,23 @@
 import React from 'react';
 import { ImageResponse } from '@vercel/og';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
-import rawData from '../public/data.json' with { type: 'json' };
+import rawData from '../public/data.json';
 
 function displayRealmLabel(realm: string | undefined, realmTier: string): string {
   const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
   return label || realmTier;
+}
+
+function firstHeaderValue(value: string | null): string | null {
+  return value?.split(',')[0]?.trim() || null;
+}
+
+function getRequestOrigin(request: Request): string {
+  const requestUrl = new URL(request.url);
+  const host = firstHeaderValue(request.headers.get('x-forwarded-host')) ?? request.headers.get('host') ?? requestUrl.host;
+  const protocol = firstHeaderValue(request.headers.get('x-forwarded-proto')) ?? requestUrl.protocol.replace(/:$/, '');
+
+  return `${protocol}://${host}`;
 }
 
 async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
@@ -32,17 +43,15 @@ async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   return null;
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export async function GET(request: Request) {
   try {
-    const host = req.headers.host || 'localhost';
-    const protocol = host.includes('localhost') ? 'http' : 'https';
-    const origin = `${protocol}://${host}`;
-    
-    const name = req.query.name as string | undefined;
-    const messageParam = req.query.message as string | undefined;
+    const requestUrl = new URL(request.url);
+    const origin = getRequestOrigin(request);
+    const name = requestUrl.searchParams.get('name') || undefined;
+    const messageParam = requestUrl.searchParams.get('message') || undefined;
 
     if (!name) {
-      return res.status(400).send('Name is required');
+      return new Response('Name is required', { status: 400 });
     }
 
     const data = rawData as CharacterData;
@@ -51,7 +60,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
 
     if (!character) {
-      return res.status(404).send('Character not found');
+      return new Response('Character not found', { status: 404 });
     }
 
     const imageUrl = character.images?.v50 || character.images?.v49;
@@ -292,13 +301,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     );
 
-    res.setHeader('Content-Type', response.headers.get('Content-Type') || 'image/png');
-    res.setHeader('Cache-Control', response.headers.get('Cache-Control') || 'public, max-age=31536000');
-    
-    const buffer = await response.arrayBuffer();
-    return res.end(Buffer.from(buffer));
+    return response;
   } catch (e: any) {
     console.error(e);
-    return res.status(500).send('Failed to generate image');
+    return new Response('Failed to generate image', { status: 500 });
   }
 }

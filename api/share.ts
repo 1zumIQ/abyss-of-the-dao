@@ -1,17 +1,35 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
-import data from '../public/data.json' with { type: 'json' };
+import data from '../public/data.json';
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
-  const name = req.query.name as string | undefined;
-  const message = req.query.message as string | undefined;
+function firstHeaderValue(value: string | null): string | null {
+  return value?.split(',')[0]?.trim() || null;
+}
 
-  const host = req.headers.host || 'localhost';
-  const protocol = host.includes('localhost') ? 'http' : 'https';
+function getRequestOrigin(request: Request): string {
+  const requestUrl = new URL(request.url);
+  const host = firstHeaderValue(request.headers.get('x-forwarded-host')) ?? request.headers.get('host') ?? requestUrl.host;
+  const protocol = firstHeaderValue(request.headers.get('x-forwarded-proto')) ?? requestUrl.protocol.replace(/:$/, '');
   const origin = `${protocol}://${host}`;
 
+  return origin;
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function GET(request: Request) {
+  const requestUrl = new URL(request.url);
+  const name = requestUrl.searchParams.get('name') || undefined;
+  const message = requestUrl.searchParams.get('message') || undefined;
+  const origin = getRequestOrigin(request);
+
   if (!name) {
-    return res.redirect(302, origin);
+    return Response.redirect(origin, 302);
   }
 
   const characterData = data as CharacterData;
@@ -20,15 +38,16 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
   );
 
   if (!character) {
-    return res.redirect(302, origin);
+    return Response.redirect(origin, 302);
   }
 
   const title = `${character.name} - 《道渊》人物小全`;
   const description = character.description || `${character.name}的详情与介绍`;
-  
-  let ogImageUrl = `${origin}/api/og?name=${encodeURIComponent(character.name)}`;
+  const redirectPath = `/?name=${encodeURIComponent(character.name)}`;
+  const ogImageUrl = new URL('/api/og', origin);
+  ogImageUrl.searchParams.set('name', character.name);
   if (message) {
-    ogImageUrl += `&message=${encodeURIComponent(message)}`;
+    ogImageUrl.searchParams.set('message', message);
   }
 
   const html = `
@@ -36,16 +55,16 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <title>${title}</title>
-  <meta property="og:title" content="${title}" />
-  <meta property="og:description" content="${description}" />
-  <meta property="og:image" content="${ogImageUrl}" />
+  <title>${escapeHtmlAttribute(title)}</title>
+  <meta property="og:title" content="${escapeHtmlAttribute(title)}" />
+  <meta property="og:description" content="${escapeHtmlAttribute(description)}" />
+  <meta property="og:image" content="${escapeHtmlAttribute(ogImageUrl.toString())}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${title}" />
-  <meta name="twitter:description" content="${description}" />
-  <meta name="twitter:image" content="${ogImageUrl}" />
+  <meta name="twitter:title" content="${escapeHtmlAttribute(title)}" />
+  <meta name="twitter:description" content="${escapeHtmlAttribute(description)}" />
+  <meta name="twitter:image" content="${escapeHtmlAttribute(ogImageUrl.toString())}" />
   <script>
-    window.location.replace('/?name=' + encodeURIComponent('${character.name}'));
+    window.location.replace(${JSON.stringify(redirectPath)});
   </script>
 </head>
 <body>
@@ -53,6 +72,10 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
 </html>
   `;
 
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  return res.status(200).send(html);
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+    },
+  });
 }
