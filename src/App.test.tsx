@@ -571,7 +571,7 @@ describe('App', () => {
 
       // Wait for the collapse transition and guard to complete
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 670));
+        await new Promise((resolve) => setTimeout(resolve, 870));
       });
 
       scrollTop = 0;
