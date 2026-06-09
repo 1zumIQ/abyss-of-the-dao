@@ -1026,11 +1026,9 @@ export function CharacterModal({
                   favorite={isFav}
                   onToggleFavorite={onToggleFavorite}
                 />
-                {!isBg && (
-                  <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-                    <X aria-hidden="true" />
-                  </Button>
-                )}
+                <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
+                  <X aria-hidden="true" />
+                </Button>
               </div>
             </div>
             <InfoGrid key={char.name} character={char} />
