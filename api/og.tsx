@@ -37,6 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Node.js API runtime has a relative req.url
     const url = new URL(req.url!, origin);
     const name = url.searchParams.get('name');
+    const messageParam = url.searchParams.get('message');
 
     if (!name) {
       return res.status(400).send('Name is required');
@@ -58,8 +59,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const affiliationStr = character.affiliation || '未载';
     const realmStr = displayRealmLabel(character.realm, character.realmTier);
 
+    const customMessage = messageParam || '快来和我一起探索玄天界吧喵~';
+    const isMale = character.gender === '男';
+    const isFemale = character.gender === '女';
+    const genderColor = isMale ? '#00AFF4' : isFemale ? '#ed4245' : '#b5bac1';
+    const embedBorderColor = isMale ? '#00AFF4' : isFemale ? '#ed4245' : '#5865F2';
+
     // Dynamically subset the Chinese characters we actually need for this specific image
-    const textToRender = character.name + aliasesStr + character.world + affiliationStr + realmStr + character.gender + '别名世界宗门势力境界性别未载';
+    const textToRender = character.name + aliasesStr + character.world + affiliationStr + realmStr + customMessage + '别名世界宗门势力境界未载';
     const uniqueChars = Array.from(new Set(textToRender.split(''))).join('');
     const fontData = await loadDynamicFont(uniqueChars);
 
@@ -70,76 +77,128 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             display: 'flex',
             width: '100%',
             height: '100%',
-            backgroundColor: '#111113', // A dark premium background
-            color: '#e2e2e2',
+            backgroundColor: '#2b2d31', // Discord base background
+            color: '#dbdee1',
             fontFamily: fontData ? '"Noto Sans SC", sans-serif' : 'sans-serif',
             flexDirection: 'row',
+            borderLeft: `16px solid ${embedBorderColor}`, // Discord embed sidebar accent
           }}
         >
-          {/* Left: Image Container */}
-          <div
-            style={{
-              display: 'flex',
-              width: '50%',
-              height: '100%',
-              padding: '40px',
-              justifyContent: 'center',
-              alignItems: 'center',
-            }}
-          >
-            {fullImageUrl ? (
-              <img
-                src={fullImageUrl}
-                alt={character.name}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  borderRadius: '16px',
-                  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  display: 'flex',
-                  width: '100%',
-                  height: '100%',
-                  backgroundColor: '#222',
-                  borderRadius: '16px',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  fontSize: '48px',
-                  color: '#666',
-                }}
-              >
-                {character.name.slice(0, 2)}
-              </div>
-            )}
-          </div>
+          {/* Left: Image Container (Direct proportional scale with no empty padding) */}
+          {fullImageUrl ? (
+            <img
+              src={fullImageUrl}
+              alt={character.name}
+              style={{
+                height: '100%',
+                objectFit: 'contain',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                width: '420px',
+                height: '100%',
+                backgroundColor: '#2b2d31',
+                justifyContent: 'center',
+                alignItems: 'center',
+                fontSize: '48px',
+                color: '#666',
+              }}
+            >
+              {character.name.slice(0, 2)}
+            </div>
+          )}
 
           {/* Right: Data Container */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              width: '50%',
+              flex: 1, // Dynamically fill the remaining space
               height: '100%',
-              padding: '60px 60px 60px 20px',
-              justifyContent: 'center',
+              padding: '64px 80px', // Premium padding
+              backgroundColor: '#2b2d31',
+              justifyContent: 'flex-start',
             }}
           >
             <div
               style={{
                 display: 'flex',
-                fontSize: '64px',
-                fontWeight: 'bold',
-                color: '#fff',
-                marginBottom: '40px',
-                lineHeight: 1.2,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: '48px',
+                width: '100%',
               }}
             >
-              {character.name}
+              <div
+                style={{
+                  display: 'flex',
+                  fontSize: '72px',
+                  fontWeight: 'bold',
+                  color: '#00a8fc', // Discord link blue (embed title)
+                  lineHeight: 1,
+                }}
+              >
+                {character.name}
+              </div>
+
+              {/* Realm Role Badge (Discord Role style) */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                  padding: '10px 20px',
+                  borderRadius: '4px',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                }}
+              >
+                <div
+                  style={{
+                    width: '16px',
+                    height: '16px',
+                    borderRadius: '50%',
+                    backgroundColor: embedBorderColor,
+                    marginRight: '12px',
+                  }}
+                />
+                <span style={{ fontSize: '26px', color: '#f2f3f5', fontWeight: 500 }}>
+                  {realmStr}
+                </span>
+              </div>
+
+              {/* Gender profile badge on the right */}
+              <div
+                style={{
+                  display: 'flex',
+                  width: '72px',
+                  height: '72px',
+                  borderRadius: '50%',
+                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                {isMale && (
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={genderColor} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 3h5v5" />
+                    <path d="m21 3-6.75 6.75" />
+                    <circle cx="10" cy="14" r="5" />
+                  </svg>
+                )}
+                {isFemale && (
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={genderColor} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="9" r="5" />
+                    <path d="M12 14v7" />
+                    <path d="M9 18h6" />
+                  </svg>
+                )}
+              </div>
             </div>
 
             <div
@@ -149,41 +208,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 gap: '24px',
               }}
             >
-              {[
-                { label: '别名', value: aliasesStr },
-                { label: '世界', value: character.world },
-                { label: '宗门/势力', value: affiliationStr },
-                { label: '境界', value: realmStr },
-                { label: '性别', value: character.gender },
-              ].map(({ label, value }) => (
-                <div
-                  key={label}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: '24px',
-                      color: '#888',
-                      textTransform: 'uppercase',
-                      letterSpacing: '2px',
-                    }}
-                  >
-                    {label}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '32px',
-                      color: '#ddd',
-                    }}
-                  >
-                    {value}
-                  </span>
+              {/* Alias Row */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <span style={{ fontSize: '20px', color: '#b5bac1', fontWeight: 600 }}>别名</span>
+                <span style={{ fontSize: '28px', color: '#dbdee1', lineHeight: 1.4 }}>{aliasesStr}</span>
+              </div>
+
+              {/* Row 2: World & Affiliation */}
+              <div style={{ display: 'flex', flexDirection: 'row', width: '100%' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: '8px' }}>
+                  <span style={{ fontSize: '20px', color: '#b5bac1', fontWeight: 600 }}>世界</span>
+                  <span style={{ fontSize: '28px', color: '#dbdee1' }}>{character.world}</span>
                 </div>
-              ))}
+                <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: '8px' }}>
+                  <span style={{ fontSize: '20px', color: '#b5bac1', fontWeight: 600 }}>宗门/势力</span>
+                  <span style={{ fontSize: '28px', color: '#dbdee1' }}>{affiliationStr}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Custom Message (Pinned to bottom via auto margin) */}
+            <div
+              style={{
+                display: 'flex',
+                marginTop: 'auto',
+                padding: '24px 32px',
+                backgroundColor: '#1e1f22',
+                borderLeft: `6px solid ${embedBorderColor}`, // Match embed border color
+                borderRadius: '8px',
+                fontSize: '28px',
+                color: '#f2f3f5',
+                lineHeight: 1.5,
+              }}
+            >
+              {customMessage}
             </div>
           </div>
         </div>
