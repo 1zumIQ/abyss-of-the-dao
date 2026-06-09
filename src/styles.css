@@ -1524,14 +1524,14 @@ img {
     min-height: calc(var(--modal-mobile-summary-window-height) - 1.75rem);
   }
 
-  .character-modal:not(.is-collapsed) .modal-content {
+  .character-modal:not(.is-collapsed):not(.is-expanding) .modal-content {
     flex: 0 0 var(--modal-mobile-summary-window-height);
     max-height: var(--modal-mobile-summary-window-height);
     overflow-y: auto;
     scrollbar-width: none;
   }
 
-  .character-modal:not(.is-collapsed) .modal-content::-webkit-scrollbar {
+  .character-modal:not(.is-collapsed):not(.is-expanding) .modal-content::-webkit-scrollbar {
     display: none;
   }
 
@@ -1542,8 +1542,11 @@ img {
     overflow-y: auto;
   }
 
-  .modal-content.is-transitioning {
-    overflow-y: hidden !important;
+  .character-modal.is-expanding .modal-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + 0.875rem);
+    overflow-y: auto;
   }
 
   .character-modal .markdown-section {
