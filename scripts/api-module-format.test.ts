@@ -15,6 +15,21 @@ describe('Vercel API module format', () => {
     expect(ogSource).not.toContain('@vercel/node');
     expect(shareSource).not.toContain('req.query');
     expect(shareSource).not.toContain('res.redirect');
+    expect(shareSource).toContain("from './http'");
+    expect(ogSource).toContain("from './http'");
+    expect(shareSource).not.toContain('function getRequestOrigin');
+    expect(ogSource).not.toContain('function getRequestOrigin');
+  });
+
+  it('does not fetch or synthesize fonts while rendering OG images', () => {
+    const rootDir = resolve(import.meta.dirname, '..');
+    const ogSource = readFileSync(resolve(rootDir, 'api/og.tsx'), 'utf8');
+
+    expect(ogSource).not.toContain('loadDynamicFont');
+    expect(ogSource).not.toContain('fonts.googleapis.com');
+    expect(ogSource).not.toContain('Noto Sans SC');
+    expect(ogSource).not.toContain('await fetch');
+    expect(ogSource).not.toContain('fonts:');
   });
 
   it('emits CommonJS-loadable serverless functions for Vercel', () => {
@@ -42,6 +57,11 @@ describe('Vercel API module format', () => {
         ],
         { cwd: rootDir, stdio: 'pipe' }
       );
+
+      const compiledOg = readFileSync(join(outputDir, 'api/og.js'), 'utf8');
+      expect(compiledOg).not.toContain('require("@vercel/og")');
+      expect(compiledOg).not.toContain("require('@vercel/og')");
+      expect(compiledOg).toContain('return import(specifier)');
 
       copyFileSync(resolve(rootDir, 'api/package.json'), join(outputDir, 'api/package.json'));
       symlinkSync(resolve(rootDir, 'node_modules'), join(outputDir, 'node_modules'), 'dir');
