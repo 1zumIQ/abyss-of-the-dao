@@ -1439,9 +1439,6 @@ img {
 
   /* Modal height remains capped by viewport min-height in collapsed state */
   .character-modal.is-collapsed {
-    width: var(--modal-mobile-width-max);
-    min-width: var(--modal-mobile-width-max);
-    max-width: var(--modal-mobile-width-max);
     height: 94dvh;
     max-height: 94dvh;
   }
