@@ -52,7 +52,19 @@ export function App() {
     setError('');
     loadCharacterData()
       .then((nextData) => {
-        if (!cancelled) setData(nextData);
+        if (!cancelled) {
+          setData(nextData);
+          const params = new URLSearchParams(window.location.search);
+          const nameParam = params.get('name');
+          if (nameParam) {
+            const char = nextData.characters.find((c) => c.name === nameParam || c.aliases.includes(nameParam));
+            if (char) {
+              setSelected(char);
+            }
+            // Optional: clean up the URL without reloading the page
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }
       })
       .catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : '人物数据加载失败');
