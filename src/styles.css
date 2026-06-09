@@ -2,52 +2,67 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+
 @custom-variant data-open {
+
   &:where([data-state="open"]),
   &:where([data-open]:not([data-open="false"])) {
     @slot;
   }
 }
+
 @custom-variant data-closed {
+
   &:where([data-state="closed"]),
   &:where([data-closed]:not([data-closed="false"])) {
     @slot;
   }
 }
+
 @custom-variant data-checked {
+
   &:where([data-state="checked"]),
   &:where([data-checked]:not([data-checked="false"])) {
     @slot;
   }
 }
+
 @custom-variant data-unchecked {
+
   &:where([data-state="unchecked"]),
   &:where([data-unchecked]:not([data-unchecked="false"])) {
     @slot;
   }
 }
+
 @custom-variant data-selected {
   &:where([data-selected="true"]) {
     @slot;
   }
 }
+
 @custom-variant data-disabled {
+
   &:where([data-disabled="true"]),
   &:where([data-disabled]:not([data-disabled="false"])) {
     @slot;
   }
 }
+
 @custom-variant data-active {
+
   &:where([data-state="active"]),
   &:where([data-active]:not([data-active="false"])) {
     @slot;
   }
 }
+
 @custom-variant data-horizontal {
   &:where([data-orientation="horizontal"]) {
     @slot;
   }
 }
+
 @custom-variant data-vertical {
   &:where([data-orientation="vertical"]) {
     @slot;
@@ -59,18 +74,22 @@
     from {
       height: 0;
     }
+
     to {
       height: var(--radix-accordion-content-height, var(--accordion-panel-height, auto));
     }
   }
+
   @keyframes accordion-up {
     from {
       height: var(--radix-accordion-content-height, var(--accordion-panel-height, auto));
     }
+
     to {
       height: 0;
     }
   }
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -530,7 +549,7 @@ img {
 }
 
 .filter-accordion-label,
-.favorites-filter > [data-slot="field-legend"] {
+.favorites-filter>[data-slot="field-legend"] {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -541,13 +560,13 @@ img {
   font-weight: 700;
 }
 
-.filter-accordion-label > span:first-child {
+.filter-accordion-label>span:first-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.filter-accordion-label > span:last-child {
+.filter-accordion-label>span:last-child {
   flex: none;
   color: var(--gold);
   font-size: 0.76rem;
@@ -980,11 +999,9 @@ img {
   --modal-media-height: var(--modal-desktop-height);
   --modal-media-min-width: 360px;
   --modal-media-max-width: min(620px, 52vw);
-  --modal-media-width: clamp(
-    var(--modal-media-min-width),
-    calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667)),
-    var(--modal-media-max-width)
-  );
+  --modal-media-width: clamp(var(--modal-media-min-width),
+      calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667)),
+      var(--modal-media-max-width));
   position: relative;
   display: flex;
   flex-direction: row;
@@ -1269,8 +1286,8 @@ img {
   }
 
   .filter-panel.is-pinned {
-    box-shadow: 
-      0 16px 40px -10px rgba(0, 0, 0, 0.85), 
+    box-shadow:
+      0 16px 40px -10px rgba(0, 0, 0, 0.85),
       0 0 0 1.5px rgba(228, 200, 120, 0.24);
     border-color: rgba(228, 200, 120, 0.38);
     background:
@@ -1377,7 +1394,7 @@ img {
     justify-content: stretch;
   }
 
-  .filter-actions > button,
+  .filter-actions>button,
   .mobile-filter-trigger {
     flex: 1 1 auto;
   }
@@ -1416,7 +1433,7 @@ img {
   .character-modal {
     flex-direction: column;
     --modal-mobile-width-max: min(calc(100vw - 1.25rem), 23.75rem);
-    --modal-mobile-expanded-media-max-height: 52dvh;
+    --modal-mobile-expanded-media-max-height: 60dvh;
     --modal-mobile-width: min(var(--modal-mobile-width-max), calc(var(--modal-mobile-expanded-media-max-height) * var(--modal-image-aspect, var(--modal-media-aspect, 0.667))));
     --modal-mobile-modal-border-width: 0.125rem;
     --modal-mobile-media-border-width: 0.0625rem;
@@ -1434,7 +1451,7 @@ img {
     min-height: 0;
     position: relative;
     transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-                width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+      width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Modal height remains capped by viewport min-height in collapsed state */
@@ -1457,7 +1474,7 @@ img {
     background: var(--panel-soft);
     overflow: hidden;
     transition: height 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-                max-height 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+      max-height 0.78s cubic-bezier(0.16, 1, 0.3, 1);
     will-change: height;
     container-type: size;
   }
@@ -1472,7 +1489,7 @@ img {
 
   .character-modal.is-expanding .modal-media {
     transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
-                max-height 0.84s cubic-bezier(0.22, 1, 0.36, 1);
+      max-height 0.84s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Modal height remains capped by viewport min-height in expanding state */
@@ -1563,12 +1580,19 @@ img {
 
 
   @keyframes mobile-scroll-cue {
-    0%, 20%, 50%, 80%, 100% {
+
+    0%,
+    20%,
+    50%,
+    80%,
+    100% {
       transform: translateY(0);
     }
+
     40% {
       transform: translateY(-6px);
     }
+
     60% {
       transform: translateY(-3px);
     }
@@ -1742,6 +1766,7 @@ img {
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -1914,9 +1939,9 @@ img {
 /* Card slide transition animations */
 .character-modal {
   transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-              width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-              opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+    width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .character-modal.exit-left {
@@ -1966,4 +1991,3 @@ img {
   position: relative;
   z-index: 2;
 }
-
