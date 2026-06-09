@@ -9,6 +9,7 @@ import type { Plugin, PluggableList } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
 import { FavoriteButton } from './FavoriteButton';
+import { ShareButton } from './ShareButton';
 
 interface CharacterModalProps {
   character: CharacterRecord;
@@ -1021,6 +1022,7 @@ export function CharacterModal({
             <div className="modal-header">
               <h2>{char.name}</h2>
               <div className="modal-header-actions">
+                <ShareButton characterName={char.name} />
                 <FavoriteButton
                   characterName={char.name}
                   favorite={isFav}

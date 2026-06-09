@@ -156,8 +156,8 @@ export async function GET(request: Request) {
                 style={{
                   display: 'flex',
                   fontSize: '72px',
-                  fontWeight: 'bold',
-                  color: '#00a8fc', // Discord link blue (embed title)
+                  fontWeight: 900,
+                  color: 'hsl(207, 96%, 69%)',
                   lineHeight: 1,
                 }}
               >
