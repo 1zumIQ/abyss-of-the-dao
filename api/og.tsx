@@ -1,5 +1,6 @@
 import React from 'react';
 import { ImageResponse } from '@vercel/og';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import { displayRealmLabel } from '../src/domain/character';
 import rawData from '../public/data.json';
@@ -27,14 +28,17 @@ async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   return null;
 }
 
-export default async function handler(req: Request) {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
-    const { searchParams, origin } = new URL(req.url);
-    const name = searchParams.get('name');
-    const messageParam = searchParams.get('message');
+    const host = req.headers.host || 'localhost';
+    const protocol = host.includes('localhost') ? 'http' : 'https';
+    const origin = `${protocol}://${host}`;
+    
+    const name = req.query.name as string | undefined;
+    const messageParam = req.query.message as string | undefined;
 
     if (!name) {
-      return new Response('Name is required', { status: 400 });
+      return res.status(400).send('Name is required');
     }
 
     const data = rawData as CharacterData;
@@ -43,7 +47,7 @@ export default async function handler(req: Request) {
     );
 
     if (!character) {
-      return new Response('Character not found', { status: 404 });
+      return res.status(404).send('Character not found');
     }
 
     const imageUrl = character.images?.v50 || character.images?.v49;
@@ -94,7 +98,7 @@ export default async function handler(req: Request) {
     const uniqueChars = Array.from(new Set(textToRender.split(''))).join('');
     const fontData = await loadDynamicFont(uniqueChars);
 
-    return new ImageResponse(
+    const response = new ImageResponse(
       (
         <div
           style={{
@@ -283,8 +287,14 @@ export default async function handler(req: Request) {
         ] : undefined,
       }
     );
+
+    res.setHeader('Content-Type', response.headers.get('Content-Type') || 'image/png');
+    res.setHeader('Cache-Control', response.headers.get('Cache-Control') || 'public, max-age=31536000');
+    
+    const buffer = await response.arrayBuffer();
+    return res.end(Buffer.from(buffer));
   } catch (e: any) {
     console.error(e);
-    return new Response('Failed to generate image', { status: 500 });
+    return res.status(500).send('Failed to generate image');
   }
 }

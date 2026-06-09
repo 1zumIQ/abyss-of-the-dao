@@ -1,13 +1,17 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import data from '../public/data.json';
 
-export default function handler(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
-  const name = searchParams.get('name');
-  const message = searchParams.get('message');
+export default function handler(req: VercelRequest, res: VercelResponse) {
+  const name = req.query.name as string | undefined;
+  const message = req.query.message as string | undefined;
+
+  const host = req.headers.host || 'localhost';
+  const protocol = host.includes('localhost') ? 'http' : 'https';
+  const origin = `${protocol}://${host}`;
 
   if (!name) {
-    return Response.redirect(origin, 302);
+    return res.redirect(302, origin);
   }
 
   const characterData = data as CharacterData;
@@ -16,7 +20,7 @@ export default function handler(request: Request) {
   );
 
   if (!character) {
-    return Response.redirect(origin, 302);
+    return res.redirect(302, origin);
   }
 
   const title = `${character.name} - 《道渊》人物小全`;
@@ -49,9 +53,6 @@ export default function handler(request: Request) {
 </html>
   `;
 
-  return new Response(html, {
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-    },
-  });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(200).send(html);
 }
