@@ -52,7 +52,7 @@ export async function GET(request: Request) {
     const affiliationStr = character.affiliation || '未载';
     const realmStr = displayRealmLabel(character.realm, character.realmTier);
 
-    const customMessage = messageParam || '快来和我一起探索玄天界吧喵~';
+    const customMessage = messageParam || '这个人什么都没有说喵~';
     const isMale = character.gender === '男';
     const isFemale = character.gender === '女';
     const genderColor = isMale ? '#00AFF4' : isFemale ? '#ed4245' : '#b5bac1';
