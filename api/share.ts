@@ -1,31 +1,10 @@
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import data from '../public/data.json';
-
-function firstHeaderValue(value: string | null): string | null {
-  return value?.split(',')[0]?.trim() || null;
-}
-
-function getRequestOrigin(request: Request): string {
-  const requestUrl = new URL(request.url);
-  const host = firstHeaderValue(request.headers.get('x-forwarded-host')) ?? request.headers.get('host') ?? requestUrl.host;
-  const protocol = firstHeaderValue(request.headers.get('x-forwarded-proto')) ?? requestUrl.protocol.replace(/:$/, '');
-  const origin = `${protocol}://${host}`;
-
-  return origin;
-}
-
-function escapeHtmlAttribute(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
+import { escapeHtmlAttribute, getQueryParam, getRequestOrigin } from './http';
 
 export function GET(request: Request) {
-  const requestUrl = new URL(request.url);
-  const name = requestUrl.searchParams.get('name') || undefined;
-  const message = requestUrl.searchParams.get('message') || undefined;
+  const name = getQueryParam(request, 'name');
+  const message = getQueryParam(request, 'message');
   const origin = getRequestOrigin(request);
 
   if (!name) {
