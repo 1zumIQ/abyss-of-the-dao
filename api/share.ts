@@ -1,10 +1,6 @@
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import data from '../public/data.json';
 
-export const config = {
-  runtime: 'edge',
-};
-
 export default function handler(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const name = searchParams.get('name');
