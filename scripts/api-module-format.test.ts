@@ -63,6 +63,7 @@ describe('Vercel API module format', () => {
       expect(compiledOg).not.toContain("require('@vercel/og')");
       expect(compiledOg).toContain('return import(specifier)');
       expect(compiledOg).toContain('require.resolve("@vercel/og")');
+      expect(compiledOg).toContain('pathToFileURL');
 
       copyFileSync(resolve(rootDir, 'api/package.json'), join(outputDir, 'api/package.json'));
       symlinkSync(resolve(rootDir, 'node_modules'), join(outputDir, 'node_modules'), 'dir');
