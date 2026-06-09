@@ -1328,7 +1328,7 @@ img {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 12px 10px;
+    padding: 0.75rem 0.625rem;
   }
 
   .app-shell {
@@ -1415,12 +1415,13 @@ img {
 
   .character-modal {
     flex-direction: column;
-    --modal-mobile-expanded-media-max-height: clamp(40dvh, calc(100dvh - 48dvh), 55dvh);
-    --modal-mobile-width: min(calc(100vw - 1.25rem), 23.75rem);
+    --modal-mobile-width-max: min(calc(100vw - 1.25rem), 23.75rem);
+    --modal-mobile-expanded-media-max-height: 52dvh;
+    --modal-mobile-width: min(var(--modal-mobile-width-max), calc(var(--modal-mobile-expanded-media-max-height) * var(--modal-image-aspect, var(--modal-media-aspect, 0.667))));
     --modal-mobile-modal-border-width: 0.125rem;
     --modal-mobile-media-border-width: 0.0625rem;
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
-    --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * 1.499 + var(--modal-mobile-media-border-width));
+    --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
     --modal-mobile-summary-window-height: clamp(24dvh, 30dvh, 32dvh);
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
@@ -1429,17 +1430,21 @@ img {
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
     height: var(--modal-mobile-expanded-frame-height);
-    max-height: min(calc(100vh - 4vh), var(--modal-mobile-expanded-frame-height));
-    max-height: min(calc(100dvh - 4dvh), var(--modal-mobile-expanded-frame-height));
+    max-height: min(94dvh, var(--modal-mobile-expanded-frame-height));
     min-height: 0;
     position: relative;
-    transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-                width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: height 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+                max-height 0.78s cubic-bezier(0.16, 1, 0.3, 1),
+                width 0.78s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Modal height remains capped by viewport min-height in collapsed state */
   .character-modal.is-collapsed {
-    height: var(--modal-mobile-expanded-frame-height);
+    width: var(--modal-mobile-width-max);
+    min-width: var(--modal-mobile-width-max);
+    max-width: var(--modal-mobile-width-max);
+    height: 94dvh;
+    max-height: 94dvh;
   }
 
   .modal-media {
@@ -1463,7 +1468,7 @@ img {
 
   /* First screen: uncropped image, container follows the real image ratio. */
   .character-modal:not(.is-collapsed) .modal-media {
-    aspect-ratio: 0.667;
+    aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
     height: var(--modal-mobile-expanded-media-height);
     max-height: var(--modal-mobile-expanded-media-height);
     border-bottom: 1px solid rgba(194, 163, 91, 0.18);
@@ -1477,6 +1482,10 @@ img {
   /* Modal height remains capped by viewport min-height in expanding state */
   .character-modal.is-expanding {
     height: var(--modal-mobile-expanded-frame-height);
+    max-height: min(94dvh, var(--modal-mobile-expanded-frame-height));
+    transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
+                max-height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.84s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .modal-media .media-blur-bg {
