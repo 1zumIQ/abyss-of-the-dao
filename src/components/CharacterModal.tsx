@@ -33,7 +33,7 @@ const MAX_MODAL_MEDIA_ASPECT = 0.78;
 const MOBILE_MODAL_MAX_WIDTH = 720;
 const MOBILE_ANCHOR_TOLERANCE = 8;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
-const MOBILE_COLLAPSE_TRANSITION_MS = 420;
+const MOBILE_COLLAPSE_TRANSITION_MS = 640;
 const MOBILE_TRANSITION_GUARD_MS = 80;
 
 type ModalMediaStyle = CSSProperties & {
@@ -489,7 +489,7 @@ export function CharacterModal({
     [collapseToDetailsAnchor, getMobileSummaryAnchor, hasReachedDetailsAnchor, isCollapsing, isExpanding],
   );
 
-  const handleMobileTouchStart = useCallback((e: React.TouchEvent) => {
+  const handleMobileTouchStart = useCallback((e: TouchEvent | React.TouchEvent) => {
     if (!isMobileModalViewport()) return;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
@@ -497,8 +497,15 @@ export function CharacterModal({
     setIsDraggingCard(false);
   }, []);
 
-  const handleMobileTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
+  const handleMobileTouchMove = useCallback((e: TouchEvent | React.TouchEvent) => {
+    if (!isMobileModalViewport()) return;
+    if (isCollapsing || isExpanding) {
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      return;
+    }
+
     const touchX = e.touches[0].clientX;
     const touchY = e.touches[0].clientY;
     const diffX = touchX - touchStartX.current;
@@ -524,17 +531,19 @@ export function CharacterModal({
       } else if (diffX > 0) {
         setLastSwipeDirection('right');
       }
-      e.preventDefault();
+      if (e.cancelable) {
+        e.preventDefault();
+      }
       return;
     }
 
     if (gestureType.current === 'vertical') {
       const diffYScroll = touchStartY.current - touchY;
-      const target = e.target instanceof Element ? e.target : null;
-      const startedInContent = target?.closest('.modal-content');
 
-      if (!isCollapsed && diffYScroll > 0 && !startedInContent && moveExpandedAnchor(diffYScroll)) {
-        e.preventDefault();
+      if (!isCollapsed && diffYScroll > 0 && moveExpandedAnchor(diffYScroll)) {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
         touchStartY.current = touchY;
       } else if (isCollapsed && diffYScroll < -15) {
         if (contentRef.current && contentRef.current.scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
@@ -544,7 +553,7 @@ export function CharacterModal({
     }
   }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor, isCollapsing, isExpanding]);
 
-  const handleMobileTouchEnd = useCallback((e: React.TouchEvent) => {
+  const handleMobileTouchEnd = useCallback((e: TouchEvent | React.TouchEvent) => {
     const wasHorizontal = gestureType.current === 'horizontal';
     setIsDraggingCard(false);
     gestureType.current = 'none';
@@ -575,13 +584,19 @@ export function CharacterModal({
     }
   }, [dragX, isCollapsing, isExpanding, handleNextSwipe, handlePrevSwipe]);
 
-  const handleMobileWheel = useCallback((e: React.WheelEvent) => {
-    if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
-    const target = e.target instanceof Element ? e.target : null;
-    const startedInContent = target?.closest('.modal-content');
+  const handleMobileWheel = useCallback((e: WheelEvent | React.WheelEvent) => {
+    if (!isMobileModalViewport()) return;
+    if (isCollapsing || isExpanding) {
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      return;
+    }
 
-    if (!isCollapsed && e.deltaY > 0 && !startedInContent && moveExpandedAnchor(e.deltaY)) {
-      e.preventDefault();
+    if (!isCollapsed && e.deltaY > 0 && moveExpandedAnchor(e.deltaY)) {
+      if (e.cancelable) {
+        e.preventDefault();
+      }
     } else if (isCollapsed && e.deltaY < 0) {
       if (contentRef.current && contentRef.current.scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
         expandToFirstAnchor();
@@ -629,6 +644,31 @@ export function CharacterModal({
       return () => cancelAnimationFrame(frame);
     }
   }, [isExpanding]);
+
+  // Lock scroll inputs (touchmove, wheel) on the modal container during collapse/expand transitions
+  // Manually register touch and wheel events as non-passive listeners to allow preventDefault()
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    // Cast handlers since we support both native and React event types
+    const onTouchStart = handleMobileTouchStart as (e: TouchEvent) => void;
+    const onTouchMove = handleMobileTouchMove as (e: TouchEvent) => void;
+    const onTouchEnd = handleMobileTouchEnd as (e: TouchEvent) => void;
+    const onWheel = handleMobileWheel as (e: WheelEvent) => void;
+
+    dialog.addEventListener('touchstart', onTouchStart, { passive: false });
+    dialog.addEventListener('touchmove', onTouchMove, { passive: false });
+    dialog.addEventListener('touchend', onTouchEnd, { passive: false });
+    dialog.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      dialog.removeEventListener('touchstart', onTouchStart);
+      dialog.removeEventListener('touchmove', onTouchMove);
+      dialog.removeEventListener('touchend', onTouchEnd);
+      dialog.removeEventListener('wheel', onWheel);
+    };
+  }, [handleMobileTouchStart, handleMobileTouchMove, handleMobileTouchEnd, handleMobileWheel]);
 
   useEffect(() => {
     return () => {
@@ -914,10 +954,7 @@ export function CharacterModal({
         aria-modal="true"
         aria-label={char.name}
         tabIndex={isBg ? -1 : 0}
-        onTouchStart={isBg ? undefined : handleMobileTouchStart}
-        onTouchMove={isBg ? undefined : handleMobileTouchMove}
-        onTouchEnd={isBg ? undefined : handleMobileTouchEnd}
-        onWheel={isBg ? undefined : handleMobileWheel}
+        /* Touch and wheel event handlers are registered manually in a useEffect as non-passive listeners to allow preventDefault() */
       >
         {!isBg && (
           <button
