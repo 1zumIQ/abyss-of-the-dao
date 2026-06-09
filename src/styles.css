@@ -1427,6 +1427,7 @@ img {
     width: var(--modal-mobile-width);
     min-width: var(--modal-mobile-width);
     max-width: var(--modal-mobile-width);
+    flex-shrink: 0;
     height: var(--modal-mobile-expanded-frame-height);
     max-height: min(calc(100vh - 4vh), var(--modal-mobile-expanded-frame-height));
     max-height: min(calc(100dvh - 4dvh), var(--modal-mobile-expanded-frame-height));
@@ -1859,6 +1860,7 @@ img {
     width: 100%;
     height: auto;
     pointer-events: none;
+    flex-shrink: 0;
   }
 
   .desktop-nav-btn {
