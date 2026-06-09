@@ -1,4 +1,5 @@
 import React from 'react';
+import { pathToFileURL } from 'node:url';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import rawData from '../public/data.json';
 import { getQueryParam, getRequestOrigin } from './http';
@@ -6,11 +7,9 @@ import { getQueryParam, getRequestOrigin } from './http';
 type OgModule = typeof import('@vercel/og');
 type ImageResponseConstructor = OgModule['ImageResponse'];
 
-// Vercel's dependency tracer needs a static reference so @vercel/og is bundled.
-// This branch is never executed; runtime loading stays on dynamic import below.
-if (false) {
-  require.resolve("@vercel/og");
-}
+// Resolve through CommonJS so Vercel's tracer bundles @vercel/og, then import
+// the resolved ESM file URL at runtime without calling require() on the module.
+const imageResponseModuleUrl = pathToFileURL(require.resolve("@vercel/og")).href;
 
 // Keep this as a real dynamic import. TypeScript downlevels import() to require()
 // in CommonJS output, which fails for @vercel/og in Vercel's Node runtime.
@@ -18,7 +17,7 @@ const importModule = new Function('specifier', 'return import(specifier)') as (s
 let imageResponseConstructor: Promise<ImageResponseConstructor> | undefined;
 
 function loadImageResponse(): Promise<ImageResponseConstructor> {
-  imageResponseConstructor ??= importModule('@vercel/og').then((module) => module.ImageResponse);
+  imageResponseConstructor ??= importModule(imageResponseModuleUrl).then((module) => module.ImageResponse);
   return imageResponseConstructor;
 }
 
