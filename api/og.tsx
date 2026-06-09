@@ -1,9 +1,12 @@
 import React from 'react';
 import { ImageResponse } from '@vercel/og';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import { displayRealmLabel } from '../src/domain/character';
 import rawData from '../public/data.json';
+
+export const config = {
+  runtime: 'edge',
+};
 
 async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   try {
@@ -28,19 +31,14 @@ async function loadDynamicFont(text: string): Promise<ArrayBuffer | null> {
   return null;
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: Request) {
   try {
-    const host = req.headers.host || 'localhost';
-    const protocol = host.includes('localhost') ? 'http' : 'https';
-    const origin = `${protocol}://${host}`;
-    
-    // Node.js API runtime has a relative req.url
-    const url = new URL(req.url!, origin);
-    const name = url.searchParams.get('name');
-    const messageParam = url.searchParams.get('message');
+    const { searchParams, origin } = new URL(req.url);
+    const name = searchParams.get('name');
+    const messageParam = searchParams.get('message');
 
     if (!name) {
-      return res.status(400).send('Name is required');
+      return new Response('Name is required', { status: 400 });
     }
 
     const data = rawData as CharacterData;
@@ -49,7 +47,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
 
     if (!character) {
-      return res.status(404).send('Character not found');
+      return new Response('Character not found', { status: 404 });
     }
 
     const imageUrl = character.images?.v50 || character.images?.v49;
@@ -100,7 +98,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const uniqueChars = Array.from(new Set(textToRender.split(''))).join('');
     const fontData = await loadDynamicFont(uniqueChars);
 
-    const response = new ImageResponse(
+    return new ImageResponse(
       (
         <div
           style={{
@@ -289,14 +287,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ] : undefined,
       }
     );
-
-    res.setHeader('Content-Type', response.headers.get('Content-Type') || 'image/png');
-    res.setHeader('Cache-Control', response.headers.get('Cache-Control') || 'public, max-age=31536000');
-    
-    const buffer = await response.arrayBuffer();
-    return res.end(Buffer.from(buffer));
   } catch (e: any) {
     console.error(e);
-    return res.status(500).send('Failed to generate image');
+    return new Response('Failed to generate image', { status: 500 });
   }
 }

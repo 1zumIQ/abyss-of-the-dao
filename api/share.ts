@@ -8,6 +8,7 @@ export const config = {
 export default function handler(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const name = searchParams.get('name');
+  const message = searchParams.get('message');
 
   if (!name) {
     return Response.redirect(origin, 302);
@@ -24,7 +25,11 @@ export default function handler(request: Request) {
 
   const title = `${character.name} - 《道渊》人物小全`;
   const description = character.description || `${character.name}的详情与介绍`;
-  const ogImageUrl = `${origin}/api/og?name=${encodeURIComponent(character.name)}`;
+  
+  let ogImageUrl = `${origin}/api/og?name=${encodeURIComponent(character.name)}`;
+  if (message) {
+    ogImageUrl += `&message=${encodeURIComponent(message)}`;
+  }
 
   const html = `
 <!DOCTYPE html>
