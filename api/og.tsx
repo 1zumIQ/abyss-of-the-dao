@@ -65,6 +65,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const genderColor = isMale ? '#00AFF4' : isFemale ? '#ed4245' : '#b5bac1';
     const embedBorderColor = isMale ? '#00AFF4' : isFemale ? '#ed4245' : '#5865F2';
 
+    const getRealmColor = (tier: string) => {
+      switch (tier) {
+        case '超脱境':
+        case '半步超脱境':
+        case '仙帝境':
+          return '#eb459e'; // Discord Fuchsia/Pink
+        case '玄仙境':
+        case '金仙境':
+        case '真仙境':
+          return '#fee75c'; // Discord Gold/Yellow
+        case '渡劫期':
+        case '大乘期':
+        case '合体期':
+          return '#57f287'; // Discord Green
+        case '炼虚期':
+        case '化神期':
+        case '元婴期':
+          return '#1abc9c'; // Discord Teal
+        case '金丹期':
+        case '筑基期':
+        case '炼气期':
+          return '#e67e22'; // Discord Orange
+        case '凡人':
+          return '#95a5a6'; // Discord Gray
+        default:
+          return '#7f8c8d'; // Unknown / Default
+      }
+    };
+    const realmColor = getRealmColor(character.realmTier);
+
     // Dynamically subset the Chinese characters we actually need for this specific image
     const textToRender = character.name + aliasesStr + character.world + affiliationStr + realmStr + customMessage + '别名世界宗门势力境界未载';
     const uniqueChars = Array.from(new Set(textToRender.split(''))).join('');
@@ -162,7 +192,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     width: '16px',
                     height: '16px',
                     borderRadius: '50%',
-                    backgroundColor: embedBorderColor,
+                    backgroundColor: realmColor,
                     marginRight: '12px',
                   }}
                 />
@@ -227,11 +257,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               </div>
             </div>
 
-            {/* Custom Message (Pinned to bottom via auto margin) */}
+            {/* Custom Message */}
             <div
               style={{
                 display: 'flex',
-                marginTop: 'auto',
+                marginTop: '36px',
                 padding: '24px 32px',
                 backgroundColor: '#1e1f22',
                 borderLeft: `6px solid ${embedBorderColor}`, // Match embed border color
