@@ -11,10 +11,28 @@ type FragmentLine = {
   kind: 'heading' | 'quote' | 'list' | 'text';
   text: string;
   role: 'selected' | 'before' | 'after';
+  visualLineLimit?: number;
 };
 type FragmentContext = {
   before: string[];
   after: string[];
+};
+type FragmentInlineSegment = {
+  text: string;
+  strong?: boolean;
+  code?: boolean;
+};
+type FragmentVisualLine = {
+  segments: FragmentInlineSegment[];
+  indentPx: number;
+  widthPx: number;
+};
+type FragmentLineLayout = {
+  fontSize: number;
+  lineHeight: number;
+  visualLineHeight: number;
+  height: number;
+  visualLines: FragmentVisualLine[];
 };
 type OgTag = {
   value: string;
@@ -128,14 +146,6 @@ function getOgMessageLayout(message: string): { lineCount: number; maxLength: nu
   };
 }
 
-function countFragmentMarkdownLines(fragment: string | undefined): number {
-  return (fragment || '未选择设定片段')
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean).length;
-}
-
 function cleanInlineMarkdown(text: string): string {
   return text
     .replace(/^#{1,6}\s+/, '')
@@ -164,12 +174,6 @@ function stripBlockMarkdown(text: string): string {
     .trim();
 }
 
-function estimateVisualLines(text: string, charsPerLine: number, maxLines?: number): number {
-  const length = Math.max(1, Array.from(cleanInlineMarkdown(text)).length);
-  const lines = Math.max(1, Math.ceil(length / charsPerLine));
-  return maxLines ? Math.min(lines, maxLines) : lines;
-}
-
 function fitContextLines(lines: FragmentLine[], side: 'before' | 'after', visualLineLimit: number): FragmentLine[] {
   if (!lines.length || visualLineLimit <= 0) return [];
 
@@ -178,13 +182,9 @@ function fitContextLines(lines: FragmentLine[], side: 'before' | 'after', visual
   let remaining = visualLineLimit;
 
   for (const line of ordered) {
-    const visualLines = estimateVisualLines(line.text, 24, remaining);
-    if (visualLines > remaining) {
-      if (!selected.length) selected.push(line);
-      break;
-    }
-
-    selected.push(line);
+    const fullVisualLines = getFragmentLineLayout(line, 'context', selected.length).visualLines.length;
+    const visualLines = Math.min(fullVisualLines, remaining);
+    selected.push(visualLines < fullVisualLines ? { ...line, visualLineLimit: visualLines } : line);
     remaining -= visualLines;
     if (remaining <= 0) break;
   }
@@ -192,44 +192,145 @@ function fitContextLines(lines: FragmentLine[], side: 'before' | 'after', visual
   return side === 'before' ? selected.reverse() : selected;
 }
 
-function renderInlineMarkdown(text: string, tone: 'context' | 'selected'): React.ReactNode[] {
+function parseInlineMarkdownSegments(text: string): FragmentInlineSegment[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
-  return parts.map((part, index) => {
-    const strong = part.match(/^\*\*([^*]+)\*\*$/);
-    if (strong) {
-      return (
-        <span
-          key={`strong-${index}`}
-          style={{
-            display: 'contents',
-            color: tone === 'context' ? DISCORD.textMuted : DISCORD.text,
-            fontWeight: tone === 'context' ? 700 : 850,
-          }}
-        >
-          {strong[1]}
-        </span>
-      );
+  return parts
+    .map((part) => {
+      const strong = part.match(/^\*\*([^*]+)\*\*$/);
+      if (strong) {
+        return { text: strong[1], strong: true };
+      }
+
+      const code = part.match(/^`([^`]+)`$/);
+      if (code) {
+        return { text: code[1], code: true };
+      }
+
+      return {
+        text: part
+          .replace(/!\[[^\]]*]\([^)]+\)/g, '')
+          .replace(/\[([^\]]+)]\([^)]+\)/g, '$1')
+          .replace(/__([^_]+)__/g, '$1'),
+      };
+    })
+    .filter((segment) => segment.text.length > 0);
+}
+
+const FORBIDDEN_LINE_START_CHARS = new Set(Array.from('，。、；：？！,.!?;:)]}）】》」』”’…'));
+
+function hasSameInlineStyle(a: FragmentInlineSegment, b: FragmentInlineSegment): boolean {
+  return Boolean(a.strong) === Boolean(b.strong) && Boolean(a.code) === Boolean(b.code);
+}
+
+function appendInlineSegment(line: FragmentInlineSegment[], segment: FragmentInlineSegment) {
+  if (!segment.text) return;
+
+  const previous = line[line.length - 1];
+  if (previous && hasSameInlineStyle(previous, segment)) {
+    previous.text += segment.text;
+    return;
+  }
+
+  line.push({ ...segment });
+}
+
+function splitInlineSegments(
+  segments: FragmentInlineSegment[],
+  maxWidthPx: number,
+  maxLines: number,
+  fontSize: number,
+  continuationIndentPx = 0
+): FragmentVisualLine[] {
+  const chars = segments.flatMap((segment) =>
+    Array.from(segment.text).map((char) => ({ ...segment, text: char }))
+  );
+  const allLines: FragmentVisualLine[] = [];
+  let currentLine: FragmentInlineSegment[] = [];
+  let currentWidth = 0;
+
+  const pushLine = () => {
+    if (currentLine.length) {
+      const indentPx = allLines.length === 0 ? 0 : continuationIndentPx;
+      allLines.push({
+        segments: currentLine,
+        indentPx,
+        widthPx: Math.max(fontSize * 8, maxWidthPx - indentPx),
+      });
+    }
+    currentLine = [];
+    currentWidth = 0;
+  };
+
+  for (let index = 0; index < chars.length; index += 1) {
+    const segment = chars[index];
+    const lineLimit = Math.max(fontSize * 8, maxWidthPx - (allLines.length === 0 ? 0 : continuationIndentPx));
+    const charWidth = estimateInlineSegmentWidth(segment, fontSize);
+
+    if (currentLine.length && currentWidth + charWidth > lineLimit) {
+      pushLine();
     }
 
-    const code = part.match(/^`([^`]+)`$/);
-    if (code) {
-      return (
-        <span
-          key={`code-${index}`}
-          style={{
-            display: 'contents',
-            color: tone === 'context' ? DISCORD.textMuted : DISCORD.text,
-            fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
-            fontWeight: 700,
-          }}
-        >
-          {code[1]}
-        </span>
-      );
+    if (!currentLine.length && allLines.length && FORBIDDEN_LINE_START_CHARS.has(segment.text)) {
+      appendInlineSegment(allLines[allLines.length - 1].segments, segment);
+      continue;
     }
 
-    return part;
-  });
+    appendInlineSegment(currentLine, segment);
+    currentWidth += charWidth;
+  }
+
+  pushLine();
+  const lines = allLines.length ? allLines : [{ segments: [{ text: '' }], indentPx: 0, widthPx: maxWidthPx }];
+  if (lines.length <= maxLines) return lines;
+
+  const limited = lines.slice(0, maxLines);
+  const lastLine = limited[limited.length - 1];
+  if (lastLine.segments.length) {
+    const lastSegment = lastLine.segments[lastLine.segments.length - 1];
+    lastSegment.text = `${lastSegment.text.replace(/[.。…\s]+$/u, '')}...`;
+  }
+  return limited;
+}
+
+function isNarrowInlineChar(char: string): boolean {
+  return /^[\w\s'"`|/\\-]$/u.test(char);
+}
+
+function isHalfWidthPunctuation(char: string): boolean {
+  return /^[,.;:!?()[\]{}<>]$/u.test(char);
+}
+
+function estimateInlineSegmentWidth(segment: FragmentInlineSegment, fontSize: number): number {
+  const char = segment.text;
+  const baseWidth = isNarrowInlineChar(char)
+    ? fontSize * 0.56
+    : isHalfWidthPunctuation(char)
+      ? fontSize * 0.38
+      : fontSize;
+  return baseWidth * (segment.strong ? 1.04 : 1);
+}
+
+function estimateInlineTextWidth(text: string, fontSize: number): number {
+  return Array.from(text).reduce((sum, char) => sum + estimateInlineSegmentWidth({ text: char }, fontSize), 0);
+}
+
+function getContinuationIndentPx(line: FragmentLine, fontSize: number): number {
+  if (line.kind === 'heading') return 0;
+  const match = cleanInlineMarkdown(line.text).match(/^([^\s：:，。、；？！,.!?;]{1,6}[：:])\s*/u);
+  return match ? estimateInlineTextWidth(match[1], fontSize) : 0;
+}
+
+function getFragmentTextMaxWidth(line: FragmentLine, tone: 'context' | 'selected'): number {
+  if (tone === 'context') {
+    if (line.kind === 'quote') return 628;
+    if (line.kind === 'list') return 632;
+    return 656;
+  }
+
+  if (line.kind === 'quote') return 612;
+  if (line.kind === 'list') return 604;
+  if (line.kind === 'heading') return 632;
+  return 640;
 }
 
 function getFragmentLines(fragment: string | undefined, sourceText?: string, selectedLimitOverride?: number): FragmentLine[] {
@@ -709,9 +810,8 @@ function renderDiscordFragmentOg({
   const embedBorderColor = genderColor;
   const messageLayout = getOgMessageLayout(message);
   const portraitWidth = Math.round(OG_HEIGHT * REV2_CHARACTER_IMAGE_RATIO);
-  const selectedMarkdownLineCount = countFragmentMarkdownLines(fragment);
   const selectedLimit = messageLayout.lineCount >= 3 ? 3 : 4;
-  const contextVisualLineLimit = selectedMarkdownLineCount >= 4 ? 1 : selectedMarkdownLineCount >= 3 ? 2 : 3;
+  const contextVisualLineLimit = 3;
   const contextVisualLineHeight = 28;
   const fragmentHeight = 418 - (messageLayout.lineCount - 1) * 30;
   const lines = getFragmentLines(fragment, character.rawText, selectedLimit);
@@ -1081,7 +1181,8 @@ function FragmentMarkdownBlocks({
 
 function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentLine; tone: 'context' | 'selected'; index: number; maxLines?: number }) {
   const isContext = tone === 'context';
-  const { fontSize, lineHeight, height } = getFragmentLineMetrics(line, tone, index, maxLines);
+  const layout = getFragmentLineLayout(line, tone, index, line.visualLineLimit ?? maxLines);
+  const { fontSize, lineHeight, visualLineHeight, height, visualLines } = layout;
   const color = isContext ? DISCORD.textSubtle : line.kind === 'heading' ? DISCORD.link : DISCORD.textNormal;
   const opacity = isContext ? 0.65 : 1;
   const fontWeight = isContext ? (line.kind === 'heading' ? 600 : 500) : line.kind === 'heading' ? 900 : 650;
@@ -1105,7 +1206,15 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
           overflow: 'hidden',
         }}
       >
-        {renderInlineMarkdown(line.text, tone)}
+        <FragmentVisualText
+          visualLines={visualLines}
+          tone={tone}
+          color={color}
+          fontSize={fontSize}
+          fontWeight={fontWeight}
+          lineHeight={lineHeight}
+          visualLineHeight={visualLineHeight}
+        />
       </div>
     );
   }
@@ -1129,8 +1238,18 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
           overflow: 'hidden',
         }}
       >
-        <span style={{ display: 'flex', color: isContext ? DISCORD.textSubtle : DISCORD.blurple, fontSize: `${fontSize}px`, fontWeight: 900 }}>•</span>
-        <span style={{ display: 'flex', flex: 1, minWidth: 0 }}>{renderInlineMarkdown(line.text, tone)}</span>
+        <span style={{ display: 'flex', width: '12px', flexShrink: 0, color: isContext ? DISCORD.textSubtle : DISCORD.blurple, fontSize: `${fontSize}px`, fontWeight: 900 }}>•</span>
+        <div style={{ display: 'flex', flex: 1, minWidth: 0, height: `${height}px`, overflow: 'hidden' }}>
+          <FragmentVisualText
+            visualLines={visualLines}
+            tone={tone}
+            color={color}
+            fontSize={fontSize}
+            fontWeight={fontWeight}
+            lineHeight={lineHeight}
+            visualLineHeight={visualLineHeight}
+          />
+        </div>
       </div>
     );
   }
@@ -1151,26 +1270,109 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
         overflow: 'hidden',
       }}
     >
-      {renderInlineMarkdown(line.text, tone)}
+      <FragmentVisualText
+        visualLines={visualLines}
+        tone={tone}
+        color={color}
+        fontSize={fontSize}
+        fontWeight={fontWeight}
+        lineHeight={lineHeight}
+        visualLineHeight={visualLineHeight}
+      />
     </div>
   );
 }
 
-function getFragmentLineMetrics(
+function FragmentVisualText({
+  visualLines,
+  tone,
+  color,
+  fontSize,
+  fontWeight,
+  lineHeight,
+  visualLineHeight,
+}: {
+  visualLines: FragmentVisualLine[];
+  tone: 'context' | 'selected';
+  color: string;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  visualLineHeight: number;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        width: '100%',
+        height: '100%',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        justifyContent: 'flex-start',
+        overflow: 'hidden',
+      }}
+    >
+      {visualLines.map((line, lineIndex) => (
+        <div
+          key={`visual-line-${lineIndex}`}
+          style={{
+            display: 'flex',
+            width: `${line.widthPx}px`,
+            height: `${visualLineHeight}px`,
+            minHeight: `${visualLineHeight}px`,
+            marginLeft: `${line.indentPx}px`,
+            alignItems: 'flex-start',
+            justifyContent: 'flex-start',
+            color,
+            fontSize: `${fontSize}px`,
+            fontWeight,
+            lineHeight,
+            overflow: 'hidden',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {line.segments.map((segment, segmentIndex) => (
+            <span
+              key={`segment-${segmentIndex}`}
+              style={{
+                display: 'contents',
+                color: segment.strong ? (tone === 'context' ? DISCORD.textMuted : DISCORD.text) : color,
+                fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+                fontWeight: segment.strong || segment.code ? (tone === 'context' ? 700 : 850) : fontWeight,
+              }}
+            >
+              {segment.text}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function getFragmentLineLayout(
   line: FragmentLine,
   tone: 'context' | 'selected',
   index: number,
   maxLines?: number
-): { fontSize: number; lineHeight: number; height: number } {
+): FragmentLineLayout {
   const isContext = tone === 'context';
   const fontSize = isContext ? 20 : line.kind === 'heading' ? (index === 0 ? 30 : 27) : 25;
   const lineHeight = line.kind === 'heading' ? 1.2 : line.kind === 'quote' ? 1.38 : 1.34;
   const visualLineHeight = Math.ceil(fontSize * lineHeight);
   const blockMaxLines = maxLines ?? (isContext ? 3 : 8);
-  const charsPerLine = isContext ? 24 : line.kind === 'heading' ? 20 : 24;
-  const height = estimateVisualLines(line.text, charsPerLine, blockMaxLines) * visualLineHeight;
+  const maxWidthPx = getFragmentTextMaxWidth(line, tone);
+  const continuationIndentPx = getContinuationIndentPx(line, fontSize);
+  const visualLines = splitInlineSegments(
+    parseInlineMarkdownSegments(line.text),
+    maxWidthPx,
+    blockMaxLines,
+    fontSize,
+    continuationIndentPx
+  );
+  const height = visualLines.length * visualLineHeight;
 
-  return { fontSize, lineHeight, height };
+  return { fontSize, lineHeight, visualLineHeight, height, visualLines };
 }
 
 function getFragmentStackHeight(
@@ -1183,9 +1385,14 @@ function getFragmentStackHeight(
 
   const gap = tone === 'context' ? 4 : 7;
   const contentHeight = lines.reduce(
-    (sum, line, index) => sum + getFragmentLineMetrics(line, tone, index, maxLinesPerBlock).height,
+    (sum, line, index) => sum + getFragmentLineLayout(line, tone, index, line.visualLineLimit ?? maxLinesPerBlock).height,
     0
   );
 
   return Math.max(minHeight, contentHeight + gap * (lines.length - 1));
 }
+
+export const __ogLayoutForTest = {
+  fitContextLines,
+  getFragmentLineLayout,
+};
