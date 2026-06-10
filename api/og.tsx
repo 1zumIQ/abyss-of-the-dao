@@ -333,21 +333,29 @@ function renderDiscordDefaultOg({
             <div
               style={{
                 display: 'flex',
-                width: '44px',
-                height: '44px',
-                borderRadius: '14px',
+                width: '48px',
+                height: '48px',
+                borderRadius: '24px',
                 alignItems: 'center',
                 justifyContent: 'center',
-                background: `linear-gradient(135deg, ${DISCORD.blurple}, ${embedBorderColor})`,
-                color: '#ffffff',
-                fontSize: '20px',
-                fontWeight: 900,
+                border: `2px solid ${embedBorderColor}`,
+                overflow: 'hidden',
               }}
             >
-              道
+              <img
+                src={WIKI_AVATAR_URL}
+                alt="道渊人物WIKI"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  objectPosition: '50% 30%',
+                  borderRadius: '24px',
+                }}
+              />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800 }}>
-              DAOYUAN CHARACTER PROFILE
+              分享自道渊人物WIKI
             </div>
           </div>
 
@@ -751,7 +759,6 @@ function renderDiscordFragmentOg({
                 borderRadius: '24px',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: DISCORD.panelDeep,
                 border: `2px solid ${embedBorderColor}`,
                 overflow: 'hidden',
               }}
@@ -764,6 +771,7 @@ function renderDiscordFragmentOg({
                   height: '100%',
                   objectFit: 'cover',
                   objectPosition: '50% 30%',
+                  borderRadius: '24px',
                 }}
               />
             </div>
