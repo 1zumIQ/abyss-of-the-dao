@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, Share2, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
@@ -335,6 +335,8 @@ export function CharacterModal({
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const [selectedShareFragment, setSelectedShareFragment] = useState<string | null>(null);
+  const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
@@ -739,6 +741,8 @@ export function CharacterModal({
     setIsCollapsed(false); // reset collapsed state on navigation
     setIsExpanding(false);
     setIsCollapsing(false);
+    setSelectedShareFragment(null);
+    setIsShareDialogOpen(false);
     clearCollapseTransition();
     clearExpandTransition();
     // Scroll content to top when navigating to a new character
@@ -936,6 +940,8 @@ export function CharacterModal({
     const currentSummaryRef = isBg ? undefined : summaryRef;
     const currentCloseBtnRef = isBg ? undefined : closeButtonRef;
     const currentPreviewTriggerRef = isBg ? undefined : previewTriggerRef;
+    const shareFragment = !isBg ? selectedShareFragment?.trim() : undefined;
+    const isFragmentShare = Boolean(shareFragment);
 
     return (
       <section
@@ -1022,7 +1028,15 @@ export function CharacterModal({
             <div className="modal-header">
               <h2>{char.name}</h2>
               <div className="modal-header-actions">
-                <ShareButton characterName={char.name} />
+                <ShareButton
+                  characterName={char.name}
+                  fragment={shareFragment}
+                  triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+                  triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
+                  dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
+                  preserveSelection={isFragmentShare}
+                  onOpenChange={isBg ? undefined : setIsShareDialogOpen}
+                />
                 <FavoriteButton
                   characterName={char.name}
                   favorite={isFav}
@@ -1035,7 +1049,14 @@ export function CharacterModal({
             </div>
             <InfoGrid key={char.name} character={char} />
           </div>
-          <MarkdownSection characterName={char.name} value={char.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
+          <MarkdownSection
+            value={char.rawText}
+            characterNames={allMatchableNames}
+            excludeNames={currentExcludeNames}
+            onNavigate={navigateTo}
+            onFragmentSelectionChange={isBg ? undefined : setSelectedShareFragment}
+            isFragmentShareOpen={!isBg && isShareDialogOpen}
+          />
         </div>
       </section>
     );
@@ -1231,18 +1252,13 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
 }
 
 interface MarkdownSectionProps {
-  characterName: string;
   value: string;
   characterNames: string[];
   excludeNames: ReadonlySet<string>;
   onNavigate: (name: string) => void;
+  onFragmentSelectionChange?: (fragment: string | null) => void;
+  isFragmentShareOpen?: boolean;
 }
-
-type FragmentSelection = {
-  text: string;
-  top: number;
-  left: number;
-};
 
 /**
  * Strip leading whitespace from each line so that YAML-style indented content
@@ -1285,12 +1301,17 @@ function normalizeSelectedFragment(text: string): string {
     .slice(0, 800);
 }
 
-function MarkdownSection({ characterName, value, characterNames, excludeNames, onNavigate }: MarkdownSectionProps) {
+function MarkdownSection({
+  value,
+  characterNames,
+  excludeNames,
+  onNavigate,
+  onFragmentSelectionChange,
+  isFragmentShareOpen = false,
+}: MarkdownSectionProps) {
   if (!value) return null;
 
   const sectionRef = useRef<HTMLElement>(null);
-  const [fragmentSelection, setFragmentSelection] = useState<FragmentSelection | null>(null);
-  const [isFragmentShareOpen, setIsFragmentShareOpen] = useState(false);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
   const remarkPlugins = useMemo(() => {
@@ -1339,51 +1360,43 @@ function MarkdownSection({ characterName, value, characterNames, excludeNames, o
   );
 
   const updateFragmentSelection = useCallback(() => {
+    if (!onFragmentSelectionChange) return;
     if (isFragmentShareOpen) return;
     const section = sectionRef.current;
     const selection = window.getSelection();
     if (!section || !selection || selection.isCollapsed || !canUseDesktopFragmentShare() || !selectionWithinElement(selection, section)) {
-      setFragmentSelection(null);
+      onFragmentSelectionChange(null);
       return;
     }
 
     const text = normalizeSelectedFragment(selection.toString());
     if (Array.from(text).length < 2) {
-      setFragmentSelection(null);
+      onFragmentSelectionChange(null);
       return;
     }
 
-    const rect = selection.getRangeAt(0).getBoundingClientRect();
-    if (rect.width <= 0 && rect.height <= 0) {
-      setFragmentSelection(null);
-      return;
-    }
-
-    setFragmentSelection({
-      text,
-      top: Math.max(12, rect.top - 10),
-      left: Math.min(window.innerWidth - 24, Math.max(24, rect.left + rect.width / 2)),
-    });
-  }, [isFragmentShareOpen]);
+    onFragmentSelectionChange(text);
+  }, [isFragmentShareOpen, onFragmentSelectionChange]);
 
   useEffect(() => {
+    if (!onFragmentSelectionChange) return;
     if (isFragmentShareOpen) return;
 
     const handleSelectionChange = () => {
       window.setTimeout(updateFragmentSelection, 0);
     };
-    const hideSelectionShare = () => setFragmentSelection(null);
+    const clearFragmentSelection = () => onFragmentSelectionChange(null);
 
     document.addEventListener('selectionchange', handleSelectionChange);
-    window.addEventListener('resize', hideSelectionShare);
-    window.addEventListener('scroll', hideSelectionShare, true);
+    window.addEventListener('resize', clearFragmentSelection);
+    window.addEventListener('scroll', clearFragmentSelection, true);
 
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
-      window.removeEventListener('resize', hideSelectionShare);
-      window.removeEventListener('scroll', hideSelectionShare, true);
+      window.removeEventListener('resize', clearFragmentSelection);
+      window.removeEventListener('scroll', clearFragmentSelection, true);
     };
-  }, [isFragmentShareOpen, updateFragmentSelection]);
+  }, [isFragmentShareOpen, onFragmentSelectionChange, updateFragmentSelection]);
 
   return (
     <section
@@ -1401,23 +1414,6 @@ function MarkdownSection({ characterName, value, characterNames, excludeNames, o
           {normalized}
         </ReactMarkdown>
       </div>
-      {fragmentSelection ? (
-        <ShareButton
-          characterName={characterName}
-          fragment={fragmentSelection.text}
-          triggerLabel="分享选中设定片段"
-          triggerClassName="selection-share-btn"
-          triggerStyle={{
-            top: fragmentSelection.top,
-            left: fragmentSelection.left,
-          }}
-          dialogTitle={`分享 ${characterName} 的设定片段`}
-          preserveSelection
-          onOpenChange={setIsFragmentShareOpen}
-        >
-          <Share2 aria-hidden="true" className="w-4 h-4" />
-        </ShareButton>
-      ) : null}
     </section>
   );
 }
