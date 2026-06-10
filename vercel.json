@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/share/:id",
+      "destination": "/api/share"
+    },
+    {
       "source": "/share",
       "destination": "/api/share"
     }
