@@ -1,4 +1,4 @@
-import type { CharacterData } from '../domain/character';
+import { SUPPORTED_SOURCE_VERSIONS, type CharacterData, type SourceVersion } from '../domain/character';
 
 export async function loadCharacterData(): Promise<CharacterData> {
   const response = await fetch(new URL('data.json', document.baseURI).toString());
@@ -7,7 +7,11 @@ export async function loadCharacterData(): Promise<CharacterData> {
   }
 
   const data = (await response.json()) as CharacterData;
-  if (data.schemaVersion !== 1 || data.sourceVersion !== '5.0' || !Array.isArray(data.characters)) {
+  if (
+    data.schemaVersion !== 1 ||
+    !SUPPORTED_SOURCE_VERSIONS.includes(data.sourceVersion as SourceVersion) ||
+    !Array.isArray(data.characters)
+  ) {
     throw new Error('data.json 格式不正确');
   }
 

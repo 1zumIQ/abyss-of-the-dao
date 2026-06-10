@@ -75,6 +75,7 @@ function getActiveFilterCount(props: FilterPanelProps): number {
 }
 
 const IMAGE_VERSION_LABELS: Record<ImageVersion, string> = {
+  v51: '5.1',
   v50: '5.0',
   v49: '4.9',
 };
@@ -229,6 +230,7 @@ export function ImageVersionControl({ imageVersion, onImageVersionChange }: { im
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
+            <SelectItem value="v51">5.1</SelectItem>
             <SelectItem value="v50">5.0</SelectItem>
             <SelectItem value="v49">4.9</SelectItem>
           </SelectGroup>

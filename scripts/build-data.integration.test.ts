@@ -10,28 +10,36 @@ import {
 } from './data-cleaner';
 
 const root = process.cwd();
-const sourceJsonPath = path.join(root, 'data/《道渊》5.0版本.json');
+const sourceJsonPath = path.join(root, 'data/《道渊》5.1版本.json');
+const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
 const referenceHtmlPath = path.join(root, 'html/道渊4.9人物小全.html');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 
 describe('real data build', () => {
   it('extracts images and only keeps character entries', () => {
     const source = JSON.parse(fs.readFileSync(sourceJsonPath, 'utf8')) as unknown;
+    const source50 = JSON.parse(fs.readFileSync(source50JsonPath, 'utf8')) as unknown;
     const html = fs.readFileSync(referenceHtmlPath, 'utf8');
     const mvuScript = (source as any).data.extensions.regex_scripts.find(
       (script: any) => script.scriptName === 'MVU状态栏',
     ).replaceString;
+    const mvu50Script = (source50 as any).data.extensions.regex_scripts.find(
+      (script: any) => script.scriptName === 'MVU状态栏',
+    ).replaceString;
     const images49 = extractImageMapFromDeclaration(html, 'characters');
-    const images50 = extractImageMapFromDeclaration(mvuScript, 'charPortraits');
+    const images50 = extractImageMapFromDeclaration(mvu50Script, 'charPortraits');
+    const images51 = extractImageMapFromDeclaration(mvuScript, 'charPortraits');
     const overlays = mergeCharacterOverlayMaps(
       extractReferenceCharacterOverlays(html),
       parseCharacterOverlayMap(JSON.parse(fs.readFileSync(manualOverlayPath, 'utf8')) as unknown, 'data/character-overrides.json'),
     );
-    const data = buildCharacterData(source, images49, images50, new Date('2026-06-08T00:00:00.000Z'), overlays);
+    const data = buildCharacterData(source, images49, images50, new Date('2026-06-08T00:00:00.000Z'), overlays, '5.1', images51);
 
+    expect(data.sourceVersion).toBe('5.1');
     expect(data.stats.sourceEntries).toBe(285);
     expect(data.stats.imageCount49).toBe(136);
     expect(data.stats.imageCount50).toBe(148);
+    expect(data.stats.imageCount51).toBe(148);
     expect(data.stats.missingGenderCount).toBe(0);
     expect(data.stats.missingRealmCount).toBe(0);
     expect(data.stats.missingImageCount).toBe(0);
@@ -40,7 +48,7 @@ describe('real data build', () => {
     expect(data.characters.some((item) => /地点|势力|物品|灵宠|秘境/.test(item.sourceComment))).toBe(false);
     expect(data.characters.find((item) => item.name === '林若悠')).toMatchObject({
       realmTier: '玄仙境',
-      images: expect.objectContaining({ v49: expect.stringContaining('https://'), v50: expect.stringContaining('https://') }),
+      images: expect.objectContaining({ v49: expect.stringContaining('https://'), v50: expect.stringContaining('https://'), v51: expect.stringContaining('https://') }),
     });
     expect(data.characters.find((item) => item.name === '乔梦玉')).toBeTruthy();
     expect(data.characters.find((item) => item.name === '白疏影')).toBeTruthy();

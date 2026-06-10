@@ -8,13 +8,14 @@ const IMAGE_VERSION_KEY = 'daoyuan_character_gallery_image_version';
 
 const mockData = {
   schemaVersion: 1,
-  sourceVersion: '5.0',
+  sourceVersion: '5.1',
   generatedAt: '2026-06-08T00:00:00.000Z',
   stats: {
     sourceEntries: 2,
     characterCount: 2,
     imageCount49: 1,
     imageCount50: 2,
+    imageCount51: 1,
     excludedEntries: 0,
     namelessCount: 0,
     missingRealmCount: 0,
@@ -40,7 +41,7 @@ const mockData = {
       ability: '空明幻体',
       deeds: '误入上古穷奇巢穴',
       rawText: ['## 角色信息', '**姓名**：林若悠', '**性格**：天然呆', '- 功法/能力：空明幻体'].join('\n'),
-      images: { v49: 'old-lin.png', v50: 'new-lin.png' },
+      images: { v49: 'old-lin.png', v50: 'new-lin.png', v51: 'fresh-lin.png' },
     },
     {
       id: 2,
@@ -61,7 +62,7 @@ const mockData = {
       ability: '',
       deeds: '',
       rawText: '乔梦玉 阵天宗',
-      images: { v49: '', v50: 'qiao.png' },
+      images: { v49: '', v50: 'qiao.png', v51: '' },
     },
   ],
 };
@@ -212,6 +213,10 @@ describe('App', () => {
     render(<App />);
 
     const linCard = await screen.findByTestId('character-card-林若悠');
+    expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(getImageVersionCombobox()).toHaveTextContent('5.1');
+
+    await selectImageVersion(user, '5.0');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'new-lin.png');
     expect(getImageVersionCombobox()).toHaveTextContent('5.0');
 
@@ -266,8 +271,8 @@ describe('App', () => {
     render(<App />);
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'new-lin.png');
-    expect(getImageVersionCombobox()).toHaveTextContent('5.0');
+    expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(getImageVersionCombobox()).toHaveTextContent('5.1');
   });
 
   it('renders a text avatar when a card image fails to load', async () => {
