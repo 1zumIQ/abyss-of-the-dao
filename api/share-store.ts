@@ -3,7 +3,7 @@ import { Redis } from '@upstash/redis';
 import { normalizeImageVersion, type ImageVersion } from '../src/domain/character';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
-export const SHARE_MESSAGE_MAX_LENGTH = 500;
+export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
 
 export type SharePayload = {
