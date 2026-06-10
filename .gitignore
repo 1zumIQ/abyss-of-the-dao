@@ -15,3 +15,5 @@ node_modules/
 # Local agent worktrees
 .worktrees/
 .vercel
+.env*.local
+.env*

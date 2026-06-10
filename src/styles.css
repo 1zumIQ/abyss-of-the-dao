@@ -1434,11 +1434,11 @@ img {
     flex-direction: column;
     --modal-mobile-width-max: min(calc(100vw - 1.25rem), 23.75rem);
     --modal-mobile-expanded-media-max-height: 60dvh;
-    --modal-mobile-width: min(var(--modal-mobile-width-max), calc(var(--modal-mobile-expanded-media-max-height) * 2 / 3));
+    --modal-mobile-width: min(var(--modal-mobile-width-max), calc(var(--modal-mobile-expanded-media-max-height) * var(--modal-image-aspect, var(--modal-media-aspect, 0.667))));
     --modal-mobile-modal-border-width: 0.125rem;
     --modal-mobile-media-border-width: 0.0625rem;
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
-    --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * 1.5 + var(--modal-mobile-media-border-width));
+    --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
     --modal-mobile-summary-window-height: clamp(24dvh, 30dvh, 32dvh);
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
@@ -1465,7 +1465,7 @@ img {
     display: block;
     flex: 0 0 auto;
     width: 100%;
-    aspect-ratio: 2 / 3;
+    aspect-ratio: var(--modal-media-aspect, 0.667);
     height: var(--modal-mobile-expanded-media-height);
     max-height: var(--modal-mobile-expanded-media-height);
     min-height: 0;
@@ -1481,7 +1481,7 @@ img {
 
   /* First screen: uncropped image, container follows the real image ratio. */
   .character-modal:not(.is-collapsed) .modal-media {
-    aspect-ratio: 2 / 3;
+    aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
     height: var(--modal-mobile-expanded-media-height);
     max-height: var(--modal-mobile-expanded-media-height);
     border-bottom: 1px solid rgba(194, 163, 91, 0.18);
@@ -1955,10 +1955,10 @@ img {
 }
 
 .share-dialog {
-  width: min(90vw, 400px);
+  width: min(90vw, 25rem);
   background: var(--panel-strong);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 0.5rem;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
@@ -1969,8 +1969,8 @@ img {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 1rem 1.25rem;
+  border-bottom: 0.0625rem solid var(--line);
 }
 
 .share-dialog-header h3 {
@@ -1984,18 +1984,18 @@ img {
 .share-dialog-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: 1rem;
+  padding: 1.25rem;
   align-items: center;
 }
 
 .share-textarea {
   width: 100%;
-  min-height: 80px;
+  min-height: 5rem;
   background: rgba(242, 234, 216, 0.035);
-  border: 1px solid rgba(194, 163, 91, 0.2);
-  border-radius: 6px;
-  padding: 12px;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border-radius: 0.375rem;
+  padding: 0.75rem;
   color: var(--text);
   font-size: 0.9rem;
   resize: none;
@@ -2008,9 +2008,17 @@ img {
   background: rgba(200, 164, 90, 0.16);
 }
 
+.share-error {
+  width: 100%;
+  margin: 0;
+  color: #ff9c91;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
 .discord-share-btn {
-  width: 48px;
-  height: 48px;
+  width: 3rem;
+  height: 3rem;
   border-radius: 50%;
   background: #5865F2;
   color: white;
@@ -2022,37 +2030,42 @@ img {
   transition: background 0.2s ease, transform 0.2s ease;
 }
 
+.discord-share-btn:disabled {
+  cursor: wait;
+  opacity: 0.68;
+}
+
 .discord-share-btn:hover {
   background: #4752C4;
   transform: scale(1.05);
 }
 
 .discord-share-btn svg {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .share-toast {
   position: fixed;
-  top: 24px;
+  top: 1.5rem;
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
   background: rgba(8, 10, 7, 0.9);
   color: var(--gold-bright);
-  padding: 12px 24px;
+  padding: 0.75rem 1.5rem;
   border-radius: 999px;
-  border: 1px solid rgba(228, 200, 120, 0.38);
+  border: 0.0625rem solid rgba(228, 200, 120, 0.38);
   font-size: 0.9rem;
   font-weight: 500;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
   animation: toast-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -20px);
+    transform: translate(-50%, -1.25rem);
   }
   to {
     opacity: 1;

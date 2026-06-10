@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import rawData from '../public/data.json';
 import { getQueryParam, getRequestOrigin } from './http';
+import { normalizeShareId, upstashShareStore } from './share-store';
 
 type OgModule = typeof import('@vercel/og');
 type ImageResponseConstructor = OgModule['ImageResponse'];
@@ -26,11 +27,46 @@ function displayRealmLabel(realm: string | undefined, realmTier: string): string
   return label || realmTier;
 }
 
+async function getNotoSansSCFonts(text: string) {
+  try {
+    const uniqueText = Array.from(new Set([...text])).join('');
+    const url = `https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;900&text=${encodeURIComponent(uniqueText)}`;
+    
+    // Force TTF format by sending an old/unknown User-Agent. Satori Edge has issues decoding some WOFF2 subsets.
+    const cssResponse = await fetch(url, { headers: { 'User-Agent': 'curl/7.68.0' } });
+    if (!cssResponse.ok) return [];
+    const css = await cssResponse.text();
+    
+    const fontDefinitions = [...css.matchAll(/font-weight: (\d+);[\s\S]*?src: url\((https:\/\/[^)]+)\)/g)];
+    
+    const fonts = await Promise.all(
+      fontDefinitions.map(async (m) => {
+        const weight = parseInt(m[1], 10) as 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900;
+        const fontUrl = m[2];
+        const res = await fetch(fontUrl);
+        const data = await res.arrayBuffer();
+        return {
+          name: 'Noto Sans SC',
+          data,
+          weight,
+          style: 'normal' as const,
+        };
+      })
+    );
+    return fonts;
+  } catch (e) {
+    console.error('Failed to fetch Noto Sans SC fonts', e);
+    return [];
+  }
+}
+
 export async function GET(request: Request) {
   try {
     const origin = getRequestOrigin(request);
-    const name = getQueryParam(request, 'name');
-    const messageParam = getQueryParam(request, 'message');
+    const shareId = normalizeShareId(getQueryParam(request, 'share'));
+    const sharePayload = shareId ? await upstashShareStore.get(shareId) : null;
+    const name = sharePayload?.name ?? getQueryParam(request, 'name');
+    const messageParam = sharePayload?.message ?? getQueryParam(request, 'message');
 
     if (!name) {
       return new Response('Name is required', { status: 400 });
@@ -89,6 +125,9 @@ export async function GET(request: Request) {
     const realmColor = getRealmColor(character.realmTier);
     const ImageResponse = await loadImageResponse();
 
+    const allText = character.name + realmStr + aliasesStr + character.world + affiliationStr + customMessage + '别名世界宗门/势力';
+    const fonts = await getNotoSansSCFonts(allText);
+
     const response = new ImageResponse(
       (
         <div
@@ -98,7 +137,7 @@ export async function GET(request: Request) {
             height: '100%',
             backgroundColor: '#2b2d31', // Discord base background
             color: '#dbdee1',
-            fontFamily: 'sans-serif',
+            fontFamily: '"Noto Sans SC", sans-serif',
             flexDirection: 'row',
             borderLeft: `16px solid ${embedBorderColor}`, // Discord embed sidebar accent
           }}
@@ -268,6 +307,7 @@ export async function GET(request: Request) {
       {
         width: 1200,
         height: 630,
+        fonts: fonts.length > 0 ? fonts : undefined,
       }
     );
 
