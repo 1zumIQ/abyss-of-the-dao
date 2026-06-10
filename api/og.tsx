@@ -71,7 +71,7 @@ const DISCORD = {
   link: 'hsl(207, 96%, 69%)',
   blurple: '#5865f2',
   border: 'rgba(78, 80, 88, 0.72)',
-};const OG_WIDTH = 1200;
+}; const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 const OG_ACCENT_WIDTH = 10;
 const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
@@ -604,7 +604,7 @@ export async function GET(request: Request) {
 
     const imageUrl = characterImageFor(character, imageVersion);
     const fullImageUrl = resolveImageUrl(origin, imageUrl);
-    const wikiAvatarUrl = resolveImageUrl(origin, '/wiki-avatar.png') || '';
+    const wikiAvatarUrl = resolveImageUrl(origin, '/icon-192.png') || '';
     const customMessage = messageParam || '这个人什么都没有说喵~';
     const ImageResponse = await loadImageResponse();
 
