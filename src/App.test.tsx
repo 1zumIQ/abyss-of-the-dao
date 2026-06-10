@@ -449,7 +449,7 @@ describe('App', () => {
     expect(screen.getByLabelText('选中的设定片段')).toHaveTextContent('功法/能力：空明幻体');
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://example.test/share/frag123xyz'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 的角色设定片段 - 《道渊》人物小全](https://example.test/share/frag123xyz)'));
     expect(fetch).toHaveBeenLastCalledWith(
       '/api/share',
       expect.objectContaining({

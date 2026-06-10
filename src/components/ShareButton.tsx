@@ -66,7 +66,10 @@ export function ShareButton({
         throw new Error('短链生成失败');
       }
 
-      await navigator.clipboard.writeText(result.url);
+      const clipboardText = trimmedFragment
+        ? `[${characterName} 的角色设定片段 - 《道渊》人物小全](${result.url})`
+        : `[${characterName} - 《道渊》人物小全](${result.url})`;
+      await navigator.clipboard.writeText(clipboardText);
       setShowToast(true);
       setTimeout(() => setShowToast(false), 2000);
       setDialogOpen(false);

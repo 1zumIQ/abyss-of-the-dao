@@ -9,7 +9,7 @@ describe('ShareButton', () => {
     vi.restoreAllMocks();
   });
 
-  it('creates a server-side short link and copies only the returned URL', async () => {
+  it('creates a server-side short link and copies a markdown link containing the returned URL', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     const fetch = vi.fn().mockResolvedValue(
@@ -38,7 +38,7 @@ describe('ShareButton', () => {
     await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '秘密内容');
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://example.test/share/abc123xyz'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - 《道渊》人物小全](https://example.test/share/abc123xyz)'));
     expect(fetch).toHaveBeenCalledWith(
       '/api/share',
       expect.objectContaining({
@@ -46,7 +46,6 @@ describe('ShareButton', () => {
         body: JSON.stringify({ name: '苏媚', version: 'v50', message: '秘密内容' }),
       })
     );
-    expect(writeText.mock.calls[0][0]).not.toContain('苏媚');
     expect(writeText.mock.calls[0][0]).not.toContain('秘密内容');
   });
 
@@ -88,7 +87,7 @@ describe('ShareButton', () => {
     await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '这段很关键');
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://example.test/share/frag123xyz'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 的角色设定片段 - 《道渊》人物小全](https://example.test/share/frag123xyz)'));
     expect(fetch).toHaveBeenCalledWith(
       '/api/share',
       expect.objectContaining({
