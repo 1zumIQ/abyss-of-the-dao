@@ -3,11 +3,14 @@ import { Redis } from '@upstash/redis';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
 export const SHARE_MESSAGE_MAX_LENGTH = 500;
+export const SHARE_FRAGMENT_MAX_LENGTH = 800;
 
 export type SharePayload = {
   schemaVersion: 1;
   name: string;
+  rev?: 2;
   message?: string;
+  fragment?: string;
   createdAt: string;
 };
 
@@ -53,6 +56,19 @@ export function normalizeShareMessage(value: unknown): string | undefined {
   return message || undefined;
 }
 
+export function normalizeShareFragment(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const fragment = value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, SHARE_FRAGMENT_MAX_LENGTH);
+  return fragment || undefined;
+}
+
 function shareKey(id: string): string {
   return `share:${id}`;
 }
@@ -60,5 +76,11 @@ function shareKey(id: string): string {
 function isSharePayload(value: unknown): value is SharePayload {
   if (!value || typeof value !== 'object') return false;
   const payload = value as Partial<SharePayload>;
-  return payload.schemaVersion === 1 && typeof payload.name === 'string' && (payload.message === undefined || typeof payload.message === 'string');
+  return (
+    payload.schemaVersion === 1 &&
+    typeof payload.name === 'string' &&
+    (payload.rev === undefined || payload.rev === 2) &&
+    (payload.message === undefined || typeof payload.message === 'string') &&
+    (payload.fragment === undefined || typeof payload.fragment === 'string')
+  );
 }

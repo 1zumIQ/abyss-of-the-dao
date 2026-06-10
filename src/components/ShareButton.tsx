@@ -1,30 +1,56 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface ShareButtonProps {
   characterName: string;
+  fragment?: string;
+  triggerLabel?: string;
+  triggerClassName?: string;
+  triggerStyle?: CSSProperties;
+  dialogTitle?: string;
+  preserveSelection?: boolean;
+  children?: ReactNode;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function ShareButton({ characterName }: ShareButtonProps) {
+export function ShareButton({
+  characterName,
+  fragment,
+  triggerLabel = '分享',
+  triggerClassName = 'icon-button',
+  triggerStyle,
+  dialogTitle,
+  preserveSelection = false,
+  children,
+  onOpenChange,
+}: ShareButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [showToast, setShowToast] = useState(false);
   const [error, setError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const fragmentText = fragment?.trim();
+
+  const setDialogOpen = (open: boolean) => {
+    setIsOpen(open);
+    onOpenChange?.(open);
+  };
 
   const handleShare = async () => {
     setError('');
     setIsCreating(true);
     try {
       const trimmedMessage = message.trim();
+      const trimmedFragment = fragmentText;
       const response = await fetch('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: characterName,
           ...(trimmedMessage ? { message: trimmedMessage } : {}),
+          ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
         }),
       });
       if (!response.ok) {
@@ -39,7 +65,7 @@ export function ShareButton({ characterName }: ShareButtonProps) {
       await navigator.clipboard.writeText(result.url);
       setShowToast(true);
       setTimeout(() => setShowToast(false), 2000);
-      setIsOpen(false);
+      setDialogOpen(false);
     } catch {
       setError('短链生成失败，请稍后再试');
     } finally {
@@ -64,26 +90,38 @@ export function ShareButton({ characterName }: ShareButtonProps) {
         type="button"
         variant="ghost"
         size="icon"
-        className="icon-button"
-        aria-label="分享"
+        className={triggerClassName}
+        style={triggerStyle}
+        aria-label={triggerLabel}
+        title={triggerLabel}
+        onMouseDown={(e) => {
+          if (!preserveSelection) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onClick={(e) => {
           e.stopPropagation();
-          setIsOpen(true);
+          setDialogOpen(true);
         }}
       >
-        <Share2 aria-hidden="true" className="w-5 h-5" />
+        {children ?? <Share2 aria-hidden="true" className="w-5 h-5" />}
       </Button>
 
       {isOpen && createPortal(
-        <div className="modal-backdrop share-dialog-backdrop" style={{ zIndex: 60 }} onMouseDown={() => setIsOpen(false)}>
+        <div className="modal-backdrop share-dialog-backdrop" style={{ zIndex: 60 }} onMouseDown={() => setDialogOpen(false)}>
           <div className="share-dialog" onMouseDown={e => e.stopPropagation()}>
             <div className="share-dialog-header">
-              <h3>分享 {characterName}</h3>
-              <Button type="button" variant="ghost" size="icon" className="icon-button modal-close" onClick={() => setIsOpen(false)}>
+              <h3>{dialogTitle ?? `分享 ${characterName}`}</h3>
+              <Button type="button" variant="ghost" size="icon" className="icon-button modal-close" onClick={() => setDialogOpen(false)}>
                 <X aria-hidden="true" />
               </Button>
             </div>
             <div className="share-dialog-body">
+              {fragmentText ? (
+                <div className="share-fragment-preview" aria-label="选中的设定片段">
+                  {fragmentText}
+                </div>
+              ) : null}
               <textarea
                 className="share-textarea"
                 placeholder="填写自定义消息（可选）..."

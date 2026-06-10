@@ -88,4 +88,72 @@ describe('share short links', () => {
     expect(html).not.toContain('秘密内容');
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
   });
+
+  it('stores fragment share data for the rev 2 OG renderer without exposing the fragment URL', async () => {
+    const shareModule = await import('../api/share');
+    const { records, store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({
+      createId: () => 'frag123xyz',
+      now: () => new Date('2026-06-10T00:00:00.000Z'),
+      store,
+    });
+
+    const response = await handlers.POST(
+      new Request('https://example.test/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: '林若悠',
+          rev: 2,
+          fragment: '  ## 角色信息  \n\n  - 功法/能力：空明幻体  ',
+          message: '  这段很关键  ',
+        }),
+      })
+    );
+    const body = (await response.json()) as { id: string; url: string; expiresInSeconds: number };
+
+    expect(response.status).toBe(201);
+    expect(body.url).toBe('https://example.test/share/frag123xyz');
+    expect(body.url).not.toContain('空明幻体');
+    expect(body.url).not.toContain('这段很关键');
+    expect(records.get('share:frag123xyz')).toEqual({
+      ttlSeconds: 60 * 60 * 24 * 30,
+      payload: {
+        schemaVersion: 1,
+        name: '林若悠',
+        rev: 2,
+        message: '这段很关键',
+        fragment: '## 角色信息\n\n- 功法/能力：空明幻体',
+        createdAt: '2026-06-10T00:00:00.000Z',
+      },
+    });
+  });
+
+  it('resolves a stored fragment share to the rev 2 OG image by share id only', async () => {
+    const shareModule = await import('../api/share');
+    const { records, store } = createMemoryStore();
+    records.set('share:frag123xyz', {
+      ttlSeconds: 60 * 60 * 24 * 30,
+      payload: {
+        schemaVersion: 1,
+        name: '林若悠',
+        rev: 2,
+        message: '这段很关键',
+        fragment: '## 角色信息\n- 功法/能力：空明幻体',
+        createdAt: '2026-06-10T00:00:00.000Z',
+      },
+    });
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/share/frag123xyz'));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('林若悠 的角色设定片段 - 《道渊》人物小全');
+    expect(html).toContain('https://example.test/api/og?share=frag123xyz');
+    expect(html).not.toContain('空明幻体');
+    expect(html).not.toContain(encodeURIComponent('空明幻体'));
+    expect(html).not.toContain('rev=2');
+    expect(html).not.toContain('fragment=');
+  });
 });

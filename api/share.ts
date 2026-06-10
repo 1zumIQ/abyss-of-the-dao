@@ -1,7 +1,7 @@
 import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import data from '../public/data.json';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './http';
-import { createShareId, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
+import { createShareId, normalizeShareFragment, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
 
 type ShareHandlersOptions = {
   createId?: () => string;
@@ -12,12 +12,16 @@ type ShareHandlersOptions = {
 type ShareRequestBody = {
   name?: unknown;
   message?: unknown;
+  fragment?: unknown;
+  rev?: unknown;
 };
 
 type ShareHtmlOptions = {
   character: CharacterRecord;
   origin: string;
   message?: string;
+  fragment?: string;
+  rev?: 2;
   shareId?: string;
 };
 
@@ -34,6 +38,8 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const body = await readShareRequestBody(request);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
       const message = normalizeShareMessage(body.message);
+      const fragment = normalizeShareFragment(body.fragment);
+      const rev = normalizeShareRev(body.rev) ?? (fragment ? 2 : undefined);
 
       if (!name) {
         return jsonResponse({ error: 'Name is required' }, 400);
@@ -49,7 +55,9 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         const payload: SharePayload = {
           schemaVersion: 1,
           name: character.name,
+          ...(rev ? { rev } : {}),
           ...(message ? { message } : {}),
+          ...(fragment ? { fragment } : {}),
           createdAt: now().toISOString(),
         };
         const created = await store.create(id, payload, SHARE_TTL_SECONDS);
@@ -86,12 +94,16 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
           origin,
           character,
           message: payload.message,
+          fragment: payload.fragment,
+          rev: payload.rev,
           shareId,
         });
       }
 
       const name = getQueryParam(request, 'name');
       const message = normalizeShareMessage(getQueryParam(request, 'message'));
+      const fragment = normalizeShareFragment(getQueryParam(request, 'fragment'));
+      const rev = normalizeShareRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
 
       if (!name) {
         return Response.redirect(origin, 302);
@@ -102,7 +114,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         return Response.redirect(origin, 302);
       }
 
-      return buildShareResponse({ origin, character, message });
+      return buildShareResponse({ origin, character, message, fragment, rev });
     },
   };
 }
@@ -151,16 +163,23 @@ function buildShareResponse(options: ShareHtmlOptions) {
   });
 }
 
-function buildShareHtml({ character, origin, message, shareId }: ShareHtmlOptions): string {
-  const title = `${character.name} - 《道渊》人物小全`;
+function buildShareHtml({ character, origin, message, fragment, rev, shareId }: ShareHtmlOptions): string {
+  const isFragmentShare = rev === 2 || Boolean(fragment);
+  const title = isFragmentShare ? `${character.name} 的角色设定片段 - 《道渊》人物小全` : `${character.name} - 《道渊》人物小全`;
   const redirectPath = `/?name=${encodeURIComponent(character.name)}`;
   const ogImageUrl = new URL('/api/og', origin);
   if (shareId) {
     ogImageUrl.searchParams.set('share', shareId);
   } else {
     ogImageUrl.searchParams.set('name', character.name);
+    if (rev) {
+      ogImageUrl.searchParams.set('rev', String(rev));
+    }
     if (message) {
       ogImageUrl.searchParams.set('message', message);
+    }
+    if (fragment) {
+      ogImageUrl.searchParams.set('fragment', fragment);
     }
   }
 
@@ -193,4 +212,8 @@ function jsonResponse(body: unknown, status: number) {
       'Cache-Control': 'no-store',
     },
   });
+}
+
+function normalizeShareRev(value: unknown): 2 | undefined {
+  return value === 2 || value === '2' ? 2 : undefined;
 }
