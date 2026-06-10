@@ -34,6 +34,12 @@ type FragmentLineLayout = {
   height: number;
   visualLines: FragmentVisualLine[];
 };
+type SelectedFragmentLayout = {
+  lines: FragmentLine[];
+  height: number;
+  contentHeight: number;
+  contentBudgetHeight: number;
+};
 type OgTag = {
   value: string;
   color: string;
@@ -57,6 +63,8 @@ const WIKI_AVATAR_URL = 'https://free-img.400040.xyz/4/2026/05/24/6a12e754abb38.
 const OG_HEIGHT = 630;
 const OG_ACCENT_WIDTH = 10;
 const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
+const SELECTED_FRAGMENT_PADDING_Y = 13;
+const SELECTED_FRAGMENT_BORDER_WIDTH = 1;
 
 // Resolve through CommonJS so Vercel's tracer bundles @vercel/og, then import
 // the resolved ESM file URL at runtime without calling require() on the module.
@@ -331,6 +339,50 @@ function getFragmentTextMaxWidth(line: FragmentLine, tone: 'context' | 'selected
   if (line.kind === 'list') return 604;
   if (line.kind === 'heading') return 632;
   return 640;
+}
+
+function fitSelectedLines(lines: FragmentLine[], contentBudgetHeight: number): FragmentLine[] {
+  if (!lines.length || contentBudgetHeight <= 0) return [];
+
+  const selected: FragmentLine[] = [];
+  const gap = 7;
+  let remainingHeight = contentBudgetHeight;
+
+  for (const line of lines) {
+    const gapBefore = selected.length ? gap : 0;
+    if (remainingHeight <= gapBefore) break;
+
+    remainingHeight -= gapBefore;
+    const layout = getFragmentLineLayout(line, 'selected', selected.length);
+    if (layout.height <= remainingHeight) {
+      selected.push(line);
+      remainingHeight -= layout.height;
+      continue;
+    }
+
+    const visualLineLimit = Math.floor(remainingHeight / layout.visualLineHeight);
+    if (visualLineLimit > 0) {
+      selected.push({ ...line, visualLineLimit });
+    }
+    break;
+  }
+
+  return selected;
+}
+
+function getSelectedFragmentLayout(lines: FragmentLine[], outerBudgetHeight: number): SelectedFragmentLayout {
+  const contentBudgetHeight = Math.max(
+    0,
+    outerBudgetHeight - SELECTED_FRAGMENT_PADDING_Y * 2 - SELECTED_FRAGMENT_BORDER_WIDTH * 2
+  );
+  const displayLines = fitSelectedLines(lines, contentBudgetHeight);
+  const contentHeight = getFragmentStackHeight(displayLines, 'selected');
+  const height = Math.min(
+    outerBudgetHeight,
+    contentHeight + SELECTED_FRAGMENT_PADDING_Y * 2 + SELECTED_FRAGMENT_BORDER_WIDTH * 2
+  );
+
+  return { lines: displayLines, height, contentHeight, contentBudgetHeight };
 }
 
 function getFragmentLines(fragment: string | undefined, sourceText?: string, selectedLimitOverride?: number): FragmentLine[] {
@@ -823,7 +875,8 @@ function renderDiscordFragmentOg({
   const beforeHeight = getFragmentStackHeight(displayBeforeLines, 'context', contextVisualLineLimit, contextVisualLineHeight);
   const afterHeight = getFragmentStackHeight(displayAfterLines, 'context', contextVisualLineLimit, contextVisualLineHeight);
   const fragmentStackGap = 8;
-  const selectedMaxHeight = Math.max(180, fragmentHeight - beforeHeight - afterHeight - fragmentStackGap * 2);
+  const selectedBudgetHeight = Math.max(0, fragmentHeight - beforeHeight - afterHeight - fragmentStackGap * 2);
+  const selectedLayout = getSelectedFragmentLayout(selectedLines, selectedBudgetHeight);
   const tags: OgTag[] = [
     { value: realmStr, color: realmColor, limit: 8 },
     { value: affiliationStr, color: DISCORD.textNormal, limit: 10 },
@@ -1070,8 +1123,8 @@ function renderDiscordFragmentOg({
               style={{
                 display: 'flex',
                 width: '100%',
-                maxHeight: `${selectedMaxHeight}px`,
-                padding: '13px 14px',
+                height: `${selectedLayout.height}px`,
+                padding: `${SELECTED_FRAGMENT_PADDING_Y}px 14px`,
                 borderRadius: '5px',
                 border: '1px solid rgba(88, 101, 242, 0.28)',
                 borderLeft: `4px solid ${DISCORD.blurple}`,
@@ -1079,7 +1132,7 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              <FragmentMarkdownBlocks lines={selectedLines} tone="selected" />
+              <FragmentMarkdownBlocks lines={selectedLayout.lines} tone="selected" />
             </div>
 
             <div
@@ -1394,5 +1447,6 @@ function getFragmentStackHeight(
 
 export const __ogLayoutForTest = {
   fitContextLines,
+  getSelectedFragmentLayout,
   getFragmentLineLayout,
 };
