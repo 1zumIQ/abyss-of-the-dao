@@ -131,7 +131,7 @@ function getFragmentLines(fragment: string | undefined, sourceText?: string): Fr
     .map((line) => line.trim())
     .filter(Boolean);
   const context = fragment ? findFragmentContext(sourceText, fragment) : undefined;
-  const selectedLimit = context ? 6 : 10;
+  const selectedLimit = context ? 5 : 7;
   const parsed: FragmentLine[] = [];
 
   if (context?.before) {
@@ -152,22 +152,27 @@ function getFragmentLines(fragment: string | undefined, sourceText?: string): Fr
 }
 
 function parseFragmentLine(line: string, role: FragmentLine['role']): FragmentLine {
+  const isContext = role !== 'selected';
+  const headingLimit = isContext ? 26 : 30;
+  const quoteLimit = isContext ? 44 : 54;
+  const listLimit = isContext ? 42 : 50;
+  const textLimit = isContext ? 46 : 58;
   const heading = line.match(/^#{1,6}\s+(.+)$/);
   if (heading) {
-    return { kind: 'heading', text: truncateText(cleanInlineMarkdown(heading[1]), 34), role };
+    return { kind: 'heading', text: truncateText(cleanInlineMarkdown(heading[1]), headingLimit), role };
   }
 
   const quote = line.match(/^>\s*(.+)$/);
   if (quote) {
-    return { kind: 'quote', text: truncateText(cleanInlineMarkdown(quote[1]), 62), role };
+    return { kind: 'quote', text: truncateText(cleanInlineMarkdown(quote[1]), quoteLimit), role };
   }
 
   const list = line.match(/^(?:[-*+]|\d+[.)])\s+(.+)$/);
   if (list) {
-    return { kind: 'list', text: truncateText(cleanInlineMarkdown(list[1]), 56), role };
+    return { kind: 'list', text: truncateText(cleanInlineMarkdown(list[1]), listLimit), role };
   }
 
-  return { kind: 'text', text: truncateText(cleanInlineMarkdown(line), 68), role };
+  return { kind: 'text', text: truncateText(cleanInlineMarkdown(line), textLimit), role };
 }
 
 function findFragmentContext(sourceText: string | undefined, fragment: string): { before?: string; after?: string } | undefined {
@@ -629,15 +634,6 @@ function renderDiscordFragmentOg({
           boxShadow: '0 22px 56px rgba(0, 0, 0, 0.28)',
         }}
       >
-        {/* Left colored bar */}
-        <div
-          style={{
-            display: 'flex',
-            width: '10px',
-            height: '100%',
-            backgroundColor: embedBorderColor,
-          }}
-        />
         <div
           style={{
             display: 'flex',
@@ -773,8 +769,10 @@ function renderDiscordFragmentOg({
             display: 'flex',
             flex: 1,
             minWidth: 0,
-            padding: '30px 34px 28px',
+            padding: '26px 34px 24px',
             flexDirection: 'column',
+            gap: '14px',
+            borderLeft: `6px solid ${embedBorderColor}`,
           }}
         >
           <div
@@ -784,7 +782,6 @@ function renderDiscordFragmentOg({
               alignItems: 'center',
               justifyContent: 'flex-end',
               gap: '12px',
-              marginBottom: '18px',
             }}
           >
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800 }}>
@@ -820,12 +817,12 @@ function renderDiscordFragmentOg({
             style={{
               display: 'flex',
               flexDirection: 'column',
-              height: '320px',
-              padding: '0 20px',
+              height: '378px',
+              padding: '0 18px',
               borderRadius: '6px',
               border: `1px solid ${DISCORD.border}`,
               backgroundColor: DISCORD.panelDeep,
-              boxShadow: 'inset 4px 0 0 rgba(148, 155, 164, 0.62)',
+              boxShadow: 'inset 4px 0 0 rgba(148, 155, 164, 0.5)',
               overflow: 'hidden',
             }}
           >
@@ -837,7 +834,7 @@ function renderDiscordFragmentOg({
                 flexDirection: 'column',
                 justifyContent: 'flex-end',
                 gap: '6px',
-                padding: '12px 0 10px',
+                padding: '12px 0 8px',
                 overflow: 'hidden',
               }}
             >
@@ -851,11 +848,12 @@ function renderDiscordFragmentOg({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
-                padding: '12px 14px',
+                padding: '13px 14px',
                 borderRadius: '5px',
                 border: '1px solid rgba(88, 101, 242, 0.28)',
                 borderLeft: `4px solid ${DISCORD.blurple}`,
                 backgroundColor: 'rgba(88, 101, 242, 0.08)',
+                overflow: 'hidden',
               }}
             >
               {selectedLines.map((line, index) => (
@@ -871,7 +869,7 @@ function renderDiscordFragmentOg({
                 flexDirection: 'column',
                 justifyContent: 'flex-start',
                 gap: '6px',
-                padding: '10px 0 12px',
+                padding: '8px 0 12px',
                 overflow: 'hidden',
               }}
             >
@@ -884,9 +882,7 @@ function renderDiscordFragmentOg({
           <div
             style={{
               display: 'flex',
-              flex: 1,
-              minHeight: 0,
-              padding: '12px 0 8px',
+              height: '80px',
               alignItems: 'center',
               justifyContent: 'center',
             }}
@@ -895,7 +891,7 @@ function renderDiscordFragmentOg({
               style={{
                 display: 'flex',
                 width: '100%',
-                minHeight: '72px',
+                height: '80px',
                 padding: '12px 18px',
                 borderRadius: '5px',
                 borderLeft: `4px solid ${DISCORD.blurple}`,
@@ -904,9 +900,10 @@ function renderDiscordFragmentOg({
                 fontSize: '18px',
                 lineHeight: 1.35,
                 alignItems: 'center',
+                overflow: 'hidden',
               }}
             >
-              {truncateText(message, 96)}
+              {truncateText(message, 72)}
             </div>
           </div>
 
