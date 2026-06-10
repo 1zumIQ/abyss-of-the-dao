@@ -58,13 +58,19 @@ describe('Vercel API module format', () => {
         { cwd: rootDir, stdio: 'pipe' }
       );
 
+      const compiledShare = readFileSync(join(outputDir, 'api/share.js'), 'utf8');
+      const compiledShareStore = readFileSync(join(outputDir, 'api/share-store.js'), 'utf8');
       const compiledOg = readFileSync(join(outputDir, 'api/og.js'), 'utf8');
       expect(compiledOg).not.toContain('require("@vercel/og")');
       expect(compiledOg).not.toContain("require('@vercel/og')");
+      expect(compiledShare).not.toContain('require("../src/domain/character")');
+      expect(compiledShareStore).not.toContain('require("../src/domain/character")');
+      expect(compiledOg).not.toContain('require("../src/domain/character")');
       expect(compiledOg).toContain('return import(specifier)');
       expect(compiledOg).toContain('require.resolve("@vercel/og")');
       expect(compiledOg).toContain('pathToFileURL');
 
+      copyFileSync(resolve(rootDir, 'package.json'), join(outputDir, 'package.json'));
       copyFileSync(resolve(rootDir, 'api/package.json'), join(outputDir, 'api/package.json'));
       symlinkSync(resolve(rootDir, 'node_modules'), join(outputDir, 'node_modules'), 'dir');
 
