@@ -150,8 +150,71 @@ function cleanInlineMarkdown(text: string): string {
     .trim();
 }
 
+function normalizeMarkdown(text: string): string {
+  return text
+    .replace(/^[ \t]+/gm, '')
+    .replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
+}
+
+function stripBlockMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^>\s*/, '')
+    .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+    .trim();
+}
+
+function estimateVisualLines(text: string, charsPerLine: number, maxLines?: number): number {
+  const length = Math.max(1, Array.from(cleanInlineMarkdown(text)).length);
+  const lines = Math.max(1, Math.ceil(length / charsPerLine));
+  return maxLines ? Math.min(lines, maxLines) : lines;
+}
+
+function renderInlineMarkdown(text: string, tone: 'context' | 'selected'): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
+  return parts.map((part, index) => {
+    const strong = part.match(/^\*\*([^*]+)\*\*$/);
+    if (strong) {
+      return (
+        <span
+          key={`strong-${index}`}
+          style={{
+            display: 'flex',
+            color: tone === 'context' ? DISCORD.textMuted : DISCORD.text,
+            fontWeight: tone === 'context' ? 700 : 850,
+          }}
+        >
+          {strong[1]}
+        </span>
+      );
+    }
+
+    const code = part.match(/^`([^`]+)`$/);
+    if (code) {
+      return (
+        <span
+          key={`code-${index}`}
+          style={{
+            display: 'flex',
+            padding: '0 5px',
+            borderRadius: '4px',
+            backgroundColor: 'rgba(15, 16, 18, 0.78)',
+            color: tone === 'context' ? DISCORD.textMuted : DISCORD.text,
+            fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+            fontWeight: 700,
+          }}
+        >
+          {code[1]}
+        </span>
+      );
+    }
+
+    return part;
+  });
+}
+
 function getFragmentLines(fragment: string | undefined, sourceText?: string, selectedLimitOverride?: number): FragmentLine[] {
-  const selectedRawLines = (fragment || '未选择设定片段')
+  const selectedRawLines = normalizeMarkdown(fragment || '未选择设定片段')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.trim())
@@ -174,27 +237,26 @@ function getFragmentLines(fragment: string | undefined, sourceText?: string, sel
 }
 
 function parseFragmentLine(line: string, role: FragmentLine['role']): FragmentLine {
-  const isContext = role !== 'selected';
   const headingLimit = 240;
   const quoteLimit = 280;
   const listLimit = 280;
   const textLimit = 320;
   const heading = line.match(/^#{1,6}\s+(.+)$/);
   if (heading) {
-    return { kind: 'heading', text: truncateText(cleanInlineMarkdown(heading[1]), headingLimit), role };
+    return { kind: 'heading', text: truncateText(stripBlockMarkdown(heading[1]), headingLimit), role };
   }
 
   const quote = line.match(/^>\s*(.+)$/);
   if (quote) {
-    return { kind: 'quote', text: truncateText(cleanInlineMarkdown(quote[1]), quoteLimit), role };
+    return { kind: 'quote', text: truncateText(stripBlockMarkdown(quote[1]), quoteLimit), role };
   }
 
   const list = line.match(/^(?:[-*+]|\d+[.)])\s+(.+)$/);
   if (list) {
-    return { kind: 'list', text: truncateText(cleanInlineMarkdown(list[1]), listLimit), role };
+    return { kind: 'list', text: truncateText(stripBlockMarkdown(list[1]), listLimit), role };
   }
 
-  return { kind: 'text', text: truncateText(cleanInlineMarkdown(line), textLimit), role };
+  return { kind: 'text', text: truncateText(stripBlockMarkdown(line), textLimit), role };
 }
 
 function findFragmentContext(sourceText: string | undefined, fragment: string): FragmentContext | undefined {
@@ -880,7 +942,7 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              <FragmentContextBlock lines={beforeLines} align="end" />
+              <FragmentMarkdownBlocks lines={beforeLines} tone="context" align="end" />
             </div>
 
             <div
@@ -896,7 +958,7 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              <FragmentSelectedBlock lines={selectedLines} />
+              <FragmentMarkdownBlocks lines={selectedLines} tone="selected" />
             </div>
 
             <div
@@ -906,7 +968,7 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              <FragmentContextBlock lines={afterLines} align="start" />
+              <FragmentMarkdownBlocks lines={afterLines} tone="context" align="start" />
             </div>
           </div>
 
@@ -964,7 +1026,15 @@ function renderDiscordFragmentOg({
   );
 }
 
-function FragmentContextBlock({ lines, align }: { lines: FragmentLine[]; align: 'start' | 'end' }) {
+function FragmentMarkdownBlocks({
+  lines,
+  tone,
+  align = 'start',
+}: {
+  lines: FragmentLine[];
+  tone: 'context' | 'selected';
+  align?: 'start' | 'end';
+}) {
   if (!lines.length) return null;
 
   return (
@@ -973,42 +1043,91 @@ function FragmentContextBlock({ lines, align }: { lines: FragmentLine[]; align: 
         display: 'flex',
         width: '100%',
         height: '100%',
-        alignItems: align === 'end' ? 'flex-end' : 'flex-start',
+        flexDirection: 'column',
+        justifyContent: align === 'end' ? 'flex-end' : 'flex-start',
+        gap: tone === 'context' ? '4px' : '7px',
         overflow: 'hidden',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          width: '100%',
-          color: DISCORD.textSubtle,
-          opacity: 0.65,
-          fontSize: '20px',
-          fontWeight: 500,
-          lineHeight: 1.36,
-        }}
-      >
-        {lines.map((line) => line.text).join('  ')}
-      </div>
+      {lines.map((line, index) => (
+        <FragmentMarkdownLine key={`${tone}-${line.kind}-${index}`} line={line} tone={tone} index={index} />
+      ))}
     </div>
   );
 }
 
-function FragmentSelectedBlock({ lines }: { lines: FragmentLine[] }) {
-  if (!lines.length) return null;
+function FragmentMarkdownLine({ line, tone, index }: { line: FragmentLine; tone: 'context' | 'selected'; index: number }) {
+  const isContext = tone === 'context';
+  const fontSize = isContext ? 20 : line.kind === 'heading' ? (index === 0 ? 30 : 27) : 25;
+  const lineHeight = line.kind === 'heading' ? 1.2 : line.kind === 'quote' ? 1.38 : 1.34;
+  const visualLineHeight = Math.ceil(fontSize * lineHeight);
+  const maxLines = isContext ? 3 : 8;
+  const charsPerLine = isContext ? 24 : line.kind === 'heading' ? 20 : 24;
+  const height = estimateVisualLines(line.text, charsPerLine, maxLines) * visualLineHeight;
+  const color = isContext ? DISCORD.textSubtle : line.kind === 'heading' ? DISCORD.link : DISCORD.textNormal;
+  const opacity = isContext ? 0.65 : 1;
+  const fontWeight = isContext ? (line.kind === 'heading' ? 600 : 500) : line.kind === 'heading' ? 900 : 650;
+
+  if (line.kind === 'quote') {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          height: `${height}px`,
+          paddingLeft: '12px',
+          borderLeft: `3px solid ${isContext ? 'rgba(181, 186, 193, 0.45)' : DISCORD.textSubtle}`,
+          color,
+          opacity,
+          fontSize: `${fontSize}px`,
+          fontWeight,
+          lineHeight,
+          overflow: 'hidden',
+        }}
+      >
+        {renderInlineMarkdown(line.text, tone)}
+      </div>
+    );
+  }
+
+  if (line.kind === 'list') {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          height: `${height}px`,
+          gap: '9px',
+          alignItems: 'flex-start',
+          color,
+          opacity,
+          fontSize: `${fontSize}px`,
+          fontWeight,
+          lineHeight,
+          overflow: 'hidden',
+        }}
+      >
+        <span style={{ display: 'flex', color: isContext ? DISCORD.textSubtle : DISCORD.blurple, fontSize: `${fontSize}px`, fontWeight: 900 }}>•</span>
+        <span style={{ display: 'flex', flex: 1, minWidth: 0 }}>{renderInlineMarkdown(line.text, tone)}</span>
+      </div>
+    );
+  }
 
   return (
     <div
       style={{
         display: 'flex',
         width: '100%',
-        color: DISCORD.textNormal,
-        fontSize: '25px',
-        fontWeight: 650,
-        lineHeight: 1.34,
+        height: `${height}px`,
+        color,
+        opacity,
+        fontSize: `${fontSize}px`,
+        fontWeight,
+        lineHeight,
+        overflow: 'hidden',
       }}
     >
-      {lines.map((line) => line.text).join('  ')}
+      {renderInlineMarkdown(line.text, tone)}
     </div>
   );
 }
