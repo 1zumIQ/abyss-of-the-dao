@@ -201,7 +201,7 @@ function renderInlineMarkdown(text: string, tone: 'context' | 'selected'): React
         <span
           key={`strong-${index}`}
           style={{
-            display: 'flex',
+            display: 'contents',
             color: tone === 'context' ? DISCORD.textMuted : DISCORD.text,
             fontWeight: tone === 'context' ? 700 : 850,
           }}
@@ -217,10 +217,7 @@ function renderInlineMarkdown(text: string, tone: 'context' | 'selected'): React
         <span
           key={`code-${index}`}
           style={{
-            display: 'flex',
-            padding: '0 5px',
-            borderRadius: '4px',
-            backgroundColor: 'rgba(15, 16, 18, 0.78)',
+            display: 'contents',
             color: tone === 'context' ? DISCORD.textMuted : DISCORD.text,
             fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
             fontWeight: 700,
@@ -723,8 +720,8 @@ function renderDiscordFragmentOg({
   const afterLines = lines.filter((line) => line.role === 'after');
   const displayBeforeLines = fitContextLines(beforeLines, 'before', contextVisualLineLimit);
   const displayAfterLines = fitContextLines(afterLines, 'after', contextVisualLineLimit);
-  const beforeHeight = displayBeforeLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
-  const afterHeight = displayAfterLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
+  const beforeHeight = getFragmentStackHeight(displayBeforeLines, 'context', contextVisualLineLimit, contextVisualLineHeight);
+  const afterHeight = getFragmentStackHeight(displayAfterLines, 'context', contextVisualLineLimit, contextVisualLineHeight);
   const fragmentStackGap = 8;
   const selectedMaxHeight = Math.max(180, fragmentHeight - beforeHeight - afterHeight - fragmentStackGap * 2);
   const tags: OgTag[] = [
@@ -1084,12 +1081,7 @@ function FragmentMarkdownBlocks({
 
 function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentLine; tone: 'context' | 'selected'; index: number; maxLines?: number }) {
   const isContext = tone === 'context';
-  const fontSize = isContext ? 20 : line.kind === 'heading' ? (index === 0 ? 30 : 27) : 25;
-  const lineHeight = line.kind === 'heading' ? 1.2 : line.kind === 'quote' ? 1.38 : 1.34;
-  const visualLineHeight = Math.ceil(fontSize * lineHeight);
-  const blockMaxLines = maxLines ?? (isContext ? 3 : 8);
-  const charsPerLine = isContext ? 24 : line.kind === 'heading' ? 20 : 24;
-  const height = estimateVisualLines(line.text, charsPerLine, blockMaxLines) * visualLineHeight;
+  const { fontSize, lineHeight, height } = getFragmentLineMetrics(line, tone, index, maxLines);
   const color = isContext ? DISCORD.textSubtle : line.kind === 'heading' ? DISCORD.link : DISCORD.textNormal;
   const opacity = isContext ? 0.65 : 1;
   const fontWeight = isContext ? (line.kind === 'heading' ? 600 : 500) : line.kind === 'heading' ? 900 : 650;
@@ -1101,6 +1093,7 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
           display: 'flex',
           width: '100%',
           height: `${height}px`,
+          minHeight: `${height}px`,
           paddingLeft: '12px',
           borderLeft: `3px solid ${isContext ? 'rgba(181, 186, 193, 0.45)' : DISCORD.textSubtle}`,
           color,
@@ -1108,6 +1101,7 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
           fontSize: `${fontSize}px`,
           fontWeight,
           lineHeight,
+          flexShrink: 0,
           overflow: 'hidden',
         }}
       >
@@ -1123,6 +1117,7 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
           display: 'flex',
           width: '100%',
           height: `${height}px`,
+          minHeight: `${height}px`,
           gap: '9px',
           alignItems: 'flex-start',
           color,
@@ -1130,6 +1125,7 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
           fontSize: `${fontSize}px`,
           fontWeight,
           lineHeight,
+          flexShrink: 0,
           overflow: 'hidden',
         }}
       >
@@ -1145,15 +1141,51 @@ function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentL
         display: 'flex',
         width: '100%',
         height: `${height}px`,
+        minHeight: `${height}px`,
         color,
         opacity,
         fontSize: `${fontSize}px`,
         fontWeight,
         lineHeight,
+        flexShrink: 0,
         overflow: 'hidden',
       }}
     >
       {renderInlineMarkdown(line.text, tone)}
     </div>
   );
+}
+
+function getFragmentLineMetrics(
+  line: FragmentLine,
+  tone: 'context' | 'selected',
+  index: number,
+  maxLines?: number
+): { fontSize: number; lineHeight: number; height: number } {
+  const isContext = tone === 'context';
+  const fontSize = isContext ? 20 : line.kind === 'heading' ? (index === 0 ? 30 : 27) : 25;
+  const lineHeight = line.kind === 'heading' ? 1.2 : line.kind === 'quote' ? 1.38 : 1.34;
+  const visualLineHeight = Math.ceil(fontSize * lineHeight);
+  const blockMaxLines = maxLines ?? (isContext ? 3 : 8);
+  const charsPerLine = isContext ? 24 : line.kind === 'heading' ? 20 : 24;
+  const height = estimateVisualLines(line.text, charsPerLine, blockMaxLines) * visualLineHeight;
+
+  return { fontSize, lineHeight, height };
+}
+
+function getFragmentStackHeight(
+  lines: FragmentLine[],
+  tone: 'context' | 'selected',
+  maxLinesPerBlock?: number,
+  minHeight = 0
+): number {
+  if (!lines.length) return 0;
+
+  const gap = tone === 'context' ? 4 : 7;
+  const contentHeight = lines.reduce(
+    (sum, line, index) => sum + getFragmentLineMetrics(line, tone, index, maxLinesPerBlock).height,
+    0
+  );
+
+  return Math.max(minHeight, contentHeight + gap * (lines.length - 1));
 }
