@@ -23,7 +23,12 @@ export const REALM_TIERS = [
 export type Gender = (typeof GENDERS)[number];
 export type World = (typeof WORLDS)[number];
 export type RealmTier = (typeof REALM_TIERS)[number];
-export type ImageVersion = 'v49' | 'v50';
+export const IMAGE_VERSIONS = ['v51', 'v50', 'v49'] as const;
+export type ImageVersion = (typeof IMAGE_VERSIONS)[number];
+export type SourceVersion = '5.0' | '5.1';
+
+export const DEFAULT_IMAGE_VERSION: ImageVersion = 'v51';
+export const SUPPORTED_SOURCE_VERSIONS = ['5.0', '5.1'] as const satisfies readonly SourceVersion[];
 
 export const XUANTIAN_REALM_TIERS = [
   '凡人',
@@ -72,6 +77,7 @@ export type Affiliation = (typeof AFFILIATIONS)[number];
 export interface CharacterImages {
   v49: string;
   v50: string;
+  v51: string;
 }
 
 export interface CharacterRecord {
@@ -99,13 +105,14 @@ export interface CharacterRecord {
 
 export interface CharacterData {
   schemaVersion: 1;
-  sourceVersion: '5.0';
+  sourceVersion: SourceVersion;
   generatedAt: string;
   stats: {
     sourceEntries: number;
     characterCount: number;
     imageCount49: number;
     imageCount50: number;
+    imageCount51: number;
     excludedEntries: number;
     namelessCount: number;
     missingGenderCount: number;
@@ -156,4 +163,9 @@ export function characterAffiliations(character: Pick<CharacterRecord, 'affiliat
 export function realmSortWeight(realm: RealmTier): number {
   const index = REALM_TIERS.indexOf(realm);
   return index === -1 ? REALM_TIERS.length - 1 : index;
+}
+
+export function characterImageFor(character: Pick<CharacterRecord, 'images'>, version: ImageVersion): string {
+  const fallbackVersions = [version, ...IMAGE_VERSIONS.filter((item) => item !== version)];
+  return fallbackVersions.map((item) => character.images[item]).find(Boolean) ?? '';
 }

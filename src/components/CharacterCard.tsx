@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { displayRealmLabel } from '../domain/character';
+import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 import { FavoriteButton } from './FavoriteButton';
 
@@ -10,10 +10,6 @@ interface CharacterCardProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
-}
-
-function imageFor(character: CharacterRecord, version: ImageVersion): string {
-  return character.images[version] || character.images[version === 'v50' ? 'v49' : 'v50'];
 }
 
 const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
@@ -72,7 +68,7 @@ function cardSummary(character: CharacterRecord): string {
 }
 
 export function CharacterCard({ character, imageVersion, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
-  const image = imageFor(character, imageVersion);
+  const image = characterImageFor(character, imageVersion);
   const affiliation = character.affiliation || '宗门/势力未载';
   const summary = cardSummary(character);
   const [imageFailed, setImageFailed] = useState(false);

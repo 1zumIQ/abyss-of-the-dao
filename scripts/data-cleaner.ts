@@ -1,6 +1,7 @@
 import vm from 'node:vm';
 import {
   GENDERS,
+  IMAGE_VERSIONS,
   REALM_TIERS,
   WORLDS,
   AFFILIATIONS,
@@ -10,6 +11,7 @@ import {
   type CharacterRecord,
   type Gender,
   type RealmTier,
+  type SourceVersion,
   type World,
 } from '../src/domain/character';
 
@@ -252,31 +254,34 @@ export function buildCharacterData(
   images50: ImageMap,
   now = new Date(),
   overlays: CharacterOverlayMap = {},
+  sourceVersion: SourceVersion = '5.0',
+  images51: ImageMap = images50,
 ): CharacterData {
   const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
   const affiliationMap = extractAffiliationMap(entries);
   const knownFactions = extractKnownFactions(entries);
   const characterEntries = entries.filter(isCharacterEntry);
   const characters = characterEntries
-    .map((entry) => parseCharacterEntry(entry, images49, images50, affiliationMap, knownFactions))
+    .map((entry) => parseCharacterEntry(entry, images49, images50, affiliationMap, knownFactions, images51))
     .map((character) => applyCharacterOverlay(character, overlays))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
 
   return {
     schemaVersion: 1,
-    sourceVersion: '5.0',
+    sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
       sourceEntries: entries.length,
       characterCount: characters.length,
       imageCount49: Object.keys(images49).length,
       imageCount50: Object.keys(images50).length,
+      imageCount51: Object.keys(images51).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
       missingGenderCount: characters.filter((character) => character.gender === '未知').length,
       missingRealmCount: characters.filter((character) => character.realmTier === '未知').length,
-      missingImageCount: characters.filter((character) => !character.images.v49 && !character.images.v50).length,
+      missingImageCount: characters.filter((character) => IMAGE_VERSIONS.every((version) => !character.images[version])).length,
     },
     characters,
   };
@@ -373,6 +378,7 @@ export function parseCharacterEntry(
   images50: ImageMap,
   affiliationMap: AffiliationMap = {},
   knownFactions: string[] = [],
+  images51: ImageMap = images50,
 ): CharacterRecord {
   const content = normalizeText(entry.content ?? '');
   const fields = extractFields(content);
@@ -409,6 +415,7 @@ export function parseCharacterEntry(
     images: {
       v49: images49[name] ?? '',
       v50: images50[name] ?? '',
+      v51: images51[name] ?? '',
     },
   };
 }
@@ -461,7 +468,7 @@ function parseOverlayImages(value: unknown, label: string): Partial<CharacterIma
   }
 
   const images: Partial<CharacterImages> = {};
-  for (const version of ['v49', 'v50'] as const) {
+  for (const version of IMAGE_VERSIONS) {
     if (version in value) {
       images[version] = readOverlayString(value[version], `${label}.${version}`);
     }

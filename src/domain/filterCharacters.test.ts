@@ -16,7 +16,7 @@ const characters: CharacterRecord[] = [
     realm: '玄仙初期',
     realmTier: '玄仙境',
     rawText: '姓名 林若悠 玉灵宫圣女',
-    images: { v49: 'old.png', v50: 'new.png' },
+    images: { v49: 'old.png', v50: 'new.png', v51: 'fresh.png' },
   },
   {
     id: 2,
@@ -30,7 +30,7 @@ const characters: CharacterRecord[] = [
     realm: '合体后期',
     realmTier: '合体期',
     rawText: '乔梦玉 阵天宗',
-    images: { v49: '', v50: 'qiao.png' },
+    images: { v49: '', v50: 'qiao.png', v51: '' },
   },
   {
     id: 3,
@@ -44,7 +44,7 @@ const characters: CharacterRecord[] = [
     realm: '',
     realmTier: '未知',
     rawText: '没有境界',
-    images: { v49: '', v50: '' },
+    images: { v49: '', v50: '', v51: '' },
   },
   {
     id: 4,
@@ -59,7 +59,7 @@ const characters: CharacterRecord[] = [
     realm: '金丹后期',
     realmTier: '金丹期',
     rawText: '苏媚 合欢宗暗子 南梁王贵妃',
-    images: { v49: '', v50: '' },
+    images: { v49: '', v50: '', v51: '' },
   },
   {
     id: 5,
@@ -74,7 +74,7 @@ const characters: CharacterRecord[] = [
     realm: '八阶初期妖帝',
     realmTier: '大乘期',
     rawText: '孔灵月 五色孔雀族长',
-    images: { v49: '', v50: '' },
+    images: { v49: '', v50: '', v51: '' },
   },
 ];
 

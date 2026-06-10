@@ -12,7 +12,8 @@ import {
 } from './data-cleaner';
 
 const root = process.cwd();
-const sourceJsonPath = path.join(root, 'data/《道渊》5.0版本.json');
+const sourceJsonPath = path.join(root, 'data/《道渊》5.1版本.json');
+const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
 const referenceHtmlPath = path.join(root, 'html/道渊4.9人物小全.html');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 const outputPath = path.join(root, 'public/data.json');
@@ -125,33 +126,38 @@ export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
 
 function main() {
   const source = readJson(sourceJsonPath);
+  const source50 = readJson(source50JsonPath);
   const html = fs.readFileSync(referenceHtmlPath, 'utf8');
   const mvuStatusScript = getMvuStatusScript(source);
+  const mvuStatus50Script = getMvuStatusScript(source50);
   const images49 = extractImageMapFromDeclaration(html, 'characters');
-  const images50 = extractImageMapFromDeclaration(mvuStatusScript, 'charPortraits');
+  const images50 = extractImageMapFromDeclaration(mvuStatus50Script, 'charPortraits');
+  const images51 = extractImageMapFromDeclaration(mvuStatusScript, 'charPortraits');
   const referenceOverlays = extractReferenceCharacterOverlays(html);
   const manualOverlays = readOptionalCharacterOverlay(manualOverlayPath);
   const overlays = mergeCharacterOverlayMaps(referenceOverlays, manualOverlays);
   const generatedAtSourceFiles = [
     sourceJsonPath,
+    source50JsonPath,
     referenceHtmlPath,
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
-  const data = buildCharacterData(source, images49, images50, generatedAt, overlays);
+  const data = buildCharacterData(source, images49, images50, generatedAt, overlays, '5.1', images51);
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
 
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
-  const missingImage = data.characters.filter((item) => !item.images.v49 && !item.images.v50).map((item) => item.name);
+  const missingImage = data.characters.filter((item) => !item.images.v49 && !item.images.v50 && !item.images.v51).map((item) => item.name);
 
   console.log(`[data] source entries: ${data.stats.sourceEntries}`);
   console.log(`[data] characters: ${data.stats.characterCount}`);
   console.log(`[data] excluded entries: ${data.stats.excludedEntries}`);
   console.log(`[data] 4.9 images: ${data.stats.imageCount49}`);
   console.log(`[data] 5.0 images: ${data.stats.imageCount50}`);
+  console.log(`[data] 5.1 images: ${data.stats.imageCount51}`);
   console.log(`[data] overlay entries: ${Object.keys(overlays).length}`);
   console.log(`[data] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
   console.log(`[data] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);

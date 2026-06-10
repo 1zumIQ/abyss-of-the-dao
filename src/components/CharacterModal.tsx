@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { displayRealmLabel } from '../domain/character';
+import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
@@ -22,10 +22,6 @@ interface CharacterModalProps {
   onSelectCharacter?: (character: CharacterRecord) => void;
 }
 
-
-function imageFor(character: CharacterRecord, version: ImageVersion): string {
-  return character.images[version] || character.images[version === 'v50' ? 'v49' : 'v50'];
-}
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
@@ -317,16 +313,16 @@ export function CharacterModal({
   const nextImage = useMemo(() => {
     if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
     const nextChar = filteredCharacters[(currentIndex + 1) % filteredCharacters.length];
-    return imageFor(nextChar, imageVersion);
+    return characterImageFor(nextChar, imageVersion);
   }, [currentIndex, filteredCharacters, imageVersion]);
 
   const prevImage = useMemo(() => {
     if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
     const prevChar = filteredCharacters[(currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length];
-    return imageFor(prevChar, imageVersion);
+    return characterImageFor(prevChar, imageVersion);
   }, [currentIndex, filteredCharacters, imageVersion]);
 
-  const image = imageFor(character, imageVersion);
+  const image = characterImageFor(character, imageVersion);
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const [imageAspect, setImageAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
@@ -933,7 +929,7 @@ export function CharacterModal({
 
   const renderCard = (char: CharacterRecord, isBg: boolean) => {
     const isFav = favoriteNames.has(char.name);
-    const charImage = imageFor(char, imageVersion);
+    const charImage = characterImageFor(char, imageVersion);
 
     const currentDialogRef = isBg ? undefined : dialogRef;
     const currentContentRef = isBg ? undefined : contentRef;
