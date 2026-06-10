@@ -1091,39 +1091,41 @@ function renderDiscordFragmentOg({
                 style={{
                   display: 'flex',
                   color: DISCORD.text,
-                  fontSize: '34px',
+                  fontSize: '44px',
                   fontWeight: 900,
                   lineHeight: 1,
                   fontFamily: '"Noto Serif Simplified Chinese", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", Georgia, serif',
-                  textShadow: '0 2px 6px rgba(0, 0, 0, 0.7)',
+                  textShadow: '0 3px 8px rgba(0, 0, 0, 0.85)',
                 }}
               >
                 {character.name}
               </span>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {tags.map((tag) => (
                   <div
                     key={`${tag.value}-${tag.color}`}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '6px',
-                      padding: '6px 8px',
+                      gap: '8px',
+                      padding: '6px 12px',
                       borderRadius: '4px',
                       backgroundColor: 'rgba(35, 36, 40, 0.92)',
                       border: `1px solid ${DISCORD.border}`,
+                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.4)',
                     }}
                   >
                     <span
                       style={{
                         display: 'flex',
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: '4px',
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '5px',
                         backgroundColor: tag.color,
+                        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.4)',
                       }}
                     />
-                    <span style={{ display: 'flex', color: DISCORD.text, fontSize: '16px', fontWeight: 900 }}>
+                    <span style={{ display: 'flex', color: DISCORD.text, fontSize: '19px', fontWeight: 900, textShadow: '0 1px 3px rgba(0, 0, 0, 0.4)' }}>
                       {truncateText(tag.value, tag.limit)}
                     </span>
                   </div>
