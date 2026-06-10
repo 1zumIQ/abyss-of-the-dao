@@ -174,4 +174,30 @@ describe('share short links', () => {
     expect(html).not.toContain('rev=2');
     expect(html).not.toContain('fragment=');
   });
+
+  it('truncates the custom message to 100 characters', async () => {
+    const shareModule = await import('../api/share');
+    const { records, store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({
+      createId: () => 'abc123xyz',
+      now: () => new Date('2026-06-10T00:00:00.000Z'),
+      store,
+    });
+
+    const longMessage = 'A'.repeat(120);
+    const expectedMessage = 'A'.repeat(100);
+
+    const response = await handlers.POST(
+      new Request('https://example.test/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '苏媚', version: 'v50', message: longMessage }),
+      })
+    );
+    const body = (await response.json()) as { id: string };
+
+    expect(response.status).toBe(201);
+    const stored = records.get('share:abc123xyz');
+    expect(stored?.payload.message).toBe(expectedMessage);
+  });
 });

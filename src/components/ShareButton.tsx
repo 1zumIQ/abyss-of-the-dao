@@ -129,13 +129,18 @@ export function ShareButton({
                   {fragmentText}
                 </div>
               ) : null}
-              <textarea
-                className="share-textarea"
-                placeholder="填写自定义消息（可选）..."
-                value={message}
-                maxLength={500}
-                onChange={e => setMessage(e.target.value)}
-              />
+              <div className="share-textarea-container">
+                <textarea
+                  className="share-textarea"
+                  placeholder="填写自定义消息（可选）..."
+                  value={message}
+                  maxLength={100}
+                  onChange={e => setMessage(e.target.value)}
+                />
+                <div className="share-char-count">
+                  {message.length}/100
+                </div>
+              </div>
               {error ? <p className="share-error">{error}</p> : null}
               <button className="discord-share-btn" onClick={handleShare} aria-label="分享到 Discord 并复制链接" disabled={isCreating} aria-busy={isCreating}>
                 <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
