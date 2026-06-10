@@ -171,4 +171,80 @@ describe('filterCharacters', () => {
 
     expect(result.map((item) => item.name)).toContain('孔灵月');
   });
+
+  it('sorts search results by relevance priority', () => {
+    // Add a new character specifically for sorting test
+    const testCharacters: CharacterRecord[] = [
+      ...characters,
+      {
+        id: 6,
+        name: '其他阵天宗弟子',
+        aliases: [],
+        enabled: true,
+        sourceComment: '',
+        affiliation: '阵天宗',
+        gender: '男',
+        world: '玄天界',
+        realm: '金丹初期',
+        realmTier: '金丹期',
+        rawText: '阵天宗普通弟子',
+        images: { v49: '', v50: '', v51: '' },
+      },
+      {
+        id: 7,
+        name: '阵天宗长老',
+        aliases: [],
+        enabled: true,
+        sourceComment: '',
+        affiliation: '阵天宗',
+        gender: '男',
+        world: '玄天界',
+        realm: '元婴初期',
+        realmTier: '元婴期',
+        rawText: '阵天宗长老',
+        images: { v49: '', v50: '', v51: '' },
+      },
+      {
+        id: 8,
+        name: '无关人等',
+        aliases: [],
+        enabled: true,
+        sourceComment: '',
+        affiliation: '散修',
+        gender: '男',
+        world: '玄天界',
+        realm: '元婴初期',
+        realmTier: '元婴期',
+        rawText: '曾经在阵天宗待过一段时间',
+        images: { v49: '', v50: '', v51: '' },
+      }
+    ];
+
+    const result = filterCharacters(testCharacters, {
+      query: '阵天宗',
+      genders: new Set(['男', '女', '未知']),
+      worlds: new Set(['玄天界', '仙界', '未知']),
+      realms: new Set(['大乘期', '合体期', '元婴期', '金丹期', '筑基期', '炼气期', '未知']),
+      affiliations: new Set([...AFFILIATIONS, '散修']),
+      favoritesOnly: false,
+      favoriteNames: new Set(),
+    });
+
+    const names = result.map(c => c.name);
+    
+    // Exact match or name match: 阵天宗长老, 其他阵天宗弟子
+    // Important info match: 乔梦玉 (Affiliation: 阵天宗)
+    // Raw text match: 无关人等
+    
+    // 阵天宗长老 has higher priority in realm (元婴 vs 金丹 of 其他弟子) if they have same search priority
+    // Or just partial match in name. Both have "阵天宗" in name.
+    
+    // We expect:
+    // 1. Name matches first
+    // 2. Affiliation matches second
+    // 3. RawText match last
+    
+    expect(names.indexOf('阵天宗长老')).toBeLessThan(names.indexOf('乔梦玉'));
+    expect(names.indexOf('乔梦玉')).toBeLessThan(names.indexOf('无关人等'));
+  });
 });
