@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
@@ -1035,7 +1035,7 @@ export function CharacterModal({
             </div>
             <InfoGrid key={char.name} character={char} />
           </div>
-          <MarkdownSection value={char.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
+          <MarkdownSection characterName={char.name} value={char.rawText} characterNames={allMatchableNames} excludeNames={currentExcludeNames} onNavigate={navigateTo} />
         </div>
       </section>
     );
@@ -1231,11 +1231,18 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
 }
 
 interface MarkdownSectionProps {
+  characterName: string;
   value: string;
   characterNames: string[];
   excludeNames: ReadonlySet<string>;
   onNavigate: (name: string) => void;
 }
+
+type FragmentSelection = {
+  text: string;
+  top: number;
+  left: number;
+};
 
 /**
  * Strip leading whitespace from each line so that YAML-style indented content
@@ -1248,9 +1255,42 @@ function normalizeMarkdown(text: string): string {
   return normalized;
 }
 
-function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: MarkdownSectionProps) {
+function canUseDesktopFragmentShare(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches ?? true;
+  return hasFinePointer && window.innerWidth > MOBILE_MODAL_MAX_WIDTH;
+}
+
+function nodeElement(node: Node): Element | null {
+  return node instanceof Element ? node : node.parentElement;
+}
+
+function selectionWithinElement(selection: Selection, element: HTMLElement): boolean {
+  if (!selection.rangeCount) return false;
+  const range = selection.getRangeAt(0);
+  const start = nodeElement(range.startContainer);
+  const end = nodeElement(range.endContainer);
+  return Boolean(start && end && element.contains(start) && element.contains(end));
+}
+
+function normalizeSelectedFragment(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 800);
+}
+
+function MarkdownSection({ characterName, value, characterNames, excludeNames, onNavigate }: MarkdownSectionProps) {
   if (!value) return null;
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const [fragmentSelection, setFragmentSelection] = useState<FragmentSelection | null>(null);
+  const [isFragmentShareOpen, setIsFragmentShareOpen] = useState(false);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
   const remarkPlugins = useMemo(() => {
@@ -1298,8 +1338,60 @@ function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: Ma
     [onNavigate],
   );
 
+  const updateFragmentSelection = useCallback(() => {
+    if (isFragmentShareOpen) return;
+    const section = sectionRef.current;
+    const selection = window.getSelection();
+    if (!section || !selection || selection.isCollapsed || !canUseDesktopFragmentShare() || !selectionWithinElement(selection, section)) {
+      setFragmentSelection(null);
+      return;
+    }
+
+    const text = normalizeSelectedFragment(selection.toString());
+    if (Array.from(text).length < 2) {
+      setFragmentSelection(null);
+      return;
+    }
+
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) {
+      setFragmentSelection(null);
+      return;
+    }
+
+    setFragmentSelection({
+      text,
+      top: Math.max(12, rect.top - 10),
+      left: Math.min(window.innerWidth - 24, Math.max(24, rect.left + rect.width / 2)),
+    });
+  }, [isFragmentShareOpen]);
+
+  useEffect(() => {
+    if (isFragmentShareOpen) return;
+
+    const handleSelectionChange = () => {
+      window.setTimeout(updateFragmentSelection, 0);
+    };
+    const hideSelectionShare = () => setFragmentSelection(null);
+
+    document.addEventListener('selectionchange', handleSelectionChange);
+    window.addEventListener('resize', hideSelectionShare);
+    window.addEventListener('scroll', hideSelectionShare, true);
+
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      window.removeEventListener('resize', hideSelectionShare);
+      window.removeEventListener('scroll', hideSelectionShare, true);
+    };
+  }, [isFragmentShareOpen, updateFragmentSelection]);
+
   return (
-    <section className="markdown-section">
+    <section
+      ref={sectionRef}
+      className="markdown-section"
+      onMouseUp={() => window.setTimeout(updateFragmentSelection, 0)}
+      onKeyUp={updateFragmentSelection}
+    >
       <div className="markdown-body">
         <ReactMarkdown
           remarkPlugins={remarkPlugins}
@@ -1309,6 +1401,23 @@ function MarkdownSection({ value, characterNames, excludeNames, onNavigate }: Ma
           {normalized}
         </ReactMarkdown>
       </div>
+      {fragmentSelection ? (
+        <ShareButton
+          characterName={characterName}
+          fragment={fragmentSelection.text}
+          triggerLabel="分享选中设定片段"
+          triggerClassName="selection-share-btn"
+          triggerStyle={{
+            top: fragmentSelection.top,
+            left: fragmentSelection.left,
+          }}
+          dialogTitle={`分享 ${characterName} 的设定片段`}
+          preserveSelection
+          onOpenChange={setIsFragmentShareOpen}
+        >
+          <Share2 aria-hidden="true" className="w-4 h-4" />
+        </ShareButton>
+      ) : null}
     </section>
   );
 }
