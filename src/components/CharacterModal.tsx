@@ -326,6 +326,7 @@ export function CharacterModal({
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const [imageAspect, setImageAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
+  const imgRef = useRef<HTMLImageElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
@@ -746,6 +747,13 @@ export function CharacterModal({
   }, [character.name, clearCollapseTransition, clearExpandTransition, image]);
 
   useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setMediaAspect(clampModalMediaAspect(imgRef.current.naturalWidth, imgRef.current.naturalHeight));
+      setImageAspect(getModalImageAspect(imgRef.current.naturalWidth, imgRef.current.naturalHeight));
+    }
+  }, [image]);
+
+  useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scrollY = window.scrollY;
     const previousBodyStyle = {
@@ -935,6 +943,7 @@ export function CharacterModal({
     const currentContentRef = isBg ? undefined : contentRef;
     const currentSummaryRef = isBg ? undefined : summaryRef;
     const currentCloseBtnRef = isBg ? undefined : closeButtonRef;
+    const currentImgRef = isBg ? undefined : imgRef;
     const currentPreviewTriggerRef = isBg ? undefined : previewTriggerRef;
     const shareFragment = !isBg ? selectedShareFragment?.trim() : undefined;
     const isFragmentShare = Boolean(shareFragment);
@@ -1005,7 +1014,7 @@ export function CharacterModal({
                 onClick={() => setIsPreviewOpen(true)}
               >
                 <div className="media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
-                <img src={charImage} alt={char.name} onLoad={handleImageLoad} onError={handleImageError} />
+                <img ref={currentImgRef} src={charImage} alt={char.name} onLoad={handleImageLoad} onError={handleImageError} />
               </button>
             )
           ) : (
