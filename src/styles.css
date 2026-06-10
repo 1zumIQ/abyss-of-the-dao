@@ -942,6 +942,10 @@ img {
 }
 
 .favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   position: absolute;
   top: 8px;
   right: 8px;
@@ -1105,6 +1109,10 @@ img {
 }
 
 .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   width: 34px;
   height: 34px;
   border: 1px solid rgba(242, 234, 216, 0.2);
