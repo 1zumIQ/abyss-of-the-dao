@@ -642,7 +642,6 @@ function renderDiscordDefaultOg({
   const embedBorderColor = genderColor;
   const realmColor = getRealmColor(character.realmTier);
   const headerTags: OgTag[] = [
-    { value: character.gender, color: genderColor, limit: 4 },
     { value: realmStr, color: realmColor, limit: 8 },
     { value: affiliationStr, color: DISCORD.textNormal, limit: 10 },
     { value: character.world, color: DISCORD.textNormal, limit: 8 },
@@ -734,7 +733,35 @@ function renderDiscordDefaultOg({
             >
               {character.name}
             </div>
-            <div style={{ display: 'flex', flex: 1, gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flex: 1, gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '21px',
+                  backgroundColor: DISCORD.panelBg,
+                  border: '4px solid #1e1f22',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 2px 5px rgba(0, 0, 0, 0.2)',
+                }}
+              >
+                {isMale && (
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={genderColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 3h5v5" />
+                    <path d="m21 3-6.75 6.75" />
+                    <circle cx="10" cy="14" r="5" />
+                  </svg>
+                )}
+                {isFemale && (
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={genderColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="9" r="5" />
+                    <path d="M12 14v7" />
+                    <path d="M9 18h6" />
+                  </svg>
+                )}
+              </div>
               {headerTags.map((tag) => (
                 <div
                   key={`${tag.value}-${tag.color}`}
@@ -792,32 +819,25 @@ function renderDiscordDefaultOg({
             style={{
               display: 'flex',
               flex: 1,
-              minHeight: 0,
-              padding: '24px 0 18px',
-              alignItems: 'center',
-              justifyContent: 'center',
+              width: '100%',
+              marginTop: '24px',
+              marginBottom: '18px',
+              padding: '26px 28px',
+              borderRadius: '6px',
+              borderLeft: `5px solid ${DISCORD.blurple}`,
+              backgroundColor: DISCORD.panelDeep,
+              color: DISCORD.text,
+              fontSize: '27px',
+              lineHeight: 1.36,
+              flexDirection: 'column',
+              justifyContent: 'flex-start',
+              boxShadow: '0 4px 10px rgba(0, 0, 0, 0.2)',
+              overflow: 'hidden',
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                width: '100%',
-                minHeight: '134px',
-                padding: '24px 28px',
-                borderRadius: '6px',
-                borderLeft: `5px solid ${DISCORD.blurple}`,
-                backgroundColor: DISCORD.panelDeep,
-                color: DISCORD.text,
-                fontSize: '27px',
-                lineHeight: 1.36,
-                alignItems: 'center',
-                boxShadow: '0 4px 10px rgba(0, 0, 0, 0.2)',
-              }}
-            >
-              <span style={{ display: 'flex', textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
-                {truncateText(message, 112)}
-              </span>
-            </div>
+            <span style={{ display: 'flex', textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
+              {truncateText(message, 112)}
+            </span>
           </div>
 
           <div
