@@ -169,3 +169,9 @@ export function characterImageFor(character: Pick<CharacterRecord, 'images'>, ve
   const fallbackVersions = [version, ...IMAGE_VERSIONS.filter((item) => item !== version)];
   return fallbackVersions.map((item) => character.images[item]).find(Boolean) ?? '';
 }
+
+export function normalizeImageVersion(value: unknown): ImageVersion | undefined {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim();
+  return IMAGE_VERSIONS.includes(normalized as ImageVersion) ? normalized as ImageVersion : undefined;
+}

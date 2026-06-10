@@ -2,10 +2,12 @@ import { useState, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import type { ImageVersion } from '../domain/character';
 
 interface ShareButtonProps {
   characterName: string;
   fragment?: string;
+  imageVersion: ImageVersion;
   triggerLabel?: string;
   triggerClassName?: string;
   triggerStyle?: CSSProperties;
@@ -18,6 +20,7 @@ interface ShareButtonProps {
 export function ShareButton({
   characterName,
   fragment,
+  imageVersion,
   triggerLabel = '分享',
   triggerClassName = 'icon-button',
   triggerStyle,
@@ -49,6 +52,7 @@ export function ShareButton({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: characterName,
+          version: imageVersion,
           ...(trimmedMessage ? { message: trimmedMessage } : {}),
           ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
         }),

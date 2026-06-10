@@ -6,7 +6,7 @@ const CharacterModal = lazy(() =>
 import { FilterPanel, ImageVersionControl } from './components/FilterPanel';
 import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { loadCharacterData } from './data/loadCharacterData';
-import { AFFILIATIONS, DEFAULT_IMAGE_VERSION, GENDERS, IMAGE_VERSIONS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
+import { AFFILIATIONS, DEFAULT_IMAGE_VERSION, GENDERS, normalizeImageVersion, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
 import { filterCharacters } from './domain/filterCharacters';
 import { useLocalStorageState } from './hooks/useLocalStorage';
 
@@ -19,7 +19,7 @@ function sanitizeFavoriteList(value: unknown): string[] {
 }
 
 function sanitizeImageVersion(value: unknown): ImageVersion {
-  return IMAGE_VERSIONS.includes(value as ImageVersion) ? value as ImageVersion : DEFAULT_IMAGE_VERSION;
+  return normalizeImageVersion(value) ?? DEFAULT_IMAGE_VERSION;
 }
 
 export function App() {
@@ -55,6 +55,10 @@ export function App() {
         if (!cancelled) {
           setData(nextData);
           const params = new URLSearchParams(window.location.search);
+          const versionParam = normalizeImageVersion(params.get('version'));
+          if (versionParam) {
+            setStoredImageVersion(versionParam);
+          }
           const nameParam = params.get('name');
           if (nameParam) {
             const char = nextData.characters.find((c) => c.name === nameParam || c.aliases.includes(nameParam));

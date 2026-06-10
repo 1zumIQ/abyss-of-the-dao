@@ -1,6 +1,6 @@
 import React from 'react';
 import { pathToFileURL } from 'node:url';
-import type { CharacterData, CharacterRecord } from '../src/domain/character';
+import { characterImageFor, normalizeImageVersion, type CharacterData, type CharacterRecord } from '../src/domain/character';
 import rawData from '../public/data.json';
 import { getQueryParam, getRequestOrigin } from './http';
 import { normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore } from './share-store';
@@ -236,6 +236,7 @@ export async function GET(request: Request) {
     const name = sharePayload?.name ?? getQueryParam(request, 'name');
     const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectQueryText(getQueryParam(request, 'message')));
     const fragment = sharePayload?.fragment ?? directFragment;
+    const imageVersion = sharePayload?.version ?? normalizeImageVersion(getQueryParam(request, 'version')) ?? 'v51';
     const rev = sharePayload?.rev ?? normalizeOgRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
 
     if (!name) {
@@ -251,7 +252,7 @@ export async function GET(request: Request) {
       return new Response('Character not found', { status: 404 });
     }
 
-    const imageUrl = character.images?.v50 || character.images?.v49;
+    const imageUrl = characterImageFor(character, imageVersion);
     const fullImageUrl = resolveImageUrl(origin, imageUrl);
     const customMessage = messageParam || '这个人什么都没有说喵~';
     const ImageResponse = await loadImageResponse();
@@ -315,11 +316,20 @@ function renderDiscordDefaultOg({
           overflow: 'hidden',
           borderRadius: '0',
           border: `1px solid ${DISCORD.border}`,
-          borderLeft: `10px solid ${embedBorderColor}`,
+          borderLeft: 'none',
           backgroundColor: DISCORD.panelBg,
           boxShadow: '0 22px 56px rgba(0, 0, 0, 0.28)',
         }}
       >
+        {/* Left colored bar */}
+        <div
+          style={{
+            display: 'flex',
+            width: '10px',
+            height: '100%',
+            backgroundColor: embedBorderColor,
+          }}
+        />
         <div
           style={{
             display: 'flex',
@@ -614,11 +624,20 @@ function renderDiscordFragmentOg({
           overflow: 'hidden',
           borderRadius: '0',
           border: `1px solid ${DISCORD.border}`,
-          borderLeft: `10px solid ${embedBorderColor}`,
+          borderLeft: 'none',
           backgroundColor: DISCORD.panelBg,
           boxShadow: '0 22px 56px rgba(0, 0, 0, 0.28)',
         }}
       >
+        {/* Left colored bar */}
+        <div
+          style={{
+            display: 'flex',
+            width: '10px',
+            height: '100%',
+            backgroundColor: embedBorderColor,
+          }}
+        />
         <div
           style={{
             display: 'flex',
@@ -801,8 +820,8 @@ function renderDiscordFragmentOg({
             style={{
               display: 'flex',
               flexDirection: 'column',
-              height: '360px',
-              padding: '0 22px',
+              height: '320px',
+              padding: '0 20px',
               borderRadius: '6px',
               border: `1px solid ${DISCORD.border}`,
               backgroundColor: DISCORD.panelDeep,
@@ -817,8 +836,8 @@ function renderDiscordFragmentOg({
                 minHeight: 0,
                 flexDirection: 'column',
                 justifyContent: 'flex-end',
-                gap: '8px',
-                padding: '18px 0 14px',
+                gap: '6px',
+                padding: '12px 0 10px',
                 overflow: 'hidden',
               }}
             >
@@ -831,8 +850,8 @@ function renderDiscordFragmentOg({
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '11px',
-                padding: '17px 18px',
+                gap: '8px',
+                padding: '12px 14px',
                 borderRadius: '5px',
                 border: '1px solid rgba(88, 101, 242, 0.28)',
                 borderLeft: `4px solid ${DISCORD.blurple}`,
@@ -851,8 +870,8 @@ function renderDiscordFragmentOg({
                 minHeight: 0,
                 flexDirection: 'column',
                 justifyContent: 'flex-start',
-                gap: '8px',
-                padding: '14px 0 18px',
+                gap: '6px',
+                padding: '10px 0 12px',
                 overflow: 'hidden',
               }}
             >
@@ -867,7 +886,7 @@ function renderDiscordFragmentOg({
               display: 'flex',
               flex: 1,
               minHeight: 0,
-              padding: '14px 0 8px',
+              padding: '12px 0 8px',
               alignItems: 'center',
               justifyContent: 'center',
             }}
@@ -876,14 +895,14 @@ function renderDiscordFragmentOg({
               style={{
                 display: 'flex',
                 width: '100%',
-                minHeight: '84px',
-                padding: '16px 20px',
+                minHeight: '72px',
+                padding: '12px 18px',
                 borderRadius: '5px',
                 borderLeft: `4px solid ${DISCORD.blurple}`,
                 backgroundColor: DISCORD.panelDeep,
                 color: DISCORD.text,
-                fontSize: '21px',
-                lineHeight: 1.34,
+                fontSize: '18px',
+                lineHeight: 1.35,
                 alignItems: 'center',
               }}
             >
@@ -922,8 +941,8 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
   const contextStyle = isContext
     ? {
         color: DISCORD.textSubtle,
-        opacity: 0.58,
-        fontSize: '18px',
+        opacity: 0.65,
+        fontSize: '15px',
         fontWeight: 500,
       }
     : {};
@@ -934,7 +953,7 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
         style={{
           display: 'flex',
           color: isContext ? DISCORD.textSubtle : DISCORD.link,
-          fontSize: isContext ? '18px' : index === 0 ? '27px' : '24px',
+          fontSize: isContext ? '15px' : index === 0 ? '22px' : '20px',
           fontWeight: isContext ? 600 : 900,
           lineHeight: 1.18,
           ...contextStyle,
@@ -950,10 +969,10 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
       <div
         style={{
           display: 'flex',
-          paddingLeft: '14px',
-          borderLeft: `4px solid ${isContext ? 'rgba(181, 186, 193, 0.45)' : DISCORD.textSubtle}`,
+          paddingLeft: '12px',
+          borderLeft: `3px solid ${isContext ? 'rgba(181, 186, 193, 0.45)' : DISCORD.textSubtle}`,
           color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-          fontSize: isContext ? '18px' : '22px',
+          fontSize: isContext ? '15px' : '18px',
           fontWeight: isContext ? 500 : 600,
           lineHeight: 1.38,
           ...contextStyle,
@@ -969,15 +988,15 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
       <div
         style={{
           display: 'flex',
-          gap: '10px',
+          gap: '8px',
           alignItems: 'flex-start',
           color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-          fontSize: isContext ? '18px' : '22px',
+          fontSize: isContext ? '15px' : '18px',
           lineHeight: 1.35,
           ...contextStyle,
         }}
       >
-        <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: isContext ? '18px' : '22px', fontWeight: 900 }}>•</span>
+        <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: isContext ? '15px' : '18px', fontWeight: 900 }}>•</span>
         <span style={{ display: 'flex' }}>{line.text}</span>
       </div>
     );
@@ -988,7 +1007,7 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
       style={{
         display: 'flex',
         color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-        fontSize: isContext ? '18px' : '22px',
+        fontSize: isContext ? '15px' : '18px',
         lineHeight: 1.34,
         ...contextStyle,
       }}
