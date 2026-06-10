@@ -1382,16 +1382,11 @@ function MarkdownSection({
     const handleSelectionChange = () => {
       window.setTimeout(updateFragmentSelection, 0);
     };
-    const clearFragmentSelection = () => onFragmentSelectionChange(null);
 
     document.addEventListener('selectionchange', handleSelectionChange);
-    window.addEventListener('resize', clearFragmentSelection);
-    window.addEventListener('scroll', clearFragmentSelection, true);
 
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
-      window.removeEventListener('resize', clearFragmentSelection);
-      window.removeEventListener('scroll', clearFragmentSelection, true);
     };
   }, [isFragmentShareOpen, onFragmentSelectionChange, updateFragmentSelection]);
 
