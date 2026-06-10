@@ -71,9 +71,7 @@ const DISCORD = {
   link: 'hsl(207, 96%, 69%)',
   blurple: '#5865f2',
   border: 'rgba(78, 80, 88, 0.72)',
-};
-const WIKI_AVATAR_URL = 'https://free-img.400040.xyz/4/2026/05/24/6a12e754abb38.png';
-const OG_WIDTH = 1200;
+};const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 const OG_ACCENT_WIDTH = 10;
 const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
@@ -606,13 +604,14 @@ export async function GET(request: Request) {
 
     const imageUrl = characterImageFor(character, imageVersion);
     const fullImageUrl = resolveImageUrl(origin, imageUrl);
+    const wikiAvatarUrl = resolveImageUrl(origin, '/wiki-avatar.png') || '';
     const customMessage = messageParam || '这个人什么都没有说喵~';
     const ImageResponse = await loadImageResponse();
 
     return new ImageResponse(
       rev === 2
-        ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment })
-        : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage }),
+        ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, wikiAvatarUrl })
+        : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, wikiAvatarUrl }),
       {
         width: OG_WIDTH,
         height: OG_HEIGHT,
@@ -628,10 +627,12 @@ function renderDiscordDefaultOg({
   character,
   fullImageUrl,
   message,
+  wikiAvatarUrl,
 }: {
   character: CharacterRecord;
   fullImageUrl: string | null;
   message: string;
+  wikiAvatarUrl: string;
 }) {
   const aliasesStr = character.aliases.join('、') || '未载';
   const affiliationStr = character.affiliation || '未载';
@@ -704,13 +705,11 @@ function renderDiscordDefaultOg({
               }}
             >
               <img
-                src={WIKI_AVATAR_URL}
+                src={wikiAvatarUrl}
                 alt="道渊人物WIKI"
                 style={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
-                  objectPosition: '50% 30%',
                   borderRadius: '24px',
                 }}
               />
@@ -954,11 +953,13 @@ function renderDiscordFragmentOg({
   fullImageUrl,
   message,
   fragment,
+  wikiAvatarUrl,
 }: {
   character: CharacterRecord;
   fullImageUrl: string | null;
   message: string;
   fragment: string | undefined;
+  wikiAvatarUrl: string;
 }) {
   const affiliationStr = character.affiliation || '未载';
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
@@ -1190,14 +1191,12 @@ function renderDiscordFragmentOg({
               }}
             >
               <img
-                src={WIKI_AVATAR_URL}
+                src={wikiAvatarUrl}
                 alt="道渊人物WIKI"
                 style={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
-                  objectPosition: '50% 30%',
-                  borderRadius: '24px',
+                  borderRadius: '16px',
                 }}
               />
             </div>
