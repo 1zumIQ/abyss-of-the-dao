@@ -354,7 +354,7 @@ function renderDiscordDefaultOg({
                 }}
               />
             </div>
-            <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800 }}>
+            <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.4)' }}>
               分享自道渊人物WIKI
             </div>
           </div>
@@ -367,6 +367,7 @@ function renderDiscordDefaultOg({
                 fontSize: '64px',
                 fontWeight: 900,
                 lineHeight: 1,
+                textShadow: '0 2px 4px rgba(0, 0, 0, 0.35)',
               }}
             >
               {character.name}
@@ -383,6 +384,7 @@ function renderDiscordDefaultOg({
                     borderRadius: '4px',
                     backgroundColor: DISCORD.panelDeep,
                     border: `1px solid ${DISCORD.border}`,
+                    boxShadow: '0 2px 5px rgba(0, 0, 0, 0.2)',
                   }}
                 >
                   <span
@@ -392,9 +394,10 @@ function renderDiscordDefaultOg({
                       height: '10px',
                       borderRadius: '5px',
                       backgroundColor: tag.color,
+                      boxShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
                     }}
                   />
-                  <span style={{ display: 'flex', color: DISCORD.text, fontSize: '19px', fontWeight: 900 }}>
+                  <span style={{ display: 'flex', color: DISCORD.text, fontSize: '19px', fontWeight: 900, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
                     {truncateText(tag.value, tag.limit)}
                   </span>
                 </div>
@@ -412,12 +415,13 @@ function renderDiscordDefaultOg({
               border: `1px solid ${DISCORD.border}`,
               alignItems: 'center',
               gap: '12px',
+              boxShadow: '0 3px 6px rgba(0, 0, 0, 0.2)',
             }}
           >
-            <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: '17px', fontWeight: 800 }}>
+            <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: '17px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
               别名
             </span>
-            <span style={{ display: 'flex', color: DISCORD.textNormal, fontSize: '24px', fontWeight: 800, lineHeight: 1.22 }}>
+            <span style={{ display: 'flex', color: DISCORD.textNormal, fontSize: '24px', fontWeight: 800, lineHeight: 1.22, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
               {truncateText(aliasesStr, 44)}
             </span>
           </div>
@@ -445,9 +449,12 @@ function renderDiscordDefaultOg({
                 fontSize: '27px',
                 lineHeight: 1.36,
                 alignItems: 'center',
+                boxShadow: '0 4px 10px rgba(0, 0, 0, 0.2)',
               }}
             >
-              {truncateText(message, 112)}
+              <span style={{ display: 'flex', textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
+                {truncateText(message, 112)}
+              </span>
             </div>
           </div>
 
@@ -458,6 +465,7 @@ function renderDiscordDefaultOg({
               fontSize: '17px',
               alignItems: 'center',
               gap: '9px',
+              textShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
             }}
           >
             <span
@@ -467,6 +475,7 @@ function renderDiscordDefaultOg({
                 height: '18px',
                 borderRadius: '9px',
                 backgroundColor: DISCORD.blurple,
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
               }}
             />
             分享角色 · 道渊
@@ -534,6 +543,7 @@ function renderDiscordDefaultOg({
               border: '4px solid #1e1f22',
               alignItems: 'center',
               justifyContent: 'center',
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)',
             }}
           >
             {isMale && (
@@ -693,7 +703,17 @@ function renderDiscordFragmentOg({
               )}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '8px' }}>
-              <span style={{ display: 'flex', color: DISCORD.text, fontSize: '27px', fontWeight: 900, lineHeight: 1 }}>
+              <span
+                style={{
+                  display: 'flex',
+                  color: DISCORD.text,
+                  fontSize: '34px',
+                  fontWeight: 900,
+                  lineHeight: 1,
+                  fontFamily: '"Noto Serif Simplified Chinese", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", Georgia, serif',
+                  textShadow: '0 2px 6px rgba(0, 0, 0, 0.7)',
+                }}
+              >
                 {character.name}
               </span>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
