@@ -170,6 +170,28 @@ function estimateVisualLines(text: string, charsPerLine: number, maxLines?: numb
   return maxLines ? Math.min(lines, maxLines) : lines;
 }
 
+function fitContextLines(lines: FragmentLine[], side: 'before' | 'after', visualLineLimit: number): FragmentLine[] {
+  if (!lines.length || visualLineLimit <= 0) return [];
+
+  const ordered = side === 'before' ? [...lines].reverse() : lines;
+  const selected: FragmentLine[] = [];
+  let remaining = visualLineLimit;
+
+  for (const line of ordered) {
+    const visualLines = estimateVisualLines(line.text, 24, remaining);
+    if (visualLines > remaining) {
+      if (!selected.length) selected.push(line);
+      break;
+    }
+
+    selected.push(line);
+    remaining -= visualLines;
+    if (remaining <= 0) break;
+  }
+
+  return side === 'before' ? selected.reverse() : selected;
+}
+
 function renderInlineMarkdown(text: string, tone: 'context' | 'selected'): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
   return parts.map((part, index) => {
@@ -699,8 +721,10 @@ function renderDiscordFragmentOg({
   const beforeLines = lines.filter((line) => line.role === 'before');
   const selectedLines = lines.filter((line) => line.role === 'selected');
   const afterLines = lines.filter((line) => line.role === 'after');
-  const beforeHeight = beforeLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
-  const afterHeight = afterLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
+  const displayBeforeLines = fitContextLines(beforeLines, 'before', contextVisualLineLimit);
+  const displayAfterLines = fitContextLines(afterLines, 'after', contextVisualLineLimit);
+  const beforeHeight = displayBeforeLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
+  const afterHeight = displayAfterLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
   const fragmentStackGap = 8;
   const selectedMaxHeight = Math.max(180, fragmentHeight - beforeHeight - afterHeight - fragmentStackGap * 2);
   const tags: OgTag[] = [
@@ -942,7 +966,7 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              <FragmentMarkdownBlocks lines={beforeLines} tone="context" align="end" />
+              <FragmentMarkdownBlocks lines={displayBeforeLines} tone="context" align="end" maxLinesPerBlock={contextVisualLineLimit} />
             </div>
 
             <div
@@ -968,7 +992,7 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              <FragmentMarkdownBlocks lines={afterLines} tone="context" align="start" />
+              <FragmentMarkdownBlocks lines={displayAfterLines} tone="context" align="start" maxLinesPerBlock={contextVisualLineLimit} />
             </div>
           </div>
 
@@ -1030,10 +1054,12 @@ function FragmentMarkdownBlocks({
   lines,
   tone,
   align = 'start',
+  maxLinesPerBlock,
 }: {
   lines: FragmentLine[];
   tone: 'context' | 'selected';
   align?: 'start' | 'end';
+  maxLinesPerBlock?: number;
 }) {
   if (!lines.length) return null;
 
@@ -1050,20 +1076,20 @@ function FragmentMarkdownBlocks({
       }}
     >
       {lines.map((line, index) => (
-        <FragmentMarkdownLine key={`${tone}-${line.kind}-${index}`} line={line} tone={tone} index={index} />
+        <FragmentMarkdownLine key={`${tone}-${line.kind}-${index}`} line={line} tone={tone} index={index} maxLines={maxLinesPerBlock} />
       ))}
     </div>
   );
 }
 
-function FragmentMarkdownLine({ line, tone, index }: { line: FragmentLine; tone: 'context' | 'selected'; index: number }) {
+function FragmentMarkdownLine({ line, tone, index, maxLines }: { line: FragmentLine; tone: 'context' | 'selected'; index: number; maxLines?: number }) {
   const isContext = tone === 'context';
   const fontSize = isContext ? 20 : line.kind === 'heading' ? (index === 0 ? 30 : 27) : 25;
   const lineHeight = line.kind === 'heading' ? 1.2 : line.kind === 'quote' ? 1.38 : 1.34;
   const visualLineHeight = Math.ceil(fontSize * lineHeight);
-  const maxLines = isContext ? 3 : 8;
+  const blockMaxLines = maxLines ?? (isContext ? 3 : 8);
   const charsPerLine = isContext ? 24 : line.kind === 'heading' ? 20 : 24;
-  const height = estimateVisualLines(line.text, charsPerLine, maxLines) * visualLineHeight;
+  const height = estimateVisualLines(line.text, charsPerLine, blockMaxLines) * visualLineHeight;
   const color = isContext ? DISCORD.textSubtle : line.kind === 'heading' ? DISCORD.link : DISCORD.textNormal;
   const opacity = isContext ? 0.65 : 1;
   const fontWeight = isContext ? (line.kind === 'heading' ? 600 : 500) : line.kind === 'heading' ? 900 : 650;
@@ -1128,87 +1154,6 @@ function FragmentMarkdownLine({ line, tone, index }: { line: FragmentLine; tone:
       }}
     >
       {renderInlineMarkdown(line.text, tone)}
-    </div>
-  );
-}
-
-function FragmentLineView({ line, index }: { line: FragmentLine; index: number }) {
-  const isContext = line.role !== 'selected';
-  const contextStyle = isContext
-    ? {
-        color: DISCORD.textSubtle,
-        opacity: 0.65,
-        fontSize: '20px',
-        fontWeight: 500,
-      }
-    : {};
-
-  if (line.kind === 'heading') {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          color: isContext ? DISCORD.textSubtle : DISCORD.link,
-          fontSize: isContext ? '20px' : index === 0 ? '30px' : '27px',
-          fontWeight: isContext ? 600 : 900,
-          lineHeight: 1.18,
-          ...contextStyle,
-        }}
-      >
-        {line.text}
-      </div>
-    );
-  }
-
-  if (line.kind === 'quote') {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          paddingLeft: '12px',
-          borderLeft: `3px solid ${isContext ? 'rgba(181, 186, 193, 0.45)' : DISCORD.textSubtle}`,
-          color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-          fontSize: isContext ? '20px' : '25px',
-          fontWeight: isContext ? 500 : 600,
-          lineHeight: 1.38,
-          ...contextStyle,
-        }}
-      >
-        {line.text}
-      </div>
-    );
-  }
-
-  if (line.kind === 'list') {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          gap: '8px',
-          alignItems: 'flex-start',
-          color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-          fontSize: isContext ? '20px' : '25px',
-          lineHeight: 1.35,
-          ...contextStyle,
-        }}
-      >
-        <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: isContext ? '20px' : '25px', fontWeight: 900 }}>•</span>
-        <span style={{ display: 'flex' }}>{line.text}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        display: 'flex',
-        color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-        fontSize: isContext ? '20px' : '25px',
-        lineHeight: 1.34,
-        ...contextStyle,
-      }}
-    >
-      {line.text}
     </div>
   );
 }
