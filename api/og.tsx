@@ -26,6 +26,7 @@ type FragmentVisualLine = {
   segments: FragmentInlineSegment[];
   indentPx: number;
   widthPx: number;
+  contentWidthPx: number;
 };
 type FragmentLineLayout = {
   fontSize: number;
@@ -39,6 +40,17 @@ type SelectedFragmentLayout = {
   height: number;
   contentHeight: number;
   contentBudgetHeight: number;
+};
+type OgMessageLayout = {
+  lineCount: number;
+  maxWidthPx: number;
+  height: number;
+  contentHeight: number;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  visualLineHeight: number;
+  visualLines: FragmentVisualLine[];
 };
 type OgTag = {
   value: string;
@@ -60,11 +72,16 @@ const DISCORD = {
   border: 'rgba(78, 80, 88, 0.72)',
 };
 const WIKI_AVATAR_URL = 'https://free-img.400040.xyz/4/2026/05/24/6a12e754abb38.png';
+const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 const OG_ACCENT_WIDTH = 10;
 const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
 const SELECTED_FRAGMENT_PADDING_Y = 13;
 const SELECTED_FRAGMENT_BORDER_WIDTH = 1;
+const FRAGMENT_MESSAGE_FONT_SIZE = 22;
+const FRAGMENT_MESSAGE_FONT_WEIGHT = 650;
+const FRAGMENT_MESSAGE_LINE_HEIGHT = 1.34;
+const FRAGMENT_MESSAGE_MAX_LINES = 3;
 
 // Resolve through CommonJS so Vercel's tracer bundles @vercel/og, then import
 // the resolved ESM file URL at runtime without calling require() on the module.
@@ -143,15 +160,37 @@ function truncateText(text: string, maxLength: number): string {
   return `${chars.slice(0, maxLength - 3).join('')}...`;
 }
 
-function getOgMessageLayout(message: string): { lineCount: number; maxLength: number; height: number } {
-  const length = Array.from(message.trim()).length;
-  const lineCount = length <= 34 ? 1 : length <= 68 ? 2 : 3;
+function getOgMessageLayout(message: string): OgMessageLayout {
+  const fontSize = FRAGMENT_MESSAGE_FONT_SIZE;
+  const lineHeight = FRAGMENT_MESSAGE_LINE_HEIGHT;
+  const visualLineHeight = Math.ceil(fontSize * lineHeight);
+  const maxWidthPx = getOgMessageMaxWidth();
+  const visualLines = splitInlineSegments(
+    [{ text: message.trim() }],
+    maxWidthPx,
+    FRAGMENT_MESSAGE_MAX_LINES,
+    fontSize
+  );
+  const lineCount = visualLines.length;
 
   return {
     lineCount,
-    maxLength: lineCount * 34,
-    height: 56 + (lineCount - 1) * 30,
+    maxWidthPx,
+    height: 56 + (lineCount - 1) * visualLineHeight,
+    contentHeight: lineCount * visualLineHeight,
+    fontSize,
+    fontWeight: FRAGMENT_MESSAGE_FONT_WEIGHT,
+    lineHeight,
+    visualLineHeight,
+    visualLines,
   };
+}
+
+function getOgMessageMaxWidth(): number {
+  const portraitWidth = Math.round(OG_HEIGHT * REV2_CHARACTER_IMAGE_RATIO);
+  const rightPanelWidth = OG_WIDTH - OG_ACCENT_WIDTH - portraitWidth;
+  const rightPanelInnerWidth = rightPanelWidth - 28 * 2;
+  return rightPanelInnerWidth - 4 - 18 * 2;
 }
 
 function cleanInlineMarkdown(text: string): string {
@@ -263,6 +302,7 @@ function splitInlineSegments(
         segments: currentLine,
         indentPx,
         widthPx: Math.max(fontSize * 8, maxWidthPx - indentPx),
+        contentWidthPx: currentWidth,
       });
     }
     currentLine = [];
@@ -279,7 +319,9 @@ function splitInlineSegments(
     }
 
     if (!currentLine.length && allLines.length && FORBIDDEN_LINE_START_CHARS.has(segment.text)) {
-      appendInlineSegment(allLines[allLines.length - 1].segments, segment);
+      const previousLine = allLines[allLines.length - 1];
+      appendInlineSegment(previousLine.segments, segment);
+      previousLine.contentWidthPx += charWidth;
       continue;
     }
 
@@ -288,16 +330,48 @@ function splitInlineSegments(
   }
 
   pushLine();
-  const lines = allLines.length ? allLines : [{ segments: [{ text: '' }], indentPx: 0, widthPx: maxWidthPx }];
+  const lines = allLines.length ? allLines : [{ segments: [{ text: '' }], indentPx: 0, widthPx: maxWidthPx, contentWidthPx: 0 }];
   if (lines.length <= maxLines) return lines;
 
   const limited = lines.slice(0, maxLines);
   const lastLine = limited[limited.length - 1];
-  if (lastLine.segments.length) {
-    const lastSegment = lastLine.segments[lastLine.segments.length - 1];
-    lastSegment.text = `${lastSegment.text.replace(/[.。…\s]+$/u, '')}...`;
-  }
+  limited[limited.length - 1] = fitVisualLineWithEllipsis(lastLine, fontSize);
   return limited;
+}
+
+function fitVisualLineWithEllipsis(line: FragmentVisualLine, fontSize: number): FragmentVisualLine {
+  const ellipsis: FragmentInlineSegment = { text: '...' };
+  const ellipsisWidth = estimateInlineSegmentsWidth([ellipsis], fontSize);
+  const chars = line.segments.flatMap((segment) =>
+    Array.from(segment.text).map((char) => ({
+      text: char,
+      strong: segment.strong,
+      code: segment.code,
+    }))
+  );
+
+  while (chars.length && /[.。…\s]/u.test(chars[chars.length - 1].text)) {
+    chars.pop();
+  }
+
+  let contentWidthPx = estimateInlineSegmentsWidth(chars, fontSize);
+  while (chars.length && contentWidthPx + ellipsisWidth > line.widthPx) {
+    chars.pop();
+    contentWidthPx = estimateInlineSegmentsWidth(chars, fontSize);
+  }
+
+  const segments: FragmentInlineSegment[] = [];
+  for (const char of chars) {
+    appendInlineSegment(segments, char);
+  }
+
+  appendInlineSegment(segments, ellipsis);
+
+  return {
+    ...line,
+    segments,
+    contentWidthPx: estimateInlineSegmentsWidth(segments, fontSize),
+  };
 }
 
 function isNarrowInlineChar(char: string): boolean {
@@ -316,6 +390,18 @@ function estimateInlineSegmentWidth(segment: FragmentInlineSegment, fontSize: nu
       ? fontSize * 0.38
       : fontSize;
   return baseWidth * (segment.strong ? 1.04 : 1);
+}
+
+function estimateInlineSegmentsWidth(segments: FragmentInlineSegment[], fontSize: number): number {
+  return segments.reduce(
+    (sum, segment) =>
+      sum + Array.from(segment.text).reduce(
+        (segmentSum, char) =>
+          segmentSum + estimateInlineSegmentWidth({ ...segment, text: char }, fontSize),
+        0
+      ),
+    0
+  );
 }
 
 function estimateInlineTextWidth(text: string, fontSize: number): number {
@@ -527,8 +613,8 @@ export async function GET(request: Request) {
         ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment })
         : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage }),
       {
-        width: 1200,
-        height: 630,
+        width: OG_WIDTH,
+        height: OG_HEIGHT,
       }
     );
   } catch (e: any) {
@@ -1164,13 +1250,31 @@ function renderDiscordFragmentOg({
                 borderLeft: `4px solid ${DISCORD.blurple}`,
                 backgroundColor: DISCORD.panelDeep,
                 color: DISCORD.text,
-                fontSize: '22px',
-                lineHeight: 1.34,
-                alignItems: 'center',
+                fontSize: `${messageLayout.fontSize}px`,
+                lineHeight: messageLayout.lineHeight,
+                flexDirection: 'column',
+                justifyContent: 'center',
                 overflow: 'hidden',
               }}
             >
-              {truncateText(message, messageLayout.maxLength)}
+              <div
+                style={{
+                  display: 'flex',
+                  width: '100%',
+                  height: `${messageLayout.contentHeight}px`,
+                  overflow: 'hidden',
+                }}
+              >
+                <FragmentVisualText
+                  visualLines={messageLayout.visualLines}
+                  tone="selected"
+                  color={DISCORD.text}
+                  fontSize={messageLayout.fontSize}
+                  fontWeight={messageLayout.fontWeight}
+                  lineHeight={messageLayout.lineHeight}
+                  visualLineHeight={messageLayout.visualLineHeight}
+                />
+              </div>
             </div>
           </div>
 
@@ -1447,6 +1551,7 @@ function getFragmentStackHeight(
 
 export const __ogLayoutForTest = {
   fitContextLines,
+  getMessageLayout: getOgMessageLayout,
   getSelectedFragmentLayout,
   getFragmentLineLayout,
 };

@@ -11,6 +11,7 @@ function selectedTextLine(text: string) {
 describe('OG fragment context layout', () => {
   const longContextText = '混元道体天生近道灵台澄澈万法不侵'.repeat(5);
   const longSelectedText = '身份：商家遗女凡人商队主气运深厚亲和力卓绝'.repeat(3);
+  const sharedMessage = '测试一个比较长的选区分享 OG，'.repeat(8);
 
   it('uses the available right-side width before wrapping context text', () => {
     const line = contextTextLine('青莲剑气绕身三寸不散凝成细密护体灵纹映照眉心紫府');
@@ -60,5 +61,21 @@ describe('OG fragment context layout', () => {
     expect(layout.contentBudgetHeight).toBe(211);
     expect(layout.lines).toEqual(lines.slice(0, 2));
     expect(layout.contentHeight).toBeLessThanOrEqual(layout.contentBudgetHeight);
+  });
+
+  it('keeps the fragment share message ellipsis inside the third visual row', () => {
+    const getMessageLayout = (__ogLayoutForTest as any).getMessageLayout;
+
+    expect(getMessageLayout).toEqual(expect.any(Function));
+
+    const layout = getMessageLayout(sharedMessage);
+    const lastLine = layout.visualLines.at(-1);
+    const renderedText = layout.visualLines
+      .flatMap((line: any) => line.segments.map((segment: any) => segment.text))
+      .join('');
+
+    expect(layout.visualLines).toHaveLength(3);
+    expect(renderedText).toMatch(/\.\.\.$/);
+    expect(lastLine?.contentWidthPx).toBeLessThanOrEqual(lastLine?.widthPx);
   });
 });
