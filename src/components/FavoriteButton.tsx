@@ -26,7 +26,7 @@ export function FavoriteButton({
         onToggleFavorite(characterName);
       }}
     >
-      <Heart aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
+      <Heart aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} className="size-5" />
     </Button>
   );
 }

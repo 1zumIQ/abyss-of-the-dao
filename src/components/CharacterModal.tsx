@@ -985,7 +985,7 @@ export function CharacterModal({
 
         {canGoBack && !isBg && (
           <Button type="button" variant="ghost" size="icon" className="icon-button modal-back" aria-label="返回上一角色" onClick={goBack}>
-            <ArrowLeft aria-hidden="true" />
+            <ArrowLeft aria-hidden="true" className="size-5" />
           </Button>
         )}
 
@@ -1040,7 +1040,7 @@ export function CharacterModal({
                   onToggleFavorite={onToggleFavorite}
                 />
                 <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-                  <X aria-hidden="true" />
+                  <X aria-hidden="true" className="size-5" />
                 </Button>
               </div>
             </div>
@@ -1140,7 +1140,7 @@ export function CharacterModal({
             aria-label="关闭预览"
             onClick={closePreview}
           >
-            <X aria-hidden="true" />
+            <X aria-hidden="true" className="size-5" />
           </Button>
 
           <div

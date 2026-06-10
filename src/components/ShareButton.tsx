@@ -111,7 +111,7 @@ export function ShareButton({
           setDialogOpen(true);
         }}
       >
-        {children ?? <Share2 aria-hidden="true" className="w-5 h-5" />}
+        {children ?? <Share2 aria-hidden="true" className="size-5" />}
       </Button>
 
       {isOpen && createPortal(
@@ -120,7 +120,7 @@ export function ShareButton({
             <div className="share-dialog-header">
               <h3>{dialogTitle ?? `分享 ${characterName}`}</h3>
               <Button type="button" variant="ghost" size="icon" className="icon-button modal-close" onClick={() => setDialogOpen(false)}>
-                <X aria-hidden="true" />
+                <X aria-hidden="true" className="size-5" />
               </Button>
             </div>
             <div className="share-dialog-body">
