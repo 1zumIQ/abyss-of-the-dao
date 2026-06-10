@@ -456,6 +456,7 @@ describe('App', () => {
         method: 'POST',
         body: JSON.stringify({
           name: '林若悠',
+          version: 'v51',
           rev: 2,
           fragment: '功法/能力：空明幻体',
         }),

@@ -1027,6 +1027,7 @@ export function CharacterModal({
                 <ShareButton
                   characterName={char.name}
                   fragment={shareFragment}
+                  imageVersion={imageVersion}
                   triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
                   triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
                   dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}

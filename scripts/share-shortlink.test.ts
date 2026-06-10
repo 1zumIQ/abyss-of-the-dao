@@ -40,7 +40,7 @@ describe('share short links', () => {
       new Request('https://example.test/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: '苏媚', message: '  秘密内容  ' }),
+        body: JSON.stringify({ name: '苏媚', version: 'v50', message: '  秘密内容  ' }),
       })
     );
     const body = (await response.json()) as { id: string; url: string; expiresInSeconds: number };
@@ -58,6 +58,7 @@ describe('share short links', () => {
       payload: {
         schemaVersion: 1,
         name: '苏媚',
+        version: 'v50',
         message: '秘密内容',
         createdAt: '2026-06-10T00:00:00.000Z',
       },
@@ -72,6 +73,7 @@ describe('share short links', () => {
       payload: {
         schemaVersion: 1,
         name: '苏媚',
+        version: 'v50',
         message: '秘密内容',
         createdAt: '2026-06-10T00:00:00.000Z',
       },
@@ -84,9 +86,22 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('苏媚 - 《道渊》人物小全');
     expect(html).toContain('https://example.test/api/og?share=abc123xyz');
-    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A")');
+    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v50")');
     expect(html).not.toContain('秘密内容');
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
+  });
+
+  it('passes a direct long-link version parameter through to the OG image and landing page', async () => {
+    const shareModule = await import('../api/share');
+    const { store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/share?name=苏媚&version=v49'));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49');
+    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49")');
   });
 
   it('stores fragment share data for the rev 2 OG renderer without exposing the fragment URL', async () => {
@@ -104,6 +119,7 @@ describe('share short links', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: '林若悠',
+          version: 'v49',
           rev: 2,
           fragment: '  ## 角色信息  \n\n  - 功法/能力：空明幻体  ',
           message: '  这段很关键  ',
@@ -121,6 +137,7 @@ describe('share short links', () => {
       payload: {
         schemaVersion: 1,
         name: '林若悠',
+        version: 'v49',
         rev: 2,
         message: '这段很关键',
         fragment: '## 角色信息\n\n- 功法/能力：空明幻体',
@@ -137,6 +154,7 @@ describe('share short links', () => {
       payload: {
         schemaVersion: 1,
         name: '林若悠',
+        version: 'v49',
         rev: 2,
         message: '这段很关键',
         fragment: '## 角色信息\n- 功法/能力：空明幻体',

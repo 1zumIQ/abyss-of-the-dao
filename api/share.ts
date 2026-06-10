@@ -1,4 +1,4 @@
-import type { CharacterData, CharacterRecord } from '../src/domain/character';
+import { normalizeImageVersion, type CharacterData, type CharacterRecord, type ImageVersion } from '../src/domain/character';
 import data from '../public/data.json';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './http';
 import { createShareId, normalizeShareFragment, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
@@ -11,6 +11,7 @@ type ShareHandlersOptions = {
 
 type ShareRequestBody = {
   name?: unknown;
+  version?: unknown;
   message?: unknown;
   fragment?: unknown;
   rev?: unknown;
@@ -21,6 +22,7 @@ type ShareHtmlOptions = {
   origin: string;
   message?: string;
   fragment?: string;
+  version?: ImageVersion;
   rev?: 2;
   shareId?: string;
 };
@@ -37,6 +39,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const origin = getRequestOrigin(request);
       const body = await readShareRequestBody(request);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const version = normalizeImageVersion(body.version);
       const message = normalizeShareMessage(body.message);
       const fragment = normalizeShareFragment(body.fragment);
       const rev = normalizeShareRev(body.rev) ?? (fragment ? 2 : undefined);
@@ -55,6 +58,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         const payload: SharePayload = {
           schemaVersion: 1,
           name: character.name,
+          ...(version ? { version } : {}),
           ...(rev ? { rev } : {}),
           ...(message ? { message } : {}),
           ...(fragment ? { fragment } : {}),
@@ -95,6 +99,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
           character,
           message: payload.message,
           fragment: payload.fragment,
+          version: payload.version,
           rev: payload.rev,
           shareId,
         });
@@ -103,6 +108,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const name = getQueryParam(request, 'name');
       const message = normalizeShareMessage(getQueryParam(request, 'message'));
       const fragment = normalizeShareFragment(getQueryParam(request, 'fragment'));
+      const version = normalizeImageVersion(getQueryParam(request, 'version'));
       const rev = normalizeShareRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
 
       if (!name) {
@@ -114,7 +120,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         return Response.redirect(origin, 302);
       }
 
-      return buildShareResponse({ origin, character, message, fragment, rev });
+      return buildShareResponse({ origin, character, message, fragment, version, rev });
     },
   };
 }
@@ -163,15 +169,22 @@ function buildShareResponse(options: ShareHtmlOptions) {
   });
 }
 
-function buildShareHtml({ character, origin, message, fragment, rev, shareId }: ShareHtmlOptions): string {
+function buildShareHtml({ character, origin, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
   const isFragmentShare = rev === 2 || Boolean(fragment);
   const title = isFragmentShare ? `${character.name} 的角色设定片段 - 《道渊》人物小全` : `${character.name} - 《道渊》人物小全`;
-  const redirectPath = `/?name=${encodeURIComponent(character.name)}`;
+  const redirectParams = new URLSearchParams({ name: character.name });
+  if (version) {
+    redirectParams.set('version', version);
+  }
+  const redirectPath = `/?${redirectParams.toString()}`;
   const ogImageUrl = new URL('/api/og', origin);
   if (shareId) {
     ogImageUrl.searchParams.set('share', shareId);
   } else {
     ogImageUrl.searchParams.set('name', character.name);
+    if (version) {
+      ogImageUrl.searchParams.set('version', version);
+    }
     if (rev) {
       ogImageUrl.searchParams.set('rev', String(rev));
     }
