@@ -89,6 +89,7 @@ describe('App', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('loads and searches characters', async () => {
@@ -391,6 +392,70 @@ describe('App', () => {
     expect(within(dialog).queryByRole('heading', { name: '原始设定' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('heading', { name: '角色信息' })).toBeInTheDocument();
     expect(within(dialog).getByText('功法/能力：空明幻体')).toBeInTheDocument();
+  });
+
+  it('uses the modal header share button for desktop text selection shares', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const shareButton = within(dialog).getByRole('button', { name: '分享' });
+    expect(shareButton).not.toHaveClass('share-fragment-active');
+
+    const selectedTextElement = within(dialog).getByText('功法/能力：空明幻体');
+    const selectedTextNode = selectedTextElement.firstChild ?? selectedTextElement;
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: false,
+      toString: () => '功法/能力：空明幻体',
+      getRangeAt: () => ({
+        startContainer: selectedTextNode,
+        endContainer: selectedTextNode,
+      }),
+    } as Selection);
+
+    fireEvent.mouseUp(selectedTextElement.closest('.markdown-section') as HTMLElement);
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: '分享选中设定片段' })).toHaveClass('share-fragment-active');
+    });
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 'frag123xyz',
+          url: 'https://example.test/share/frag123xyz',
+        }),
+        {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: '分享选中设定片段' }));
+    expect(screen.getByLabelText('选中的设定片段')).toHaveTextContent('功法/能力：空明幻体');
+    await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://example.test/share/frag123xyz'));
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/share',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          name: '林若悠',
+          rev: 2,
+          fragment: '功法/能力：空明幻体',
+        }),
+      }),
+    );
   });
 
   it('correctly parses and renders non-standard bold syntax and list bullets', async () => {
