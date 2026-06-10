@@ -12,6 +12,10 @@ type FragmentLine = {
   text: string;
   role: 'selected' | 'before' | 'after';
 };
+type FragmentContext = {
+  before: string[];
+  after: string[];
+};
 type OgTag = {
   value: string;
   color: string;
@@ -32,6 +36,9 @@ const DISCORD = {
   border: 'rgba(78, 80, 88, 0.72)',
 };
 const WIKI_AVATAR_URL = 'https://free-img.400040.xyz/4/2026/05/24/6a12e754abb38.png';
+const OG_HEIGHT = 630;
+const OG_ACCENT_WIDTH = 10;
+const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
 
 // Resolve through CommonJS so Vercel's tracer bundles @vercel/og, then import
 // the resolved ESM file URL at runtime without calling require() on the module.
@@ -110,6 +117,25 @@ function truncateText(text: string, maxLength: number): string {
   return `${chars.slice(0, maxLength - 3).join('')}...`;
 }
 
+function getOgMessageLayout(message: string): { lineCount: number; maxLength: number; height: number } {
+  const length = Array.from(message.trim()).length;
+  const lineCount = length <= 34 ? 1 : length <= 68 ? 2 : 3;
+
+  return {
+    lineCount,
+    maxLength: lineCount * 34,
+    height: 56 + (lineCount - 1) * 30,
+  };
+}
+
+function countFragmentMarkdownLines(fragment: string | undefined): number {
+  return (fragment || '未选择设定片段')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean).length;
+}
+
 function cleanInlineMarkdown(text: string): string {
   return text
     .replace(/^#{1,6}\s+/, '')
@@ -124,19 +150,17 @@ function cleanInlineMarkdown(text: string): string {
     .trim();
 }
 
-function getFragmentLines(fragment: string | undefined, sourceText?: string): FragmentLine[] {
+function getFragmentLines(fragment: string | undefined, sourceText?: string, selectedLimitOverride?: number): FragmentLine[] {
   const selectedRawLines = (fragment || '未选择设定片段')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
   const context = fragment ? findFragmentContext(sourceText, fragment) : undefined;
-  const selectedLimit = context ? 5 : 7;
+  const selectedLimit = selectedLimitOverride ?? (context ? 5 : 7);
   const parsed: FragmentLine[] = [];
 
-  if (context?.before) {
-    parsed.push(parseFragmentLine(context.before, 'before'));
-  }
+  parsed.push(...(context?.before ?? []).map((line) => parseFragmentLine(line, 'before')));
 
   parsed.push(...selectedRawLines.slice(0, selectedLimit).map((line) => parseFragmentLine(line, 'selected')));
 
@@ -144,19 +168,17 @@ function getFragmentLines(fragment: string | undefined, sourceText?: string): Fr
     parsed.push({ kind: 'text', text: '...', role: 'selected' });
   }
 
-  if (context?.after) {
-    parsed.push(parseFragmentLine(context.after, 'after'));
-  }
+  parsed.push(...(context?.after ?? []).map((line) => parseFragmentLine(line, 'after')));
 
   return parsed;
 }
 
 function parseFragmentLine(line: string, role: FragmentLine['role']): FragmentLine {
   const isContext = role !== 'selected';
-  const headingLimit = isContext ? 26 : 30;
-  const quoteLimit = isContext ? 44 : 54;
-  const listLimit = isContext ? 42 : 50;
-  const textLimit = isContext ? 46 : 58;
+  const headingLimit = 240;
+  const quoteLimit = 280;
+  const listLimit = 280;
+  const textLimit = 320;
   const heading = line.match(/^#{1,6}\s+(.+)$/);
   if (heading) {
     return { kind: 'heading', text: truncateText(cleanInlineMarkdown(heading[1]), headingLimit), role };
@@ -175,7 +197,7 @@ function parseFragmentLine(line: string, role: FragmentLine['role']): FragmentLi
   return { kind: 'text', text: truncateText(cleanInlineMarkdown(line), textLimit), role };
 }
 
-function findFragmentContext(sourceText: string | undefined, fragment: string): { before?: string; after?: string } | undefined {
+function findFragmentContext(sourceText: string | undefined, fragment: string): FragmentContext | undefined {
   if (!sourceText) return undefined;
 
   const sourceLines = sourceText
@@ -214,8 +236,12 @@ function findFragmentContext(sourceText: string | undefined, fragment: string): 
 
   if (!bestMatch?.count) return undefined;
   return {
-    before: sourceLines[bestMatch.sourceStart - 1]?.raw,
-    after: sourceLines[bestMatch.sourceEnd + 1]?.raw,
+    before: sourceLines
+      .slice(Math.max(0, bestMatch.sourceStart - 3), bestMatch.sourceStart)
+      .map((line) => line.raw),
+    after: sourceLines
+      .slice(bestMatch.sourceEnd + 1, bestMatch.sourceEnd + 4)
+      .map((line) => line.raw),
   };
 }
 
@@ -330,7 +356,7 @@ function renderDiscordDefaultOg({
         <div
           style={{
             display: 'flex',
-            width: '10px',
+            width: `${OG_ACCENT_WIDTH}px`,
             height: '100%',
             backgroundColor: embedBorderColor,
           }}
@@ -600,10 +626,21 @@ function renderDiscordFragmentOg({
   const isMale = character.gender === '男';
   const isFemale = character.gender === '女';
   const embedBorderColor = genderColor;
-  const lines = getFragmentLines(fragment, character.rawText);
+  const messageLayout = getOgMessageLayout(message);
+  const portraitWidth = Math.round(OG_HEIGHT * REV2_CHARACTER_IMAGE_RATIO);
+  const selectedMarkdownLineCount = countFragmentMarkdownLines(fragment);
+  const selectedLimit = messageLayout.lineCount >= 3 ? 3 : 4;
+  const contextVisualLineLimit = selectedMarkdownLineCount >= 4 ? 1 : selectedMarkdownLineCount >= 3 ? 2 : 3;
+  const contextVisualLineHeight = 28;
+  const fragmentHeight = 418 - (messageLayout.lineCount - 1) * 30;
+  const lines = getFragmentLines(fragment, character.rawText, selectedLimit);
   const beforeLines = lines.filter((line) => line.role === 'before');
   const selectedLines = lines.filter((line) => line.role === 'selected');
   const afterLines = lines.filter((line) => line.role === 'after');
+  const beforeHeight = beforeLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
+  const afterHeight = afterLines.length ? contextVisualLineLimit * contextVisualLineHeight : 0;
+  const fragmentStackGap = 8;
+  const selectedMaxHeight = Math.max(180, fragmentHeight - beforeHeight - afterHeight - fragmentStackGap * 2);
   const tags: OgTag[] = [
     { value: realmStr, color: realmColor, limit: 8 },
     { value: affiliationStr, color: DISCORD.textNormal, limit: 10 },
@@ -637,7 +674,16 @@ function renderDiscordFragmentOg({
         <div
           style={{
             display: 'flex',
-            width: '322px',
+            width: `${OG_ACCENT_WIDTH}px`,
+            height: '100%',
+            backgroundColor: embedBorderColor,
+            flexShrink: 0,
+          }}
+        />
+        <div
+          style={{
+            display: 'flex',
+            width: `${portraitWidth}px`,
             height: '100%',
             position: 'relative',
             backgroundColor: DISCORD.panelDeep,
@@ -652,7 +698,7 @@ function renderDiscordFragmentOg({
               style={{
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
+                objectFit: 'fill',
               }}
             />
           ) : (
@@ -769,10 +815,9 @@ function renderDiscordFragmentOg({
             display: 'flex',
             flex: 1,
             minWidth: 0,
-            padding: '26px 34px 24px',
+            padding: '26px 28px 24px',
             flexDirection: 'column',
             gap: '14px',
-            borderLeft: `6px solid ${embedBorderColor}`,
           }}
         >
           <div
@@ -817,8 +862,10 @@ function renderDiscordFragmentOg({
             style={{
               display: 'flex',
               flexDirection: 'column',
-              height: '378px',
+              height: `${fragmentHeight}px`,
               padding: '0 18px',
+              justifyContent: 'center',
+              gap: `${fragmentStackGap}px`,
               borderRadius: '6px',
               border: `1px solid ${DISCORD.border}`,
               backgroundColor: DISCORD.panelDeep,
@@ -829,25 +876,18 @@ function renderDiscordFragmentOg({
             <div
               style={{
                 display: 'flex',
-                flex: 1,
-                minHeight: 0,
-                flexDirection: 'column',
-                justifyContent: 'flex-end',
-                gap: '6px',
-                padding: '12px 0 8px',
+                height: `${beforeHeight}px`,
                 overflow: 'hidden',
               }}
             >
-              {beforeLines.map((line, index) => (
-                <FragmentLineView key={`before-${line.kind}-${index}`} line={line} index={index} />
-              ))}
+              <FragmentContextBlock lines={beforeLines} align="end" />
             </div>
 
             <div
               style={{
                 display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
+                width: '100%',
+                maxHeight: `${selectedMaxHeight}px`,
                 padding: '13px 14px',
                 borderRadius: '5px',
                 border: '1px solid rgba(88, 101, 242, 0.28)',
@@ -856,33 +896,24 @@ function renderDiscordFragmentOg({
                 overflow: 'hidden',
               }}
             >
-              {selectedLines.map((line, index) => (
-                <FragmentLineView key={`selected-${line.kind}-${index}`} line={line} index={index} />
-              ))}
+              <FragmentSelectedBlock lines={selectedLines} />
             </div>
 
             <div
               style={{
                 display: 'flex',
-                flex: 1,
-                minHeight: 0,
-                flexDirection: 'column',
-                justifyContent: 'flex-start',
-                gap: '6px',
-                padding: '8px 0 12px',
+                height: `${afterHeight}px`,
                 overflow: 'hidden',
               }}
             >
-              {afterLines.map((line, index) => (
-                <FragmentLineView key={`after-${line.kind}-${index}`} line={line} index={index} />
-              ))}
+              <FragmentContextBlock lines={afterLines} align="start" />
             </div>
           </div>
 
           <div
             style={{
               display: 'flex',
-              height: '80px',
+              height: `${messageLayout.height}px`,
               alignItems: 'center',
               justifyContent: 'center',
             }}
@@ -891,19 +922,19 @@ function renderDiscordFragmentOg({
               style={{
                 display: 'flex',
                 width: '100%',
-                height: '80px',
+                height: `${messageLayout.height}px`,
                 padding: '12px 18px',
                 borderRadius: '5px',
                 borderLeft: `4px solid ${DISCORD.blurple}`,
                 backgroundColor: DISCORD.panelDeep,
                 color: DISCORD.text,
-                fontSize: '18px',
-                lineHeight: 1.35,
+                fontSize: '22px',
+                lineHeight: 1.34,
                 alignItems: 'center',
                 overflow: 'hidden',
               }}
             >
-              {truncateText(message, 72)}
+              {truncateText(message, messageLayout.maxLength)}
             </div>
           </div>
 
@@ -933,13 +964,62 @@ function renderDiscordFragmentOg({
   );
 }
 
+function FragmentContextBlock({ lines, align }: { lines: FragmentLine[]; align: 'start' | 'end' }) {
+  if (!lines.length) return null;
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        width: '100%',
+        height: '100%',
+        alignItems: align === 'end' ? 'flex-end' : 'flex-start',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          color: DISCORD.textSubtle,
+          opacity: 0.65,
+          fontSize: '20px',
+          fontWeight: 500,
+          lineHeight: 1.36,
+        }}
+      >
+        {lines.map((line) => line.text).join('  ')}
+      </div>
+    </div>
+  );
+}
+
+function FragmentSelectedBlock({ lines }: { lines: FragmentLine[] }) {
+  if (!lines.length) return null;
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        width: '100%',
+        color: DISCORD.textNormal,
+        fontSize: '25px',
+        fontWeight: 650,
+        lineHeight: 1.34,
+      }}
+    >
+      {lines.map((line) => line.text).join('  ')}
+    </div>
+  );
+}
+
 function FragmentLineView({ line, index }: { line: FragmentLine; index: number }) {
   const isContext = line.role !== 'selected';
   const contextStyle = isContext
     ? {
         color: DISCORD.textSubtle,
         opacity: 0.65,
-        fontSize: '15px',
+        fontSize: '20px',
         fontWeight: 500,
       }
     : {};
@@ -950,7 +1030,7 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
         style={{
           display: 'flex',
           color: isContext ? DISCORD.textSubtle : DISCORD.link,
-          fontSize: isContext ? '15px' : index === 0 ? '22px' : '20px',
+          fontSize: isContext ? '20px' : index === 0 ? '30px' : '27px',
           fontWeight: isContext ? 600 : 900,
           lineHeight: 1.18,
           ...contextStyle,
@@ -969,7 +1049,7 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
           paddingLeft: '12px',
           borderLeft: `3px solid ${isContext ? 'rgba(181, 186, 193, 0.45)' : DISCORD.textSubtle}`,
           color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-          fontSize: isContext ? '15px' : '18px',
+          fontSize: isContext ? '20px' : '25px',
           fontWeight: isContext ? 500 : 600,
           lineHeight: 1.38,
           ...contextStyle,
@@ -988,12 +1068,12 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
           gap: '8px',
           alignItems: 'flex-start',
           color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-          fontSize: isContext ? '15px' : '18px',
+          fontSize: isContext ? '20px' : '25px',
           lineHeight: 1.35,
           ...contextStyle,
         }}
       >
-        <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: isContext ? '15px' : '18px', fontWeight: 900 }}>•</span>
+        <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: isContext ? '20px' : '25px', fontWeight: 900 }}>•</span>
         <span style={{ display: 'flex' }}>{line.text}</span>
       </div>
     );
@@ -1004,7 +1084,7 @@ function FragmentLineView({ line, index }: { line: FragmentLine; index: number }
       style={{
         display: 'flex',
         color: isContext ? DISCORD.textSubtle : DISCORD.textNormal,
-        fontSize: isContext ? '15px' : '18px',
+        fontSize: isContext ? '20px' : '25px',
         lineHeight: 1.34,
         ...contextStyle,
       }}
