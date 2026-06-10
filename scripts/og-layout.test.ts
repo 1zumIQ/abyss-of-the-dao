@@ -4,8 +4,13 @@ function contextTextLine(text: string, role: 'before' | 'after' = 'after') {
   return { kind: 'text', text, role };
 }
 
+function selectedTextLine(text: string) {
+  return { kind: 'text', text, role: 'selected' };
+}
+
 describe('OG fragment context layout', () => {
   const longContextText = '混元道体天生近道灵台澄澈万法不侵'.repeat(5);
+  const longSelectedText = '身份：商家遗女凡人商队主气运深厚亲和力卓绝'.repeat(3);
 
   it('uses the available right-side width before wrapping context text', () => {
     const line = contextTextLine('青莲剑气绕身三寸不散凝成细密护体灵纹映照眉心紫府');
@@ -42,5 +47,18 @@ describe('OG fragment context layout', () => {
 
     expect(fitted).toEqual([shortLine, { ...longLine, visualLineLimit: 2 }]);
     expect(visualLineCount).toBeLessThanOrEqual(3);
+  });
+
+  it('caps selected text to complete visual rows inside the blue box content budget', () => {
+    const lines = [
+      selectedTextLine(longSelectedText),
+      selectedTextLine(longSelectedText.replace('身份', '外貌')),
+      selectedTextLine(longSelectedText.replace('身份', '技艺')),
+    ];
+    const layout = __ogLayoutForTest.getSelectedFragmentLayout(lines, 239);
+
+    expect(layout.contentBudgetHeight).toBe(211);
+    expect(layout.lines).toEqual(lines.slice(0, 2));
+    expect(layout.contentHeight).toBeLessThanOrEqual(layout.contentBudgetHeight);
   });
 });
