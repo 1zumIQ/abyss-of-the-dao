@@ -1,7 +1,8 @@
 import React from 'react';
 import { pathToFileURL } from 'node:url';
-import { characterImageFor, normalizeImageVersion, type CharacterData, type CharacterRecord } from '../src/domain/character';
+import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import rawData from '../public/data.json';
+import { characterImageFor, normalizeImageVersion } from './character';
 import { getQueryParam, getRequestOrigin } from './http';
 import { normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore } from './share-store';
 

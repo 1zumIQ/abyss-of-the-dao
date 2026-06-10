@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Redis } from '@upstash/redis';
-import { normalizeImageVersion, type ImageVersion } from '../src/domain/character';
+import { normalizeImageVersion, type ImageVersion } from './character';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
 export const SHARE_MESSAGE_MAX_LENGTH = 100;

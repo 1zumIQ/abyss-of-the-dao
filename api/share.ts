@@ -1,5 +1,6 @@
-import { normalizeImageVersion, type CharacterData, type CharacterRecord, type ImageVersion } from '../src/domain/character';
+import type { CharacterData, CharacterRecord } from '../src/domain/character';
 import data from '../public/data.json';
+import { normalizeImageVersion, type ImageVersion } from './character';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './http';
 import { createShareId, normalizeShareFragment, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
 
