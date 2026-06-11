@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { CharacterData, CharacterRecord } from '../shared/character';
 import latestData from '../public/data.json';
@@ -93,6 +95,7 @@ const FRAGMENT_MESSAGE_FONT_SIZE = 22;
 const FRAGMENT_MESSAGE_FONT_WEIGHT = 650;
 const FRAGMENT_MESSAGE_LINE_HEIGHT = 1.34;
 const FRAGMENT_MESSAGE_MAX_LINES = 3;
+const WIKI_AVATAR_PATH = resolve(process.cwd(), 'public/icon-192.png');
 const characterDataByVersion: Record<VersionKey, CharacterData> = {
   latest: latestData as CharacterData,
   v49: data49 as CharacterData,
@@ -108,10 +111,16 @@ const imageResponseModuleUrl = pathToFileURL(require.resolve("@vercel/og")).href
 // in CommonJS output, which fails for @vercel/og in Vercel's Node runtime.
 const importModule = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<OgModule>;
 let imageResponseConstructor: Promise<ImageResponseConstructor> | undefined;
+let wikiAvatarDataUrl: string | undefined;
 
 function loadImageResponse(): Promise<ImageResponseConstructor> {
   imageResponseConstructor ??= importModule(imageResponseModuleUrl).then((module) => module.ImageResponse);
   return imageResponseConstructor;
+}
+
+function getWikiAvatarDataUrl(): string {
+  wikiAvatarDataUrl ??= `data:image/png;base64,${readFileSync(WIKI_AVATAR_PATH).toString('base64')}`;
+  return wikiAvatarDataUrl;
 }
 
 function getRealmColor(tier: string): string {
@@ -593,7 +602,7 @@ export function createOgHandler(options: OgHandlerOptions = {}) {
         const shareId = normalizeShareId(getQueryParam(request, 'share'));
         const sharePayload = shareId ? await store.get(shareId) : null;
         const shouldRenderExpiredFallback = getQueryParam(request, 'expired') === '1' || Boolean(shareId && !sharePayload);
-        const wikiAvatarUrl = resolveImageUrl(origin, '/icon-192.png') || '';
+        const wikiAvatarUrl = getWikiAvatarDataUrl();
 
         if (shouldRenderExpiredFallback) {
           const ImageResponse = await getImageResponse();
@@ -716,6 +725,8 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
               <img
                 src={wikiAvatarUrl}
                 alt="道渊人物WIKI"
+                width={56}
+                height={56}
                 style={{
                   width: '100%',
                   height: '100%',
@@ -840,6 +851,8 @@ function renderDiscordDefaultOg({
               <img
                 src={wikiAvatarUrl}
                 alt="道渊人物WIKI"
+                width={48}
+                height={48}
                 style={{
                   width: '100%',
                   height: '100%',
@@ -1326,6 +1339,8 @@ function renderDiscordFragmentOg({
               <img
                 src={wikiAvatarUrl}
                 alt="道渊人物WIKI"
+                width={48}
+                height={48}
                 style={{
                   width: '100%',
                   height: '100%',
