@@ -1,3 +1,12 @@
+import {
+  CONCRETE_VERSION_KEYS,
+  resolveConcreteVersionKey,
+  type ConcreteVersionKey,
+  type VersionKey,
+} from './version';
+
+export type { ConcreteVersionKey, VersionKey } from './version';
+
 export const GENDERS = ['男', '女', '未知'] as const;
 export const WORLDS = ['玄天界', '仙界', '未知'] as const;
 export const REALM_TIERS = [
@@ -23,12 +32,6 @@ export const REALM_TIERS = [
 export type Gender = (typeof GENDERS)[number];
 export type World = (typeof WORLDS)[number];
 export type RealmTier = (typeof REALM_TIERS)[number];
-export const IMAGE_VERSIONS = ['v51', 'v50', 'v49'] as const;
-export type ImageVersion = (typeof IMAGE_VERSIONS)[number];
-export type SourceVersion = '5.0' | '5.1';
-
-export const DEFAULT_IMAGE_VERSION: ImageVersion = 'v51';
-export const SUPPORTED_SOURCE_VERSIONS = ['5.0', '5.1'] as const satisfies readonly SourceVersion[];
 
 export const XUANTIAN_REALM_TIERS = [
   '凡人',
@@ -105,7 +108,7 @@ export interface CharacterRecord {
 
 export interface CharacterData {
   schemaVersion: 1;
-  sourceVersion: SourceVersion;
+  sourceVersion: VersionKey;
   generatedAt: string;
   stats: {
     sourceEntries: number;
@@ -165,13 +168,11 @@ export function realmSortWeight(realm: RealmTier): number {
   return index === -1 ? REALM_TIERS.length - 1 : index;
 }
 
-export function characterImageFor(character: Pick<CharacterRecord, 'images'>, version: ImageVersion): string {
-  const fallbackVersions = [version, ...IMAGE_VERSIONS.filter((item) => item !== version)];
-  return fallbackVersions.map((item) => character.images[item]).find(Boolean) ?? '';
+export function characterImageFor(character: Pick<CharacterRecord, 'images'>, version: VersionKey): string {
+  const concreteVersion = resolveConcreteVersionKey(version);
+  return character.images[concreteVersion] ?? '';
 }
 
-export function normalizeImageVersion(value: unknown): ImageVersion | undefined {
-  if (typeof value !== 'string') return undefined;
-  const normalized = value.trim().toLowerCase();
-  return IMAGE_VERSIONS.includes(normalized as ImageVersion) ? normalized as ImageVersion : undefined;
-}
+export { CONCRETE_VERSION_KEYS };
+export type CharacterVersion = VersionKey;
+export type CharacterConcreteVersion = ConcreteVersionKey;
