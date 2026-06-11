@@ -20,8 +20,8 @@ const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 function expectOnlyCurrentImageSlotPopulated(data: ReturnType<typeof buildCharacterData>, version: 'v49' | 'v50' | 'v51') {
   const offSlotImages = data.characters.flatMap((item) =>
     Object.entries(item.images)
-      .filter(([imageVersion, value]) => imageVersion !== version && value)
-      .map(([imageVersion]) => `${item.name}:${imageVersion}`),
+      .filter(([versionKey, value]) => versionKey !== version && value)
+      .map(([versionKey]) => `${item.name}:${versionKey}`),
   );
 
   expect(offSlotImages).toEqual([]);
