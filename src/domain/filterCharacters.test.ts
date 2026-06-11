@@ -231,19 +231,19 @@ describe('filterCharacters', () => {
     });
 
     const names = result.map(c => c.name);
-    
+
     // Exact match or name match: 阵天宗长老, 其他阵天宗弟子
     // Important info match: 乔梦玉 (Affiliation: 阵天宗)
     // Raw text match: 无关人等
-    
+
     // 阵天宗长老 has higher priority in realm (元婴 vs 金丹 of 其他弟子) if they have same search priority
     // Or just partial match in name. Both have "阵天宗" in name.
-    
+
     // We expect:
     // 1. Name matches first
     // 2. Affiliation matches second
     // 3. RawText match last
-    
+
     expect(names.indexOf('阵天宗长老')).toBeLessThan(names.indexOf('乔梦玉'));
     expect(names.indexOf('乔梦玉')).toBeLessThan(names.indexOf('无关人等'));
   });

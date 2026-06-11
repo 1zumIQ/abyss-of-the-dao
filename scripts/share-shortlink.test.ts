@@ -175,6 +175,27 @@ describe('share short links', () => {
     expect(html).toContain('window.location.replace("/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93")');
   });
 
+  it('preserves literal plus signs in direct share content', async () => {
+    const shareModule = await import('../api/share');
+    const { store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({ store });
+    const directParams = new URLSearchParams({
+      name: '林若悠',
+      version: 'v49',
+      rev: '2',
+      message: 'C++ A+B',
+      fragment: '功法/能力：C++ A+B',
+    });
+
+    const response = await handlers.GET(new Request(`https://example.test/share?${directParams.toString()}`));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('message=C%2B%2B+A%2BB');
+    expect(html).toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
+    expect(html).not.toContain('message=C+++A+B');
+  });
+
   it('stores fragment share data for the rev 2 OG renderer without exposing the fragment URL', async () => {
     const shareModule = await import('../api/share');
     const { records, store } = createMemoryStore();

@@ -3,7 +3,7 @@ export const SHARE_FRAGMENT_MAX_LENGTH = 800;
 export const DEFAULT_SHARE_MESSAGE = '这个人什么都没有说喵~';
 
 export function normalizeDirectShareText(value: string | null | undefined): string | undefined {
-  return value?.replace(/\+/g, ' ');
+  return value ?? undefined;
 }
 
 export function normalizeShareId(value: unknown): string | undefined {
