@@ -28,6 +28,8 @@ type ShareHtmlOptions = {
   shareId?: string;
 };
 
+const SHARE_EXPIRED_QUERY = 'shareExpired';
+const SHARE_EXPIRED_OG_QUERY = 'expired';
 const characterData = data as CharacterData;
 
 export function createShareHandlers(options: ShareHandlersOptions = {}) {
@@ -88,7 +90,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       if (shareId) {
         const payload = await store.get(shareId);
         if (!payload) {
-          return wantsJson ? jsonResponse({ error: 'Share not found' }, 404) : Response.redirect(origin, 302);
+          return wantsJson ? jsonResponse({ error: 'Share expired', expired: true }, 410) : buildExpiredShareResponse(origin);
         }
 
         const character = findCharacter(payload.name);
@@ -184,6 +186,18 @@ function buildShareResponse(options: ShareHtmlOptions) {
   });
 }
 
+function buildExpiredShareResponse(origin: string) {
+  const html = buildExpiredShareHtml(origin);
+
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
 function buildShareHtml({ character, origin, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
   const isFragmentShare = rev === 2 || Boolean(fragment);
   const title = isFragmentShare ? `${character.name} 的角色设定片段 - 《道渊》人物小全` : `${character.name} - 《道渊》人物小全`;
@@ -241,6 +255,39 @@ function buildShareHtml({ character, origin, message, fragment, version, rev, sh
   </script>
 </head>
 <body>
+</body>
+</html>
+  `;
+}
+
+function buildExpiredShareHtml(origin: string): string {
+  const title = '分享已过期 - 《道渊》人物小全';
+  const description = '这条分享链接已过期，点击进入《道渊》人物小全首页。';
+  const redirectParams = new URLSearchParams();
+  redirectParams.set(SHARE_EXPIRED_QUERY, '1');
+  const redirectPath = `/?${redirectParams.toString()}`;
+  const ogImageUrl = new URL('/api/og', origin);
+  ogImageUrl.searchParams.set(SHARE_EXPIRED_OG_QUERY, '1');
+
+  return `
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>${escapeHtmlAttribute(title)}</title>
+  <meta property="og:title" content="${escapeHtmlAttribute(title)}" />
+  <meta property="og:description" content="${escapeHtmlAttribute(description)}" />
+  <meta property="og:image" content="${escapeHtmlAttribute(ogImageUrl.toString())}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtmlAttribute(title)}" />
+  <meta name="twitter:description" content="${escapeHtmlAttribute(description)}" />
+  <meta name="twitter:image" content="${escapeHtmlAttribute(ogImageUrl.toString())}" />
+  <script>
+    window.location.replace(${JSON.stringify(redirectPath)});
+  </script>
+</head>
+<body>
+  <a href="${escapeHtmlAttribute(redirectPath)}">${escapeHtmlAttribute(description)}</a>
 </body>
 </html>
   `;

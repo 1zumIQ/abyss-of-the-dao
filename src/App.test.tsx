@@ -470,6 +470,42 @@ describe('App', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
+  it('shows an expired-short-link toast on the homepage landing', async () => {
+    window.history.pushState({}, '', '/?shareExpired=1');
+
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('分享链接已过期');
+    expect(window.location.search).toBe('');
+  });
+
+  it('shows an expired-short-link toast when the stored payload has expired', async () => {
+    window.history.pushState({}, '', '/?share=expired1');
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=expired1&format=json') {
+        return new Response(JSON.stringify({ error: 'Share expired', expired: true }), {
+          status: 410,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      return {
+        ok: true,
+        json: async () => mockData,
+      } as Response;
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('分享链接已过期');
+    expect(window.location.search).toBe('');
+  });
+
   it('locks page scrolling while the details modal is open', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -838,7 +874,7 @@ describe('App', () => {
     // Open it again to test Escape close sequence
     await user.click(previewTrigger);
     expect(screen.getByRole('dialog', { name: '林若悠 图片预览' })).toBeInTheDocument();
-    
+
     // First escape closes preview
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: '林若悠 图片预览' })).not.toBeInTheDocument();
@@ -885,7 +921,7 @@ describe('App', () => {
     // Should be truncated initially: should display the first few but not all, and should show '展开' button
     expect(within(infoGrid as HTMLElement).getByText('大周帝后、凤仪宫主、九天玄凤金红色凤袍')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).queryByText('面若银盘')).not.toBeInTheDocument();
-    
+
     const toggleBtn = within(infoGrid as HTMLElement).getByRole('button', { name: '展开' });
     expect(toggleBtn).toBeInTheDocument();
 
@@ -913,27 +949,27 @@ describe('App', () => {
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
-    
+
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-    
+
     const nextBtn = screen.getAllByRole('button', { name: '下一个角色' });
     const prevBtn = screen.getAllByRole('button', { name: '上一个角色' });
-    
+
     expect(nextBtn).toHaveLength(2);
     expect(prevBtn).toHaveLength(2);
-    
+
     await user.click(nextBtn[0]);
     expect(await screen.findByRole('dialog', { name: '乔梦玉' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: '林若悠' })).not.toBeInTheDocument();
-    
+
     await sleep(300);
     await user.click(nextBtn[0]);
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-    
+
     await sleep(300);
     await user.keyboard('{ArrowRight}');
     expect(await screen.findByRole('dialog', { name: '乔梦玉' })).toBeInTheDocument();
-    
+
     await sleep(300);
     await user.keyboard('{ArrowLeft}');
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
@@ -949,25 +985,25 @@ describe('App', () => {
 
       const card = await screen.findByTestId('character-card-林若悠');
       await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
-      
+
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       expect(dialog).toBeInTheDocument();
-      
+
       // Swipe left (next character: should go to 乔梦玉)
       fireEvent.touchStart(dialog, { touches: [{ clientX: 200, clientY: 100 }] });
       fireEvent.touchMove(dialog, { touches: [{ clientX: 50, clientY: 100 }] });
       fireEvent.touchEnd(dialog, { changedTouches: [{ clientX: 50, clientY: 100 }] });
-      
+
       expect(await screen.findByRole('dialog', { name: '乔梦玉' })).toBeInTheDocument();
-      
+
       await sleep(300);
-      
+
       const dialog2 = screen.getByRole('dialog', { name: '乔梦玉' });
       // Swipe right (prev character: should go to 林若悠)
       fireEvent.touchStart(dialog2, { touches: [{ clientX: 100, clientY: 100 }] });
       fireEvent.touchMove(dialog2, { touches: [{ clientX: 250, clientY: 100 }] });
       fireEvent.touchEnd(dialog2, { changedTouches: [{ clientX: 250, clientY: 100 }] });
-      
+
       expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     } finally {
       Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });

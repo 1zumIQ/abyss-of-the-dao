@@ -91,6 +91,32 @@ describe('share short links', () => {
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
   });
 
+  it('serves fallback open graph HTML for expired short links', async () => {
+    const shareModule = await import('../api/share');
+    const { store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/share/expired1'));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('分享已过期 - 《道渊》人物小全');
+    expect(html).toContain('https://example.test/api/og?expired=1');
+    expect(html).toContain('window.location.replace("/?shareExpired=1")');
+  });
+
+  it('marks expired short links in JSON landing requests', async () => {
+    const shareModule = await import('../api/share');
+    const { store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/api/share?id=expired1&format=json'));
+    const body = await response.json();
+
+    expect(response.status).toBe(410);
+    expect(body).toEqual({ error: 'Share expired', expired: true });
+  });
+
   it('serves stored share content as JSON for the landing modal', async () => {
     const shareModule = await import('../api/share');
     const { records, store } = createMemoryStore();
