@@ -1,7 +1,6 @@
 import vm from 'node:vm';
 import {
   GENDERS,
-  IMAGE_VERSIONS,
   REALM_TIERS,
   WORLDS,
   AFFILIATIONS,
@@ -11,9 +10,14 @@ import {
   type CharacterRecord,
   type Gender,
   type RealmTier,
-  type SourceVersion,
   type World,
 } from '../src/domain/character';
+import {
+  CONCRETE_VERSION_KEYS,
+  resolveConcreteVersionKey,
+  type ConcreteVersionKey,
+  type VersionKey,
+} from '../shared/version';
 
 interface RawEntry {
   id?: number;
@@ -32,7 +36,13 @@ interface RawSource {
 }
 
 type ImageMap = Record<string, string>;
+type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
 type AffiliationMap = Record<string, string[]>;
+
+export interface VersionedCharacterOverlayMap {
+  all: CharacterOverlayMap;
+  versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>>;
+}
 
 const KNOWN_FACTIONS_STATIC = AFFILIATIONS;
 export interface CharacterOverlay {
@@ -250,19 +260,18 @@ export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>): boolean {
 
 export function buildCharacterData(
   source: unknown,
-  images49: ImageMap,
-  images50: ImageMap,
+  imagesByVersion: ImageMapsByVersion,
   now = new Date(),
   overlays: CharacterOverlayMap = {},
-  sourceVersion: SourceVersion = '5.0',
-  images51: ImageMap = images50,
+  sourceVersion: VersionKey = 'v50',
 ): CharacterData {
   const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
+  const concreteVersion = resolveConcreteVersionKey(sourceVersion);
   const affiliationMap = extractAffiliationMap(entries);
   const knownFactions = extractKnownFactions(entries);
   const characterEntries = entries.filter(isCharacterEntry);
   const characters = characterEntries
-    .map((entry) => parseCharacterEntry(entry, images49, images50, affiliationMap, knownFactions, images51))
+    .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, concreteVersion))
     .map((character) => applyCharacterOverlay(character, overlays))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
@@ -274,14 +283,14 @@ export function buildCharacterData(
     stats: {
       sourceEntries: entries.length,
       characterCount: characters.length,
-      imageCount49: Object.keys(images49).length,
-      imageCount50: Object.keys(images50).length,
-      imageCount51: Object.keys(images51).length,
+      imageCount49: Object.keys(imagesByVersion.v49).length,
+      imageCount50: Object.keys(imagesByVersion.v50).length,
+      imageCount51: Object.keys(imagesByVersion.v51).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
       missingGenderCount: characters.filter((character) => character.gender === '未知').length,
       missingRealmCount: characters.filter((character) => character.realmTier === '未知').length,
-      missingImageCount: characters.filter((character) => IMAGE_VERSIONS.every((version) => !character.images[version])).length,
+      missingImageCount: characters.filter((character) => !character.images[concreteVersion]).length,
     },
     characters,
   };
@@ -334,6 +343,63 @@ export function parseCharacterOverlayMap(value: unknown, label = 'character over
   return overlays;
 }
 
+const overlayBucketKeys = new Set(['$all', ...CONCRETE_VERSION_KEYS]);
+
+export function parseVersionedCharacterOverlayMap(value: unknown, label = 'character overlay'): VersionedCharacterOverlayMap {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object keyed by character name or version bucket`);
+  }
+
+  if ('latest' in value) {
+    throw new Error(`${label}.latest is not supported; use ${CONCRETE_VERSION_KEYS.join(', ')} or $all`);
+  }
+
+  const entries = Object.entries(value);
+  const hasBucket = entries.some(([key]) => overlayBucketKeys.has(key));
+  if (!hasBucket) {
+    return {
+      all: parseCharacterOverlayMap(value, label),
+      versions: {},
+    };
+  }
+
+  const looseAll: Record<string, unknown> = {};
+  const versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>> = {};
+  let all: CharacterOverlayMap = {};
+
+  for (const [key, bucket] of entries) {
+    if (key === '$all') {
+      all = mergeCharacterOverlayMaps(all, parseCharacterOverlayMap(bucket, `${label}.$all`));
+      continue;
+    }
+
+    if (CONCRETE_VERSION_KEYS.includes(key as ConcreteVersionKey)) {
+      const version = key as ConcreteVersionKey;
+      versions[version] = parseCharacterOverlayMap(bucket, `${label}.${version}`);
+      continue;
+    }
+
+    looseAll[key] = bucket;
+  }
+
+  return {
+    all: mergeCharacterOverlayMaps(all, parseCharacterOverlayMap(looseAll, `${label}.$all`)),
+    versions,
+  };
+}
+
+export function resolveCharacterOverlaysForVersion(
+  referenceOverlays: CharacterOverlayMap,
+  manualOverlays: VersionedCharacterOverlayMap,
+  version: ConcreteVersionKey,
+): CharacterOverlayMap {
+  return mergeCharacterOverlayMaps(
+    referenceOverlays,
+    manualOverlays.all,
+    manualOverlays.versions[version] ?? {},
+  );
+}
+
 export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): CharacterOverlayMap {
   const merged: CharacterOverlayMap = {};
 
@@ -374,11 +440,10 @@ export function applyCharacterOverlay(character: CharacterRecord, overlays: Char
 
 export function parseCharacterEntry(
   entry: RawEntry,
-  images49: ImageMap,
-  images50: ImageMap,
+  imagesByVersion: ImageMapsByVersion,
   affiliationMap: AffiliationMap = {},
   knownFactions: string[] = [],
-  images51: ImageMap = images50,
+  selectedVersion: ConcreteVersionKey = 'v50',
 ): CharacterRecord {
   const content = normalizeText(entry.content ?? '');
   const fields = extractFields(content);
@@ -398,6 +463,8 @@ export function parseCharacterEntry(
     ...mappedAffiliations,
   ]);
   const affiliation = formatAffiliations(affiliations);
+  const images: CharacterImages = { v49: '', v50: '', v51: '' };
+  images[selectedVersion] = imagesByVersion[selectedVersion][name] ?? '';
 
   return {
     id: entry.id ?? -1,
@@ -412,11 +479,7 @@ export function parseCharacterEntry(
     realm,
     realmTier: normalizeRealmTier(realm),
     rawText: content,
-    images: {
-      v49: images49[name] ?? '',
-      v50: images50[name] ?? '',
-      v51: images51[name] ?? '',
-    },
+    images,
   };
 }
 
@@ -468,7 +531,7 @@ function parseOverlayImages(value: unknown, label: string): Partial<CharacterIma
   }
 
   const images: Partial<CharacterImages> = {};
-  for (const version of IMAGE_VERSIONS) {
+  for (const version of CONCRETE_VERSION_KEYS) {
     if (version in value) {
       images[version] = readOverlayString(value[version], `${label}.${version}`);
     }
