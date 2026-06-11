@@ -71,7 +71,7 @@ describe('parseCharacterEntry', () => {
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      images: { v49: '', v50: 'new.png', v51: '' },
+      image: 'new.png',
     });
     expect(character).not.toHaveProperty('personality');
     expect(character).not.toHaveProperty('ability');
@@ -105,7 +105,7 @@ describe('parseCharacterEntry', () => {
     expect(character.gender).toBe('女');
     expect(character.world).toBe('玄天界');
     expect(character.realmTier).toBe('合体期');
-    expect(character.images.v50).toBe('qiao.png');
+    expect(character.image).toBe('qiao.png');
   });
 
   it('does not include adjacent inline fields in the character name', () => {
@@ -121,7 +121,7 @@ describe('parseCharacterEntry', () => {
     );
 
     expect(character.name).toBe('宫银叶');
-    expect(character.images.v50).toBe('gong.png');
+    expect(character.image).toBe('gong.png');
   });
 
   it('uses known headings as field boundaries', () => {
@@ -155,7 +155,7 @@ describe('parseCharacterEntry', () => {
     expect(character.name).toBe('辟易川');
     expect(character.affiliation).toBe('北境妖王');
     expect(character.realm).toBe('金丹后期');
-    expect(character.images.v50).toBe('bi.png');
+    expect(character.image).toBe('bi.png');
   });
 
   it('combines raw and mapped affiliations into a stable multi-affiliation list', () => {
@@ -288,7 +288,7 @@ describe('buildCharacterData', () => {
       new Date('2026-06-08T00:00:00.000Z'),
     );
 
-    expect(result.schemaVersion).toBe(1);
+    expect(result.schemaVersion).toBe(2);
     expect(result.sourceVersion).toBe('v50');
     expect(result.stats.sourceEntries).toBe(2);
     expect(result.stats.characterCount).toBe(1);
@@ -296,7 +296,7 @@ describe('buildCharacterData', () => {
     expect(result.characters[0]?.name).toBe('林若悠');
   });
 
-  it('stores only the selected concrete version image in generated version data', () => {
+  it('stores the selected concrete version image as a single field in generated version data', () => {
     const source = {
       data: {
         character_book: {
@@ -326,11 +326,13 @@ describe('buildCharacterData', () => {
     );
 
     expect(result.sourceVersion).toBe('v50');
-    expect(result.stats.imageCount49).toBe(1);
-    expect(result.stats.imageCount50).toBe(1);
-    expect(result.stats.imageCount51).toBe(1);
+    expect(result.stats.imageCount).toBe(1);
+    expect(result.stats).not.toHaveProperty('imageCount49');
+    expect(result.stats).not.toHaveProperty('imageCount50');
+    expect(result.stats).not.toHaveProperty('imageCount51');
     expect(result.stats.missingImageCount).toBe(0);
-    expect(result.characters[0]?.images).toEqual({ v49: '', v50: 'new.png', v51: '' });
+    expect(result.characters[0]?.image).toBe('new.png');
+    expect(result.characters[0]).not.toHaveProperty('images');
   });
 
   it('applies overlays after generated character parsing', () => {
@@ -398,7 +400,7 @@ describe('buildCharacterData', () => {
     expect(result.characters[0]).toMatchObject({
       name: '侯小妹',
       gender: '女',
-      images: { v49: 'hou.png', v50: '' },
+      image: '',
     });
   });
 
@@ -443,7 +445,7 @@ describe('buildCharacterData', () => {
     expect(result.characters.find((character) => character.name === '侯小妹')).toMatchObject({
       sourceComment: '详细人物:侯小妹',
       gender: '女',
-      images: { v49: 'hou.png', v50: '', v51: '' },
+      image: 'hou.png',
     });
     expect(result.characters.find((character) => character.name === '白小纯')?.rawText).toContain('和侯小妹一起');
   });

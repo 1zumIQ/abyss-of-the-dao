@@ -2,15 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCharacterData } from './loadCharacterData';
 
 const validData = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   sourceVersion: 'latest',
   generatedAt: '2026-06-08T00:00:00.000Z',
   stats: {
     sourceEntries: 1,
     characterCount: 1,
-    imageCount49: 1,
-    imageCount50: 1,
-    imageCount51: 1,
+    imageCount: 1,
     excludedEntries: 0,
     namelessCount: 0,
     missingRealmCount: 0,
@@ -38,7 +36,7 @@ describe('loadCharacterData', () => {
       })),
     );
 
-    await expect(loadCharacterData()).resolves.toMatchObject({ schemaVersion: 1, sourceVersion: 'latest' });
+    await expect(loadCharacterData()).resolves.toMatchObject({ schemaVersion: 2, sourceVersion: 'latest' });
   });
 
   it('loads concrete version data from the document base', async () => {

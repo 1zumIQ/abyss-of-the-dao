@@ -277,26 +277,24 @@ export function buildCharacterData(
   const characterEntries = entries.filter(isCharacterEntry);
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, concreteVersion))
-    .map((character) => applyCharacterOverlay(character, overlays))
+    .map((character) => applyCharacterOverlay(character, overlays, concreteVersion))
     .map((character) => applyCharacterTextReplacements(character, textReplacements))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
       sourceEntries: entries.length,
       characterCount: characters.length,
-      imageCount49: Object.keys(imagesByVersion.v49).length,
-      imageCount50: Object.keys(imagesByVersion.v50).length,
-      imageCount51: Object.keys(imagesByVersion.v51).length,
+      imageCount: Object.keys(imagesByVersion[concreteVersion]).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
       missingGenderCount: characters.filter((character) => character.gender === '未知').length,
       missingRealmCount: characters.filter((character) => character.realmTier === '未知').length,
-      missingImageCount: characters.filter((character) => !character.images[concreteVersion]).length,
+      missingImageCount: characters.filter((character) => !character.image).length,
     },
     characters,
   };
@@ -457,7 +455,11 @@ export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): Chara
   return merged;
 }
 
-export function applyCharacterOverlay(character: CharacterRecord, overlays: CharacterOverlayMap): CharacterRecord {
+export function applyCharacterOverlay(
+  character: CharacterRecord,
+  overlays: CharacterOverlayMap,
+  selectedVersion: ConcreteVersionKey = 'v50',
+): CharacterRecord {
   const overlay = overlays[character.name];
   if (!overlay) return character;
 
@@ -477,7 +479,7 @@ export function applyCharacterOverlay(character: CharacterRecord, overlays: Char
     world: overlay.world ?? character.world,
     realm,
     realmTier,
-    images: overlay.images ? { ...character.images, ...overlay.images } : character.images,
+    image: overlay.images && selectedVersion in overlay.images ? (overlay.images[selectedVersion] ?? '') : character.image,
   };
 }
 
@@ -543,8 +545,7 @@ export function parseCharacterEntry(
     ...mappedAffiliations,
   ]);
   const affiliation = formatAffiliations(affiliations);
-  const images: CharacterImages = { v49: '', v50: '', v51: '' };
-  images[selectedVersion] = imagesByVersion[selectedVersion][name] ?? '';
+  const image = imagesByVersion[selectedVersion][name] ?? '';
 
   return {
     id: entry.id ?? -1,
@@ -559,7 +560,7 @@ export function parseCharacterEntry(
     realm,
     realmTier: normalizeRealmTier(realm),
     rawText: content,
-    images,
+    image,
   };
 }
 
