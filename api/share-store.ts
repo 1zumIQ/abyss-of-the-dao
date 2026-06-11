@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Redis } from '@upstash/redis';
-import { normalizeImageVersion, type ImageVersion } from '../shared/character';
 import { normalizeShareRev, type ShareRev } from '../shared/share';
+import { normalizeVersionKey, type VersionKey } from '../shared/version';
 export {
   DEFAULT_SHARE_REV,
   DEFAULT_SHARE_MESSAGE,
@@ -20,7 +20,7 @@ export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
 export type SharePayload = {
   schemaVersion: 1;
   name: string;
-  version?: ImageVersion;
+  version?: VersionKey;
   rev?: ShareRev;
   message?: string;
   fragment?: string;
@@ -67,7 +67,7 @@ function isSharePayload(value: unknown): value is SharePayload {
   return (
     payload.schemaVersion === 1 &&
     typeof payload.name === 'string' &&
-    (payload.version === undefined || normalizeImageVersion(payload.version) !== undefined) &&
+    (payload.version === undefined || normalizeVersionKey(payload.version) !== undefined) &&
     (payload.rev === undefined || normalizeShareRev(payload.rev) !== undefined) &&
     (payload.message === undefined || typeof payload.message === 'string') &&
     (payload.fragment === undefined || typeof payload.fragment === 'string')

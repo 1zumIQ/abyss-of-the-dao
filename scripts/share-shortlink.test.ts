@@ -66,6 +66,31 @@ describe('share short links', () => {
     });
   });
 
+  it('persists latest short links as the current concrete version', async () => {
+    const shareModule = await import('../api/share');
+    const { records, store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({
+      createId: () => 'latest123',
+      now: () => new Date('2026-06-10T00:00:00.000Z'),
+      store,
+    });
+
+    const response = await handlers.POST(
+      new Request('https://example.test/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '林若悠', version: 'latest' }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(records.get('share:latest123')?.payload).toMatchObject({
+      schemaVersion: 1,
+      name: '林若悠',
+      version: 'v51',
+    });
+  });
+
   it('resolves a short link through stored content while keeping the message out of generated URLs', async () => {
     const shareModule = await import('../api/share');
     const { records, store } = createMemoryStore();
@@ -118,6 +143,29 @@ describe('share short links', () => {
     expect(body).toEqual({ error: 'Share expired', expired: true });
   });
 
+  it('returns the legacy concrete version for stored payloads without a version', async () => {
+    const shareModule = await import('../api/share');
+    const { records, store } = createMemoryStore();
+    records.set('share:legacy123', {
+      ttlSeconds: 60 * 60 * 24 * 30,
+      payload: {
+        schemaVersion: 1,
+        name: '林若悠',
+        createdAt: '2026-06-10T00:00:00.000Z',
+      },
+    });
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/api/share?id=legacy123&format=json'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      name: '林若悠',
+      version: 'v51',
+    });
+  });
+
   it('serves stored share content as JSON for the landing modal', async () => {
     const shareModule = await import('../api/share');
     const { records, store } = createMemoryStore();
@@ -160,6 +208,19 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49&amp;rev=1');
     expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49&rev=1")');
+  });
+
+  it('passes direct latest long links through to OG and landing parameters', async () => {
+    const shareModule = await import('../api/share');
+    const { store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/share?name=林若悠&version=latest'));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('version=latest');
+    expect(html).toContain('https://example.test/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&amp;version=latest&amp;rev=1');
   });
 
   it('passes direct fragment share content through to the landing modal', async () => {
