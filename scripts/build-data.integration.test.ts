@@ -85,6 +85,9 @@ describe('real data build', () => {
     expectSingleImageField(data49);
     expectSingleImageField(data50);
     expectSingleImageField(data51);
+    expect(data49.stats.missingGenderCount).toBe(0);
+    expect(data50.stats.missingGenderCount).toBe(0);
+    expect(data51.stats.missingGenderCount).toBe(0);
     expect(data51.stats.missingRealmCount).toBe(0);
     expect(data51.characters.length).toBeLessThanOrEqual(170);
     expect(
@@ -141,6 +144,26 @@ describe('real data build', () => {
       realm: '六阶后期妖尊',
       realmTier: '炼虚期',
     });
+    for (const data of [data49, data50, data51]) {
+      expect(data.characters.find((item) => item.name === '柳青螭')).toMatchObject({
+        realm: '八阶大圆满',
+        realmTier: '大乘期',
+      });
+    }
+    for (const data of [data49, data50, data51]) {
+      expect(data.characters.find((item) => item.name === '朱离')).toMatchObject({
+        realm: '化神后期',
+        realmTier: '化神期',
+      });
+      expect(data.characters.find((item) => item.name === '王林')).toMatchObject({
+        realm: '金丹后期',
+        realmTier: '金丹期',
+      });
+      expect(data.characters.find((item) => item.name === '红蝶')).toMatchObject({
+        realm: '金丹大圆满',
+        realmTier: '金丹期',
+      });
+    }
     expect(data51.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
   });
 });
