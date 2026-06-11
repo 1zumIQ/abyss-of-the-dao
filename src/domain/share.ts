@@ -1,4 +1,4 @@
-import { normalizeImageVersion, type ImageVersion } from './character';
+import { normalizeVersionKey, type VersionKey } from '../../shared/version';
 import { DEFAULT_SHARE_REV, normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../../shared/share';
 export {
   DEFAULT_SHARE_REV,
@@ -15,7 +15,7 @@ export {
 
 export type ShareLandingPayload = {
   name: string;
-  version?: ImageVersion;
+  version?: VersionKey;
   rev?: ShareRev;
   message?: string;
   fragment?: string;
@@ -27,7 +27,7 @@ export function normalizeShareLandingPayload(value: unknown): ShareLandingPayloa
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
   if (!name) return null;
 
-  const version = normalizeImageVersion(payload.version);
+  const version = normalizeVersionKey(payload.version);
   const message = normalizeShareMessage(payload.message);
   const fragment = normalizeShareFragment(payload.fragment);
   const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
