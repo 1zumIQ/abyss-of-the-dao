@@ -86,9 +86,40 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('苏媚 - 《道渊》人物小全');
     expect(html).toContain('https://example.test/api/og?share=abc123xyz');
-    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v50")');
+    expect(html).toContain('window.location.replace("/?share=abc123xyz")');
     expect(html).not.toContain('秘密内容');
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
+  });
+
+  it('serves stored share content as JSON for the landing modal', async () => {
+    const shareModule = await import('../api/share');
+    const { records, store } = createMemoryStore();
+    records.set('share:frag123xyz', {
+      ttlSeconds: 60 * 60 * 24 * 30,
+      payload: {
+        schemaVersion: 1,
+        name: '林若悠',
+        version: 'v49',
+        rev: 2,
+        message: '这段很关键',
+        fragment: '## 角色信息\n- 功法/能力：空明幻体',
+        createdAt: '2026-06-10T00:00:00.000Z',
+      },
+    });
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/api/share?id=frag123xyz&format=json'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toContain('application/json');
+    expect(body).toEqual({
+      name: '林若悠',
+      version: 'v49',
+      rev: 2,
+      message: '这段很关键',
+      fragment: '## 角色信息\n- 功法/能力：空明幻体',
+    });
   });
 
   it('passes a direct long-link version parameter through to the OG image and landing page', async () => {
@@ -102,6 +133,20 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49');
     expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49")');
+  });
+
+  it('passes direct fragment share content through to the landing modal', async () => {
+    const shareModule = await import('../api/share');
+    const { store } = createMemoryStore();
+    const handlers = (shareModule as any).createShareHandlers({ store });
+
+    const response = await handlers.GET(
+      new Request('https://example.test/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE')
+    );
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('window.location.replace("/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93")');
   });
 
   it('stores fragment share data for the rev 2 OG renderer without exposing the fragment URL', async () => {
@@ -169,6 +214,7 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('林若悠 的角色设定片段 - 《道渊》人物小全');
     expect(html).toContain('https://example.test/api/og?share=frag123xyz');
+    expect(html).toContain('window.location.replace("/?share=frag123xyz")');
     expect(html).not.toContain('空明幻体');
     expect(html).not.toContain(encodeURIComponent('空明幻体'));
     expect(html).not.toContain('rev=2');

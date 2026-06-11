@@ -1,10 +1,10 @@
 import React from 'react';
 import { pathToFileURL } from 'node:url';
-import type { CharacterData, CharacterRecord } from '../src/domain/character';
+import type { CharacterData, CharacterRecord } from '../shared/character';
 import rawData from '../public/data.json';
-import { characterImageFor, normalizeImageVersion } from './character';
+import { characterImageFor, displayRealmLabel, normalizeImageVersion } from '../shared/character';
 import { getQueryParam, getRequestOrigin } from './http';
-import { normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore } from './share-store';
+import { DEFAULT_SHARE_MESSAGE, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore } from './share-store';
 
 type OgModule = typeof import('@vercel/og');
 type ImageResponseConstructor = OgModule['ImageResponse'];
@@ -96,11 +96,6 @@ function loadImageResponse(): Promise<ImageResponseConstructor> {
   return imageResponseConstructor;
 }
 
-function displayRealmLabel(realm: string | undefined, realmTier: string): string {
-  const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
-  return label || realmTier;
-}
-
 function getRealmColor(tier: string): string {
   switch (tier) {
     case '超脱境':
@@ -147,10 +142,6 @@ function resolveImageUrl(origin: string, imageUrl: string | undefined): string |
 
 function normalizeOgRev(value: unknown): 2 | undefined {
   return value === 2 || value === '2' ? 2 : undefined;
-}
-
-function normalizeDirectQueryText(value: string | undefined): string | undefined {
-  return value?.replace(/\+/g, ' ');
 }
 
 function truncateText(text: string, maxLength: number): string {
@@ -582,9 +573,9 @@ export async function GET(request: Request) {
     const origin = getRequestOrigin(request);
     const shareId = normalizeShareId(getQueryParam(request, 'share'));
     const sharePayload = shareId ? await upstashShareStore.get(shareId) : null;
-    const directFragment = normalizeShareFragment(normalizeDirectQueryText(getQueryParam(request, 'fragment')));
+    const directFragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
     const name = sharePayload?.name ?? getQueryParam(request, 'name');
-    const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectQueryText(getQueryParam(request, 'message')));
+    const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
     const fragment = sharePayload?.fragment ?? directFragment;
     const imageVersion = sharePayload?.version ?? normalizeImageVersion(getQueryParam(request, 'version')) ?? 'v51';
     const rev = sharePayload?.rev ?? normalizeOgRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
@@ -605,7 +596,7 @@ export async function GET(request: Request) {
     const imageUrl = characterImageFor(character, imageVersion);
     const fullImageUrl = resolveImageUrl(origin, imageUrl);
     const wikiAvatarUrl = resolveImageUrl(origin, '/icon-192.png') || '';
-    const customMessage = messageParam || '这个人什么都没有说喵~';
+    const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
     const ImageResponse = await loadImageResponse();
 
     return new ImageResponse(

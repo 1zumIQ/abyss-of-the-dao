@@ -9,5 +9,6 @@
     "skipLibCheck": true,
     "strict": false
   },
-  "include": ["**/*.ts", "**/*.tsx"]
+  "include": ["**/*.ts", "**/*.tsx", "../shared/**/*.ts"],
+  "exclude": ["../shared/**/*.test.ts"]
 }

@@ -1,10 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { Redis } from '@upstash/redis';
-import { normalizeImageVersion, type ImageVersion } from './character';
+import { normalizeImageVersion, type ImageVersion } from '../shared/character';
+export {
+  DEFAULT_SHARE_MESSAGE,
+  SHARE_FRAGMENT_MAX_LENGTH,
+  SHARE_MESSAGE_MAX_LENGTH,
+  getShareMessageDisplayText,
+  normalizeDirectShareText,
+  normalizeShareFragment,
+  normalizeShareId,
+  normalizeShareMessage,
+} from '../shared/share';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
-export const SHARE_MESSAGE_MAX_LENGTH = 100;
-export const SHARE_FRAGMENT_MAX_LENGTH = 800;
 
 export type SharePayload = {
   schemaVersion: 1;
@@ -44,31 +52,6 @@ export const upstashShareStore: ShareStore = {
 
 export function createShareId(): string {
   return randomBytes(9).toString('base64url');
-}
-
-export function normalizeShareId(value: string | undefined): string | undefined {
-  const id = value?.trim();
-  if (!id || !/^[A-Za-z0-9_-]{6,64}$/.test(id)) return undefined;
-  return id;
-}
-
-export function normalizeShareMessage(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const message = value.trim().slice(0, SHARE_MESSAGE_MAX_LENGTH);
-  return message || undefined;
-}
-
-export function normalizeShareFragment(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const fragment = value
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, SHARE_FRAGMENT_MAX_LENGTH);
-  return fragment || undefined;
 }
 
 function shareKey(id: string): string {

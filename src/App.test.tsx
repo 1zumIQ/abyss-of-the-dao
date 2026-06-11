@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { DEFAULT_SHARE_MESSAGE } from './domain/share';
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const IMAGE_VERSION_KEY = 'daoyuan_character_gallery_image_version';
@@ -40,7 +42,7 @@ const mockData = {
       personality: '天然呆',
       ability: '空明幻体',
       deeds: '误入上古穷奇巢穴',
-      rawText: ['## 角色信息', '**姓名**：林若悠', '**性格**：天然呆', '- 功法/能力：空明幻体'].join('\n'),
+      rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**性格**：天然呆', '**能力**：空明幻体', '- 功法/能力：空明幻体'].join('\n'),
       images: { v49: 'old-lin.png', v50: 'new-lin.png', v51: 'fresh-lin.png' },
     },
     {
@@ -78,6 +80,7 @@ async function selectImageVersion(user: ReturnType<typeof userEvent.setup>, labe
 
 describe('App', () => {
   beforeEach(() => {
+    window.history.replaceState({}, '', '/');
     window.localStorage.clear();
     vi.stubGlobal(
       'fetch',
@@ -328,6 +331,143 @@ describe('App', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(openButton).toHaveFocus();
+  });
+
+  it('opens a direct fragment share with inline highlight and comment button', async () => {
+    const user = userEvent.setup();
+    window.history.pushState(
+      {},
+      '',
+      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
+    );
+
+    render(<App />);
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+
+    expect(getImageVersionCombobox()).toHaveTextContent('4.9');
+    expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
+    expect(sharedHighlight).not.toBeNull();
+    expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
+    expect(within(dialog).getByRole('button', { name: '分享' })).not.toHaveClass('share-fragment-active');
+    expect(window.location.search).toBe('');
+
+    const commentButton = within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' });
+    await user.click(commentButton);
+
+    const popover = await screen.findByRole('status');
+    expect(popover).toHaveTextContent('这段很关键');
+    expect(dialog).not.toContainElement(popover);
+    expect(sharedHighlight).not.toContainElement(popover);
+  });
+
+  it('shows the inline comment button for a fragment share even without a custom message', async () => {
+    const user = userEvent.setup();
+    window.history.pushState(
+      {},
+      '',
+      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+    );
+
+    render(<App />);
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+
+    expect(sharedHighlight).not.toBeNull();
+
+    await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+
+    const popover = await screen.findByRole('status');
+    expect(popover).toHaveTextContent(DEFAULT_SHARE_MESSAGE);
+    expect(popover).not.toHaveTextContent('暂无评论');
+  });
+
+  it('highlights a shared fragment that crosses markdown formatting nodes', async () => {
+    const user = userEvent.setup();
+    window.history.pushState(
+      {},
+      '',
+      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E8%BA%AB%E4%BB%BD%EF%BC%9A%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3&message=%E8%B7%A8%E8%8A%82%E7%82%B9%E7%89%87%E6%AE%B5',
+    );
+
+    render(<App />);
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+
+    expect(sharedHighlight).not.toBeNull();
+    expect(sharedHighlight).toHaveTextContent('身份：玉灵宫圣女');
+
+    await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('跨节点片段');
+  });
+
+  it('preserves a direct fragment share across StrictMode remount while cleaning the URL', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
+    );
+
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+
+    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
+    expect(sharedHighlight).not.toBeNull();
+    expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
+    expect(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' })).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+  });
+
+  it('opens a short fragment share by resolving the stored payload without exposing the message in the URL', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/?share=frag123xyz');
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        return new Response(
+          JSON.stringify({
+            name: '林若悠',
+            version: 'v49',
+            rev: 2,
+            message: '这段很关键',
+            fragment: '功法/能力：空明幻体',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+
+      return {
+        ok: true,
+        json: async () => mockData,
+      } as Response;
+    });
+
+    render(<App />);
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
+    expect(sharedHighlight).not.toBeNull();
+    expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
+    expect(window.location.search).toBe('');
+    expect(window.location.href).not.toContain('这段很关键');
+
+    await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
   it('locks page scrolling while the details modal is open', async () => {

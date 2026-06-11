@@ -1,8 +1,8 @@
-import type { CharacterData, CharacterRecord } from '../src/domain/character';
+import type { CharacterData, CharacterRecord } from '../shared/character';
 import data from '../public/data.json';
-import { normalizeImageVersion, type ImageVersion } from './character';
+import { normalizeImageVersion, type ImageVersion } from '../shared/character';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './http';
-import { createShareId, normalizeShareFragment, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
+import { createShareId, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
 
 type ShareHandlersOptions = {
   createId?: () => string;
@@ -84,15 +84,29 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
     async GET(request: Request) {
       const origin = getRequestOrigin(request);
       const shareId = getShareId(request);
+      const wantsJson = getQueryParam(request, 'format') === 'json';
       if (shareId) {
         const payload = await store.get(shareId);
         if (!payload) {
-          return Response.redirect(origin, 302);
+          return wantsJson ? jsonResponse({ error: 'Share not found' }, 404) : Response.redirect(origin, 302);
         }
 
         const character = findCharacter(payload.name);
         if (!character) {
-          return Response.redirect(origin, 302);
+          return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : Response.redirect(origin, 302);
+        }
+
+        if (wantsJson) {
+          return jsonResponse(
+            {
+              name: character.name,
+              ...(payload.version ? { version: payload.version } : {}),
+              ...(payload.rev ? { rev: payload.rev } : {}),
+              ...(payload.message ? { message: payload.message } : {}),
+              ...(payload.fragment ? { fragment: payload.fragment } : {}),
+            },
+            200
+          );
         }
 
         return buildShareResponse({
@@ -107,18 +121,18 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       }
 
       const name = getQueryParam(request, 'name');
-      const message = normalizeShareMessage(getQueryParam(request, 'message'));
-      const fragment = normalizeShareFragment(getQueryParam(request, 'fragment'));
+      const message = normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
+      const fragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
       const version = normalizeImageVersion(getQueryParam(request, 'version'));
       const rev = normalizeShareRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
 
       if (!name) {
-        return Response.redirect(origin, 302);
+        return wantsJson ? jsonResponse({ error: 'Share id is required' }, 400) : Response.redirect(origin, 302);
       }
 
       const character = findCharacter(name);
       if (!character) {
-        return Response.redirect(origin, 302);
+        return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : Response.redirect(origin, 302);
       }
 
       return buildShareResponse({ origin, character, message, fragment, version, rev });
@@ -173,9 +187,23 @@ function buildShareResponse(options: ShareHtmlOptions) {
 function buildShareHtml({ character, origin, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
   const isFragmentShare = rev === 2 || Boolean(fragment);
   const title = isFragmentShare ? `${character.name} 的角色设定片段 - 《道渊》人物小全` : `${character.name} - 《道渊》人物小全`;
-  const redirectParams = new URLSearchParams({ name: character.name });
-  if (version) {
-    redirectParams.set('version', version);
+  const redirectParams = new URLSearchParams();
+  if (shareId) {
+    redirectParams.set('share', shareId);
+  } else {
+    redirectParams.set('name', character.name);
+    if (version) {
+      redirectParams.set('version', version);
+    }
+    if (rev) {
+      redirectParams.set('rev', String(rev));
+    }
+    if (message) {
+      redirectParams.set('message', message);
+    }
+    if (fragment) {
+      redirectParams.set('fragment', fragment);
+    }
   }
   const redirectPath = `/?${redirectParams.toString()}`;
   const ogImageUrl = new URL('/api/og', origin);
