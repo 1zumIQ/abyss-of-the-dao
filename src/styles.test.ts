@@ -98,6 +98,10 @@ describe('styles', () => {
     expect(readRule('.card-heading')).toContain('align-items: baseline;');
     expect(readRule('.card-body h2')).toContain('white-space: nowrap;');
     expect(readRule('.card-body h2')).toContain('text-overflow: ellipsis;');
+    expect(readRule('.card-title-line')).toContain('flex: 1 1 0;');
+    expect(readRule('.card-title-line')).toContain('min-width: 0;');
+    expect(readRule('.card-affiliation')).toContain('flex: 0 1 auto;');
+    expect(readRule('.card-affiliation')).toContain('max-width: 46%;');
     expect(readRule('.card-affiliation')).toContain('text-align: right;');
     expect(readRule('.card-affiliation')).toContain('white-space: nowrap;');
     expect(readRule('.card-body p')).toContain('height: 2.9em;');
