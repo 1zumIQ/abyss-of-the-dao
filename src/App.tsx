@@ -99,35 +99,44 @@ export function App() {
     const params = readBootShareParams();
 
     setError('');
-    loadCharacterData()
-      .then(async (nextData) => {
-        if (!cancelled) {
-          setData(nextData);
-          const versionParam = normalizeImageVersion(params.get('version'));
-          if (versionParam) {
-            setStoredImageVersion(versionParam);
-          }
+    Promise.all([
+      loadCharacterData(),
+      resolveShareLandingPayload(params)
+    ])
+      .then(([nextData, landingPayload]) => {
+        if (cancelled) return;
 
-          const landingPayload = await resolveShareLandingPayload(params);
-          if (cancelled) return;
-          if (!landingPayload) {
-            clearBootShareParams();
-            return;
-          }
+        const versionParam = normalizeImageVersion(params.get('version'));
+        if (versionParam) {
+          setStoredImageVersion(versionParam);
+        }
 
-          if (landingPayload.version) {
-            setStoredImageVersion(landingPayload.version);
-          }
+        if (landingPayload?.version) {
+          setStoredImageVersion(landingPayload.version);
+        }
 
+        let charToSelect = null;
+        let shareLandingToSet = null;
+
+        if (landingPayload) {
           const char = nextData.characters.find((c) => c.name === landingPayload.name || c.aliases.includes(landingPayload.name));
           if (char) {
-            setSelected(char);
+            charToSelect = char;
             if (hasVisibleShareContent(landingPayload)) {
-              setShareLanding({ ...landingPayload, name: char.name });
+              shareLandingToSet = { ...landingPayload, name: char.name };
             }
           }
-          clearBootShareParams();
         }
+
+        setData(nextData);
+        if (charToSelect) {
+          setSelected(charToSelect);
+        }
+        if (shareLandingToSet) {
+          setShareLanding(shareLandingToSet);
+        }
+
+        clearBootShareParams();
       })
       .catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : '人物数据加载失败');
