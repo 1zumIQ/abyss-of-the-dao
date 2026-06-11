@@ -4,7 +4,7 @@ import type { CharacterData, CharacterRecord } from '../shared/character';
 import rawData from '../public/data.json';
 import { characterImageFor, displayRealmLabel, normalizeImageVersion } from '../shared/character';
 import { getQueryParam, getRequestOrigin } from './http';
-import { DEFAULT_SHARE_MESSAGE, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore } from './share-store';
+import { DEFAULT_SHARE_MESSAGE, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore, type ShareStore } from './share-store';
 
 type OgModule = typeof import('@vercel/og');
 type ImageResponseConstructor = OgModule['ImageResponse'];
@@ -57,6 +57,10 @@ type OgTag = {
   value: string;
   color: string;
   limit: number;
+};
+type OgHandlerOptions = {
+  store?: Pick<ShareStore, 'get'>;
+  loadImageResponse?: () => Promise<ImageResponseConstructor>;
 };
 
 const DISCORD = {
@@ -568,50 +572,171 @@ function linesReferToSameFragment(fragmentLine: string, sourceLine: string): boo
   return shorter.length >= 4 && longer.includes(shorter);
 }
 
-export async function GET(request: Request) {
-  try {
-    const origin = getRequestOrigin(request);
-    const shareId = normalizeShareId(getQueryParam(request, 'share'));
-    const sharePayload = shareId ? await upstashShareStore.get(shareId) : null;
-    const directFragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
-    const name = sharePayload?.name ?? getQueryParam(request, 'name');
-    const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
-    const fragment = sharePayload?.fragment ?? directFragment;
-    const imageVersion = sharePayload?.version ?? normalizeImageVersion(getQueryParam(request, 'version')) ?? 'v51';
-    const rev = sharePayload?.rev ?? normalizeOgRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
+export function createOgHandler(options: OgHandlerOptions = {}) {
+  const store = options.store ?? upstashShareStore;
+  const getImageResponse = options.loadImageResponse ?? loadImageResponse;
 
-    if (!name) {
-      return new Response('Name is required', { status: 400 });
-    }
+  return {
+    async GET(request: Request) {
+      try {
+        const origin = getRequestOrigin(request);
+        const shareId = normalizeShareId(getQueryParam(request, 'share'));
+        const sharePayload = shareId ? await store.get(shareId) : null;
+        const shouldRenderExpiredFallback = getQueryParam(request, 'expired') === '1' || Boolean(shareId && !sharePayload);
+        const wikiAvatarUrl = resolveImageUrl(origin, '/icon-192.png') || '';
 
-    const data = rawData as CharacterData;
-    const character = data.characters.find(
-      (c: CharacterRecord) => c.name === name || c.aliases.includes(name)
-    );
+        if (shouldRenderExpiredFallback) {
+          const ImageResponse = await getImageResponse();
+          return new ImageResponse(renderExpiredShareOg({ wikiAvatarUrl }), {
+            width: OG_WIDTH,
+            height: OG_HEIGHT,
+          });
+        }
 
-    if (!character) {
-      return new Response('Character not found', { status: 404 });
-    }
+        const directFragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
+        const name = sharePayload?.name ?? getQueryParam(request, 'name');
+        const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
+        const fragment = sharePayload?.fragment ?? directFragment;
+        const imageVersion = sharePayload?.version ?? normalizeImageVersion(getQueryParam(request, 'version')) ?? 'v51';
+        const rev = sharePayload?.rev ?? normalizeOgRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
 
-    const imageUrl = characterImageFor(character, imageVersion);
-    const fullImageUrl = resolveImageUrl(origin, imageUrl);
-    const wikiAvatarUrl = resolveImageUrl(origin, '/icon-192.png') || '';
-    const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
-    const ImageResponse = await loadImageResponse();
+        if (!name) {
+          return new Response('Name is required', { status: 400 });
+        }
 
-    return new ImageResponse(
-      rev === 2
-        ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, wikiAvatarUrl })
-        : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, wikiAvatarUrl }),
-      {
-        width: OG_WIDTH,
-        height: OG_HEIGHT,
+        const data = rawData as CharacterData;
+        const character = data.characters.find(
+          (c: CharacterRecord) => c.name === name || c.aliases.includes(name)
+        );
+
+        if (!character) {
+          return new Response('Character not found', { status: 404 });
+        }
+
+        const imageUrl = characterImageFor(character, imageVersion);
+        const fullImageUrl = resolveImageUrl(origin, imageUrl);
+        const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
+        const ImageResponse = await getImageResponse();
+
+        return new ImageResponse(
+          rev === 2
+            ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, wikiAvatarUrl })
+            : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, wikiAvatarUrl }),
+          {
+            width: OG_WIDTH,
+            height: OG_HEIGHT,
+          }
+        );
+      } catch (e: any) {
+        console.error(e);
+        return new Response('Failed to generate image', { status: 500 });
       }
-    );
-  } catch (e: any) {
-    console.error(e);
-    return new Response('Failed to generate image', { status: 500 });
-  }
+    },
+  };
+}
+
+const defaultHandler = createOgHandler();
+
+export async function GET(request: Request) {
+  return defaultHandler.GET(request);
+}
+
+function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        width: '100%',
+        height: '100%',
+        padding: '0',
+        backgroundColor: DISCORD.panelBg,
+        color: DISCORD.textNormal,
+        fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          height: '100%',
+          overflow: 'hidden',
+          border: `1px solid ${DISCORD.border}`,
+          borderLeft: 'none',
+          backgroundColor: DISCORD.panelBg,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            width: `${OG_ACCENT_WIDTH}px`,
+            height: '100%',
+            backgroundColor: DISCORD.blurple,
+          }}
+        />
+        <div
+          style={{
+            display: 'flex',
+            flex: 1,
+            padding: '48px 56px',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: '28px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div
+              style={{
+                display: 'flex',
+                width: '56px',
+                height: '56px',
+                borderRadius: '28px',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: `2px solid ${DISCORD.blurple}`,
+                overflow: 'hidden',
+              }}
+            >
+              <img
+                src={wikiAvatarUrl}
+                alt="道渊人物WIKI"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  borderRadius: '28px',
+                }}
+              />
+            </div>
+            <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '22px', fontWeight: 800 }}>
+              分享自道渊人物WIKI
+            </div>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              color: DISCORD.link,
+              fontSize: '78px',
+              fontWeight: 900,
+              lineHeight: 1,
+            }}
+          >
+            分享已过期
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              maxWidth: '820px',
+              color: DISCORD.textNormal,
+              fontSize: '34px',
+              fontWeight: 700,
+              lineHeight: 1.35,
+            }}
+          >
+            进入《道渊》人物小全首页，继续查看角色图鉴。
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function renderDiscordDefaultOg({
@@ -1563,6 +1688,7 @@ function getFragmentStackHeight(
 }
 
 export const __ogLayoutForTest = {
+  createOgHandler,
   fitContextLines,
   getMessageLayout: getOgMessageLayout,
   getSelectedFragmentLayout,

@@ -78,4 +78,39 @@ describe('OG fragment context layout', () => {
     expect(renderedText).toMatch(/\.\.\.$/);
     expect(lastLine?.contentWidthPx).toBeLessThanOrEqual(lastLine?.widthPx);
   });
+
+  it('renders an expired share fallback image when the short link payload is missing', async () => {
+    const rendered: unknown[] = [];
+    class FakeImageResponse extends Response {
+      constructor(element: unknown) {
+        rendered.push(element);
+        super('image');
+      }
+    }
+
+    const handler = __ogLayoutForTest.createOgHandler({
+      store: {
+        async get() {
+          return null;
+        },
+      },
+      loadImageResponse: async () => FakeImageResponse,
+    });
+
+    const response = await handler.GET(new Request('https://example.test/api/og?share=expired1'));
+    const renderedText = collectText(rendered[0]);
+
+    expect(response.status).toBe(200);
+    expect(renderedText).toContain('分享已过期');
+    expect(renderedText).toContain('进入《道渊》人物小全首页');
+  });
 });
+
+function collectText(value: unknown): string {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (!value || typeof value !== 'object') return '';
+  if (Array.isArray(value)) return value.map(collectText).join('');
+
+  const node = value as { props?: { children?: unknown } };
+  return collectText(node.props?.children);
+}

@@ -13,7 +13,14 @@ import { useLocalStorageState } from './hooks/useLocalStorage';
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const IMAGE_VERSION_KEY = 'daoyuan_character_gallery_image_version';
+const SHARE_EXPIRED_PARAM = 'shareExpired';
+const SHARE_EXPIRED_TOAST = '分享链接已过期';
 let bootShareSearch: string | null = null;
+
+type ShareLandingResolution = {
+  payload: ShareLandingPayload | null;
+  expired: boolean;
+};
 
 function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -25,7 +32,7 @@ function sanitizeImageVersion(value: unknown): ImageVersion {
 }
 
 function hasShareLandingParams(params: URLSearchParams): boolean {
-  return ['share', 'name', 'version', 'rev', 'message', 'fragment'].some((param) => params.has(param));
+  return ['share', 'name', 'version', 'rev', 'message', 'fragment', SHARE_EXPIRED_PARAM].some((param) => params.has(param));
 }
 
 function readBootShareParams(): URLSearchParams {
@@ -47,25 +54,31 @@ function hasVisibleShareContent(payload: ShareLandingPayload): boolean {
   return Boolean(payload.message || payload.fragment);
 }
 
-async function resolveShareLandingPayload(params: URLSearchParams): Promise<ShareLandingPayload | null> {
+async function resolveShareLandingPayload(params: URLSearchParams): Promise<ShareLandingResolution> {
   const shareId = normalizeShareId(params.get('share'));
   if (shareId) {
     try {
       const response = await fetch(`/api/share?id=${encodeURIComponent(shareId)}&format=json`);
-      if (!response.ok) return null;
-      return normalizeShareLandingPayload(await response.json());
+      if (response.status === 410) {
+        return { payload: null, expired: true };
+      }
+      if (!response.ok) return { payload: null, expired: false };
+      return { payload: normalizeShareLandingPayload(await response.json()), expired: false };
     } catch {
-      return null;
+      return { payload: null, expired: false };
     }
   }
 
-  return normalizeShareLandingPayload({
-    name: params.get('name'),
-    version: params.get('version'),
-    rev: params.get('rev'),
-    message: normalizeDirectShareText(params.get('message')),
-    fragment: normalizeDirectShareText(params.get('fragment')),
-  });
+  return {
+    payload: normalizeShareLandingPayload({
+      name: params.get('name'),
+      version: params.get('version'),
+      rev: params.get('rev'),
+      message: normalizeDirectShareText(params.get('message')),
+      fragment: normalizeDirectShareText(params.get('fragment')),
+    }),
+    expired: params.get(SHARE_EXPIRED_PARAM) === '1',
+  };
 }
 
 export function App() {
@@ -81,6 +94,7 @@ export function App() {
   const [storedImageVersion, setStoredImageVersion] = useLocalStorageState<unknown>(IMAGE_VERSION_KEY, DEFAULT_IMAGE_VERSION);
   const [selected, setSelected] = useState<CharacterRecord | null>(null);
   const [shareLanding, setShareLanding] = useState<ShareLandingPayload | null>(null);
+  const [shareToastMessage, setShareToastMessage] = useState('');
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const imageVersion = useMemo(() => sanitizeImageVersion(storedImageVersion), [storedImageVersion]);
@@ -95,6 +109,13 @@ export function App() {
   }, [imageVersion, setStoredImageVersion, storedImageVersion]);
 
   useEffect(() => {
+    if (!shareToastMessage) return;
+
+    const timeout = window.setTimeout(() => setShareToastMessage(''), 2400);
+    return () => window.clearTimeout(timeout);
+  }, [shareToastMessage]);
+
+  useEffect(() => {
     let cancelled = false;
     const params = readBootShareParams();
 
@@ -103,12 +124,17 @@ export function App() {
       loadCharacterData(),
       resolveShareLandingPayload(params)
     ])
-      .then(([nextData, landingPayload]) => {
+      .then(([nextData, landingResolution]) => {
         if (cancelled) return;
 
+        const landingPayload = landingResolution.payload;
         const versionParam = normalizeImageVersion(params.get('version'));
         if (versionParam) {
           setStoredImageVersion(versionParam);
+        }
+
+        if (landingResolution.expired) {
+          setShareToastMessage(SHARE_EXPIRED_TOAST);
         }
 
         if (landingPayload?.version) {
@@ -255,6 +281,12 @@ export function App() {
             shareLanding={shareLanding?.name === selected.name ? shareLanding : undefined}
           />
         </Suspense>
+      ) : null}
+
+      {shareToastMessage ? (
+        <div role="status" className="share-toast">
+          {shareToastMessage}
+        </div>
       ) : null}
     </main>
   );
