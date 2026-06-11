@@ -1,8 +1,16 @@
 import React from 'react';
 import { pathToFileURL } from 'node:url';
 import type { CharacterData, CharacterRecord } from '../shared/character';
-import rawData from '../public/data.json';
-import { characterImageFor, displayRealmLabel, normalizeImageVersion } from '../shared/character';
+import latestData from '../public/data.json';
+import data49 from '../public/data/v49.json';
+import data50 from '../public/data/v50.json';
+import data51 from '../public/data/v51.json';
+import { characterImageFor, displayRealmLabel } from '../shared/character';
+import {
+  LEGACY_SHARE_VERSION_KEY,
+  normalizeVersionKey,
+  type VersionKey,
+} from '../shared/version';
 import { getQueryParam, getRequestOrigin } from './http';
 import { DEFAULT_SHARE_MESSAGE, DEFAULT_SHARE_REV, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, normalizeShareRev, upstashShareStore, type ShareStore } from './share-store';
 
@@ -85,6 +93,12 @@ const FRAGMENT_MESSAGE_FONT_SIZE = 22;
 const FRAGMENT_MESSAGE_FONT_WEIGHT = 650;
 const FRAGMENT_MESSAGE_LINE_HEIGHT = 1.34;
 const FRAGMENT_MESSAGE_MAX_LINES = 3;
+const characterDataByVersion: Record<VersionKey, CharacterData> = {
+  latest: latestData as CharacterData,
+  v49: data49 as CharacterData,
+  v50: data50 as CharacterData,
+  v51: data51 as CharacterData,
+};
 
 // Resolve through CommonJS so Vercel's tracer bundles @vercel/og, then import
 // the resolved ESM file URL at runtime without calling require() on the module.
@@ -593,14 +607,17 @@ export function createOgHandler(options: OgHandlerOptions = {}) {
         const name = sharePayload?.name ?? getQueryParam(request, 'name');
         const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
         const fragment = sharePayload?.fragment ?? directFragment;
-        const imageVersion = sharePayload?.version ?? normalizeImageVersion(getQueryParam(request, 'version')) ?? 'v51';
+        const directVersion = normalizeVersionKey(getQueryParam(request, 'version'));
+        const version = sharePayload
+          ? (sharePayload.version ?? LEGACY_SHARE_VERSION_KEY)
+          : (directVersion ?? 'latest');
         const rev = fragment ? 2 : (sharePayload?.rev ?? normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
 
         if (!name) {
           return new Response('Name is required', { status: 400 });
         }
 
-        const data = rawData as CharacterData;
+        const data = characterDataByVersion[version];
         const character = data.characters.find(
           (c: CharacterRecord) => c.name === name || c.aliases.includes(name)
         );
@@ -609,7 +626,7 @@ export function createOgHandler(options: OgHandlerOptions = {}) {
           return new Response('Character not found', { status: 404 });
         }
 
-        const imageUrl = characterImageFor(character, imageVersion);
+        const imageUrl = characterImageFor(character, version);
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
         const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
         const ImageResponse = await getImageResponse();

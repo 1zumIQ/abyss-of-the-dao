@@ -69,6 +69,7 @@ describe('Vercel API module format', () => {
       const compiledOg = readFileSync(join(outputDir, 'api/og.js'), 'utf8');
       const compiledSharedCharacter = readFileSync(join(outputDir, 'shared/character.js'), 'utf8');
       const compiledSharedShare = readFileSync(join(outputDir, 'shared/share.js'), 'utf8');
+      const compiledSharedVersion = readFileSync(join(outputDir, 'shared/version.js'), 'utf8');
       expect(compiledOg).not.toContain('require("@vercel/og")');
       expect(compiledOg).not.toContain("require('@vercel/og')");
       expect(compiledShare).not.toContain('require("../src/domain/character")');
@@ -76,9 +77,12 @@ describe('Vercel API module format', () => {
       expect(compiledOg).not.toContain('require("../src/domain/character")');
       expect(compiledShareStore).not.toContain('require("../share-common")');
       expect(compiledOg).toContain('require("../shared/character")');
+      expect(compiledShare).toContain('require("../shared/version")');
+      expect(compiledOg).toContain('require("../shared/version")');
       expect(compiledShareStore).toContain('require("../shared/share")');
       expect(compiledSharedCharacter).toContain('function characterImageFor');
       expect(compiledSharedShare).toContain('DEFAULT_SHARE_MESSAGE');
+      expect(compiledSharedVersion).toContain('function normalizeVersionKey');
       expect(compiledOg).toContain('return import(specifier)');
       expect(compiledOg).toContain('require.resolve("@vercel/og")');
       expect(compiledOg).toContain('pathToFileURL');
