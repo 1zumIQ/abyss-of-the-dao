@@ -13,9 +13,9 @@
    - `public/data/v50.json`
    - `public/data/v51.json`
    - `public/data.json`
-2. 页面只保留一个“版本”选择器。选择 `latest`、`4.9`、`5.0`、`5.1` 时强绑定对应人设和图片。
+2. 页面只保留一个“版本”选择器。选择 `latest`、`4.9`、`5.0`、`5.1` 时强绑定页面列表的人设和图片，并作为普通打开人物详情的默认版本。
 3. 继续直接使用旧分享字段 `version: "v49" | "v50" | "v51" | "latest"`，不新增 `contentVersion` 或 `imageVersion` 字段。
-4. 分享 API、分享落地页和 OG 渲染都按 `version` 选择对应数据集，不跨版本查找人物。
+4. 分享 API、分享落地页和 OG 渲染都按 `version` 选择对应数据集，不跨版本查找人物；前端分享入口只用 `version` 决定初始详情弹窗版本，不改写页面默认版本。
 5. `character-overrides.json` 支持跨版本修正和版本专属修正，并兼容当前按人物名直接索引的旧结构。
 6. 增加 `shared/version.ts` 作为前端、API、OG、构建脚本共享的版本解析入口。
 7. 保留 `public/data.json` 作为 `latest` 对应的数据文件；当前 `latest` 解析到 `v51`，未来只需要调整共享版本配置。
@@ -181,33 +181,52 @@ export function isConcreteVersionKey(value: VersionKey): value is ConcreteVersio
 
 ## 前端加载
 
-前端启动时确定目标版本：
+前端有两个版本状态：
 
-1. 分享落地参数或 KV 返回值中的 `version`。
-2. localStorage 中保存的版本。
-3. 默认 `latest`。
+- `pageVersion`：页面默认版本，来自 localStorage，缺失或非法时使用 `DEFAULT_VERSION_KEY`。它驱动页面列表、筛选结果、页面版本选择器，以及普通点击人物时的详情弹窗初始版本。
+- `modalVersion`：详情弹窗当前版本，只在弹窗打开时存在。普通点击人物时等于 `pageVersion`；分享 URL 或短链带版本时等于分享 payload 的 `version`；弹窗内切换版本只更新 `modalVersion`。
 
-然后请求：
+页面启动时先确定 `pageVersion`，并请求：
 
 ```ts
-new URL(dataPathForVersion(version), document.baseURI)
+new URL(dataPathForVersion(pageVersion), document.baseURI)
 ```
 
 也就是说：
 
-- `latest` 请求 `data.json`。
-- `v49`、`v50`、`v51` 请求 `data/v49.json`、`data/v50.json`、`data/v51.json`。
+- `pageVersion = latest` 请求 `data.json`。
+- `pageVersion = v49`、`v50`、`v51` 请求 `data/v49.json`、`data/v50.json`、`data/v51.json`。
 
 用户切换版本时：
 
 - 写入 localStorage。
-- 加载对应版本数据。
-- 清空当前打开的人物弹窗和分享落地状态，避免旧版本人物对象残留。
+- 后台加载对应版本数据，加载完成后一次性替换页面列表。
+- 页面加载新版本时不清空旧列表，不让整页回到 loading 状态；可以在版本选择器附近显示轻量加载状态。
+- 关闭当前打开的人物弹窗并清空分享落地状态，避免旧版本人物对象残留。
 - 保留搜索词、筛选项和收藏列表。
 
 收藏仍按人物名保存，不按版本拆分。同名角色跨版本保持收藏状态。
 
-如果指定版本数据加载失败，显示错误状态和重试入口。分享指定版本加载失败时不自动降级到最新版本，因为降级会破坏旧链接按旧人设匹配的承诺。
+页面数据和弹窗数据共享同一个内存缓存，例如 `Map<VersionKey, CharacterData>`。同一会话中已经加载过的版本可以直接复用，避免页面和弹窗重复请求同一份 JSON。
+
+分享入口处理规则：
+
+- 直接 URL 或短链 payload 中的 `version` 不写入 localStorage。
+- 页面版本选择器仍显示 localStorage 的 `pageVersion`，例如本地默认是 `latest` 时继续显示“最新”。
+- 如果分享版本和 `pageVersion` 不同，前端额外加载分享版本的数据，只用于打开详情弹窗。
+- 关闭分享弹窗后分享态清空；之后再打开其它人物时，弹窗初始版本回到 `pageVersion`。
+
+详情弹窗规则：
+
+- 分享弹窗和普通弹窗使用同一个 `CharacterModal`。
+- 弹窗顶部显示当前 `modalVersion` 的紧凑版本 tag，例如 `最新`、`5.1`、`5.0`、`4.9`，不显示“分享来自”之类的额外说明。
+- 弹窗内提供版本切换入口；切换只影响当前弹窗，不写入 localStorage，不改变页面列表，也不改变页面版本选择器。
+- 弹窗切换版本时，从缓存或网络加载目标版本数据，并用同名或别名查找当前人物。
+- 如果目标版本找不到当前人物，弹窗显示“该人物在此版本不可用”的状态，页面列表保持不变。
+
+新增弹窗 tag 和版本切换控件的样式应遵守 `AGENTS.md` 中的响应式单位约束：移动端尺寸、间距和高度控制使用 `rem`、`%`、`vw`、`dvh` 等单位，不使用硬编码 `px` 控制布局。
+
+如果页面版本数据加载失败，保留已有页面列表并显示错误提示或重试入口。分享或弹窗版本数据加载失败时只在弹窗内显示错误状态，不自动降级到最新版本，因为降级会破坏旧链接按旧人设匹配的承诺。
 
 ## 分享 API
 
@@ -224,7 +243,7 @@ new URL(dataPathForVersion(version), document.baseURI)
 
 - 从 KV 读取 payload。
 - 返回 `name`、`version`、`rev`、`message`、`fragment`。新写入的短链通常返回具体版本键；如果历史 payload 中已经存在 `latest`，读取时按 `latest` 解析；如果历史 payload 缺少 `version`，按 `LEGACY_SHARE_VERSION_KEY` 补齐后返回。
-- 前端按返回的 `version` 加载对应数据，再打开人物。
+- 前端按返回的 `version` 加载弹窗数据并打开人物，但不把该版本写入 localStorage，也不改变页面版本选择器。
 
 `/share/:id`：
 
@@ -265,7 +284,7 @@ new URL(dataPathForVersion(version), document.baseURI)
 - 已有长链接里的 `version=v49` 直接有效。
 - 缺少 `version` 的普通入口按 `latest` 处理；缺少 `version` 的历史 KV payload 按 `LEGACY_SHARE_VERSION_KEY` 处理，当前为 `v51`。
 - `public/data.json` 保持存在，作为 `latest` 数据文件；当前人物内容等同 `v51`。
-- 现有分享 schemaVersion 可以保持为 `1`，因为字段名和存储形状未变；语义变化由代码统一解释为页面数据版本。
+- 现有分享 schemaVersion 可以保持为 `1`，因为字段名和存储形状未变；语义变化由代码统一解释为人物数据版本，前端再按入口区分页面默认版本和弹窗临时版本。
 
 ## 错误处理
 
@@ -279,8 +298,8 @@ new URL(dataPathForVersion(version), document.baseURI)
 
 运行时：
 
-- 数据文件请求失败时显示错误状态和重试入口。
-- 分享版本对应数据加载失败时不降级。
+- 页面版本数据请求失败时保留已有页面列表，并显示错误提示或重试入口。
+- 分享或弹窗版本对应数据加载失败时只在弹窗内显示错误状态，不降级。
 - 分享人物在指定版本中不存在时不跨版本查找。
 - 当前版本人物缺图片时显示占位头像。
 
@@ -312,10 +331,15 @@ new URL(dataPathForVersion(version), document.baseURI)
 - 默认加载 `data.json`。
 - localStorage 中的 `v49` 会让页面加载 `data/v49.json`。
 - localStorage 中的 `latest` 会让页面加载 `data.json`。
-- URL 或分享 payload 中的 `version=v49` 优先于 localStorage。
-- URL 或分享 payload 中的 `version=latest` 优先于 localStorage，并加载 `data.json`。
-- 切换版本会请求对应数据文件，并更新人物列表、详情图片和分享使用的版本。
-- 版本切换会关闭当前弹窗，避免旧人物对象残留。
+- URL 或分享 payload 中的 `version=v49` 会打开 `v49` 弹窗，但页面选择器仍显示 localStorage 的默认版本。
+- URL 或分享 payload 中的 `version=latest` 会打开 `latest` 弹窗，但不改写 localStorage。
+- 关闭分享弹窗后，再打开其它人物会使用页面默认版本。
+- 页面切换版本会请求对应数据文件，并更新人物列表、详情图片和新建分享使用的版本。
+- 页面切换版本时旧列表保持可见，直到新版本数据加载完成，不显示整页 loading 闪烁。
+- 页面版本切换会关闭当前弹窗，避免旧人物对象残留。
+- 普通弹窗和分享弹窗都显示同一个版本 tag 和同一个版本切换入口。
+- 弹窗内切换版本只更新当前弹窗，不写入 localStorage，不改变页面列表。
+- 弹窗内切换到不存在该人物的版本时显示弹窗内不可用状态。
 
 分享/API 测试：
 
