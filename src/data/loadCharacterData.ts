@@ -1,18 +1,20 @@
-import { SUPPORTED_SOURCE_VERSIONS, type CharacterData, type SourceVersion } from '../domain/character';
+import { dataPathForVersion, normalizeVersionKey, type VersionKey } from '../../shared/version';
+import type { CharacterData } from '../domain/character';
 
-export async function loadCharacterData(): Promise<CharacterData> {
-  const response = await fetch(new URL('data.json', document.baseURI).toString());
+export async function loadCharacterData(version: VersionKey = 'latest'): Promise<CharacterData> {
+  const dataPath = dataPathForVersion(version);
+  const response = await fetch(new URL(dataPath, document.baseURI).toString());
   if (!response.ok) {
-    throw new Error(`无法加载 data.json: ${response.status}`);
+    throw new Error(`无法加载 ${dataPath}: ${response.status}`);
   }
 
   const data = (await response.json()) as CharacterData;
   if (
     data.schemaVersion !== 1 ||
-    !SUPPORTED_SOURCE_VERSIONS.includes(data.sourceVersion as SourceVersion) ||
+    normalizeVersionKey(data.sourceVersion) !== version ||
     !Array.isArray(data.characters)
   ) {
-    throw new Error('data.json 格式不正确');
+    throw new Error(`${dataPath} 格式不正确`);
   }
 
   return data;

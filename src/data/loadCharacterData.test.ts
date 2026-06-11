@@ -3,7 +3,7 @@ import { loadCharacterData } from './loadCharacterData';
 
 const validData = {
   schemaVersion: 1,
-  sourceVersion: '5.1',
+  sourceVersion: 'latest',
   generatedAt: '2026-06-08T00:00:00.000Z',
   stats: {
     sourceEntries: 1,
@@ -29,7 +29,7 @@ describe('loadCharacterData', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads versioned character data', async () => {
+  it('loads latest character data by default', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({
@@ -38,29 +38,26 @@ describe('loadCharacterData', () => {
       })),
     );
 
-    await expect(loadCharacterData()).resolves.toMatchObject({ schemaVersion: 1, sourceVersion: '5.1' });
+    await expect(loadCharacterData()).resolves.toMatchObject({ schemaVersion: 1, sourceVersion: 'latest' });
   });
 
-  it('loads data.json from the document base instead of the root path', async () => {
+  it('loads concrete version data from the document base', async () => {
     const base = document.createElement('base');
     base.href = 'https://example.test/gallery/';
     document.head.append(base);
     const fetchMock = vi.fn(async (_input: string | URL) => ({
       ok: true,
-      json: async () => validData,
+      json: async () => ({ ...validData, sourceVersion: 'v49' }),
     }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await loadCharacterData();
+    await loadCharacterData('v49');
 
-    const requestedUrl = String(fetchMock.mock.calls[0]?.[0]);
-    expect(requestedUrl).toBe(new URL('data.json', document.baseURI).toString());
-    expect(requestedUrl).toMatch(/\/data\.json$/);
-    expect(requestedUrl).not.toBe('/data.json');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://example.test/gallery/data/v49.json');
   });
 
-  it('throws a readable error when fetch fails', async () => {
+  it('throws a readable error when a versioned fetch fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
-    await expect(loadCharacterData()).rejects.toThrow('无法加载 data.json: 404');
+    await expect(loadCharacterData('v49')).rejects.toThrow('无法加载 data/v49.json: 404');
   });
 });
