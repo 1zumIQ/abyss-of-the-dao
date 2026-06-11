@@ -38,6 +38,7 @@ interface RawSource {
 type ImageMap = Record<string, string>;
 type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
 type AffiliationMap = Record<string, string[]>;
+type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
 
 export interface VersionedCharacterOverlayMap {
@@ -72,6 +73,7 @@ type ParsedFieldName =
 
 const includeCommentPattern = /(人物详情|详细人物|人物详细|详情人物|仙界人物详情|妖族人物|详细人物设定)/;
 const excludeCommentPattern = /(地点|势力|物品|灵宠|秘境|功法|境界|体系|规则|状态栏|战斗|时间|变量|内容控制|地图)/;
+const specialCharacterCommentPattern = /(苏千媚|长孙镜华|孔灵月)/;
 const nonNameWords = /(身法|步|体|诀|经|法|剑|手镯|护身|钓竿|大帝|宗主|圣女|长老|掌教|阁主|夫人|大兄|少主|公主|王|帝)$/;
 const fieldAliases = new Map<string, ParsedFieldName | undefined>([
   ['姓名', '姓名'],
@@ -257,6 +259,7 @@ function sliceBalancedObject(source: string, objectStart: number): string {
 
 export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>): boolean {
   const comment = entry.comment ?? '';
+  if (specialCharacterCommentPattern.test(comment)) return true;
   return includeCommentPattern.test(comment) && !excludeCommentPattern.test(comment);
 }
 
@@ -273,10 +276,11 @@ export function buildCharacterData(
   );
   const concreteVersion = resolveConcreteVersionKey(sourceVersion);
   const affiliationMap = extractAffiliationMap(entries);
+  const genderMap = extractGenderMap(entries);
   const knownFactions = extractKnownFactions(entries);
   const characterEntries = entries.filter(isCharacterEntry);
   const characters = characterEntries
-    .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, concreteVersion))
+    .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, genderMap, concreteVersion))
     .map((character) => applyCharacterOverlay(character, overlays, concreteVersion))
     .map((character) => applyCharacterTextReplacements(character, textReplacements))
     .filter((character) => character.name)
@@ -309,32 +313,6 @@ function applyEntryTextReplacements(entry: RawEntry, replacements: TextReplaceme
     keys: entry.keys?.map((key) => replaceText(key, replacements)),
     content: replaceOptionalText(entry.content, replacements),
   };
-}
-
-export function extractReferenceCharacterOverlays(source: string): CharacterOverlayMap {
-  const genders = extractImageMapFromDeclaration(source, 'characterGenders');
-  const worlds = extractImageMapFromDeclaration(source, 'characterWorlds');
-  const realms = extractImageMapFromDeclaration(source, 'characterRealms');
-  const names = new Set([...Object.keys(genders), ...Object.keys(worlds), ...Object.keys(realms)]);
-  const overlays: CharacterOverlayMap = {};
-
-  for (const name of names) {
-    const overlay: CharacterOverlay = {};
-
-    if (genders[name]) {
-      overlay.gender = normalizeOverlayGender(genders[name], `characterGenders.${name}`);
-    }
-    if (worlds[name]) {
-      overlay.world = normalizeOverlayWorld(worlds[name], `characterWorlds.${name}`);
-    }
-    if (realms[name]) {
-      overlay.realm = normalizeInlineText(realms[name]);
-    }
-
-    overlays[normalizeInlineText(name)] = overlay;
-  }
-
-  return overlays;
 }
 
 export function parseCharacterOverlayMap(value: unknown, label = 'character overlay'): CharacterOverlayMap {
@@ -525,12 +503,15 @@ export function parseCharacterEntry(
   imagesByVersion: ImageMapsByVersion,
   affiliationMap: AffiliationMap = {},
   knownFactions: string[] = [],
+  genderMapOrSelectedVersion: GenderMap | ConcreteVersionKey = {},
   selectedVersion: ConcreteVersionKey = 'v50',
 ): CharacterRecord {
   const content = normalizeText(entry.content ?? '');
   const fields = extractFields(content);
   const comment = normalizeInlineText(entry.comment ?? '');
   const keys = (entry.keys ?? []).map(normalizeInlineText).filter(Boolean);
+  const genderMap = typeof genderMapOrSelectedVersion === 'string' ? {} : genderMapOrSelectedVersion;
+  const version = typeof genderMapOrSelectedVersion === 'string' ? genderMapOrSelectedVersion : selectedVersion;
   const name = pickName(fields, comment, keys, content);
   const aliases = uniqueStrings([
     ...keys.filter((key) => key !== name),
@@ -538,6 +519,7 @@ export function parseCharacterEntry(
   ]);
   const realm = firstNonEmpty(fields['境界']);
   const rawAffiliation = firstNonEmpty(fields['宗门/势力']);
+  const explicitGender = normalizeGender(firstNonEmpty(fields['性别']));
   const mappedAffiliations = affiliationMap[name] ?? [];
   const rawAffiliations = cleanupAffiliations(rawAffiliation, knownFactions);
   const affiliations = uniqueStrings([
@@ -545,7 +527,7 @@ export function parseCharacterEntry(
     ...mappedAffiliations,
   ]);
   const affiliation = formatAffiliations(affiliations);
-  const image = imagesByVersion[selectedVersion][name] ?? '';
+  const image = imagesByVersion[version][name] ?? '';
 
   return {
     id: entry.id ?? -1,
@@ -555,7 +537,7 @@ export function parseCharacterEntry(
     sourceComment: comment,
     affiliation,
     affiliations,
-    gender: normalizeGender(firstNonEmpty(fields['性别'])),
+    gender: explicitGender === '未知' ? (genderMap[name] ?? explicitGender) : explicitGender,
     world: normalizeWorld(firstNonEmpty(fields['世界']), comment, realm, content),
     realm,
     realmTier: normalizeRealmTier(realm),
@@ -743,7 +725,7 @@ function normalizeWorld(explicitWorld: string, comment: string, realm: string, c
   if (explicitWorld === '仙' || /仙界/.test(explicitWorld)) return '仙界';
   if (explicitWorld === '未知') return '未知';
   if (/仙界/.test(comment) || /真仙|金仙|玄仙|仙帝|超脱/.test(realm)) return '仙界';
-  if (/玄天界/.test(comment) || /炼气|筑基|金丹|元婴|化神|炼虚|合体|大乘|渡劫|凡人/.test(realm)) return '玄天界';
+  if (/玄天界/.test(comment) || /炼气|筑基|金丹|元婴|化神|炼虚|合体|大乘|渡劫|凡人|[一二三四五六七八九]阶|妖兵|妖将|大妖|妖王|妖皇|妖尊|妖圣|妖帝|妖祖/.test(realm)) return '玄天界';
   if (/仙界/.test(content)) return '仙界';
   if (/玄天界/.test(content)) return '玄天界';
   return '未知';
@@ -828,6 +810,29 @@ export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
         if (charName) {
           addMappedAffiliations(map, charName, lineAffiliations);
         }
+      }
+    }
+  }
+
+  return map;
+}
+
+export function extractGenderMap(entries: RawEntry[]): GenderMap {
+  const map: GenderMap = {};
+  const keyPersonEntries = entries.filter((e) => keyPersonCommentPattern.test(e.comment ?? ''));
+
+  for (const entry of keyPersonEntries) {
+    const content = entry.content ?? '';
+
+    for (const line of content.split(/\n/)) {
+      const trimmed = line.trim();
+      const charMatch = trimmed.match(
+        /^[-·*]\s*(?:[^：:·]+·)?([\u3400-\u9fff\w]+?)(?:[（(]([^）)]*)[）)])?\s*[：:]/,
+      );
+      const charName = charMatch?.[1] ? normalizeInlineText(charMatch[1]) : '';
+      const gender = normalizeGender(charMatch?.[2] ?? '');
+      if (charName && gender !== '未知') {
+        map[charName] = gender;
       }
     }
   }

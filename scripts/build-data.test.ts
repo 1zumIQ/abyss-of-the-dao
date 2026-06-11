@@ -5,7 +5,6 @@ import {
   getOutputPathForVersion,
   getSourcePathForVersion,
   imageMapsForVersion,
-  mergeImageMapsWithPriority,
   scopeOverlayImagesToVersion,
   selectLatestIsoTimestamp,
 } from './build-data';
@@ -38,30 +37,21 @@ describe('versioned build paths', () => {
     expect(getOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(/public\/data\/v51\.json$/);
   });
 
-  it('merges image maps with later maps taking priority', () => {
-    expect(mergeImageMapsWithPriority({ 林若悠: 'html.png', 乔梦玉: 'html-qiao.png' }, { 林若悠: 'json.png' })).toEqual({
-      林若悠: 'json.png',
-      乔梦玉: 'html-qiao.png',
-    });
-  });
-
-  it('selects only the requested version image map with 4.9 html fallback', () => {
-    const htmlImages49 = { 林若悠: 'html.png', 乔梦玉: 'html-qiao.png' };
+  it('selects only the requested version image map from source json', () => {
     const mvuImages = {
       v49: { 林若悠: 'json.png' },
       v50: { 林若悠: 'v50.png' },
       v51: { 林若悠: 'v51.png' },
     };
 
-    expect(imageMapsForVersion('v49', htmlImages49, mvuImages)).toEqual({
+    expect(imageMapsForVersion('v49', mvuImages)).toEqual({
       v49: {
         林若悠: 'json.png',
-        乔梦玉: 'html-qiao.png',
       },
       v50: {},
       v51: {},
     });
-    expect(imageMapsForVersion('v50', htmlImages49, mvuImages)).toEqual({
+    expect(imageMapsForVersion('v50', mvuImages)).toEqual({
       v49: {},
       v50: {
         林若悠: 'v50.png',
