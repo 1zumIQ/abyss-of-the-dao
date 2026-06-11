@@ -1143,11 +1143,13 @@ img {
 
 .shared-fragment-highlight {
   display: inline;
-  padding: 0.08rem 0.22rem;
-  border-radius: 0.3rem;
+  padding: 0.06rem 0.2rem;
+  border-radius: 0.25rem;
   color: inherit;
-  background: linear-gradient(180deg, rgba(240, 216, 145, 0.32), rgba(228, 200, 120, 0.2));
-  box-shadow: inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.34);
+  background: rgba(200, 164, 90, 0.18);
+  box-shadow: 0 0 0 0.0625rem rgba(211, 177, 99, 0.18);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .shared-comment-anchor {
@@ -1161,15 +1163,16 @@ img {
 .shared-message-button {
   width: 2rem;
   height: 2rem;
-  border-color: rgba(228, 200, 120, 0.48);
-  color: #11130f;
-  background: linear-gradient(180deg, #f0d891, #d8b85e);
-  box-shadow: 0 0.45rem 1rem rgba(0, 0, 0, 0.34), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.4);
+  border-color: rgba(211, 177, 99, 0.38);
+  color: #e9d49a;
+  background: rgba(200, 164, 90, 0.14);
+  box-shadow: 0 0.35rem 0.9rem rgba(0, 0, 0, 0.24);
 }
 
 .shared-message-button:hover {
-  border-color: rgba(240, 216, 145, 0.75);
-  background: linear-gradient(180deg, #f6e2a5, #e0c26f);
+  border-color: rgba(211, 177, 99, 0.54);
+  color: var(--text);
+  background: rgba(200, 164, 90, 0.22);
 }
 
 .shared-message-popover {
@@ -1179,18 +1182,15 @@ img {
   max-height: min(42dvh, 14rem);
   overflow-y: auto;
   padding: 0.85rem 0.95rem;
-  border: 0.0625rem solid rgba(228, 200, 120, 0.5);
-  border-radius: 0.7rem;
-  color: #f7eedb;
-  background:
-    radial-gradient(circle at 18% 0%, rgba(240, 216, 145, 0.16), transparent 38%),
-    linear-gradient(145deg, rgba(35, 30, 21, 0.98), rgba(8, 10, 7, 0.98));
-  box-shadow: 0 1rem 2.25rem rgba(0, 0, 0, 0.48), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.08);
+  border: 0.0625rem solid rgba(211, 177, 99, 0.28);
+  border-radius: 0.5rem;
+  color: var(--text);
+  background: #171a14;
+  box-shadow: 0 0.875rem 2rem rgba(0, 0, 0, 0.36);
   overflow-wrap: anywhere;
   font-size: 0.92rem;
   line-height: 1.7;
   white-space: pre-wrap;
-  backdrop-filter: blur(0.45rem);
 }
 
 .shared-message-popover::before {
@@ -1199,9 +1199,9 @@ img {
   left: 50%;
   width: 0.75rem;
   height: 0.75rem;
-  border-right: 0.0625rem solid rgba(228, 200, 120, 0.5);
-  border-bottom: 0.0625rem solid rgba(228, 200, 120, 0.5);
-  background: rgba(22, 19, 14, 0.98);
+  border-right: 0.0625rem solid rgba(211, 177, 99, 0.28);
+  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.28);
+  background: #171a14;
   transform: translateX(-50%) rotate(45deg);
 }
 
