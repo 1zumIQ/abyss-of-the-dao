@@ -889,6 +889,34 @@ img {
   white-space: nowrap;
 }
 
+.card-title-line {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.card-title-line h2 {
+  flex: 0 1 auto;
+}
+
+.gender-symbol {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.28);
+  border-radius: 999rem;
+  color: var(--gold-bright);
+  background: rgba(242, 234, 216, 0.055);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .card-affiliation {
   flex: 0 1 46%;
   min-width: 0;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord, Gender } from '../domain/character';
 import type { VersionKey } from '../../shared/version';
 import { FavoriteButton } from './FavoriteButton';
 
@@ -16,6 +16,11 @@ interface CharacterCardProps {
 const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
 const summaryLabels = new Set(['身份', '职位', '职业', '称号', '地位', '外貌', '外观', '外貌描述', '性格', '性格特质', '特点', '特征', '能力', '核心能力', '现状']);
 const metadataLabels = new Set(['姓名', '名称', '名字', '别名', '年龄', '性别', '种族', '灵根', '境界', '修为', '宗门', '宗门/势力', '所属宗门', '所属势力', '世界', '贞洁']);
+const genderSymbols: Record<Gender, string> = {
+  男: '♂',
+  女: '♀',
+  未知: '?',
+};
 
 function cleanSummaryText(value: string | undefined): string {
   return (value ?? '')
@@ -68,6 +73,10 @@ function cardSummary(character: CharacterRecord): string {
   return summaryFromRawText(character.rawText, character.affiliation);
 }
 
+function genderSymbol(gender: Gender): string {
+  return genderSymbols[gender];
+}
+
 export function CharacterCard({ character, version, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
   const image = characterImageFor(character, version);
   const affiliation = character.affiliation || '宗门/势力未载';
@@ -84,14 +93,18 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
         {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="card-body">
           <div className="card-heading">
-            <h2>{character.name}</h2>
+            <div className="card-title-line">
+              <h2>{character.name}</h2>
+              <span className="gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
+                {genderSymbol(character.gender)}
+              </span>
+            </div>
             <span className="card-affiliation" title={affiliation}>
               {affiliation}
             </span>
           </div>
           <p>{summary}</p>
           <div className="badges">
-            <Badge variant="outline">{character.gender}</Badge>
             <Badge variant="outline">{character.world}</Badge>
             <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>
