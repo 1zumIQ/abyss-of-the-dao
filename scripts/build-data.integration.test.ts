@@ -17,14 +17,10 @@ const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
 const referenceHtmlPath = path.join(root, 'html/道渊4.9人物小全.html');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 
-function expectOnlyCurrentImageSlotPopulated(data: ReturnType<typeof buildCharacterData>, version: 'v49' | 'v50' | 'v51') {
-  const offSlotImages = data.characters.flatMap((item) =>
-    Object.entries(item.images)
-      .filter(([versionKey, value]) => versionKey !== version && value)
-      .map(([versionKey]) => `${item.name}:${versionKey}`),
-  );
+function expectSingleImageField(data: ReturnType<typeof buildCharacterData>) {
+  const recordsWithLegacyImages = data.characters.filter((item) => 'images' in item).map((item) => item.name);
 
-  expect(offSlotImages).toEqual([]);
+  expect(recordsWithLegacyImages).toEqual([]);
 }
 
 describe('real data build', () => {
@@ -88,19 +84,19 @@ describe('real data build', () => {
     expect(data49.characters.length).toBeGreaterThanOrEqual(140);
     expect(data50.characters.length).toBeGreaterThanOrEqual(140);
     expect(data51.characters.length).toBeGreaterThanOrEqual(140);
-    expect(data49.characters.find((item) => item.name === '林若悠')?.images.v49).toContain('https://');
-    expect(data50.characters.find((item) => item.name === '林若悠')?.images.v50).toContain('https://');
-    expect(data51.characters.find((item) => item.name === '林若悠')?.images.v51).toContain('https://');
-    expectOnlyCurrentImageSlotPopulated(data49, 'v49');
-    expectOnlyCurrentImageSlotPopulated(data50, 'v50');
-    expectOnlyCurrentImageSlotPopulated(data51, 'v51');
+    expect(data49.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
+    expect(data50.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
+    expect(data51.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
+    expectSingleImageField(data49);
+    expectSingleImageField(data50);
+    expectSingleImageField(data51);
     expect(data51.stats.missingGenderCount).toBe(0);
     expect(data51.stats.missingRealmCount).toBe(0);
     expect(data51.characters.length).toBeLessThanOrEqual(170);
     expect(data51.characters.some((item) => /地点|势力|物品|灵宠|秘境/.test(item.sourceComment))).toBe(false);
     expect(data51.characters.find((item) => item.name === '林若悠')).toMatchObject({
       realmTier: '玄仙境',
-      images: expect.objectContaining({ v51: expect.stringContaining('https://') }),
+      image: expect.stringContaining('https://'),
     });
     expect(JSON.stringify(data51.characters)).not.toContain('候小妹');
     expect(data51.characters.find((item) => item.name === '侯小妹')).toMatchObject({
@@ -113,7 +109,7 @@ describe('real data build', () => {
     expect(data51.characters.find((item) => item.name === '白疏影')).toBeTruthy();
     expect(data49.characters.find((item) => item.name === '侯小妹')).toMatchObject({
       gender: '女',
-      images: expect.objectContaining({ v49: expect.stringContaining('https://') }),
+      image: expect.stringContaining('https://'),
     });
     expect(data51.characters.find((item) => item.name === '苏媚')).toMatchObject({
       affiliation: '合欢宗、南梁古国',

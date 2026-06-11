@@ -7,7 +7,6 @@ import {
   LATEST_CONCRETE_VERSION,
   LATEST_VERSION_KEY,
   dataPathForVersion,
-  resolveConcreteVersionKey,
   type ConcreteVersionKey,
   type VersionKey,
 } from '../shared/version';
@@ -187,15 +186,12 @@ function writeCharacterData(version: VersionKey, data: unknown) {
 function logDataSummary(version: VersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
-  const concreteVersion = resolveConcreteVersionKey(version);
-  const missingImage = data.characters.filter((item) => !item.images[concreteVersion]).map((item) => item.name);
+  const missingImage = data.characters.filter((item) => !item.image).map((item) => item.name);
 
   console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
   console.log(`[data:${version}] characters: ${data.stats.characterCount}`);
   console.log(`[data:${version}] excluded entries: ${data.stats.excludedEntries}`);
-  console.log(`[data:${version}] 4.9 images: ${data.stats.imageCount49}`);
-  console.log(`[data:${version}] 5.0 images: ${data.stats.imageCount50}`);
-  console.log(`[data:${version}] 5.1 images: ${data.stats.imageCount51}`);
+  console.log(`[data:${version}] images: ${data.stats.imageCount}`);
   console.log(`[data:${version}] overlay entries: ${Object.keys(overlays).length}`);
   console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
   console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);

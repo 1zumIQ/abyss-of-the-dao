@@ -1,6 +1,5 @@
 import {
   CONCRETE_VERSION_KEYS,
-  resolveConcreteVersionKey,
   type ConcreteVersionKey,
   type VersionKey,
 } from './version';
@@ -103,19 +102,17 @@ export interface CharacterRecord {
   realm: string;
   realmTier: RealmTier;
   rawText: string;
-  images: CharacterImages;
+  image: string;
 }
 
 export interface CharacterData {
-  schemaVersion: 1;
+  schemaVersion: 2;
   sourceVersion: VersionKey;
   generatedAt: string;
   stats: {
     sourceEntries: number;
     characterCount: number;
-    imageCount49: number;
-    imageCount50: number;
-    imageCount51: number;
+    imageCount: number;
     excludedEntries: number;
     namelessCount: number;
     missingGenderCount: number;
@@ -168,9 +165,8 @@ export function realmSortWeight(realm: RealmTier): number {
   return index === -1 ? REALM_TIERS.length - 1 : index;
 }
 
-export function characterImageFor(character: Pick<CharacterRecord, 'images'>, version: VersionKey): string {
-  const concreteVersion = resolveConcreteVersionKey(version);
-  return character.images[concreteVersion] ?? '';
+export function characterImageFor(character: Pick<CharacterRecord, 'image'>, _version: VersionKey): string {
+  return character.image;
 }
 
 export { CONCRETE_VERSION_KEYS };

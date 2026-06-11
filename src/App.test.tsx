@@ -11,15 +11,13 @@ const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const VERSION_KEY = 'daoyuan_character_gallery_version';
 
 const mockData = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   sourceVersion: 'latest',
   generatedAt: '2026-06-08T00:00:00.000Z',
   stats: {
     sourceEntries: 2,
     characterCount: 2,
-    imageCount49: 1,
-    imageCount50: 2,
-    imageCount51: 1,
+    imageCount: 1,
     excludedEntries: 0,
     namelessCount: 0,
     missingRealmCount: 0,
@@ -45,7 +43,7 @@ const mockData = {
       ability: '空明幻体',
       deeds: '误入上古穷奇巢穴',
       rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**性格**：天然呆', '**能力**：空明幻体', '- 功法/能力：空明幻体'].join('\n'),
-      images: { v49: 'old-lin.png', v50: 'new-lin.png', v51: 'fresh-lin.png' },
+      image: 'fresh-lin.png',
     },
     {
       id: 2,
@@ -66,7 +64,7 @@ const mockData = {
       ability: '',
       deeds: '',
       rawText: '乔梦玉 阵天宗',
-      images: { v49: '', v50: 'qiao.png', v51: '' },
+      image: '',
     },
   ],
 };
@@ -83,7 +81,7 @@ const mockV49Data = {
       ability: '',
       deeds: '',
       rawText: ['现状：4.9 林若悠设定', '## 角色信息', '**身份**：玉灵宫圣女', '- 功法/能力：空明幻体'].join('\n'),
-      images: { v49: 'old-lin.png', v50: '', v51: '' },
+      image: 'old-lin.png',
     },
   ],
 };

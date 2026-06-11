@@ -10,7 +10,7 @@ export async function loadCharacterData(version: VersionKey = 'latest'): Promise
 
   const data = (await response.json()) as CharacterData;
   if (
-    data.schemaVersion !== 1 ||
+    data.schemaVersion !== 2 ||
     normalizeVersionKey(data.sourceVersion) !== version ||
     !Array.isArray(data.characters)
   ) {
