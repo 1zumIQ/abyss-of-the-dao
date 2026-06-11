@@ -99,10 +99,13 @@ describe('OG fragment context layout', () => {
 
     const response = await handler.GET(new Request('https://example.test/api/og?share=expired1'));
     const renderedText = collectText(rendered[0]);
+    const imageSources = collectImageSources(rendered[0]);
 
     expect(response.status).toBe(200);
     expect(renderedText).toContain('分享已过期');
     expect(renderedText).toContain('进入《道渊》人物小全首页');
+    expect(imageSources).toContainEqual(expect.stringMatching(/^data:image\/png;base64,/));
+    expect(imageSources).not.toContain('https://example.test/icon-192.png');
   });
 
   it('renders direct latest OG requests against latest data', async () => {
@@ -191,4 +194,16 @@ function collectText(value: unknown): string {
 
   const node = value as { props?: { children?: unknown } };
   return collectText(node.props?.children);
+}
+
+function collectImageSources(value: unknown): string[] {
+  if (!value || typeof value !== 'object') return [];
+  if (Array.isArray(value)) return value.flatMap(collectImageSources);
+
+  const node = value as { type?: unknown; props?: { src?: unknown; children?: unknown } };
+  const ownSources = node.type === 'img' && typeof node.props?.src === 'string'
+    ? [node.props.src]
+    : [];
+
+  return ownSources.concat(collectImageSources(node.props?.children));
 }
