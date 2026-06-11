@@ -517,7 +517,7 @@ export function parseCharacterEntry(
     ...keys.filter((key) => key !== name),
     ...((fields['别名'] ?? []).flatMap(splitAliases).filter((alias) => alias !== name)),
   ]);
-  const realm = firstNonEmpty(fields['境界']);
+  const realm = normalizeRealmValue(firstNonEmpty(fields['境界']));
   const rawAffiliation = firstNonEmpty(fields['宗门/势力']);
   const explicitGender = normalizeGender(firstNonEmpty(fields['性别']));
   const mappedAffiliations = affiliationMap[name] ?? [];
@@ -565,7 +565,8 @@ function parseCharacterOverlay(value: Record<string, unknown>, label: string): C
 
   for (const field of ['name', 'affiliation', 'realm'] as const) {
     if (field in value) {
-      overlay[field] = readOverlayString(value[field], `${label}.${field}`);
+      const text = readOverlayString(value[field], `${label}.${field}`);
+      overlay[field] = field === 'realm' ? normalizeRealmValue(text) : text;
     }
   }
 
@@ -648,7 +649,8 @@ function extractFields(content: string): Record<string, string[]> {
     ].join('|'),
     'gm',
   );
-  const matches = [...content.matchAll(labelPattern)];
+  const labelSource = maskBracketedText(content);
+  const matches = [...labelSource.matchAll(labelPattern)];
 
   for (let index = 0; index < matches.length; index += 1) {
     const match = matches[index];
@@ -659,7 +661,7 @@ function extractFields(content: string): Record<string, string[]> {
 
     const start = (match.index ?? 0) + match[0].length;
     const end = matches[index + 1]?.index ?? content.length;
-    const value = normalizeFieldValue(content.slice(start, end));
+    const value = normalizeFieldValue(content.slice(start, end), fieldName);
     if (!value) continue;
     fields[fieldName] = [...(fields[fieldName] ?? []), value];
   }
@@ -755,12 +757,33 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function normalizeFieldValue(value: string): string {
-  return normalizeText(value)
+function normalizeFieldValue(value: string, fieldName?: ParsedFieldName): string {
+  const withoutMarkup = normalizeText(value)
     .replace(/^\s*[-·]\s*/gm, '')
-    .replace(/\*\*/g, '')
+    .replace(/\*\*/g, '');
+  const withoutRealmNotes = fieldName === '境界' ? removeBracketedText(withoutMarkup) : withoutMarkup;
+
+  const normalized = withoutRealmNotes
     .replace(inlineBoundaryPattern, '')
     .trim();
+
+  return fieldName === '境界' ? normalizeRealmValue(normalized) : normalized;
+}
+
+function normalizeRealmValue(value: string): string {
+  return removeBracketedText(value).replace(/\s+/g, '').trim();
+}
+
+function removeBracketedText(value: string): string {
+  return value
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/[\[【][^\]】]*[\]】]/g, '');
+}
+
+function maskBracketedText(value: string): string {
+  return value
+    .replace(/[（(][^）)]*[）)]/g, (match) => ' '.repeat(match.length))
+    .replace(/[\[【][^\]】]*[\]】]/g, (match) => ' '.repeat(match.length));
 }
 
 function escapeRegExp(value: string): string {

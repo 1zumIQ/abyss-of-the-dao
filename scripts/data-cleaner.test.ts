@@ -221,28 +221,60 @@ describe('parseCharacterEntry', () => {
 
   it('maps demon realm stages to canonical realm tiers', () => {
     const cases = [
-      ['四阶初期妖王', '元婴期'],
-      ['六阶后期 妖尊', '炼虚期'],
-      ['七阶大圆满妖圣', '合体期'],
-      ['八阶初期妖帝', '大乘期'],
+      ['四阶初期妖王', '四阶初期妖王', '元婴期'],
+      ['六阶后期 妖尊', '六阶后期妖尊', '炼虚期'],
+      ['七阶大圆满妖圣', '七阶大圆满妖圣', '合体期'],
+      ['八阶初期妖帝', '八阶初期妖帝', '大乘期'],
     ] as const;
 
-    for (const [realm, realmTier] of cases) {
+    for (const [inputRealm, expectedRealm, realmTier] of cases) {
       const character = parseCharacterEntry(
         {
           id: 320,
           comment: '妖族人物：测试',
           enabled: true,
           keys: ['测试'],
-          content: `姓名：测试\n境界：${realm}`,
+          content: `姓名：测试\n境界：${inputRealm}`,
         },
         imageMaps(),
       );
 
-      expect(character.realm).toBe(realm);
+      expect(character.realm).toBe(expectedRealm);
       expect(character.realmTier).toBe(realmTier);
       expect(character.world).toBe('玄天界');
     }
+  });
+
+  it('removes bracket notes and whitespace from realm text', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 321,
+        comment: '人物详情：测试',
+        enabled: true,
+        keys: ['测试'],
+        content: '姓名：测试\n境界：大乘 初期（DC:169） [闭关中]【临时】',
+      },
+      imageMaps(),
+    );
+
+    expect(character.realm).toBe('大乘初期');
+    expect(character.realmTier).toBe('大乘期');
+  });
+
+  it('removes mixed-width bracket notes from realm text', () => {
+    const character = parseCharacterEntry(
+      {
+        id: 322,
+        comment: '人物详情：灵玥',
+        enabled: true,
+        keys: ['灵玥'],
+        content: '姓名：灵玥\n境界：炼气 三层（潜力极高)',
+      },
+      imageMaps(),
+    );
+
+    expect(character.realm).toBe('炼气三层');
+    expect(character.realmTier).toBe('炼气期');
   });
 
   it('only extracts the stable base fields and preserves details in raw markdown', () => {
