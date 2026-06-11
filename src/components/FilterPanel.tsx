@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { VERSION_LABELS, type VersionKey } from '../../shared/version';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../../shared/version';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -77,8 +77,6 @@ function getActiveFilterCount(props: FilterPanelProps): number {
 const FILTER_GENDERS = GENDERS.filter((value) => value !== '未知') as readonly Gender[];
 const FILTER_WORLDS = WORLDS.filter((value) => value !== '未知') as readonly World[];
 const FILTER_REALM_TIERS = [...XUANTIAN_REALM_TIERS, ...IMMORTAL_REALM_TIERS] as readonly RealmTier[];
-const VERSION_SELECTOR_ORDER = ['latest', 'v51', 'v50', 'v49'] as const satisfies readonly VersionKey[];
-
 const REALM_GROUPS = [
   { title: '玄天界境界', world: '玄天界', values: XUANTIAN_REALM_TIERS },
   { title: '仙界境界', world: '仙界', values: IMMORTAL_REALM_TIERS },

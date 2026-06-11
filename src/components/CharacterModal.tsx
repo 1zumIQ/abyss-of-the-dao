@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, MessageCircle, X } fro
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord } from '../domain/character';
-import { VERSION_LABELS, type VersionKey } from '../../shared/version';
+import type { VersionKey } from '../../shared/version';
 import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
@@ -12,8 +12,8 @@ import type { Plugin, PluggableList } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
 import { FavoriteButton } from './FavoriteButton';
+import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
-import { VersionControl } from './FilterPanel';
 
 interface CharacterModalProps {
   character: CharacterRecord;
@@ -1125,11 +1125,11 @@ export function CharacterModal({
     '--modal-image-height-ratio': formatModalMediaAspect(1 / imageAspect),
   };
 
-  function renderVersionControls() {
+  function renderModalTitle(charName: string, showVersionSelect: boolean) {
     return (
-      <div className="modal-version-row">
-        <span className="modal-version-tag">{VERSION_LABELS[version]}</span>
-        <VersionControl version={version} onVersionChange={onVersionChange} label="详情版本" />
+      <div className="modal-title-row">
+        <h2>{charName}</h2>
+        {showVersionSelect && <ModalVersionSelect version={version} onVersionChange={onVersionChange} />}
       </div>
     );
   }
@@ -1234,8 +1234,7 @@ export function CharacterModal({
           <div ref={currentSummaryRef} className="modal-summary">
             <div className="modal-header">
               <div className="modal-title-stack">
-                <h2>{char.name}</h2>
-                {!isBg && renderVersionControls()}
+                {renderModalTitle(char.name, !isBg)}
               </div>
               <div className="modal-header-actions">
                 <ShareButton
