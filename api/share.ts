@@ -1,6 +1,16 @@
 import type { CharacterData, CharacterRecord } from '../shared/character';
-import data from '../public/data.json';
-import { normalizeImageVersion, type ImageVersion } from '../shared/character';
+import latestData from '../public/data.json';
+import data49 from '../public/data/v49.json';
+import data50 from '../public/data/v50.json';
+import data51 from '../public/data/v51.json';
+import {
+  LEGACY_SHARE_VERSION_KEY,
+  dataPathForVersion,
+  normalizeVersionKey,
+  resolveConcreteVersionKey,
+  versionKeyOrDefault,
+  type VersionKey,
+} from '../shared/version';
 import type { ShareRev } from '../shared/share';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './http';
 import { createShareId, DEFAULT_SHARE_REV, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, normalizeShareRev, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
@@ -24,14 +34,40 @@ type ShareHtmlOptions = {
   origin: string;
   message?: string;
   fragment?: string;
-  version?: ImageVersion;
+  version?: VersionKey;
   rev?: ShareRev;
   shareId?: string;
 };
 
 const SHARE_EXPIRED_QUERY = 'shareExpired';
 const SHARE_EXPIRED_OG_QUERY = 'expired';
-const characterData = data as CharacterData;
+
+const characterDataByVersion: Record<VersionKey, CharacterData> = {
+  latest: latestData as CharacterData,
+  v49: data49 as CharacterData,
+  v50: data50 as CharacterData,
+  v51: data51 as CharacterData,
+};
+
+function dataForVersion(version: VersionKey): CharacterData {
+  const data = characterDataByVersion[version] as CharacterData | undefined;
+  if (!data) {
+    throw new Error(`Missing character data for ${dataPathForVersion(version)}`);
+  }
+  return data;
+}
+
+function payloadVersion(payload: SharePayload): VersionKey {
+  return payload.version ?? LEGACY_SHARE_VERSION_KEY;
+}
+
+function persistedShareVersion(version: VersionKey): VersionKey {
+  return resolveConcreteVersionKey(version);
+}
+
+function findCharacter(data: CharacterData, name: string): CharacterRecord | undefined {
+  return data.characters.find((c: CharacterRecord) => c.name === name || c.aliases.includes(name));
+}
 
 export function createShareHandlers(options: ShareHandlersOptions = {}) {
   const createId = options.createId ?? createShareId;
@@ -43,7 +79,8 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const origin = getRequestOrigin(request);
       const body = await readShareRequestBody(request);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
-      const version = normalizeImageVersion(body.version);
+      const version = versionKeyOrDefault(body.version);
+      const characterData = dataForVersion(version);
       const message = normalizeShareMessage(body.message);
       const fragment = normalizeShareFragment(body.fragment);
       const rev = fragment ? 2 : (normalizeShareRev(body.rev) ?? DEFAULT_SHARE_REV);
@@ -52,7 +89,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         return jsonResponse({ error: 'Name is required' }, 400);
       }
 
-      const character = findCharacter(name);
+      const character = findCharacter(characterData, name);
       if (!character) {
         return jsonResponse({ error: 'Character not found' }, 404);
       }
@@ -62,7 +99,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         const payload: SharePayload = {
           schemaVersion: 1,
           name: character.name,
-          ...(version ? { version } : {}),
+          version: persistedShareVersion(version),
           ...(rev ? { rev } : {}),
           ...(message ? { message } : {}),
           ...(fragment ? { fragment } : {}),
@@ -94,7 +131,8 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
           return wantsJson ? jsonResponse({ error: 'Share expired', expired: true }, 410) : buildExpiredShareResponse(origin);
         }
 
-        const character = findCharacter(payload.name);
+        const version = payloadVersion(payload);
+        const character = findCharacter(dataForVersion(version), payload.name);
         if (!character) {
           return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : Response.redirect(origin, 302);
         }
@@ -103,7 +141,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
           return jsonResponse(
             {
               name: character.name,
-              ...(payload.version ? { version: payload.version } : {}),
+              version,
               ...(payload.rev ? { rev: payload.rev } : {}),
               ...(payload.message ? { message: payload.message } : {}),
               ...(payload.fragment ? { fragment: payload.fragment } : {}),
@@ -117,7 +155,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
           character,
           message: payload.message,
           fragment: payload.fragment,
-          version: payload.version,
+          version,
           rev: payload.rev,
           shareId,
         });
@@ -126,14 +164,15 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const name = getQueryParam(request, 'name');
       const message = normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
       const fragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
-      const version = normalizeImageVersion(getQueryParam(request, 'version'));
+      const rawVersion = normalizeVersionKey(getQueryParam(request, 'version'));
+      const version = rawVersion ?? 'latest';
       const rev = fragment ? 2 : (normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
 
       if (!name) {
         return wantsJson ? jsonResponse({ error: 'Share id is required' }, 400) : Response.redirect(origin, 302);
       }
 
-      const character = findCharacter(name);
+      const character = findCharacter(dataForVersion(version), name);
       if (!character) {
         return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : Response.redirect(origin, 302);
       }
@@ -151,10 +190,6 @@ export function GET(request: Request) {
 
 export function POST(request: Request) {
   return defaultHandlers.POST(request);
-}
-
-function findCharacter(name: string): CharacterRecord | undefined {
-  return characterData.characters.find((c: CharacterRecord) => c.name === name || c.aliases.includes(name));
 }
 
 async function readShareRequestBody(request: Request): Promise<ShareRequestBody> {
