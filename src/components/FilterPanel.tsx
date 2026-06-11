@@ -8,6 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { VERSION_LABELS, type VersionKey } from '../../shared/version';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -19,7 +20,6 @@ import {
   XUANTIAN_REALM_TIERS,
   type Affiliation,
   type Gender,
-  type ImageVersion,
   type RealmTier,
   type World,
 } from '../domain/character';
@@ -37,8 +37,8 @@ interface FilterPanelProps {
   onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
-  imageVersion: ImageVersion;
-  onImageVersionChange: (value: ImageVersion) => void;
+  version: VersionKey;
+  onVersionChange: (value: VersionKey) => void;
   totalCount: number;
   resultCount: number;
   onResetFilters: () => void;
@@ -74,15 +74,10 @@ function getActiveFilterCount(props: FilterPanelProps): number {
   ].filter(Boolean).length;
 }
 
-const IMAGE_VERSION_LABELS: Record<ImageVersion, string> = {
-  v51: '5.1',
-  v50: '5.0',
-  v49: '4.9',
-};
-
 const FILTER_GENDERS = GENDERS.filter((value) => value !== '未知') as readonly Gender[];
 const FILTER_WORLDS = WORLDS.filter((value) => value !== '未知') as readonly World[];
 const FILTER_REALM_TIERS = [...XUANTIAN_REALM_TIERS, ...IMMORTAL_REALM_TIERS] as readonly RealmTier[];
+const VERSION_SELECTOR_ORDER = ['latest', 'v51', 'v50', 'v49'] as const satisfies readonly VersionKey[];
 
 const REALM_GROUPS = [
   { title: '玄天界境界', world: '玄天界', values: XUANTIAN_REALM_TIERS },
@@ -192,7 +187,7 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
           </SheetDescription>
         </SheetHeader>
         <div className="filter-sheet-body">
-          <ImageVersionControl imageVersion={props.imageVersion} onImageVersionChange={props.onImageVersionChange} />
+          <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
         <SheetFooter className="filter-sheet-footer">
@@ -209,7 +204,7 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
   );
 }
 
-export function ImageVersionControl({ imageVersion, onImageVersionChange }: { imageVersion: ImageVersion; onImageVersionChange: (value: ImageVersion) => void }) {
+export function VersionControl({ version, onVersionChange }: { version: VersionKey; onVersionChange: (value: VersionKey) => void }) {
   const labelId = useId();
   const selectId = useId();
 
@@ -220,19 +215,21 @@ export function ImageVersionControl({ imageVersion, onImageVersionChange }: { im
         <span>版本</span>
       </label>
       <Select
-        value={imageVersion}
+        value={version}
         onValueChange={(value) => {
-          onImageVersionChange(value as ImageVersion);
+          onVersionChange(value as VersionKey);
         }}
       >
         <SelectTrigger id={selectId} aria-labelledby={labelId} className="image-version-select" size="sm">
-          <SelectValue>{IMAGE_VERSION_LABELS[imageVersion]}</SelectValue>
+          <SelectValue>{VERSION_LABELS[version]}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            <SelectItem value="v51">5.1</SelectItem>
-            <SelectItem value="v50">5.0</SelectItem>
-            <SelectItem value="v49">4.9</SelectItem>
+            {VERSION_SELECTOR_ORDER.map((item) => (
+              <SelectItem key={item} value={item}>
+                {VERSION_LABELS[item]}
+              </SelectItem>
+            ))}
           </SelectGroup>
         </SelectContent>
       </Select>

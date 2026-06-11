@@ -33,7 +33,7 @@ describe('ShareButton', () => {
       value: { writeText },
     });
 
-    render(<ShareButton characterName="苏媚" imageVersion="v50" />);
+    render(<ShareButton characterName="苏媚" version="v50" />);
 
     await user.click(screen.getByRole('button', { name: '分享' }));
     await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '秘密内容');
@@ -77,7 +77,7 @@ describe('ShareButton', () => {
       <ShareButton
         characterName="林若悠"
         fragment={'## 角色信息\n- 功法/能力：空明幻体'}
-        imageVersion="v49"
+        version="v49"
         triggerLabel="分享选中设定片段"
         dialogTitle="分享 林若悠 的设定片段"
       />
