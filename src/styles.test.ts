@@ -135,8 +135,13 @@ describe('styles', () => {
     expect(readRule('.modal-state')).toContain('min-height: 12rem;');
 
     const mobileMarker = '@media (max-width: 720px)';
-    expect(readRuleAfter(mobileMarker, '.modal-title-row')).toContain('gap: 0.375rem;');
-    expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('padding: 0.1875rem 0.45rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-title-row')).toContain('gap: 0.3125rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-header')).toContain('gap: 0.625rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-header-actions')).toContain('gap: 0.375rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-header-actions .icon-button')).toContain('width: 2rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-header-actions .favorite')).toContain('width: 2rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('gap: 0.1875rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('padding: 0.125rem 0.35rem;');
   });
 
   it('sizes mobile modal media from the uncropped image ratio and animates both directions', () => {
