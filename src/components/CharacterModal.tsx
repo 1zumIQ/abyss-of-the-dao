@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, MessageCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
-import type { CharacterRecord, ImageVersion } from '../domain/character';
+import type { CharacterRecord } from '../domain/character';
+import type { VersionKey } from '../../shared/version';
 import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
@@ -17,7 +18,7 @@ interface CharacterModalProps {
   character: CharacterRecord;
   allCharacters: CharacterRecord[];
   filteredCharacters: CharacterRecord[];
-  imageVersion: ImageVersion;
+  version: VersionKey;
   onClose: () => void;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
@@ -305,7 +306,7 @@ export function CharacterModal({
   character: initialCharacter,
   allCharacters,
   filteredCharacters,
-  imageVersion,
+  version,
   onClose,
   favoriteNames,
   onToggleFavorite,
@@ -499,16 +500,16 @@ export function CharacterModal({
   const nextImage = useMemo(() => {
     if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
     const nextChar = filteredCharacters[(currentIndex + 1) % filteredCharacters.length];
-    return characterImageFor(nextChar, imageVersion);
-  }, [currentIndex, filteredCharacters, imageVersion]);
+    return characterImageFor(nextChar, version);
+  }, [currentIndex, filteredCharacters, version]);
 
   const prevImage = useMemo(() => {
     if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
     const prevChar = filteredCharacters[(currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length];
-    return characterImageFor(prevChar, imageVersion);
-  }, [currentIndex, filteredCharacters, imageVersion]);
+    return characterImageFor(prevChar, version);
+  }, [currentIndex, filteredCharacters, version]);
 
-  const image = characterImageFor(character, imageVersion);
+  const image = characterImageFor(character, version);
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const [imageAspect, setImageAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
@@ -1123,7 +1124,7 @@ export function CharacterModal({
 
   const renderCard = (char: CharacterRecord, isBg: boolean) => {
     const isFav = favoriteNames.has(char.name);
-    const charImage = characterImageFor(char, imageVersion);
+    const charImage = characterImageFor(char, version);
 
     const currentDialogRef = isBg ? undefined : dialogRef;
     const currentContentRef = isBg ? undefined : contentRef;
@@ -1225,7 +1226,7 @@ export function CharacterModal({
                 <ShareButton
                   characterName={char.name}
                   fragment={shareFragment}
-                  imageVersion={imageVersion}
+                  version={version}
                   triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
                   triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
                   dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
