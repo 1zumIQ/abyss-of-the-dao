@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -600,7 +601,7 @@ describe('App', () => {
         startContainer: selectedTextNode,
         endContainer: selectedTextNode,
       }),
-    } as Selection);
+    } as unknown as Selection);
 
     fireEvent.mouseUp(selectedTextElement.closest('.markdown-section') as HTMLElement);
 
