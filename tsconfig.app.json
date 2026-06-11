@@ -22,6 +22,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["src", "vitest.setup.ts"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+  "include": ["src", "shared", "vitest.setup.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "shared/**/*.test.ts"]
 }

@@ -1,8 +1,10 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, MessageCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, ImageVersion } from '../domain/character';
+import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import type { Plugin, PluggableList } from 'unified';
@@ -20,6 +22,7 @@ interface CharacterModalProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onSelectCharacter?: (character: CharacterRecord) => void;
+  shareLanding?: ShareLandingPayload;
 }
 
 
@@ -60,6 +63,7 @@ function isMobileModalViewport(): boolean {
 // --- Character name linking via remark plugin ---
 
 const CHARACTER_LINK_PROTOCOL = 'character://';
+const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
 
 /** Build a regex that matches any character name in the given set, longest first. */
 function buildNamePattern(names: string[]): RegExp | null {
@@ -72,7 +76,7 @@ function buildNamePattern(names: string[]): RegExp | null {
 
 /** Allow character: protocol links through, sanitize everything else. */
 function characterUrlTransform(url: string): string {
-  return url.startsWith(CHARACTER_LINK_PROTOCOL) ? url : defaultUrlTransform(url);
+  return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
 }
 
 /**
@@ -84,6 +88,7 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
   return () => (tree: Root) => {
     visit(tree, 'text', (node: Text, index, parent) => {
       if (!parent || index == null) return;
+      if (parent.type === 'link') return;
       const text = node.value;
       namePattern.lastIndex = 0;
       const parts: PhrasingContent[] = [];
@@ -116,6 +121,186 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
   };
 }
 
+function stripShareFragmentMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^>\s*/, '')
+    .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+function normalizeShareHighlightCandidates(fragment: string | undefined): string[] {
+  if (!fragment) return [];
+  const candidates = fragment
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => stripShareFragmentMarkdown(line.trim()))
+    .filter((line) => Array.from(line).length >= 2);
+  return [...new Set(candidates)].sort((a, b) => b.length - a.length);
+}
+
+type ShareHighlightParent = {
+  type: string;
+  children: PhrasingContent[];
+};
+
+type ShareHighlightMatch = {
+  start: number;
+  end: number;
+  href: string;
+};
+
+const SHARE_HIGHLIGHT_PARENT_TYPES = new Set(['paragraph', 'heading', 'strong', 'emphasis', 'delete']);
+
+function isShareHighlightParent(node: unknown): node is ShareHighlightParent {
+  if (!node || typeof node !== 'object') return false;
+  const candidate = node as { type?: unknown; children?: unknown };
+  return typeof candidate.type === 'string' && SHARE_HIGHLIGHT_PARENT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
+}
+
+function clonePhrasingNode(node: PhrasingContent): PhrasingContent {
+  if ('children' in node && Array.isArray(node.children)) {
+    return {
+      ...node,
+      children: node.children.map((child) => clonePhrasingNode(child as PhrasingContent)),
+    } as PhrasingContent;
+  }
+  return { ...node };
+}
+
+function phrasingText(node: PhrasingContent): string {
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value;
+  if (node.type === 'break') return '\n';
+  if ('children' in node && Array.isArray(node.children)) {
+    return node.children.map((child) => phrasingText(child as PhrasingContent)).join('');
+  }
+  return '';
+}
+
+function slicePhrasingNode(node: PhrasingContent, start: number, end: number): PhrasingContent | null {
+  if (start >= end) return null;
+
+  if (node.type === 'text') {
+    return { ...node, value: node.value.slice(start, end) };
+  }
+
+  if (node.type === 'inlineCode') {
+    if (start === 0 && end === node.value.length) return clonePhrasingNode(node);
+    return { type: 'text', value: node.value.slice(start, end) };
+  }
+
+  if (node.type === 'break') {
+    return start === 0 && end >= 1 ? clonePhrasingNode(node) : null;
+  }
+
+  if ('children' in node && Array.isArray(node.children)) {
+    const children: PhrasingContent[] = [];
+    let cursor = 0;
+
+    for (const child of node.children as PhrasingContent[]) {
+      const childText = phrasingText(child);
+      const childStart = cursor;
+      const childEnd = childStart + childText.length;
+      const overlapStart = Math.max(start, childStart);
+      const overlapEnd = Math.min(end, childEnd);
+
+      if (overlapStart < overlapEnd) {
+        const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart);
+        if (sliced) children.push(sliced);
+      }
+
+      cursor = childEnd;
+    }
+
+    if (children.length === 0) return null;
+    return { ...node, children } as PhrasingContent;
+  }
+
+  return null;
+}
+
+function appendPhrasingRange(output: PhrasingContent[], children: PhrasingContent[], start: number, end: number) {
+  if (start >= end) return;
+  let cursor = 0;
+
+  for (const child of children) {
+    const childText = phrasingText(child);
+    const childStart = cursor;
+    const childEnd = childStart + childText.length;
+    const overlapStart = Math.max(start, childStart);
+    const overlapEnd = Math.min(end, childEnd);
+
+    if (overlapStart < overlapEnd) {
+      const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart);
+      if (sliced) output.push(sliced);
+    }
+
+    cursor = childEnd;
+  }
+}
+
+function hasDirectLinkChild(children: PhrasingContent[]): boolean {
+  return children.some((child) => child.type === 'link');
+}
+
+function remarkShareHighlight(candidates: string[]): Plugin<[], Root, Root> {
+  return () => (tree: Root) => {
+    let insertedCommentButton = false;
+
+    visit(tree, (node) => {
+      if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
+
+      const text = node.children.map(phrasingText).join('');
+      const matches: ShareHighlightMatch[] = [];
+      let cursor = 0;
+
+      while (cursor < text.length) {
+        let matchedCandidate = '';
+        let matchedIndex = -1;
+
+        for (const candidate of candidates) {
+          const nextIndex = text.indexOf(candidate, cursor);
+          if (nextIndex !== -1 && (matchedIndex === -1 || nextIndex < matchedIndex || (nextIndex === matchedIndex && candidate.length > matchedCandidate.length))) {
+            matchedCandidate = candidate;
+            matchedIndex = nextIndex;
+          }
+        }
+
+        if (matchedIndex === -1) break;
+
+        const href = insertedCommentButton ? `${SHARE_HIGHLIGHT_PROTOCOL}text` : `${SHARE_HIGHLIGHT_PROTOCOL}comment`;
+        matches.push({ start: matchedIndex, end: matchedIndex + matchedCandidate.length, href });
+        insertedCommentButton = true;
+        cursor = matchedIndex + matchedCandidate.length;
+      }
+
+      if (matches.length === 0) return;
+
+      const parts: PhrasingContent[] = [];
+      let rangeStart = 0;
+
+      for (const match of matches) {
+        appendPhrasingRange(parts, node.children, rangeStart, match.start);
+        const highlightedChildren: PhrasingContent[] = [];
+        appendPhrasingRange(highlightedChildren, node.children, match.start, match.end);
+        parts.push({
+          type: 'link',
+          url: match.href,
+          children: highlightedChildren.length > 0 ? highlightedChildren : [{ type: 'text', value: text.slice(match.start, match.end) }],
+        });
+        rangeStart = match.end;
+      }
+
+      appendPhrasingRange(parts, node.children, rangeStart, text.length);
+      node.children = parts;
+      return SKIP;
+    });
+  };
+}
+
 export function CharacterModal({
   character: initialCharacter,
   allCharacters,
@@ -125,6 +310,7 @@ export function CharacterModal({
   favoriteNames,
   onToggleFavorite,
   onSelectCharacter,
+  shareLanding,
 }: CharacterModalProps) {
   const [prevInitialCharacter, setPrevInitialCharacter] = useState(initialCharacter);
   const [history, setHistory] = useState<CharacterRecord[]>([initialCharacter]);
@@ -945,6 +1131,9 @@ export function CharacterModal({
     const currentCloseBtnRef = isBg ? undefined : closeButtonRef;
     const currentImgRef = isBg ? undefined : imgRef;
     const currentPreviewTriggerRef = isBg ? undefined : previewTriggerRef;
+    const activeShareLanding = !isBg && shareLanding?.name === char.name ? shareLanding : undefined;
+    const sharedFragment = activeShareLanding?.fragment?.trim();
+    const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
     const shareFragment = !isBg ? selectedShareFragment?.trim() : undefined;
     const isFragmentShare = Boolean(shareFragment);
 
@@ -1062,6 +1251,8 @@ export function CharacterModal({
             onNavigate={navigateTo}
             onFragmentSelectionChange={isBg ? undefined : setSelectedShareFragment}
             isFragmentShareOpen={!isBg && isShareDialogOpen}
+            sharedFragment={sharedFragment}
+            sharedMessage={sharedMessage}
           />
         </div>
       </section>
@@ -1264,6 +1455,127 @@ interface MarkdownSectionProps {
   onNavigate: (name: string) => void;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
+  sharedFragment?: string;
+  sharedMessage?: string;
+}
+
+function SharedFragmentHighlight({
+  children,
+  message,
+  withCommentButton,
+}: {
+  children: ReactNode;
+  message?: string;
+  withCommentButton: boolean;
+}) {
+  const [isMessageOpen, setIsMessageOpen] = useState(false);
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties | undefined>();
+  const [popoverPlacement, setPopoverPlacement] = useState<'top' | 'bottom'>('top');
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!isMessageOpen) {
+      setPopoverStyle(undefined);
+      return;
+    }
+
+    function updatePopoverPosition() {
+      const button = buttonRef.current;
+      const popover = popoverRef.current;
+      if (!button || !popover) return;
+
+      const buttonRect = button.getBoundingClientRect();
+      const popoverRect = popover.getBoundingClientRect();
+      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const margin = rootFontSize * 0.75;
+      const gap = rootFontSize * 0.5;
+      const viewport = window.visualViewport;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const minLeft = viewportLeft + margin;
+      const minTop = viewportTop + margin;
+      const maxLeft = viewportLeft + viewportWidth - popoverRect.width - margin;
+      const maxTop = viewportTop + viewportHeight - popoverRect.height - margin;
+      const spaceAbove = buttonRect.top - viewportTop - margin - gap;
+      const spaceBelow = viewportTop + viewportHeight - buttonRect.bottom - margin - gap;
+      const nextPlacement = spaceAbove >= popoverRect.height || spaceAbove >= spaceBelow ? 'top' : 'bottom';
+      const centeredLeft = buttonRect.left + buttonRect.width / 2 - popoverRect.width / 2;
+      const preferredTop = nextPlacement === 'top' ? buttonRect.top - popoverRect.height - gap : buttonRect.bottom + gap;
+      const nextLeft = Math.min(Math.max(centeredLeft, minLeft), Math.max(minLeft, maxLeft));
+      const nextTop = Math.min(Math.max(preferredTop, minTop), Math.max(minTop, maxTop));
+
+      setPopoverPlacement(nextPlacement);
+      setPopoverStyle({
+        position: 'fixed',
+        left: `${nextLeft}px`,
+        top: `${nextTop}px`,
+        right: 'auto',
+        bottom: 'auto',
+      });
+    }
+
+    const frame = window.requestAnimationFrame(updatePopoverPosition);
+    window.addEventListener('resize', updatePopoverPosition);
+    window.addEventListener('scroll', updatePopoverPosition, true);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', updatePopoverPosition);
+      window.removeEventListener('scroll', updatePopoverPosition, true);
+    };
+  }, [isMessageOpen]);
+
+  const messagePopover = isMessageOpen && typeof document !== 'undefined'
+    ? createPortal(
+        <span
+          ref={popoverRef}
+          className="shared-message-popover"
+          data-placement={popoverPlacement}
+          role="status"
+          style={{
+            position: 'fixed',
+            left: popoverStyle?.left ?? 0,
+            top: popoverStyle?.top ?? 0,
+            right: 'auto',
+            bottom: 'auto',
+            visibility: popoverStyle ? 'visible' : 'hidden',
+          }}
+        >
+          {message ?? DEFAULT_SHARE_MESSAGE}
+        </span>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <mark className="shared-fragment-highlight">
+      {children}
+      {withCommentButton ? (
+        <span className="shared-comment-anchor">
+          <Button
+            ref={buttonRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="icon-button shared-message-button"
+            aria-label="查看分享评论"
+            aria-expanded={isMessageOpen}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setIsMessageOpen((open) => !open);
+            }}
+          >
+            <MessageCircle aria-hidden="true" className="size-4" />
+          </Button>
+          {messagePopover}
+        </span>
+      ) : null}
+    </mark>
+  );
 }
 
 /**
@@ -1314,19 +1626,25 @@ function MarkdownSection({
   onNavigate,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
+  sharedFragment,
+  sharedMessage,
 }: MarkdownSectionProps) {
   if (!value) return null;
 
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
+  const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
+    if (shareHighlightCandidates.length > 0) {
+      plugins.push(remarkShareHighlight(shareHighlightCandidates));
+    }
     if (namePattern) {
       plugins.push(remarkCharacterLinks(namePattern, excludeNames));
     }
     return plugins;
-  }, [namePattern, excludeNames]);
+  }, [namePattern, excludeNames, shareHighlightCandidates]);
 
   const components = useMemo<Components>(
     () => ({
@@ -1337,6 +1655,16 @@ function MarkdownSection({
       h5: 'h4',
       h6: 'h4',
       a: ({ href, children }: { href?: string; children?: ReactNode }) => {
+        if (href?.startsWith(SHARE_HIGHLIGHT_PROTOCOL)) {
+          return (
+            <SharedFragmentHighlight
+              message={sharedMessage}
+              withCommentButton={href === `${SHARE_HIGHLIGHT_PROTOCOL}comment`}
+            >
+              {children}
+            </SharedFragmentHighlight>
+          );
+        }
         if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
           const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
           return (
@@ -1362,7 +1690,7 @@ function MarkdownSection({
         return <a href={href}>{children}</a>;
       },
     }),
-    [onNavigate],
+    [onNavigate, sharedMessage],
   );
 
   const updateFragmentSelection = useCallback(() => {

@@ -8,10 +8,12 @@ import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { loadCharacterData } from './data/loadCharacterData';
 import { AFFILIATIONS, DEFAULT_IMAGE_VERSION, GENDERS, normalizeImageVersion, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type ImageVersion, type RealmTier, type World } from './domain/character';
 import { filterCharacters } from './domain/filterCharacters';
+import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from './domain/share';
 import { useLocalStorageState } from './hooks/useLocalStorage';
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const IMAGE_VERSION_KEY = 'daoyuan_character_gallery_image_version';
+let bootShareSearch: string | null = null;
 
 function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -20,6 +22,50 @@ function sanitizeFavoriteList(value: unknown): string[] {
 
 function sanitizeImageVersion(value: unknown): ImageVersion {
   return normalizeImageVersion(value) ?? DEFAULT_IMAGE_VERSION;
+}
+
+function hasShareLandingParams(params: URLSearchParams): boolean {
+  return ['share', 'name', 'version', 'rev', 'message', 'fragment'].some((param) => params.has(param));
+}
+
+function readBootShareParams(): URLSearchParams {
+  const params = new URLSearchParams(window.location.search);
+  if (hasShareLandingParams(params)) {
+    bootShareSearch = window.location.search;
+    window.history.replaceState({}, '', window.location.pathname);
+    return params;
+  }
+
+  return new URLSearchParams(bootShareSearch ?? window.location.search);
+}
+
+function clearBootShareParams() {
+  bootShareSearch = null;
+}
+
+function hasVisibleShareContent(payload: ShareLandingPayload): boolean {
+  return Boolean(payload.message || payload.fragment);
+}
+
+async function resolveShareLandingPayload(params: URLSearchParams): Promise<ShareLandingPayload | null> {
+  const shareId = normalizeShareId(params.get('share'));
+  if (shareId) {
+    try {
+      const response = await fetch(`/api/share?id=${encodeURIComponent(shareId)}&format=json`);
+      if (!response.ok) return null;
+      return normalizeShareLandingPayload(await response.json());
+    } catch {
+      return null;
+    }
+  }
+
+  return normalizeShareLandingPayload({
+    name: params.get('name'),
+    version: params.get('version'),
+    rev: params.get('rev'),
+    message: normalizeDirectShareText(params.get('message')),
+    fragment: normalizeDirectShareText(params.get('fragment')),
+  });
 }
 
 export function App() {
@@ -34,6 +80,7 @@ export function App() {
   const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_KEY, []);
   const [storedImageVersion, setStoredImageVersion] = useLocalStorageState<unknown>(IMAGE_VERSION_KEY, DEFAULT_IMAGE_VERSION);
   const [selected, setSelected] = useState<CharacterRecord | null>(null);
+  const [shareLanding, setShareLanding] = useState<ShareLandingPayload | null>(null);
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const imageVersion = useMemo(() => sanitizeImageVersion(storedImageVersion), [storedImageVersion]);
@@ -49,25 +96,37 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    const params = readBootShareParams();
+
     setError('');
     loadCharacterData()
-      .then((nextData) => {
+      .then(async (nextData) => {
         if (!cancelled) {
           setData(nextData);
-          const params = new URLSearchParams(window.location.search);
           const versionParam = normalizeImageVersion(params.get('version'));
           if (versionParam) {
             setStoredImageVersion(versionParam);
           }
-          const nameParam = params.get('name');
-          if (nameParam) {
-            const char = nextData.characters.find((c) => c.name === nameParam || c.aliases.includes(nameParam));
-            if (char) {
-              setSelected(char);
-            }
-            // Optional: clean up the URL without reloading the page
-            window.history.replaceState({}, '', window.location.pathname);
+
+          const landingPayload = await resolveShareLandingPayload(params);
+          if (cancelled) return;
+          if (!landingPayload) {
+            clearBootShareParams();
+            return;
           }
+
+          if (landingPayload.version) {
+            setStoredImageVersion(landingPayload.version);
+          }
+
+          const char = nextData.characters.find((c) => c.name === landingPayload.name || c.aliases.includes(landingPayload.name));
+          if (char) {
+            setSelected(char);
+            if (hasVisibleShareContent(landingPayload)) {
+              setShareLanding({ ...landingPayload, name: char.name });
+            }
+          }
+          clearBootShareParams();
         }
       })
       .catch((reason: unknown) => {
@@ -93,6 +152,16 @@ export function App() {
 
   function toggleFavorite(name: string) {
     setStoredFavoriteList(favoriteNames.has(name) ? favoriteList.filter((item) => item !== name) : [...favoriteList, name]);
+  }
+
+  function selectCharacter(character: CharacterRecord) {
+    setShareLanding(null);
+    setSelected(character);
+  }
+
+  function closeModal() {
+    setShareLanding(null);
+    setSelected(null);
   }
 
   function retry() {
@@ -155,7 +224,7 @@ export function App() {
                   imageVersion={imageVersion}
                   favorite={favoriteNames.has(character.name)}
                   onToggleFavorite={toggleFavorite}
-                  onOpen={setSelected}
+                  onOpen={selectCharacter}
                 />
               ))}
             </section>
@@ -172,8 +241,9 @@ export function App() {
             imageVersion={imageVersion}
             favoriteNames={favoriteNames}
             onToggleFavorite={toggleFavorite}
-            onClose={() => setSelected(null)}
-            onSelectCharacter={setSelected}
+            onClose={closeModal}
+            onSelectCharacter={selectCharacter}
+            shareLanding={shareLanding?.name === selected.name ? shareLanding : undefined}
           />
         </Suspense>
       ) : null}
