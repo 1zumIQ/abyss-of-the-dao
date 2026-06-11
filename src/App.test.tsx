@@ -716,6 +716,48 @@ describe('App', () => {
     expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
   });
 
+  it('does not reuse stale short share params when page version changes during shared modal loading', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.history.pushState({}, '', '/?share=frag123xyz');
+    const deferredV49 = deferredJsonResponse(mockV49Data);
+
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        return new Response(
+          JSON.stringify({
+            name: '林若悠',
+            version: 'v49',
+            rev: 2,
+            fragment: '功法/能力：空明幻体',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+      if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
+      if (url.endsWith('/data/v50.json')) return { ok: true, json: async () => mockV50Data } as Response;
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+
+    await selectVersion(user, '5.0');
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/)));
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+
+    deferredV49.resolveResponse();
+    await waitFor(() => expect(getVersionCombobox()).toHaveTextContent('5.0'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('shows an expired-short-link toast on the homepage landing', async () => {
     window.history.pushState({}, '', '/?shareExpired=1');
 
