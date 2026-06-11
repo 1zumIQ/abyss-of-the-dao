@@ -25,7 +25,7 @@
 - 不支持 `5.1 人设 + 4.9 图片` 这类交叉组合。
 - 不迁移或清理已有 KV 数据；已有 `version: "v49"` 等字段应直接继续可用。
 - 不扩大展示范围，仍只生成人物/角色条目。
-- 不把原始 JSON 或 4.9 HTML 变成运行时依赖；它们只在构建期读取。
+- 不把原始 JSON 变成运行时依赖；旧 4.9 HTML 已移出构建链路，不再作为数据、图片或 overlay 来源。
 
 ## 版本模型
 
@@ -93,21 +93,19 @@ export function isConcreteVersionKey(value: VersionKey): value is ConcreteVersio
 
 共享输入：
 
-- `html/道渊4.9人物小全.html`：继续作为参考 overlay 来源，并作为 4.9 历史图片兜底。
+- 各版本 JSON 的 `MVU状态栏.replaceString`：当前版本图片来源。
 - `data/character-overrides.json`：人工修正入口。
 
 构建步骤：
 
 1. 读取三个版本 JSON，分别提取 `data.character_book.entries`。
 2. 从每个版本 JSON 的 `MVU状态栏.replaceString` 中提取 `charPortraits`。
-3. 从 4.9 HTML 中提取参考 overlay 和历史 `characters` 图片映射。
-4. 对每个版本独立调用人物清洗逻辑。
-5. 构建某个版本时应用 overlay 优先级：
-   - 4.9 HTML 参考 overlay
+3. 对每个版本独立调用人物清洗逻辑。
+4. 构建某个版本时应用 overlay 优先级：
    - `$all` 跨版本 override
    - 当前版本专属 override
-6. 写入 `public/data/<version>.json`。
-7. 通过 `dataPathForVersion('latest')` 写入 `public/data.json`，人物数组和统计内容等同当前最新具体版本，`sourceVersion` 为 `latest`。
+5. 写入 `public/data/<version>.json`。
+6. 通过 `dataPathForVersion('latest')` 写入 `public/data.json`，人物数组和统计内容等同当前最新具体版本，`sourceVersion` 为 `latest`。
 
 构建日志按版本输出摘要：
 
@@ -140,7 +138,7 @@ export function isConcreteVersionKey(value: VersionKey): value is ConcreteVersio
 }
 ```
 
-`v49` 图片优先使用 4.9 JSON 的 `charPortraits`，缺图时使用 4.9 HTML 的 `characters` 兜底。`v50` 和 `v51` 使用各自 JSON 的 `charPortraits`。运行时不再跨版本图片回退；当前版本缺图时显示占位头像。
+`v49`、`v50` 和 `v51` 都使用各自 JSON 的 `charPortraits`。运行时不跨版本图片回退；当前版本缺图时显示占位头像。
 
 如果实现时发现去掉跨版本回退比保留 `images` 对象更简单，可以把运行时读取封装为 `characterImageFor(character, version)`，内部先通过 `resolveConcreteVersionKey(version)` 把 `latest` 解析为当前具体版本，再只读取当前版本键，不改变组件调用面。
 
@@ -312,7 +310,7 @@ new URL(dataPathForVersion(pageVersion), document.baseURI)
 - `public/data.json` 的 `sourceVersion` 等于 `latest`，人物数组和统计内容来自 `LATEST_CONCRETE_VERSION`。
 - 每份数据只包含人物/角色条目，不包含地点、势力、物品、灵宠、秘境等条目。
 - `v49`、`v50`、`v51` 分别使用对应源 JSON 的人物文本。
-- `v49` 图片可从 4.9 JSON 抽取，并在缺图时使用 4.9 HTML 兜底。
+- `v49` 图片从 4.9 JSON 抽取，不依赖旧 4.9 HTML 兜底。
 - `$all` override 和版本专属 override 按优先级合并。
 - 旧结构 `character-overrides.json` 被当作 `$all` 读取。
 - `latest` override 分桶会让构建失败。

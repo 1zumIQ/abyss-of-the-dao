@@ -2,19 +2,19 @@
 
 ## 背景
 
-当前项目包含：
+当前项目最初包含：
 
 - `data/《道渊》5.0版本.json`：SillyTavern/角色卡格式的 5.0 数据源，约 1.9MB，包含顶层角色卡元信息、lorebook 条目、正则脚本和大量与人物展示无关的运行时规则。
-- `html/道渊4.9人物小全.html`：4.9 版本纯 HTML 参考页，包含搜索、筛选、收藏、人物卡片、详情弹窗，以及手写的 4.9 人物图片、性别、世界、境界和详情数据。
+- 旧 4.9 版本纯 HTML 参考页：历史展示参考，后续已从项目和构建链路中移除，不再作为图片、性别、世界、境界或详情数据来源。
 - `data/1000424799.png`：本地图片资产，可作为页面占位或后续视觉资源。
 
-目标是创建一个 pnpm 工具链的 Vite + React + TypeScript 纯静态前端，根据 5.0 JSON 自动生成精简数据并渲染人物小全页面。旧 HTML 只作为展示内容和交互参考，不作为运行时代码继续维护。
+目标是创建一个 pnpm 工具链的 Vite + React + TypeScript 纯静态前端，根据 JSON 自动生成精简数据并渲染人物小全页面。旧 HTML 只作为历史设计背景，不作为运行时代码或构建数据源继续维护。
 
 ## 目标
 
 1. 构建期从 `data/《道渊》5.0版本.json` 清洗出只面向网页展示的人物数据，生成 `public/data.json`。
 2. 剔除 5.0 JSON 中与人物小全无关的冗余内容，包括系统提示、规则、状态栏、地点、势力、物品、秘境、功法体系等。
-3. 页面运行时只加载 `data.json`，不直接读取原始 5.0 JSON 或 4.9 HTML。
+3. 页面运行时只加载 `data.json`，不直接读取原始 5.0 JSON。
 4. 页面保留 4.9 人物小全的核心交互：搜索、筛选、收藏、人物卡片、详情弹窗。
 5. 增加全局版本切换按钮，可在 4.9 和 5.0 人物图片之间切换。
 6. 最终产物可静态部署，不依赖 Node 服务端。
@@ -32,9 +32,7 @@
 
 1. `pnpm build:data`
    - 读取 `data/《道渊》5.0版本.json`。
-   - 读取 `html/道渊4.9人物小全.html`。
    - 从 5.0 JSON 的 `MVU状态栏` 正则脚本中抽取 `charPortraits` 作为 5.0 图片映射。
-   - 从 4.9 HTML 的 `const characters = { ... }` 抽取 4.9 图片映射。
    - 筛选、解析、归一化人物条目。
    - 输出 `public/data.json`。
 
@@ -123,9 +121,9 @@
 
 ## 图片数据
 
-页面支持两套图片：
+页面支持版本图片：
 
-- 4.9 图片：从 `html/道渊4.9人物小全.html` 的 `const characters = { ... }` 抽取。
+- 4.9 图片：从 4.9 JSON 的 `data.extensions.regex_scripts` 中找到 `scriptName === "MVU状态栏"` 的脚本，从其 `replaceString` 中抽取 `const charPortraits = { ... }`。
 - 5.0 图片：从 5.0 JSON 的 `data.extensions.regex_scripts` 中找到 `scriptName === "MVU状态栏"` 的脚本，从其 `replaceString` 中抽取 `const charPortraits = { ... }`。
 
 构建脚本会把对应图片写入每个人物的 `images.v49` 和 `images.v50`。
