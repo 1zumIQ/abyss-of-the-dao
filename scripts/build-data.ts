@@ -3,28 +3,77 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CONCRETE_VERSION_KEYS,
+  LATEST_CONCRETE_VERSION,
+  LATEST_VERSION_KEY,
+  dataPathForVersion,
+  resolveConcreteVersionKey,
+  type ConcreteVersionKey,
+  type VersionKey,
+} from '../shared/version';
+import {
   buildCharacterData,
   extractImageMapFromDeclaration,
   extractReferenceCharacterOverlays,
-  mergeCharacterOverlayMaps,
-  parseCharacterOverlayMap,
+  parseVersionedCharacterOverlayMap,
+  resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
+  type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 
 const root = process.cwd();
-const sourceJsonPath = path.join(root, 'data/《道渊》5.1版本.json');
-const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
+const sourceJsonPaths = {
+  v49: path.join(root, 'data/《道渊》4.9版本.json'),
+  v50: path.join(root, 'data/《道渊》5.0版本.json'),
+  v51: path.join(root, 'data/《道渊》5.1版本.json'),
+} as const satisfies Record<ConcreteVersionKey, string>;
 const referenceHtmlPath = path.join(root, 'html/道渊4.9人物小全.html');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
-const outputPath = path.join(root, 'public/data.json');
+type ImageMap = Record<string, string>;
+type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
+
+export function getSourcePathForVersion(version: ConcreteVersionKey): string {
+  return sourceJsonPaths[version];
+}
+
+export function getOutputPathForVersion(version: VersionKey): string {
+  return path.join(root, 'public', dataPathForVersion(version));
+}
+
+export function mergeImageMapsWithPriority(...maps: Array<Record<string, string>>): Record<string, string> {
+  return Object.assign({}, ...maps);
+}
+
+export function imageMapsForVersion(
+  version: ConcreteVersionKey,
+  htmlImages49: ImageMap,
+  mvuImages: ImageMapsByVersion,
+): ImageMapsByVersion {
+  return {
+    v49: version === 'v49' ? mergeImageMapsWithPriority(htmlImages49, mvuImages.v49) : {},
+    v50: version === 'v50' ? mvuImages.v50 : {},
+    v51: version === 'v51' ? mvuImages.v51 : {},
+  };
+}
+
+export function scopeOverlayImagesToVersion(overlays: CharacterOverlayMap, version: ConcreteVersionKey): CharacterOverlayMap {
+  const scoped: CharacterOverlayMap = {};
+
+  for (const [name, overlay] of Object.entries(overlays)) {
+    if (!overlay.images) {
+      scoped[name] = overlay;
+      continue;
+    }
+
+    const { images, ...rest } = overlay;
+    scoped[name] = Object.hasOwn(images, version) ? { ...rest, images: { [version]: images[version] ?? '' } } : rest;
+  }
+
+  return scoped;
+}
 
 function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
-}
-
-function readOptionalCharacterOverlay(pathname: string): CharacterOverlayMap {
-  if (!fs.existsSync(pathname)) return {};
-  return parseCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
 }
 
 function getMvuStatusScript(source: unknown): string {
@@ -124,45 +173,74 @@ export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
   return new Date();
 }
 
+function readOptionalVersionedCharacterOverlay(pathname: string): VersionedCharacterOverlayMap {
+  if (!fs.existsSync(pathname)) return { all: {}, versions: {} };
+  return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
+}
+
+function writeCharacterData(version: VersionKey, data: unknown) {
+  const outputPath = getOutputPathForVersion(version);
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+}
+
+function logDataSummary(version: VersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
+  const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
+  const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
+  const concreteVersion = resolveConcreteVersionKey(version);
+  const missingImage = data.characters.filter((item) => !item.images[concreteVersion]).map((item) => item.name);
+
+  console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
+  console.log(`[data:${version}] characters: ${data.stats.characterCount}`);
+  console.log(`[data:${version}] excluded entries: ${data.stats.excludedEntries}`);
+  console.log(`[data:${version}] 4.9 images: ${data.stats.imageCount49}`);
+  console.log(`[data:${version}] 5.0 images: ${data.stats.imageCount50}`);
+  console.log(`[data:${version}] 5.1 images: ${data.stats.imageCount51}`);
+  console.log(`[data:${version}] overlay entries: ${Object.keys(overlays).length}`);
+  console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
+  console.log(`[data:${version}] wrote ${path.relative(root, getOutputPathForVersion(version))}`);
+}
+
 function main() {
-  const source = readJson(sourceJsonPath);
-  const source50 = readJson(source50JsonPath);
+  const sources = Object.fromEntries(
+    CONCRETE_VERSION_KEYS.map((version) => [version, readJson(sourceJsonPaths[version])]),
+  ) as Record<ConcreteVersionKey, unknown>;
   const html = fs.readFileSync(referenceHtmlPath, 'utf8');
-  const mvuStatusScript = getMvuStatusScript(source);
-  const mvuStatus50Script = getMvuStatusScript(source50);
-  const images49 = extractImageMapFromDeclaration(html, 'characters');
-  const images50 = extractImageMapFromDeclaration(mvuStatus50Script, 'charPortraits');
-  const images51 = extractImageMapFromDeclaration(mvuStatusScript, 'charPortraits');
+  const htmlImages49 = extractImageMapFromDeclaration(html, 'characters');
+  const mvuImages = Object.fromEntries(
+    CONCRETE_VERSION_KEYS.map((version) => {
+      const script = getMvuStatusScript(sources[version]);
+      return [version, extractImageMapFromDeclaration(script, 'charPortraits')];
+    }),
+  ) as ImageMapsByVersion;
   const referenceOverlays = extractReferenceCharacterOverlays(html);
-  const manualOverlays = readOptionalCharacterOverlay(manualOverlayPath);
-  const overlays = mergeCharacterOverlayMaps(referenceOverlays, manualOverlays);
+  const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
   const generatedAtSourceFiles = [
-    sourceJsonPath,
-    source50JsonPath,
+    ...CONCRETE_VERSION_KEYS.map((version) => sourceJsonPaths[version]),
     referenceHtmlPath,
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
-  const data = buildCharacterData(source, images49, images50, generatedAt, overlays, '5.1', images51);
 
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const imageMaps = imageMapsForVersion(version, htmlImages49, mvuImages);
+    const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, version), version);
+    const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version);
+    writeCharacterData(version, data);
+    logDataSummary(version, data, overlays);
+  }
 
-  const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
-  const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
-  const missingImage = data.characters.filter((item) => !item.images.v49 && !item.images.v50 && !item.images.v51).map((item) => item.name);
-
-  console.log(`[data] source entries: ${data.stats.sourceEntries}`);
-  console.log(`[data] characters: ${data.stats.characterCount}`);
-  console.log(`[data] excluded entries: ${data.stats.excludedEntries}`);
-  console.log(`[data] 4.9 images: ${data.stats.imageCount49}`);
-  console.log(`[data] 5.0 images: ${data.stats.imageCount50}`);
-  console.log(`[data] 5.1 images: ${data.stats.imageCount51}`);
-  console.log(`[data] overlay entries: ${Object.keys(overlays).length}`);
-  console.log(`[data] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
-  console.log(`[data] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
-  console.log(`[data] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
-  console.log(`[data] wrote ${path.relative(root, outputPath)}`);
+  const latestVersion = LATEST_CONCRETE_VERSION;
+  const latestImageMaps = imageMapsForVersion(latestVersion, htmlImages49, mvuImages);
+  const latestOverlays = scopeOverlayImagesToVersion(
+    resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, latestVersion),
+    latestVersion,
+  );
+  const latestData = buildCharacterData(sources[latestVersion], latestImageMaps, generatedAt, latestOverlays, LATEST_VERSION_KEY);
+  writeCharacterData(LATEST_VERSION_KEY, latestData);
+  logDataSummary(LATEST_VERSION_KEY, latestData, latestOverlays);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
