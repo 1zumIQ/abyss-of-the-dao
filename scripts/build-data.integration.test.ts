@@ -63,6 +63,7 @@ describe('real data build', () => {
       new Date('2026-06-08T00:00:00.000Z'),
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, 'v49'), 'v49'),
       'v49',
+      manualOverlays.textReplacements,
     );
     const data50 = buildCharacterData(
       source50,
@@ -70,6 +71,7 @@ describe('real data build', () => {
       new Date('2026-06-08T00:00:00.000Z'),
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, 'v50'), 'v50'),
       'v50',
+      manualOverlays.textReplacements,
     );
     const data51 = buildCharacterData(
       source51,
@@ -77,6 +79,7 @@ describe('real data build', () => {
       new Date('2026-06-08T00:00:00.000Z'),
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, 'v51'), 'v51'),
       'v51',
+      manualOverlays.textReplacements,
     );
 
     expect(data49.sourceVersion).toBe('v49');
@@ -99,6 +102,13 @@ describe('real data build', () => {
       realmTier: '玄仙境',
       images: expect.objectContaining({ v51: expect.stringContaining('https://') }),
     });
+    expect(JSON.stringify(data51.characters)).not.toContain('候小妹');
+    expect(data51.characters.find((item) => item.name === '侯小妹')).toMatchObject({
+      sourceComment: '详细人物:侯小妹',
+      gender: '女',
+      realm: '筑基初期',
+    });
+    expect(data51.characters.find((item) => item.name === '白小纯')?.rawText).toContain('和侯小妹一起');
     expect(data51.characters.find((item) => item.name === '乔梦玉')).toBeTruthy();
     expect(data51.characters.find((item) => item.name === '白疏影')).toBeTruthy();
     expect(data49.characters.find((item) => item.name === '侯小妹')).toMatchObject({
