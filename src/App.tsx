@@ -151,6 +151,7 @@ export function App() {
 
       const landingResolution = await resolveShareLandingPayload(params);
       if (cancelled) return;
+      clearBootShareParams();
 
       const landingPayload = landingResolution.payload;
       const requestedVersion = landingPayload?.version ?? normalizeVersionKey(params.get('version'));
