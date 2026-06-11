@@ -138,7 +138,7 @@ describe('real data build', () => {
     expect(data51.characters.find((item) => item.name === '袁琪')).toMatchObject({
       affiliation: '神猿族',
       affiliations: ['神猿族'],
-      realm: '六阶后期 妖尊',
+      realm: '六阶后期妖尊',
       realmTier: '炼虚期',
     });
     expect(data51.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
