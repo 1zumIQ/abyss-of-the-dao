@@ -86,6 +86,30 @@ const mockV49Data = {
   ],
 };
 
+const mockV50Data = {
+  ...mockData,
+  sourceVersion: 'v50',
+  characters: [
+    {
+      ...mockData.characters[0],
+      rawText: ['现状：5.0 林若悠设定', '## 角色信息', '**身份**：玉灵宫圣女'].join('\n'),
+      image: 'mid-lin.png',
+    },
+  ],
+};
+
+function deferredJsonResponse(data: unknown) {
+  let resolveResponse!: (response: Response) => void;
+  const responsePromise = new Promise<Response>((resolve) => {
+    resolveResponse = resolve;
+  });
+
+  return {
+    responsePromise,
+    resolveResponse: () => resolveResponse({ ok: true, json: async () => data } as Response),
+  };
+}
+
 function getVersionCombobox(): HTMLElement {
   return screen.getByRole('combobox', { name: '版本' });
 }
@@ -288,7 +312,30 @@ describe('App', () => {
     expect(screen.getByText('林若悠')).toBeInTheDocument();
   });
 
-  it('uses a direct share version before local storage', async () => {
+  it('keeps the old page visible while a new page version loads', async () => {
+    const user = userEvent.setup();
+    const deferredV49 = deferredJsonResponse(mockV49Data);
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await selectVersion(user, '4.9');
+
+    expect(screen.queryByText('正在读取人物数据...')).not.toBeInTheDocument();
+    expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
+
+    deferredV49.resolveResponse();
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    await waitFor(() => expect(linCard).toHaveTextContent('4.9 林若悠设定'));
+  });
+
+  it('opens a direct share in the shared version without changing the page default version', async () => {
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
     window.history.pushState(
       {},
@@ -298,9 +345,43 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-    expect(getVersionCombobox()).toHaveTextContent('4.9');
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(dialog).toHaveTextContent('4.9 林若悠设定');
+    expect(within(dialog).getByText('4.9')).toHaveClass('modal-version-tag');
+    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
+    expect(dialog).not.toHaveTextContent('分享来自');
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\.json$/));
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
+  });
+
+  it('returns ordinary modals to the page default version after closing a shared version modal', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.history.pushState(
+      {},
+      '',
+      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49',
+    );
+
+    render(<App />);
+
+    const sharedDialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(sharedDialog).toHaveTextContent('4.9 林若悠设定');
+    await user.click(within(sharedDialog).getByRole('button', { name: '关闭详情' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const pageCard = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(pageCard).getByRole('button', { name: '查看 林若悠 详情' }));
+
+    const ordinaryDialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(ordinaryDialog).toHaveTextContent('空明幻体');
+    expect(ordinaryDialog).not.toHaveTextContent('4.9 林若悠设定');
+    expect(within(ordinaryDialog).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(within(ordinaryDialog).getByText('最新')).toHaveClass('modal-version-tag');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
   });
 
   it('renders the version selector as a shadcn select trigger', async () => {
@@ -423,7 +504,9 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
 
-    expect(getVersionCombobox()).toHaveTextContent('4.9');
+    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(within(dialog).getByText('4.9')).toHaveClass('modal-version-tag');
+    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
@@ -498,6 +581,9 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
     const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(within(dialog).getByText('4.9')).toHaveClass('modal-version-tag');
+    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
@@ -629,6 +715,64 @@ describe('App', () => {
     await user.keyboard('{Escape}');
 
     expect(within(card).getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
+  });
+
+  it('switches versions inside the modal without changing page version or local storage', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/data/v49.json')) return { ok: true, json: async () => mockV49Data } as Response;
+      if (url.endsWith('/data/v50.json')) return { ok: true, json: async () => mockV50Data } as Response;
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const modalVersion = within(dialog).getByRole('combobox', { name: '详情版本' });
+    expect(modalVersion).toHaveTextContent('最新');
+
+    await user.click(modalVersion);
+    await user.click(await screen.findByRole('option', { name: '5.0' }));
+
+    await waitFor(() => expect(dialog).toHaveTextContent('5.0 林若悠设定'));
+    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
+    expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
+    expect(within(screen.getByTestId('character-card-林若悠')).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+  });
+
+  it('shows an in-modal unavailable state when the current character is missing in a modal version', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/data/v50.json')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...mockV50Data,
+            characters: [],
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '5.0' }));
+
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('该人物在此版本不可用');
+    expect(getVersionCombobox()).toHaveTextContent('最新');
   });
 
   it('renders only base metadata cards before markdown details', async () => {
