@@ -35,11 +35,11 @@ function searchableText(character: CharacterRecord): string {
 
 function getSearchMatchPriority(character: CharacterRecord, query: string): number {
   if (!query) return 0;
-  
+
   const nameLower = character.name.toLocaleLowerCase('zh-CN');
   if (nameLower === query) return 1;
   if (nameLower.includes(query)) return 2;
-  
+
   const importantInfo = [
     ...character.aliases,
     character.affiliation,
@@ -47,9 +47,9 @@ function getSearchMatchPriority(character: CharacterRecord, query: string): numb
     character.realm,
     character.realmTier
   ].filter(Boolean).join('\n').toLocaleLowerCase('zh-CN');
-  
+
   if (importantInfo.includes(query)) return 3;
-  
+
   return 4;
 }
 
