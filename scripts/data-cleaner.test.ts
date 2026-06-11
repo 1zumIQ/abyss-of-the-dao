@@ -7,8 +7,17 @@ import {
   extractReferenceCharacterOverlays,
   extractImageMapFromDeclaration,
   isCharacterEntry,
+  mergeCharacterOverlayMaps,
   parseCharacterEntry,
+  parseVersionedCharacterOverlayMap,
+  resolveCharacterOverlaysForVersion,
 } from './data-cleaner';
+
+const imageMaps = (
+  v49: Record<string, string> = {},
+  v50: Record<string, string> = {},
+  v51: Record<string, string> = {},
+) => ({ v49, v50, v51 });
 
 describe('extractImageMapFromDeclaration', () => {
   it('extracts a string URL map from a const object literal', () => {
@@ -50,8 +59,7 @@ describe('parseCharacterEntry', () => {
           '**事迹**：误入上古穷奇巢穴。',
         ].join('\n'),
       },
-      { 林若悠: 'old.png' },
-      { 林若悠: 'new.png' },
+      imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }),
     );
 
     expect(character).toMatchObject({
@@ -63,7 +71,7 @@ describe('parseCharacterEntry', () => {
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      images: { v49: 'old.png', v50: 'new.png' },
+      images: { v49: '', v50: 'new.png', v51: '' },
     });
     expect(character).not.toHaveProperty('personality');
     expect(character).not.toHaveProperty('ability');
@@ -89,8 +97,7 @@ describe('parseCharacterEntry', () => {
           '· 人身：身形颀长清瘦。',
         ].join('\n'),
       },
-      {},
-      { 乔梦玉: 'qiao.png' },
+      imageMaps({}, { 乔梦玉: 'qiao.png' }),
     );
 
     expect(character.name).toBe('乔梦玉');
@@ -110,8 +117,7 @@ describe('parseCharacterEntry', () => {
         keys: ['宫银叶'],
         content: '姓名：宫银叶 年龄：24岁\n境界：金丹期',
       },
-      {},
-      { 宫银叶: 'gong.png' },
+      imageMaps({}, { 宫银叶: 'gong.png' }),
     );
 
     expect(character.name).toBe('宫银叶');
@@ -127,8 +133,7 @@ describe('parseCharacterEntry', () => {
         keys: ['青衣'],
         content: ['姓名：青衣', '境界：大乘期', '## 角色外观', '青色衣裙。'].join('\n'),
       },
-      {},
-      {},
+      imageMaps(),
     );
 
     expect(character.realm).toBe('大乘期');
@@ -144,8 +149,7 @@ describe('parseCharacterEntry', () => {
         keys: ['辟易川'],
         content: '姓名：辟易川 身份/称号：北境妖王 实力等级：金丹后期',
       },
-      {},
-      { 辟易川: 'bi.png' },
+      imageMaps({}, { 辟易川: 'bi.png' }),
     );
 
     expect(character.name).toBe('辟易川');
@@ -163,8 +167,7 @@ describe('parseCharacterEntry', () => {
         keys: ['苏媚', '苏贵妃'],
         content: ['## 角色信息', '**名称:** 苏媚 (苏贵妃)', '**职位:** 南梁王贵妃 / 合欢宗暗子', '**境界:** 金丹后期'].join('\n'),
       },
-      {},
-      {},
+      imageMaps(),
       { 苏媚: ['南梁古国'] },
       ['合欢宗', '南梁古国'],
     );
@@ -182,8 +185,7 @@ describe('parseCharacterEntry', () => {
         keys: ['凌阮阮'],
         content: ['**姓名**：凌阮阮', '**身份**：极乐圣女', '**境界**：玄仙后期'].join('\n'),
       },
-      {},
-      {},
+      imageMaps(),
       { 凌阮阮: ['极乐宗'] },
       ['极乐宗'],
     );
@@ -203,8 +205,7 @@ describe('parseCharacterEntry', () => {
           '\n',
         ),
       },
-      {},
-      {},
+      imageMaps(),
     );
 
     expect(character.affiliation).toBe('柳蛇族');
@@ -232,8 +233,7 @@ describe('parseCharacterEntry', () => {
           '地位事迹：误入上古穷奇巢穴。',
         ].join('\n'),
       },
-      {},
-      {},
+      imageMaps(),
     );
 
     expect(character).toMatchObject({
@@ -284,17 +284,53 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      { 林若悠: 'old.png' },
-      { 林若悠: 'new.png' },
+      imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }),
       new Date('2026-06-08T00:00:00.000Z'),
     );
 
     expect(result.schemaVersion).toBe(1);
-    expect(result.sourceVersion).toBe('5.0');
+    expect(result.sourceVersion).toBe('v50');
     expect(result.stats.sourceEntries).toBe(2);
     expect(result.stats.characterCount).toBe(1);
     expect(result.stats.excludedEntries).toBe(1);
     expect(result.characters[0]?.name).toBe('林若悠');
+  });
+
+  it('stores only the selected concrete version image in generated version data', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 2,
+              comment: '详细人物:林若悠',
+              enabled: true,
+              keys: ['林若悠'],
+              content: '**姓名**：林若悠\n**境界**：玄仙初期',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(
+      source,
+      {
+        v49: { 林若悠: 'old.png' },
+        v50: { 林若悠: 'new.png' },
+        v51: { 林若悠: 'fresh.png' },
+      },
+      new Date('2026-06-08T00:00:00.000Z'),
+      {},
+      'v50',
+    );
+
+    expect(result.sourceVersion).toBe('v50');
+    expect(result.stats.imageCount49).toBe(1);
+    expect(result.stats.imageCount50).toBe(1);
+    expect(result.stats.imageCount51).toBe(1);
+    expect(result.stats.missingImageCount).toBe(0);
+    expect(result.characters[0]?.images).toEqual({ v49: '', v50: 'new.png', v51: '' });
   });
 
   it('applies overlays after generated character parsing', () => {
@@ -314,7 +350,7 @@ describe('buildCharacterData', () => {
       },
     };
 
-    const result = buildCharacterData(source, {}, {}, new Date('2026-06-08T00:00:00.000Z'), {
+    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'), {
       青衣: {
         gender: '女',
         world: '玄天界',
@@ -351,7 +387,7 @@ describe('buildCharacterData', () => {
       },
     };
 
-    const result = buildCharacterData(source, {}, {}, new Date('2026-06-08T00:00:00.000Z'), {
+    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'), {
       候小妹: {
         name: '侯小妹',
         gender: '女',
@@ -364,6 +400,53 @@ describe('buildCharacterData', () => {
       gender: '女',
       images: { v49: 'hou.png', v50: '' },
     });
+  });
+});
+
+describe('parseVersionedCharacterOverlayMap', () => {
+  it('parses legacy overrides as all-version overrides', () => {
+    const parsed = parseVersionedCharacterOverlayMap(
+      {
+        苏媚: { affiliations: ['合欢宗', '南梁古国'] },
+      },
+      'test overrides',
+    );
+
+    expect(parsed.all).toEqual({
+      苏媚: { affiliations: ['合欢宗', '南梁古国'] },
+    });
+    expect(parsed.versions).toEqual({});
+  });
+
+  it('merges all-version and concrete-version overrides with concrete taking priority', () => {
+    const parsed = parseVersionedCharacterOverlayMap(
+      {
+        $all: {
+          林若悠: { gender: '女', realm: '玄仙初期' },
+        },
+        v49: {
+          林若悠: { realm: '金仙初期' },
+        },
+      },
+      'test overrides',
+    );
+
+    expect(resolveCharacterOverlaysForVersion(mergeCharacterOverlayMaps(), parsed, 'v49')).toEqual({
+      林若悠: { gender: '女', realm: '金仙初期' },
+    });
+  });
+
+  it('rejects latest as an override bucket', () => {
+    expect(() =>
+      parseVersionedCharacterOverlayMap(
+        {
+          latest: {
+            林若悠: { realm: '玄仙初期' },
+          },
+        },
+        'test overrides',
+      ),
+    ).toThrow('test overrides.latest is not supported');
   });
 });
 
