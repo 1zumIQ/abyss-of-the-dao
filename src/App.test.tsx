@@ -415,6 +415,22 @@ describe('App', () => {
     expect(within(linCard).getByText('玉灵宫圣女')).toBeInTheDocument();
   });
 
+  it('shows gender as a symbol beside the character name instead of a badge', async () => {
+    render(<App />);
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const heading = within(linCard).getByRole('heading', { name: '林若悠' });
+    const headingRow = heading.closest('.card-heading');
+
+    expect(headingRow).not.toBeNull();
+    const genderMark = within(headingRow as HTMLElement).getByLabelText('性别：女');
+    expect(genderMark).toHaveClass('gender-symbol');
+    expect(genderMark).toHaveTextContent('♀');
+    expect(within(linCard).queryByText('女')).not.toBeInTheDocument();
+    expect(within(linCard).getByText('仙界')).toBeInTheDocument();
+    expect(within(linCard).getByText('玄仙初期')).toBeInTheDocument();
+  });
+
   it('disables realm groups that do not match the selected worlds', async () => {
     const user = userEvent.setup();
     render(<App />);
