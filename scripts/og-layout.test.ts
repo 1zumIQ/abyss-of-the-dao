@@ -104,6 +104,60 @@ describe('OG fragment context layout', () => {
     expect(renderedText).toContain('分享已过期');
     expect(renderedText).toContain('进入《道渊》人物小全首页');
   });
+
+  it('renders direct latest OG requests against latest data', async () => {
+    const rendered: unknown[] = [];
+    class FakeImageResponse extends Response {
+      constructor(element: unknown) {
+        rendered.push(element);
+        super('image');
+      }
+    }
+
+    const handler = __ogLayoutForTest.createOgHandler({
+      store: {
+        async get() {
+          return null;
+        },
+      },
+      loadImageResponse: async () => FakeImageResponse,
+    });
+
+    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=latest'));
+    const renderedText = collectText(rendered[0]);
+
+    expect(response.status).toBe(200);
+    expect(renderedText).toContain('林若悠');
+  });
+
+  it('uses the legacy concrete version when a stored share payload has no version', async () => {
+    const rendered: unknown[] = [];
+    class FakeImageResponse extends Response {
+      constructor(element: unknown) {
+        rendered.push(element);
+        super('image');
+      }
+    }
+
+    const handler = __ogLayoutForTest.createOgHandler({
+      store: {
+        async get() {
+          return {
+            schemaVersion: 1,
+            name: '林若悠',
+            createdAt: '2026-06-10T00:00:00.000Z',
+          };
+        },
+      },
+      loadImageResponse: async () => FakeImageResponse,
+    });
+
+    const response = await handler.GET(new Request('https://example.test/api/og?share=legacy123'));
+    const renderedText = collectText(rendered[0]);
+
+    expect(response.status).toBe(200);
+    expect(renderedText).toContain('林若悠');
+  });
 });
 
 function collectText(value: unknown): string {
