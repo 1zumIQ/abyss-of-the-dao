@@ -9,6 +9,11 @@ import {
   resolveConcreteVersionKey,
   versionKeyOrDefault,
 } from './version';
+import {
+  LEGACY_SHARE_VERSION_KEY as API_LEGACY_SHARE_VERSION_KEY,
+  isConcreteVersionKey as apiIsConcreteVersionKey,
+} from '../api/character';
+import type { LatestVersionKey } from '../api/character';
 
 describe('shared version helpers', () => {
   it('normalizes supported version keys', () => {
@@ -39,5 +44,13 @@ describe('shared version helpers', () => {
     expect(dataPathForVersion('v49')).toBe('data/v49.json');
     expect(dataPathForVersion('v50')).toBe('data/v50.json');
     expect(dataPathForVersion('v51')).toBe('data/v51.json');
+  });
+
+  it('exposes version helpers through the API compatibility module', () => {
+    const latestKey: LatestVersionKey = 'latest';
+
+    expect(latestKey).toBe('latest');
+    expect(API_LEGACY_SHARE_VERSION_KEY).toBe('v51');
+    expect(apiIsConcreteVersionKey('v51')).toBe(true);
   });
 });
