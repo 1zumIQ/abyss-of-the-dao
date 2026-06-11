@@ -174,7 +174,7 @@ export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
 }
 
 function readOptionalVersionedCharacterOverlay(pathname: string): VersionedCharacterOverlayMap {
-  if (!fs.existsSync(pathname)) return { all: {}, versions: {} };
+  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, textReplacements: {} };
   return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
 }
 
@@ -227,7 +227,7 @@ function main() {
   for (const version of CONCRETE_VERSION_KEYS) {
     const imageMaps = imageMapsForVersion(version, htmlImages49, mvuImages);
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, version), version);
-    const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version);
+    const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
     writeCharacterData(version, data);
     logDataSummary(version, data, overlays);
   }
@@ -238,7 +238,14 @@ function main() {
     resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, latestVersion),
     latestVersion,
   );
-  const latestData = buildCharacterData(sources[latestVersion], latestImageMaps, generatedAt, latestOverlays, LATEST_VERSION_KEY);
+  const latestData = buildCharacterData(
+    sources[latestVersion],
+    latestImageMaps,
+    generatedAt,
+    latestOverlays,
+    LATEST_VERSION_KEY,
+    manualOverlays.textReplacements,
+  );
   writeCharacterData(LATEST_VERSION_KEY, latestData);
   logDataSummary(LATEST_VERSION_KEY, latestData, latestOverlays);
 }

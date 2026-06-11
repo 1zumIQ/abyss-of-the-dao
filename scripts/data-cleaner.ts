@@ -38,10 +38,12 @@ interface RawSource {
 type ImageMap = Record<string, string>;
 type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
 type AffiliationMap = Record<string, string[]>;
+export type TextReplacementMap = Record<string, string>;
 
 export interface VersionedCharacterOverlayMap {
   all: CharacterOverlayMap;
   versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>>;
+  textReplacements: TextReplacementMap;
 }
 
 const KNOWN_FACTIONS_STATIC = AFFILIATIONS;
@@ -264,8 +266,11 @@ export function buildCharacterData(
   now = new Date(),
   overlays: CharacterOverlayMap = {},
   sourceVersion: VersionKey = 'v50',
+  textReplacements: TextReplacementMap = {},
 ): CharacterData {
-  const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
+  const entries = (((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[]).map((entry) =>
+    applyEntryTextReplacements(entry, textReplacements),
+  );
   const concreteVersion = resolveConcreteVersionKey(sourceVersion);
   const affiliationMap = extractAffiliationMap(entries);
   const knownFactions = extractKnownFactions(entries);
@@ -273,6 +278,7 @@ export function buildCharacterData(
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, concreteVersion))
     .map((character) => applyCharacterOverlay(character, overlays))
+    .map((character) => applyCharacterTextReplacements(character, textReplacements))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
 
@@ -293,6 +299,17 @@ export function buildCharacterData(
       missingImageCount: characters.filter((character) => !character.images[concreteVersion]).length,
     },
     characters,
+  };
+}
+
+function applyEntryTextReplacements(entry: RawEntry, replacements: TextReplacementMap): RawEntry {
+  if (Object.keys(replacements).length === 0) return entry;
+
+  return {
+    ...entry,
+    comment: replaceOptionalText(entry.comment, replacements),
+    keys: entry.keys?.map((key) => replaceText(key, replacements)),
+    content: replaceOptionalText(entry.content, replacements),
   };
 }
 
@@ -343,7 +360,8 @@ export function parseCharacterOverlayMap(value: unknown, label = 'character over
   return overlays;
 }
 
-const overlayBucketKeys = new Set(['$all', ...CONCRETE_VERSION_KEYS]);
+const TEXT_REPLACEMENTS_BUCKET = '$textReplacements';
+const overlayBucketKeys = new Set(['$all', TEXT_REPLACEMENTS_BUCKET, ...CONCRETE_VERSION_KEYS]);
 
 export function parseVersionedCharacterOverlayMap(value: unknown, label = 'character overlay'): VersionedCharacterOverlayMap {
   if (!isPlainObject(value)) {
@@ -360,16 +378,23 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
     return {
       all: parseCharacterOverlayMap(value, label),
       versions: {},
+      textReplacements: {},
     };
   }
 
   const looseAll: Record<string, unknown> = {};
   const versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>> = {};
   let all: CharacterOverlayMap = {};
+  let textReplacements: TextReplacementMap = {};
 
   for (const [key, bucket] of entries) {
     if (key === '$all') {
       all = mergeCharacterOverlayMaps(all, parseCharacterOverlayMap(bucket, `${label}.$all`));
+      continue;
+    }
+
+    if (key === TEXT_REPLACEMENTS_BUCKET) {
+      textReplacements = parseTextReplacementMap(bucket, `${label}.${TEXT_REPLACEMENTS_BUCKET}`);
       continue;
     }
 
@@ -385,7 +410,25 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
   return {
     all: mergeCharacterOverlayMaps(all, parseCharacterOverlayMap(looseAll, `${label}.$all`)),
     versions,
+    textReplacements,
   };
+}
+
+function parseTextReplacementMap(value: unknown, label: string): TextReplacementMap {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object keyed by source text`);
+  }
+
+  const replacements: TextReplacementMap = {};
+  for (const [sourceText, replacementText] of Object.entries(value)) {
+    const source = normalizeInlineText(sourceText);
+    if (!source) {
+      throw new Error(`${label} contains an empty source text`);
+    }
+    replacements[source] = readOverlayString(replacementText, `${label}.${source}`);
+  }
+
+  return replacements;
 }
 
 export function resolveCharacterOverlaysForVersion(
@@ -436,6 +479,43 @@ export function applyCharacterOverlay(character: CharacterRecord, overlays: Char
     realmTier,
     images: overlay.images ? { ...character.images, ...overlay.images } : character.images,
   };
+}
+
+export function applyCharacterTextReplacements(
+  character: CharacterRecord,
+  replacements: TextReplacementMap,
+): CharacterRecord {
+  if (Object.keys(replacements).length === 0) return character;
+
+  return {
+    ...character,
+    name: replaceText(character.name, replacements),
+    aliases: character.aliases.map((alias) => replaceText(alias, replacements)),
+    sourceComment: replaceText(character.sourceComment, replacements),
+    description: replaceOptionalText(character.description, replacements),
+    identity: replaceOptionalText(character.identity, replacements),
+    position: replaceOptionalText(character.position, replacements),
+    appearance: replaceOptionalText(character.appearance, replacements),
+    personality: replaceOptionalText(character.personality, replacements),
+    ability: replaceOptionalText(character.ability, replacements),
+    deeds: replaceOptionalText(character.deeds, replacements),
+    affiliation: replaceText(character.affiliation, replacements),
+    affiliations: character.affiliations?.map((affiliation) => replaceText(affiliation, replacements)),
+    realm: replaceText(character.realm, replacements),
+    rawText: replaceText(character.rawText, replacements),
+  };
+}
+
+function replaceOptionalText(value: string | undefined, replacements: TextReplacementMap): string | undefined {
+  return value === undefined ? undefined : replaceText(value, replacements);
+}
+
+function replaceText(value: string, replacements: TextReplacementMap): string {
+  let next = value;
+  for (const [source, replacement] of Object.entries(replacements)) {
+    next = next.replaceAll(source, replacement);
+  }
+  return next;
 }
 
 export function parseCharacterEntry(

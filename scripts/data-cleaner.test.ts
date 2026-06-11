@@ -401,6 +401,52 @@ describe('buildCharacterData', () => {
       images: { v49: 'hou.png', v50: '' },
     });
   });
+
+  it('applies text replacements before image lookup and across generated character string fields', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 150,
+              comment: '详细人物:白小纯',
+              enabled: true,
+              keys: ['白小纯'],
+              content: '白小纯人物设定:\n- 事迹: 和候小妹一起意外穿越到了玄天界',
+            },
+            {
+              id: 151,
+              comment: '详细人物:候小妹',
+              enabled: true,
+              keys: ['候小妹'],
+              content: '侯小妹人物设定：\n- 境界：筑基初期',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(
+      source,
+      imageMaps({ 侯小妹: 'hou.png' }),
+      new Date('2026-06-08T00:00:00.000Z'),
+      {
+        侯小妹: {
+          gender: '女',
+        },
+      },
+      'v49',
+      { 候小妹: '侯小妹' },
+    );
+
+    expect(JSON.stringify(result.characters)).not.toContain('候小妹');
+    expect(result.characters.find((character) => character.name === '侯小妹')).toMatchObject({
+      sourceComment: '详细人物:侯小妹',
+      gender: '女',
+      images: { v49: 'hou.png', v50: '', v51: '' },
+    });
+    expect(result.characters.find((character) => character.name === '白小纯')?.rawText).toContain('和侯小妹一起');
+  });
 });
 
 describe('parseVersionedCharacterOverlayMap', () => {
@@ -416,6 +462,25 @@ describe('parseVersionedCharacterOverlayMap', () => {
       苏媚: { affiliations: ['合欢宗', '南梁古国'] },
     });
     expect(parsed.versions).toEqual({});
+  });
+
+  it('parses global text replacements separately from character overlays', () => {
+    const parsed = parseVersionedCharacterOverlayMap(
+      {
+        $textReplacements: {
+          候小妹: '侯小妹',
+        },
+        $all: {
+          侯小妹: { gender: '女' },
+        },
+      },
+      'test overrides',
+    );
+
+    expect(parsed.textReplacements).toEqual({ 候小妹: '侯小妹' });
+    expect(parsed.all).toEqual({
+      侯小妹: { gender: '女' },
+    });
   });
 
   it('merges all-version and concrete-version overrides with concrete taking priority', () => {

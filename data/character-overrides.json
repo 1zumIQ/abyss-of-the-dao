@@ -1,111 +1,110 @@
 {
-  "候小妹": {
-    "name": "侯小妹",
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "筑基初期",
-    "images": {
-      "v49": "https://free-img.400040.xyz/4/2026/05/13/6a041c4d36194.png"
+  "$textReplacements": {
+    "候小妹": "侯小妹"
+  },
+  "$all": {
+    "侯小妹": {
+      "realm": "筑基初期"
+    },
+    "元容": {
+      "gender": "男"
+    },
+    "璃宫花火": {
+      "gender": "女"
+    },
+    "紫澪": {
+      "gender": "女",
+      "affiliation": "蓬莱仙岛"
+    },
+    "金玉满": {
+      "gender": "女"
+    },
+    "小翠": {
+      "gender": "女"
+    },
+    "万金柝": {
+      "gender": "男"
+    },
+    "万璇玑": {
+      "gender": "女"
+    },
+    "海伊": {
+      "gender": "女"
+    },
+    "柳舞蝶": {
+      "gender": "女",
+      "affiliation": "大周仙朝"
+    },
+    "白疏影": {
+      "gender": "女"
+    },
+    "苏灿灿": {
+      "affiliation": "散修"
+    },
+    "石昊": {
+      "affiliation": "散修"
+    },
+    "灵玥": {
+      "affiliation": "散修"
+    },
+    "银黎": {
+      "affiliation": "散修"
+    },
+    "商心慈": {
+      "affiliation": "散修"
+    },
+    "银月": {
+      "affiliation": "散修"
+    },
+    "柳青螭": {
+      "affiliation": "散修"
+    },
+    "萧婉儿": {
+      "affiliations": [
+        "南梁古国"
+      ]
+    },
+    "冰凤": {
+      "affiliation": "大周仙朝"
+    },
+    "姬紫月": {
+      "affiliation": "大周仙朝"
+    },
+    "苏媚": {
+      "affiliations": [
+        "合欢宗",
+        "南梁古国"
+      ]
+    },
+    "李牧": {
+      "affiliation": "大周仙朝"
+    },
+    "萧衍": {
+      "affiliation": "南梁古国"
+    },
+    "辟易川": {
+      "affiliation": "散修"
+    },
+    "侯景": {
+      "affiliation": "阵天宗"
+    },
+    "姬昊天": {
+      "affiliation": "大周仙朝"
+    },
+    "阴丽华": {
+      "affiliation": "大周仙朝"
+    },
+    "苏琉璃": {
+      "affiliation": "九尾天狐族"
+    },
+    "敖凌霜": {
+      "affiliation": "蛟龙一族"
+    },
+    "袁琪": {
+      "affiliation": "神猿族"
+    },
+    "蛛心儿": {
+      "affiliation": "万蛛谷"
     }
-  },
-  "元容": {
-    "gender": "男"
-  },
-  "璃宫花火": {
-    "gender": "女"
-  },
-  "紫澪": {
-    "gender": "女",
-    "affiliation": "蓬莱仙岛"
-  },
-  "金玉满": {
-    "gender": "女"
-  },
-  "小翠": {
-    "gender": "女"
-  },
-  "万金柝": {
-    "gender": "男"
-  },
-  "万璇玑": {
-    "gender": "女"
-  },
-  "海伊": {
-    "gender": "女"
-  },
-  "柳舞蝶": {
-    "gender": "女",
-    "affiliation": "大周仙朝"
-  },
-  "白疏影": {
-    "gender": "女"
-  },
-  "苏灿灿": {
-    "affiliation": "散修"
-  },
-  "石昊": {
-    "affiliation": "散修"
-  },
-  "灵玥": {
-    "affiliation": "散修"
-  },
-  "银黎": {
-    "affiliation": "散修"
-  },
-  "商心慈": {
-    "affiliation": "散修"
-  },
-  "银月": {
-    "affiliation": "散修"
-  },
-  "柳青螭": {
-    "affiliation": "散修"
-  },
-  "萧婉儿": {
-    "affiliations": [
-      "南梁古国"
-    ]
-  },
-  "冰凤": {
-    "affiliation": "大周仙朝"
-  },
-  "姬紫月": {
-    "affiliation": "大周仙朝"
-  },
-  "苏媚": {
-    "affiliations": [
-      "合欢宗",
-      "南梁古国"
-    ]
-  },
-  "李牧": {
-    "affiliation": "大周仙朝"
-  },
-  "萧衍": {
-    "affiliation": "南梁古国"
-  },
-  "辟易川": {
-    "affiliation": "散修"
-  },
-  "侯景": {
-    "affiliation": "阵天宗"
-  },
-  "姬昊天": {
-    "affiliation": "大周仙朝"
-  },
-  "阴丽华": {
-    "affiliation": "大周仙朝"
-  },
-  "苏琉璃": {
-    "affiliation": "九尾天狐族"
-  },
-  "敖凌霜": {
-    "affiliation": "蛟龙一族"
-  },
-  "袁琪": {
-    "affiliation": "神猿族"
-  },
-  "蛛心儿": {
-    "affiliation": "万蛛谷"
   }
 }
