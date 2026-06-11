@@ -607,7 +607,11 @@ export function createOgHandler(options: OgHandlerOptions = {}) {
         const name = sharePayload?.name ?? getQueryParam(request, 'name');
         const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
         const fragment = sharePayload?.fragment ?? directFragment;
-        const directVersion = normalizeVersionKey(getQueryParam(request, 'version'));
+        const directVersionParam = getQueryParam(request, 'version');
+        const directVersion = normalizeVersionKey(directVersionParam);
+        if (!sharePayload && directVersionParam !== undefined && directVersion === undefined) {
+          return new Response('Invalid version', { status: 400 });
+        }
         const version = sharePayload
           ? (sharePayload.version ?? LEGACY_SHARE_VERSION_KEY)
           : (directVersion ?? 'latest');

@@ -130,6 +130,30 @@ describe('OG fragment context layout', () => {
     expect(renderedText).toContain('林若悠');
   });
 
+  it('treats invalid direct OG version parameters as bad requests', async () => {
+    const rendered: unknown[] = [];
+    class FakeImageResponse extends Response {
+      constructor(element: unknown) {
+        rendered.push(element);
+        super('image');
+      }
+    }
+
+    const handler = __ogLayoutForTest.createOgHandler({
+      store: {
+        async get() {
+          return null;
+        },
+      },
+      loadImageResponse: async () => FakeImageResponse,
+    });
+
+    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=bad'));
+
+    expect(response.status).toBe(400);
+    expect(rendered).toHaveLength(0);
+  });
+
   it('uses the legacy concrete version when a stored share payload has no version', async () => {
     const rendered: unknown[] = [];
     class FakeImageResponse extends Response {
