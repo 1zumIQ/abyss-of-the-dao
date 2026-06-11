@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -38,8 +38,14 @@ describe('Vercel API module format', () => {
     const apiPackage = JSON.parse(readFileSync(resolve(rootDir, 'api/package.json'), 'utf8')) as {
       type?: string;
     };
+    const sharedPackagePath = resolve(rootDir, 'shared/package.json');
 
     expect(apiPackage.type).toBe('commonjs');
+    expect(existsSync(sharedPackagePath)).toBe(true);
+    const sharedPackage = JSON.parse(readFileSync(sharedPackagePath, 'utf8')) as {
+      type?: string;
+    };
+    expect(sharedPackage.type).toBe('commonjs');
 
     try {
       execFileSync(
@@ -79,6 +85,7 @@ describe('Vercel API module format', () => {
 
       copyFileSync(resolve(rootDir, 'package.json'), join(outputDir, 'package.json'));
       copyFileSync(resolve(rootDir, 'api/package.json'), join(outputDir, 'api/package.json'));
+      copyFileSync(sharedPackagePath, join(outputDir, 'shared/package.json'));
       symlinkSync(resolve(rootDir, 'node_modules'), join(outputDir, 'node_modules'), 'dir');
 
       const requireScript = [
@@ -88,7 +95,13 @@ describe('Vercel API module format', () => {
         .map((filePath) => `require(${JSON.stringify(filePath)});`)
         .join('\n');
 
-      execFileSync(process.execPath, ['-e', requireScript], {
+      const requireArgs = [
+        ...(process.allowedNodeEnvironmentFlags.has('--no-require-module') ? ['--no-require-module'] : []),
+        '-e',
+        requireScript,
+      ];
+
+      execFileSync(process.execPath, requireArgs, {
         cwd: outputDir,
         stdio: 'pipe',
       });
