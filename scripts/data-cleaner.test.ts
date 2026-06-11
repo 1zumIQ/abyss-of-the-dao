@@ -4,7 +4,6 @@ import {
   cleanupAffiliation,
   extractAffiliationMap,
   extractKnownFactions,
-  extractReferenceCharacterOverlays,
   extractImageMapFromDeclaration,
   isCharacterEntry,
   mergeCharacterOverlayMaps,
@@ -37,6 +36,12 @@ describe('isCharacterEntry', () => {
     expect(isCharacterEntry({ comment: '势力详情：广寒宫' })).toBe(false);
     expect(isCharacterEntry({ comment: '详细物品:小绿瓶' })).toBe(false);
     expect(isCharacterEntry({ comment: '详细灵宠:啼魂兽' })).toBe(false);
+  });
+
+  it('keeps the current source comments for special character entries', () => {
+    expect(isCharacterEntry({ comment: '苏千媚' })).toBe(true);
+    expect(isCharacterEntry({ comment: '长孙镜华' })).toBe(true);
+    expect(isCharacterEntry({ comment: '妖族势力：孔灵月' })).toBe(true);
   });
 });
 
@@ -210,6 +215,34 @@ describe('parseCharacterEntry', () => {
 
     expect(character.affiliation).toBe('柳蛇族');
     expect(character.realm).toBe('七阶大圆满妖圣');
+    expect(character.realmTier).toBe('合体期');
+    expect(character.world).toBe('玄天界');
+  });
+
+  it('maps demon realm stages to canonical realm tiers', () => {
+    const cases = [
+      ['四阶初期妖王', '元婴期'],
+      ['六阶后期 妖尊', '炼虚期'],
+      ['七阶大圆满妖圣', '合体期'],
+      ['八阶初期妖帝', '大乘期'],
+    ] as const;
+
+    for (const [realm, realmTier] of cases) {
+      const character = parseCharacterEntry(
+        {
+          id: 320,
+          comment: '妖族人物：测试',
+          enabled: true,
+          keys: ['测试'],
+          content: `姓名：测试\n境界：${realm}`,
+        },
+        imageMaps(),
+      );
+
+      expect(character.realm).toBe(realm);
+      expect(character.realmTier).toBe(realmTier);
+      expect(character.world).toBe('玄天界');
+    }
   });
 
   it('only extracts the stable base fields and preserves details in raw markdown', () => {
@@ -449,6 +482,54 @@ describe('buildCharacterData', () => {
     });
     expect(result.characters.find((character) => character.name === '白小纯')?.rawText).toContain('和侯小妹一起');
   });
+
+  it('includes the source-specific special comment characters', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 36,
+              comment: '玄天界关键人物',
+              content: [
+                '# 妖族关键人物',
+                '- 孔灵月（女）：五色孔雀族长，八阶初期妖帝',
+                '- 苏千媚（女）：九尾天狐族族长，八阶后期妖帝',
+                '- 长孙镜华（女）：四阶初期，柳蛇族长老之女',
+              ].join('\n'),
+            },
+            {
+              id: 96,
+              comment: '妖族势力：孔灵月',
+              enabled: true,
+              keys: ['孔灵月'],
+              content: '**名称:** 孔灵月\n**境界:** 八阶初期妖帝',
+            },
+            {
+              id: 106,
+              comment: '苏千媚',
+              enabled: true,
+              keys: ['苏千媚'],
+              content: '**名称:** 苏千媚\n**境界:** 八阶后期妖帝',
+            },
+            {
+              id: 258,
+              comment: '长孙镜华',
+              enabled: true,
+              keys: ['长孙镜华'],
+              content: '#人物详情：长孙镜华\n道号：长孙镜华\n境界：四阶初期妖王',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'));
+
+    expect(result.characters.map((character) => character.name)).toEqual(['孔灵月', '苏千媚', '长孙镜华']);
+    expect(result.characters.map((character) => character.realmTier)).toEqual(['大乘期', '大乘期', '元婴期']);
+    expect(result.characters.map((character) => character.gender)).toEqual(['女', '女', '女']);
+  });
 });
 
 describe('parseVersionedCharacterOverlayMap', () => {
@@ -514,31 +595,6 @@ describe('parseVersionedCharacterOverlayMap', () => {
         'test overrides',
       ),
     ).toThrow('test overrides.latest is not supported');
-  });
-});
-
-describe('extractReferenceCharacterOverlays', () => {
-  it('converts reference html metadata maps into character overlays', () => {
-    const html = `
-      <script>
-        const characterGenders = { "青衣": "女", "辟易川": "男" };
-        const characterWorlds = { "青衣": "玄", "辟易川": "仙" };
-        const characterRealms = { "青衣": "合体期", "辟易川": "金丹后期" };
-      </script>
-    `;
-
-    expect(extractReferenceCharacterOverlays(html)).toEqual({
-      青衣: {
-        gender: '女',
-        world: '玄天界',
-        realm: '合体期',
-      },
-      辟易川: {
-        gender: '男',
-        world: '仙界',
-        realm: '金丹后期',
-      },
-    });
   });
 });
 

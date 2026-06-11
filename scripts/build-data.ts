@@ -13,7 +13,6 @@ import {
 import {
   buildCharacterData,
   extractImageMapFromDeclaration,
-  extractReferenceCharacterOverlays,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
@@ -26,7 +25,6 @@ const sourceJsonPaths = {
   v50: path.join(root, 'data/《道渊》5.0版本.json'),
   v51: path.join(root, 'data/《道渊》5.1版本.json'),
 } as const satisfies Record<ConcreteVersionKey, string>;
-const referenceHtmlPath = path.join(root, 'html/道渊4.9人物小全.html');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 type ImageMap = Record<string, string>;
 type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
@@ -39,17 +37,12 @@ export function getOutputPathForVersion(version: VersionKey): string {
   return path.join(root, 'public', dataPathForVersion(version));
 }
 
-export function mergeImageMapsWithPriority(...maps: Array<Record<string, string>>): Record<string, string> {
-  return Object.assign({}, ...maps);
-}
-
 export function imageMapsForVersion(
   version: ConcreteVersionKey,
-  htmlImages49: ImageMap,
   mvuImages: ImageMapsByVersion,
 ): ImageMapsByVersion {
   return {
-    v49: version === 'v49' ? mergeImageMapsWithPriority(htmlImages49, mvuImages.v49) : {},
+    v49: version === 'v49' ? mvuImages.v49 : {},
     v50: version === 'v50' ? mvuImages.v50 : {},
     v51: version === 'v51' ? mvuImages.v51 : {},
   };
@@ -203,35 +196,31 @@ function main() {
   const sources = Object.fromEntries(
     CONCRETE_VERSION_KEYS.map((version) => [version, readJson(sourceJsonPaths[version])]),
   ) as Record<ConcreteVersionKey, unknown>;
-  const html = fs.readFileSync(referenceHtmlPath, 'utf8');
-  const htmlImages49 = extractImageMapFromDeclaration(html, 'characters');
   const mvuImages = Object.fromEntries(
     CONCRETE_VERSION_KEYS.map((version) => {
       const script = getMvuStatusScript(sources[version]);
       return [version, extractImageMapFromDeclaration(script, 'charPortraits')];
     }),
   ) as ImageMapsByVersion;
-  const referenceOverlays = extractReferenceCharacterOverlays(html);
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
   const generatedAtSourceFiles = [
     ...CONCRETE_VERSION_KEYS.map((version) => sourceJsonPaths[version]),
-    referenceHtmlPath,
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
 
   for (const version of CONCRETE_VERSION_KEYS) {
-    const imageMaps = imageMapsForVersion(version, htmlImages49, mvuImages);
-    const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, version), version);
+    const imageMaps = imageMapsForVersion(version, mvuImages);
+    const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
     const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
     writeCharacterData(version, data);
     logDataSummary(version, data, overlays);
   }
 
   const latestVersion = LATEST_CONCRETE_VERSION;
-  const latestImageMaps = imageMapsForVersion(latestVersion, htmlImages49, mvuImages);
+  const latestImageMaps = imageMapsForVersion(latestVersion, mvuImages);
   const latestOverlays = scopeOverlayImagesToVersion(
-    resolveCharacterOverlaysForVersion(referenceOverlays, manualOverlays, latestVersion),
+    resolveCharacterOverlaysForVersion({}, manualOverlays, latestVersion),
     latestVersion,
   );
   const latestData = buildCharacterData(
