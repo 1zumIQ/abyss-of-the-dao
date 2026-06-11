@@ -4,7 +4,7 @@ import type { CharacterData, CharacterRecord } from '../shared/character';
 import rawData from '../public/data.json';
 import { characterImageFor, displayRealmLabel, normalizeImageVersion } from '../shared/character';
 import { getQueryParam, getRequestOrigin } from './http';
-import { DEFAULT_SHARE_MESSAGE, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, upstashShareStore, type ShareStore } from './share-store';
+import { DEFAULT_SHARE_MESSAGE, DEFAULT_SHARE_REV, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, normalizeShareRev, upstashShareStore, type ShareStore } from './share-store';
 
 type OgModule = typeof import('@vercel/og');
 type ImageResponseConstructor = OgModule['ImageResponse'];
@@ -142,10 +142,6 @@ function resolveImageUrl(origin: string, imageUrl: string | undefined): string |
   } catch {
     return imageUrl;
   }
-}
-
-function normalizeOgRev(value: unknown): 2 | undefined {
-  return value === 2 || value === '2' ? 2 : undefined;
 }
 
 function truncateText(text: string, maxLength: number): string {
@@ -598,7 +594,7 @@ export function createOgHandler(options: OgHandlerOptions = {}) {
         const messageParam = sharePayload?.message ?? normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
         const fragment = sharePayload?.fragment ?? directFragment;
         const imageVersion = sharePayload?.version ?? normalizeImageVersion(getQueryParam(request, 'version')) ?? 'v51';
-        const rev = sharePayload?.rev ?? normalizeOgRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
+        const rev = fragment ? 2 : (sharePayload?.rev ?? normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
 
         if (!name) {
           return new Response('Name is required', { status: 400 });

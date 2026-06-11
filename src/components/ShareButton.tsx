@@ -53,6 +53,7 @@ export function ShareButton({
         body: JSON.stringify({
           name: characterName,
           version: imageVersion,
+          ...(trimmedFragment ? {} : { rev: 1 }),
           ...(trimmedMessage ? { message: trimmedMessage } : {}),
           ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
         }),

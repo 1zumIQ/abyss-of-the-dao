@@ -43,7 +43,7 @@ describe('ShareButton', () => {
       '/api/share',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ name: '苏媚', version: 'v50', message: '秘密内容' }),
+        body: JSON.stringify({ name: '苏媚', version: 'v50', rev: 1, message: '秘密内容' }),
       })
     );
     expect(writeText.mock.calls[0][0]).not.toContain('秘密内容');

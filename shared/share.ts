@@ -1,6 +1,9 @@
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
 export const DEFAULT_SHARE_MESSAGE = '这个人什么都没有说喵~';
+export const SHARE_REVISIONS = [1, 2] as const;
+export type ShareRev = (typeof SHARE_REVISIONS)[number];
+export const DEFAULT_SHARE_REV: ShareRev = 1;
 
 export function normalizeDirectShareText(value: string | null | undefined): string | undefined {
   return value ?? undefined;
@@ -16,6 +19,12 @@ export function normalizeShareMessage(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const message = value.trim().slice(0, SHARE_MESSAGE_MAX_LENGTH);
   return message || undefined;
+}
+
+export function normalizeShareRev(value: unknown): ShareRev | undefined {
+  if (value === 1 || value === '1') return 1;
+  if (value === 2 || value === '2') return 2;
+  return undefined;
 }
 
 export function getShareMessageDisplayText(value: unknown): string {

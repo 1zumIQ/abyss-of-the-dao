@@ -1,8 +1,9 @@
 import type { CharacterData, CharacterRecord } from '../shared/character';
 import data from '../public/data.json';
 import { normalizeImageVersion, type ImageVersion } from '../shared/character';
+import type { ShareRev } from '../shared/share';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './http';
-import { createShareId, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
+import { createShareId, DEFAULT_SHARE_REV, normalizeDirectShareText, normalizeShareFragment, normalizeShareId, normalizeShareMessage, normalizeShareRev, SHARE_TTL_SECONDS, type SharePayload, type ShareStore, upstashShareStore } from './share-store';
 
 type ShareHandlersOptions = {
   createId?: () => string;
@@ -24,7 +25,7 @@ type ShareHtmlOptions = {
   message?: string;
   fragment?: string;
   version?: ImageVersion;
-  rev?: 2;
+  rev?: ShareRev;
   shareId?: string;
 };
 
@@ -45,7 +46,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const version = normalizeImageVersion(body.version);
       const message = normalizeShareMessage(body.message);
       const fragment = normalizeShareFragment(body.fragment);
-      const rev = normalizeShareRev(body.rev) ?? (fragment ? 2 : undefined);
+      const rev = fragment ? 2 : (normalizeShareRev(body.rev) ?? DEFAULT_SHARE_REV);
 
       if (!name) {
         return jsonResponse({ error: 'Name is required' }, 400);
@@ -126,7 +127,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const message = normalizeShareMessage(normalizeDirectShareText(getQueryParam(request, 'message')));
       const fragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
       const version = normalizeImageVersion(getQueryParam(request, 'version'));
-      const rev = normalizeShareRev(getQueryParam(request, 'rev')) ?? (fragment ? 2 : undefined);
+      const rev = fragment ? 2 : (normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
 
       if (!name) {
         return wantsJson ? jsonResponse({ error: 'Share id is required' }, 400) : Response.redirect(origin, 302);
@@ -301,8 +302,4 @@ function jsonResponse(body: unknown, status: number) {
       'Cache-Control': 'no-store',
     },
   });
-}
-
-function normalizeShareRev(value: unknown): 2 | undefined {
-  return value === 2 || value === '2' ? 2 : undefined;
 }
