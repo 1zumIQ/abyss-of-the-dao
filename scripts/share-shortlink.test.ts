@@ -59,6 +59,7 @@ describe('share short links', () => {
         schemaVersion: 1,
         name: '苏媚',
         version: 'v50',
+        rev: 1,
         message: '秘密内容',
         createdAt: '2026-06-10T00:00:00.000Z',
       },
@@ -157,8 +158,8 @@ describe('share short links', () => {
     const html = await response.text();
 
     expect(response.status).toBe(200);
-    expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49');
-    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49")');
+    expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49&amp;rev=1');
+    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49&rev=1")');
   });
 
   it('passes direct fragment share content through to the landing modal', async () => {
