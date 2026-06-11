@@ -124,6 +124,20 @@ describe('styles', () => {
     expect(readRule('.modal-content')).toContain('overflow-anchor: none;');
   });
 
+  it('styles modal version controls with responsive units', () => {
+    expect(readRule('.modal-title-stack')).toContain('display: grid;');
+    expect(readRule('.modal-title-stack')).toContain('gap: 0.5rem;');
+    expect(readRule('.modal-version-row')).toContain('display: flex;');
+    expect(readRule('.modal-version-row')).toContain('gap: 0.5rem;');
+    expect(readRule('.modal-version-tag')).toContain('padding: 0.2rem 0.5rem;');
+    expect(readRule('.modal-version-tag')).toContain('border-radius: 999rem;');
+    expect(readRule('.modal-state')).toContain('min-height: 12rem;');
+
+    const mobileMarker = '@media (max-width: 720px)';
+    expect(readRuleAfter(mobileMarker, '.modal-version-row')).toContain('gap: 0.375rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-version-row .image-version-control')).toContain('padding: 0.375rem 0.5rem;');
+  });
+
   it('sizes mobile modal media from the uncropped image ratio and animates both directions', () => {
     const mobileMarker = '@media (max-width: 720px)';
 
