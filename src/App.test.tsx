@@ -679,6 +679,43 @@ describe('App', () => {
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveTextContent('4.9 林若悠设定');
   });
 
+  it('does not reuse stale short share params after shared-version modal data fails', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.history.pushState({}, '', '/?share=frag123xyz');
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        return new Response(
+          JSON.stringify({
+            name: '林若悠',
+            version: 'v49',
+            rev: 2,
+            fragment: '功法/能力：空明幻体',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+      if (url.endsWith('/data/v49.json')) {
+        throw new Error('v49 unavailable');
+      }
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('v49 unavailable');
+
+    await selectVersion(user, '5.0');
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/)));
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+  });
+
   it('shows an expired-short-link toast on the homepage landing', async () => {
     window.history.pushState({}, '', '/?shareExpired=1');
 
@@ -819,6 +856,44 @@ describe('App', () => {
     expect(getModalVersionTag(stateDialog)).toHaveTextContent('5.0');
     expect(within(stateDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
     expect(getVersionCombobox()).toHaveTextContent('最新');
+  });
+
+  it('traps keyboard focus inside an in-modal version state', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/data/v50.json')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...mockV50Data,
+            characters: [],
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '5.0' }));
+
+    const stateDialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const closeButton = within(stateDialog).getByRole('button', { name: '关闭详情' });
+    const stateVersion = within(stateDialog).getByRole('combobox', { name: '详情版本' });
+
+    expect(closeButton).toHaveFocus();
+
+    await user.tab();
+    expect(stateVersion).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(closeButton).toHaveFocus();
   });
 
   it('renders only base metadata cards before markdown details', async () => {

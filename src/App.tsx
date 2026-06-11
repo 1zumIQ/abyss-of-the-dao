@@ -187,6 +187,7 @@ export function App() {
         const message = reason instanceof Error ? reason.message : '人物数据加载失败';
         if (!dataRef.current) setError(message);
         else setShareToastMessage(message);
+        clearBootShareParams();
       }
     });
 

@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { VERSION_LABELS, type VersionKey } from '../../shared/version';
 import { VersionControl } from './FilterPanel';
 
+const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
 type ModalStatus =
   | { kind: 'ready' }
   | { kind: 'loading' }
@@ -27,8 +29,10 @@ export function ModalVersionState({
 }: ModalVersionStateProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const priorFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scrollY = window.scrollY;
     const previousBodyStyle = {
       overflow: document.body.style.overflow,
@@ -44,10 +48,34 @@ export function ModalVersionState({
     document.body.style.top = `-${scrollY}px`;
     document.body.style.width = '100%';
 
+    function focusableElements() {
+      return Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []).filter((element) => element.tabIndex >= 0);
+    }
+
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      onClose();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+
+      const focusable = focusableElements();
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+
+      const activeEl = document.activeElement;
+      const container = dialogRef.current;
+
+      if (event.shiftKey && (activeEl === first || !container?.contains(activeEl))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeEl === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
 
     document.addEventListener('keydown', handleKeyDown);
@@ -59,6 +87,7 @@ export function ModalVersionState({
       document.body.style.top = previousBodyStyle.top;
       document.body.style.width = previousBodyStyle.width;
       if (scrollY > 0) window.scrollTo(0, scrollY);
+      priorFocusRef.current?.focus();
     };
   }, [onClose]);
 
