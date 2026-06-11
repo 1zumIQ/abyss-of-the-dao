@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterCard } from './components/CharacterCard';
 import { FilterPanel, VersionControl } from './components/FilterPanel';
+import { ModalVersionState } from './components/ModalVersionState';
 import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from './domain/character';
 import { findCharacterByName } from './domain/characterLookup';
@@ -15,21 +16,8 @@ import {
   type VersionKey,
 } from '../shared/version';
 
-type CharacterModalBridgeProps = {
-  character: CharacterRecord;
-  allCharacters: CharacterRecord[];
-  filteredCharacters: CharacterRecord[];
-  version: VersionKey;
-  onVersionChange: (value: VersionKey) => void;
-  onClose: () => void;
-  favoriteNames: Set<string>;
-  onToggleFavorite: (name: string) => void;
-  onSelectCharacter?: (character: CharacterRecord) => void;
-  shareLanding?: ShareLandingPayload;
-};
-
 const CharacterModal = lazy(() =>
-  import('./components/CharacterModal').then((m) => ({ default: m.CharacterModal as ComponentType<CharacterModalBridgeProps> }))
+  import('./components/CharacterModal').then((m) => ({ default: m.CharacterModal }))
 );
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
@@ -54,43 +42,6 @@ type ModalStatus =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'unavailable'; message: string };
-
-function ModalVersionState({
-  selectedName,
-  version,
-  status,
-  onVersionChange,
-  onClose,
-}: {
-  selectedName: string;
-  version: VersionKey;
-  status: ModalStatus;
-  onVersionChange: (nextVersion: VersionKey) => void;
-  onClose: () => void;
-}) {
-  void onVersionChange;
-  const message = status.kind === 'loading'
-    ? `正在读取 ${VERSION_LABELS[version]} 版本`
-    : status.kind === 'ready'
-      ? ''
-      : status.message;
-
-  return (
-    <section role="dialog" aria-modal="true" aria-label={selectedName} className="character-modal is-fg-card">
-      <div className="modal-content">
-        <div className="modal-summary">
-          <div className="modal-header">
-            <h2>{selectedName}</h2>
-            <button type="button" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-              x
-            </button>
-          </div>
-          {message ? <p role="status">{message}</p> : null}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -153,6 +104,7 @@ async function resolveShareLandingPayload(params: URLSearchParams): Promise<Shar
 
 export function App() {
   const [data, setData] = useState<CharacterData | null>(null);
+  const dataRef = useRef<CharacterData | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
@@ -170,6 +122,10 @@ export function App() {
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const version = useMemo(() => sanitizeVersion(storedVersion), [storedVersion]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
 
   useEffect(() => {
     if (storedFavoriteList !== favoriteList) setStoredFavoriteList(favoriteList);
@@ -206,6 +162,7 @@ export function App() {
       }
 
       setData(pageData);
+      dataRef.current = pageData;
 
       if (landingPayload) {
         const modalVersion = requestedVersion ?? version;
@@ -228,7 +185,7 @@ export function App() {
     boot().catch((reason: unknown) => {
       if (!cancelled) {
         const message = reason instanceof Error ? reason.message : '人物数据加载失败';
-        if (!data) setError(message);
+        if (!dataRef.current) setError(message);
         else setShareToastMessage(message);
       }
     });
@@ -236,7 +193,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [data, loadVersion, version]);
+  }, [loadVersion, version]);
 
   useEffect(() => {
     if (!selected) return;

@@ -114,6 +114,12 @@ function getVersionCombobox(): HTMLElement {
   return screen.getByRole('combobox', { name: '版本' });
 }
 
+function getModalVersionTag(dialog: HTMLElement): HTMLElement {
+  const tag = dialog.querySelector('.modal-version-tag');
+  if (!(tag instanceof HTMLElement)) throw new Error('Modal version tag not found');
+  return tag;
+}
+
 async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: string) {
   await user.click(getVersionCombobox());
   await user.click(await screen.findByRole('option', { name: label }));
@@ -348,7 +354,7 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     expect(getVersionCombobox()).toHaveTextContent('最新');
     expect(dialog).toHaveTextContent('4.9 林若悠设定');
-    expect(within(dialog).getByText('4.9')).toHaveClass('modal-version-tag');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(dialog).not.toHaveTextContent('分享来自');
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\.json$/));
@@ -380,7 +386,7 @@ describe('App', () => {
     expect(ordinaryDialog).toHaveTextContent('空明幻体');
     expect(ordinaryDialog).not.toHaveTextContent('4.9 林若悠设定');
     expect(within(ordinaryDialog).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
-    expect(within(ordinaryDialog).getByText('最新')).toHaveClass('modal-version-tag');
+    expect(getModalVersionTag(ordinaryDialog)).toHaveTextContent('最新');
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
   });
 
@@ -505,7 +511,7 @@ describe('App', () => {
     const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
 
     expect(getVersionCombobox()).toHaveTextContent('最新');
-    expect(within(dialog).getByText('4.9')).toHaveClass('modal-version-tag');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
@@ -582,7 +588,7 @@ describe('App', () => {
 
     const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
     expect(getVersionCombobox()).toHaveTextContent('最新');
-    expect(within(dialog).getByText('4.9')).toHaveClass('modal-version-tag');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
@@ -637,6 +643,40 @@ describe('App', () => {
     await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+
+  it('does not re-resolve a short share while loading shared-version modal data', async () => {
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.history.pushState({}, '', '/?share=frag123xyz');
+    const deferredV49 = deferredJsonResponse(mockV49Data);
+
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        return new Response(
+          JSON.stringify({
+            name: '林若悠',
+            version: 'v49',
+            rev: 2,
+            fragment: '功法/能力：空明幻体',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+
+    deferredV49.resolveResponse();
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveTextContent('4.9 林若悠设定');
   });
 
   it('shows an expired-short-link toast on the homepage landing', async () => {
@@ -739,7 +779,10 @@ describe('App', () => {
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    await waitFor(() => expect(dialog).toHaveTextContent('5.0 林若悠设定'));
+    const switchedDialog = await screen.findByRole('dialog', { name: '林若悠' });
+    await waitFor(() => expect(switchedDialog).toHaveTextContent('5.0 林若悠设定'));
+    expect(getModalVersionTag(switchedDialog)).toHaveTextContent('5.0');
+    expect(within(switchedDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
     expect(getVersionCombobox()).toHaveTextContent('最新');
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
     expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
@@ -771,7 +814,10 @@ describe('App', () => {
     await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(await within(dialog).findByRole('status')).toHaveTextContent('该人物在此版本不可用');
+    const stateDialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(await within(stateDialog).findByRole('status')).toHaveTextContent('该人物在此版本不可用');
+    expect(getModalVersionTag(stateDialog)).toHaveTextContent('5.0');
+    expect(within(stateDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
     expect(getVersionCombobox()).toHaveTextContent('最新');
   });
 

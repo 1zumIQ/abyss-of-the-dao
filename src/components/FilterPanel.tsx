@@ -204,7 +204,15 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
   );
 }
 
-export function VersionControl({ version, onVersionChange }: { version: VersionKey; onVersionChange: (value: VersionKey) => void }) {
+export function VersionControl({
+  version,
+  onVersionChange,
+  label = '版本',
+}: {
+  version: VersionKey;
+  onVersionChange: (value: VersionKey) => void;
+  label?: string;
+}) {
   const labelId = useId();
   const selectId = useId();
 
@@ -212,7 +220,7 @@ export function VersionControl({ version, onVersionChange }: { version: VersionK
     <div className="image-version-control">
       <label className="control-heading" htmlFor={selectId} id={labelId}>
         <Image aria-hidden="true" />
-        <span>版本</span>
+        <span>{label}</span>
       </label>
       <Select
         value={version}
