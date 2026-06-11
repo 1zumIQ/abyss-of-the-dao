@@ -6,6 +6,7 @@ export type LatestVersionKey = typeof LATEST_VERSION_KEY;
 export type VersionKey = ConcreteVersionKey | LatestVersionKey;
 
 export const VERSION_KEYS = ['v49', 'v50', 'v51', LATEST_VERSION_KEY] as const satisfies readonly VersionKey[];
+export const VERSION_SELECTOR_ORDER = [LATEST_VERSION_KEY, 'v51', 'v50', 'v49'] as const satisfies readonly VersionKey[];
 export const LATEST_CONCRETE_VERSION: ConcreteVersionKey = 'v51';
 export const DEFAULT_VERSION_KEY: VersionKey = LATEST_VERSION_KEY;
 export const LEGACY_SHARE_VERSION_KEY: ConcreteVersionKey = 'v51';

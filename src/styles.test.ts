@@ -125,17 +125,18 @@ describe('styles', () => {
   });
 
   it('styles modal version controls with responsive units', () => {
-    expect(readRule('.modal-title-stack')).toContain('display: grid;');
-    expect(readRule('.modal-title-stack')).toContain('gap: 0.5rem;');
-    expect(readRule('.modal-version-row')).toContain('display: flex;');
-    expect(readRule('.modal-version-row')).toContain('gap: 0.5rem;');
+    expect(readRule('.modal-title-stack')).toContain('display: block;');
+    expect(readRule('.modal-title-row')).toContain('display: flex;');
+    expect(readRule('.modal-title-row')).toContain('gap: 0.5rem;');
+    expect(readRule('.modal-title-row h2')).toContain('text-overflow: ellipsis;');
     expect(readRule('.modal-version-tag')).toContain('padding: 0.2rem 0.5rem;');
     expect(readRule('.modal-version-tag')).toContain('border-radius: 999rem;');
+    expect(readRule('.modal-version-tag')).toContain('cursor: pointer;');
     expect(readRule('.modal-state')).toContain('min-height: 12rem;');
 
     const mobileMarker = '@media (max-width: 720px)';
-    expect(readRuleAfter(mobileMarker, '.modal-version-row')).toContain('gap: 0.375rem;');
-    expect(readRuleAfter(mobileMarker, '.modal-version-row .image-version-control')).toContain('padding: 0.375rem 0.5rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-title-row')).toContain('gap: 0.375rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('padding: 0.1875rem 0.45rem;');
   });
 
   it('sizes mobile modal media from the uncropped image ratio and animates both directions', () => {

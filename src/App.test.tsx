@@ -836,6 +836,26 @@ describe('App', () => {
     expect(within(card).getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
   });
 
+  it('uses the modal version tag beside the character name as the version selector', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const card = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const heading = within(dialog).getByRole('heading', { name: '林若悠' });
+    const titleRow = dialog.querySelector('.modal-title-row');
+    const versionTag = getModalVersionTag(dialog);
+    const versionSelector = within(dialog).getByRole('combobox', { name: '详情版本' });
+
+    expect(titleRow).toContainElement(heading);
+    expect(titleRow).toContainElement(versionTag);
+    expect(versionSelector).toBe(versionTag);
+    expect(versionTag).toHaveTextContent('最新');
+    expect(dialog.querySelector('.image-version-control')).not.toBeInTheDocument();
+  });
+
   it('switches versions inside the modal without changing page version or local storage', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));

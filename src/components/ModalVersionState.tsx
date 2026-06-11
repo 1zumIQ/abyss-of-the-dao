@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Image, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VERSION_LABELS, type VersionKey } from '../../shared/version';
-import { VersionControl } from './FilterPanel';
+import { ModalVersionSelect } from './ModalVersionSelect';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
@@ -112,10 +112,9 @@ export function ModalVersionState({
             <div className="modal-summary">
               <div className="modal-header">
                 <div className="modal-title-stack">
-                  <h2>{selectedName}</h2>
-                  <div className="modal-version-row">
-                    <span className="modal-version-tag">{VERSION_LABELS[version]}</span>
-                    <VersionControl version={version} onVersionChange={onVersionChange} label="详情版本" />
+                  <div className="modal-title-row">
+                    <h2>{selectedName}</h2>
+                    <ModalVersionSelect version={version} onVersionChange={onVersionChange} />
                   </div>
                 </div>
                 <div className="modal-header-actions">
