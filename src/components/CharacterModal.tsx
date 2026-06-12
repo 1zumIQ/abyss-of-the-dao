@@ -1339,12 +1339,12 @@ export function CharacterModal({
           ].filter(Boolean).join(' ')}
           onScroll={isBg ? undefined : handleMobileScroll}
         >
+          {mobileActionMenu}
           <div ref={currentSummaryRef} className="c-character-modal__summary">
             <div className="c-character-modal__header">
               <div className="c-character-modal__title-stack">
                 {renderModalTitle(char.name, !isBg)}
               </div>
-              {mobileActionMenu}
               <div className="c-character-modal__header-actions">
                 <ShareButton
                   characterName={char.name}

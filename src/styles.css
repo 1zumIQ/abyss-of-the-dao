@@ -1096,6 +1096,7 @@ img {
 }
 
 .c-character-modal__content {
+  position: relative;
   flex: 1 1 0%;
   display: flex;
   flex-direction: column;
@@ -1757,7 +1758,7 @@ img {
   }
 
   .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
-    padding-right: 0;
+    padding-right: calc(1.875rem + 0.5rem);
   }
 
   .c-character-modal__header-actions {
@@ -1765,29 +1766,32 @@ img {
   }
 
   .c-character-modal__mobile-action-menu {
-    position: relative;
-    top: auto;
-    right: auto;
+    position: sticky;
+    top: 1.6875rem;
     z-index: 14;
     display: flex;
     flex: 0 0 auto;
+    align-self: flex-end;
     align-items: center;
     justify-content: center;
-    margin-left: auto;
+    height: 0;
+    margin-top: 0.8125rem;
+    margin-bottom: calc(-0.8125rem - 0.75rem);
   }
 
   .c-character-modal__action-drawer {
     position: absolute;
     right: 0;
-    bottom: calc(100% + 0.375rem);
+    top: calc(1.875rem + 0.375rem);
+    bottom: auto;
     z-index: 13;
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(0.5rem) scale(0.94);
-    transform-origin: bottom center;
+    transform: translateY(-0.5rem) scale(0.94);
+    transform-origin: top center;
     transition:
       opacity 0.16s ease,
       transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);

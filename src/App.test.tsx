@@ -490,8 +490,10 @@ describe('App', () => {
     await user.click(openButton);
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const header = dialog.querySelector('.c-character-modal__header');
+    const content = dialog.querySelector('.c-character-modal__content');
     const drawer = dialog.querySelector('.c-character-modal__action-drawer');
     if (!(header instanceof HTMLElement)) throw new Error('Modal header not found');
+    if (!(content instanceof HTMLElement)) throw new Error('Modal content not found');
     if (!(drawer instanceof HTMLElement)) throw new Error('Modal action drawer not found');
 
     const closeButton = within(dialog).getByRole('button', { name: '关闭详情' });
@@ -501,8 +503,9 @@ describe('App', () => {
     expect(closeButton).toHaveClass('c-character-modal__control-btn');
     expect(actionToggle).toHaveClass('c-character-modal__control-btn');
     expect(header).not.toContainElement(closeButton);
-    expect(header).toContainElement(actionToggle);
-    expect(header).toContainElement(drawer);
+    expect(header).not.toContainElement(actionToggle);
+    expect(content).toContainElement(actionToggle);
+    expect(content).toContainElement(drawer);
     expect(actionToggle).toHaveAttribute('aria-expanded', 'false');
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
     expect(dialog.querySelector('.c-character-modal__summary')).not.toHaveAttribute('data-actions-open');
