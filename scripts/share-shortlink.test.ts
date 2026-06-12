@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShareHandlers } from '../src/server/share-page';
+import type { SharePayload, ShareStore } from '../src/server/share-store';
 
 type StoredShare = {
-  payload: unknown;
+  payload: SharePayload;
   ttlSeconds: number;
 };
 
@@ -18,7 +19,7 @@ function createMemoryStore() {
   return {
     records,
     store: {
-      async create(id: string, payload: unknown, ttlSeconds: number) {
+      async create(id: string, payload: SharePayload, ttlSeconds: number) {
         const key = `share:${id}`;
         if (records.has(key)) return false;
         records.set(key, { payload, ttlSeconds });
@@ -27,7 +28,7 @@ function createMemoryStore() {
       async get(id: string) {
         return records.get(`share:${id}`)?.payload ?? null;
       },
-    },
+    } satisfies ShareStore,
   };
 }
 
