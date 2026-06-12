@@ -1419,12 +1419,14 @@ img {
 .c-info-grid dt {
   color: var(--text-muted);
   font-size: 0.75rem;
+  line-height: 1.2;
 }
 
 .c-info-grid dd {
   margin: 0.125rem 0 0;
   color: var(--text);
   overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 
 .c-info-grid__alias-ellipsis {
@@ -2057,8 +2059,8 @@ img {
   }
 
   .c-info-grid div {
-    min-height: 2.5rem;
-    padding: 0.3rem 0.4375rem;
+    min-height: 2.125rem;
+    padding: 0.25rem 0.4375rem;
   }
 
   .c-info-grid .c-info-grid__alias {
@@ -2068,12 +2070,13 @@ img {
 
   .c-info-grid dt {
     font-size: 0.68rem;
+    line-height: 1.2;
   }
 
   .c-info-grid dd {
     margin-top: 0.0625rem;
     font-size: 0.8rem;
-    line-height: 1.25;
+    line-height: 1.2;
   }
 }
 
