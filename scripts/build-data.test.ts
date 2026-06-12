@@ -2,8 +2,9 @@ import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import { CONCRETE_VERSION_KEYS } from '../src/config/versions';
 import {
-  getEdgeCharacterOutputPathForVersion,
-  getEdgeIndexOutputPathForVersion,
+  getDatasetCharacterOutputPathForVersion,
+  getDatasetIndexOutputPathForVersion,
+  getDatasetManifestOutputPath,
   getOutputPathForVersion,
   getSourcePathForVersion,
   imageMapsForVersion,
@@ -38,12 +39,13 @@ describe('versioned build paths', () => {
     expect(getOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(/public\/data\/v51\.json$/);
   });
 
-  it('maps edge data paths for concrete versions', () => {
-    expect(getEdgeIndexOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(
-      /public\/edge-data\/v51\/index\.json$/,
+  it('maps dataset module paths for concrete versions', () => {
+    expect(getDatasetManifestOutputPath().replaceAll(path.sep, '/')).toMatch(/src\/gen\/datasets\/manifest\.ts$/);
+    expect(getDatasetIndexOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(
+      /src\/gen\/datasets\/v51\/index\.json$/,
     );
-    expect(getEdgeCharacterOutputPathForVersion('v51', 12).replaceAll(path.sep, '/')).toMatch(
-      /public\/edge-data\/v51\/characters\/12\.json$/,
+    expect(getDatasetCharacterOutputPathForVersion('v51', 12).replaceAll(path.sep, '/')).toMatch(
+      /src\/gen\/datasets\/v51\/characters\/12\.json$/,
     );
   });
 

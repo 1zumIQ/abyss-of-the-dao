@@ -1,14 +1,8 @@
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { LEGACY_SHARE_VERSION_KEY } from '../config/versions';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
 import type { ShareStore } from './share-store';
 
-describe('edge OG route', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-  });
-
+describe('OG route', () => {
   it('rejects direct latest OG requests', async () => {
     const handler = createTestHandler();
 
@@ -27,9 +21,8 @@ describe('edge OG route', () => {
     expect(await response.text()).toBe('Version is required');
   });
 
-  it('renders direct concrete OG requests from edge data', async () => {
+  it('renders direct concrete OG requests from the generated dataset', async () => {
     const rendered: unknown[] = [];
-    stubEdgeCharacterFetch();
 
     const handler = createTestHandler(rendered);
 
@@ -46,7 +39,6 @@ describe('edge OG route', () => {
 
   it('keeps inline wiki icons out of request-origin fetch paths', async () => {
     const rendered: unknown[] = [];
-    stubEdgeCharacterFetch();
     const handler = createTestHandler(rendered, undefined, wikiAvatarUrl);
 
     const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
@@ -58,7 +50,6 @@ describe('edge OG route', () => {
 
   it('uses the legacy concrete version when a stored share payload has no version', async () => {
     const rendered: unknown[] = [];
-    const fetchMock = stubEdgeCharacterFetch();
     const handler = createTestHandler(rendered, {
       async get() {
         return {
@@ -73,10 +64,6 @@ describe('edge OG route', () => {
 
     expect(response.status).toBe(200);
     expect(collectText(rendered[0])).toContain('林若悠');
-    expect(fetchMock).toHaveBeenCalledWith(
-      `https://example.test/edge-data/${LEGACY_SHARE_VERSION_KEY}/index.json`,
-      expect.any(Object),
-    );
   });
 
   it('renders an expired share fallback when the short-link payload is missing', async () => {
@@ -99,9 +86,6 @@ describe('edge OG route', () => {
 
   it('preserves plus, message, and fragment normalization for direct requests', async () => {
     const rendered: unknown[] = [];
-    stubEdgeCharacterFetch({
-      rawText: ['身份：玉灵宫圣女', '性格：清冷而坚定', '技艺：剑道通明'].join('\n'),
-    });
     const handler = createTestHandler(rendered);
 
     const response = await handler.GET(
@@ -139,45 +123,6 @@ function createTestHandler(
     wikiAvatarUrl,
     store,
   });
-}
-
-function stubEdgeCharacterFetch(overrides: Record<string, unknown> = {}) {
-  const fetchMock = jest.fn(async (input: string | URL) => {
-    const url = String(input);
-    if (url.endsWith('/edge-data/v51/index.json')) {
-      return Response.json({
-        schemaVersion: 1,
-        sourceVersion: 'v51',
-        generatedAt: '2026-06-08T00:00:00.000Z',
-        characters: [{ id: 1, name: '林若悠', aliases: [] }],
-      });
-    }
-    if (url.endsWith('/edge-data/v51/characters/1.json')) {
-      return Response.json({
-        schemaVersion: 1,
-        sourceVersion: 'v51',
-        character: {
-          id: 1,
-          name: '林若悠',
-          aliases: [],
-          enabled: true,
-          sourceComment: '详细人物:林若悠',
-          affiliation: '玉灵宫',
-          gender: '女',
-          world: '仙界',
-          realm: '玄仙初期',
-          realmTier: '玄仙境',
-          rawText: '林若悠',
-          image: 'lin.png',
-          ...overrides,
-        },
-      });
-    }
-    return new Response('missing', { status: 404 });
-  });
-
-  stubGlobal('fetch', fetchMock);
-  return fetchMock;
 }
 
 function collectText(value: unknown): string {

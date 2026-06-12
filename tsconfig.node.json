@@ -19,6 +19,6 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["scripts", "src/config", "src/domain", "src/server", "src/types"],
+  "include": ["scripts", "src/config", "src/domain", "src/gen", "src/server", "src/types"],
   "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "src/**/*.test.tsx"]
 }

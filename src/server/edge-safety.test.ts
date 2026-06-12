@@ -8,7 +8,7 @@ const edgeFiles = [
   'src/app/api/og/route.tsx',
   'src/app/share/route.ts',
   'src/app/share/[id]/route.ts',
-  'src/server/edge-data.ts',
+  'src/server/dataset.ts',
   'src/server/share-store.ts',
   'src/server/request-url.ts',
   'src/server/share-page.ts',

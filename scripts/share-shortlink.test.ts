@@ -1,16 +1,9 @@
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { createShareHandlers } from '../src/server/share-page';
 import type { SharePayload, ShareStore } from '../src/server/share-store';
 
 type StoredShare = {
   payload: SharePayload;
   ttlSeconds: number;
-};
-
-type EdgeCharacter = {
-  id: number;
-  name: string;
-  aliases: string[];
 };
 
 function createMemoryStore() {
@@ -32,75 +25,7 @@ function createMemoryStore() {
   };
 }
 
-function stubEdgeData(characters: Record<string, EdgeCharacter[]>) {
-  const fetchMock = jest.fn(async (input: string | URL) => {
-    const url = String(input);
-    const indexMatch = url.match(/\/edge-data\/([^/]+)\/index\.json$/);
-    if (indexMatch) {
-      const version = indexMatch[1];
-      return Response.json({
-        schemaVersion: 1,
-        sourceVersion: version,
-        generatedAt: '2026-06-10T00:00:00.000Z',
-        characters: characters[version] ?? [],
-      });
-    }
-
-    const characterMatch = url.match(/\/edge-data\/([^/]+)\/characters\/(\d+)\.json$/);
-    if (characterMatch) {
-      const version = characterMatch[1];
-      const id = Number(characterMatch[2]);
-      const character = characters[version]?.find((item) => item.id === id);
-      if (character) {
-        return Response.json({
-          schemaVersion: 1,
-          sourceVersion: version,
-          character: {
-            ...character,
-            enabled: true,
-            sourceComment: `详细人物:${character.name}`,
-            affiliation: '玉灵宫',
-            gender: '女',
-            world: '仙界',
-            realm: '玄仙初期',
-            realmTier: '玄仙境',
-            rawText: character.name,
-            image: `${character.id}.png`,
-          },
-        });
-      }
-    }
-
-    return new Response('missing', { status: 404 });
-  });
-  stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-const edgeCharacters = {
-  v49: [
-    { id: 1, name: '苏媚', aliases: ['苏媚儿'] },
-    { id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] },
-  ],
-  v50: [
-    { id: 1, name: '苏媚', aliases: ['苏媚儿'] },
-    { id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] },
-  ],
-  v51: [
-    { id: 1, name: '苏媚', aliases: ['苏媚儿'] },
-    { id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] },
-  ],
-};
-
 describe('share short links', () => {
-  beforeEach(() => {
-    stubEdgeData(edgeCharacters);
-  });
-
-  afterEach(() => {
-    unstubAllGlobals();
-  });
-
   it('creates a 30-day short link without returning the shared content in the URL', async () => {
     const { records, store } = createMemoryStore();
     const handlers = createShareHandlers({

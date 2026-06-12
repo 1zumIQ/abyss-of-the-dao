@@ -15,7 +15,7 @@ import {
   LEGACY_SHARE_VERSION_KEY,
   normalizeVersionKey,
 } from '../config/versions';
-import { findEdgeCharacterByName } from './edge-data';
+import { findDatasetCharacterByName } from './dataset';
 import { getQueryParam, getRequestOrigin } from './request-url';
 import { upstashShareStore, type ShareStore } from './share-store';
 
@@ -613,7 +613,7 @@ export function createOgHandler(options: OgHandlerOptions) {
           return new Response('Name is required', { status: 400 });
         }
 
-        const character = await findEdgeCharacterByName(origin, version, name, { requestHeaders: request.headers });
+        const character = await findDatasetCharacterByName(version, name);
         if (!character) {
           return new Response('Character not found', { status: 404 });
         }
