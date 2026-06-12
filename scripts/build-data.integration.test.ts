@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -165,5 +166,47 @@ describe('real data build', () => {
       });
     }
     expect(data51.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
+  });
+
+  it('writes edge index artifacts and removes stale edge character files', () => {
+    const staleCharacterPath = path.join(root, 'public/edge-data/v51/characters/999999.json');
+    fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
+    fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
+
+    try {
+      const output = execFileSync('pnpm', ['build:data'], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      expect(output).toContain('[edge-data:v51] wrote public/edge-data/v51/index.json');
+
+      const data51 = JSON.parse(fs.readFileSync(path.join(root, 'public/data/v51.json'), 'utf8')) as ReturnType<
+        typeof buildCharacterData
+      >;
+      const edgeIndex = JSON.parse(fs.readFileSync(path.join(root, 'public/edge-data/v51/index.json'), 'utf8')) as {
+        schemaVersion: number;
+        sourceVersion: string;
+        generatedAt: string;
+        characters: Array<{ id: number; name: string; aliases: string[] }>;
+      };
+
+      expect(edgeIndex).toEqual({
+        schemaVersion: 1,
+        sourceVersion: 'v51',
+        generatedAt: data51.generatedAt,
+        characters: data51.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
+      });
+
+      expect(fs.existsSync(staleCharacterPath)).toBe(false);
+
+      const linEntry = edgeIndex.characters.find((item) => item.name === '林若悠');
+      expect(linEntry).toEqual({
+        id: data51.characters.find((item) => item.name === '林若悠')?.id,
+        name: '林若悠',
+        aliases: ['玉灵宫圣女', '空明幻体'],
+      });
+    } finally {
+      fs.rmSync(staleCharacterPath, { force: true });
+    }
   });
 });

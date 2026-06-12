@@ -2,6 +2,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONCRETE_VERSION_KEYS } from '../shared/version';
 import {
+  getEdgeCharacterOutputPathForVersion,
+  getEdgeIndexOutputPathForVersion,
   getOutputPathForVersion,
   getSourcePathForVersion,
   imageMapsForVersion,
@@ -30,11 +32,19 @@ describe('versioned build paths', () => {
     ]);
   });
 
-  it('maps latest and concrete versions to public output paths', () => {
-    expect(getOutputPathForVersion('latest').replaceAll(path.sep, '/')).toMatch(/public\/data\.json$/);
+  it('maps concrete versions to public output paths', () => {
     expect(getOutputPathForVersion('v49').replaceAll(path.sep, '/')).toMatch(/public\/data\/v49\.json$/);
     expect(getOutputPathForVersion('v50').replaceAll(path.sep, '/')).toMatch(/public\/data\/v50\.json$/);
     expect(getOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(/public\/data\/v51\.json$/);
+  });
+
+  it('maps edge data paths for concrete versions', () => {
+    expect(getEdgeIndexOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(
+      /public\/edge-data\/v51\/index\.json$/,
+    );
+    expect(getEdgeCharacterOutputPathForVersion('v51', 12).replaceAll(path.sep, '/')).toMatch(
+      /public\/edge-data\/v51\/characters\/12\.json$/,
+    );
   });
 
   it('selects only the requested version image map from source json', () => {
