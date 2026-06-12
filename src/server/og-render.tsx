@@ -576,12 +576,13 @@ export function createOgHandler(options: OgHandlerOptions) {
     async GET(request: Request) {
       try {
         const origin = getRequestOrigin(request);
+        const resolvedWikiAvatarUrl = resolveImageUrl(origin, wikiAvatarUrl) ?? wikiAvatarUrl;
         const shareId = normalizeShareId(getQueryParam(request, 'share'));
         const sharePayload = shareId ? await store.get(shareId) : null;
         const shouldRenderExpiredFallback = getQueryParam(request, 'expired') === '1' || Boolean(shareId && !sharePayload);
 
         if (shouldRenderExpiredFallback) {
-          return new ImageResponse(renderExpiredShareOg({ wikiAvatarUrl }), {
+          return new ImageResponse(renderExpiredShareOg({ wikiAvatarUrl: resolvedWikiAvatarUrl }), {
             width: OG_WIDTH,
             height: OG_HEIGHT,
           });
@@ -622,8 +623,8 @@ export function createOgHandler(options: OgHandlerOptions) {
 
         return new ImageResponse(
           rev === 2
-            ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, wikiAvatarUrl })
-            : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, wikiAvatarUrl }),
+            ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, wikiAvatarUrl: resolvedWikiAvatarUrl })
+            : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, wikiAvatarUrl: resolvedWikiAvatarUrl }),
           {
             width: OG_WIDTH,
             height: OG_HEIGHT,

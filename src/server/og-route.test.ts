@@ -52,6 +52,17 @@ describe('edge OG route', () => {
     expect(collectImageSources(rendered[0])).toContain('data:image/png;base64,test');
   });
 
+  it('resolves relative static wiki icon imports against the request origin', async () => {
+    const rendered: unknown[] = [];
+    stubEdgeCharacterFetch();
+    const handler = createTestHandler(rendered, undefined, '/_next/static/media/icon-192.png');
+
+    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
+
+    expect(response.status).toBe(200);
+    expect(collectImageSources(rendered[0])).toContain('https://example.test/_next/static/media/icon-192.png');
+  });
+
   it('uses the legacy concrete version when a stored share payload has no version', async () => {
     const rendered: unknown[] = [];
     const fetchMock = stubEdgeCharacterFetch();
@@ -131,6 +142,7 @@ function createTestHandler(
       return null;
     },
   },
+  wikiAvatarUrl = 'data:image/png;base64,test',
 ) {
   class FakeImageResponse extends Response {
     constructor(element: unknown) {
@@ -141,7 +153,7 @@ function createTestHandler(
 
   return createOgHandler({
     ImageResponse: FakeImageResponse as any,
-    wikiAvatarUrl: 'data:image/png;base64,test',
+    wikiAvatarUrl,
     store,
   });
 }
