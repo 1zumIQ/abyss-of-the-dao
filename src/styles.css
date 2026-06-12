@@ -820,7 +820,8 @@ img {
 }
 
 .c-character-card__open-btn {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0;
   border: 0;
@@ -831,7 +832,9 @@ img {
 
 .c-character-card img,
 .c-text-avatar {
+  display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   background: var(--panel-strong);
@@ -1028,6 +1031,8 @@ img {
 .l-modal-backdrop {
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100dvh;
   z-index: 20;
   display: grid;
   place-items: center;
