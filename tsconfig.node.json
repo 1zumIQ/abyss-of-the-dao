@@ -3,7 +3,7 @@
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2022",
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowSyntheticDefaultImports": true,
@@ -11,8 +11,14 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["vite.config.ts", "shared", "scripts", "src/domain"],
-  "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "shared/**/*.test.ts"]
+  "include": ["shared", "scripts", "src/domain", "src/server", "src/types"],
+  "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "shared/**/*.test.ts"]
 }
