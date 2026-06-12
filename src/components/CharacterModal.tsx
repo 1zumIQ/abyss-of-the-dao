@@ -551,9 +551,11 @@ export function CharacterModal({
   }, [currentIndex, filteredCharacters, version]);
 
   const image = characterImageFor(character, version);
+  const characterStateKey = `${version}:${character.id}:${character.name}:${image ?? ''}`;
   const [imageFailed, setImageFailed] = useState(false);
   const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
   const [imageAspect, setImageAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
+  const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterStateKey);
   const imgRef = useRef<HTMLImageElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -940,6 +942,22 @@ export function CharacterModal({
   const isPreviewOpenRef = useRef(isPreviewOpen);
   const isFirstRender = useRef(true);
 
+  if (characterStateKey !== previousCharacterStateKey) {
+    setPreviousCharacterStateKey(characterStateKey);
+    setImageFailed(false);
+    setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setImageAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setIsPreviewOpen(false);
+    setIsZoomed(false);
+    setPan({ x: 0, y: 0 });
+    setIsCollapsed(false);
+    setIsExpanding(false);
+    setIsCollapsing(false);
+    setSelectedShareFragment(null);
+    setIsShareDialogOpen(false);
+    setIsActionDrawerOpen(false);
+  }
+
   // Keyboard navigation listener
   useEffect(() => {
     function handleKeyboardNav(event: KeyboardEvent) {
@@ -974,24 +992,12 @@ export function CharacterModal({
 
 
   useEffect(() => {
-    setImageFailed(false);
-    setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
-    setImageAspect(DEFAULT_MODAL_MEDIA_ASPECT);
-    setIsPreviewOpen(false);
-    setIsZoomed(false);
-    setPan({ x: 0, y: 0 });
     isFirstRender.current = true; // reset first render when navigating characters
-    setIsCollapsed(false); // reset collapsed state on navigation
-    setIsExpanding(false);
-    setIsCollapsing(false);
-    setSelectedShareFragment(null);
-    setIsShareDialogOpen(false);
-    setIsActionDrawerOpen(false);
     clearCollapseTransition();
     clearExpandTransition();
     // Scroll content to top when navigating to a new character
     contentRef.current?.scrollTo(0, 0);
-  }, [character.name, clearCollapseTransition, clearExpandTransition, image]);
+  }, [characterStateKey, clearCollapseTransition, clearExpandTransition]);
 
   useEffect(() => {
     if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
@@ -1604,10 +1610,7 @@ function SharedFragmentHighlight({
   const popoverRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (!isMessageOpen) {
-      setPopoverStyle(undefined);
-      return;
-    }
+    if (!isMessageOpen) return;
 
     function updatePopoverPosition() {
       const button = buttonRef.current;
@@ -1695,7 +1698,9 @@ function SharedFragmentHighlight({
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              setIsMessageOpen((open) => !open);
+              const nextOpen = !isMessageOpen;
+              if (nextOpen) setPopoverStyle(undefined);
+              setIsMessageOpen(nextOpen);
             }}
           >
             <MessageCircle aria-hidden="true" className="size-4" />
@@ -1758,8 +1763,6 @@ function MarkdownSection({
   sharedFragment,
   sharedMessage,
 }: MarkdownSectionProps) {
-  if (!value) return null;
-
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
@@ -1823,6 +1826,7 @@ function MarkdownSection({
   );
 
   const updateFragmentSelection = useCallback(() => {
+    if (!value) return;
     if (!onFragmentSelectionChange) return;
     if (isFragmentShareOpen) return;
     const section = sectionRef.current;
@@ -1839,9 +1843,10 @@ function MarkdownSection({
     }
 
     onFragmentSelectionChange(text);
-  }, [isFragmentShareOpen, onFragmentSelectionChange]);
+  }, [isFragmentShareOpen, onFragmentSelectionChange, value]);
 
   useEffect(() => {
+    if (!value) return;
     if (!onFragmentSelectionChange) return;
     if (isFragmentShareOpen) return;
 
@@ -1854,7 +1859,9 @@ function MarkdownSection({
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
     };
-  }, [isFragmentShareOpen, onFragmentSelectionChange, updateFragmentSelection]);
+  }, [isFragmentShareOpen, onFragmentSelectionChange, updateFragmentSelection, value]);
+
+  if (!value) return null;
 
   return (
     <section

@@ -43,8 +43,6 @@ process.stdin.on('end', () => {
     const suggestion = BLOCKED_COMMANDS[blockedCommand] || "Please use 'pnpm' instead.";
     const reasonText = `The command '${blockedCommand}' is forbidden in this project. ${suggestion} (Attempted command: "${commandLine}")`;
     const response = {
-      decision: 'deny',
-      reason: reasonText,
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
@@ -55,15 +53,7 @@ process.stdin.on('end', () => {
     process.exit(0);
   }
 
-  // Defer or allow other commands
-  const response = {
-    decision: 'allow',
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'allow'
-    }
-  };
-  console.log(JSON.stringify(response));
+  // Silent success is the documented no-op allow path.
   process.exit(0);
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, Gender } from '../domain/character';
@@ -79,18 +79,16 @@ function genderSymbol(gender: Gender): string {
 
 export function CharacterCard({ character, version, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
   const image = characterImageFor(character, version);
+  const imageFailureKey = image ? `${character.id}:${image}` : null;
   const affiliation = character.affiliation || '宗门/势力未载';
   const summary = cardSummary(character);
-  const [imageFailed, setImageFailed] = useState(false);
-
-  useEffect(() => {
-    setImageFailed(false);
-  }, [character.name, image]);
+  const [failedImageKey, setFailedImageKey] = useState<string | null>(null);
+  const imageFailed = imageFailureKey !== null && failedImageKey === imageFailureKey;
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
       <button type="button" className="c-character-card__open-btn" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
-        {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="c-character-card__body">
           <div className="c-character-card__heading">
             <div className="c-character-card__title-line">
