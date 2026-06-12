@@ -182,13 +182,26 @@ describe('App', () => {
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
     await flushEffects();
 
-    await user.click(screen.getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(screen.getByRole('link', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     expect(dialog).toHaveTextContent('空明幻体');
     await flushEffects();
 
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+  });
+
+  it('uses canonical detail URLs for character cards while preserving modal open behavior', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+
+    expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    await user.click(openLink);
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
   });
 
   it('shows loading and passes default wrapper data to the gallery', async () => {
@@ -431,7 +444,7 @@ describe('App', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     const pageCard = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(pageCard).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(pageCard).getByRole('link', { name: '查看 林若悠 详情' }));
 
     const ordinaryDialog = await screen.findByRole('dialog', { name: '林若悠' });
     expect(ordinaryDialog).toHaveTextContent('空明幻体');
@@ -538,7 +551,7 @@ describe('App', () => {
     expect(within(card).getByText('凡人')).toBeInTheDocument();
     expect(within(card).queryByText('凡人（未修炼）')).not.toBeInTheDocument();
 
-    await user.click(within(card).getByRole('button', { name: '查看 商心慈 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 商心慈 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '商心慈' });
     const infoGrid = dialog.querySelector('.c-info-grid');
     expect(infoGrid).not.toBeNull();
@@ -550,7 +563,7 @@ describe('App', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
+    const openButton = await screen.findByRole('link', { name: '查看 林若悠 详情' });
     await user.click(openButton);
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
 
@@ -565,7 +578,7 @@ describe('App', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
+    const openButton = await screen.findByRole('link', { name: '查看 林若悠 详情' });
     await user.click(openButton);
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const header = dialog.querySelector('.c-character-modal__header');
@@ -926,7 +939,7 @@ describe('App', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
+    const openButton = await screen.findByRole('link', { name: '查看 林若悠 详情' });
     expect(document.body.style.overflow).toBe('');
 
     await user.click(openButton);
@@ -949,7 +962,7 @@ describe('App', () => {
     const cardFavBtn = within(card).getByRole('button', { name: '收藏 林若悠' });
     expect(cardFavBtn).toBeInTheDocument();
 
-    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
     const modalFavBtn = within(dialog).getByRole('button', { name: '收藏 林若悠' });
@@ -969,7 +982,7 @@ describe('App', () => {
     renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const heading = within(dialog).getByRole('heading', { name: '林若悠' });
@@ -997,7 +1010,7 @@ describe('App', () => {
     renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const modalVersion = within(dialog).getByRole('combobox', { name: '详情版本' });
@@ -1035,7 +1048,7 @@ describe('App', () => {
     renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
@@ -1067,7 +1080,7 @@ describe('App', () => {
     renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
@@ -1090,7 +1103,7 @@ describe('App', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const infoGrid = dialog.querySelector('.c-info-grid');
@@ -1126,7 +1139,7 @@ describe('App', () => {
 
     renderGallery();
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const shareButton = within(dialog).getByRole('button', { name: '分享' });
     expect(shareButton).not.toHaveClass('is-share-fragment-active');
@@ -1210,7 +1223,7 @@ describe('App', () => {
     renderGallery({ initialData: dataWithNonStandardMarkdown });
 
     const card = await screen.findByTestId('character-card-龙傲飞');
-    await user.click(within(card).getByRole('button', { name: '查看 龙傲飞 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 龙傲飞 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '龙傲飞' });
 
@@ -1227,7 +1240,7 @@ describe('App', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     fireEvent.error(within(dialog).getByRole('img', { name: '林若悠' }));
 
@@ -1238,7 +1251,7 @@ describe('App', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const modalMedia = dialog.querySelector<HTMLElement>('.c-character-modal__media');
     const image = within(dialog).getByRole('img', { name: '林若悠' });
@@ -1260,7 +1273,7 @@ describe('App', () => {
 
     renderGallery();
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const content = dialog.querySelector<HTMLElement>('.c-character-modal__content');
     const summary = dialog.querySelector<HTMLElement>('.c-character-modal__summary');
@@ -1291,7 +1304,7 @@ describe('App', () => {
 
     renderGallery();
 
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const content = dialog.querySelector<HTMLElement>('.c-character-modal__content');
     const summary = dialog.querySelector<HTMLElement>('.c-character-modal__summary');
@@ -1333,7 +1346,7 @@ describe('App', () => {
     try {
       renderGallery();
 
-      await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+      await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       const content = dialog.querySelector<HTMLElement>('.c-character-modal__content');
       const summary = dialog.querySelector<HTMLElement>('.c-character-modal__summary');
@@ -1376,7 +1389,7 @@ describe('App', () => {
     renderGallery();
 
     // Open character details modal
-    await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
     // Verify trigger is present and clickable
@@ -1449,7 +1462,7 @@ describe('App', () => {
     renderGallery({ initialData: dataWithLongAliases });
 
     const card = await screen.findByTestId('character-card-冰凤');
-    await user.click(within(card).getByRole('button', { name: '查看 冰凤 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 冰凤 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '冰凤' });
     const infoGrid = dialog.querySelector('.c-info-grid');
@@ -1488,7 +1501,7 @@ describe('App', () => {
     renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
 
@@ -1524,7 +1537,7 @@ describe('App', () => {
       renderGallery();
 
       const card = await screen.findByTestId('character-card-林若悠');
-      await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
+      await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       expect(dialog).toBeInTheDocument();
