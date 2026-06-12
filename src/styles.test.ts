@@ -131,19 +131,33 @@ describe('styles', () => {
   it('styles modal version controls with responsive units', () => {
     expect(readRule('.modal-title-stack')).toContain('display: block;');
     expect(readRule('.modal-title-row')).toContain('display: flex;');
-    expect(readRule('.modal-title-row')).toContain('gap: 0.5rem;');
+    expect(readRule('.modal-title-row')).toContain('gap: 0.625rem;');
     expect(readRule('.modal-title-row h2')).toContain('text-overflow: ellipsis;');
     expect(readRule('.modal-version-tag')).toContain('padding: 0.2rem 0.5rem;');
     expect(readRule('.modal-version-tag')).toContain('border-radius: 999rem;');
     expect(readRule('.modal-version-tag')).toContain('cursor: pointer;');
+    expect(readRule('.modal-card-close')).toContain('position: absolute;');
+    expect(readRule('.modal-card-close')).toContain('top: 0.75rem;');
+    expect(readRule('.modal-card-close')).toContain('right: 0.75rem;');
     expect(readRule('.modal-state')).toContain('min-height: 12rem;');
 
     const mobileMarker = '@media (max-width: 720px)';
-    expect(readRuleAfter(mobileMarker, '.modal-title-row')).toContain('gap: 0.25rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-title-row')).toContain('gap: 0.5rem;');
     expect(readRuleAfter(mobileMarker, '.modal-header')).toContain('gap: 0.5rem;');
-    expect(readRuleAfter(mobileMarker, '.modal-header-actions')).toContain('gap: 0.25rem;');
-    expect(readRuleAfter(mobileMarker, '.modal-header-actions .icon-button')).toContain('width: 1.875rem;');
-    expect(readRuleAfter(mobileMarker, '.modal-header-actions .favorite')).toContain('width: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-header-actions')).toContain('display: none;');
+    expect(readRuleAfter(mobileMarker, '.modal-mobile-action-menu')).toContain('display: flex;');
+    expect(readRuleAfter(mobileMarker, '.modal-mobile-action-menu')).toContain('position: absolute;');
+    expect(readRuleAfter(mobileMarker, '.modal-mobile-action-menu')).toContain('top: calc(var(--modal-mobile-expanded-media-height) + 1.5rem);');
+    expect(readRuleAfter(mobileMarker, '.modal-mobile-action-menu')).toContain('right: 0.875rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-mobile-action-menu')).toContain('z-index: 14;');
+    expect(readRuleAfter(mobileMarker, '.character-modal.is-collapsed .modal-mobile-action-menu')).toContain('top: calc(var(--modal-mobile-collapsed-media-height) + 1.5rem);');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer')).toContain('bottom: calc(100% + 0.375rem);');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer')).toContain('z-index: 13;');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer')).toContain('transform: translateY(0.5rem) scale(0.94);');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer[data-open="true"]')).toContain('transform: translateY(0) scale(1);');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer .icon-button')).toContain('width: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer .favorite')).toContain('width: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.modal-action-drawer-trigger')).toContain('width: 1.875rem;');
     expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('gap: 0.125rem;');
     expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('height: 1.5rem;');
     expect(readRuleAfter(mobileMarker, '.modal-version-tag')).toContain('padding: 0.0625rem 0.25rem;');

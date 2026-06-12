@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, MessageCircle, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, MessageCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord } from '../domain/character';
@@ -524,6 +524,7 @@ export function CharacterModal({
   const summaryRef = useRef<HTMLDivElement>(null);
   const [selectedShareFragment, setSelectedShareFragment] = useState<string | null>(null);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
+  const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
@@ -547,6 +548,20 @@ export function CharacterModal({
     collapseTransitionTimeout.current = null;
   }, []);
 
+  const handleShareDialogOpenChange = useCallback((open: boolean) => {
+    setIsShareDialogOpen(open);
+    if (open) setIsActionDrawerOpen(false);
+  }, []);
+
+  const handleCardMouseDown = useCallback((event: React.MouseEvent<HTMLElement>) => {
+    if (!isActionDrawerOpen) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('.modal-mobile-action-menu')) return;
+    if (target.closest('.modal-action-drawer')) return;
+    setIsActionDrawerOpen(false);
+  }, [isActionDrawerOpen]);
+
   const computeAnchor = useCallback(() => {
     const summary = summaryRef.current;
     const content = contentRef.current;
@@ -568,7 +583,10 @@ export function CharacterModal({
 
   const focusDialogOutsideSummary = useCallback(() => {
     const activeElement = document.activeElement;
-    if (activeElement instanceof HTMLElement && summaryRef.current?.contains(activeElement)) {
+    if (
+      activeElement instanceof HTMLElement &&
+      (summaryRef.current?.contains(activeElement) || activeElement === closeButtonRef.current)
+    ) {
       dialogRef.current?.focus({ preventScroll: true });
     }
   }, []);
@@ -930,6 +948,7 @@ export function CharacterModal({
     setIsCollapsing(false);
     setSelectedShareFragment(null);
     setIsShareDialogOpen(false);
+    setIsActionDrawerOpen(false);
     clearCollapseTransition();
     clearExpandTransition();
     // Scroll content to top when navigating to a new character
@@ -1168,8 +1187,59 @@ export function CharacterModal({
         aria-modal="true"
         aria-label={char.name}
         tabIndex={isBg ? -1 : 0}
+        onMouseDown={isBg ? undefined : handleCardMouseDown}
         /* Touch and wheel event handlers are registered manually in a useEffect as non-passive listeners to allow preventDefault() */
       >
+        {!isBg && (
+          <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close modal-card-close" aria-label="关闭详情" onClick={onClose}>
+            <X aria-hidden="true" className="size-5" />
+          </Button>
+        )}
+
+        {!isBg && (
+          <div className="modal-mobile-action-menu">
+            <div
+              id="modal-action-drawer"
+              className="modal-action-drawer"
+              data-open={isActionDrawerOpen ? 'true' : 'false'}
+              aria-hidden={!isActionDrawerOpen}
+              inert={!isActionDrawerOpen ? true : undefined}
+            >
+              <ShareButton
+                characterName={char.name}
+                fragment={shareFragment}
+                version={version}
+                triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+                triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
+                dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
+                preserveSelection={isFragmentShare}
+                onOpenChange={handleShareDialogOpenChange}
+              />
+              <FavoriteButton
+                characterName={char.name}
+                favorite={isFav}
+                onToggleFavorite={onToggleFavorite}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={`icon-button modal-action-drawer-trigger${isActionDrawerOpen ? ' is-open' : ''}`}
+              aria-label={isActionDrawerOpen ? '关闭操作菜单' : '更多操作'}
+              aria-expanded={isActionDrawerOpen}
+              aria-controls="modal-action-drawer"
+              onClick={(event) => {
+                event.stopPropagation();
+                setIsActionDrawerOpen((open) => !open);
+              }}
+            >
+              <EllipsisVertical aria-hidden="true" className="size-5 drawer-icon-more" />
+              <X aria-hidden="true" className="size-5 drawer-icon-close" />
+            </Button>
+          </div>
+        )}
+
         {!isBg && (
           <button
             type="button"
@@ -1245,16 +1315,13 @@ export function CharacterModal({
                   triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
                   dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
                   preserveSelection={isFragmentShare}
-                  onOpenChange={isBg ? undefined : setIsShareDialogOpen}
+                  onOpenChange={isBg ? undefined : handleShareDialogOpenChange}
                 />
                 <FavoriteButton
                   characterName={char.name}
                   favorite={isFav}
                   onToggleFavorite={onToggleFavorite}
                 />
-                <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
-                  <X aria-hidden="true" className="size-5" />
-                </Button>
               </div>
             </div>
             <InfoGrid key={char.name} character={char} />
