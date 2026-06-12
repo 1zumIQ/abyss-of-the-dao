@@ -31,7 +31,7 @@ export async function findDatasetCharacterByName(
   return characterFile.character;
 }
 
-async function loadDatasetIndex(version: VersionKey): Promise<DatasetIndex> {
+export async function loadDatasetIndex(version: VersionKey): Promise<DatasetIndex> {
   const value = await datasetIndexLoaders[version]();
   if (!isDatasetIndex(value, version)) {
     throw new Error(`Invalid dataset index for ${version}`);
@@ -39,7 +39,7 @@ async function loadDatasetIndex(version: VersionKey): Promise<DatasetIndex> {
   return value;
 }
 
-async function loadDatasetCharacter(version: VersionKey, id: number): Promise<DatasetCharacterFile> {
+export async function loadDatasetCharacter(version: VersionKey, id: number): Promise<DatasetCharacterFile> {
   const loader = datasetCharacterLoaders[version][id];
   if (!loader) {
     throw new Error(`Missing dataset character ${id} for ${version}`);
@@ -59,6 +59,8 @@ function isDatasetIndex(value: unknown, version: VersionKey): value is DatasetIn
     index.schemaVersion === 1 &&
     index.sourceVersion === version &&
     typeof index.generatedAt === 'string' &&
+    Boolean(index.stats) &&
+    typeof index.stats?.characterCount === 'number' &&
     Array.isArray(index.characters) &&
     index.characters.every(isDatasetIndexEntry)
   );
