@@ -5,14 +5,13 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
-import type { VersionKey } from '../shared/version';
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const VERSION_KEY = 'daoyuan_character_gallery_version';
 
 const mockData = {
   schemaVersion: 2,
-  sourceVersion: 'latest',
+  sourceVersion: 'v51',
   generatedAt: '2026-06-08T00:00:00.000Z',
   stats: {
     sourceEntries: 2,
@@ -123,32 +122,6 @@ function getModalVersionTag(dialog: HTMLElement): HTMLElement {
 async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: string) {
   await user.click(getVersionCombobox());
   await user.click(await screen.findByRole('option', { name: label }));
-}
-
-type ReactFiberNode = {
-  return: ReactFiberNode | null;
-  memoizedProps?: Record<string, unknown>;
-  pendingProps?: Record<string, unknown>;
-};
-
-// Radix 2.3 suppresses same-value item clicks in jsdom; this reaches App's
-// callback boundary after the visible selector gesture.
-function getReactFiber(element: Element): ReactFiberNode {
-  const fiberKey = Object.keys(element).find((key) => key.startsWith('__reactFiber$'));
-  if (!fiberKey) throw new Error('React fiber key not found');
-  return (element as unknown as Record<string, ReactFiberNode>)[fiberKey];
-}
-
-function getVersionChangeHandler(element: Element): (value: VersionKey) => void {
-  let fiber: ReactFiberNode | null = getReactFiber(element);
-  while (fiber) {
-    const props = fiber.memoizedProps ?? fiber.pendingProps;
-    if (typeof props?.onVersionChange === 'function') {
-      return props.onVersionChange as (value: VersionKey) => void;
-    }
-    fiber = fiber.return;
-  }
-  throw new Error('Version change handler not found');
 }
 
 describe('App', () => {
@@ -287,13 +260,13 @@ describe('App', () => {
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
   });
 
-  it('loads latest by default and concrete data when the version changes', async () => {
+  it('loads the default concrete version and concrete data when the version changes', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(getVersionCombobox()).toHaveTextContent('最新');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\.json$/));
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
 
     await selectVersion(user, '4.9');
 
@@ -304,18 +277,14 @@ describe('App', () => {
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
 
-  it('keeps loaded characters visible when the active latest version is selected again', async () => {
-    const user = userEvent.setup();
+  it('normalizes a stored latest preference to the default concrete version', async () => {
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
     render(<App />);
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(getVersionCombobox()).toHaveTextContent('最新');
-
-    await selectVersion(user, '最新');
-    act(() => getVersionChangeHandler(getVersionCombobox())('latest'));
-
-    expect(screen.queryByText('正在读取人物数据...')).not.toBeInTheDocument();
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+    expect(JSON.parse(window.localStorage.getItem(VERSION_KEY) ?? 'null')).toBe('v51');
   });
 
   it('keeps the old page visible while a new page version loads', async () => {
@@ -342,7 +311,7 @@ describe('App', () => {
   });
 
   it('opens a direct share in the shared version without changing the page default version', async () => {
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState(
       {},
       '',
@@ -352,19 +321,19 @@ describe('App', () => {
     render(<App />);
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(dialog).toHaveTextContent('4.9 林若悠设定');
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(dialog).not.toHaveTextContent('分享来自');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\.json$/));
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
 
   it('returns ordinary modals to the page default version after closing a shared version modal', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState(
       {},
       '',
@@ -386,8 +355,8 @@ describe('App', () => {
     expect(ordinaryDialog).toHaveTextContent('空明幻体');
     expect(ordinaryDialog).not.toHaveTextContent('4.9 林若悠设定');
     expect(within(ordinaryDialog).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
-    expect(getModalVersionTag(ordinaryDialog)).toHaveTextContent('最新');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
+    expect(getModalVersionTag(ordinaryDialog)).toHaveTextContent('5.1');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
 
   it('renders the version selector as a shadcn select trigger', async () => {
@@ -400,7 +369,7 @@ describe('App', () => {
 
     await user.click(getVersionCombobox());
     const options = await screen.findAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['最新', '5.1', '5.0', '4.9']);
+    expect(options.map((option) => option.textContent)).toEqual(['5.1', '5.0', '4.9']);
   });
 
   it('keeps the card summary separate from the right-aligned affiliation', async () => {
@@ -455,7 +424,8 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
-    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
   });
 
   it('renders a text avatar when a card image fails to load', async () => {
@@ -566,7 +536,7 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
 
-    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
@@ -582,6 +552,23 @@ describe('App', () => {
     expect(popover).toHaveTextContent('这段很关键');
     expect(dialog).not.toContainElement(popover);
     expect(sharedHighlight).not.toContainElement(popover);
+  });
+
+  it('falls back to the default concrete version when a direct share uses latest', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest',
+    );
+
+    render(<App />);
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('5.1');
+    expect(dialog).toHaveTextContent('空明幻体');
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/latest\.json$/));
   });
 
   it('shows the inline comment button for a fragment share even without a custom message', async () => {
@@ -643,7 +630,7 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
-    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
@@ -702,7 +689,7 @@ describe('App', () => {
   });
 
   it('does not re-resolve a short share while loading shared-version modal data', async () => {
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
     const deferredV49 = deferredJsonResponse(mockV49Data);
 
@@ -737,7 +724,7 @@ describe('App', () => {
 
   it('does not reuse stale short share params after shared-version modal data fails', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
@@ -774,7 +761,7 @@ describe('App', () => {
 
   it('does not reuse stale short share params when page version changes during shared modal loading', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
     const deferredV49 = deferredJsonResponse(mockV49Data);
 
@@ -908,13 +895,13 @@ describe('App', () => {
     expect(titleRow).toContainElement(heading);
     expect(titleRow).toContainElement(versionTag);
     expect(versionSelector).toBe(versionTag);
-    expect(versionTag).toHaveTextContent('最新');
+    expect(versionTag).toHaveTextContent('5.1');
     expect(dialog.querySelector('.c-image-version-control')).not.toBeInTheDocument();
   });
 
   it('switches versions inside the modal without changing page version or local storage', async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/data/v49.json')) return { ok: true, json: async () => mockV49Data } as Response;
@@ -929,7 +916,7 @@ describe('App', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const modalVersion = within(dialog).getByRole('combobox', { name: '详情版本' });
-    expect(modalVersion).toHaveTextContent('最新');
+    expect(modalVersion).toHaveTextContent('5.1');
 
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
@@ -938,8 +925,8 @@ describe('App', () => {
     await waitFor(() => expect(switchedDialog).toHaveTextContent('5.0 林若悠设定'));
     expect(getModalVersionTag(switchedDialog)).toHaveTextContent('5.0');
     expect(within(switchedDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
-    expect(getVersionCombobox()).toHaveTextContent('最新');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('latest'));
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
     expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
     expect(within(screen.getByTestId('character-card-林若悠')).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
   });
@@ -973,7 +960,7 @@ describe('App', () => {
     expect(await within(stateDialog).findByRole('status')).toHaveTextContent('该人物在此版本不可用');
     expect(getModalVersionTag(stateDialog)).toHaveTextContent('5.0');
     expect(within(stateDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
-    expect(getVersionCombobox()).toHaveTextContent('最新');
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
   });
 
   it('traps keyboard focus inside an in-modal version state', async () => {
@@ -1100,7 +1087,7 @@ describe('App', () => {
         method: 'POST',
         body: JSON.stringify({
           name: '林若悠',
-          version: 'latest',
+          version: 'v51',
           rev: 2,
           fragment: '功法/能力：空明幻体',
         }),

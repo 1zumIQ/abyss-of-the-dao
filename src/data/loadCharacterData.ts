@@ -1,7 +1,7 @@
 import { dataPathForVersion, normalizeVersionKey, type VersionKey } from '../../shared/version';
 import type { CharacterData } from '../domain/character';
 
-export async function loadCharacterData(version: VersionKey = 'latest'): Promise<CharacterData> {
+export async function loadCharacterData(version: VersionKey): Promise<CharacterData> {
   const dataPath = dataPathForVersion(version);
   const response = await fetch(new URL(dataPath, document.baseURI).toString());
   if (!response.ok) {

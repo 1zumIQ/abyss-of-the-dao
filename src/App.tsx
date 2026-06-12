@@ -1,3 +1,5 @@
+'use client';
+
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterCard } from './components/CharacterCard';
 import { FilterPanel, VersionControl } from './components/FilterPanel';
