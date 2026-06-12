@@ -1367,7 +1367,7 @@ img {
 .info-grid div {
   border: 1px solid rgba(194, 163, 91, 0.2);
   border-radius: 5px;
-  padding: 7px 8px;
+  padding: 5px 8px;
   background: rgba(242, 234, 216, 0.035);
 }
 
@@ -2032,8 +2032,8 @@ img {
   }
 
   .info-grid div {
-    min-height: 3.25rem;
-    padding: 0.375rem 0.4375rem;
+    min-height: 2.5rem;
+    padding: 0.3rem 0.4375rem;
   }
 
   .info-grid .info-grid-alias {
