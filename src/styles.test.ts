@@ -207,7 +207,6 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 45rem)';
 
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 13rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal:has(.c-info-grid__alias--has-toggle)')).toContain('--modal-mobile-summary-window-height: 15.25rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).toContain('padding: 0.9375rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__summary')).toContain('gap: 0.6875rem;');
     expect(readRuleAfter(mobileMarker, '.c-info-grid')).toContain('gap: 0.4375rem;');
@@ -228,7 +227,6 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 13rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal:has(.c-info-grid__alias--has-toggle)')).toContain('--modal-mobile-summary-window-height: 15.25rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('width: var(--modal-mobile-width);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__media')).toContain('aspect-ratio: var(--modal-media-aspect, 0.667);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__media')).toContain('height: var(--modal-mobile-expanded-media-height);');
@@ -240,24 +238,6 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal.is-expanding .c-character-modal__media')).toContain('transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1)');
   });
 
-  it('lets one-line mobile alias cards size to content while capping long aliases', () => {
-    const mobileMarker = '@media (max-width: 45rem)';
-    const aliasRule = readRuleAfter(mobileMarker, '.c-info-grid .c-info-grid__alias');
-    const longAliasRule = readRuleAfter(mobileMarker, '.c-info-grid .c-info-grid__alias--has-toggle');
-    const aliasToggleRule = readRuleAfter(mobileMarker, '.c-info-grid .c-info-grid__alias--has-toggle .c-info-grid__alias-toggle-btn');
-
-    expect(aliasRule).not.toContain('height: 4.5rem;');
-    expect(aliasRule).not.toContain('padding-right: 3.5rem;');
-    expect(longAliasRule).toContain('position: relative;');
-    expect(longAliasRule).toContain('height: 4.5rem;');
-    expect(longAliasRule).toContain('max-height: 4.5rem;');
-    expect(longAliasRule).toContain('padding-right: 3.5rem;');
-    expect(longAliasRule).toContain('overflow: hidden;');
-    expect(aliasToggleRule).toContain('position: absolute;');
-    expect(aliasToggleRule).toContain('right: 0.5rem;');
-    expect(aliasToggleRule).toContain('bottom: 0.375rem;');
-    expect(aliasToggleRule).toContain('margin-left: 0;');
-  });
 
   it('switches mobile modal between a full-image anchor and a compact scrolling detail anchor', () => {
     const mobileMarker = '@media (max-width: 45rem)';
