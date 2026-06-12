@@ -106,6 +106,8 @@ describe('styles', () => {
   });
 
   it('keeps character card metadata aligned across variable descriptions', () => {
+    expect(readRule('.c-character-card__open-btn')).toContain('color: inherit;');
+    expect(readRule('.c-character-card__open-btn')).toContain('text-decoration: none;');
     expect(readRule('.c-character-card__body')).toContain('display: flex;');
     expect(readRule('.c-character-card__body')).toContain('flex-direction: column;');
     expect(readRule('.c-character-card__body')).toContain('height: 8.5rem;');

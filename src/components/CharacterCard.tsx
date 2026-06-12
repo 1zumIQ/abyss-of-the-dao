@@ -94,6 +94,8 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
         onClick={(event) => {
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
           event.preventDefault();
           onOpen(character);
         }}
