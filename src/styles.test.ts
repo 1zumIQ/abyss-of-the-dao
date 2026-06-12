@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 
 const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+const postcssConfigPath = resolve(process.cwd(), 'postcss.config.mjs');
 
 function readRule(selector: string): string {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -17,6 +18,16 @@ function readRuleAfter(marker: string, selector: string): string {
 }
 
 describe('styles', () => {
+  it('explicitly includes app sources for Tailwind utility detection', () => {
+    expect(styles).toContain('@source "./";');
+    expect(styles).toContain('@source "../shared";');
+  });
+
+  it('runs Tailwind through the Next PostCSS pipeline', () => {
+    expect(existsSync(postcssConfigPath)).toBe(true);
+    expect(readFileSync(postcssConfigPath, 'utf8')).toContain('@tailwindcss/postcss');
+  });
+
   it('keeps the desktop filter wide enough for three realm columns', () => {
     expect(readRule('.l-app-shell')).toContain('--desktop-filter-width: 24.5rem;');
     expect(readRule('.c-filter-panel')).toContain('width: var(--desktop-filter-width);');
@@ -152,13 +163,17 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-modal__title-row')).toContain('gap: 0.5rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('gap: 0.5rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__title-stack')).toContain('flex: 1 1 auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header-actions')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('display: flex;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('position: absolute;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-expanded-media-height) + 0.375rem);');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('right: 0.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('position: relative;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: auto;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('right: auto;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('flex: 0 0 auto;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-left: auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('z-index: 14;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-collapsed-media-height) + 0.375rem);');
+    expect(styles).not.toContain('.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('bottom: calc(100% + 0.375rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('z-index: 13;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('transform: translateY(0.5rem) scale(0.94);');

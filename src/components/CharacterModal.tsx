@@ -1206,6 +1206,50 @@ export function CharacterModal({
     const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
     const shareFragment = !isBg ? selectedShareFragment?.trim() : undefined;
     const isFragmentShare = Boolean(shareFragment);
+    const mobileActionMenu = !isBg ? (
+      <div className="c-character-modal__mobile-action-menu">
+        <div
+          id="c-character-modal__action-drawer"
+          className="c-character-modal__action-drawer"
+          data-open={isActionDrawerOpen ? 'true' : 'false'}
+          aria-hidden={!isActionDrawerOpen}
+          inert={!isActionDrawerOpen ? true : undefined}
+        >
+          <ShareButton
+            characterName={char.name}
+            fragment={shareFragment}
+            version={version}
+            triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+            triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
+            dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
+            preserveSelection={isFragmentShare}
+            onOpenChange={handleShareDialogOpenChange}
+          />
+          <FavoriteButton
+            characterName={char.name}
+            favorite={isFav}
+            onToggleFavorite={onToggleFavorite}
+            className="c-character-modal__control-btn"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={`c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger${isActionDrawerOpen ? ' is-open' : ''}`}
+          aria-label={isActionDrawerOpen ? '关闭操作菜单' : '更多操作'}
+          aria-expanded={isActionDrawerOpen}
+          aria-controls="c-character-modal__action-drawer"
+          onClick={(event) => {
+            event.stopPropagation();
+            setIsActionDrawerOpen((open) => !open);
+          }}
+        >
+          <EllipsisVertical aria-hidden="true" className="size-5 c-character-modal__action-drawer-icon c-character-modal__action-drawer-icon--more" />
+          <X aria-hidden="true" className="size-5 c-character-modal__action-drawer-icon c-character-modal__action-drawer-icon--close" />
+        </Button>
+      </div>
+    ) : null;
 
     return (
       <section
@@ -1232,51 +1276,6 @@ export function CharacterModal({
           <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn c-character-modal__close-btn--absolute" aria-label="关闭详情" onClick={onClose}>
             <X aria-hidden="true" className="size-5" />
           </Button>
-        )}
-
-        {!isBg && (
-          <div className="c-character-modal__mobile-action-menu">
-            <div
-              id="c-character-modal__action-drawer"
-              className="c-character-modal__action-drawer"
-              data-open={isActionDrawerOpen ? 'true' : 'false'}
-              aria-hidden={!isActionDrawerOpen}
-              inert={!isActionDrawerOpen ? true : undefined}
-            >
-              <ShareButton
-                characterName={char.name}
-                fragment={shareFragment}
-                version={version}
-                triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
-                triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-                dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
-                preserveSelection={isFragmentShare}
-                onOpenChange={handleShareDialogOpenChange}
-              />
-              <FavoriteButton
-                characterName={char.name}
-                favorite={isFav}
-                onToggleFavorite={onToggleFavorite}
-                className="c-character-modal__control-btn"
-              />
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className={`c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger${isActionDrawerOpen ? ' is-open' : ''}`}
-              aria-label={isActionDrawerOpen ? '关闭操作菜单' : '更多操作'}
-              aria-expanded={isActionDrawerOpen}
-              aria-controls="c-character-modal__action-drawer"
-              onClick={(event) => {
-                event.stopPropagation();
-                setIsActionDrawerOpen((open) => !open);
-              }}
-            >
-              <EllipsisVertical aria-hidden="true" className="size-5 c-character-modal__action-drawer-icon c-character-modal__action-drawer-icon--more" />
-              <X aria-hidden="true" className="size-5 c-character-modal__action-drawer-icon c-character-modal__action-drawer-icon--close" />
-            </Button>
-          </div>
         )}
 
         {!isBg && (
@@ -1345,6 +1344,7 @@ export function CharacterModal({
               <div className="c-character-modal__title-stack">
                 {renderModalTitle(char.name, !isBg)}
               </div>
+              {mobileActionMenu}
               <div className="c-character-modal__header-actions">
                 <ShareButton
                   characterName={char.name}

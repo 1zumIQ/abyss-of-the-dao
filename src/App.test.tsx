@@ -501,7 +501,8 @@ describe('App', () => {
     expect(closeButton).toHaveClass('c-character-modal__control-btn');
     expect(actionToggle).toHaveClass('c-character-modal__control-btn');
     expect(header).not.toContainElement(closeButton);
-    expect(dialog.querySelector('.c-character-modal__content')).not.toContainElement(drawer);
+    expect(header).toContainElement(actionToggle);
+    expect(header).toContainElement(drawer);
     expect(actionToggle).toHaveAttribute('aria-expanded', 'false');
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
     expect(dialog.querySelector('.c-character-modal__summary')).not.toHaveAttribute('data-actions-open');
