@@ -1,4 +1,4 @@
-import { __ogLayoutForTest } from '../api/og';
+import { __ogLayoutForTest } from '../src/server/og-render';
 
 function contextTextLine(text: string, role: 'before' | 'after' = 'after') {
   return { kind: 'text', text, role };
@@ -94,7 +94,8 @@ describe('OG fragment context layout', () => {
           return null;
         },
       },
-      loadImageResponse: async () => FakeImageResponse,
+      ImageResponse: FakeImageResponse as any,
+      wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
     const response = await handler.GET(new Request('https://example.test/api/og?share=expired1'));
@@ -108,7 +109,7 @@ describe('OG fragment context layout', () => {
     expect(imageSources).not.toContain('https://example.test/icon-192.png');
   });
 
-  it('renders direct latest OG requests against latest data', async () => {
+  it('rejects direct latest OG requests', async () => {
     const rendered: unknown[] = [];
     class FakeImageResponse extends Response {
       constructor(element: unknown) {
@@ -123,14 +124,15 @@ describe('OG fragment context layout', () => {
           return null;
         },
       },
-      loadImageResponse: async () => FakeImageResponse,
+      ImageResponse: FakeImageResponse as any,
+      wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
     const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=latest'));
-    const renderedText = collectText(rendered[0]);
 
-    expect(response.status).toBe(200);
-    expect(renderedText).toContain('林若悠');
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe('Invalid version');
+    expect(rendered).toHaveLength(0);
   });
 
   it('treats invalid direct OG version parameters as bad requests', async () => {
@@ -148,7 +150,8 @@ describe('OG fragment context layout', () => {
           return null;
         },
       },
-      loadImageResponse: async () => FakeImageResponse,
+      ImageResponse: FakeImageResponse as any,
+      wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
     const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=bad'));
@@ -159,6 +162,7 @@ describe('OG fragment context layout', () => {
 
   it('uses the legacy concrete version when a stored share payload has no version', async () => {
     const rendered: unknown[] = [];
+    stubEdgeCharacterFetch();
     class FakeImageResponse extends Response {
       constructor(element: unknown) {
         rendered.push(element);
@@ -176,7 +180,8 @@ describe('OG fragment context layout', () => {
           };
         },
       },
-      loadImageResponse: async () => FakeImageResponse,
+      ImageResponse: FakeImageResponse as any,
+      wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
     const response = await handler.GET(new Request('https://example.test/api/og?share=legacy123'));
@@ -206,4 +211,39 @@ function collectImageSources(value: unknown): string[] {
     : [];
 
   return ownSources.concat(collectImageSources(node.props?.children));
+}
+
+function stubEdgeCharacterFetch() {
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith('/edge-data/v51/index.json')) {
+      return Response.json({
+        schemaVersion: 1,
+        sourceVersion: 'v51',
+        generatedAt: '2026-06-08T00:00:00.000Z',
+        characters: [{ id: 1, name: '林若悠', aliases: [] }],
+      });
+    }
+    if (url.endsWith('/edge-data/v51/characters/1.json')) {
+      return Response.json({
+        schemaVersion: 1,
+        sourceVersion: 'v51',
+        character: {
+          id: 1,
+          name: '林若悠',
+          aliases: [],
+          enabled: true,
+          sourceComment: '详细人物:林若悠',
+          affiliation: '玉灵宫',
+          gender: '女',
+          world: '仙界',
+          realm: '玄仙初期',
+          realmTier: '玄仙境',
+          rawText: '林若悠',
+          image: 'lin.png',
+        },
+      });
+    }
+    return new Response('missing', { status: 404 });
+  }));
 }

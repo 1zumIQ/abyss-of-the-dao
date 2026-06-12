@@ -1,4 +1,13 @@
 import '@testing-library/jest-dom/vitest';
+import { vi } from 'vitest';
+
+vi.mock('@/assets/icon-192.png', () => ({
+  default: {
+    src: 'data:image/png;base64,test',
+    width: 192,
+    height: 192,
+  },
+}));
 
 if (!HTMLElement.prototype.hasPointerCapture) {
   HTMLElement.prototype.hasPointerCapture = () => false;
