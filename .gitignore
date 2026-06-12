@@ -8,6 +8,7 @@ wheels/
 
 # JavaScript-generated files
 node_modules/
+.next/
 
 # Virtual environments
 .venv
