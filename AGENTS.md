@@ -68,3 +68,8 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
 2. **Use `@apply` Judiciously**: When extracting Tailwind classes into custom BEM components using `@apply`, ensure they are properly scoped to your custom BEM blocks to prevent global pollution.
 3. **shadcn/ui Components**: Rely on the `cn()` utility (typically combining `clsx` and `tailwind-merge`) when passing custom classes to shadcn/ui components so that Tailwind classes merge correctly without styling conflicts.
 4. **Namespace Custom Classes**: To guarantee zero conflict with Tailwind, prefer adding a specific prefix to your custom CSS blocks (e.g., `c-` for components) to clearly distinguish them from Tailwind utilities.
+
+## 4. Vercel Deployment Branches
+
+- The `dev` branch is the Vercel Preview deployment branch. Push to `dev` when the intended target is the preview Vercel page.
+- The `main` branch is the Vercel Production deployment branch. Pushing to `main` deploys the production Vercel page, so only push `main` when a production release is intended.
