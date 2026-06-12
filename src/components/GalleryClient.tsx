@@ -130,6 +130,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     dataRef.current = initialData;
     seedVersion(initialVersion, initialData);
 
+    // Defer prop resync to avoid synchronous setState in effects under React lint.
     queueMicrotask(() => {
       if (!cancelled) setData(initialData);
     });

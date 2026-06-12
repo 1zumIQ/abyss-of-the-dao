@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within, act } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import React, { StrictMode } from 'react';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
+import { App } from './App';
 import { GalleryClient } from './components/GalleryClient';
 import type { CharacterData } from './domain/character';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
@@ -132,6 +133,12 @@ function renderGallery(options: { initialData?: typeof mockData; initialVersion?
   );
 }
 
+async function flushEffects() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 describe('App', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/');
@@ -153,12 +160,53 @@ describe('App', () => {
     jest.restoreAllMocks();
   });
 
-  it('renders server-provided initial data without fetching the page version', async () => {
+  it('renders server-provided initial data and same-version modal without fetching the page version', async () => {
+    const user = userEvent.setup();
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    await flushEffects();
+
+    await user.click(screen.getByRole('button', { name: '查看 林若悠 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(dialog).toHaveTextContent('空明幻体');
+    await flushEffects();
+
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+  });
+
+  it('shows loading and passes default wrapper data to the gallery', async () => {
+    const deferredV51 = deferredJsonResponse(mockData);
+    jest.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/data/v51.json')) return deferredV51.responsePromise;
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    render(<App />);
+
+    expect(screen.getByText('正在读取人物数据...')).toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/)));
+
+    await act(async () => {
+      deferredV51.resolveResponse();
+    });
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.queryByText('正在读取人物数据...')).not.toBeInTheDocument();
+  });
+
+  it('shows wrapper error state when default data load fails', async () => {
+    jest.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) } as Response);
+
+    render(<App />);
+
+    expect(screen.getByText('正在读取人物数据...')).toBeInTheDocument();
+    expect(await screen.findByText('无法加载 data/v51.json: 503')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
   it('loads and searches characters', async () => {
