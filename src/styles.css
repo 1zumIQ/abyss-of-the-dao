@@ -1128,7 +1128,7 @@ img {
 }
 
 .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
-  padding-right: 3rem;
+  padding-right: 7rem;
 }
 
 .c-character-modal__title-stack {
@@ -1308,11 +1308,19 @@ img {
   height: var(--icon-button-icon-size);
 }
 
-.c-character-modal__close-btn--absolute {
+.c-character-modal__absolute-controls {
   position: absolute;
   top: 1.125rem;
   right: 1.125rem;
   z-index: 12;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.c-character-modal__absolute-controls .c-favorite-button {
+  position: relative;
+  top: auto;
+  right: auto;
 }
 
 .c-icon-button:hover {
@@ -1422,7 +1430,7 @@ img {
 }
 
 .c-info-grid__alias {
-  grid-column: span 2;
+  grid-column: 1 / -1;
 }
 
 .c-info-grid dt {
@@ -1865,9 +1873,13 @@ img {
     box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
   }
 
-  .c-character-modal__close-btn--absolute {
+  .c-character-modal__absolute-controls {
     top: 0.625rem;
     right: 0.625rem;
+  }
+
+  .c-character-modal__absolute-controls .c-desktop-only {
+    display: none !important;
   }
 
   .c-character-modal__version-tag {
