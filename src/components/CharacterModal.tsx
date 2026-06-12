@@ -1182,10 +1182,14 @@ export function CharacterModal({
     '--modal-image-height-ratio': formatModalMediaAspect(1 / imageAspect),
   };
 
-  function renderModalTitle(charName: string, showVersionSelect: boolean) {
+  function renderModalTitle(char: CharacterRecord, showVersionSelect: boolean) {
+    const genderSymbols: Record<string, string> = { 男: '♂', 女: '♀', 未知: '?' };
     return (
       <div className="c-character-modal__title-row">
-        <h2>{charName}</h2>
+        <h2>{char.name}</h2>
+        <span className="c-character-card__gender-symbol" aria-label={`性别：${char.gender}`} title={`性别：${char.gender}`}>
+          {genderSymbols[char.gender] ?? '?'}
+        </span>
         {showVersionSelect && <ModalVersionSelect version={version} onVersionChange={onVersionChange} />}
       </div>
     );
@@ -1273,9 +1277,27 @@ export function CharacterModal({
         /* Touch and wheel event handlers are registered manually in a useEffect as non-passive listeners to allow preventDefault() */
       >
         {!isBg && (
-          <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn c-character-modal__close-btn--absolute" aria-label="关闭详情" onClick={onClose}>
-            <X aria-hidden="true" className="size-5" />
-          </Button>
+          <div className="c-character-modal__absolute-controls">
+            <ShareButton
+              characterName={char.name}
+              fragment={shareFragment}
+              version={version}
+              triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+              triggerClassName={`c-icon-button c-character-modal__control-btn c-desktop-only${isFragmentShare ? ' is-share-fragment-active' : ''}`}
+              dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
+              preserveSelection={isFragmentShare}
+              onOpenChange={handleShareDialogOpenChange}
+            />
+            <FavoriteButton
+              characterName={char.name}
+              favorite={isFav}
+              onToggleFavorite={onToggleFavorite}
+              className="c-character-modal__control-btn c-desktop-only"
+            />
+            <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn" aria-label="关闭详情" onClick={onClose}>
+              <X aria-hidden="true" className="size-5" />
+            </Button>
+          </div>
         )}
 
         {!isBg && (
@@ -1341,29 +1363,11 @@ export function CharacterModal({
         >
           {mobileActionMenu}
           <div ref={currentSummaryRef} className="c-character-modal__summary">
-            <div className="c-character-modal__header">
-              <div className="c-character-modal__title-stack">
-                {renderModalTitle(char.name, !isBg)}
+              <div className="c-character-modal__header">
+                <div className="c-character-modal__title-stack">
+                  {renderModalTitle(char, !isBg)}
+                </div>
               </div>
-              <div className="c-character-modal__header-actions">
-                <ShareButton
-                  characterName={char.name}
-                  fragment={shareFragment}
-                  version={version}
-                  triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
-                  triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-                  dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
-                  preserveSelection={isFragmentShare}
-                  onOpenChange={isBg ? undefined : handleShareDialogOpenChange}
-                />
-                <FavoriteButton
-                  characterName={char.name}
-                  favorite={isFav}
-                  onToggleFavorite={onToggleFavorite}
-                  className="c-character-modal__control-btn"
-                />
-              </div>
-            </div>
             <InfoGrid key={char.name} character={char} />
           </div>
           <MarkdownSection
@@ -1535,7 +1539,6 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
     { label: '世界', value: character.world },
     { label: '宗门/势力', value: character.affiliation || '未载' },
     { label: '境界', value: displayRealmLabel(character.realm, character.realmTier) },
-    { label: '性别', value: character.gender },
   ];
   const aliasCardClassName = hasManyAliases
     ? 'c-info-grid__alias c-info-grid__alias--has-toggle'
