@@ -10,6 +10,17 @@ const notFoundMock = jest.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 });
 
+type RootPageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const rootPage = RootPage as (props?: RootPageProps) => unknown;
+
+async function expectRootRedirect(props: RootPageProps | undefined, path: string) {
+  await expect(Promise.resolve().then(() => rootPage(props))).rejects.toThrow(`NEXT_REDIRECT:${path}`);
+  expect(redirectMock).toHaveBeenCalledWith(path);
+}
+
 jest.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
@@ -22,9 +33,15 @@ describe('version app routes', () => {
     notFoundMock.mockClear();
   });
 
-  it('redirects the root route to the default concrete version', () => {
-    expect(() => RootPage()).toThrow('NEXT_REDIRECT:/v51');
-    expect(redirectMock).toHaveBeenCalledWith('/v51');
+  it('redirects the root route to the default concrete version', async () => {
+    await expectRootRedirect(undefined, '/v51');
+  });
+
+  it('preserves root share query params when redirecting to the default version', async () => {
+    await expectRootRedirect(
+      { searchParams: Promise.resolve({ share: 'abc123xyz', message: 'A+B' }) },
+      '/v51?share=abc123xyz&message=A%2BB',
+    );
   });
 
   it('generates static params for concrete versions only', () => {
