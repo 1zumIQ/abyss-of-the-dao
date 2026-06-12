@@ -19,7 +19,7 @@ export function FavoriteButton({
       type="button"
       variant="ghost"
       size="icon"
-      className={`favorite ${favorite ? 'active' : ''} ${className}`.trim()}
+      className={`c-favorite-button ${favorite ? 'is-active' : ''} ${className}`.trim()}
       aria-label={favorite ? `取消收藏 ${characterName}` : `收藏 ${characterName}`}
       onClick={(e) => {
         e.stopPropagation();

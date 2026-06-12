@@ -19,7 +19,7 @@ export function ModalVersionSelect({
         onVersionChange(value as VersionKey);
       }}
     >
-      <SelectTrigger aria-label={label} className="modal-version-tag" size="sm">
+      <SelectTrigger aria-label={label} className="c-character-modal__version-tag" size="sm">
         <SelectValue>{VERSION_LABELS[version]}</SelectValue>
       </SelectTrigger>
       <SelectContent>

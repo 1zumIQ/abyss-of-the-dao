@@ -115,7 +115,7 @@ function getVersionCombobox(): HTMLElement {
 }
 
 function getModalVersionTag(dialog: HTMLElement): HTMLElement {
-  const tag = dialog.querySelector('.modal-version-tag');
+  const tag = dialog.querySelector('.c-character-modal__version-tag');
   if (!(tag instanceof HTMLElement)) throw new Error('Modal version tag not found');
   return tag;
 }
@@ -238,9 +238,9 @@ describe('App', () => {
     await screen.findByText('林若悠');
     await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '阵天宗');
 
-    const mobileFilterTrigger = screen.getAllByRole('button', { name: /筛选/ }).find((button) => button.classList.contains('mobile-filter-trigger'));
+    const mobileFilterTrigger = screen.getAllByRole('button', { name: /筛选/ }).find((button) => button.classList.contains('c-filter-panel__mobile-filter-trigger'));
 
-    expect(screen.getByText('1 项筛选')).toHaveClass('filter-toolbar-active-count');
+    expect(screen.getByText('1 项筛选')).toHaveClass('c-filter-panel__active-count');
     expect(mobileFilterTrigger).toHaveTextContent('1');
   });
 
@@ -408,7 +408,7 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const heading = within(linCard).getByRole('heading', { name: '林若悠' });
-    const headingRow = heading.closest('.card-heading');
+    const headingRow = heading.closest('.c-character-card__heading');
 
     expect(headingRow).not.toBeNull();
     expect(within(headingRow as HTMLElement).getByText('玉灵宫')).toBeInTheDocument();
@@ -420,11 +420,11 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const heading = within(linCard).getByRole('heading', { name: '林若悠' });
-    const headingRow = heading.closest('.card-heading');
+    const headingRow = heading.closest('.c-character-card__heading');
 
     expect(headingRow).not.toBeNull();
     const genderMark = within(headingRow as HTMLElement).getByLabelText('性别：女');
-    expect(genderMark).toHaveClass('gender-symbol');
+    expect(genderMark).toHaveClass('c-character-card__gender-symbol');
     expect(genderMark).toHaveTextContent('♀');
     expect(within(linCard).queryByText('女')).not.toBeInTheDocument();
     expect(within(linCard).getByText('仙界')).toBeInTheDocument();
@@ -492,7 +492,7 @@ describe('App', () => {
 
     await user.click(within(card).getByRole('button', { name: '查看 商心慈 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '商心慈' });
-    const infoGrid = dialog.querySelector('.info-grid');
+    const infoGrid = dialog.querySelector('.c-info-grid');
     expect(infoGrid).not.toBeNull();
     expect(within(infoGrid as HTMLElement).getByText('凡人')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).queryByText('凡人（未修炼）')).not.toBeInTheDocument();
@@ -520,35 +520,37 @@ describe('App', () => {
     const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
     await user.click(openButton);
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const header = dialog.querySelector('.modal-header');
-    const drawer = dialog.querySelector('.modal-action-drawer');
+    const header = dialog.querySelector('.c-character-modal__header');
+    const drawer = dialog.querySelector('.c-character-modal__action-drawer');
     if (!(header instanceof HTMLElement)) throw new Error('Modal header not found');
     if (!(drawer instanceof HTMLElement)) throw new Error('Modal action drawer not found');
 
     const closeButton = within(dialog).getByRole('button', { name: '关闭详情' });
     const actionToggle = within(dialog).getByRole('button', { name: '更多操作' });
 
-    expect(closeButton).toHaveClass('modal-card-close');
+    expect(closeButton).toHaveClass('c-character-modal__close-btn--absolute');
+    expect(closeButton).toHaveClass('c-character-modal__control-btn');
+    expect(actionToggle).toHaveClass('c-character-modal__control-btn');
     expect(header).not.toContainElement(closeButton);
-    expect(dialog.querySelector('.modal-content')).not.toContainElement(drawer);
+    expect(dialog.querySelector('.c-character-modal__content')).not.toContainElement(drawer);
     expect(actionToggle).toHaveAttribute('aria-expanded', 'false');
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
-    expect(dialog.querySelector('.modal-summary')).not.toHaveAttribute('data-actions-open');
+    expect(dialog.querySelector('.c-character-modal__summary')).not.toHaveAttribute('data-actions-open');
 
     await user.click(actionToggle);
 
     expect(actionToggle).toHaveAccessibleName('关闭操作菜单');
     expect(actionToggle).toHaveAttribute('aria-expanded', 'true');
     expect(drawer).toHaveAttribute('aria-hidden', 'false');
-    expect(dialog.querySelector('.modal-summary')).not.toHaveAttribute('data-actions-open');
-    expect(within(drawer).getByRole('button', { name: '分享' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('button', { name: '收藏 林若悠' })).toBeInTheDocument();
+    expect(dialog.querySelector('.c-character-modal__summary')).not.toHaveAttribute('data-actions-open');
+    expect(within(drawer).getByRole('button', { name: '分享' })).toHaveClass('c-character-modal__control-btn');
+    expect(within(drawer).getByRole('button', { name: '收藏 林若悠' })).toHaveClass('c-character-modal__control-btn');
 
     await user.click(within(dialog).getByRole('heading', { name: '林若悠' }));
 
     expect(within(dialog).getByRole('button', { name: '更多操作' })).toHaveAttribute('aria-expanded', 'false');
     expect(drawer).toHaveAttribute('aria-hidden', 'true');
-    expect(dialog.querySelector('.modal-summary')).not.toHaveAttribute('data-actions-open');
+    expect(dialog.querySelector('.c-character-modal__summary')).not.toHaveAttribute('data-actions-open');
   });
 
   it('opens a direct fragment share with inline highlight and comment button', async () => {
@@ -562,7 +564,7 @@ describe('App', () => {
     render(<App />);
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
 
     expect(getVersionCombobox()).toHaveTextContent('最新');
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
@@ -570,7 +572,7 @@ describe('App', () => {
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
-    expect(within(dialog).getByRole('button', { name: '分享' })).not.toHaveClass('share-fragment-active');
+    expect(within(dialog).getByRole('button', { name: '分享' })).not.toHaveClass('is-share-fragment-active');
     expect(window.location.search).toBe('');
 
     const commentButton = within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' });
@@ -593,7 +595,7 @@ describe('App', () => {
     render(<App />);
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
 
     expect(sharedHighlight).not.toBeNull();
 
@@ -615,7 +617,7 @@ describe('App', () => {
     render(<App />);
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
 
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('身份：玉灵宫圣女');
@@ -640,7 +642,7 @@ describe('App', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
 
-    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
     expect(getVersionCombobox()).toHaveTextContent('最新');
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
@@ -687,7 +689,7 @@ describe('App', () => {
     render(<App />);
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const sharedHighlight = dialog.querySelector('.shared-fragment-highlight');
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
@@ -899,7 +901,7 @@ describe('App', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const heading = within(dialog).getByRole('heading', { name: '林若悠' });
-    const titleRow = dialog.querySelector('.modal-title-row');
+    const titleRow = dialog.querySelector('.c-character-modal__title-row');
     const versionTag = getModalVersionTag(dialog);
     const versionSelector = within(dialog).getByRole('combobox', { name: '详情版本' });
 
@@ -907,7 +909,7 @@ describe('App', () => {
     expect(titleRow).toContainElement(versionTag);
     expect(versionSelector).toBe(versionTag);
     expect(versionTag).toHaveTextContent('最新');
-    expect(dialog.querySelector('.image-version-control')).not.toBeInTheDocument();
+    expect(dialog.querySelector('.c-image-version-control')).not.toBeInTheDocument();
   });
 
   it('switches versions inside the modal without changing page version or local storage', async () => {
@@ -1019,7 +1021,7 @@ describe('App', () => {
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const infoGrid = dialog.querySelector('.info-grid');
+    const infoGrid = dialog.querySelector('.c-info-grid');
     expect(infoGrid).not.toBeNull();
     expect(within(infoGrid as HTMLElement).getByText('别名')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).getByText('性别')).toBeInTheDocument();
@@ -1052,7 +1054,7 @@ describe('App', () => {
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const shareButton = within(dialog).getByRole('button', { name: '分享' });
-    expect(shareButton).not.toHaveClass('share-fragment-active');
+    expect(shareButton).not.toHaveClass('is-share-fragment-active');
 
     const selectedTextElement = within(dialog).getByText('功法/能力：空明幻体');
     const selectedTextNode = selectedTextElement.firstChild ?? selectedTextElement;
@@ -1066,10 +1068,10 @@ describe('App', () => {
       }),
     } as unknown as Selection);
 
-    fireEvent.mouseUp(selectedTextElement.closest('.markdown-section') as HTMLElement);
+    fireEvent.mouseUp(selectedTextElement.closest('.c-character-modal__markdown-section') as HTMLElement);
 
     await waitFor(() => {
-      expect(within(dialog).getByRole('button', { name: '分享选中设定片段' })).toHaveClass('share-fragment-active');
+      expect(within(dialog).getByRole('button', { name: '分享选中设定片段' })).toHaveClass('is-share-fragment-active');
     });
 
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -1087,6 +1089,8 @@ describe('App', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '分享选中设定片段' }));
     expect(screen.getByLabelText('选中的设定片段')).toHaveTextContent('功法/能力：空明幻体');
+    expect(screen.getByRole('button', { name: '关闭分享弹窗' })).toHaveClass('c-share-dialog__close-btn');
+    expect(screen.getByRole('button', { name: '关闭分享弹窗' })).not.toHaveClass('c-character-modal__close-btn');
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 的角色设定片段 - 《道渊》人物小全](https://example.test/share/frag123xyz)'));
@@ -1164,7 +1168,7 @@ describe('App', () => {
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const modalMedia = dialog.querySelector<HTMLElement>('.modal-media');
+    const modalMedia = dialog.querySelector<HTMLElement>('.c-character-modal__media');
     const image = within(dialog).getByRole('img', { name: '林若悠' });
 
     Object.defineProperty(image, 'naturalWidth', { value: 1536, configurable: true });
@@ -1186,8 +1190,8 @@ describe('App', () => {
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLElement>('.modal-content');
-    const summary = dialog.querySelector<HTMLElement>('.modal-summary');
+    const content = dialog.querySelector<HTMLElement>('.c-character-modal__content');
+    const summary = dialog.querySelector<HTMLElement>('.c-character-modal__summary');
 
     expect(content).not.toBeNull();
     expect(summary).not.toBeNull();
@@ -1217,8 +1221,8 @@ describe('App', () => {
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLElement>('.modal-content');
-    const summary = dialog.querySelector<HTMLElement>('.modal-summary');
+    const content = dialog.querySelector<HTMLElement>('.c-character-modal__content');
+    const summary = dialog.querySelector<HTMLElement>('.c-character-modal__summary');
 
     expect(content).not.toBeNull();
     expect(summary).not.toBeNull();
@@ -1259,8 +1263,8 @@ describe('App', () => {
 
       await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-      const content = dialog.querySelector<HTMLElement>('.modal-content');
-      const summary = dialog.querySelector<HTMLElement>('.modal-summary');
+      const content = dialog.querySelector<HTMLElement>('.c-character-modal__content');
+      const summary = dialog.querySelector<HTMLElement>('.c-character-modal__summary');
 
       expect(content).not.toBeNull();
       expect(summary).not.toBeNull();
@@ -1379,7 +1383,7 @@ describe('App', () => {
     await user.click(within(card).getByRole('button', { name: '查看 冰凤 详情' }));
 
     const dialog = await screen.findByRole('dialog', { name: '冰凤' });
-    const infoGrid = dialog.querySelector('.info-grid');
+    const infoGrid = dialog.querySelector('.c-info-grid');
     expect(infoGrid).not.toBeNull();
 
     // Should be truncated initially: should display the first few but not all, and should show '展开' button

@@ -88,23 +88,23 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
   }, [character.name, image]);
 
   return (
-    <article className="character-card" data-testid={`character-card-${character.name}`}>
-      <button type="button" className="card-open" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
-        {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="text-avatar">{character.name.slice(0, 2)}</div>}
-        <div className="card-body">
-          <div className="card-heading">
-            <div className="card-title-line">
+    <article className="c-character-card" data-testid={`character-card-${character.name}`}>
+      <button type="button" className="c-character-card__open-btn" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
+        {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setImageFailed(true)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        <div className="c-character-card__body">
+          <div className="c-character-card__heading">
+            <div className="c-character-card__title-line">
               <h2>{character.name}</h2>
-              <span className="gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
+              <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
                 {genderSymbol(character.gender)}
               </span>
             </div>
-            <span className="card-affiliation" title={affiliation}>
+            <span className="c-character-card__affiliation" title={affiliation}>
               {affiliation}
             </span>
           </div>
           <p>{summary}</p>
-          <div className="badges">
+          <div className="c-character-card__badges">
             <Badge variant="outline">{character.world}</Badge>
             <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>

@@ -98,32 +98,32 @@ export function ModalVersionState({
       : status.message;
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <div className="modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="l-modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <div className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
         <section
           ref={dialogRef}
-          className="character-modal character-modal-state is-fg-card"
+          className="c-character-modal c-character-modal--state c-character-modal--fg"
           role="dialog"
           aria-modal="true"
           aria-label={selectedName}
           tabIndex={0}
         >
-          <div className="modal-content modal-content-state">
-            <div className="modal-summary">
-              <div className="modal-header">
-                <div className="modal-title-stack">
-                  <div className="modal-title-row">
+          <div className="c-character-modal__content c-character-modal__content--state">
+            <div className="c-character-modal__summary">
+              <div className="c-character-modal__header">
+                <div className="c-character-modal__title-stack">
+                  <div className="c-character-modal__title-row">
                     <h2>{selectedName}</h2>
                     <ModalVersionSelect version={version} onVersionChange={onVersionChange} />
                   </div>
                 </div>
-                <div className="modal-header-actions">
-                  <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="icon-button modal-close" aria-label="关闭详情" onClick={onClose}>
+                <div className="c-character-modal__header-actions">
+                  <Button ref={closeButtonRef} type="button" variant="ghost" size="icon" className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn" aria-label="关闭详情" onClick={onClose}>
                     <X aria-hidden="true" className="size-5" />
                   </Button>
                 </div>
               </div>
-              <section className="modal-state" role="status" data-tone={status.kind === 'error' ? 'danger' : 'muted'}>
+              <section className="c-character-modal__state" role="status" data-tone={status.kind === 'error' ? 'danger' : 'muted'}>
                 <Image aria-hidden="true" />
                 <p>{message}</p>
               </section>
