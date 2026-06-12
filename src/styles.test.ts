@@ -251,4 +251,15 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal.is-collapsed .c-character-modal__content')).toContain('padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + 0.9375rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-scroll-arrow-container')).toContain('display: flex;');
   });
+
+  it('uses responsive units for the character detail page', () => {
+    expect(readRule('.c-character-detail')).toContain('--detail-gap: 1.25rem;');
+    expect(readRule('.c-character-detail__body')).toContain('grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);');
+    expect(readRule('.c-character-detail__body')).toContain('gap: var(--detail-gap);');
+    expect(readRule('.c-character-detail__media img,\n.c-character-detail__media .c-text-avatar')).not.toContain('px');
+
+    const mobileMarker = '@media (max-width: 45rem)';
+    expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('--detail-gap: 0.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-detail__body')).toContain('grid-template-columns: minmax(0, 1fr);');
+  });
 });
