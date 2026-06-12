@@ -201,13 +201,9 @@ export function App() {
 
   useEffect(() => {
     if (!selected) return;
-    if (dataCache[selected.version]) {
-      setModalError('');
-      return;
-    }
+    if (dataCache[selected.version]) return;
 
     let cancelled = false;
-    setModalError('');
 
     loadVersion(selected.version).catch((reason: unknown) => {
       if (!cancelled) {
@@ -238,6 +234,7 @@ export function App() {
   }
 
   function selectCharacter(character: CharacterRecord) {
+    setModalError('');
     setSelected({ name: character.name, version });
   }
 
@@ -247,10 +244,12 @@ export function App() {
   }
 
   function selectModalCharacter(character: CharacterRecord) {
+    setModalError('');
     setSelected((current) => current ? { ...current, name: character.name, shareLanding: undefined } : { name: character.name, version });
   }
 
   function changeModalVersion(nextVersion: VersionKey) {
+    setModalError('');
     setSelected((current) => current ? { ...current, version: nextVersion, shareLanding: undefined } : current);
   }
 
