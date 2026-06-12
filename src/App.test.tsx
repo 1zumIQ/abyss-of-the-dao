@@ -2,13 +2,14 @@ import { fireEvent, render, screen, waitFor, within, act } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import React, { StrictMode } from 'react';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { App } from './App';
+import { GalleryClient } from './components/GalleryClient';
+import type { CharacterData } from './domain/character';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const VERSION_KEY = 'daoyuan_character_gallery_version';
 
-const mockData = {
+const mockData: CharacterData = {
   schemaVersion: 2,
   sourceVersion: 'v51',
   generatedAt: '2026-06-08T00:00:00.000Z',
@@ -18,6 +19,7 @@ const mockData = {
     imageCount: 1,
     excludedEntries: 0,
     namelessCount: 0,
+    missingGenderCount: 0,
     missingRealmCount: 0,
     missingImageCount: 0,
   },
@@ -35,7 +37,6 @@ const mockData = {
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      race: '人族',
       appearance: '墨黑软发',
       personality: '天然呆',
       ability: '空明幻体',
@@ -56,7 +57,6 @@ const mockData = {
       world: '玄天界',
       realm: '合体后期',
       realmTier: '合体期',
-      race: '人族',
       appearance: '身形颀长清瘦',
       personality: '',
       ability: '',
@@ -123,6 +123,15 @@ async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: st
   await user.click(await screen.findByRole('option', { name: label }));
 }
 
+function renderGallery(options: { initialData?: typeof mockData; initialVersion?: 'v49' | 'v50' | 'v51' } = {}) {
+  return render(
+    <GalleryClient
+      initialData={options.initialData ?? mockData}
+      initialVersion={options.initialVersion ?? 'v51'}
+    />,
+  );
+}
+
 describe('App', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/');
@@ -144,9 +153,17 @@ describe('App', () => {
     jest.restoreAllMocks();
   });
 
+  it('renders server-provided initial data without fetching the page version', async () => {
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+  });
+
   it('loads and searches characters', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
@@ -158,7 +175,7 @@ describe('App', () => {
   });
 
   it('does not show result count copy in the page header', async () => {
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.queryByText(/共\s*\d+\s*位人物/)).not.toBeInTheDocument();
@@ -166,7 +183,7 @@ describe('App', () => {
   });
 
   it('omits unknown filter options from the filter panel', async () => {
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
 
@@ -176,7 +193,7 @@ describe('App', () => {
   });
 
   it('places favorites with the result count and reset action in one toolbar row', async () => {
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
 
@@ -188,7 +205,7 @@ describe('App', () => {
   });
 
   it('adds is-pinned class to the filter panel when scrolled past threshold', async () => {
-    render(<App />);
+    renderGallery();
     await screen.findByText('林若悠');
 
     const filterPanel = screen.getByRole('region', { name: '人物筛选' });
@@ -205,7 +222,7 @@ describe('App', () => {
 
   it('marks the active filter count separately from the mobile filter button count', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
     await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '阵天宗');
@@ -218,7 +235,7 @@ describe('App', () => {
 
   it('lets filter categories collapse and keeps affiliations collapsed by default', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
 
@@ -243,7 +260,7 @@ describe('App', () => {
 
   it('treats clearing affiliation filters as selecting no affiliations', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
 
@@ -261,11 +278,10 @@ describe('App', () => {
 
   it('loads the default concrete version and concrete data when the version changes', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
 
     await selectVersion(user, '4.9');
 
@@ -278,11 +294,10 @@ describe('App', () => {
 
   it('normalizes a stored latest preference to the default concrete version', async () => {
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('latest'));
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
     expect(JSON.parse(window.localStorage.getItem(VERSION_KEY) ?? 'null')).toBe('v51');
   });
 
@@ -295,7 +310,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await selectVersion(user, '4.9');
@@ -317,7 +332,7 @@ describe('App', () => {
       '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
     );
 
-    render(<App />);
+    renderGallery();
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     expect(getVersionCombobox()).toHaveTextContent('5.1');
@@ -325,7 +340,6 @@ describe('App', () => {
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(dialog).not.toHaveTextContent('分享来自');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
@@ -339,7 +353,7 @@ describe('App', () => {
       '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49',
     );
 
-    render(<App />);
+    renderGallery();
 
     const sharedDialog = await screen.findByRole('dialog', { name: '林若悠' });
     expect(sharedDialog).toHaveTextContent('4.9 林若悠设定');
@@ -360,7 +374,7 @@ describe('App', () => {
 
   it('renders the version selector as a shadcn select trigger', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
 
@@ -372,7 +386,7 @@ describe('App', () => {
   });
 
   it('keeps the card summary separate from the right-aligned affiliation', async () => {
-    render(<App />);
+    renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const heading = within(linCard).getByRole('heading', { name: '林若悠' });
@@ -384,7 +398,7 @@ describe('App', () => {
   });
 
   it('shows gender as a symbol beside the character name instead of a badge', async () => {
-    render(<App />);
+    renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const heading = within(linCard).getByRole('heading', { name: '林若悠' });
@@ -401,7 +415,7 @@ describe('App', () => {
 
   it('disables realm groups that do not match the selected worlds', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await screen.findByText('林若悠');
 
@@ -419,16 +433,15 @@ describe('App', () => {
     window.localStorage.setItem(FAVORITES_KEY, JSON.stringify({}));
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('bad'));
 
-    render(<App />);
+    renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
   });
 
   it('renders a text avatar when a card image fails to load', async () => {
-    render(<App />);
+    renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     fireEvent.error(within(linCard).getByRole('img', { name: '林若悠' }));
@@ -438,22 +451,19 @@ describe('App', () => {
 
   it('hides parenthetical realm notes on character cards', async () => {
     const user = userEvent.setup();
-    jest.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        ...mockData,
-        characters: [
-          {
-            ...mockData.characters[0],
-            name: '商心慈',
-            realm: '凡人（未修炼）',
-            realmTier: '凡人',
-          },
-        ],
-      }),
-    } as Response);
+    const dataWithParentheticalRealm = {
+      ...mockData,
+      characters: [
+        {
+          ...mockData.characters[0],
+          name: '商心慈',
+          realm: '凡人（未修炼）',
+          realmTier: '凡人' as const,
+        },
+      ],
+    };
 
-    render(<App />);
+    renderGallery({ initialData: dataWithParentheticalRealm });
 
     const card = await screen.findByTestId('character-card-商心慈');
     expect(within(card).getByText('凡人')).toBeInTheDocument();
@@ -469,7 +479,7 @@ describe('App', () => {
 
   it('opens the details modal with close focus and closes it with Escape', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
     await user.click(openButton);
@@ -484,7 +494,7 @@ describe('App', () => {
 
   it('moves modal close out of the header and toggles mobile actions from one drawer button', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
     await user.click(openButton);
@@ -534,7 +544,7 @@ describe('App', () => {
       '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
     );
 
-    render(<App />);
+    renderGallery();
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
@@ -564,13 +574,12 @@ describe('App', () => {
       '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest',
     );
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.search).toBe('');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/latest\.json$/));
   });
 
@@ -582,7 +591,7 @@ describe('App', () => {
       '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
     );
 
-    render(<App />);
+    renderGallery();
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
@@ -604,7 +613,7 @@ describe('App', () => {
       '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E8%BA%AB%E4%BB%BD%EF%BC%9A%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3&message=%E8%B7%A8%E8%8A%82%E7%82%B9%E7%89%87%E6%AE%B5',
     );
 
-    render(<App />);
+    renderGallery();
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
@@ -626,7 +635,7 @@ describe('App', () => {
 
     render(
       <StrictMode>
-        <App />
+        <GalleryClient initialData={mockData} initialVersion="v51" />
       </StrictMode>,
     );
 
@@ -676,7 +685,7 @@ describe('App', () => {
       } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
@@ -713,7 +722,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
@@ -751,7 +760,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(await screen.findByRole('status')).toHaveTextContent('v49 unavailable');
@@ -789,7 +798,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
@@ -807,7 +816,7 @@ describe('App', () => {
   it('shows an expired-short-link toast on the homepage landing', async () => {
     window.history.pushState({}, '', '/?shareExpired=1');
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -832,7 +841,7 @@ describe('App', () => {
       } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -842,7 +851,7 @@ describe('App', () => {
 
   it('locks page scrolling while the details modal is open', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
     expect(document.body.style.overflow).toBe('');
@@ -861,7 +870,7 @@ describe('App', () => {
 
   it('toggles character favorite status within the details modal', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
     const cardFavBtn = within(card).getByRole('button', { name: '收藏 林若悠' });
@@ -884,7 +893,7 @@ describe('App', () => {
 
   it('uses the modal version tag beside the character name as the version selector', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
@@ -912,7 +921,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
@@ -950,7 +959,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
@@ -982,7 +991,7 @@ describe('App', () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
-    render(<App />);
+    renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
@@ -1006,7 +1015,7 @@ describe('App', () => {
 
   it('renders only base metadata cards before markdown details', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
 
@@ -1042,7 +1051,7 @@ describe('App', () => {
       value: { writeText },
     });
 
-    render(<App />);
+    renderGallery();
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -1103,32 +1112,29 @@ describe('App', () => {
 
   it('correctly parses and renders non-standard bold syntax and list bullets', async () => {
     const user = userEvent.setup();
-    jest.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        ...mockData,
-        characters: [
-          {
-            ...mockData.characters[0],
-            name: '龙傲飞',
-            rawText: [
-              '角色信息',
-              '**名称:** 龙傲飞',
-              '**职位:** 散修 / 天命之子',
-              '**境界:** 金丹初期',
-              '角色外观',
-              '**外貌描述:**',
-              '相貌算不上顶尖英俊，但棱角分明。',
-              '功法/能力',
-              '**血脉:** 真龙血脉 (稀薄，但正在觉醒)',
-              '**替死之术:**可使用一具替死傀儡',
-            ].join('\n'),
-          },
-        ],
-      }),
-    } as Response);
+    const dataWithNonStandardMarkdown = {
+      ...mockData,
+      characters: [
+        {
+          ...mockData.characters[0],
+          name: '龙傲飞',
+          rawText: [
+            '角色信息',
+            '**名称:** 龙傲飞',
+            '**职位:** 散修 / 天命之子',
+            '**境界:** 金丹初期',
+            '角色外观',
+            '**外貌描述:**',
+            '相貌算不上顶尖英俊，但棱角分明。',
+            '功法/能力',
+            '**血脉:** 真龙血脉 (稀薄，但正在觉醒)',
+            '**替死之术:**可使用一具替死傀儡',
+          ].join('\n'),
+        },
+      ],
+    };
 
-    render(<App />);
+    renderGallery({ initialData: dataWithNonStandardMarkdown });
 
     const card = await screen.findByTestId('character-card-龙傲飞');
     await user.click(within(card).getByRole('button', { name: '查看 龙傲飞 详情' }));
@@ -1146,7 +1152,7 @@ describe('App', () => {
 
   it('renders a text avatar when a modal image fails to load', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -1157,7 +1163,7 @@ describe('App', () => {
 
   it('caps wide modal images to the desktop media aspect range', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -1179,7 +1185,7 @@ describe('App', () => {
     Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
     const user = userEvent.setup();
 
-    render(<App />);
+    renderGallery();
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -1210,7 +1216,7 @@ describe('App', () => {
     Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
     const user = userEvent.setup();
 
-    render(<App />);
+    renderGallery();
 
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -1252,7 +1258,7 @@ describe('App', () => {
     const user = userEvent.setup();
 
     try {
-      render(<App />);
+      renderGallery();
 
       await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -1294,7 +1300,7 @@ describe('App', () => {
 
   it('opens and closes the image preview overlay, and manages keyboard Escape / focus trap', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     // Open character details modal
     await user.click(await screen.findByRole('button', { name: '查看 林若悠 详情' }));
@@ -1348,29 +1354,26 @@ describe('App', () => {
 
   it('truncates long alias lists and toggles full visibility on button click', async () => {
     const user = userEvent.setup();
-    jest.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        ...mockData,
-        characters: [
-          {
-            ...mockData.characters[0],
-            name: '冰凤',
-            aliases: [
-              '大周帝后',
-              '凤仪宫主',
-              '九天玄凤金红色凤袍',
-              '面若银盘',
-              '目似水杏',
-              '凤羽花钿',
-              '《天风涅槃经》'
-            ],
-          },
-        ],
-      }),
-    } as Response);
+    const dataWithLongAliases = {
+      ...mockData,
+      characters: [
+        {
+          ...mockData.characters[0],
+          name: '冰凤',
+          aliases: [
+            '大周帝后',
+            '凤仪宫主',
+            '九天玄凤金红色凤袍',
+            '面若银盘',
+            '目似水杏',
+            '凤羽花钿',
+            '《天风涅槃经》'
+          ],
+        },
+      ],
+    };
 
-    render(<App />);
+    renderGallery({ initialData: dataWithLongAliases });
 
     const card = await screen.findByTestId('character-card-冰凤');
     await user.click(within(card).getByRole('button', { name: '查看 冰凤 详情' }));
@@ -1409,7 +1412,7 @@ describe('App', () => {
 
   it('navigates through characters using next/prev buttons and keyboard arrow keys', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderGallery();
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
@@ -1445,7 +1448,7 @@ describe('App', () => {
     const user = userEvent.setup();
 
     try {
-      render(<App />);
+      renderGallery();
 
       const card = await screen.findByTestId('character-card-林若悠');
       await user.click(within(card).getByRole('button', { name: '查看 林若悠 详情' }));
