@@ -499,7 +499,7 @@ describe('App', () => {
     const closeButton = within(dialog).getByRole('button', { name: '关闭详情' });
     const actionToggle = within(dialog).getByRole('button', { name: '更多操作' });
 
-    expect(closeButton).toHaveClass('c-character-modal__close-btn--absolute');
+    expect(closeButton).toHaveClass('c-character-modal__close-btn');
     expect(closeButton).toHaveClass('c-character-modal__control-btn');
     expect(actionToggle).toHaveClass('c-character-modal__control-btn');
     expect(header).not.toContainElement(closeButton);

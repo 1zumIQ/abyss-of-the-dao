@@ -1653,11 +1653,13 @@ img {
     padding: 0.75rem 0.625rem;
   }
 
-  .l-modal-backdrop > :first-child {
+  .l-modal-backdrop::before {
+    content: '';
     margin-top: auto;
   }
 
-  .l-modal-backdrop > :last-child {
+  .l-modal-backdrop::after {
+    content: '';
     margin-bottom: auto;
   }
 
