@@ -6,8 +6,9 @@ import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord } from '../domain/character';
 import type { VersionKey } from '../../shared/version';
 import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
-import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown';
-import remarkBreaks from 'remark-breaks';
+import * as ReactMarkdownModule from 'react-markdown';
+import type { Components } from 'react-markdown';
+import * as remarkBreaksModule from 'remark-breaks';
 import type { Plugin, PluggableList } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
@@ -27,6 +28,26 @@ interface CharacterModalProps {
   onSelectCharacter?: (character: CharacterRecord) => void;
   shareLanding?: ShareLandingPayload;
 }
+
+function unwrapDefault<T>(value: unknown): T {
+  let current = value;
+
+  while (current && typeof current === 'object' && 'default' in current) {
+    const next = (current as { default: unknown }).default;
+    if (next === current) break;
+    current = next;
+  }
+
+  return current as T;
+}
+
+const ReactMarkdown = unwrapDefault<typeof ReactMarkdownModule.default>(
+  ReactMarkdownModule.default ?? ReactMarkdownModule,
+);
+const defaultUrlTransform = ReactMarkdownModule.defaultUrlTransform;
+const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
+  remarkBreaksModule.default ?? remarkBreaksModule,
+);
 
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';

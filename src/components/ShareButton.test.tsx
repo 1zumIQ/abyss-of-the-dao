@@ -1,19 +1,19 @@
-import '@testing-library/jest-dom/vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import React from 'react';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { ShareButton } from './ShareButton';
 
 describe('ShareButton', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    unstubAllGlobals();
+    jest.restoreAllMocks();
   });
 
   it('creates a server-side short link and copies a markdown link containing the returned URL', async () => {
     const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const fetch = vi.fn().mockResolvedValue(
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    const fetch = jest.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
           id: 'abc123xyz',
@@ -27,7 +27,7 @@ describe('ShareButton', () => {
       )
     );
 
-    vi.stubGlobal('fetch', fetch);
+    stubGlobal('fetch', fetch);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
@@ -52,8 +52,8 @@ describe('ShareButton', () => {
 
   it('creates a fragment share link with the selected setting text', async () => {
     const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const fetch = vi.fn().mockResolvedValue(
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    const fetch = jest.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
           id: 'frag123xyz',
@@ -67,7 +67,7 @@ describe('ShareButton', () => {
       )
     );
 
-    vi.stubGlobal('fetch', fetch);
+    stubGlobal('fetch', fetch);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },

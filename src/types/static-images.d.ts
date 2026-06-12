@@ -8,3 +8,9 @@ declare module '*.png' {
 
   export default image;
 }
+
+declare module '*.png?inline' {
+  const dataUrl: string | Uint8Array;
+
+  export default dataUrl;
+}

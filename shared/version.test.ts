@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import {
   CONCRETE_VERSION_KEYS,
   DEFAULT_VERSION_KEY,

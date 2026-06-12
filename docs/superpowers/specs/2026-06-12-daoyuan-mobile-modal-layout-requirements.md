@@ -128,10 +128,11 @@
 
 修改移动端 modal 布局时至少验证：
 
-1. `pnpm vitest run src/styles.test.ts`
-2. `pnpm test`
+1. `pnpm test --runInBand src/styles.test.ts`
+2. `pnpm test --runInBand`
 3. `pnpm exec tsc -b`
-4. `pnpm exec vite build`
+4. `pnpm build`
+5. `pnpm exec vercel build --no-color`
 
 浏览器验证建议使用 `390x844` 移动视口：
 

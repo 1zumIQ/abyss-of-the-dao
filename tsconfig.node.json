@@ -17,7 +17,7 @@
     },
     "jsx": "react-jsx",
     "resolveJsonModule": true,
-    "types": ["node", "vitest/globals"]
+    "types": ["node"]
   },
   "include": ["shared", "scripts", "src/domain", "src/server", "src/types"],
   "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "shared/**/*.test.ts"]

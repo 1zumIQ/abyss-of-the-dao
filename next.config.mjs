@@ -8,7 +8,28 @@ const nextConfig = {
   typescript: {
     tsconfigPath: './tsconfig.next.json',
   },
+  webpack(config) {
+    config.module.rules.push({
+      test: /\.png$/i,
+      resourceQuery: /inline/,
+      type: 'asset/inline',
+    });
+
+    return config;
+  },
   turbopack: {
+    rules: {
+      '*': {
+        condition: {
+          all: [
+            { not: 'foreign' },
+            { path: /^src\/assets\/icon-192\.png$/ },
+            { query: /[?&]inline(?=&|$)/ },
+          ],
+        },
+        type: 'bytes',
+      },
+    },
     // The parent checkout has its own lockfile, so pin Turbopack to this worktree.
     resolveAlias: {
       // Turbopack does not resolve this package's style-only export from CSS.

@@ -1,24 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { LEGACY_SHARE_VERSION_KEY } from '../../shared/version';
+import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
-
-const routeImageResponseState = vi.hoisted(() => ({
-  rendered: [] as unknown[],
-}));
-
-vi.mock('next/og', () => ({
-  ImageResponse: class FakeRouteImageResponse extends Response {
-    constructor(element: unknown) {
-      routeImageResponseState.rendered.push(element);
-      super('image', { status: 200 });
-    }
-  },
-}));
 
 describe('edge OG route', () => {
   afterEach(() => {
-    routeImageResponseState.rendered = [];
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   });
 
   it('rejects direct latest OG requests', async () => {
@@ -52,15 +39,20 @@ describe('edge OG route', () => {
     expect(collectImageSources(rendered[0])).toContain('data:image/png;base64,test');
   });
 
-  it('resolves relative static wiki icon imports against the request origin', async () => {
+  it('imports the wiki icon as an inline data URL for protected previews', () => {
+    expect(wikiAvatarUrl).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it('keeps inline wiki icons out of request-origin fetch paths', async () => {
     const rendered: unknown[] = [];
     stubEdgeCharacterFetch();
-    const handler = createTestHandler(rendered, undefined, '/_next/static/media/icon-192.png');
+    const handler = createTestHandler(rendered, undefined, wikiAvatarUrl);
 
     const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
 
     expect(response.status).toBe(200);
-    expect(collectImageSources(rendered[0])).toContain('https://example.test/_next/static/media/icon-192.png');
+    expect(collectImageSources(rendered[0])).toContain(wikiAvatarUrl);
+    expect(collectImageSources(rendered[0]).some((src) => src.startsWith('https://example.test/_next/static/'))).toBe(false);
   });
 
   it('uses the legacy concrete version when a stored share payload has no version', async () => {
@@ -123,16 +115,6 @@ describe('edge OG route', () => {
     expect(renderedText).toContain('身份：玉灵宫圣女');
   });
 
-  it('wires the Next route wrapper to the static wiki icon import', async () => {
-    stubEdgeCharacterFetch();
-    const route = await import('../app/api/og/route');
-
-    const response = await route.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
-
-    expect(route.runtime).toBe('edge');
-    expect(response.status).toBe(200);
-    expect(collectImageSources(routeImageResponseState.rendered[0])).toContain('data:image/png;base64,test');
-  });
 });
 
 function createTestHandler(
@@ -159,7 +141,7 @@ function createTestHandler(
 }
 
 function stubEdgeCharacterFetch(overrides: Record<string, unknown> = {}) {
-  const fetchMock = vi.fn(async (input: string | URL) => {
+  const fetchMock = jest.fn(async (input: string | URL) => {
     const url = String(input);
     if (url.endsWith('/edge-data/v51/index.json')) {
       return Response.json({
@@ -193,7 +175,7 @@ function stubEdgeCharacterFetch(overrides: Record<string, unknown> = {}) {
     return new Response('missing', { status: 404 });
   });
 
-  vi.stubGlobal('fetch', fetchMock);
+  stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 

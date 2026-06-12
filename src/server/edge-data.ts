@@ -18,6 +18,12 @@ type EdgeCharacterFile = {
   character: CharacterRecord;
 };
 
+type EdgeDataLookupOptions = {
+  requestHeaders?: Headers;
+};
+
+const FORWARDED_EDGE_DATA_HEADERS = ['authorization', 'cookie', 'x-vercel-protection-bypass'] as const;
+
 export function requireConcreteVersion(value: unknown): VersionKey {
   const version = normalizeVersionKey(value);
   if (!version) {
@@ -26,22 +32,28 @@ export function requireConcreteVersion(value: unknown): VersionKey {
   return version;
 }
 
-export async function findEdgeCharacterByName(origin: string, versionValue: unknown, name: string): Promise<CharacterRecord | null> {
+export async function findEdgeCharacterByName(
+  origin: string,
+  versionValue: unknown,
+  name: string,
+  options: EdgeDataLookupOptions = {},
+): Promise<CharacterRecord | null> {
   const version = requireConcreteVersion(versionValue);
   const trimmedName = name.trim();
   if (!trimmedName) return null;
 
-  const index = await fetchEdgeIndex(origin, version);
+  const index = await fetchEdgeIndex(origin, version, options);
   const entry = index.characters.find((item) => item.name === trimmedName || item.aliases.includes(trimmedName));
   if (!entry) return null;
 
-  const characterFile = await fetchEdgeCharacter(origin, version, entry.id);
+  const characterFile = await fetchEdgeCharacter(origin, version, entry.id, options);
   return characterFile.character;
 }
 
-async function fetchEdgeIndex(origin: string, version: VersionKey): Promise<EdgeIndex> {
+async function fetchEdgeIndex(origin: string, version: VersionKey, options: EdgeDataLookupOptions): Promise<EdgeIndex> {
   const response = await fetch(new URL(`/edge-data/${version}/index.json`, origin).toString(), {
     cache: 'force-cache',
+    headers: forwardedEdgeDataHeaders(options.requestHeaders),
   });
   if (!response.ok) {
     throw new Error(`Unable to load edge index for ${version}: ${response.status}`);
@@ -54,9 +66,10 @@ async function fetchEdgeIndex(origin: string, version: VersionKey): Promise<Edge
   return value;
 }
 
-async function fetchEdgeCharacter(origin: string, version: VersionKey, id: number): Promise<EdgeCharacterFile> {
+async function fetchEdgeCharacter(origin: string, version: VersionKey, id: number, options: EdgeDataLookupOptions): Promise<EdgeCharacterFile> {
   const response = await fetch(new URL(`/edge-data/${version}/characters/${id}.json`, origin).toString(), {
     cache: 'force-cache',
+    headers: forwardedEdgeDataHeaders(options.requestHeaders),
   });
   if (!response.ok) {
     throw new Error(`Unable to load edge character ${id} for ${version}: ${response.status}`);
@@ -67,6 +80,22 @@ async function fetchEdgeCharacter(origin: string, version: VersionKey, id: numbe
     throw new Error(`Invalid edge character ${id} for ${version}`);
   }
   return value;
+}
+
+function forwardedEdgeDataHeaders(requestHeaders: Headers | undefined): Headers | undefined {
+  if (!requestHeaders) return undefined;
+  const headers = new Headers();
+  let hasForwardedHeader = false;
+
+  for (const name of FORWARDED_EDGE_DATA_HEADERS) {
+    const value = requestHeaders.get(name);
+    if (value) {
+      headers.set(name, value);
+      hasForwardedHeader = true;
+    }
+  }
+
+  return hasForwardedHeader ? headers : undefined;
 }
 
 function isEdgeIndex(value: unknown, version: VersionKey): value is EdgeIndex {
