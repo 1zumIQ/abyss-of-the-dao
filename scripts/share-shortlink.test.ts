@@ -105,7 +105,7 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('苏媚 - 《道渊》人物小全');
     expect(html).toContain('https://example.test/api/og?share=abc123xyz');
-    expect(html).toContain('window.location.replace("/?share=abc123xyz")');
+    expect(html).toContain('window.location.replace("/v50/characters/%E8%8B%8F%E5%AA%9A")');
     expect(html).not.toContain('秘密内容');
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
   });
@@ -120,7 +120,7 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('分享已过期 - 《道渊》人物小全');
     expect(html).toContain('https://example.test/api/og?expired=1');
-    expect(html).toContain('window.location.replace("/?shareExpired=1")');
+    expect(html).toContain('window.location.replace("/v51?shareExpired=1")');
   });
 
   it('marks expired short links in JSON landing requests', async () => {
@@ -195,7 +195,7 @@ describe('share short links', () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49&amp;rev=1');
-    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49&rev=1")');
+    expect(html).toContain('window.location.replace("/v49/characters/%E8%8B%8F%E5%AA%9A")');
   });
 
   it('rejects direct latest long links', async () => {
@@ -218,7 +218,7 @@ describe('share short links', () => {
     const html = await response.text();
 
     expect(response.status).toBe(200);
-    expect(html).toContain('window.location.replace("/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93")');
+    expect(html).toContain('window.location.replace("/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93")');
   });
 
   it('preserves literal plus signs in direct share content', async () => {
@@ -304,7 +304,7 @@ describe('share short links', () => {
     expect(response.status).toBe(200);
     expect(html).toContain('林若悠 的角色设定片段 - 《道渊》人物小全');
     expect(html).toContain('https://example.test/api/og?share=frag123xyz');
-    expect(html).toContain('window.location.replace("/?share=frag123xyz")');
+    expect(html).toContain('window.location.replace("/v49?share=frag123xyz")');
     expect(html).not.toContain('空明幻体');
     expect(html).not.toContain(encodeURIComponent('空明幻体'));
     expect(html).not.toContain('rev=2');
