@@ -4,8 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CONCRETE_VERSION_KEYS,
-  LATEST_CONCRETE_VERSION,
-  LATEST_VERSION_KEY,
   dataPathForVersion,
   type ConcreteVersionKey,
   type VersionKey,
@@ -35,6 +33,14 @@ export function getSourcePathForVersion(version: ConcreteVersionKey): string {
 
 export function getOutputPathForVersion(version: VersionKey): string {
   return path.join(root, 'public', dataPathForVersion(version));
+}
+
+export function getEdgeIndexOutputPathForVersion(version: ConcreteVersionKey): string {
+  return path.join(root, 'public', 'edge-data', version, 'index.json');
+}
+
+export function getEdgeCharacterOutputPathForVersion(version: ConcreteVersionKey, id: number): string {
+  return path.join(root, 'public', 'edge-data', version, 'characters', `${id}.json`);
 }
 
 export function imageMapsForVersion(
@@ -170,10 +176,32 @@ function readOptionalVersionedCharacterOverlay(pathname: string): VersionedChara
   return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
 }
 
-function writeCharacterData(version: VersionKey, data: unknown) {
-  const outputPath = getOutputPathForVersion(version);
+function writeJsonFile(outputPath: string, data: unknown) {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+}
+
+function writeEdgeData(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
+  fs.rmSync(path.join(root, 'public', 'edge-data', version), { recursive: true, force: true });
+
+  writeJsonFile(getEdgeIndexOutputPathForVersion(version), {
+    schemaVersion: 1,
+    sourceVersion: version,
+    generatedAt: data.generatedAt,
+    characters: data.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
+  });
+
+  for (const character of data.characters) {
+    writeJsonFile(getEdgeCharacterOutputPathForVersion(version, character.id), {
+      schemaVersion: 1,
+      sourceVersion: version,
+      character,
+    });
+  }
+}
+
+function writeCharacterData(version: VersionKey, data: unknown) {
+  writeJsonFile(getOutputPathForVersion(version), data);
 }
 
 function logDataSummary(version: VersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
@@ -190,6 +218,7 @@ function logDataSummary(version: VersionKey, data: ReturnType<typeof buildCharac
   console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
   console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
   console.log(`[data:${version}] wrote ${path.relative(root, getOutputPathForVersion(version))}`);
+  console.log(`[edge-data:${version}] wrote ${path.relative(root, getEdgeIndexOutputPathForVersion(version))}`);
 }
 
 function main() {
@@ -214,25 +243,9 @@ function main() {
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
     const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
     writeCharacterData(version, data);
+    writeEdgeData(version, data);
     logDataSummary(version, data, overlays);
   }
-
-  const latestVersion = LATEST_CONCRETE_VERSION;
-  const latestImageMaps = imageMapsForVersion(latestVersion, mvuImages);
-  const latestOverlays = scopeOverlayImagesToVersion(
-    resolveCharacterOverlaysForVersion({}, manualOverlays, latestVersion),
-    latestVersion,
-  );
-  const latestData = buildCharacterData(
-    sources[latestVersion],
-    latestImageMaps,
-    generatedAt,
-    latestOverlays,
-    LATEST_VERSION_KEY,
-    manualOverlays.textReplacements,
-  );
-  writeCharacterData(LATEST_VERSION_KEY, latestData);
-  logDataSummary(LATEST_VERSION_KEY, latestData, latestOverlays);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
