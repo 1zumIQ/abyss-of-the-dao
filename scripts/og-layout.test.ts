@@ -1,4 +1,3 @@
-import { stubGlobal } from '#test/helpers';
 import { __ogLayoutForTest } from '../src/server/og-render';
 
 type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];
@@ -163,7 +162,6 @@ describe('OG fragment context layout', () => {
 
   it('uses the legacy concrete version when a stored share payload has no version', async () => {
     const rendered: unknown[] = [];
-    stubEdgeCharacterFetch();
     class FakeImageResponse extends Response {
       constructor(element: unknown) {
         rendered.push(element);
@@ -212,39 +210,4 @@ function collectImageSources(value: unknown): string[] {
     : [];
 
   return ownSources.concat(collectImageSources(node.props?.children));
-}
-
-function stubEdgeCharacterFetch() {
-  stubGlobal('fetch', jest.fn(async (input: string | URL) => {
-    const url = String(input);
-    if (url.endsWith('/edge-data/v51/index.json')) {
-      return Response.json({
-        schemaVersion: 1,
-        sourceVersion: 'v51',
-        generatedAt: '2026-06-08T00:00:00.000Z',
-        characters: [{ id: 1, name: '林若悠', aliases: [] }],
-      });
-    }
-    if (url.endsWith('/edge-data/v51/characters/1.json')) {
-      return Response.json({
-        schemaVersion: 1,
-        sourceVersion: 'v51',
-        character: {
-          id: 1,
-          name: '林若悠',
-          aliases: [],
-          enabled: true,
-          sourceComment: '详细人物:林若悠',
-          affiliation: '玉灵宫',
-          gender: '女',
-          world: '仙界',
-          realm: '玄仙初期',
-          realmTier: '玄仙境',
-          rawText: '林若悠',
-          image: 'lin.png',
-        },
-      });
-    }
-    return new Response('missing', { status: 404 });
-  }));
 }

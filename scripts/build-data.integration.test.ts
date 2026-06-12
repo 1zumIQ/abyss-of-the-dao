@@ -180,8 +180,8 @@ describe('real data build', () => {
     expect(data51.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
   });
 
-  it('writes edge index artifacts and removes stale edge character files', () => {
-    const staleCharacterPath = path.join(root, 'public/edge-data/v51/characters/999999.json');
+  it('writes dataset module artifacts and removes stale dataset character files', () => {
+    const staleCharacterPath = path.join(root, 'src/gen/datasets/v51/characters/999999.json');
     fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
     fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
 
@@ -190,19 +190,20 @@ describe('real data build', () => {
         cwd: root,
         encoding: 'utf8',
       });
-      expect(output).toContain('[edge-data:v51] wrote public/edge-data/v51/index.json');
+      expect(output).toContain('[dataset:v51] wrote src/gen/datasets/v51/index.json');
 
       const data51 = JSON.parse(fs.readFileSync(path.join(root, 'public/data/v51.json'), 'utf8')) as ReturnType<
         typeof buildCharacterData
       >;
-      const edgeIndex = JSON.parse(fs.readFileSync(path.join(root, 'public/edge-data/v51/index.json'), 'utf8')) as {
+      const datasetIndex = JSON.parse(fs.readFileSync(path.join(root, 'src/gen/datasets/v51/index.json'), 'utf8')) as {
         schemaVersion: number;
         sourceVersion: string;
         generatedAt: string;
         characters: Array<{ id: number; name: string; aliases: string[] }>;
       };
+      const manifest = fs.readFileSync(path.join(root, 'src/gen/datasets/manifest.ts'), 'utf8');
 
-      expect(edgeIndex).toEqual({
+      expect(datasetIndex).toEqual({
         schemaVersion: 1,
         sourceVersion: 'v51',
         generatedAt: data51.generatedAt,
@@ -211,12 +212,14 @@ describe('real data build', () => {
 
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
 
-      const linEntry = edgeIndex.characters.find((item) => item.name === '林若悠');
+      const linEntry = datasetIndex.characters.find((item) => item.name === '林若悠');
       expect(linEntry).toEqual({
         id: data51.characters.find((item) => item.name === '林若悠')?.id,
         name: '林若悠',
         aliases: ['玉灵宫圣女', '空明幻体'],
       });
+      expect(manifest).toContain("v51: () => import('./v51/index.json')");
+      expect(manifest).toContain(`${linEntry?.id}: () => import('./v51/characters/${linEntry?.id}.json')`);
     } finally {
       fs.rmSync(staleCharacterPath, { force: true });
     }

@@ -1,16 +1,9 @@
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { createShareHandlers } from './share-page';
 import type { SharePayload, ShareStore } from './share-store';
 
 type StoredShare = {
   payload: SharePayload;
   ttlSeconds: number;
-};
-
-type EdgeCharacter = {
-  id: number;
-  name: string;
-  aliases: string[];
 };
 
 function createMemoryStore() {
@@ -31,71 +24,7 @@ function createMemoryStore() {
   };
 }
 
-function stubEdgeData(characters: Record<string, EdgeCharacter[]>) {
-  const fetchMock = jest.fn(async (input: string | URL) => {
-    const url = String(input);
-    const indexMatch = url.match(/\/edge-data\/([^/]+)\/index\.json$/);
-    if (indexMatch) {
-      const version = indexMatch[1];
-      return Response.json({
-        schemaVersion: 1,
-        sourceVersion: version,
-        generatedAt: '2026-06-10T00:00:00.000Z',
-        characters: characters[version] ?? [],
-      });
-    }
-
-    const characterMatch = url.match(/\/edge-data\/([^/]+)\/characters\/(\d+)\.json$/);
-    if (characterMatch) {
-      const version = characterMatch[1];
-      const id = Number(characterMatch[2]);
-      const character = characters[version]?.find((item) => item.id === id);
-      if (character) {
-        return Response.json({
-          schemaVersion: 1,
-          sourceVersion: version,
-          character: {
-            ...character,
-            enabled: true,
-            sourceComment: `详细人物:${character.name}`,
-            affiliation: '玉灵宫',
-            gender: '女',
-            world: '仙界',
-            realm: '玄仙初期',
-            realmTier: '玄仙境',
-            rawText: character.name,
-            image: `${character.id}.png`,
-          },
-        });
-      }
-    }
-
-    return new Response('missing', { status: 404 });
-  });
-  stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-const edgeCharacters = {
-  v49: [
-    { id: 1, name: '苏媚', aliases: ['苏媚儿'] },
-    { id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] },
-  ],
-  v50: [
-    { id: 1, name: '苏媚', aliases: ['苏媚儿'] },
-    { id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] },
-  ],
-  v51: [
-    { id: 1, name: '苏媚', aliases: ['苏媚儿'] },
-    { id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] },
-  ],
-};
-
-describe('edge share routes', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-  });
-
+describe('share routes', () => {
   it('rejects new share posts without an explicit concrete version', async () => {
     const { store } = createMemoryStore();
     const handlers = createShareHandlers({ store });
@@ -129,7 +58,6 @@ describe('edge share routes', () => {
   });
 
   it('creates a concrete-version short link without exposing shared content in the URL', async () => {
-    stubEdgeData(edgeCharacters);
     const { records, store } = createMemoryStore();
     const handlers = createShareHandlers({
       createId: () => 'abc123xyz',
@@ -168,7 +96,6 @@ describe('edge share routes', () => {
   });
 
   it('resolves stored short links without exposing message or fragment content', async () => {
-    stubEdgeData(edgeCharacters);
     const { records, store } = createMemoryStore();
     records.set('share:abc123xyz', {
       ttlSeconds: 60 * 60 * 24 * 30,
@@ -209,7 +136,6 @@ describe('edge share routes', () => {
   });
 
   it('returns the legacy concrete version for stored payloads without a version', async () => {
-    stubEdgeData(edgeCharacters);
     const { records, store } = createMemoryStore();
     records.set('share:legacy123', {
       ttlSeconds: 60 * 60 * 24 * 30,
@@ -232,7 +158,6 @@ describe('edge share routes', () => {
   });
 
   it('passes a direct concrete version through to the OG image and landing page', async () => {
-    stubEdgeData(edgeCharacters);
     const { store } = createMemoryStore();
     const handlers = createShareHandlers({ store });
 
@@ -271,7 +196,6 @@ describe('edge share routes', () => {
   });
 
   it('preserves literal plus signs in direct share content', async () => {
-    stubEdgeData(edgeCharacters);
     const { store } = createMemoryStore();
     const handlers = createShareHandlers({ store });
     const directParams = new URLSearchParams({
