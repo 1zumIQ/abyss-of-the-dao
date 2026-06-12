@@ -554,7 +554,7 @@ describe('App', () => {
     expect(sharedHighlight).not.toContainElement(popover);
   });
 
-  it('falls back to the default concrete version when a direct share uses latest', async () => {
+  it('ignores a direct share payload with latest as an invalid version', async () => {
     window.history.pushState(
       {},
       '',
@@ -563,10 +563,10 @@ describe('App', () => {
 
     render(<App />);
 
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(getModalVersionTag(dialog)).toHaveTextContent('5.1');
-    expect(dialog).toHaveTextContent('空明幻体');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.search).toBe('');
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/latest\.json$/));
   });

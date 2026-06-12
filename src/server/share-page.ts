@@ -59,6 +59,15 @@ function parseRequiredConcreteVersion(value: unknown): { version?: VersionKey; r
   return { version };
 }
 
+function redirectToOrigin(origin: string): Response {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: new URL('/', origin).toString(),
+    },
+  });
+}
+
 export function createShareHandlers(options: ShareHandlersOptions = {}) {
   const createId = options.createId ?? createShareId;
   const now = options.now ?? (() => new Date());
@@ -129,7 +138,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         const version = payloadVersion(payload);
         const character = await findEdgeCharacterByName(origin, version, payload.name);
         if (!character) {
-          return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : Response.redirect(origin, 302);
+          return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : redirectToOrigin(origin);
         }
 
         if (wantsJson) {
@@ -159,10 +168,10 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const directVersionParam = getQueryParam(request, 'version');
       const directVersion = normalizeVersionKey(directVersionParam);
       if (!directVersionParam) {
-        return wantsJson ? jsonResponse({ error: 'Version is required' }, 400) : Response.redirect(origin, 302);
+        return wantsJson ? jsonResponse({ error: 'Version is required' }, 400) : redirectToOrigin(origin);
       }
       if (!directVersion) {
-        return wantsJson ? jsonResponse({ error: 'Invalid version' }, 400) : Response.redirect(origin, 302);
+        return wantsJson ? jsonResponse({ error: 'Invalid version' }, 400) : redirectToOrigin(origin);
       }
 
       const name = getQueryParam(request, 'name');
@@ -171,12 +180,12 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
       const rev = fragment ? 2 : (normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
 
       if (!name) {
-        return wantsJson ? jsonResponse({ error: 'Share id is required' }, 400) : Response.redirect(origin, 302);
+        return wantsJson ? jsonResponse({ error: 'Share id is required' }, 400) : redirectToOrigin(origin);
       }
 
       const character = await findEdgeCharacterByName(origin, directVersion, name);
       if (!character) {
-        return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : Response.redirect(origin, 302);
+        return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : redirectToOrigin(origin);
       }
 
       return buildShareResponse({ origin, character, message, fragment, version: directVersion, rev });
