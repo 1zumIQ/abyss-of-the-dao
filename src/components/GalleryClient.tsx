@@ -123,6 +123,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   const [modalError, setModalError] = useState('');
   const [shareToastMessage, setShareToastMessage] = useState('');
   const pendingVersionNavigationRef = useRef<VersionKey | null>(null);
+  const bootGenerationRef = useRef(0);
   const { cache: dataCache, loadVersion, seedVersion } = useCharacterDataCache(initialVersion, initialData);
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
@@ -169,19 +170,21 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
   useEffect(() => {
     let cancelled = false;
+    const bootGeneration = ++bootGenerationRef.current;
     const params = readBootShareParams();
+    const isStaleBoot = () => cancelled || bootGeneration !== bootGenerationRef.current;
 
     async function boot() {
       setError('');
 
       const landingResolution = await resolveShareLandingPayload(params);
-      if (cancelled) return;
+      if (isStaleBoot()) return;
       clearBootShareParams();
 
       const landingPayload = landingResolution.payload;
       const requestedVersion = landingPayload?.version ?? normalizeVersionKey(params.get('version'));
       const pageData = initialVersion === version ? initialData : await loadVersion(version);
-      if (cancelled) return;
+      if (isStaleBoot()) return;
 
       if (landingResolution.expired) {
         setShareToastMessage(SHARE_EXPIRED_TOAST);
@@ -193,7 +196,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
       if (landingPayload) {
         const modalVersion = requestedVersion ?? version;
         const modalData = modalVersion === version ? pageData : await loadVersion(modalVersion);
-        if (cancelled) return;
+        if (isStaleBoot()) return;
 
         const char = findCharacterByName(modalData, landingPayload.name);
         setSelected({
@@ -209,7 +212,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     }
 
     boot().catch((reason: unknown) => {
-      if (!cancelled) {
+      if (!isStaleBoot()) {
         const message = reason instanceof Error ? reason.message : '人物数据加载失败';
         if (!dataRef.current) setError(message);
         else setShareToastMessage(message);
@@ -308,6 +311,8 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
   function changeVersion(nextVersion: VersionKey) {
     if (nextVersion === version) return;
+    bootGenerationRef.current += 1;
+    clearBootShareParams();
     pendingVersionNavigationRef.current = nextVersion;
     setSelected(null);
     setModalError('');
