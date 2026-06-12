@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCharacterData } from './loadCharacterData';
 
+// @ts-expect-error loadCharacterData requires an explicit concrete VersionKey.
+const loadCharacterDataWithoutVersion: () => ReturnType<typeof loadCharacterData> = loadCharacterData;
+void loadCharacterDataWithoutVersion;
+
 const validData = {
   schemaVersion: 2,
-  sourceVersion: 'latest',
+  sourceVersion: 'v51',
   generatedAt: '2026-06-08T00:00:00.000Z',
   stats: {
     sourceEntries: 1,
@@ -27,16 +31,16 @@ describe('loadCharacterData', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads latest character data by default', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => validData,
-      })),
-    );
+  it('loads the requested concrete version data path', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ schemaVersion: 2, sourceVersion: 'v51', characters: [] }),
+    })) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fetchMock);
 
-    await expect(loadCharacterData()).resolves.toMatchObject({ schemaVersion: 2, sourceVersion: 'latest' });
+    await loadCharacterData('v51');
+
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
   });
 
   it('loads concrete version data from the document base', async () => {
