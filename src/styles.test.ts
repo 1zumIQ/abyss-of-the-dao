@@ -178,10 +178,10 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-bottom: calc(-0.5625rem - 0.75rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('z-index: 14;');
     expect(styles).not.toContain('.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('bottom: calc(0.9375rem + 0.375rem);');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('top: auto;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('top: calc(0.9375rem + 0.375rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('bottom: auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('z-index: 13;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('transform: translateY(0.5rem) scale(0.94);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('transform: translateY(-0.5rem) scale(0.94);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer[data-open="true"]')).toContain('transform: translateY(0) scale(1);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: 1.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-icon-size: 1rem;');
