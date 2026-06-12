@@ -74,7 +74,7 @@ const mockData: CharacterData = {
   ],
 };
 
-const mockV49Data = {
+const mockV49Data: CharacterData = {
   ...mockData,
   sourceVersion: 'v49',
   characters: [
@@ -396,6 +396,21 @@ describe('App', () => {
     expect(dialog).not.toHaveTextContent('分享来自');
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
+  });
+
+  it('opens a fragment share from a version route query', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+    );
+
+    renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('4.9');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+    expect(window.location.search).toBe('');
   });
 
   it('returns ordinary modals to the page default version after closing a shared version modal', async () => {
