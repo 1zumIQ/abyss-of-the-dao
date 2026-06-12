@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { metadata } from '../../../layout';
+import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { metadata, resolveMetadataBaseUrl } from '../../../layout';
 import CharacterPage, { generateMetadata, generateStaticParams } from './page';
 
 const redirectMock = jest.fn((path: string) => {
@@ -19,6 +20,10 @@ describe('character detail route', () => {
   beforeEach(() => {
     redirectMock.mockClear();
     notFoundMock.mockClear();
+  });
+
+  afterEach(() => {
+    unstubAllEnvs();
   });
 
   it('generates static params for canonical and alias character names', async () => {
@@ -61,7 +66,52 @@ describe('character detail route', () => {
     ]);
   });
 
-  it('defines a metadata base for resolving relative social URLs', () => {
-    expect(metadata.metadataBase).toEqual(new URL('https://daoyuan.vercel.app'));
+  it('uses the metadata base helper for root metadata', () => {
+    expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
+  });
+
+  it('falls back to the stable production origin for metadata', () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    stubEnv('VERCEL_ENV', '');
+    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
+    stubEnv('VERCEL_BRANCH_URL', '');
+    stubEnv('VERCEL_URL', '');
+
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.vercel.app'));
+  });
+
+  it('uses an explicit public site URL for metadata', () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
+    stubEnv('VERCEL_ENV', 'preview');
+    stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://dao.example.com'));
+  });
+
+  it('prefers branch preview URLs for metadata in preview deployments', () => {
+    stubEnv('VERCEL_ENV', 'preview');
+    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
+    stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+    stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://branch.example.vercel.app'));
+  });
+
+  it('falls back to deployment URLs for preview metadata', () => {
+    stubEnv('VERCEL_ENV', 'preview');
+    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
+    stubEnv('VERCEL_BRANCH_URL', '');
+    stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://deployment.example.vercel.app'));
+  });
+
+  it('prefers production URLs for metadata in production deployments', () => {
+    stubEnv('VERCEL_ENV', 'production');
+    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
+    stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+    stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
   });
 });
