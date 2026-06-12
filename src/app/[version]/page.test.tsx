@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import RootPage from '../page';
-import VersionPage, { generateStaticParams } from './page';
+import VersionPage, { dynamicParams, generateStaticParams } from './page';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -33,6 +33,7 @@ describe('version app routes', () => {
       { version: 'v50' },
       { version: 'v51' },
     ]);
+    expect(dynamicParams).toBe(false);
   });
 
   it('renders a version page from server data', async () => {

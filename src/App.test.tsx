@@ -145,6 +145,13 @@ async function flushEffects() {
   });
 }
 
+async function flushAsyncWork() {
+  await act(async () => {
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
@@ -819,11 +826,11 @@ describe('App', () => {
     expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
   });
 
-  it('does not reuse stale short share params when page version changes during shared modal loading', async () => {
+  it('does not open a stale shared modal when page version navigation starts during shared modal loading', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
-    const deferredV49 = deferredJsonResponse(mockV49Data);
+    const deferredV50 = deferredJsonResponse(mockV50Data);
 
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
@@ -831,7 +838,7 @@ describe('App', () => {
         return new Response(
           JSON.stringify({
             name: '林若悠',
-            version: 'v49',
+            version: 'v50',
             rev: 2,
             fragment: '功法/能力：空明幻体',
           }),
@@ -841,8 +848,7 @@ describe('App', () => {
           },
         );
       }
-      if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
-      if (url.endsWith('/data/v50.json')) return { ok: true, json: async () => mockV50Data } as Response;
+      if (url.endsWith('/data/v50.json')) return deferredV50.responsePromise;
       return { ok: true, json: async () => mockData } as Response;
     });
 
@@ -851,15 +857,17 @@ describe('App', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
 
-    await selectVersion(user, '5.0');
+    await selectVersion(user, '4.9');
 
-    expect(pushMock).toHaveBeenCalledWith('/v50');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v50'));
+    expect(pushMock).toHaveBeenCalledWith('/v49');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
     expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    deferredV49.resolveResponse();
-    await waitFor(() => expect(getVersionCombobox()).toHaveTextContent('5.1'));
+    deferredV50.resolveResponse();
+    await flushAsyncWork();
+
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
