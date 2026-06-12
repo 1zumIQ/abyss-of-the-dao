@@ -1,3 +1,4 @@
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { __ogLayoutForTest } from '../src/server/og-render';
 
 type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];
@@ -216,7 +217,7 @@ function collectImageSources(value: unknown): string[] {
 }
 
 function stubEdgeCharacterFetch() {
-  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+  stubGlobal('fetch', jest.fn(async (input: string | URL) => {
     const url = String(input);
     if (url.endsWith('/edge-data/v51/index.json')) {
       return Response.json({

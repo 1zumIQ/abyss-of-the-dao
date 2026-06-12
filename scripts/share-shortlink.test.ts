@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { createShareHandlers } from '../src/server/share-page';
 import type { SharePayload, ShareStore } from '../src/server/share-store';
 
@@ -33,7 +33,7 @@ function createMemoryStore() {
 }
 
 function stubEdgeData(characters: Record<string, EdgeCharacter[]>) {
-  const fetchMock = vi.fn(async (input: string | URL) => {
+  const fetchMock = jest.fn(async (input: string | URL) => {
     const url = String(input);
     const indexMatch = url.match(/\/edge-data\/([^/]+)\/index\.json$/);
     if (indexMatch) {
@@ -73,7 +73,7 @@ function stubEdgeData(characters: Record<string, EdgeCharacter[]>) {
 
     return new Response('missing', { status: 404 });
   });
-  vi.stubGlobal('fetch', fetchMock);
+  stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
@@ -98,7 +98,7 @@ describe('share short links', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   });
 
   it('creates a 30-day short link without returning the shared content in the URL', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { loadCharacterData } from './loadCharacterData';
 
 // @ts-expect-error loadCharacterData requires an explicit concrete VersionKey.
@@ -23,20 +23,20 @@ const validData = {
 
 describe('loadCharacterData', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    jest.restoreAllMocks();
     document.querySelector('base')?.remove();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   });
 
   it('loads the requested concrete version data path', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = jest.fn(async () => ({
       ok: true,
       json: async () => ({ schemaVersion: 2, sourceVersion: 'v51', characters: [] }),
     })) as unknown as typeof fetch;
-    vi.stubGlobal('fetch', fetchMock);
+    stubGlobal('fetch', fetchMock);
 
     await loadCharacterData('v51');
 
@@ -47,11 +47,11 @@ describe('loadCharacterData', () => {
     const base = document.createElement('base');
     base.href = 'https://example.test/gallery/';
     document.head.append(base);
-    const fetchMock = vi.fn(async (_input: string | URL) => ({
+    const fetchMock = jest.fn(async (_input: string | URL) => ({
       ok: true,
       json: async () => ({ ...validData, sourceVersion: 'v49' }),
     }));
-    vi.stubGlobal('fetch', fetchMock);
+    stubGlobal('fetch', fetchMock);
 
     await loadCharacterData('v49');
 
@@ -59,7 +59,7 @@ describe('loadCharacterData', () => {
   });
 
   it('throws a readable error when a versioned fetch fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
+    stubGlobal('fetch', jest.fn(async () => ({ ok: false, status: 404 })));
     await expect(loadCharacterData('v49')).rejects.toThrow('无法加载 data/v49.json: 404');
   });
 });

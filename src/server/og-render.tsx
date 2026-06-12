@@ -612,7 +612,7 @@ export function createOgHandler(options: OgHandlerOptions) {
           return new Response('Name is required', { status: 400 });
         }
 
-        const character = await findEdgeCharacterByName(origin, version, name);
+        const character = await findEdgeCharacterByName(origin, version, name, { requestHeaders: request.headers });
         if (!character) {
           return new Response('Character not found', { status: 404 });
         }

@@ -1,4 +1,4 @@
-import { Redis } from '@upstash/redis';
+import type { Redis } from '@upstash/redis';
 import { normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../../shared/share';
 import { normalizeVersionKey, type VersionKey } from '../../shared/version';
 
@@ -34,21 +34,26 @@ export type ShareStore = {
 
 let redis: Redis | undefined;
 
-function getRedis(): Redis {
-  redis ??= Redis.fromEnv();
+async function getRedis(): Promise<Redis> {
+  if (!redis) {
+    const { Redis } = await import('@upstash/redis');
+    redis = Redis.fromEnv();
+  }
   return redis;
 }
 
 export const upstashShareStore: ShareStore = {
   async create(id, payload, ttlSeconds) {
-    const result = await getRedis().set(shareKey(id), payload, {
+    const client = await getRedis();
+    const result = await client.set(shareKey(id), payload, {
       ex: ttlSeconds,
       nx: true,
     });
     return result === 'OK';
   },
   async get(id) {
-    const value = await getRedis().get<unknown>(shareKey(id));
+    const client = await getRedis();
+    const value = await client.get<unknown>(shareKey(id));
     return parseStoredSharePayload(value);
   },
 };

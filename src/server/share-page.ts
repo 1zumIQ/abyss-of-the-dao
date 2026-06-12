@@ -93,7 +93,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         return jsonResponse({ error: 'Invalid version' }, 400);
       }
 
-      const character = await findEdgeCharacterByName(origin, version, name);
+      const character = await findEdgeCharacterByName(origin, version, name, { requestHeaders: request.headers });
       if (!character) {
         return jsonResponse({ error: 'Character not found' }, 404);
       }
@@ -136,7 +136,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         }
 
         const version = payloadVersion(payload);
-        const character = await findEdgeCharacterByName(origin, version, payload.name);
+        const character = await findEdgeCharacterByName(origin, version, payload.name, { requestHeaders: request.headers });
         if (!character) {
           return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : redirectToOrigin(origin);
         }
@@ -183,7 +183,7 @@ export function createShareHandlers(options: ShareHandlersOptions = {}) {
         return wantsJson ? jsonResponse({ error: 'Share id is required' }, 400) : redirectToOrigin(origin);
       }
 
-      const character = await findEdgeCharacterByName(origin, directVersion, name);
+      const character = await findEdgeCharacterByName(origin, directVersion, name, { requestHeaders: request.headers });
       if (!character) {
         return wantsJson ? jsonResponse({ error: 'Character not found' }, 404) : redirectToOrigin(origin);
       }

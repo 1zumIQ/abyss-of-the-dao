@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { createShareHandlers } from './share-page';
 
 type StoredShare = {
@@ -31,7 +31,7 @@ function createMemoryStore() {
 }
 
 function stubEdgeData(characters: Record<string, EdgeCharacter[]>) {
-  const fetchMock = vi.fn(async (input: string | URL) => {
+  const fetchMock = jest.fn(async (input: string | URL) => {
     const url = String(input);
     const indexMatch = url.match(/\/edge-data\/([^/]+)\/index\.json$/);
     if (indexMatch) {
@@ -71,7 +71,7 @@ function stubEdgeData(characters: Record<string, EdgeCharacter[]>) {
 
     return new Response('missing', { status: 404 });
   });
-  vi.stubGlobal('fetch', fetchMock);
+  stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
@@ -92,7 +92,7 @@ const edgeCharacters = {
 
 describe('edge share routes', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   });
 
   it('rejects new share posts without an explicit concrete version', async () => {

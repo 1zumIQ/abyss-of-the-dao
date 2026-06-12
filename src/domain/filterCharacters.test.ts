@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { AFFILIATIONS, normalizeRealmTier } from './character';
 import { filterCharacters } from './filterCharacters';
 import type { CharacterRecord } from './character';

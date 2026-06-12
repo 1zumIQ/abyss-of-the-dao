@@ -1,8 +1,7 @@
-import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import React, { StrictMode } from 'react';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import { App } from './App';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
 
@@ -128,9 +127,9 @@ describe('App', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
-    vi.stubGlobal(
+    stubGlobal(
       'fetch',
-      vi.fn(async (input: string | URL) => {
+      jest.fn(async (input: string | URL) => {
         const url = String(input);
         if (url.endsWith('/data/v49.json')) {
           return { ok: true, json: async () => mockV49Data } as Response;
@@ -141,8 +140,8 @@ describe('App', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    unstubAllGlobals();
+    jest.restoreAllMocks();
   });
 
   it('loads and searches characters', async () => {
@@ -290,7 +289,7 @@ describe('App', () => {
   it('keeps the old page visible while a new page version loads', async () => {
     const user = userEvent.setup();
     const deferredV49 = deferredJsonResponse(mockV49Data);
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
       return { ok: true, json: async () => mockData } as Response;
@@ -439,7 +438,7 @@ describe('App', () => {
 
   it('hides parenthetical realm notes on character cards', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockResolvedValueOnce({
+    jest.mocked(fetch).mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         ...mockData,
@@ -643,7 +642,7 @@ describe('App', () => {
   it('opens a short fragment share by resolving the stored payload without exposing the message in the URL', async () => {
     const user = userEvent.setup();
     window.history.pushState({}, '', '/?share=frag123xyz');
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
         return new Response(
@@ -693,7 +692,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/?share=frag123xyz');
     const deferredV49 = deferredJsonResponse(mockV49Data);
 
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
         return new Response(
@@ -716,7 +715,7 @@ describe('App', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+    expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
 
     deferredV49.resolveResponse();
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveTextContent('4.9 林若悠设定');
@@ -726,7 +725,7 @@ describe('App', () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
         return new Response(
@@ -756,7 +755,7 @@ describe('App', () => {
     await selectVersion(user, '5.0');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/)));
-    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+    expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
   });
 
   it('does not reuse stale short share params when page version changes during shared modal loading', async () => {
@@ -765,7 +764,7 @@ describe('App', () => {
     window.history.pushState({}, '', '/?share=frag123xyz');
     const deferredV49 = deferredJsonResponse(mockV49Data);
 
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
         return new Response(
@@ -794,7 +793,7 @@ describe('App', () => {
     await selectVersion(user, '5.0');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/)));
-    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+    expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
 
     deferredV49.resolveResponse();
     await waitFor(() => expect(getVersionCombobox()).toHaveTextContent('5.0'));
@@ -814,7 +813,7 @@ describe('App', () => {
 
   it('shows an expired-short-link toast when the stored payload has expired', async () => {
     window.history.pushState({}, '', '/?share=expired1');
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=expired1&format=json') {
         return new Response(JSON.stringify({ error: 'Share expired', expired: true }), {
@@ -902,7 +901,7 @@ describe('App', () => {
   it('switches versions inside the modal without changing page version or local storage', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/data/v49.json')) return { ok: true, json: async () => mockV49Data } as Response;
       if (url.endsWith('/data/v50.json')) return { ok: true, json: async () => mockV50Data } as Response;
@@ -933,7 +932,7 @@ describe('App', () => {
 
   it('shows an in-modal unavailable state when the current character is missing in a modal version', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/data/v50.json')) {
         return {
@@ -965,7 +964,7 @@ describe('App', () => {
 
   it('traps keyboard focus inside an in-modal version state', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockImplementation(async (input) => {
+    jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/data/v50.json')) {
         return {
@@ -1030,7 +1029,7 @@ describe('App', () => {
 
   it('uses the modal header share button for desktop text selection shares', async () => {
     const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
+    const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
@@ -1045,7 +1044,7 @@ describe('App', () => {
 
     const selectedTextElement = within(dialog).getByText('功法/能力：空明幻体');
     const selectedTextNode = selectedTextElement.firstChild ?? selectedTextElement;
-    vi.spyOn(window, 'getSelection').mockReturnValue({
+    jest.spyOn(window, 'getSelection').mockReturnValue({
       rangeCount: 1,
       isCollapsed: false,
       toString: () => '功法/能力：空明幻体',
@@ -1061,7 +1060,7 @@ describe('App', () => {
       expect(within(dialog).getByRole('button', { name: '分享选中设定片段' })).toHaveClass('is-share-fragment-active');
     });
 
-    vi.mocked(fetch).mockResolvedValueOnce(
+    jest.mocked(fetch).mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           id: 'frag123xyz',
@@ -1097,7 +1096,7 @@ describe('App', () => {
 
   it('correctly parses and renders non-standard bold syntax and list bullets', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockResolvedValueOnce({
+    jest.mocked(fetch).mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         ...mockData,
@@ -1217,7 +1216,7 @@ describe('App', () => {
     Object.defineProperty(summary, 'offsetHeight', { value: 220, configurable: true });
 
     let scrollTop = 220;
-    const scrollTo = vi.fn((options: ScrollToOptions) => {
+    const scrollTo = jest.fn((options: ScrollToOptions) => {
       if (typeof options.top === 'number') {
         scrollTop = options.top;
       }
@@ -1342,7 +1341,7 @@ describe('App', () => {
 
   it('truncates long alias lists and toggles full visibility on button click', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockResolvedValueOnce({
+    jest.mocked(fetch).mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         ...mockData,

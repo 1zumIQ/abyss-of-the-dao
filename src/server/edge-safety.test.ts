@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 
 const root = resolve(import.meta.dirname, '../..');
 const edgeFiles = [
@@ -20,18 +20,18 @@ describe('edge runtime safety', () => {
   it('keeps edge route sources free of Node and CommonJS APIs', () => {
     for (const file of edgeFiles) {
       const source = readFileSync(join(root, file), 'utf8');
-      expect(source, file).not.toContain('node:');
-      expect(source, file).not.toMatch(/require\s*\(/);
-      expect(source, file).not.toContain('new Function');
-      expect(source, file).not.toContain('@vercel/og');
-      expect(source, file).not.toMatch(/public\/data/);
+      expect(source).not.toContain('node:');
+      expect(source).not.toMatch(/require\s*\(/);
+      expect(source).not.toContain('new Function');
+      expect(source).not.toContain('@vercel/og');
+      expect(source).not.toMatch(/public\/data/);
     }
   });
 
   it('declares edge runtime on all app route handlers', () => {
     for (const file of edgeFiles.filter((item) => item.startsWith('src/app/'))) {
       const source = readFileSync(join(root, file), 'utf8');
-      expect(source, file).toContain("export const runtime = 'edge'");
+      expect(source).toContain("export const runtime = 'edge'");
     }
   });
 });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
 import {
   SHARE_FRAGMENT_MAX_LENGTH,
   SHARE_MESSAGE_MAX_LENGTH,
@@ -44,12 +44,12 @@ describe('stored share payload parsing', () => {
 
 describe('share id generation', () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
+    unstubAllEnvs();
   });
 
   it('returns a URL-safe id without requiring Redis environment variables', () => {
-    vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
-    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
+    stubEnv('UPSTASH_REDIS_REST_URL', '');
+    stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
 
     const id = createShareId();
 
