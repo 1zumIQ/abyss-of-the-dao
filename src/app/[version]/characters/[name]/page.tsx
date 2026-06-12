@@ -13,7 +13,7 @@ type CharacterPageParams = {
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  return getAllCharacterRouteParams();
+  return getAllCharacterRouteParams({ includeAliases: true });
 }
 
 export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {

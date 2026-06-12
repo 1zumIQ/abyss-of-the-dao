@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { metadata } from '../../../layout';
 import CharacterPage, { generateMetadata, generateStaticParams } from './page';
 
 const redirectMock = jest.fn((path: string) => {
@@ -20,11 +21,11 @@ describe('character detail route', () => {
     notFoundMock.mockClear();
   });
 
-  it('generates static params for canonical character names', async () => {
+  it('generates static params for canonical and alias character names', async () => {
     const params = await generateStaticParams();
 
     expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+    expect(params).toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
   });
 
   it('renders a canonical character detail page', async () => {
@@ -58,5 +59,9 @@ describe('character detail route', () => {
         alt: '林若悠 - 《道渊》人物小全',
       },
     ]);
+  });
+
+  it('defines a metadata base for resolving relative social URLs', () => {
+    expect(metadata.metadataBase).toEqual(new URL('https://daoyuan.vercel.app'));
   });
 });
