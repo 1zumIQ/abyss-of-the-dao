@@ -1806,6 +1806,12 @@ img {
     transform: rotate(0deg) scale(1);
   }
 
+  .modal-action-drawer[data-open="true"] .icon-button,
+  .modal-action-drawer[data-open="true"] .favorite,
+  .modal-action-drawer-trigger.is-open {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  }
+
   .modal-card-close {
     top: 0.625rem;
     right: 0.625rem;
