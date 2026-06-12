@@ -513,6 +513,44 @@ describe('App', () => {
     expect(openButton).toHaveFocus();
   });
 
+  it('moves modal close out of the header and toggles mobile actions from one drawer button', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const openButton = await screen.findByRole('button', { name: '查看 林若悠 详情' });
+    await user.click(openButton);
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const header = dialog.querySelector('.modal-header');
+    const drawer = dialog.querySelector('.modal-action-drawer');
+    if (!(header instanceof HTMLElement)) throw new Error('Modal header not found');
+    if (!(drawer instanceof HTMLElement)) throw new Error('Modal action drawer not found');
+
+    const closeButton = within(dialog).getByRole('button', { name: '关闭详情' });
+    const actionToggle = within(dialog).getByRole('button', { name: '更多操作' });
+
+    expect(closeButton).toHaveClass('modal-card-close');
+    expect(header).not.toContainElement(closeButton);
+    expect(dialog.querySelector('.modal-content')).not.toContainElement(drawer);
+    expect(actionToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(drawer).toHaveAttribute('aria-hidden', 'true');
+    expect(dialog.querySelector('.modal-summary')).not.toHaveAttribute('data-actions-open');
+
+    await user.click(actionToggle);
+
+    expect(actionToggle).toHaveAccessibleName('关闭操作菜单');
+    expect(actionToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(drawer).toHaveAttribute('aria-hidden', 'false');
+    expect(dialog.querySelector('.modal-summary')).not.toHaveAttribute('data-actions-open');
+    expect(within(drawer).getByRole('button', { name: '分享' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: '收藏 林若悠' })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('heading', { name: '林若悠' }));
+
+    expect(within(dialog).getByRole('button', { name: '更多操作' })).toHaveAttribute('aria-expanded', 'false');
+    expect(drawer).toHaveAttribute('aria-hidden', 'true');
+    expect(dialog.querySelector('.modal-summary')).not.toHaveAttribute('data-actions-open');
+  });
+
   it('opens a direct fragment share with inline highlight and comment button', async () => {
     const user = userEvent.setup();
     window.history.pushState(
