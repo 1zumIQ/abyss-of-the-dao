@@ -1,10 +1,12 @@
 import { __ogLayoutForTest } from '../src/server/og-render';
 
-function contextTextLine(text: string, role: 'before' | 'after' = 'after') {
+type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];
+
+function contextTextLine(text: string, role: 'before' | 'after' = 'after'): TestFragmentLine {
   return { kind: 'text', text, role };
 }
 
-function selectedTextLine(text: string) {
+function selectedTextLine(text: string): TestFragmentLine {
   return { kind: 'text', text, role: 'selected' };
 }
 
