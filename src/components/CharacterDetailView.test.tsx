@@ -1,0 +1,38 @@
+import { render, screen } from '@testing-library/react';
+import type { CharacterRecord } from '../domain/character';
+import { CharacterDetailView } from './CharacterDetailView';
+
+const character = {
+  id: 1,
+  name: '林若悠',
+  aliases: ['玉灵宫圣女'],
+  enabled: true,
+  sourceComment: '详细人物:林若悠',
+  affiliation: '玉灵宫',
+  identity: '玉灵宫圣女',
+  position: '',
+  gender: '女',
+  world: '仙界',
+  realm: '玄仙初期',
+  realmTier: '玄仙境',
+  appearance: '墨黑软发',
+  personality: '天然呆',
+  ability: '空明幻体',
+  deeds: '误入上古穷奇巢穴',
+  rawText: '## 角色信息\n**身份**：玉灵宫圣女\n**能力**：空明幻体',
+  image: 'fresh-lin.png',
+} satisfies CharacterRecord;
+
+describe('CharacterDetailView', () => {
+  it('renders character details without browser-only modal behavior', () => {
+    render(<CharacterDetailView character={character} version="v51" />);
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(screen.getByText('5.1')).toBeInTheDocument();
+    expect(screen.getByText('玉灵宫圣女')).toBeInTheDocument();
+    expect(screen.getByText('玄仙初期')).toBeInTheDocument();
+    expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
+  });
+});

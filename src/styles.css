@@ -1570,6 +1570,104 @@ img {
   display: none;
 }
 
+.c-character-detail {
+  --detail-gap: 1.25rem;
+}
+
+.c-character-detail__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  color: var(--muted-foreground);
+}
+
+.c-character-detail__body {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: var(--detail-gap);
+  align-items: start;
+}
+
+.c-character-detail__media {
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.c-character-detail__media img,
+.c-character-detail__media .c-text-avatar {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+
+.c-character-detail__content {
+  display: grid;
+  gap: 1rem;
+}
+
+.c-character-detail__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.c-character-detail__title-row h1 {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.c-character-detail__version {
+  flex: 0 0 auto;
+  border-radius: 999rem;
+  padding: 0.2rem 0.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.875rem;
+}
+
+.c-character-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.c-character-detail__facts div {
+  min-width: 0;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.c-character-detail__facts dt {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.c-character-detail__facts dd {
+  margin: 0.25rem 0 0;
+}
+
+.c-character-detail__summary {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.c-character-detail__summary pre {
+  overflow: auto;
+  max-height: 38rem;
+  white-space: pre-wrap;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.24);
+  font: inherit;
+}
+
 @media (max-width: 93.75rem) {
   .l-app-shell {
     width: min(86.25rem, calc(100% - 2rem));
@@ -2614,4 +2712,26 @@ img {
 .c-character-modal.c-character-modal--fg {
   position: relative;
   z-index: 2;
+}
+
+@media (max-width: 45rem) {
+  .c-character-detail {
+    --detail-gap: 0.875rem;
+  }
+
+  .c-character-detail__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-character-detail__title-row {
+    align-items: flex-start;
+  }
+
+  .c-character-detail__title-row h1 {
+    font-size: 1.5rem;
+  }
+
+  .c-character-detail__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
