@@ -16,6 +16,33 @@ const sourceJsonPath = path.join(root, 'data/《道渊》5.1版本.json');
 const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 
+type RegexScript = {
+  scriptName?: unknown;
+  replaceString?: unknown;
+};
+
+type VersionedSourceJson = {
+  data?: {
+    extensions?: {
+      regex_scripts?: RegexScript[];
+    };
+  };
+};
+
+function getMvuStatusReplaceString(source: unknown): string {
+  const scripts = (source as VersionedSourceJson).data?.extensions?.regex_scripts;
+  if (!Array.isArray(scripts)) {
+    throw new Error('Missing data.extensions.regex_scripts');
+  }
+
+  const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
+  if (typeof script?.replaceString !== 'string') {
+    throw new Error('Missing MVU状态栏 replaceString');
+  }
+
+  return script.replaceString;
+}
+
 function expectSingleImageField(data: ReturnType<typeof buildCharacterData>) {
   const recordsWithLegacyImages = data.characters.filter((item) => 'images' in item).map((item) => item.name);
 
@@ -27,24 +54,9 @@ describe('real data build', () => {
     const source49 = JSON.parse(fs.readFileSync(source49JsonPath, 'utf8')) as unknown;
     const source50 = JSON.parse(fs.readFileSync(source50JsonPath, 'utf8')) as unknown;
     const source51 = JSON.parse(fs.readFileSync(sourceJsonPath, 'utf8')) as unknown;
-    const images49Json = extractImageMapFromDeclaration(
-      (source49 as any).data.extensions.regex_scripts.find(
-        (script: any) => script.scriptName === 'MVU状态栏',
-      ).replaceString,
-      'charPortraits',
-    );
-    const images50 = extractImageMapFromDeclaration(
-      (source50 as any).data.extensions.regex_scripts.find(
-        (script: any) => script.scriptName === 'MVU状态栏',
-      ).replaceString,
-      'charPortraits',
-    );
-    const images51 = extractImageMapFromDeclaration(
-      (source51 as any).data.extensions.regex_scripts.find(
-        (script: any) => script.scriptName === 'MVU状态栏',
-      ).replaceString,
-      'charPortraits',
-    );
+    const images49Json = extractImageMapFromDeclaration(getMvuStatusReplaceString(source49), 'charPortraits');
+    const images50 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source50), 'charPortraits');
+    const images51 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source51), 'charPortraits');
     const manualOverlays = parseVersionedCharacterOverlayMap(
       JSON.parse(fs.readFileSync(manualOverlayPath, 'utf8')) as unknown,
       'data/character-overrides.json',

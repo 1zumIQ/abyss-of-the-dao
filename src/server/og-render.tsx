@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- ImageResponse JSX renders raw img elements, not next/image components. */
 import React from 'react';
 import type { CharacterRecord } from '../../shared/character';
 import { characterImageFor, displayRealmLabel } from '../../shared/character';
@@ -630,7 +631,7 @@ export function createOgHandler(options: OgHandlerOptions) {
             height: OG_HEIGHT,
           }
         );
-      } catch (e: any) {
+      } catch (e: unknown) {
         console.error(e);
         return new Response('Failed to generate image', { status: 500 });
       }

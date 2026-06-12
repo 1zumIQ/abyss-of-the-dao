@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { ShareButton } from './ShareButton';
 
 describe('ShareButton', () => {

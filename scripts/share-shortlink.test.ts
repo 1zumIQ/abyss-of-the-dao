@@ -1,4 +1,4 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { createShareHandlers } from '../src/server/share-page';
 import type { SharePayload, ShareStore } from '../src/server/share-store';
 
@@ -404,8 +404,6 @@ describe('share short links', () => {
         body: JSON.stringify({ name: '苏媚', version: 'v50', message: longMessage }),
       })
     );
-    const body = (await response.json()) as { id: string };
-
     expect(response.status).toBe(201);
     const stored = records.get('share:abc123xyz');
     expect(stored?.payload.message).toBe(expectedMessage);

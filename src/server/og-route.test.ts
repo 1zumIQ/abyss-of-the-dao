@@ -1,7 +1,8 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { LEGACY_SHARE_VERSION_KEY } from '../../shared/version';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
+import type { ShareStore } from './share-store';
 
 describe('edge OG route', () => {
   afterEach(() => {
@@ -119,7 +120,7 @@ describe('edge OG route', () => {
 
 function createTestHandler(
   rendered: unknown[] = [],
-  store: { get(id: string): Promise<any> } = {
+  store: Pick<ShareStore, 'get'> = {
     async get() {
       return null;
     },
@@ -134,7 +135,7 @@ function createTestHandler(
   }
 
   return createOgHandler({
-    ImageResponse: FakeImageResponse as any,
+    ImageResponse: FakeImageResponse,
     wikiAvatarUrl,
     store,
   });

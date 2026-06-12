@@ -1,5 +1,5 @@
-import { type ReactNode, useId, useState, useEffect, useRef } from 'react';
-import { ChevronDown, Image, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { type ReactNode, useId, useState, useEffect } from 'react';
+import { ChevronDown, Image as ImageIcon, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -217,7 +217,7 @@ export function VersionControl({
   return (
     <div className="c-image-version-control">
       <label className="c-image-version-control__heading" htmlFor={selectId} id={labelId}>
-        <Image aria-hidden="true" />
+        <ImageIcon aria-hidden="true" />
         <span>{label}</span>
       </label>
       <Select

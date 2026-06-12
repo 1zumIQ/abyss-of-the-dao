@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, preload, zoom, and drag behavior. */
 import { type CSSProperties, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, MessageCircle, X } from 'lucide-react';
@@ -55,10 +56,8 @@ const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
 const MIN_MODAL_MEDIA_ASPECT = 0.62;
 const MAX_MODAL_MEDIA_ASPECT = 0.78;
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
-const MOBILE_ANCHOR_TOLERANCE = 8;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
-const MOBILE_TRANSITION_GUARD_MS = 80;
 
 type ModalMediaStyle = CSSProperties & {
   '--modal-media-aspect': string;
@@ -370,7 +369,6 @@ export function CharacterModal({
 
   const character = history[history.length - 1];
   const canGoBack = history.length > 1;
-  const isFavorite = favoriteNames.has(character.name);
 
   const characterMap = useMemo(() => {
     const map = new Map<string, CharacterRecord>();
@@ -801,7 +799,7 @@ export function CharacterModal({
     }
   }, [expandToFirstAnchor, isCollapsed, moveExpandedAnchor, isCollapsing, isExpanding]);
 
-  const handleMobileTouchEnd = useCallback((e: TouchEvent | React.TouchEvent) => {
+  const handleMobileTouchEnd = useCallback((_e: TouchEvent | React.TouchEvent) => {
     const wasHorizontal = gestureType.current === 'horizontal';
     setIsDraggingCard(false);
     gestureType.current = 'none';

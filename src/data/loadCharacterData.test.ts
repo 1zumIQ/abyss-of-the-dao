@@ -1,4 +1,4 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { loadCharacterData } from './loadCharacterData';
 
 // @ts-expect-error loadCharacterData requires an explicit concrete VersionKey.
