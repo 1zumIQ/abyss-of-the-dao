@@ -7,6 +7,12 @@ import { GalleryClient } from './components/GalleryClient';
 import type { CharacterData } from './domain/character';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
 
+const pushMock = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const VERSION_KEY = 'daoyuan_character_gallery_version';
 
@@ -141,6 +147,7 @@ async function flushEffects() {
 
 describe('App', () => {
   beforeEach(() => {
+    pushMock.mockClear();
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
     stubGlobal(
@@ -324,7 +331,7 @@ describe('App', () => {
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
   });
 
-  it('loads the default concrete version and concrete data when the version changes', async () => {
+  it('navigates to the selected concrete version when the page version changes', async () => {
     const user = userEvent.setup();
     renderGallery();
 
@@ -333,11 +340,8 @@ describe('App', () => {
 
     await selectVersion(user, '4.9');
 
-    const linCard = await screen.findByTestId('character-card-林若悠');
-    await waitFor(() => expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'old-lin.png'));
-    expect(linCard).toHaveTextContent('4.9 林若悠设定');
-    expect(getVersionCombobox()).toHaveTextContent('4.9');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+    expect(pushMock).toHaveBeenCalledWith('/v49');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
   });
 
   it('normalizes a stored latest preference to the default concrete version', async () => {
@@ -349,12 +353,9 @@ describe('App', () => {
     expect(JSON.parse(window.localStorage.getItem(VERSION_KEY) ?? 'null')).toBe('v51');
   });
 
-  it('keeps the old page visible while a new page version loads', async () => {
+  it('keeps the current page visible while navigating to a new page version', async () => {
     const user = userEvent.setup();
-    const deferredV49 = deferredJsonResponse(mockV49Data);
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
+    jest.mocked(fetch).mockImplementation(async () => {
       return { ok: true, json: async () => mockData } as Response;
     });
 
@@ -365,11 +366,9 @@ describe('App', () => {
 
     expect(screen.queryByText('正在读取人物数据...')).not.toBeInTheDocument();
     expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
-
-    deferredV49.resolveResponse();
-
-    const linCard = await screen.findByTestId('character-card-林若悠');
-    await waitFor(() => expect(linCard).toHaveTextContent('4.9 林若悠设定'));
+    expect(pushMock).toHaveBeenCalledWith('/v49');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
 
   it('opens a direct share in the shared version without changing the page default version', async () => {
@@ -815,7 +814,8 @@ describe('App', () => {
 
     await selectVersion(user, '5.0');
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/)));
+    expect(pushMock).toHaveBeenCalledWith('/v50');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v50'));
     expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
   });
 
@@ -853,11 +853,13 @@ describe('App', () => {
 
     await selectVersion(user, '5.0');
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/)));
+    expect(pushMock).toHaveBeenCalledWith('/v50');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v50'));
     expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     deferredV49.resolveResponse();
-    await waitFor(() => expect(getVersionCombobox()).toHaveTextContent('5.0'));
+    await waitFor(() => expect(getVersionCombobox()).toHaveTextContent('5.1'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
