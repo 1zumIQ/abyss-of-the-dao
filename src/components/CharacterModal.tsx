@@ -33,7 +33,7 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled
 const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
 const MIN_MODAL_MEDIA_ASPECT = 0.62;
 const MAX_MODAL_MEDIA_ASPECT = 0.78;
-const MOBILE_MODAL_MAX_WIDTH = 720;
+const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_ANCHOR_TOLERANCE = 8;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
@@ -44,6 +44,17 @@ type ModalMediaStyle = CSSProperties & {
   '--modal-image-aspect': string;
   '--modal-image-height-ratio': string;
 };
+
+type ModalAnimationState =
+  | 'is-idle'
+  | 'is-exit-left'
+  | 'is-exit-right'
+  | 'is-enter-left'
+  | 'is-enter-right'
+  | 'is-resetting'
+  | 'is-exit-left-swipe'
+  | 'is-exit-right-swipe'
+  | 'is-enter-swipe';
 
 function clampModalMediaAspect(width: number, height: number): number {
   if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
@@ -60,7 +71,13 @@ function formatModalMediaAspect(aspect: number): string {
 }
 
 function isMobileModalViewport(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth <= MOBILE_MODAL_MAX_WIDTH;
+  return typeof window !== 'undefined' && window.innerWidth <= getMobileModalMaxWidthPx();
+}
+
+function getMobileModalMaxWidthPx(): number {
+  if (typeof window === 'undefined') return MOBILE_MODAL_MAX_WIDTH_REM * 16;
+  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return MOBILE_MODAL_MAX_WIDTH_REM * rootFontSize;
 }
 
 // --- Character name linking via remark plugin ---
@@ -318,7 +335,7 @@ export function CharacterModal({
 }: CharacterModalProps) {
   const [prevInitialCharacter, setPrevInitialCharacter] = useState(initialCharacter);
   const [history, setHistory] = useState<CharacterRecord[]>([initialCharacter]);
-  const [animState, setAnimState] = useState<'idle' | 'exit-left' | 'exit-right' | 'enter-left' | 'enter-right' | 'resetting' | 'exit-left-swipe' | 'exit-right-swipe' | 'enter-swipe'>('idle');
+  const [animState, setAnimState] = useState<ModalAnimationState>('is-idle');
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
   const [lastSwipeDirection, setLastSwipeDirection] = useState<'left' | 'right' | null>(null);
@@ -387,24 +404,24 @@ export function CharacterModal({
   }, [filteredCharacters, history]);
 
   const handlePrev = useCallback(() => {
-    if (animState !== 'idle') return;
+    if (animState !== 'is-idle') return;
     if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return;
     const prevIndex = (currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length;
-    setAnimState('exit-right');
+    setAnimState('is-exit-right');
     setTimeout(() => {
       onSelectCharacter?.(filteredCharacters[prevIndex]);
-      setAnimState('enter-left');
+      setAnimState('is-enter-left');
     }, 240);
   }, [currentIndex, filteredCharacters, onSelectCharacter, animState]);
 
   const handleNext = useCallback(() => {
-    if (animState !== 'idle') return;
+    if (animState !== 'is-idle') return;
     if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return;
     const nextIndex = (currentIndex + 1) % filteredCharacters.length;
-    setAnimState('exit-left');
+    setAnimState('is-exit-left');
     setTimeout(() => {
       onSelectCharacter?.(filteredCharacters[nextIndex]);
-      setAnimState('enter-right');
+      setAnimState('is-enter-right');
     }, 240);
   }, [currentIndex, filteredCharacters, onSelectCharacter, animState]);
 
@@ -414,12 +431,12 @@ export function CharacterModal({
       return;
     }
     const nextIndex = (currentIndex + 1) % filteredCharacters.length;
-    setAnimState('exit-left-swipe');
+    setAnimState('is-exit-left-swipe');
     setDragX(-window.innerWidth);
     setTimeout(() => {
       onSelectCharacter?.(filteredCharacters[nextIndex]);
       setDragX(0);
-      setAnimState('enter-swipe');
+      setAnimState('is-enter-swipe');
       setLastSwipeDirection(null);
     }, 240);
   }, [currentIndex, filteredCharacters, onSelectCharacter]);
@@ -430,12 +447,12 @@ export function CharacterModal({
       return;
     }
     const prevIndex = (currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length;
-    setAnimState('exit-right-swipe');
+    setAnimState('is-exit-right-swipe');
     setDragX(window.innerWidth);
     setTimeout(() => {
       onSelectCharacter?.(filteredCharacters[prevIndex]);
       setDragX(0);
-      setAnimState('enter-swipe');
+      setAnimState('is-enter-swipe');
       setLastSwipeDirection(null);
     }, 240);
   }, [currentIndex, filteredCharacters, onSelectCharacter]);
@@ -448,11 +465,11 @@ export function CharacterModal({
   const incomingCharacter = useMemo(() => {
     if (!filteredCharacters || filteredCharacters.length <= 1) return null;
     let dir: 'left' | 'right' | null = null;
-    if (dragX < 0 || animState === 'exit-left-swipe') {
+    if (dragX < 0 || animState === 'is-exit-left-swipe') {
       dir = 'left';
-    } else if (dragX > 0 || animState === 'exit-right-swipe') {
+    } else if (dragX > 0 || animState === 'is-exit-right-swipe') {
       dir = 'right';
-    } else if (animState === 'resetting') {
+    } else if (animState === 'is-resetting') {
       dir = lastSwipeDirection;
     }
 
@@ -470,12 +487,12 @@ export function CharacterModal({
   const fgStyle = useMemo<CSSProperties>(() => {
     if (!isMobileModalViewport()) return {};
     const style: CSSProperties = {};
-    if (isDraggingCard || animState === 'resetting' || animState === 'exit-left-swipe' || animState === 'exit-right-swipe') {
+    if (isDraggingCard || animState === 'is-resetting' || animState === 'is-exit-left-swipe' || animState === 'is-exit-right-swipe') {
       style.transform = `translateX(${dragX}px) rotate(${dragX * 0.04}deg)`;
       style.opacity = 1 - Math.abs(dragX) / (window.innerWidth * 1.5);
       if (isDraggingCard) {
         style.transition = 'none';
-      } else if (animState === 'resetting') {
+      } else if (animState === 'is-resetting') {
         style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
       } else {
         style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease';
@@ -557,8 +574,8 @@ export function CharacterModal({
     if (!isActionDrawerOpen) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest('.modal-mobile-action-menu')) return;
-    if (target.closest('.modal-action-drawer')) return;
+    if (target.closest('.c-character-modal__mobile-action-menu')) return;
+    if (target.closest('.c-character-modal__action-drawer')) return;
     setIsActionDrawerOpen(false);
   }, [isActionDrawerOpen]);
 
@@ -779,10 +796,10 @@ export function CharacterModal({
       } else if (dragX > threshold) {
         handlePrevSwipe();
       } else {
-        setAnimState('resetting');
+        setAnimState('is-resetting');
         setDragX(0);
         setTimeout(() => {
-          setAnimState('idle');
+          setAnimState('is-idle');
           setLastSwipeDirection(null);
         }, 200);
       }
@@ -920,10 +937,10 @@ export function CharacterModal({
 
   // Card entry transition driver
   useEffect(() => {
-    if (animState === 'enter-right' || animState === 'enter-left' || animState === 'enter-swipe') {
+    if (animState === 'is-enter-right' || animState === 'is-enter-left' || animState === 'is-enter-swipe') {
       const raf = requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          setAnimState('idle');
+          setAnimState('is-idle');
         });
       });
       return () => cancelAnimationFrame(raf);
@@ -1146,7 +1163,7 @@ export function CharacterModal({
 
   function renderModalTitle(charName: string, showVersionSelect: boolean) {
     return (
-      <div className="modal-title-row">
+      <div className="c-character-modal__title-row">
         <h2>{charName}</h2>
         {showVersionSelect && <ModalVersionSelect version={version} onVersionChange={onVersionChange} />}
       </div>
@@ -1173,11 +1190,11 @@ export function CharacterModal({
       <section
         ref={currentDialogRef}
         className={[
-          'character-modal',
-          isBg ? 'is-bg-card' : 'is-fg-card',
+          'c-character-modal',
+          isBg ? 'c-character-modal--bg' : 'c-character-modal--fg',
           isCollapsed && 'is-collapsed',
           isExpanding && 'is-expanding',
-          !isBg && animState !== 'resetting' && animState !== 'exit-left-swipe' && animState !== 'exit-right-swipe' && animState,
+          !isBg && animState !== 'is-resetting' && animState !== 'is-exit-left-swipe' && animState !== 'is-exit-right-swipe' && animState,
         ].filter(Boolean).join(' ')}
         style={{
           ...mediaStyle,
@@ -1191,16 +1208,16 @@ export function CharacterModal({
         /* Touch and wheel event handlers are registered manually in a useEffect as non-passive listeners to allow preventDefault() */
       >
         {!isBg && (
-          <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="icon-button modal-close modal-card-close" aria-label="关闭详情" onClick={onClose}>
+          <Button ref={currentCloseBtnRef} type="button" variant="ghost" size="icon" className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn c-character-modal__close-btn--absolute" aria-label="关闭详情" onClick={onClose}>
             <X aria-hidden="true" className="size-5" />
           </Button>
         )}
 
         {!isBg && (
-          <div className="modal-mobile-action-menu">
+          <div className="c-character-modal__mobile-action-menu">
             <div
-              id="modal-action-drawer"
-              className="modal-action-drawer"
+              id="c-character-modal__action-drawer"
+              className="c-character-modal__action-drawer"
               data-open={isActionDrawerOpen ? 'true' : 'false'}
               aria-hidden={!isActionDrawerOpen}
               inert={!isActionDrawerOpen ? true : undefined}
@@ -1210,7 +1227,7 @@ export function CharacterModal({
                 fragment={shareFragment}
                 version={version}
                 triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
-                triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
+                triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
                 dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
                 preserveSelection={isFragmentShare}
                 onOpenChange={handleShareDialogOpenChange}
@@ -1219,23 +1236,24 @@ export function CharacterModal({
                 characterName={char.name}
                 favorite={isFav}
                 onToggleFavorite={onToggleFavorite}
+                className="c-character-modal__control-btn"
               />
             </div>
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className={`icon-button modal-action-drawer-trigger${isActionDrawerOpen ? ' is-open' : ''}`}
+              className={`c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger${isActionDrawerOpen ? ' is-open' : ''}`}
               aria-label={isActionDrawerOpen ? '关闭操作菜单' : '更多操作'}
               aria-expanded={isActionDrawerOpen}
-              aria-controls="modal-action-drawer"
+              aria-controls="c-character-modal__action-drawer"
               onClick={(event) => {
                 event.stopPropagation();
                 setIsActionDrawerOpen((open) => !open);
               }}
             >
-              <EllipsisVertical aria-hidden="true" className="size-5 drawer-icon-more" />
-              <X aria-hidden="true" className="size-5 drawer-icon-close" />
+              <EllipsisVertical aria-hidden="true" className="size-5 c-character-modal__action-drawer-icon c-character-modal__action-drawer-icon--more" />
+              <X aria-hidden="true" className="size-5 c-character-modal__action-drawer-icon c-character-modal__action-drawer-icon--close" />
             </Button>
           </div>
         )}
@@ -1243,7 +1261,7 @@ export function CharacterModal({
         {!isBg && (
           <button
             type="button"
-            className="mobile-nav-overlay-btn prev"
+            className="c-modal-wrapper__mobile-nav-overlay-btn c-modal-wrapper__mobile-nav-overlay-btn--prev"
             onClick={handlePrev}
             disabled={!filteredCharacters || filteredCharacters.length <= 1}
             aria-label="上一个角色"
@@ -1255,7 +1273,7 @@ export function CharacterModal({
         {!isBg && (
           <button
             type="button"
-            className="mobile-nav-overlay-btn next"
+            className="c-modal-wrapper__mobile-nav-overlay-btn c-modal-wrapper__mobile-nav-overlay-btn--next"
             onClick={handleNext}
             disabled={!filteredCharacters || filteredCharacters.length <= 1}
             aria-label="下一个角色"
@@ -1265,54 +1283,54 @@ export function CharacterModal({
         )}
 
         {canGoBack && !isBg && (
-          <Button type="button" variant="ghost" size="icon" className="icon-button modal-back" aria-label="返回上一角色" onClick={goBack}>
+          <Button type="button" variant="ghost" size="icon" className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn" aria-label="返回上一角色" onClick={goBack}>
             <ArrowLeft aria-hidden="true" className="size-5" />
           </Button>
         )}
 
-        <div className="modal-media" style={mediaStyle}>
+        <div className="c-character-modal__media" style={mediaStyle}>
           {charImage && !imageFailed ? (
             isBg ? (
-              <div className="media-preview-trigger">
-                <div className="media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
+              <div className="c-character-modal__media-preview-trigger">
+                <div className="c-character-modal__media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
                 <img src={charImage} alt={char.name} />
               </div>
             ) : (
               <button
                 ref={currentPreviewTriggerRef}
                 type="button"
-                className="media-preview-trigger"
+                className="c-character-modal__media-preview-trigger"
                 aria-label={`预览 ${char.name} 大图`}
                 onClick={() => setIsPreviewOpen(true)}
               >
-                <div className="media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
+                <div className="c-character-modal__media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
                 <img ref={currentImgRef} src={charImage} alt={char.name} onLoad={handleImageLoad} onError={handleImageError} />
               </button>
             )
           ) : (
-            <div className="text-avatar large">{char.name.slice(0, 2)}</div>
+            <div className="c-text-avatar c-text-avatar--large">{char.name.slice(0, 2)}</div>
           )}
         </div>
         <div
           ref={currentContentRef}
           className={[
-            'modal-content',
+            'c-character-modal__content',
             (isCollapsing || isExpanding) && 'is-transitioning',
           ].filter(Boolean).join(' ')}
           onScroll={isBg ? undefined : handleMobileScroll}
         >
-          <div ref={currentSummaryRef} className="modal-summary">
-            <div className="modal-header">
-              <div className="modal-title-stack">
+          <div ref={currentSummaryRef} className="c-character-modal__summary">
+            <div className="c-character-modal__header">
+              <div className="c-character-modal__title-stack">
                 {renderModalTitle(char.name, !isBg)}
               </div>
-              <div className="modal-header-actions">
+              <div className="c-character-modal__header-actions">
                 <ShareButton
                   characterName={char.name}
                   fragment={shareFragment}
                   version={version}
                   triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
-                  triggerClassName={`icon-button${isFragmentShare ? ' share-fragment-active' : ''}`}
+                  triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
                   dialogTitle={isFragmentShare ? `分享 ${char.name} 的设定片段` : undefined}
                   preserveSelection={isFragmentShare}
                   onOpenChange={isBg ? undefined : handleShareDialogOpenChange}
@@ -1321,6 +1339,7 @@ export function CharacterModal({
                   characterName={char.name}
                   favorite={isFav}
                   onToggleFavorite={onToggleFavorite}
+                  className="c-character-modal__control-btn"
                 />
               </div>
             </div>
@@ -1342,12 +1361,12 @@ export function CharacterModal({
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <div className="modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="l-modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <div className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
         {/* Desktop Prev Button */}
         <button
           type="button"
-          className="desktop-nav-btn prev"
+          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
           onClick={handlePrev}
           disabled={!filteredCharacters || filteredCharacters.length <= 1}
           aria-label="上一个角色"
@@ -1364,7 +1383,7 @@ export function CharacterModal({
         {/* Desktop Next Button */}
         <button
           type="button"
-          className="desktop-nav-btn next"
+          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
           onClick={handleNext}
           disabled={!filteredCharacters || filteredCharacters.length <= 1}
           aria-label="下一个角色"
@@ -1376,7 +1395,7 @@ export function CharacterModal({
       {/* Mobile Scroll Cue Arrow */}
       {!isCollapsed && (
         <div
-          className="mobile-scroll-arrow-container"
+          className="c-character-modal__mobile-scroll-arrow-container"
           role="button"
           tabIndex={0}
           aria-label="展开详情"
@@ -1394,7 +1413,7 @@ export function CharacterModal({
             }
           }}
         >
-          <ChevronUp className="mobile-scroll-arrow" />
+          <ChevronUp className="c-character-modal__mobile-scroll-arrow" />
         </div>
       )}
 
@@ -1402,7 +1421,7 @@ export function CharacterModal({
       {isPreviewOpen && (
         <div
           ref={previewRef}
-          className="image-preview-overlay"
+          className="c-image-preview-overlay"
           role="dialog"
           aria-modal="true"
           aria-label={`${character.name} 图片预览`}
@@ -1418,7 +1437,7 @@ export function CharacterModal({
             type="button"
             variant="ghost"
             size="icon"
-            className="icon-button preview-close"
+            className="c-icon-button c-image-preview-overlay__close-btn"
             aria-label="关闭预览"
             onClick={closePreview}
           >
@@ -1426,7 +1445,7 @@ export function CharacterModal({
           </Button>
 
           <div
-            className="preview-image-container"
+            className="c-image-preview-overlay__image-container"
             onMouseDown={(e) => {
               e.stopPropagation();
               if (e.target === e.currentTarget) {
@@ -1437,7 +1456,7 @@ export function CharacterModal({
             <img
               src={image}
               alt={character.name}
-              className={`preview-img ${isZoomed ? 'zoomed' : ''} ${isDragging ? 'dragging' : ''}`}
+              className={`c-image-preview-overlay__img ${isZoomed ? 'is-zoomed' : ''} ${isDragging ? 'is-dragging' : ''}`}
               style={{
                 transform: isZoomed ? `translate(${pan.x}px, ${pan.y}px) scale(2)` : undefined,
               }}
@@ -1451,7 +1470,7 @@ export function CharacterModal({
             />
           </div>
 
-          <div className="preview-tip">
+          <div className="c-image-preview-overlay__tip">
             {tipText}
           </div>
         </div>
@@ -1499,19 +1518,19 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
   ];
 
   return (
-    <dl className="info-grid">
+    <dl className="c-info-grid">
       {rows.map(({ label, value, isAlias }) => (
-        <div key={label} className={isAlias ? 'info-grid-alias' : undefined}>
+        <div key={label} className={isAlias ? 'c-info-grid__alias' : undefined}>
           <dt>{label}</dt>
           <dd>
             {isAlias ? (
               hasManyAliases ? (
                 <>
                   <span>{displayAliases}</span>
-                  {!isAliasExpanded && <span className="alias-ellipsis">...</span>}
+                  {!isAliasExpanded && <span className="c-info-grid__alias-ellipsis">...</span>}
                   <button
                     type="button"
-                    className="alias-toggle-btn"
+                    className="c-info-grid__alias-toggle-btn"
                     onClick={() => setIsAliasExpanded(!isAliasExpanded)}
                   >
                     {isAliasExpanded ? '收起' : '展开'}
@@ -1614,7 +1633,7 @@ function SharedFragmentHighlight({
     ? createPortal(
         <span
           ref={popoverRef}
-          className="shared-message-popover"
+          className="c-shared-message-popover"
           data-placement={popoverPlacement}
           role="status"
           style={{
@@ -1633,16 +1652,16 @@ function SharedFragmentHighlight({
     : null;
 
   return (
-    <mark className="shared-fragment-highlight">
+    <mark className="c-shared-fragment-highlight">
       {children}
       {withCommentButton ? (
-        <span className="shared-comment-anchor">
+        <span className="c-shared-comment-anchor">
           <Button
             ref={buttonRef}
             type="button"
             variant="ghost"
             size="icon"
-            className="icon-button shared-message-button"
+            className="c-icon-button c-shared-message-button"
             aria-label="查看分享评论"
             aria-expanded={isMessageOpen}
             onClick={(event) => {
@@ -1674,7 +1693,7 @@ function normalizeMarkdown(text: string): string {
 function canUseDesktopFragmentShare(): boolean {
   if (typeof window === 'undefined') return false;
   const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches ?? true;
-  return hasFinePointer && window.innerWidth > MOBILE_MODAL_MAX_WIDTH;
+  return hasFinePointer && window.innerWidth > getMobileModalMaxWidthPx();
 }
 
 function nodeElement(node: Node): Element | null {
@@ -1751,7 +1770,7 @@ function MarkdownSection({
           const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
           return (
             <a
-              className="character-link"
+              className="c-character-link"
               role="button"
               tabIndex={0}
               onClick={(e) => {
@@ -1812,11 +1831,11 @@ function MarkdownSection({
   return (
     <section
       ref={sectionRef}
-      className="markdown-section"
+      className="c-character-modal__markdown-section"
       onMouseUp={() => window.setTimeout(updateFragmentSelection, 0)}
       onKeyUp={updateFragmentSelection}
     >
-      <div className="markdown-body">
+      <div className="c-markdown-body">
         <ReactMarkdown
           remarkPlugins={remarkPlugins}
           components={components}

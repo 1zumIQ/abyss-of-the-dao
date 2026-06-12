@@ -107,23 +107,23 @@ export function FilterPanel(props: FilterPanelProps) {
   }, []);
 
   return (
-    <section className={`filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
-      <div className="filter-toolbar">
+    <section className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
+      <div className="c-filter-panel__toolbar">
         <SearchField query={props.query} onQueryChange={props.onQueryChange} />
 
-        <div className="filter-toolbar-status" aria-label="筛选状态与快捷操作">
-          <div className="filter-toolbar-meta" aria-label="筛选状态">
+        <div className="c-filter-panel__toolbar-status" aria-label="筛选状态与快捷操作">
+          <div className="c-filter-panel__toolbar-meta" aria-label="筛选状态">
             <Badge variant="secondary">
               {props.resultCount}/{props.totalCount} 位
             </Badge>
             {activeFilterCount > 0 ? (
-              <Badge variant="outline" className="filter-toolbar-active-count">
+              <Badge variant="outline" className="c-filter-panel__active-count">
                 {activeFilterCount} 项筛选
               </Badge>
             ) : null}
           </div>
 
-          <div className="filter-toolbar-actions">
+          <div className="c-filter-panel__toolbar-actions">
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
             <Button
               type="button"
@@ -137,13 +137,13 @@ export function FilterPanel(props: FilterPanelProps) {
             </Button>
           </div>
 
-          <div className="filter-actions">
+          <div className="c-filter-panel__actions">
             <MobileFilterSheet {...props} activeFilterCount={activeFilterCount} />
           </div>
         </div>
       </div>
 
-      <div className="filter-desktop">
+      <div className="c-filter-panel__desktop">
         <FilterGroups {...props} idPrefix="desktop" />
       </div>
     </section>
@@ -152,7 +152,7 @@ export function FilterPanel(props: FilterPanelProps) {
 
 function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (value: string) => void }) {
   return (
-    <InputGroup className="filter-search">
+    <InputGroup className="c-filter-panel__search">
       <InputGroupInput
         role="searchbox"
         aria-label="搜索人物"
@@ -160,7 +160,7 @@ function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder="搜索姓名、别名、宗门/势力、设定..."
       />
-      <InputGroupAddon align="inline-start" className="filter-search-icon">
+      <InputGroupAddon align="inline-start" className="c-filter-panel__search-icon">
         <Search aria-hidden="true" />
       </InputGroupAddon>
     </InputGroup>
@@ -171,24 +171,24 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="mobile-filter-trigger">
+        <Button type="button" variant="outline" size="sm" className="c-filter-panel__mobile-filter-trigger">
           <SlidersHorizontal data-icon="inline-start" />
           筛选
           {props.activeFilterCount > 0 ? <Badge variant="secondary">{props.activeFilterCount}</Badge> : null}
         </Button>
       </SheetTrigger>
-      <SheetContent side="bottom" showCloseButton={false} className="filter-sheet">
+      <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet">
         <SheetHeader>
           <SheetTitle>人物筛选</SheetTitle>
           <SheetDescription>
             当前显示 {props.resultCount} / {props.totalCount} 位人物
           </SheetDescription>
         </SheetHeader>
-        <div className="filter-sheet-body">
+        <div className="c-filter-sheet__body">
           <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
-        <SheetFooter className="filter-sheet-footer">
+        <SheetFooter className="c-filter-sheet__footer">
           <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={props.activeFilterCount === 0}>
             <RotateCcw data-icon="inline-start" />
             重置筛选
@@ -215,8 +215,8 @@ export function VersionControl({
   const selectId = useId();
 
   return (
-    <div className="image-version-control">
-      <label className="control-heading" htmlFor={selectId} id={labelId}>
+    <div className="c-image-version-control">
+      <label className="c-image-version-control__heading" htmlFor={selectId} id={labelId}>
         <Image aria-hidden="true" />
         <span>{label}</span>
       </label>
@@ -226,7 +226,7 @@ export function VersionControl({
           onVersionChange(value as VersionKey);
         }}
       >
-        <SelectTrigger id={selectId} aria-labelledby={labelId} className="image-version-select" size="sm">
+        <SelectTrigger id={selectId} aria-labelledby={labelId} className="c-image-version-control__select" size="sm">
           <SelectValue>{VERSION_LABELS[version]}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -245,7 +245,7 @@ export function VersionControl({
 
 function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
   return (
-    <div className="filter-groups">
+    <div className="c-filter-panel__groups">
       <CheckboxGroup title="性别" values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
       <CheckboxGroup title="世界" values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
       <RealmCheckboxGroup selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
@@ -269,7 +269,7 @@ function FavoritesToggle({
       type="button"
       variant="ghost"
       size="icon-sm"
-      className={`toolbar-favorites ${favoritesOnly ? 'is-active' : ''}`}
+      className={`c-filter-panel__favorites ${favoritesOnly ? 'is-active' : ''}`}
       onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
       aria-pressed={favoritesOnly}
       aria-label="收藏"
@@ -298,21 +298,21 @@ function FilterAccordionSection({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <FieldSet className={className ? `filter-group-card ${className}` : 'filter-group-card'} aria-label={title}>
+    <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
       <FieldLegend className="sr-only">{title}</FieldLegend>
-      <div className="filter-group-head">
-        <Button type="button" variant="ghost" size="sm" className="filter-accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
-          <span className="filter-accordion-label">
+      <div className="c-filter-group__head">
+        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+          <span className="c-filter-group__accordion-label">
             <span>{title}</span>
             <span>{countLabel}</span>
           </span>
         </Button>
-        <div className="filter-group-actions">{actions}</div>
+        <div className="c-filter-group__actions">{actions}</div>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="filter-accordion-toggle"
+          className="c-filter-group__accordion-toggle"
           aria-label={open ? '收起筛选组' : '展开筛选组'}
           aria-expanded={open}
           aria-controls={panelId}
@@ -321,7 +321,7 @@ function FilterAccordionSection({
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </Button>
       </div>
-      <div id={panelId} className="filter-accordion-panel" hidden={!open}>
+      <div id={panelId} className="c-filter-group__accordion-panel" hidden={!open}>
         {children}
       </div>
     </FieldSet>
@@ -360,12 +360,12 @@ function CheckboxGroup<T extends string>({
         </>
       }
     >
-      <Separator className="filter-accordion-separator" />
-      <FieldGroup data-slot="checkbox-group" className="filter-options">
+      <Separator className="c-filter-group__accordion-separator" />
+      <FieldGroup data-slot="checkbox-group" className="c-filter-group__options">
         {values.map((value) => {
           const id = `${idPrefix}-${value}`;
           return (
-            <Field className="filter-option" orientation="horizontal" key={value}>
+            <Field className="c-filter-option" orientation="horizontal" key={value}>
               <Checkbox id={id} checked={selected.has(value)} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
               <FieldContent>
                 <FieldLabel htmlFor={id}>{value}</FieldLabel>
@@ -395,7 +395,7 @@ function RealmCheckboxGroup({
     <FilterAccordionSection
       title="境界"
       countLabel={`${selectedCount}/${FILTER_REALM_TIERS.length}`}
-      className="realm-filter"
+      className="c-filter-group--realm"
       actions={
         <>
           <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(REALM_TIERS))} disabled={selectedCount === FILTER_REALM_TIERS.length}>
@@ -407,24 +407,24 @@ function RealmCheckboxGroup({
         </>
       }
     >
-      <FieldGroup className="realm-group-list">
+      <FieldGroup className="c-filter-group__realm-list">
         {REALM_GROUPS.map((group, index) => {
           const enabled = worlds.has(group.world);
           const groupSelectedCount = countSelectedValues(group.values, selected);
 
           return (
-            <div className="realm-group-block" key={group.title}>
-              {index > 0 ? <Separator className="realm-separator" /> : null}
-              <FieldSet className="realm-subgroup" aria-label={group.title} data-disabled={!enabled} disabled={!enabled}>
-                <FieldLegend variant="label" className="realm-subgroup-title">
+            <div className="c-filter-group__realm-block" key={group.title}>
+              {index > 0 ? <Separator className="c-filter-group__realm-separator" /> : null}
+              <FieldSet className="c-filter-group__realm-subgroup" aria-label={group.title} data-disabled={!enabled} disabled={!enabled}>
+                <FieldLegend variant="label" className="c-filter-group__realm-subgroup-title">
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup data-slot="checkbox-group" className="filter-options realm-options">
+                <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-filter-group__realm-options">
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
-                      <Field className="filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
+                      <Field className="c-filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
                         <Checkbox id={id} checked={selected.has(value)} disabled={!enabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
                         <FieldContent>
                           <FieldLabel htmlFor={id}>{value}</FieldLabel>
@@ -459,7 +459,7 @@ function AffiliationCheckboxGroup({
     <FilterAccordionSection
       title="宗门/势力"
       countLabel={`${selectedCount}/${AFFILIATIONS.length}`}
-      className="realm-filter"
+      className="c-filter-group--affiliation"
       defaultOpen={false}
       actions={
         <>
@@ -472,24 +472,24 @@ function AffiliationCheckboxGroup({
         </>
       }
     >
-      <FieldGroup className="realm-group-list">
+      <FieldGroup className="c-filter-group__realm-list">
         {AFFILIATION_GROUPS.map((group, index) => {
           const enabled = worlds.has(group.world);
           const groupSelectedCount = countSelectedValues(group.values, selected);
 
           return (
-            <div className="realm-group-block" key={group.title}>
-              {index > 0 ? <Separator className="realm-separator" /> : null}
-              <FieldSet className="realm-subgroup" aria-label={group.title} data-disabled={!enabled} disabled={!enabled}>
-                <FieldLegend variant="label" className="realm-subgroup-title">
+            <div className="c-filter-group__realm-block" key={group.title}>
+              {index > 0 ? <Separator className="c-filter-group__realm-separator" /> : null}
+              <FieldSet className="c-filter-group__realm-subgroup" aria-label={group.title} data-disabled={!enabled} disabled={!enabled}>
+                <FieldLegend variant="label" className="c-filter-group__realm-subgroup-title">
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup data-slot="checkbox-group" className="filter-options realm-options">
+                <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-filter-group__realm-options">
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
-                      <Field className="filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
+                      <Field className="c-filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
                         <Checkbox id={id} checked={selected.has(value)} disabled={!enabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
                         <FieldContent>
                           <FieldLabel htmlFor={id}>{value}</FieldLabel>

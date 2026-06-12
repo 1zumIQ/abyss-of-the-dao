@@ -293,17 +293,17 @@ export function App() {
   if (!data) return <LoadingState />;
 
   return (
-    <main className="app-shell">
-      <header className="page-header">
-        <div className="page-header-copy">
+    <main className="l-app-shell">
+      <header className="c-page-header">
+        <div className="c-page-header__copy">
           <h1>《道渊》人物小全</h1>
         </div>
-        <div className="page-version-control">
+        <div className="c-page-header__version-control">
           <VersionControl version={version} onVersionChange={changeVersion} />
         </div>
       </header>
 
-      <div className="content-layout">
+      <div className="l-content-layout">
         <FilterPanel
           query={query}
           onQueryChange={setQuery}
@@ -324,11 +324,11 @@ export function App() {
           onResetFilters={resetFilters}
         />
 
-        <div className="results-panel">
+        <div className="l-results-panel">
           {filtered.length === 0 ? (
             <EmptyState />
           ) : (
-            <section className="character-grid" aria-label="人物列表">
+            <section className="l-character-grid" aria-label="人物列表">
               {filtered.map((character) => (
                 <CharacterCard
                   key={character.id}
@@ -372,7 +372,7 @@ export function App() {
       )}
 
       {shareToastMessage ? (
-        <div role="status" className="share-toast">
+        <div role="status" className="c-share-toast">
           {shareToastMessage}
         </div>
       ) : null}
