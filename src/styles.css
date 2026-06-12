@@ -1636,9 +1636,17 @@ img {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 0.5rem;
     padding: 0.75rem 0.625rem;
+  }
+
+  .l-modal-backdrop > :first-child {
+    margin-top: auto;
+  }
+
+  .l-modal-backdrop > :last-child {
+    margin-bottom: auto;
   }
 
   .l-app-shell {
@@ -1741,7 +1749,7 @@ img {
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
     height: var(--modal-mobile-expanded-frame-height);
-    max-height: min(94dvh, var(--modal-mobile-expanded-frame-height));
+    max-height: 94dvh;
     min-height: 0;
     position: relative;
     transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
