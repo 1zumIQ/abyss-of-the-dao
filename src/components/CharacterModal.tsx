@@ -1535,10 +1535,11 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
   }, [aliases, hasManyAliases, isAliasExpanded]);
 
   const rows = [
-    { label: '别名', value: aliases, isAlias: true },
-    { label: '世界', value: character.world },
-    { label: '宗门/势力', value: character.affiliation || '未载' },
-    { label: '境界', value: displayRealmLabel(character.realm, character.realmTier) },
+    { label: '别名', value: aliases, isAlias: true, isGender: false },
+    { label: '世界', value: character.world, isAlias: false, isGender: false },
+    { label: '宗门/势力', value: character.affiliation || '未载', isAlias: false, isGender: false },
+    { label: '境界', value: displayRealmLabel(character.realm, character.realmTier), isAlias: false, isGender: false },
+    { label: '性别', value: character.gender, isAlias: false, isGender: true },
   ];
   const aliasCardClassName = hasManyAliases
     ? 'c-info-grid__alias c-info-grid__alias--has-toggle'
@@ -1546,8 +1547,8 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
 
   return (
     <dl className="c-info-grid">
-      {rows.map(({ label, value, isAlias }) => (
-        <div key={label} className={isAlias ? aliasCardClassName : undefined}>
+      {rows.map(({ label, value, isAlias, isGender }) => (
+        <div key={label} className={isAlias ? aliasCardClassName : (isGender ? 'c-info-grid__gender' : undefined)}>
           <dt>{label}</dt>
           <dd>
             {isAlias ? (

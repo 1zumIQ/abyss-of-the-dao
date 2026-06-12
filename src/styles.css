@@ -1433,6 +1433,10 @@ img {
   grid-column: 1 / -1;
 }
 
+.c-info-grid__gender {
+  display: none;
+}
+
 .c-info-grid dt {
   color: var(--text-muted);
   font-size: 0.75rem;
@@ -1807,16 +1811,16 @@ img {
   .c-character-modal__action-drawer {
     position: absolute;
     right: 0;
-    top: calc(1.875rem + 0.375rem);
-    bottom: auto;
+    bottom: calc(0.9375rem + 0.375rem);
+    top: auto;
     z-index: 13;
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(-0.5rem) scale(0.94);
-    transform-origin: top center;
+    transform: translateY(0.5rem) scale(0.94);
+    transform-origin: bottom center;
     transition:
       opacity 0.16s ease,
       transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
@@ -2086,6 +2090,18 @@ img {
   .c-info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4375rem;
+  }
+
+  .c-info-grid__alias {
+    grid-column: span 2;
+  }
+
+  .c-info-grid__gender {
+    display: block;
+  }
+
+  .c-character-modal__title-row .c-character-card__gender-symbol {
+    display: none;
   }
 
   .c-info-grid div {
