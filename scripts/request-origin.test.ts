@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getRequestOrigin } from '../api/http';
+import { getRequestOrigin } from '../src/server/request-url';
 
 describe('request origin resolution', () => {
   afterEach(() => {
