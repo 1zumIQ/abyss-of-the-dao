@@ -11,6 +11,10 @@ export type CharacterRouteResolution = {
   matchedBy: 'name' | 'alias';
 };
 
+type CharacterRouteParamOptions = {
+  includeAliases?: boolean;
+};
+
 export async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
   const version = requireServerVersion(versionValue);
   const index = await loadDatasetIndex(version);
@@ -59,13 +63,18 @@ export async function resolveCharacterRouteName(
   };
 }
 
-export async function getAllCharacterRouteParams(): Promise<CharacterRouteParams[]> {
+export async function getAllCharacterRouteParams(options: CharacterRouteParamOptions = {}): Promise<CharacterRouteParams[]> {
   const params: CharacterRouteParams[] = [];
 
   for (const version of CONCRETE_VERSION_KEYS) {
     const index = await loadDatasetIndex(version);
     for (const character of index.characters) {
       params.push({ version, name: character.name });
+      if (options.includeAliases) {
+        for (const alias of character.aliases) {
+          params.push({ version, name: alias });
+        }
+      }
     }
   }
 

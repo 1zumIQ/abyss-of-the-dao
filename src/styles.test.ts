@@ -17,6 +17,11 @@ function readRuleAfter(marker: string, selector: string): string {
   return styles.slice(markerIndex).match(new RegExp(`${escapedSelector}\\s*{([^}]*)}`, 'm'))?.[1] ?? '';
 }
 
+function readRulesWithSelectorPrefix(selectorPrefix: string): string[] {
+  const escapedPrefix = selectorPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [...styles.matchAll(new RegExp(`[^{}]*${escapedPrefix}[^{}]*{([^}]*)}`, 'gm'))].map((match) => match[1]);
+}
+
 describe('styles', () => {
   it('explicitly includes app sources for Tailwind utility detection', () => {
     expect(styles).toContain('@source "./";');
@@ -256,7 +261,7 @@ describe('styles', () => {
     expect(readRule('.c-character-detail')).toContain('--detail-gap: 1.25rem;');
     expect(readRule('.c-character-detail__body')).toContain('grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);');
     expect(readRule('.c-character-detail__body')).toContain('gap: var(--detail-gap);');
-    expect(readRule('.c-character-detail__media img,\n.c-character-detail__media .c-text-avatar')).not.toContain('px');
+    expect(readRulesWithSelectorPrefix('.c-character-detail').join('\n')).not.toContain('px');
 
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('--detail-gap: 0.875rem;');
