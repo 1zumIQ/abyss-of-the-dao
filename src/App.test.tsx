@@ -204,6 +204,24 @@ describe('App', () => {
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
   });
 
+  it('allows modified character card link clicks to use native browser behavior', async () => {
+    renderGallery();
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+    const preventJsdomNavigation = (event: MouseEvent) => event.preventDefault();
+
+    document.addEventListener('click', preventJsdomNavigation);
+    try {
+      fireEvent.click(openLink, { metaKey: true });
+      await flushAsyncWork();
+    } finally {
+      document.removeEventListener('click', preventJsdomNavigation);
+    }
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('shows loading and passes default wrapper data to the gallery', async () => {
     const deferredV51 = deferredJsonResponse(mockData);
     jest.mocked(fetch).mockImplementation(async (input) => {

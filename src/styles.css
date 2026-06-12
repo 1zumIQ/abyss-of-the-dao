@@ -824,7 +824,9 @@ img {
   width: 100%;
   padding: 0;
   border: 0;
+  color: inherit;
   text-align: left;
+  text-decoration: none;
   background: transparent;
   cursor: pointer;
 }
