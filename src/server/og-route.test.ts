@@ -2,8 +2,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEGACY_SHARE_VERSION_KEY } from '../../shared/version';
 import { createOgHandler } from './og-render';
 
+const routeImageResponseState = vi.hoisted(() => ({
+  rendered: [] as unknown[],
+}));
+
+vi.mock('next/og', () => ({
+  ImageResponse: class FakeRouteImageResponse extends Response {
+    constructor(element: unknown) {
+      routeImageResponseState.rendered.push(element);
+      super('image', { status: 200 });
+    }
+  },
+}));
+
 describe('edge OG route', () => {
   afterEach(() => {
+    routeImageResponseState.rendered = [];
     vi.unstubAllGlobals();
   });
 
@@ -96,6 +110,17 @@ describe('edge OG route', () => {
     expect(response.status).toBe(200);
     expect(renderedText).toContain('A+B');
     expect(renderedText).toContain('身份：玉灵宫圣女');
+  });
+
+  it('wires the Next route wrapper to the static wiki icon import', async () => {
+    stubEdgeCharacterFetch();
+    const route = await import('../app/api/og/route');
+
+    const response = await route.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
+
+    expect(route.runtime).toBe('edge');
+    expect(response.status).toBe(200);
+    expect(collectImageSources(routeImageResponseState.rendered[0])).toContain('data:image/png;base64,test');
   });
 });
 
