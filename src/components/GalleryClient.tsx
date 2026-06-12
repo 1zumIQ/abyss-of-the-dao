@@ -1,12 +1,14 @@
 'use client';
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CharacterCard } from './CharacterCard';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { ModalVersionState } from './ModalVersionState';
 import { EmptyState, ErrorState, LoadingState } from './StateViews';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
 import { findCharacterByName } from '../domain/characterLookup';
+import { versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
 import { useCharacterDataCache } from '../hooks/useCharacterDataCache';
@@ -105,6 +107,7 @@ interface GalleryClientProps {
 }
 
 export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
+  const router = useRouter();
   const [data, setData] = useState<CharacterData | null>(initialData);
   const dataRef = useRef<CharacterData | null>(initialData);
   const [error, setError] = useState('');
@@ -119,10 +122,11 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   const [selected, setSelected] = useState<ModalSelection | null>(null);
   const [modalError, setModalError] = useState('');
   const [shareToastMessage, setShareToastMessage] = useState('');
+  const pendingVersionNavigationRef = useRef<VersionKey | null>(null);
   const { cache: dataCache, loadVersion, seedVersion } = useCharacterDataCache(initialVersion, initialData);
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
-  const version = useMemo(() => normalizeVersionKey(storedVersion) ?? initialVersion, [initialVersion, storedVersion]);
+  const version = initialVersion;
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
 
   useEffect(() => {
@@ -149,8 +153,12 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   }, [favoriteList, setStoredFavoriteList, storedFavoriteList]);
 
   useEffect(() => {
-    if (storedVersion !== version) setStoredVersion(version);
-  }, [setStoredVersion, storedVersion, version]);
+    if (pendingVersionNavigationRef.current === initialVersion) {
+      pendingVersionNavigationRef.current = null;
+    }
+    if (pendingVersionNavigationRef.current) return;
+    if (storedVersion !== initialVersion) setStoredVersion(initialVersion);
+  }, [initialVersion, setStoredVersion, storedVersion]);
 
   useEffect(() => {
     if (!shareToastMessage) return;
@@ -300,9 +308,11 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
   function changeVersion(nextVersion: VersionKey) {
     if (nextVersion === version) return;
+    pendingVersionNavigationRef.current = nextVersion;
     setSelected(null);
     setModalError('');
     setStoredVersion(nextVersion);
+    router.push(versionPath(nextVersion));
   }
 
   if (error) return <ErrorState message={error} onRetry={retry} />;
