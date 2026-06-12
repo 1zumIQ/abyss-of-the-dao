@@ -1805,6 +1805,7 @@ img {
     justify-content: center;
     height: 0;
     margin-top: 0.5625rem;
+    margin-right: -0.3125rem;
     margin-bottom: calc(-0.5625rem - 0.75rem);
   }
 
