@@ -1537,11 +1537,14 @@ function InfoGrid({ character }: { character: CharacterRecord }) {
     { label: '境界', value: displayRealmLabel(character.realm, character.realmTier) },
     { label: '性别', value: character.gender },
   ];
+  const aliasCardClassName = hasManyAliases
+    ? 'c-info-grid__alias c-info-grid__alias--has-toggle'
+    : 'c-info-grid__alias';
 
   return (
     <dl className="c-info-grid">
       {rows.map(({ label, value, isAlias }) => (
-        <div key={label} className={isAlias ? 'c-info-grid__alias' : undefined}>
+        <div key={label} className={isAlias ? aliasCardClassName : undefined}>
           <dt>{label}</dt>
           <dd>
             {isAlias ? (
