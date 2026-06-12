@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.next.tsbuildinfo",
+    "plugins": [{ "name": "next" }]
+  },
+  "include": ["next-env.d.ts", ".next/types/**/*.ts", "src", "shared"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "shared/**/*.test.ts"]
+}
