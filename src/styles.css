@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@source "./";
+@source "../shared";
+
 @custom-variant dark (&:is(.dark *));
 
 @custom-variant data-open {
@@ -1741,6 +1744,7 @@ img {
 
   .c-character-modal__title-stack {
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .c-character-modal__title-row {
@@ -1749,6 +1753,7 @@ img {
 
   .c-character-modal__header {
     gap: 0.5rem;
+    min-height: 1.875rem;
   }
 
   .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
@@ -1760,17 +1765,15 @@ img {
   }
 
   .c-character-modal__mobile-action-menu {
-    position: absolute;
-    top: calc(var(--modal-mobile-expanded-media-height) + 0.375rem);
-    right: 0.875rem;
+    position: relative;
+    top: auto;
+    right: auto;
     z-index: 14;
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-  }
-
-  .c-character-modal.is-collapsed .c-character-modal__mobile-action-menu {
-    top: calc(var(--modal-mobile-collapsed-media-height) + 0.375rem);
+    margin-left: auto;
   }
 
   .c-character-modal__action-drawer {
