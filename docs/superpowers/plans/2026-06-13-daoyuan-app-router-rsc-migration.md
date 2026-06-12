@@ -1,0 +1,2102 @@
+# Daoyuan App Router RSC Migration Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Migrate the gallery from a client-loaded SPA shell to App Router routes where version pages and character detail pages are statically generated from Server Component data.
+
+**Architecture:** Server Components load generated character data from `src/gen/datasets` through server-only helpers and pass initial data into a client `GalleryClient` island. Version pages live at `/${version}`, character detail pages live at `/${version}/characters/${name}`, and share/OG routes reuse the same canonical route helpers. Search, filtering, favorites, modal behavior, and share creation remain client-side.
+
+**Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Jest with next/jest, Testing Library, generated JSON imports, Vercel Route Handlers, Upstash Redis REST SDK.
+
+---
+
+## File Structure
+
+Create:
+
+- `src/domain/characterRoute.ts` - Pure path and route-name helpers for version pages and character detail pages.
+- `src/domain/characterRoute.test.ts` - Unit tests for route path encoding, decoding, and canonical comparison.
+- `src/server/character-data.ts` - Server-only data access for full version datasets, canonical character lookup, and static params.
+- `src/server/character-data.test.ts` - Tests for no self-fetch, route params, alias canonicalization, unique names, and invalid versions.
+- `src/components/GalleryClient.tsx` - Client component split from the current `src/App.tsx`, seeded by Server Component data.
+- `src/app/[version]/page.tsx` - SSG version list page.
+- `src/app/[version]/loading.tsx` - Version-page navigation loading state.
+- `src/app/[version]/not-found.tsx` - Version-page 404 UI.
+- `src/app/[version]/page.test.tsx` - Unit tests for static params and page behavior.
+- `src/app/[version]/characters/[name]/page.tsx` - SSG character detail page with metadata and canonical redirect.
+- `src/app/[version]/characters/[name]/loading.tsx` - Detail-page loading state.
+- `src/app/[version]/characters/[name]/not-found.tsx` - Detail-page 404 UI.
+- `src/app/[version]/characters/[name]/page.test.tsx` - Unit tests for detail params, metadata, canonical redirect, and 404.
+- `src/components/CharacterDetailView.tsx` - Pure character detail display usable from Server Components.
+- `src/components/CharacterDetailView.test.tsx` - Render tests for the detail view.
+
+Modify:
+
+- `scripts/build-data.ts` - Include `stats` in generated dataset indexes and manifest types.
+- `scripts/build-data.integration.test.ts` - Assert dataset index stats are emitted.
+- `src/server/dataset.ts` - Export reusable dataset index and single-character loaders.
+- `src/server/dataset.test.ts` - Keep existing no-fetch coverage and add exported-loader checks.
+- `src/hooks/useCharacterDataCache.ts` - Seed cache with Server Component initial data.
+- `src/App.tsx` - Become a small compatibility wrapper around `GalleryClient`.
+- `src/App.test.tsx` - Import and render `GalleryClient` for client behavior tests.
+- `src/app/page.tsx` - Redirect `/` to `/${DEFAULT_VERSION_KEY}`.
+- `src/components/CharacterCard.tsx` - Optionally support link-style card opening while preserving modal callbacks.
+- `src/components/FilterPanel.tsx` - Route version changes through the page URL via `GalleryClient`.
+- `src/components/ShareButton.tsx` - Keep POST behavior but consume canonical share URLs.
+- `src/server/share-page.ts` - Redirect ordinary shares to character detail URLs and fragment shares to version-page landing queries.
+- `src/server/share-route.test.ts` - Update share landing assertions.
+- `src/server/og-render.tsx` - Reuse canonical route helpers where OG text or metadata needs paths.
+- `src/server/og-route.test.ts` - Keep strict concrete-version and local icon coverage.
+- `src/server/edge-safety.test.ts` - Add new edge/server route files where relevant and keep forbidden import checks.
+- `src/styles.css` - Add detail-page and route loading styles using existing BEM and responsive unit rules.
+- `src/styles.test.ts` - Assert new detail/loading styles use responsive units and do not break modal constraints.
+
+Do not modify:
+
+- `src/config/versions.ts` version semantics except imports.
+- Generated `public/data/v*.json` schema.
+- Upstash lazy initialization behavior.
+- Mobile modal width/height rules except when a test explicitly requires preserving them.
+
+---
+
+### Task 1: Generated Dataset Index Stats and Server Data API
+
+**Files:**
+- Modify: `scripts/build-data.ts`
+- Modify: `scripts/build-data.integration.test.ts`
+- Modify: `src/server/dataset.ts`
+- Modify: `src/server/dataset.test.ts`
+- Create: `src/domain/characterRoute.ts`
+- Create: `src/domain/characterRoute.test.ts`
+- Create: `src/server/character-data.ts`
+- Create: `src/server/character-data.test.ts`
+- Generated by command: `src/gen/datasets/manifest.ts`
+- Generated by command: `src/gen/datasets/v49/index.json`
+- Generated by command: `src/gen/datasets/v50/index.json`
+- Generated by command: `src/gen/datasets/v51/index.json`
+
+- [ ] **Step 1: Write failing route helper tests**
+
+Create `src/domain/characterRoute.test.ts`:
+
+```ts
+import { characterPath, decodeCharacterRouteName, isCanonicalRouteName, versionPath } from './characterRoute';
+
+describe('character route helpers', () => {
+  it('builds version and encoded character paths', () => {
+    expect(versionPath('v51')).toBe('/v51');
+    expect(characterPath('v51', '林若悠')).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(characterPath('v49', 'A+B')).toBe('/v49/characters/A%2BB');
+  });
+
+  it('decodes route names without treating plus signs as spaces', () => {
+    expect(decodeCharacterRouteName('%E6%9E%97%E8%8B%A5%E6%82%A0')).toBe('林若悠');
+    expect(decodeCharacterRouteName('A%2BB')).toBe('A+B');
+    expect(decodeCharacterRouteName('A+B')).toBe('A+B');
+  });
+
+  it('detects canonical route names after decoding', () => {
+    expect(isCanonicalRouteName('林若悠', '林若悠')).toBe(true);
+    expect(isCanonicalRouteName('%E6%9E%97%E8%8B%A5%E6%82%A0', '林若悠')).toBe(true);
+    expect(isCanonicalRouteName('玉灵宫圣女', '林若悠')).toBe(false);
+  });
+});
+```
+
+- [ ] **Step 2: Run route helper tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand src/domain/characterRoute.test.ts
+```
+
+Expected: FAIL with a module-not-found error for `./characterRoute`.
+
+- [ ] **Step 3: Implement route helpers**
+
+Create `src/domain/characterRoute.ts`:
+
+```ts
+import type { VersionKey } from '../config/versions';
+
+export type CharacterRouteParams = {
+  version: VersionKey;
+  name: string;
+};
+
+export function versionPath(version: VersionKey): `/${VersionKey}` {
+  return `/${version}`;
+}
+
+export function characterPath(version: VersionKey, name: string): `/${VersionKey}/characters/${string}` {
+  return `/${version}/characters/${encodeURIComponent(name)}`;
+}
+
+export function decodeCharacterRouteName(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function isCanonicalRouteName(rawName: string, canonicalName: string): boolean {
+  return decodeCharacterRouteName(rawName) === canonicalName;
+}
+```
+
+- [ ] **Step 4: Run route helper tests to verify they pass**
+
+Run:
+
+```bash
+pnpm test --runInBand src/domain/characterRoute.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 5: Write failing server-data tests**
+
+Create `src/server/character-data.test.ts`:
+
+```ts
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import {
+  getAllCharacterRouteParams,
+  getCharacterByCanonicalName,
+  getVersionDataset,
+  resolveCharacterRouteName,
+} from './character-data';
+
+describe('server character data', () => {
+  afterEach(() => {
+    unstubAllGlobals();
+  });
+
+  it('loads a full version dataset from generated modules without self-fetching public data', async () => {
+    const fetchMock = jest.fn(async () => {
+      throw new Error('server character data must not fetch public/data');
+    });
+    stubGlobal('fetch', fetchMock);
+
+    const dataset = await getVersionDataset('v51');
+
+    expect(dataset.schemaVersion).toBe(2);
+    expect(dataset.sourceVersion).toBe('v51');
+    expect(dataset.characters.length).toBe(dataset.stats.characterCount);
+    expect(dataset.characters.some((character) => character.name === '林若悠')).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-concrete versions', async () => {
+    await expect(getVersionDataset('latest')).rejects.toThrow('Invalid version');
+    await expect(resolveCharacterRouteName('bad', '林若悠')).rejects.toThrow('Invalid version');
+  });
+
+  it('resolves canonical names and aliases to the canonical character route target', async () => {
+    await expect(resolveCharacterRouteName('v51', '林若悠')).resolves.toMatchObject({
+      canonicalName: '林若悠',
+      matchedBy: 'name',
+      character: expect.objectContaining({ name: '林若悠' }),
+    });
+    await expect(resolveCharacterRouteName('v51', '玉灵宫圣女')).resolves.toMatchObject({
+      canonicalName: '林若悠',
+      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
+    });
+  });
+
+  it('returns null for missing route names', async () => {
+    await expect(resolveCharacterRouteName('v51', '不存在的人物')).resolves.toBeNull();
+    await expect(getCharacterByCanonicalName('v51', '玉灵宫圣女')).resolves.toBeNull();
+  });
+
+  it('generates unique static params for every version and character name', async () => {
+    const params = await getAllCharacterRouteParams();
+    const keys = params.map((item) => `${item.version}:${item.name}`);
+
+    expect(new Set(params.map((item) => item.version))).toEqual(new Set(CONCRETE_VERSION_KEYS));
+    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('keeps canonical names unique inside each version', async () => {
+    for (const version of CONCRETE_VERSION_KEYS) {
+      const dataset = await getVersionDataset(version);
+      const names = dataset.characters.map((character) => character.name);
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+});
+```
+
+- [ ] **Step 6: Run server-data tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand src/server/character-data.test.ts
+```
+
+Expected: FAIL with a module-not-found error for `./character-data`.
+
+- [ ] **Step 7: Add failing build-data integration assertion for index stats**
+
+In `scripts/build-data.integration.test.ts`, add this assertion after the test code that reads generated version outputs:
+
+```ts
+const v51DatasetIndex = JSON.parse(
+  readFileSync(resolve(process.cwd(), 'src/gen/datasets/v51/index.json'), 'utf8'),
+) as { stats?: { characterCount?: number }; characters: unknown[] };
+
+expect(v51DatasetIndex.stats?.characterCount).toBe(v51DatasetIndex.characters.length);
+```
+
+Ensure these imports exist at the top of `scripts/build-data.integration.test.ts`:
+
+```ts
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+```
+
+- [ ] **Step 8: Run build-data integration test to verify it fails**
+
+Run:
+
+```bash
+pnpm test --runInBand scripts/build-data.integration.test.ts
+```
+
+Expected: FAIL because generated dataset indexes do not yet contain `stats`.
+
+- [ ] **Step 9: Emit stats in generated dataset indexes and manifest types**
+
+In `scripts/build-data.ts`, update `writeDataset` so the index JSON includes `stats`:
+
+```ts
+function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
+  fs.rmSync(path.join(root, 'src', 'gen', 'datasets', version), { recursive: true, force: true });
+
+  writeJsonFile(getDatasetIndexOutputPathForVersion(version), {
+    schemaVersion: 1,
+    sourceVersion: version,
+    generatedAt: data.generatedAt,
+    stats: data.stats,
+    characters: data.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
+  });
+
+  for (const character of data.characters) {
+    writeJsonFile(getDatasetCharacterOutputPathForVersion(version, character.id), {
+      schemaVersion: 1,
+      sourceVersion: version,
+      character,
+    });
+  }
+}
+```
+
+In `writeDatasetManifest`, change the generated imports and `DatasetIndex` type lines to include `CharacterData['stats']`:
+
+```ts
+const lines = [
+  '// This file is generated by scripts/build-data.ts. Do not edit manually.',
+  "import type { ConcreteVersionKey } from '../../config/versions';",
+  "import type { CharacterData, CharacterRecord } from '../../domain/character';",
+  '',
+  'export type DatasetIndex = {',
+  '  schemaVersion: 1;',
+  '  sourceVersion: ConcreteVersionKey;',
+  '  generatedAt: string;',
+  "  stats: CharacterData['stats'];",
+  '  characters: Array<{ id: number; name: string; aliases: string[] }>;',
+  '};',
+```
+
+- [ ] **Step 10: Export dataset loaders for server data composition**
+
+In `src/server/dataset.ts`, change the private loader functions to exported functions:
+
+```ts
+export async function loadDatasetIndex(version: VersionKey): Promise<DatasetIndex> {
+  const value = await datasetIndexLoaders[version]();
+  if (!isDatasetIndex(value, version)) {
+    throw new Error(`Invalid dataset index for ${version}`);
+  }
+  return value;
+}
+
+export async function loadDatasetCharacter(version: VersionKey, id: number): Promise<DatasetCharacterFile> {
+  const loader = datasetCharacterLoaders[version][id];
+  if (!loader) {
+    throw new Error(`Missing dataset character ${id} for ${version}`);
+  }
+
+  const value = await loader();
+  if (value.schemaVersion !== 1 || value.sourceVersion !== version || value.character?.id !== id) {
+    throw new Error(`Invalid dataset character ${id} for ${version}`);
+  }
+  return value;
+}
+```
+
+Update `isDatasetIndex` so it validates `stats`:
+
+```ts
+function isDatasetIndex(value: unknown, version: VersionKey): value is DatasetIndex {
+  if (!value || typeof value !== 'object') return false;
+  const index = value as Partial<DatasetIndex>;
+  return (
+    index.schemaVersion === 1 &&
+    index.sourceVersion === version &&
+    typeof index.generatedAt === 'string' &&
+    Boolean(index.stats) &&
+    typeof index.stats?.characterCount === 'number' &&
+    Array.isArray(index.characters) &&
+    index.characters.every(isDatasetIndexEntry)
+  );
+}
+```
+
+- [ ] **Step 11: Implement server character-data module**
+
+Create `src/server/character-data.ts`:
+
+```ts
+import 'server-only';
+
+import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../config/versions';
+import type { CharacterData, CharacterRecord } from '../domain/character';
+import { decodeCharacterRouteName, type CharacterRouteParams } from '../domain/characterRoute';
+import { loadDatasetCharacter, loadDatasetIndex } from './dataset';
+
+export type CharacterRouteResolution = {
+  character: CharacterRecord;
+  canonicalName: string;
+  matchedBy: 'name' | 'alias';
+};
+
+export async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
+  const version = requireServerVersion(versionValue);
+  const index = await loadDatasetIndex(version);
+  const characters = await Promise.all(
+    index.characters.map(async (entry) => {
+      const file = await loadDatasetCharacter(version, entry.id);
+      return file.character;
+    }),
+  );
+
+  return {
+    schemaVersion: 2,
+    sourceVersion: version,
+    generatedAt: index.generatedAt,
+    stats: index.stats,
+    characters,
+  };
+}
+
+export async function getCharacterByCanonicalName(
+  versionValue: unknown,
+  nameValue: string,
+): Promise<CharacterRecord | null> {
+  const resolution = await resolveCharacterRouteName(versionValue, nameValue);
+  if (!resolution || resolution.matchedBy !== 'name') return null;
+  return resolution.character;
+}
+
+export async function resolveCharacterRouteName(
+  versionValue: unknown,
+  rawName: string,
+): Promise<CharacterRouteResolution | null> {
+  const version = requireServerVersion(versionValue);
+  const decodedName = decodeCharacterRouteName(rawName).trim();
+  if (!decodedName) return null;
+
+  const index = await loadDatasetIndex(version);
+  const entry = index.characters.find((item) => item.name === decodedName || item.aliases.includes(decodedName));
+  if (!entry) return null;
+
+  const file = await loadDatasetCharacter(version, entry.id);
+  return {
+    character: file.character,
+    canonicalName: file.character.name,
+    matchedBy: file.character.name === decodedName ? 'name' : 'alias',
+  };
+}
+
+export async function getAllCharacterRouteParams(): Promise<CharacterRouteParams[]> {
+  const params: CharacterRouteParams[] = [];
+
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const index = await loadDatasetIndex(version);
+    for (const character of index.characters) {
+      params.push({ version, name: character.name });
+    }
+  }
+
+  return params;
+}
+
+function requireServerVersion(value: unknown): VersionKey {
+  const version = normalizeVersionKey(value);
+  if (!version) {
+    throw new Error('Invalid version');
+  }
+  return version;
+}
+```
+
+- [ ] **Step 12: Regenerate data artifacts**
+
+Run:
+
+```bash
+pnpm build:data
+```
+
+Expected: command exits 0 and rewrites `src/gen/datasets/manifest.ts` plus `src/gen/datasets/*/index.json` with `stats`.
+
+- [ ] **Step 13: Run focused tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/domain/characterRoute.test.ts src/server/dataset.test.ts src/server/character-data.test.ts scripts/build-data.integration.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 14: Commit**
+
+```bash
+git add scripts/build-data.ts scripts/build-data.integration.test.ts src/domain/characterRoute.ts src/domain/characterRoute.test.ts src/server/dataset.ts src/server/dataset.test.ts src/server/character-data.ts src/server/character-data.test.ts src/gen/datasets
+git commit -m "feat(data): add server character routes"
+```
+
+---
+
+### Task 2: Split GalleryClient and Seed It With Server Data
+
+**Files:**
+- Create: `src/components/GalleryClient.tsx`
+- Modify: `src/App.tsx`
+- Modify: `src/App.test.tsx`
+- Modify: `src/hooks/useCharacterDataCache.ts`
+- Test: `src/App.test.tsx`
+
+- [ ] **Step 1: Write failing client initial-data test**
+
+In `src/App.test.tsx`, change the import from `App` to `GalleryClient`:
+
+```ts
+import { GalleryClient } from './components/GalleryClient';
+```
+
+Add this helper below `selectVersion`:
+
+```ts
+function renderGallery(options: { initialData?: typeof mockData; initialVersion?: 'v49' | 'v50' | 'v51' } = {}) {
+  return render(
+    <GalleryClient
+      initialData={options.initialData ?? mockData}
+      initialVersion={options.initialVersion ?? 'v51'}
+    />,
+  );
+}
+```
+
+Add this test near the top of the `describe('App', ...)` block:
+
+```ts
+it('renders server-provided initial data without fetching the page version', async () => {
+  renderGallery();
+
+  expect(await screen.findByText('林若悠')).toBeInTheDocument();
+  expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+});
+```
+
+Replace existing simple `render(<App />);` calls in `src/App.test.tsx` with `renderGallery();`. For the existing StrictMode test, render:
+
+```tsx
+render(
+  <StrictMode>
+    <GalleryClient initialData={mockData} initialVersion="v51" />
+  </StrictMode>,
+);
+```
+
+Keep tests that assert `fetch` for `v49` and `v50`; those should still fetch when modal preview or explicit version loading needs non-initial data.
+
+- [ ] **Step 2: Run the client test to verify it fails**
+
+Run:
+
+```bash
+pnpm test --runInBand src/App.test.tsx
+```
+
+Expected: FAIL with a module-not-found error for `./components/GalleryClient`.
+
+- [ ] **Step 3: Move current App implementation into GalleryClient**
+
+Run:
+
+```bash
+git mv src/App.tsx src/components/GalleryClient.tsx
+```
+
+At the top of `src/components/GalleryClient.tsx`, keep `'use client';` and adjust relative imports:
+
+```ts
+import { CharacterCard } from './CharacterCard';
+import { FilterPanel, VersionControl } from './FilterPanel';
+import { ModalVersionState } from './ModalVersionState';
+import { EmptyState, ErrorState, LoadingState } from './StateViews';
+import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
+import { findCharacterByName } from '../domain/characterLookup';
+import { filterCharacters } from '../domain/filterCharacters';
+import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
+import { useCharacterDataCache } from '../hooks/useCharacterDataCache';
+import { useLocalStorageState } from '../hooks/useLocalStorage';
+import {
+  DEFAULT_VERSION_KEY,
+  VERSION_LABELS,
+  normalizeVersionKey,
+  type VersionKey,
+} from '../config/versions';
+```
+
+Change the lazy modal import:
+
+```ts
+const CharacterModal = lazy(() =>
+  import('./CharacterModal').then((m) => ({ default: m.CharacterModal }))
+);
+```
+
+Add props before `export function`:
+
+```ts
+interface GalleryClientProps {
+  initialData: CharacterData;
+  initialVersion: VersionKey;
+}
+```
+
+Change the component signature and initial state:
+
+```ts
+export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
+  const [data, setData] = useState<CharacterData | null>(initialData);
+  const dataRef = useRef<CharacterData | null>(initialData);
+```
+
+Change the stored version fallback and cache initialization:
+
+```ts
+const [storedVersion, setStoredVersion] = useLocalStorageState<unknown>(VERSION_KEY, initialVersion);
+const { cache: dataCache, loadVersion, seedVersion } = useCharacterDataCache(initialVersion, initialData);
+```
+
+Change the `version` memo so the URL-provided initial version wins over corrupt local storage:
+
+```ts
+const version = useMemo(() => normalizeVersionKey(storedVersion) ?? initialVersion, [initialVersion, storedVersion]);
+```
+
+Add this effect after `favoriteNames`:
+
+```ts
+useEffect(() => {
+  setData(initialData);
+  dataRef.current = initialData;
+  seedVersion(initialVersion, initialData);
+}, [initialData, initialVersion, seedVersion]);
+```
+
+In the boot effect, replace the default page load:
+
+```ts
+const pageData = initialVersion === version ? initialData : await loadVersion(version);
+```
+
+Include `initialData` and `initialVersion` in that effect dependency list.
+
+- [ ] **Step 4: Seed the character data cache hook**
+
+Replace `src/hooks/useCharacterDataCache.ts` with:
+
+```ts
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { VersionKey } from '../config/versions';
+import type { CharacterData } from '../domain/character';
+import { loadCharacterData } from '../data/loadCharacterData';
+
+type CharacterDataCache = Partial<Record<VersionKey, CharacterData>>;
+
+export function useCharacterDataCache(initialVersion?: VersionKey, initialData?: CharacterData) {
+  const initialCache = initialVersion && initialData ? { [initialVersion]: initialData } : {};
+  const [cache, setCache] = useState<CharacterDataCache>(initialCache);
+  const cacheRef = useRef<CharacterDataCache>(initialCache);
+
+  useEffect(() => {
+    cacheRef.current = cache;
+  }, [cache]);
+
+  const seedVersion = useCallback((version: VersionKey, data: CharacterData) => {
+    setCache((current) => {
+      if (current[version] === data) {
+        cacheRef.current = current;
+        return current;
+      }
+      const next = { ...current, [version]: data };
+      cacheRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const loadVersion = useCallback(async (version: VersionKey): Promise<CharacterData> => {
+    const cached = cacheRef.current[version];
+    if (cached) return cached;
+
+    const data = await loadCharacterData(version);
+    setCache((current) => {
+      if (current[version]) {
+        cacheRef.current = current;
+        return current;
+      }
+      const next = { ...current, [version]: data };
+      cacheRef.current = next;
+      return next;
+    });
+    return data;
+  }, []);
+
+  const getCachedVersion = useCallback((version: VersionKey): CharacterData | null => {
+    return cacheRef.current[version] ?? null;
+  }, []);
+
+  return { cache, loadVersion, getCachedVersion, seedVersion };
+}
+```
+
+- [ ] **Step 5: Add compatibility App wrapper**
+
+Create a new `src/App.tsx`:
+
+```tsx
+'use client';
+
+import { useEffect, useState } from 'react';
+import { DEFAULT_VERSION_KEY } from './config/versions';
+import { loadCharacterData } from './data/loadCharacterData';
+import type { CharacterData } from './domain/character';
+import { GalleryClient } from './components/GalleryClient';
+import { ErrorState, LoadingState } from './components/StateViews';
+
+export function App() {
+  const [data, setData] = useState<CharacterData | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+
+    loadCharacterData(DEFAULT_VERSION_KEY)
+      .then((loadedData) => {
+        if (!cancelled) setData(loadedData);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : '人物数据加载失败');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (error) return <ErrorState message={error} onRetry={() => window.location.reload()} />;
+  if (!data) return <LoadingState />;
+
+  return <GalleryClient initialData={data} initialVersion={DEFAULT_VERSION_KEY} />;
+}
+```
+
+- [ ] **Step 6: Run focused client tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/App.test.tsx
+```
+
+Expected: PASS.
+
+- [ ] **Step 7: Run typecheck**
+
+Run:
+
+```bash
+pnpm exec tsc -b
+```
+
+Expected: PASS.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add src/App.tsx src/App.test.tsx src/components/GalleryClient.tsx src/hooks/useCharacterDataCache.ts
+git commit -m "refactor(app): seed gallery from server data"
+```
+
+---
+
+### Task 3: Add Static Version Pages and URL-Driven Version Navigation
+
+**Files:**
+- Modify: `src/app/page.tsx`
+- Create: `src/app/[version]/page.tsx`
+- Create: `src/app/[version]/page.test.tsx`
+- Create: `src/app/[version]/loading.tsx`
+- Create: `src/app/[version]/not-found.tsx`
+- Modify: `src/components/GalleryClient.tsx`
+- Modify: `src/App.test.tsx`
+- Test: `src/app/[version]/page.test.tsx`
+- Test: `src/App.test.tsx`
+
+- [ ] **Step 1: Write failing version page tests**
+
+Create `src/app/[version]/page.test.tsx`:
+
+```tsx
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import RootPage from '../page';
+import VersionPage, { generateStaticParams } from './page';
+
+const redirectMock = jest.fn((path: string) => {
+  throw new Error(`NEXT_REDIRECT:${path}`);
+});
+
+const notFoundMock = jest.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+jest.mock('next/navigation', () => ({
+  redirect: (path: string) => redirectMock(path),
+  notFound: () => notFoundMock(),
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+describe('version app routes', () => {
+  beforeEach(() => {
+    redirectMock.mockClear();
+    notFoundMock.mockClear();
+  });
+
+  it('redirects the root route to the default concrete version', () => {
+    expect(() => RootPage()).toThrow('NEXT_REDIRECT:/v51');
+    expect(redirectMock).toHaveBeenCalledWith('/v51');
+  });
+
+  it('generates static params for concrete versions only', () => {
+    expect(generateStaticParams()).toEqual([
+      { version: 'v49' },
+      { version: 'v50' },
+      { version: 'v51' },
+    ]);
+  });
+
+  it('renders a version page from server data', async () => {
+    render(await VersionPage({ params: Promise.resolve({ version: 'v51' }) }));
+
+    expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+  });
+
+  it('returns not found for invalid versions', async () => {
+    await expect(VersionPage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(notFoundMock).toHaveBeenCalled();
+  });
+});
+```
+
+- [ ] **Step 2: Run version page tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand src/app/[version]/page.test.tsx
+```
+
+Expected: FAIL because `src/app/[version]/page.tsx` does not exist and `src/app/page.tsx` does not redirect.
+
+- [ ] **Step 3: Make root route redirect**
+
+Replace `src/app/page.tsx` with:
+
+```tsx
+import { redirect } from 'next/navigation';
+import { DEFAULT_VERSION_KEY } from '../config/versions';
+import { versionPath } from '../domain/characterRoute';
+
+export default function Page() {
+  redirect(versionPath(DEFAULT_VERSION_KEY));
+}
+```
+
+- [ ] **Step 4: Create version route page**
+
+Create `src/app/[version]/page.tsx`:
+
+```tsx
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
+import { notFound } from 'next/navigation';
+import { CONCRETE_VERSION_KEYS, normalizeVersionKey } from '../../config/versions';
+import { GalleryClient } from '../../components/GalleryClient';
+import { getVersionDataset } from '../../server/character-data';
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
+}
+
+export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {
+  const { version: rawVersion } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+
+  const data = await getVersionDataset(version);
+
+  return (
+    <>
+      <GalleryClient initialData={data} initialVersion={version} />
+      <SpeedInsights />
+      <Analytics />
+    </>
+  );
+}
+```
+
+- [ ] **Step 5: Create version loading and not-found UI**
+
+Create `src/app/[version]/loading.tsx`:
+
+```tsx
+import { LoadingState } from '../../components/StateViews';
+
+export default function Loading() {
+  return <LoadingState />;
+}
+```
+
+Create `src/app/[version]/not-found.tsx`:
+
+```tsx
+import Link from 'next/link';
+import { DEFAULT_VERSION_KEY } from '../../config/versions';
+import { versionPath } from '../../domain/characterRoute';
+
+export default function VersionNotFound() {
+  return (
+    <main className="l-app-shell">
+      <div className="c-state-view c-state-view--error">
+        <p>未找到这个版本的人物数据</p>
+        <Link href={versionPath(DEFAULT_VERSION_KEY)}>返回默认版本</Link>
+      </div>
+    </main>
+  );
+}
+```
+
+- [ ] **Step 6: Route version changes through Next navigation**
+
+In `src/components/GalleryClient.tsx`, import `useRouter` and `versionPath`:
+
+```ts
+import { useRouter } from 'next/navigation';
+import { versionPath } from '../domain/characterRoute';
+```
+
+Inside `GalleryClient`, create the router:
+
+```ts
+const router = useRouter();
+```
+
+Replace `changeVersion` with:
+
+```ts
+function changeVersion(nextVersion: VersionKey) {
+  if (nextVersion === version) return;
+  setSelected(null);
+  setModalError('');
+  setStoredVersion(nextVersion);
+  router.push(versionPath(nextVersion));
+}
+```
+
+Add an effect to keep localStorage aligned with the current URL version:
+
+```ts
+useEffect(() => {
+  if (storedVersion !== initialVersion) setStoredVersion(initialVersion);
+}, [initialVersion, setStoredVersion, storedVersion]);
+```
+
+- [ ] **Step 7: Update client tests for navigation**
+
+In `src/App.test.tsx`, add this mock near the imports:
+
+```ts
+const pushMock = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+```
+
+In `beforeEach`, add:
+
+```ts
+pushMock.mockClear();
+```
+
+Change the existing version-change test assertion from expecting a default fetch to expecting navigation:
+
+```ts
+await selectVersion(user, '4.9');
+
+expect(pushMock).toHaveBeenCalledWith('/v49');
+expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
+```
+
+Keep modal cross-version tests that intentionally load a non-page version.
+
+- [ ] **Step 8: Run focused tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/app/[version]/page.test.tsx src/App.test.tsx
+```
+
+Expected: PASS.
+
+- [ ] **Step 9: Run typecheck**
+
+Run:
+
+```bash
+pnpm exec tsc -b
+```
+
+Expected: PASS.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add src/app/page.tsx src/app/[version]/page.tsx src/app/[version]/page.test.tsx src/app/[version]/loading.tsx src/app/[version]/not-found.tsx src/components/GalleryClient.tsx src/App.test.tsx
+git commit -m "feat(routes): add static version pages"
+```
+
+---
+
+### Task 4: Add Character Detail View and Static Detail Routes
+
+**Files:**
+- Create: `src/components/CharacterDetailView.tsx`
+- Create: `src/components/CharacterDetailView.test.tsx`
+- Create: `src/app/[version]/characters/[name]/page.tsx`
+- Create: `src/app/[version]/characters/[name]/page.test.tsx`
+- Create: `src/app/[version]/characters/[name]/loading.tsx`
+- Create: `src/app/[version]/characters/[name]/not-found.tsx`
+- Modify: `src/styles.css`
+- Modify: `src/styles.test.ts`
+
+- [ ] **Step 1: Write failing detail view test**
+
+Create `src/components/CharacterDetailView.test.tsx`:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import type { CharacterRecord } from '../domain/character';
+import { CharacterDetailView } from './CharacterDetailView';
+
+const character = {
+  id: 1,
+  name: '林若悠',
+  aliases: ['玉灵宫圣女'],
+  enabled: true,
+  sourceComment: '详细人物:林若悠',
+  affiliation: '玉灵宫',
+  identity: '玉灵宫圣女',
+  position: '',
+  gender: '女',
+  world: '仙界',
+  realm: '玄仙初期',
+  realmTier: '玄仙境',
+  appearance: '墨黑软发',
+  personality: '天然呆',
+  ability: '空明幻体',
+  deeds: '误入上古穷奇巢穴',
+  rawText: '## 角色信息\n**身份**：玉灵宫圣女\n**能力**：空明幻体',
+  image: 'fresh-lin.png',
+} satisfies CharacterRecord;
+
+describe('CharacterDetailView', () => {
+  it('renders character details without browser-only modal behavior', () => {
+    render(<CharacterDetailView character={character} version="v51" />);
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(screen.getByText('5.1')).toBeInTheDocument();
+    expect(screen.getByText('玉灵宫圣女')).toBeInTheDocument();
+    expect(screen.getByText('玄仙初期')).toBeInTheDocument();
+    expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
+  });
+});
+```
+
+- [ ] **Step 2: Run detail view test to verify it fails**
+
+Run:
+
+```bash
+pnpm test --runInBand src/components/CharacterDetailView.test.tsx
+```
+
+Expected: FAIL with a module-not-found error for `./CharacterDetailView`.
+
+- [ ] **Step 3: Implement pure detail view**
+
+Create `src/components/CharacterDetailView.tsx`:
+
+```tsx
+/* eslint-disable @next/next/no-img-element -- Character portraits are data-provided URLs and need simple fallback-free SSR output. */
+import Link from 'next/link';
+import { VERSION_LABELS, type VersionKey } from '../config/versions';
+import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
+import { versionPath } from '../domain/characterRoute';
+
+interface CharacterDetailViewProps {
+  character: CharacterRecord;
+  version: VersionKey;
+}
+
+export function CharacterDetailView({ character, version }: CharacterDetailViewProps) {
+  const image = characterImageFor(character, version);
+  const aliases = character.aliases.length ? character.aliases.join('、') : '别名未载';
+
+  return (
+    <main className="l-app-shell c-character-detail">
+      <nav className="c-character-detail__nav" aria-label="详情导航">
+        <Link href={versionPath(version)}>返回人物列表</Link>
+        <span>{VERSION_LABELS[version]}</span>
+      </nav>
+
+      <article className="c-character-detail__body">
+        <div className="c-character-detail__media">
+          {image ? <img src={image} alt={character.name} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        </div>
+
+        <section className="c-character-detail__content" aria-labelledby="character-detail-title">
+          <div className="c-character-detail__title-row">
+            <h1 id="character-detail-title">{character.name}</h1>
+            <span className="c-character-detail__version">{VERSION_LABELS[version]}</span>
+          </div>
+
+          <dl className="c-character-detail__facts">
+            <div>
+              <dt>别名</dt>
+              <dd>{aliases}</dd>
+            </div>
+            <div>
+              <dt>世界</dt>
+              <dd>{character.world}</dd>
+            </div>
+            <div>
+              <dt>宗门/势力</dt>
+              <dd>{character.affiliation || '未载'}</dd>
+            </div>
+            <div>
+              <dt>境界</dt>
+              <dd>{displayRealmLabel(character.realm, character.realmTier)}</dd>
+            </div>
+            <div>
+              <dt>性别</dt>
+              <dd>{character.gender}</dd>
+            </div>
+          </dl>
+
+          <section className="c-character-detail__summary" aria-label="人物设定">
+            <p>{character.identity || character.description || character.personality || character.ability || '简介未载'}</p>
+            <pre>{character.rawText}</pre>
+          </section>
+        </section>
+      </article>
+    </main>
+  );
+}
+```
+
+- [ ] **Step 4: Add responsive detail styles**
+
+Append to `src/styles.css`:
+
+```css
+.c-character-detail {
+  --detail-gap: 1.25rem;
+}
+
+.c-character-detail__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  color: var(--muted-foreground);
+}
+
+.c-character-detail__body {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: var(--detail-gap);
+  align-items: start;
+}
+
+.c-character-detail__media {
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.c-character-detail__media img,
+.c-character-detail__media .c-text-avatar {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+
+.c-character-detail__content {
+  display: grid;
+  gap: 1rem;
+}
+
+.c-character-detail__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.c-character-detail__title-row h1 {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.c-character-detail__version {
+  flex: 0 0 auto;
+  border-radius: 999rem;
+  padding: 0.2rem 0.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.875rem;
+}
+
+.c-character-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.c-character-detail__facts div {
+  min-width: 0;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.c-character-detail__facts dt {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.c-character-detail__facts dd {
+  margin: 0.25rem 0 0;
+}
+
+.c-character-detail__summary {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.c-character-detail__summary pre {
+  overflow: auto;
+  max-height: 38rem;
+  white-space: pre-wrap;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.24);
+  font: inherit;
+}
+
+@media (max-width: 45rem) {
+  .c-character-detail {
+    --detail-gap: 0.875rem;
+  }
+
+  .c-character-detail__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-character-detail__title-row {
+    align-items: flex-start;
+  }
+
+  .c-character-detail__title-row h1 {
+    font-size: 1.5rem;
+  }
+
+  .c-character-detail__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+```
+
+- [ ] **Step 5: Add style regression assertions**
+
+In `src/styles.test.ts`, add:
+
+```ts
+it('uses responsive units for the character detail page', () => {
+  expect(readRule('.c-character-detail')).toContain('--detail-gap: 1.25rem;');
+  expect(readRule('.c-character-detail__body')).toContain('grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);');
+  expect(readRule('.c-character-detail__body')).toContain('gap: var(--detail-gap);');
+  expect(readRule('.c-character-detail__media img,\\n.c-character-detail__media .c-text-avatar')).not.toContain('px');
+
+  const mobileMarker = '@media (max-width: 45rem)';
+  expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('--detail-gap: 0.875rem;');
+  expect(readRuleAfter(mobileMarker, '.c-character-detail__body')).toContain('grid-template-columns: minmax(0, 1fr);');
+});
+```
+
+- [ ] **Step 6: Run detail view and style tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/components/CharacterDetailView.test.tsx src/styles.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 7: Write failing detail route tests**
+
+Create `src/app/[version]/characters/[name]/page.test.tsx`:
+
+```tsx
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import CharacterPage, { generateMetadata, generateStaticParams } from './page';
+
+const redirectMock = jest.fn((path: string) => {
+  throw new Error(`NEXT_REDIRECT:${path}`);
+});
+
+const notFoundMock = jest.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+jest.mock('next/navigation', () => ({
+  redirect: (path: string) => redirectMock(path),
+  notFound: () => notFoundMock(),
+}));
+
+describe('character detail route', () => {
+  beforeEach(() => {
+    redirectMock.mockClear();
+    notFoundMock.mockClear();
+  });
+
+  it('generates static params for canonical character names', async () => {
+    const params = await generateStaticParams();
+
+    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+  });
+
+  it('renders a canonical character detail page', async () => {
+    render(await CharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByText('5.1')).toBeInTheDocument();
+  });
+
+  it('redirects aliases to canonical character URLs', async () => {
+    await expect(CharacterPage({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) })).rejects.toThrow(
+      'NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    );
+  });
+
+  it('returns not found for invalid versions or missing characters', async () => {
+    await expect(CharacterPage({ params: Promise.resolve({ version: 'latest', name: '林若悠' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(CharacterPage({ params: Promise.resolve({ version: 'v51', name: '不存在的人物' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('generates metadata for canonical character pages', async () => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
+
+    expect(metadata.title).toBe('林若悠 - 5.1 - 《道渊》人物小全');
+    expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(metadata.openGraph?.images).toEqual([
+      {
+        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
+        width: 1200,
+        height: 630,
+        alt: '林若悠 - 《道渊》人物小全',
+      },
+    ]);
+  });
+});
+```
+
+- [ ] **Step 8: Run detail route tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand src/app/[version]/characters/[name]/page.test.tsx
+```
+
+Expected: FAIL because the detail route file does not exist.
+
+- [ ] **Step 9: Implement detail route page**
+
+Create `src/app/[version]/characters/[name]/page.tsx`:
+
+```tsx
+import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
+import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
+import { CharacterDetailView } from '../../../../components/CharacterDetailView';
+import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
+import { getAllCharacterRouteParams, resolveCharacterRouteName } from '../../../../server/character-data';
+
+type CharacterPageParams = {
+  version: string;
+  name: string;
+};
+
+export const dynamicParams = false;
+
+export async function generateStaticParams() {
+  return getAllCharacterRouteParams();
+}
+
+export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {
+  const { version: rawVersion, name: rawName } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) return {};
+
+  const resolution = await resolveCharacterRouteName(version, rawName);
+  if (!resolution) return {};
+
+  const url = characterPath(version, resolution.canonicalName);
+  const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}`;
+
+  return {
+    title: `${resolution.canonicalName} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
+    description: resolution.character.identity || resolution.character.description || resolution.character.rawText.slice(0, 120),
+    alternates: {
+      canonical: url,
+    },
+    openGraph: {
+      title: `${resolution.canonicalName} - 《道渊》人物小全`,
+      description: resolution.character.identity || resolution.character.description || undefined,
+      url,
+      images: [
+        {
+          url: ogUrl,
+          width: 1200,
+          height: 630,
+          alt: `${resolution.canonicalName} - 《道渊》人物小全`,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${resolution.canonicalName} - 《道渊》人物小全`,
+      images: [ogUrl],
+    },
+  };
+}
+
+export default async function CharacterPage({ params }: { params: Promise<CharacterPageParams> }) {
+  const { version: rawVersion, name: rawName } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+
+  const resolution = await resolveCharacterRouteName(version, rawName);
+  if (!resolution) notFound();
+
+  if (!isCanonicalRouteName(rawName, resolution.canonicalName)) {
+    redirect(characterPath(version, resolution.canonicalName));
+  }
+
+  return <CharacterDetailView character={resolution.character} version={version} />;
+}
+```
+
+- [ ] **Step 10: Add detail loading and not-found UI**
+
+Create `src/app/[version]/characters/[name]/loading.tsx`:
+
+```tsx
+import { LoadingState } from '../../../../components/StateViews';
+
+export default function Loading() {
+  return <LoadingState />;
+}
+```
+
+Create `src/app/[version]/characters/[name]/not-found.tsx`:
+
+```tsx
+import Link from 'next/link';
+import { DEFAULT_VERSION_KEY } from '../../../../config/versions';
+import { versionPath } from '../../../../domain/characterRoute';
+
+export default function CharacterNotFound() {
+  return (
+    <main className="l-app-shell">
+      <div className="c-state-view c-state-view--error">
+        <p>未找到这个版本中的人物</p>
+        <Link href={versionPath(DEFAULT_VERSION_KEY)}>返回默认版本</Link>
+      </div>
+    </main>
+  );
+}
+```
+
+- [ ] **Step 11: Run detail route tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/app/[version]/characters/[name]/page.test.tsx
+```
+
+Expected: PASS.
+
+- [ ] **Step 12: Run typecheck**
+
+Run:
+
+```bash
+pnpm exec tsc -b
+```
+
+Expected: PASS.
+
+- [ ] **Step 13: Commit**
+
+```bash
+git add src/components/CharacterDetailView.tsx src/components/CharacterDetailView.test.tsx src/app/[version]/characters src/styles.css src/styles.test.ts
+git commit -m "feat(routes): add character detail pages"
+```
+
+---
+
+### Task 5: Route Ordinary Shares to Detail Pages
+
+**Files:**
+- Modify: `src/server/share-page.ts`
+- Modify: `src/server/share-route.test.ts`
+- Modify: `src/components/GalleryClient.tsx`
+- Test: `src/server/share-route.test.ts`
+- Test: `src/App.test.tsx`
+
+- [ ] **Step 1: Write failing share route tests**
+
+In `src/server/share-route.test.ts`, replace the existing "resolves stored short links without exposing message or fragment content" test with two tests:
+
+```ts
+it('redirects ordinary stored short links to the canonical character detail page', async () => {
+  const { records, store } = createMemoryStore();
+  records.set('share:abc123xyz', {
+    ttlSeconds: 60 * 60 * 24 * 30,
+    payload: {
+      schemaVersion: 1,
+      name: '林若悠',
+      version: 'v51',
+      rev: 1,
+      createdAt: '2026-06-10T00:00:00.000Z',
+    },
+  });
+  const handlers = createShareHandlers({ store });
+
+  const response = await handlers.GET(new Request('https://example.test/share/abc123xyz'));
+  const html = await response.text();
+
+  expect(response.status).toBe(200);
+  expect(html).toContain('https://example.test/api/og?share=abc123xyz');
+  expect(html).toContain('window.location.replace("/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0")');
+});
+
+it('keeps fragment stored short links on the version landing query without exposing message or fragment content', async () => {
+  const { records, store } = createMemoryStore();
+  records.set('share:frag123xyz', {
+    ttlSeconds: 60 * 60 * 24 * 30,
+    payload: {
+      schemaVersion: 1,
+      name: '苏媚',
+      version: 'v50',
+      rev: 2,
+      message: '秘密内容',
+      fragment: '## 隐藏片段',
+      createdAt: '2026-06-10T00:00:00.000Z',
+    },
+  });
+  const handlers = createShareHandlers({ store });
+
+  const response = await handlers.GET(new Request('https://example.test/share/frag123xyz'));
+  const html = await response.text();
+
+  expect(response.status).toBe(200);
+  expect(html).toContain('https://example.test/api/og?share=frag123xyz');
+  expect(html).toContain('window.location.replace("/v50?share=frag123xyz")');
+  expect(html).not.toContain('秘密内容');
+  expect(html).not.toContain(encodeURIComponent('秘密内容'));
+  expect(html).not.toContain('隐藏片段');
+  expect(html).not.toContain(encodeURIComponent('隐藏片段'));
+  expect(html).not.toContain('fragment=');
+});
+```
+
+Update the direct concrete long-link test expected redirect:
+
+```ts
+expect(html).toContain('window.location.replace("/v49/characters/%E8%8B%8F%E5%AA%9A")');
+```
+
+Add a direct fragment long-link assertion:
+
+```ts
+it('keeps direct fragment long links on the version landing query', async () => {
+  const { store } = createMemoryStore();
+  const handlers = createShareHandlers({ store });
+  const params = new URLSearchParams({
+    name: '林若悠',
+    version: 'v49',
+    rev: '2',
+    message: 'A+B',
+    fragment: '功法/能力：C++ A+B',
+  });
+
+  const response = await handlers.GET(new Request(`https://example.test/share?${params.toString()}`));
+  const html = await response.text();
+
+  expect(response.status).toBe(200);
+  expect(html).toContain('/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2');
+  expect(html).toContain('message=A%2BB');
+  expect(html).toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
+});
+```
+
+- [ ] **Step 2: Run share tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand src/server/share-route.test.ts
+```
+
+Expected: FAIL because share HTML still redirects to `/?...`.
+
+- [ ] **Step 3: Update share HTML redirect paths**
+
+In `src/server/share-page.ts`, import helpers:
+
+```ts
+import { DEFAULT_VERSION_KEY, LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
+import { characterPath, versionPath } from '../domain/characterRoute';
+```
+
+Add this helper near `buildShareHtml`:
+
+```ts
+function buildLandingRedirectPath({
+  character,
+  message,
+  fragment,
+  version,
+  rev,
+  shareId,
+}: ShareHtmlOptions): string {
+  const concreteVersion = version ?? LEGACY_SHARE_VERSION_KEY;
+  const isFragmentShare = rev === 2 || Boolean(fragment);
+
+  if (shareId) {
+    if (!isFragmentShare) return characterPath(concreteVersion, character.name);
+    const params = new URLSearchParams();
+    params.set('share', shareId);
+    return `${versionPath(concreteVersion)}?${params.toString()}`;
+  }
+
+  if (!isFragmentShare) {
+    return characterPath(concreteVersion, character.name);
+  }
+
+  const params = new URLSearchParams();
+  params.set('name', character.name);
+  params.set('version', concreteVersion);
+  if (rev) params.set('rev', String(rev));
+  if (message) params.set('message', message);
+  if (fragment) params.set('fragment', fragment);
+  return `${versionPath(concreteVersion)}?${params.toString()}`;
+}
+```
+
+Inside `buildShareHtml`, replace the existing `redirectParams` and `redirectPath` construction with:
+
+```ts
+const redirectPath = buildLandingRedirectPath({ character, origin, message, fragment, version, rev, shareId });
+```
+
+Inside `buildExpiredShareHtml`, change the redirect path to the default concrete version page:
+
+```ts
+const redirectPath = `${versionPath(DEFAULT_VERSION_KEY)}?${redirectParams.toString()}`;
+```
+
+- [ ] **Step 4: Run share tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/server/share-route.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 5: Update GalleryClient share landing behavior for version paths**
+
+In `src/components/GalleryClient.tsx`, `readBootShareParams()` already reads `window.location.search` on any path. Keep that behavior. Add a regression test in `src/App.test.tsx`:
+
+```ts
+it('opens a fragment share from a version route query', async () => {
+  window.history.pushState(
+    {},
+    '',
+    '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+  );
+
+  renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
+
+  const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+  expect(getVersionCombobox()).toHaveTextContent('4.9');
+  expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+  expect(window.location.search).toBe('');
+});
+```
+
+- [ ] **Step 6: Run client share landing tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/App.test.tsx
+```
+
+Expected: PASS.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/server/share-page.ts src/server/share-route.test.ts src/components/GalleryClient.tsx src/App.test.tsx
+git commit -m "fix(share): route shares to details"
+```
+
+---
+
+### Task 6: Wire Character Cards and Preserve Modal Behavior
+
+**Files:**
+- Modify: `src/components/CharacterCard.tsx`
+- Modify: `src/components/GalleryClient.tsx`
+- Modify: `src/App.test.tsx`
+- Test: `src/App.test.tsx`
+
+- [ ] **Step 1: Write failing card navigation test**
+
+In `src/App.test.tsx`, add:
+
+```ts
+it('uses canonical detail URLs for character cards while preserving modal open behavior', async () => {
+  const user = userEvent.setup();
+  renderGallery();
+
+  const linCard = await screen.findByTestId('character-card-林若悠');
+  const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+
+  expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+  await user.click(openLink);
+  expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+});
+```
+
+- [ ] **Step 2: Run client test to verify it fails**
+
+Run:
+
+```bash
+pnpm test --runInBand src/App.test.tsx --testNamePattern="canonical detail URLs"
+```
+
+Expected: FAIL because `CharacterCard` currently renders a button, not a link.
+
+- [ ] **Step 3: Convert card opener to an anchor with prevented default**
+
+In `src/components/CharacterCard.tsx`, import `characterPath`:
+
+```ts
+import { characterPath } from '../domain/characterRoute';
+```
+
+Replace the `button` wrapper with an anchor:
+
+```tsx
+<a
+  href={characterPath(version, character.name)}
+  className="c-character-card__open-btn"
+  aria-label={`查看 ${character.name} 详情`}
+  onClick={(event) => {
+    event.preventDefault();
+    onOpen(character);
+  }}
+>
+  {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+  <div className="c-character-card__body">
+    <div className="c-character-card__heading">
+      <div className="c-character-card__title-line">
+        <h2>{character.name}</h2>
+        <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
+          {genderSymbol(character.gender)}
+        </span>
+      </div>
+      <span className="c-character-card__affiliation" title={affiliation}>
+        {affiliation}
+      </span>
+    </div>
+    <p>{summary}</p>
+    <div className="c-character-card__badges">
+      <Badge variant="outline">{character.world}</Badge>
+      <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
+    </div>
+  </div>
+</a>
+```
+
+Remove the closing `</button>` and use `</a>`.
+
+- [ ] **Step 4: Update existing tests that query the opener role**
+
+In `src/App.test.tsx`, replace opener queries like:
+
+```ts
+within(pageCard).getByRole('button', { name: '查看 林若悠 详情' })
+```
+
+with:
+
+```ts
+within(pageCard).getByRole('link', { name: '查看 林若悠 详情' })
+```
+
+- [ ] **Step 5: Run focused client tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/App.test.tsx
+```
+
+Expected: PASS.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/components/CharacterCard.tsx src/App.test.tsx
+git commit -m "feat(cards): expose detail links"
+```
+
+---
+
+### Task 7: Metadata, Edge Safety, and Build Verification
+
+**Files:**
+- Modify: `src/server/edge-safety.test.ts`
+- Modify: `src/server/og-route.test.ts`
+- Modify: `src/app/[version]/characters/[name]/page.test.tsx`
+- Test: `src/server/edge-safety.test.ts`
+- Test: `src/server/og-route.test.ts`
+- Test: `src/app/[version]/characters/[name]/page.test.tsx`
+
+- [ ] **Step 1: Extend edge safety checks**
+
+In `src/server/edge-safety.test.ts`, update `edgeFiles` to include only Edge route dependencies and add a separate `serverOnlyFiles` list:
+
+```ts
+const edgeFiles = [
+  'src/app/api/share/route.ts',
+  'src/app/api/og/route.tsx',
+  'src/app/share/route.ts',
+  'src/app/share/[id]/route.ts',
+  'src/server/dataset.ts',
+  'src/server/share-store.ts',
+  'src/server/request-url.ts',
+  'src/server/share-page.ts',
+  'src/server/og-render.tsx',
+  'src/server/og-assets.ts',
+];
+
+const serverOnlyFiles = [
+  'src/server/character-data.ts',
+  'src/app/[version]/page.tsx',
+  'src/app/[version]/characters/[name]/page.tsx',
+];
+```
+
+Add this test:
+
+```ts
+it('keeps server component data paths from self-fetching public JSON', () => {
+  for (const file of serverOnlyFiles) {
+    const source = readFileSync(join(root, file), 'utf8');
+    expect(source).not.toMatch(/fetch\s*\(/);
+    expect(source).not.toMatch(/public\/data/);
+  }
+});
+```
+
+- [ ] **Step 2: Run edge safety test**
+
+Run:
+
+```bash
+pnpm test --runInBand src/server/edge-safety.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 3: Keep OG tests strict**
+
+In `src/server/og-route.test.ts`, add:
+
+```ts
+it('continues to reject route-style latest values after detail pages are added', async () => {
+  const handler = createTestHandler();
+
+  const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=latest'));
+
+  expect(response.status).toBe(400);
+  expect(await response.text()).toBe('Invalid version');
+});
+```
+
+- [ ] **Step 4: Run OG tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/server/og-route.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 5: Run route and client tests together**
+
+Run:
+
+```bash
+pnpm test --runInBand src/server/character-data.test.ts src/app/[version]/page.test.tsx src/app/[version]/characters/[name]/page.test.tsx src/App.test.tsx
+```
+
+Expected: PASS.
+
+- [ ] **Step 6: Run typecheck and lint**
+
+Run:
+
+```bash
+pnpm exec tsc -b
+pnpm lint
+```
+
+Expected: both commands PASS.
+
+- [ ] **Step 7: Run build**
+
+Run:
+
+```bash
+pnpm build
+```
+
+Expected: PASS, and Next build lists generated static routes for `/v49`, `/v50`, `/v51`, and character detail pages.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add src/server/edge-safety.test.ts src/server/og-route.test.ts src/app/[version]/characters/[name]/page.test.tsx
+git commit -m "test(nextjs): guard RSC route safety"
+```
+
+---
+
+### Task 8: Vercel Build and Browser Verification
+
+**Files:**
+- Modify only if verification reveals a real failure in files changed by Tasks 1-7.
+- Test: browser verification through `vercel dev` on port `3000`.
+
+- [ ] **Step 1: Run full local verification**
+
+Run:
+
+```bash
+pnpm build:data
+pnpm test --runInBand
+pnpm exec tsc -b
+pnpm build
+```
+
+Expected: all commands PASS.
+
+- [ ] **Step 2: Run Vercel build**
+
+Run:
+
+```bash
+pnpm exec vercel build --no-color
+```
+
+Expected: PASS.
+
+- [ ] **Step 3: Check whether port 3000 already serves this project**
+
+Run:
+
+```bash
+curl -I --max-time 2 http://127.0.0.1:3000/v51 || true
+```
+
+Expected if already running: HTTP headers from the local app. Expected if not running: curl connection failure.
+
+- [ ] **Step 4: Start local Vercel dev only if needed**
+
+If Step 3 did not return app headers, run:
+
+```bash
+pnpm exec vercel dev --listen 3000
+```
+
+Expected: Vercel dev server starts on port `3000`. Keep this session open until browser checks finish.
+
+- [ ] **Step 5: Browser-smoke the core routes**
+
+Open and verify:
+
+```txt
+http://127.0.0.1:3000/
+http://127.0.0.1:3000/v51
+http://127.0.0.1:3000/v50
+http://127.0.0.1:3000/v49
+http://127.0.0.1:3000/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0
+```
+
+Expected:
+
+- `/` redirects to `/v51`.
+- Each version page renders the gallery.
+- The detail page renders 林若悠 with version `5.1`.
+- Browser console has no application errors.
+
+- [ ] **Step 6: Browser-smoke interactions**
+
+On `/v51`:
+
+- Search `阵天宗`; expected only matching characters remain.
+- Toggle a favorite; expected favorite state updates and persists across reload.
+- Change version to `4.9`; expected URL becomes `/v49`.
+- Open 林若悠 card; expected modal opens and close button works.
+- Use mobile viewport `390x844`; expected modal width does not change across portrait aspect ratios and summary cards remain visible.
+
+- [ ] **Step 7: Browser-smoke share and OG**
+
+Verify:
+
+```txt
+http://127.0.0.1:3000/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51
+http://127.0.0.1:3000/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93
+http://127.0.0.1:3000/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51
+```
+
+Expected:
+
+- Ordinary direct share lands on `/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`.
+- Fragment direct share lands on `/v49?...` and opens contextual modal.
+- OG route returns `200` with `image/png`.
+
+- [ ] **Step 8: Commit any verification fixes**
+
+If verification required fixes, commit only those fixes:
+
+```bash
+git add <fixed-files>
+git commit -m "fix(nextjs): stabilize RSC migration"
+```
+
+If no fixes were needed, do not create an empty commit.
+
+---
+
+## Final Checklist
+
+Before handing off or merging, verify:
+
+- [ ] `pnpm build:data`
+- [ ] `pnpm test --runInBand`
+- [ ] `pnpm exec tsc -b`
+- [ ] `pnpm lint`
+- [ ] `pnpm build`
+- [ ] `pnpm exec vercel build --no-color`
+- [ ] Browser smoke for `/`, `/v51`, `/v50`, `/v49`, and `/v51/characters/林若悠`
+- [ ] Browser smoke for ordinary share, fragment share, and `/api/og`
+- [ ] Mobile viewport `390x844` modal check
+
+## Spec Coverage Map
+
+- App Router version routes: Tasks 3 and 8.
+- App Router character detail routes: Task 4.
+- Server Component data loading from generated artifacts: Tasks 1, 3, and 4.
+- SSG static params for versions and characters: Tasks 3 and 4.
+- Client-side search, filters, favorites, modal behavior: Tasks 2, 3, 5, and 6.
+- Canonical name URLs with alias redirect: Tasks 1 and 4.
+- Ordinary share to detail page: Task 5.
+- Fragment/message share context landing: Task 5.
+- Strict concrete-version model and no runtime `latest`: Tasks 1, 3, 4, 5, and 7.
+- No server self-fetch of `public/data`: Tasks 1 and 7.
+- Local icon and OG behavior remains strict: Task 7.
+- Responsive CSS and mobile modal constraints: Tasks 4 and 8.
+- Vercel build and browser verification: Task 8.
