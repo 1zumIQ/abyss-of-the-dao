@@ -28,3 +28,43 @@ This document defines the guidelines and best practices for selecting CSS units 
   - `36px` -> `2.25rem`
   - `2px` -> `0.125rem`
   - `1px` -> `0.0625rem`
+
+## 3. CSS Naming Conventions (BEM & Best Practices)
+
+To ensure CSS is maintainable, scalable, and self-documenting, we follow the **BEM (Block, Element, Modifier)** methodology alongside general CSS naming best practices.
+
+### BEM Methodology
+BEM stands for Block, Element, Modifier. It uses a strict naming convention to describe the purpose of the component and its state.
+
+- **Block**: Standalone entity that is meaningful on its own.
+  - Naming: Lowercase letters, words separated by hyphens (`-`).
+  - Example: `.card`, `.nav`, `.button`.
+- **Element**: A part of a block that has no standalone meaning and is semantically tied to its block.
+  - Naming: Block name followed by two underscores (`__`), then the element name.
+  - Example: `.card__header`, `.nav__item`, `.button__icon`.
+- **Modifier**: A flag on a block or element to change appearance or behavior.
+  - Naming: Block or Element name followed by two hyphens (`--`), then the modifier name.
+  - Example: `.card--highlighted`, `.button--primary`, `.button__icon--large`.
+
+### Best Practices for CSS Naming
+1. **Use Semantic Names**: Name classes based on **what they are** or **what they do**, not what they look like.
+   - ❌ Bad: `.red-text`, `.mt-20` (unless using a utility-first framework like Tailwind).
+   - ✅ Good: `.error-message`, `.card-spacing`.
+2. **Keep it Lowercase & Hyphenated**: Use lowercase letters and separate words with hyphens (kebab-case). Avoid camelCase or snake_case for general CSS (unless strictly using BEM delimiters).
+   - ❌ Bad: `.navMenu`, `.nav_menu`.
+   - ✅ Good: `.nav-menu`.
+3. **Avoid Over-Qualifying Selectors**: Keep selectors as flat as possible. Avoid tying classes to specific HTML tags, which makes them harder to reuse.
+   - ❌ Bad: `ul.nav__list > li.nav__item`.
+   - ✅ Good: `.nav__list`, `.nav__item`.
+4. **Namespace Components (Optional but Recommended)**: For larger projects, use a prefix to group related components or differentiate between layouts, components, and states (e.g., `l-` for layout, `c-` for component, `is-`/`has-` for state).
+   - Example: `.c-card`, `.l-grid`, `.is-active`.
+5. **State Classes**: Use `is-` or `has-` prefixes for global states (often toggled via JavaScript).
+   - Example: `.is-active`, `.is-disabled`, `.has-error`.
+
+### Tailwind CSS & shadcn/ui Compatibility
+Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ensure custom classes do not conflict with or unintentionally override utility classes.
+
+1. **Avoid Tailwind Class Name Conflicts**: Never use custom class names that share names with Tailwind utilities (e.g., `.flex`, `.text-center`, `.bg-primary`).
+2. **Use `@apply` Judiciously**: When extracting Tailwind classes into custom BEM components using `@apply`, ensure they are properly scoped to your custom BEM blocks to prevent global pollution.
+3. **shadcn/ui Components**: Rely on the `cn()` utility (typically combining `clsx` and `tailwind-merge`) when passing custom classes to shadcn/ui components so that Tailwind classes merge correctly without styling conflicts.
+4. **Namespace Custom Classes**: To guarantee zero conflict with Tailwind, prefer adding a specific prefix to your custom CSS blocks (e.g., `c-` for components) to clearly distinguish them from Tailwind utilities.
