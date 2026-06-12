@@ -11,7 +11,7 @@ import {
   normalizeVersionKey,
   resolveConcreteVersionKey,
   versionKeyOrDefault,
-} from './version';
+} from './versions';
 
 describe('version helpers', () => {
   it('only accepts concrete version keys at runtime', () => {

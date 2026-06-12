@@ -1,4 +1,4 @@
-import { dataPathForVersion, normalizeVersionKey, type VersionKey } from '../../shared/version';
+import { dataPathForVersion, normalizeVersionKey, type VersionKey } from '../config/versions';
 import type { CharacterData } from '../domain/character';
 
 export async function loadCharacterData(version: VersionKey): Promise<CharacterData> {

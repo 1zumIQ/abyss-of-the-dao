@@ -16,7 +16,7 @@ import {
   VERSION_LABELS,
   normalizeVersionKey,
   type VersionKey,
-} from '../shared/version';
+} from './config/versions';
 
 const CharacterModal = lazy(() =>
   import('./components/CharacterModal').then((m) => ({ default: m.CharacterModal }))

@@ -1,6 +1,6 @@
 import type { Redis } from '@upstash/redis';
-import { normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../../shared/share';
-import { normalizeVersionKey, type VersionKey } from '../../shared/version';
+import { normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../domain/share';
+import { normalizeVersionKey, type VersionKey } from '../config/versions';
 
 export {
   DEFAULT_SHARE_MESSAGE,
@@ -13,7 +13,7 @@ export {
   normalizeShareId,
   normalizeShareMessage,
   normalizeShareRev,
-} from '../../shared/share';
+} from '../domain/share';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
 

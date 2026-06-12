@@ -7,7 +7,7 @@ import {
   dataPathForVersion,
   type ConcreteVersionKey,
   type VersionKey,
-} from '../shared/version';
+} from '../src/config/versions';
 import {
   buildCharacterData,
   extractImageMapFromDeclaration,

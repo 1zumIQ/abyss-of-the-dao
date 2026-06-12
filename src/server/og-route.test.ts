@@ -1,5 +1,5 @@
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { LEGACY_SHARE_VERSION_KEY } from '../../shared/version';
+import { LEGACY_SHARE_VERSION_KEY } from '../config/versions';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
 import type { ShareStore } from './share-store';

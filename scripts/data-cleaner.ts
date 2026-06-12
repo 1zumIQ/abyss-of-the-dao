@@ -17,7 +17,7 @@ import {
   resolveConcreteVersionKey,
   type ConcreteVersionKey,
   type VersionKey,
-} from '../shared/version';
+} from '../src/config/versions';
 
 interface RawEntry {
   id?: number;

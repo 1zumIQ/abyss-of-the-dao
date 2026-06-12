@@ -20,7 +20,6 @@ function readRuleAfter(marker: string, selector: string): string {
 describe('styles', () => {
   it('explicitly includes app sources for Tailwind utility detection', () => {
     expect(styles).toContain('@source "./";');
-    expect(styles).toContain('@source "../shared";');
   });
 
   it('runs Tailwind through the Next PostCSS pipeline', () => {
