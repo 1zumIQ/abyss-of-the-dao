@@ -1,4 +1,4 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal } from '#test/helpers';
 import { __ogLayoutForTest } from '../src/server/og-render';
 
 type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];
@@ -67,19 +67,17 @@ describe('OG fragment context layout', () => {
   });
 
   it('keeps the fragment share message ellipsis inside the third visual row', () => {
-    const getMessageLayout = (__ogLayoutForTest as any).getMessageLayout;
-
-    expect(getMessageLayout).toEqual(expect.any(Function));
-
-    const layout = getMessageLayout(sharedMessage);
+    const layout = __ogLayoutForTest.getMessageLayout(sharedMessage);
     const lastLine = layout.visualLines.at(-1);
     const renderedText = layout.visualLines
-      .flatMap((line: any) => line.segments.map((segment: any) => segment.text))
+      .flatMap((line) => line.segments.map((segment) => segment.text))
       .join('');
 
     expect(layout.visualLines).toHaveLength(3);
     expect(renderedText).toMatch(/\.\.\.$/);
-    expect(lastLine?.contentWidthPx).toBeLessThanOrEqual(lastLine?.widthPx);
+    expect(lastLine).toBeDefined();
+    if (!lastLine) throw new Error('Expected a final visual line');
+    expect(lastLine.contentWidthPx).toBeLessThanOrEqual(lastLine.widthPx);
   });
 
   it('renders an expired share fallback image when the short link payload is missing', async () => {
@@ -97,7 +95,7 @@ describe('OG fragment context layout', () => {
           return null;
         },
       },
-      ImageResponse: FakeImageResponse as any,
+      ImageResponse: FakeImageResponse,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -127,7 +125,7 @@ describe('OG fragment context layout', () => {
           return null;
         },
       },
-      ImageResponse: FakeImageResponse as any,
+      ImageResponse: FakeImageResponse,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -153,7 +151,7 @@ describe('OG fragment context layout', () => {
           return null;
         },
       },
-      ImageResponse: FakeImageResponse as any,
+      ImageResponse: FakeImageResponse,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -183,7 +181,7 @@ describe('OG fragment context layout', () => {
           };
         },
       },
-      ImageResponse: FakeImageResponse as any,
+      ImageResponse: FakeImageResponse,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 

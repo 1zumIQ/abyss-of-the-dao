@@ -74,14 +74,27 @@ function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }
 
+type RegexScript = {
+  scriptName?: unknown;
+  replaceString?: unknown;
+};
+
+type VersionedSourceJson = {
+  data?: {
+    extensions?: {
+      regex_scripts?: RegexScript[];
+    };
+  };
+};
+
 function getMvuStatusScript(source: unknown): string {
-  const scripts = (source as any)?.data?.extensions?.regex_scripts;
+  const scripts = (source as VersionedSourceJson).data?.extensions?.regex_scripts;
   if (!Array.isArray(scripts)) {
     throw new Error('Missing data.extensions.regex_scripts');
   }
 
-  const script = scripts.find((item) => item?.scriptName === 'MVU状态栏');
-  if (!script?.replaceString) {
+  const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
+  if (typeof script?.replaceString !== 'string') {
     throw new Error('Missing enabled MVU状态栏 replaceString');
   }
 

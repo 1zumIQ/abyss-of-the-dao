@@ -1,8 +1,9 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { createShareHandlers } from './share-page';
+import type { SharePayload, ShareStore } from './share-store';
 
 type StoredShare = {
-  payload: unknown;
+  payload: SharePayload;
   ttlSeconds: number;
 };
 
@@ -17,16 +18,16 @@ function createMemoryStore() {
   return {
     records,
     store: {
-      async create(id: string, payload: any, ttlSeconds: number) {
+      async create(id: string, payload: SharePayload, ttlSeconds: number) {
         const key = `share:${id}`;
         if (records.has(key)) return false;
         records.set(key, { payload, ttlSeconds });
         return true;
       },
-      async get(id: string): Promise<any> {
+      async get(id: string) {
         return records.get(`share:${id}`)?.payload ?? null;
       },
-    },
+    } satisfies ShareStore,
   };
 }
 

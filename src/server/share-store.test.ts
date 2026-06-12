@@ -1,4 +1,4 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/helpers';
 import {
   SHARE_FRAGMENT_MAX_LENGTH,
   SHARE_MESSAGE_MAX_LENGTH,

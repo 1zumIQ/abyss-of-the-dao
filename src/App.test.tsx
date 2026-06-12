@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { StrictMode } from 'react';
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { App } from './App';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
 

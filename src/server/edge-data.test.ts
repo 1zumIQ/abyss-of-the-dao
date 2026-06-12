@@ -1,4 +1,4 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { findEdgeCharacterByName } from './edge-data';
 
 describe('edge data lookup', () => {

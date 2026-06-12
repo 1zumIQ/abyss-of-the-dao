@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Image, X } from 'lucide-react';
+import { Image as ImageIcon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VERSION_LABELS, type VersionKey } from '../../shared/version';
 import { ModalVersionSelect } from './ModalVersionSelect';
@@ -124,7 +124,7 @@ export function ModalVersionState({
                 </div>
               </div>
               <section className="c-character-modal__state" role="status" data-tone={status.kind === 'error' ? 'danger' : 'muted'}>
-                <Image aria-hidden="true" />
+                <ImageIcon aria-hidden="true" />
                 <p>{message}</p>
               </section>
             </div>

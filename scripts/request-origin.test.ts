@@ -1,4 +1,4 @@
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/helpers';
 import { getRequestOrigin } from '../src/server/request-url';
 
 describe('request origin resolution', () => {
