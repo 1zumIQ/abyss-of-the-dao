@@ -155,10 +155,10 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header-actions')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('display: flex;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('position: absolute;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-expanded-media-height) + 1.5rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-expanded-media-height) + 0.375rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('right: 0.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('z-index: 14;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-collapsed-media-height) + 1.5rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-collapsed-media-height) + 0.375rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('bottom: calc(100% + 0.375rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('z-index: 13;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('transform: translateY(0.5rem) scale(0.94);');
