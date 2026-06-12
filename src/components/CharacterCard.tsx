@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord, Gender } from '../domain/character';
-import type { VersionKey } from '../../shared/version';
+import type { VersionKey } from '../config/versions';
 import { FavoriteButton } from './FavoriteButton';
 
 interface CharacterCardProps {

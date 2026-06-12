@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, Mess
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import type { CharacterRecord } from '../domain/character';
-import type { VersionKey } from '../../shared/version';
+import type { VersionKey } from '../config/versions';
 import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import * as ReactMarkdownModule from 'react-markdown';
 import type { Components } from 'react-markdown';

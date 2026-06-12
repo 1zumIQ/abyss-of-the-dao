@@ -73,3 +73,9 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
 
 - The `dev` branch is the Vercel Preview deployment branch. Push to `dev` when the intended target is the preview Vercel page.
 - The `main` branch is the Vercel Production deployment branch. Pushing to `main` deploys the production Vercel page, so only push `main` when a production release is intended.
+
+## 5. Local Development Server
+
+- Prefer `vercel dev` on port `3000` for local preview and browser verification.
+- Before starting a development server, check whether port `3000` is already serving the project. If it is, reuse the existing server.
+- Start a new `vercel dev` server on port `3000` only when nothing is already running there.

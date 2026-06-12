@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../../shared/version';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../config/versions';
 import {
   AFFILIATIONS,
   GENDERS,

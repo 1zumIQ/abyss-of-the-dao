@@ -1,5 +1,5 @@
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../../shared/version';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../config/versions';
 
 interface ModalVersionSelectProps {
   version: VersionKey;

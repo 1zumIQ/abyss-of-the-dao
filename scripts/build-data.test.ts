@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
-import { CONCRETE_VERSION_KEYS } from '../shared/version';
+import { CONCRETE_VERSION_KEYS } from '../src/config/versions';
 import {
   getEdgeCharacterOutputPathForVersion,
   getEdgeIndexOutputPathForVersion,

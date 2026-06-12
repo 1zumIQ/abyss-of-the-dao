@@ -2,7 +2,7 @@ import { useState, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { VersionKey } from '../../shared/version';
+import type { VersionKey } from '../config/versions';
 
 interface ShareButtonProps {
   characterName: string;

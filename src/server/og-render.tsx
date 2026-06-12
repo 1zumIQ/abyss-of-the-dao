@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- ImageResponse JSX renders raw img elements, not next/image components. */
 import React from 'react';
-import type { CharacterRecord } from '../../shared/character';
-import { characterImageFor, displayRealmLabel } from '../../shared/character';
+import type { CharacterRecord } from '../domain/character';
+import { characterImageFor, displayRealmLabel } from '../domain/character';
 import {
   DEFAULT_SHARE_MESSAGE,
   DEFAULT_SHARE_REV,
@@ -10,11 +10,11 @@ import {
   normalizeShareId,
   normalizeShareMessage,
   normalizeShareRev,
-} from '../../shared/share';
+} from '../domain/share';
 import {
   LEGACY_SHARE_VERSION_KEY,
   normalizeVersionKey,
-} from '../../shared/version';
+} from '../config/versions';
 import { findEdgeCharacterByName } from './edge-data';
 import { getQueryParam, getRequestOrigin } from './request-url';
 import { upstashShareStore, type ShareStore } from './share-store';

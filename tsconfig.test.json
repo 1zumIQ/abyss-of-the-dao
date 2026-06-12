@@ -7,8 +7,7 @@
   "include": [
     "jest.setup.ts",
     "src",
-    "scripts",
-    "shared"
+    "scripts"
   ],
   "exclude": []
 }

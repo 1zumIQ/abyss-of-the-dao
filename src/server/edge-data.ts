@@ -1,5 +1,5 @@
-import type { CharacterRecord } from '../../shared/character';
-import { normalizeVersionKey, type VersionKey } from '../../shared/version';
+import type { CharacterRecord } from '../domain/character';
+import { normalizeVersionKey, type VersionKey } from '../config/versions';
 
 type EdgeIndex = {
   schemaVersion: 1;

@@ -1,6 +1,6 @@
-import type { CharacterRecord } from '../../shared/character';
-import type { ShareRev } from '../../shared/share';
-import { LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../../shared/version';
+import type { CharacterRecord } from '../domain/character';
+import type { ShareRev } from '../domain/share';
+import { LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
 import { findEdgeCharacterByName } from './edge-data';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './request-url';
 import {

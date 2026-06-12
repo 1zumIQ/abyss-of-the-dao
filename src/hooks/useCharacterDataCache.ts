@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { VersionKey } from '../../shared/version';
+import type { VersionKey } from '../config/versions';
 import type { CharacterData } from '../domain/character';
 import { loadCharacterData } from '../data/loadCharacterData';
 

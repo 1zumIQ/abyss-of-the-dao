@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { VERSION_LABELS, type VersionKey } from '../../shared/version';
+import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { ModalVersionSelect } from './ModalVersionSelect';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
