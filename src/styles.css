@@ -1108,6 +1108,7 @@ img {
   justify-content: space-between;
   gap: 16px;
   width: 100%;
+  margin-top: -6px;
 }
 
 .character-modal:not(.character-modal-state) .modal-header {
@@ -1131,6 +1132,7 @@ img {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
+  line-height: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
