@@ -20,7 +20,7 @@ describe('edge runtime safety', () => {
   it('keeps edge route sources free of Node and CommonJS APIs', () => {
     for (const file of edgeFiles) {
       const source = readFileSync(join(root, file), 'utf8');
-      expect(source, file).not.toMatch(/from ['"]node:/);
+      expect(source, file).not.toContain('node:');
       expect(source, file).not.toMatch(/require\s*\(/);
       expect(source, file).not.toContain('new Function');
       expect(source, file).not.toContain('@vercel/og');
