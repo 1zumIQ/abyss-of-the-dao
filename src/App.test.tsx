@@ -1014,6 +1014,9 @@ describe('App', () => {
     const infoGrid = dialog.querySelector('.c-info-grid');
     expect(infoGrid).not.toBeNull();
     expect(within(infoGrid as HTMLElement).getByText('别名')).toBeInTheDocument();
+    const aliasCard = infoGrid?.querySelector('.c-info-grid__alias');
+    expect(aliasCard).toBeInstanceOf(HTMLElement);
+    expect(aliasCard).not.toHaveClass('c-info-grid__alias--has-toggle');
     expect(within(infoGrid as HTMLElement).getByText('性别')).toBeInTheDocument();
     expect(within(dialog).getByText('女')).toBeInTheDocument();
     expect(within(infoGrid as HTMLElement).getByText('世界')).toBeInTheDocument();
@@ -1375,6 +1378,9 @@ describe('App', () => {
     const dialog = await screen.findByRole('dialog', { name: '冰凤' });
     const infoGrid = dialog.querySelector('.c-info-grid');
     expect(infoGrid).not.toBeNull();
+    const aliasCard = infoGrid?.querySelector('.c-info-grid__alias');
+    expect(aliasCard).toBeInstanceOf(HTMLElement);
+    expect(aliasCard).toHaveClass('c-info-grid__alias--has-toggle');
 
     // Should be truncated initially: should display the first few but not all, and should show '展开' button
     expect(within(infoGrid as HTMLElement).getByText('大周帝后、凤仪宫主、九天玄凤金红色凤袍')).toBeInTheDocument();
