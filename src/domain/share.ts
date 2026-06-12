@@ -28,6 +28,7 @@ export function normalizeShareLandingPayload(value: unknown): ShareLandingPayloa
   if (!name) return null;
 
   const version = normalizeVersionKey(payload.version);
+  if (!version) return null;
   const message = normalizeShareMessage(payload.message);
   const fragment = normalizeShareFragment(payload.fragment);
   const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
