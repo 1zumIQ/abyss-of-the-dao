@@ -5,7 +5,6 @@ import { describe, expect, it } from '@jest/globals';
 const root = resolve(import.meta.dirname, '../..');
 const edgeFiles = [
   'src/app/api/share/route.ts',
-  'src/app/api/og/route.tsx',
   'src/app/share/route.ts',
   'src/app/share/[id]/route.ts',
   'src/server/dataset.ts',
@@ -15,6 +14,7 @@ const edgeFiles = [
   'src/server/og-render.tsx',
   'src/server/og-assets.ts',
 ];
+const nodeRouteFiles = ['src/app/api/og/route.tsx'];
 
 describe('edge runtime safety', () => {
   it('keeps edge route sources free of Node and CommonJS APIs', () => {
@@ -32,6 +32,13 @@ describe('edge runtime safety', () => {
     for (const file of edgeFiles.filter((item) => item.startsWith('src/app/'))) {
       const source = readFileSync(join(root, file), 'utf8');
       expect(source).toContain("export const runtime = 'edge'");
+    }
+  });
+
+  it('keeps the OG image route on the Node runtime to avoid Edge bundle limits', () => {
+    for (const file of nodeRouteFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).toContain("export const runtime = 'nodejs'");
     }
   });
 });
