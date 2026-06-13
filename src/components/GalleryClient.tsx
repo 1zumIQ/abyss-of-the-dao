@@ -7,7 +7,7 @@ import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
 import { findCharacterByName } from '../domain/characterLookup';
-import { characterPath, versionPath } from '../domain/characterRoute';
+import { versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
 import { useLocalStorageState } from '../hooks/useLocalStorage';
@@ -65,6 +65,11 @@ function clearBootShareParams({ clearUrl }: { clearUrl: boolean }) {
 
 function hasVisibleShareContent(payload: ShareLandingPayload): boolean {
   return Boolean(payload.message || payload.fragment);
+}
+
+function modalVersionPath(version: VersionKey, characterName: string): string {
+  const params = new URLSearchParams({ name: characterName, version });
+  return `${versionPath(version)}?${params.toString()}`;
 }
 
 async function resolveShareLandingPayload(params: URLSearchParams): Promise<ShareLandingResolution> {
@@ -225,7 +230,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
   function changeModalVersion(nextVersion: VersionKey, characterName: string) {
     if (nextVersion === version) return;
-    router.push(characterPath(nextVersion, characterName));
+    router.push(modalVersionPath(nextVersion, characterName));
   }
 
   function resetFilters() {
