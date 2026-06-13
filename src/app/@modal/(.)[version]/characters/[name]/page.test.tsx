@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { UserPreferencesProvider } from '../../../../../components/UserPreferencesProvider';
 import ModalCharacterPage from './page';
 
 const redirectMock = jest.fn((path: string) => {
@@ -19,13 +20,18 @@ describe('intercepted character modal route', () => {
   beforeEach(() => {
     redirectMock.mockClear();
     notFoundMock.mockClear();
+    window.localStorage.clear();
   });
 
   it('renders a route-level modal for a canonical character', async () => {
-    render(await ModalCharacterPage({
-      params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-      searchParams: Promise.resolve({}),
-    }));
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        {await ModalCharacterPage({
+          params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+          searchParams: Promise.resolve({}),
+        })}
+      </UserPreferencesProvider>,
+    );
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
   });
