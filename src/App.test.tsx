@@ -356,7 +356,36 @@ describe('App', () => {
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
 
-  it('routes a direct share query to its requested version before opening modal data', async () => {
+  it('keeps modal version changes local to the open modal', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
+    renderGallery();
+
+    await screen.findByText('林若悠');
+    await user.click(screen.getByRole('link', { name: '查看 林若悠 详情' }));
+
+    let dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('5.1');
+
+    pushMock.mockClear();
+    replaceMock.mockClear();
+
+    await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '4.9' }));
+
+    await waitFor(() => {
+      dialog = screen.getByRole('dialog', { name: '林若悠' });
+      expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+    });
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+  });
+
+  it('opens a direct share query in a modal version without changing the gallery version', async () => {
     window.history.pushState(
       {},
       '',
@@ -365,12 +394,12 @@ describe('App', () => {
 
     renderGallery();
 
-    await waitFor(() => {
-      expect(replaceMock).toHaveBeenCalledWith(
-        '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
-      );
-    });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/v51');
+    expect(window.location.search).toBe('');
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
 
@@ -686,7 +715,7 @@ describe('App', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('routes a short fragment share to the stored payload version before opening modal data', async () => {
+  it('opens a short fragment share in the stored payload version without changing the gallery version', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
@@ -711,8 +740,10 @@ describe('App', () => {
     renderGallery();
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/v49?share=frag123xyz'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+    expect(replaceMock).not.toHaveBeenCalled();
     expect(window.location.href).not.toContain('这段很关键');
   });
 
@@ -862,7 +893,7 @@ describe('App', () => {
     expect(dialog.querySelector('.c-image-version-control')).not.toBeInTheDocument();
   });
 
-  it('navigates through the canonical character route when modal version changes', async () => {
+  it('keeps modal version changes off the canonical character route', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
 
@@ -875,16 +906,19 @@ describe('App', () => {
     const modalVersion = within(dialog).getByRole('combobox', { name: '详情版本' });
     expect(modalVersion).toHaveTextContent('5.1');
 
+    pushMock.mockClear();
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
+    await waitFor(() => {
+      expect(getModalVersionTag(screen.getByRole('dialog', { name: '林若悠' }))).toHaveTextContent('5.0');
+    });
+    expect(pushMock).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/));
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
 
-  it('navigates modal version changes for the currently displayed linked character', async () => {
+  it('keeps modal version changes local to the currently displayed linked character', async () => {
     const user = userEvent.setup();
     const dataWithLinkedCharacter = {
       ...mockData,
@@ -911,12 +945,14 @@ describe('App', () => {
     const qiaoDialog = await screen.findByRole('dialog', { name: '乔梦玉' });
     const modalVersion = within(qiaoDialog).getByRole('combobox', { name: '详情版本' });
 
+    pushMock.mockClear();
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
-    expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
-    expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E4%B9%94%E6%A2%A6%E7%8E%89&version=v50');
+    await waitFor(() => {
+      expect(getModalVersionTag(screen.getByRole('dialog', { name: '乔梦玉' }))).toHaveTextContent('5.0');
+    });
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it('keeps background character card images mounted while opening a modal from the gallery', async () => {

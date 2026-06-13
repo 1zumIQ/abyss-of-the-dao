@@ -1,7 +1,7 @@
 import type { CharacterRecord } from '../domain/character';
 import type { ShareRev } from '../domain/share';
 import { DEFAULT_VERSION_KEY, LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
-import { characterPath, versionPath } from '../domain/characterRoute';
+import { versionPath } from '../domain/characterRoute';
 import { findDatasetCharacterByName } from './dataset';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './request-url';
 import {
@@ -239,25 +239,21 @@ function buildExpiredShareResponse(origin: string) {
 function buildLandingRedirectPath({ character, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
   const concreteVersion = version ?? LEGACY_SHARE_VERSION_KEY;
   const isFragmentShare = rev === 2 || Boolean(fragment);
+  const targetPath = versionPath(DEFAULT_VERSION_KEY);
 
   if (shareId) {
-    if (!isFragmentShare) return characterPath(concreteVersion, character.name);
     const params = new URLSearchParams();
     params.set('share', shareId);
-    return `${versionPath(concreteVersion)}?${params.toString()}`;
-  }
-
-  if (!isFragmentShare) {
-    return characterPath(concreteVersion, character.name);
+    return `${targetPath}?${params.toString()}`;
   }
 
   const params = new URLSearchParams();
   params.set('name', character.name);
   params.set('version', concreteVersion);
-  if (rev) params.set('rev', String(rev));
+  if (isFragmentShare && rev) params.set('rev', String(rev));
   if (message) params.set('message', message);
   if (fragment) params.set('fragment', fragment);
-  return `${versionPath(concreteVersion)}?${params.toString()}`;
+  return `${targetPath}?${params.toString()}`;
 }
 
 function buildShareHtml({ character, origin, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
