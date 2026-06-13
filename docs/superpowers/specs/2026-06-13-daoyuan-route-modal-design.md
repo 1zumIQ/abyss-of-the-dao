@@ -113,7 +113,7 @@ export default function RootLayout({
   -> Gallery 挂载 ShareLandingController
   -> GET /api/share?id=<id>&format=json
   -> 得到 { name, version, fragment, message, rev }
-  -> router.replace('/v51') 清理背景 URL 中的入口 query
+  -> window.history.replaceState(null, '', '/v51') 同步清理背景 URL 中的入口 query
   -> router.push('/<version>/characters/<canonicalName>?share=<id>')
   -> 根 @modal 拦截软导航，打开人物详情 modal
   -> modal route 用 share=<id> 读取分享上下文并渲染高亮
@@ -121,7 +121,14 @@ export default function RootLayout({
 
 短链不把 `fragment` 或 `message` 展开到最终 URL。modal route 可以按 `share=<id>` 读取同一个 share payload，得到 `fragment/message/rev/version`。如果 share 已过期，Gallery 显示当前过期提示，不导航到人物 modal。
 
-`replace` 再 `push` 是硬性流程：背景历史项先清理成 `/v51`，再新增人物 modal 历史项。这样关闭 modal 的 `router.back()` 会回到干净 Gallery，而不是回到 `/v51?share=<id>` 并再次触发分享。
+同步 `replaceState` 再 `router.push` 是硬性流程：背景历史项先清理成 `/v51`，再新增人物 modal 历史项。这样关闭 modal 的 `router.back()` 会回到干净 Gallery，而不是回到 `/v51?share=<id>` 并再次触发分享。
+
+这里不能连续同步调用 `router.replace('/v51')` 和 `router.push(modalPath)`。App Router 的 `useRouter` 导航是 React transition 状态更新，连续 replace/push 可能被 batching 合并或丢弃 replace，导致背景历史仍带分享入口 query。`ShareLandingController` 必须用原生 Browser History API 同步改写当前历史项，再用 Next router 触发软导航：
+
+```ts
+window.history.replaceState(null, '', cleanBackgroundPath);
+router.push(characterModalPath);
+```
 
 ### Direct Share
 
@@ -129,7 +136,7 @@ export default function RootLayout({
 /v51?name=林若悠&version=v49&fragment=...&message=...&rev=2
   -> Gallery 挂载 ShareLandingController
   -> 解析 direct share query
-  -> router.replace('/v51') 清理背景 URL
+  -> window.history.replaceState(null, '', '/v51') 同步清理背景 URL
   -> router.push('/v49/characters/林若悠?fragment=...&message=...&rev=2')
   -> 根 @modal 拦截软导航，打开 v49 人物详情 modal
   -> 背景 Gallery 保持 v51，不写 localStorage
@@ -172,7 +179,8 @@ Direct share 继续保留 `fragment/message/rev` query，因为这是当前长�
 - 读取当前 Gallery URL 的分享入口参数。
 - 请求短链 JSON 或解析 direct share。
 - 校验版本和人物名，必要时先解析 canonical name。
-- 先 `router.replace(cleanBackgroundPath)`，再 `router.push(characterModalPath)`。
+- 先 `window.history.replaceState(null, '', cleanBackgroundPath)`，再 `router.push(characterModalPath)`。
+- 不在同一个 effect 中连续调用 `router.replace` 和 `router.push`。
 - 在 StrictMode 下避免重复导航。
 - 不写 defaultVersion/localStorage。
 
@@ -212,8 +220,10 @@ Gallery 和 modal 都通过 provider 读取收藏状态，避免根级 `@modal` 
 - 遮罩、焦点管理、Escape、点击遮罩关闭。
 - body scroll lock。
 - 移动端展开/折叠和图片交互。
-- 关闭时优先 `router.back()`。
-- 如果当前历史无法回到 Gallery，则 `router.replace(backgroundGalleryPath)`。
+- 记录当前 modal session 的 `backgroundGalleryPath` 和 modal 内人物历史层级。
+- 关闭控件、Escape 和点击遮罩关闭的是整个 modal，不是返回上一角色。
+- 当前 modal session 只有一层且上一条历史可确认是背景 Gallery 时，关闭使用 `router.back()`。
+- 当前 modal session 有多层人物历史时，关闭应一次性退回背景 Gallery，例如按记录层级使用 `window.history.go(-modalDepth)`；无法确认时 fallback 到 `router.replace(backgroundGalleryPath)`。
 
 `backgroundGalleryPath` 可以由 `ShareLandingController` 在 sessionStorage 中记录，也可以从当前 provider/defaultVersion 推导。普通从 Gallery 点击打开的 modal 应优先依赖浏览器历史。
 
@@ -253,9 +263,37 @@ type CharacterDetailRouteData = {
 - 版本切换：`router.push(characterPath(nextVersion, currentName))`，用户主动切换后清掉分享上下文。
 - 人物名称链接：`router.push(characterPath(currentVersion, linkedCanonicalName))`，普通人物跳转清掉分享上下文。
 - 上一/下一：基于当前 modal route 的同版本索引导航，不读取背景 Gallery 的筛选结果。
-- 关闭：`router.back()` 回到背景 Gallery；没有可用背景时 fallback 到 `/<defaultVersion>` 或记录的 background path。
+- 左上角返回上一角色：只在 modal 内人物层级存在时返回上一人物。
+- 关闭：回到背景 Gallery；没有可用背景时 fallback 到 `/<defaultVersion>` 或记录的 background path。
 
 筛选结果只影响背景 Gallery 列表，不影响 modal 内上一/下一。这避免把复杂筛选状态塞进 URL，也让 modal route 可以独立渲染。
+
+### 上一/下一规则
+
+上一/下一必须只依赖当前 modal route 的 `version` 和服务端返回的 `charactersForNavigation`：
+
+- 导航列表按当前版本数据源的稳定人物顺序排列，通常是 `src/gen/datasets/<version>/index.json` 的顺序。
+- 当前人物先通过 canonical name 或 id 定位到该列表中的唯一项；alias 只参与解析，不作为列表项。
+- `下一` 从当前索引加一，`上一` 从当前索引减一。
+- 列表循环导航：最后一个人物的 `下一` 指向第一个人物，第一个人物的 `上一` 指向最后一个人物。
+- 列表长度小于等于 1，或当前人物无法定位时，上一/下一按钮、键盘方向键和移动端 swipe 都禁用。
+- 导航目标必须使用 canonical name 构造 `characterPath(currentVersion, target.name)`，不能保留 alias URL。
+- 上一/下一属于主动浏览，会清掉 `share`、`fragment`、`message`、`rev`，目标 URL 不继承分享 query。
+- 上一/下一不读取背景 Gallery 的搜索、筛选、收藏、滚动位置，也不受背景版本影响。
+- 桌面按钮、移动端覆盖按钮、键盘方向键和 swipe 必须共用同一套索引计算，不能各自实现不同边界规则。
+
+### 人物链接、alias 和上一级返回
+
+正文中的人物名链接和 alias 链接都属于 modal 内层级导航，但规则和上一/下一不同：
+
+- 点击正文人物名或 alias 时，先在当前版本人物索引中解析到 canonical target，再 `router.push(characterPath(currentVersion, canonicalTarget.name))`。
+- 内部链接不得故意 push alias URL 再依赖 route redirect；canonical 化必须发生在 push 前。
+- 这类跳转会新增一个 modal 内人物历史层级，并显示左上角 `返回上一角色` 控件。
+- 左上角 `返回上一角色` 只返回 modal 内上一级人物，不关闭 modal，也不回到背景 Gallery。
+- 当可以确认浏览器上一条历史就是同一 modal session 的上一人物时，左上角返回调用 `router.back()`。
+- 如果上一层路径由组件记录但浏览器历史不可确认，左上角返回 fallback 为 `router.replace(previousModalPath)`，避免误退到背景 Gallery 或站外页面。
+- 直接访问、刷新或外部进入 alias URL 时，route 层 redirect 到 canonical URL；由于没有 modal 内上一级，左上角 `返回上一角色` 不显示。
+- 用户通过正文 alias 从 A 跳到 B 后，URL 应为 B 的 canonical path；点击左上角返回后回到 A 的 canonical modal path，并保持背景 Gallery 不变。
 
 分享上下文只在分享场景内保留：
 
@@ -290,8 +328,9 @@ type CharacterDetailRouteData = {
 ### 单元和组件测试
 
 - `ShareLandingController`：
-  - `/v51?share=<id>` 先 replace 到 `/v51`，再 push 到 `/<payload.version>/characters/<name>?share=<id>`。
-  - direct share 先 replace 到 `/v51`，再 push 到 `/<query.version>/characters/<name>?fragment=...&message=...&rev=...`。
+  - `/v51?share=<id>` 先用 `window.history.replaceState(null, '', '/v51')` 同步清理背景 URL，再 push 到 `/<payload.version>/characters/<name>?share=<id>`。
+  - direct share 先用 `window.history.replaceState(null, '', '/v51')` 同步清理背景 URL，再 push 到 `/<query.version>/characters/<name>?fragment=...&message=...&rev=...`。
+  - 不在同一轮 effect 中连续调用 `router.replace` 和 `router.push`。
   - 不写 defaultVersion/localStorage。
   - StrictMode 下不重复导航。
   - `C++`、`A+B` 不被二次解码破坏。
@@ -303,8 +342,11 @@ type CharacterDetailRouteData = {
 
 - `CharacterModalShell`：
   - 渲染 `aria-modal`、焦点陷阱、Escape、遮罩关闭。
-  - 关闭调用 `router.back()`，fallback 时 replace 到 background path。
-  - 版本切换和人物链接使用 `router.push`。
+  - 首层 modal 关闭调用 `router.back()` 回到背景 Gallery；多层 modal 人物历史关闭按记录层级一次性回到背景 Gallery。
+  - 无法确认可回退背景时，关闭 fallback 到 `router.replace(backgroundGalleryPath)`。
+  - 版本切换、上一/下一和人物链接使用 `router.push`。
+  - 上一/下一按当前版本完整索引循环导航，列表长度小于等于 1 时禁用。
+  - 正文 alias 跳转前解析 canonical path，左上角返回只返回 modal 内上一人物。
 
 - `StandaloneCharacterPage`：
   - 直接渲染人物详情内容。
@@ -327,15 +369,18 @@ type CharacterDetailRouteData = {
 3. `/v51?name=林若悠&version=v49&fragment=...` 最终显示 v49 modal，背景 Gallery 保持 v51。
 4. `/share/:id` 最终显示人物 modal，短链 fragment 高亮仍存在，最终 URL 不展开 fragment。
 5. modal 内切换到 `5.0`，URL 和内容都变为 `/v50/characters/<name>`。
-6. modal 内人物链接跳转继续在 modal 中打开目标人物。
-7. 浏览器后退关闭 modal，回到干净背景 Gallery。
-8. 移动端 `390x844` 下 modal 宽度稳定，不因角色图片比例跳变。
-9. Network 中没有旧 `/data/v*.json` 客户端请求。
+6. modal 内上一/下一按当前版本完整索引循环导航，不受背景筛选影响，并清掉分享 query。
+7. modal 内正文 alias 链接跳到 canonical 目标人物后，左上角返回回到上一级 canonical modal URL，不关闭 modal。
+8. 首层 modal 中浏览器后退关闭 modal，回到干净背景 Gallery。
+9. 移动端 `390x844` 下 modal 宽度稳定，不因角色图片比例跳变。
+10. Network 中没有旧 `/data/v*.json` 客户端请求。
 
 ## 风险与缓解
 
 - 根级 `@modal` 不在 `GalleryClient` 子树中，不能直接拿 Gallery state。通过 `UserPreferencesProvider` 共享收藏和 defaultVersion，筛选状态明确不共享。
-- 分享入口如果只用 `replace`，关闭 modal 可能离开站点。通过 `replace(cleanBackground)` 再 `push(modalPath)` 保留可回退的背景历史。
+- 分享入口如果只用 `replace`，关闭 modal 可能离开站点。通过 `window.history.replaceState(null, '', cleanBackgroundPath)` 再 `router.push(modalPath)` 保留可回退的背景历史。
+- 分享入口如果连续调用 `router.replace` 和 `router.push`，App Router transition 可能丢掉 replace。背景 URL 清理必须用同步 Browser History API 完成。
+- modal 内正文 alias 导航和关闭 modal 都会使用浏览器历史。需要记录 modal 内人物层级，确保左上角返回只退到上一人物，关闭操作仍回到背景 Gallery。
 - 短链 payload 可能被 Gallery 和 modal route 各读取一次。先接受这点，用现有 share store 缓存和轻量 JSON 控制风险；需要时再加客户端传递优化。
 - Jest 难以完全模拟 App Router intercepting 行为。单元测试锁住导航意图，最终用浏览器 smoke 验证软导航、刷新和后退语义。
 - 一次性路由化改动较大。实现计划应按测试、slot、Gallery 拆分、详情内容拆分、modal route、分享验收的顺序推进，每一步都保持可验证。
@@ -348,6 +393,9 @@ type CharacterDetailRouteData = {
 - `src/app/[version]/characters/[name]/page.tsx` 是独立详情页，不通过 Gallery 假装 modal。
 - `/share/:id` 和 direct share 最终都打开人物 modal，并保留分享高亮能力。
 - 分享打开的 modal 版本不写入 defaultVersion/localStorage。
-- 后退关闭 modal 回到背景 Gallery，不重复触发 share landing。
+- 分享入口背景 URL 用原生 `window.history.replaceState` 同步清理，不连续调用 `router.replace` 和 `router.push`。
+- modal 上一/下一按当前版本完整索引循环导航，和背景筛选状态解耦。
+- modal 内 alias 链接跳转 canonical 目标后，左上角返回回到上一级 modal 人物，不误退到背景 Gallery。
+- 首层 modal 后退关闭回到背景 Gallery，不重复触发 share landing。
 - `pnpm test`、`pnpm build` 通过。
 - 浏览器 smoke 覆盖 Gallery 点击、direct share、短链、刷新详情页、modal 内版本切换和移动端布局。
