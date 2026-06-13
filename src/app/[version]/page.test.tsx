@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import RootPage from '../page';
 import VersionPage, { dynamicParams, generateStaticParams } from './page';
 
@@ -26,6 +27,7 @@ jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 describe('version app routes', () => {
@@ -62,7 +64,11 @@ describe('version app routes', () => {
   });
 
   it('renders a version page from server data', async () => {
-    render(await VersionPage({ params: Promise.resolve({ version: 'v51' }) }));
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        {await VersionPage({ params: Promise.resolve({ version: 'v51' }) })}
+      </UserPreferencesProvider>,
+    );
 
     expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
     expect(screen.getByText('林若悠')).toBeInTheDocument();
