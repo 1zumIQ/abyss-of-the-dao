@@ -24,15 +24,16 @@ const character = {
 } satisfies CharacterRecord;
 
 describe('CharacterDetailView', () => {
-  it('renders character details without browser-only modal behavior', () => {
+  it('renders the standalone character detail page without browser-only modal behavior', () => {
     render(<CharacterDetailView character={character} version="v51" />);
 
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
     expect(screen.getByText('5.1')).toBeInTheDocument();
-    expect(screen.getByText('玉灵宫圣女')).toBeInTheDocument();
+    expect(screen.getAllByText('玉灵宫圣女').length).toBeGreaterThan(0);
     expect(screen.getByText('玄仙初期')).toBeInTheDocument();
     expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
