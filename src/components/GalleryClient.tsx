@@ -32,6 +32,7 @@ let bootShareSearch: string | null = null;
 type ShareLandingResolution = {
   payload: ShareLandingPayload | null;
   expired: boolean;
+  retryable: boolean;
 };
 
 type ModalSelection = {
@@ -59,15 +60,17 @@ function readBootShareParams(): URLSearchParams {
   const params = new URLSearchParams(window.location.search);
   if (hasShareLandingParams(params)) {
     bootShareSearch = window.location.search;
-    window.history.replaceState({}, '', window.location.pathname);
     return params;
   }
 
   return new URLSearchParams(bootShareSearch ?? window.location.search);
 }
 
-function clearBootShareParams() {
+function clearBootShareParams({ clearUrl }: { clearUrl: boolean }) {
   bootShareSearch = null;
+  if (clearUrl && hasShareLandingParams(new URLSearchParams(window.location.search))) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
 }
 
 function hasVisibleShareContent(payload: ShareLandingPayload): boolean {
@@ -80,12 +83,12 @@ async function resolveShareLandingPayload(params: URLSearchParams): Promise<Shar
     try {
       const response = await fetch(`/api/share?id=${encodeURIComponent(shareId)}&format=json`);
       if (response.status === 410) {
-        return { payload: null, expired: true };
+        return { payload: null, expired: true, retryable: false };
       }
-      if (!response.ok) return { payload: null, expired: false };
-      return { payload: normalizeShareLandingPayload(await response.json()), expired: false };
+      if (!response.ok) return { payload: null, expired: false, retryable: true };
+      return { payload: normalizeShareLandingPayload(await response.json()), expired: false, retryable: false };
     } catch {
-      return { payload: null, expired: false };
+      return { payload: null, expired: false, retryable: true };
     }
   }
 
@@ -98,6 +101,7 @@ async function resolveShareLandingPayload(params: URLSearchParams): Promise<Shar
       fragment: normalizeDirectShareText(params.get('fragment')),
     }),
     expired: params.get(SHARE_EXPIRED_PARAM) === '1',
+    retryable: false,
   };
 }
 
@@ -179,7 +183,11 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
       const landingResolution = await resolveShareLandingPayload(params);
       if (isStaleBoot()) return;
-      clearBootShareParams();
+      if (landingResolution.retryable) {
+        clearBootShareParams({ clearUrl: false });
+        return;
+      }
+      clearBootShareParams({ clearUrl: true });
 
       const landingPayload = landingResolution.payload;
       const requestedVersion = landingPayload?.version ?? normalizeVersionKey(params.get('version'));
@@ -208,7 +216,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
         });
       }
 
-      clearBootShareParams();
+      clearBootShareParams({ clearUrl: true });
     }
 
     boot().catch((reason: unknown) => {
@@ -216,7 +224,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
         const message = reason instanceof Error ? reason.message : '人物数据加载失败';
         if (!dataRef.current) setError(message);
         else setShareToastMessage(message);
-        clearBootShareParams();
+        clearBootShareParams({ clearUrl: true });
       }
     });
 
@@ -312,7 +320,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   function changeVersion(nextVersion: VersionKey) {
     if (nextVersion === version) return;
     bootGenerationRef.current += 1;
-    clearBootShareParams();
+    clearBootShareParams({ clearUrl: true });
     pendingVersionNavigationRef.current = nextVersion;
     setSelected(null);
     setModalError('');
