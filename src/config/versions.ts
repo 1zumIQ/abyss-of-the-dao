@@ -31,7 +31,3 @@ export function isConcreteVersionKey(value: VersionKey): value is ConcreteVersio
 export function resolveConcreteVersionKey(version: VersionKey): ConcreteVersionKey {
   return version;
 }
-
-export function dataPathForVersion(version: VersionKey): `data/${VersionKey}.json` {
-  return `data/${version}.json`;
-}

@@ -4,9 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CONCRETE_VERSION_KEYS,
-  dataPathForVersion,
   type ConcreteVersionKey,
-  type VersionKey,
 } from '../src/config/versions';
 import {
   buildCharacterData,
@@ -29,10 +27,6 @@ type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
   return sourceJsonPaths[version];
-}
-
-export function getOutputPathForVersion(version: VersionKey): string {
-  return path.join(root, 'public', dataPathForVersion(version));
 }
 
 export function getDatasetManifestOutputPath(): string {
@@ -198,6 +192,10 @@ function writeJsonFile(outputPath: string, data: unknown) {
   fs.writeFileSync(outputPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
 }
 
+function removePublicDataArtifacts() {
+  fs.rmSync(path.join(root, 'public', 'data'), { recursive: true, force: true });
+}
+
 function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
   fs.rmSync(path.join(root, 'src', 'gen', 'datasets', version), { recursive: true, force: true });
 
@@ -274,11 +272,7 @@ function writeDatasetManifest(datasets: Record<ConcreteVersionKey, ReturnType<ty
   fs.writeFileSync(outputPath, `${lines.join('\n')}`, 'utf8');
 }
 
-function writeCharacterData(version: VersionKey, data: unknown) {
-  writeJsonFile(getOutputPathForVersion(version), data);
-}
-
-function logDataSummary(version: VersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
+function logDataSummary(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
   const missingImage = data.characters.filter((item) => !item.image).map((item) => item.name);
@@ -291,7 +285,6 @@ function logDataSummary(version: VersionKey, data: ReturnType<typeof buildCharac
   console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
   console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
   console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
-  console.log(`[data:${version}] wrote ${path.relative(root, getOutputPathForVersion(version))}`);
   console.log(`[dataset:${version}] wrote ${path.relative(root, getDatasetIndexOutputPathForVersion(version))}`);
 }
 
@@ -312,13 +305,13 @@ function main() {
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
   const datasets = {} as Record<ConcreteVersionKey, ReturnType<typeof buildCharacterData>>;
+  removePublicDataArtifacts();
 
   for (const version of CONCRETE_VERSION_KEYS) {
     const imageMaps = imageMapsForVersion(version, mvuImages);
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
     const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
     datasets[version] = data;
-    writeCharacterData(version, data);
     writeDataset(version, data);
     logDataSummary(version, data, overlays);
   }

@@ -7,7 +7,6 @@ import {
   VERSION_KEYS,
   VERSION_LABELS,
   VERSION_SELECTOR_ORDER,
-  dataPathForVersion,
   normalizeVersionKey,
   resolveConcreteVersionKey,
   versionKeyOrDefault,
@@ -33,13 +32,10 @@ describe('version helpers', () => {
     expect(versionKeyOrDefault('latest')).toBe('v51');
   });
 
-  it('maps concrete versions to concrete data files', () => {
+  it('maps concrete versions to themselves for compatibility helpers', () => {
     expect(resolveConcreteVersionKey('v49')).toBe('v49');
     expect(resolveConcreteVersionKey('v50')).toBe('v50');
     expect(resolveConcreteVersionKey('v51')).toBe('v51');
-    expect(dataPathForVersion('v49')).toBe('data/v49.json');
-    expect(dataPathForVersion('v50')).toBe('data/v50.json');
-    expect(dataPathForVersion('v51')).toBe('data/v51.json');
   });
 
   it('has labels for concrete selector options only', () => {

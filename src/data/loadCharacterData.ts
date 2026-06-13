@@ -1,21 +1,28 @@
-import { dataPathForVersion, normalizeVersionKey, type VersionKey } from '../config/versions';
+import { normalizeVersionKey, type VersionKey } from '../config/versions';
 import type { CharacterData } from '../domain/character';
+import { datasetCharacterLoaders, datasetIndexLoaders } from '../gen/datasets/manifest';
 
 export async function loadCharacterData(version: VersionKey): Promise<CharacterData> {
-  const dataPath = dataPathForVersion(version);
-  const response = await fetch(new URL(dataPath, document.baseURI).toString());
-  if (!response.ok) {
-    throw new Error(`无法加载 ${dataPath}: ${response.status}`);
+  const index = await datasetIndexLoaders[version]();
+  if (index.schemaVersion !== 1 || normalizeVersionKey(index.sourceVersion) !== version || !Array.isArray(index.characters)) {
+    throw new Error(`${version} 数据索引格式不正确`);
   }
 
-  const data = (await response.json()) as CharacterData;
-  if (
-    data.schemaVersion !== 2 ||
-    normalizeVersionKey(data.sourceVersion) !== version ||
-    !Array.isArray(data.characters)
-  ) {
-    throw new Error(`${dataPath} 格式不正确`);
-  }
+  const characters = await Promise.all(
+    index.characters.map(async (entry) => {
+      const file = await datasetCharacterLoaders[version][entry.id]?.();
+      if (file?.schemaVersion !== 1 || normalizeVersionKey(file.sourceVersion) !== version || file.character?.id !== entry.id) {
+        throw new Error(`${version} 角色数据格式不正确`);
+      }
+      return file.character;
+    }),
+  );
 
-  return data;
+  return {
+    schemaVersion: 2,
+    sourceVersion: version,
+    generatedAt: index.generatedAt,
+    stats: index.stats,
+    characters,
+  };
 }

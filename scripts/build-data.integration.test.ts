@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import fs, { readFileSync } from 'node:fs';
-import path, { resolve } from 'node:path';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import {
   buildCharacterData,
@@ -192,9 +192,7 @@ describe('real data build', () => {
       });
       expect(output).toContain('[dataset:v51] wrote src/gen/datasets/v51/index.json');
 
-      const data51 = JSON.parse(fs.readFileSync(path.join(root, 'public/data/v51.json'), 'utf8')) as ReturnType<
-        typeof buildCharacterData
-      >;
+      const publicDataPath = path.join(root, 'public/data');
       const datasetIndex = JSON.parse(fs.readFileSync(path.join(root, 'src/gen/datasets/v51/index.json'), 'utf8')) as {
         schemaVersion: number;
         sourceVersion: string;
@@ -202,26 +200,34 @@ describe('real data build', () => {
         stats: ReturnType<typeof buildCharacterData>['stats'];
         characters: Array<{ id: number; name: string; aliases: string[] }>;
       };
-      const v51DatasetIndex = JSON.parse(
-        readFileSync(resolve(process.cwd(), 'src/gen/datasets/v51/index.json'), 'utf8'),
-      ) as { stats?: { characterCount?: number }; characters: unknown[] };
+      const linCharacterFile = JSON.parse(
+        fs.readFileSync(path.join(root, 'src/gen/datasets/v51/characters/2.json'), 'utf8'),
+      ) as {
+        schemaVersion: number;
+        sourceVersion: string;
+        character: { id: number; name: string; aliases: string[]; image: string };
+      };
       const manifest = fs.readFileSync(path.join(root, 'src/gen/datasets/manifest.ts'), 'utf8');
 
-      expect(v51DatasetIndex.stats?.characterCount).toBe(v51DatasetIndex.characters.length);
-
-      expect(datasetIndex).toEqual({
+      expect(fs.existsSync(publicDataPath)).toBe(false);
+      expect(datasetIndex.schemaVersion).toBe(1);
+      expect(datasetIndex.sourceVersion).toBe('v51');
+      expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
+      expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
+      expect(linCharacterFile).toMatchObject({
         schemaVersion: 1,
         sourceVersion: 'v51',
-        generatedAt: data51.generatedAt,
-        stats: data51.stats,
-        characters: data51.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
+        character: {
+          name: '林若悠',
+          aliases: ['玉灵宫圣女', '空明幻体'],
+          image: expect.stringContaining('https://'),
+        },
       });
-
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
 
       const linEntry = datasetIndex.characters.find((item) => item.name === '林若悠');
       expect(linEntry).toEqual({
-        id: data51.characters.find((item) => item.name === '林若悠')?.id,
+        id: linCharacterFile.character.id,
         name: '林若悠',
         aliases: ['玉灵宫圣女', '空明幻体'],
       });

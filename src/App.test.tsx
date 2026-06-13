@@ -6,11 +6,16 @@ import { App } from './App';
 import { GalleryClient } from './components/GalleryClient';
 import type { CharacterData } from './domain/character';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
+import { loadCharacterData } from './data/loadCharacterData';
 
 const pushMock = jest.fn();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
+}));
+
+jest.mock('./data/loadCharacterData', () => ({
+  loadCharacterData: jest.fn(),
 }));
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
@@ -91,7 +96,7 @@ const mockV49Data: CharacterData = {
   ],
 };
 
-const mockV50Data = {
+const mockV50Data: CharacterData = {
   ...mockData,
   sourceVersion: 'v50',
   characters: [
@@ -103,16 +108,21 @@ const mockV50Data = {
   ],
 };
 
-function deferredJsonResponse(data: unknown) {
-  let resolveResponse!: (response: Response) => void;
-  const responsePromise = new Promise<Response>((resolve) => {
-    resolveResponse = resolve;
+const mockLoadCharacterData = jest.mocked(loadCharacterData);
+
+function mockDataForVersion(version: 'v49' | 'v50' | 'v51'): CharacterData {
+  if (version === 'v49') return mockV49Data;
+  if (version === 'v50') return mockV50Data;
+  return mockData;
+}
+
+function deferredData(data: CharacterData) {
+  let resolveData!: () => void;
+  const dataPromise = new Promise<CharacterData>((resolve) => {
+    resolveData = () => resolve(data);
   });
 
-  return {
-    responsePromise,
-    resolveResponse: () => resolveResponse({ ok: true, json: async () => data } as Response),
-  };
+  return { dataPromise, resolveData };
 }
 
 function getVersionCombobox(): HTMLElement {
@@ -157,14 +167,11 @@ describe('App', () => {
     pushMock.mockClear();
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
+    mockLoadCharacterData.mockImplementation(async (version) => mockDataForVersion(version));
     stubGlobal(
       'fetch',
       jest.fn(async (input: string | URL) => {
-        const url = String(input);
-        if (url.endsWith('/data/v49.json')) {
-          return { ok: true, json: async () => mockV49Data } as Response;
-        }
-        return { ok: true, json: async () => mockData } as Response;
+        throw new Error(`Unexpected fetch: ${String(input)}`);
       }),
     );
   });
@@ -188,7 +195,7 @@ describe('App', () => {
     expect(dialog).toHaveTextContent('空明幻体');
     await flushEffects();
 
-    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
+    expect(mockLoadCharacterData).not.toHaveBeenCalledWith('v51');
   });
 
   it('uses canonical detail URLs for character cards while preserving modal open behavior', async () => {
@@ -223,20 +230,16 @@ describe('App', () => {
   });
 
   it('shows loading and passes default wrapper data to the gallery', async () => {
-    const deferredV51 = deferredJsonResponse(mockData);
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/data/v51.json')) return deferredV51.responsePromise;
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
+    const deferredV51 = deferredData(mockData);
+    mockLoadCharacterData.mockImplementationOnce(async () => deferredV51.dataPromise);
 
     render(<App />);
 
     expect(screen.getByText('正在读取人物数据...')).toBeInTheDocument();
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/)));
+    await waitFor(() => expect(mockLoadCharacterData).toHaveBeenCalledWith('v51'));
 
     await act(async () => {
-      deferredV51.resolveResponse();
+      deferredV51.resolveData();
     });
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
@@ -245,12 +248,12 @@ describe('App', () => {
   });
 
   it('shows wrapper error state when default data load fails', async () => {
-    jest.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) } as Response);
+    mockLoadCharacterData.mockRejectedValueOnce(new Error('v51 dataset unavailable'));
 
     render(<App />);
 
     expect(screen.getByText('正在读取人物数据...')).toBeInTheDocument();
-    expect(await screen.findByText('无法加载 data/v51.json: 503')).toBeInTheDocument();
+    expect(await screen.findByText('v51 dataset unavailable')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
@@ -395,9 +398,6 @@ describe('App', () => {
 
   it('keeps the current page visible while navigating to a new page version', async () => {
     const user = userEvent.setup();
-    jest.mocked(fetch).mockImplementation(async () => {
-      return { ok: true, json: async () => mockData } as Response;
-    });
 
     renderGallery();
 
@@ -408,7 +408,7 @@ describe('App', () => {
     expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
     expect(pushMock).toHaveBeenCalledWith('/v49');
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
-    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+    expect(mockLoadCharacterData).not.toHaveBeenCalledWith('v49');
   });
 
   it('opens a direct share in the shared version without changing the page default version', async () => {
@@ -427,7 +427,7 @@ describe('App', () => {
     expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
     expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
     expect(dialog).not.toHaveTextContent('分享来自');
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+    expect(mockLoadCharacterData).toHaveBeenCalledWith('v49');
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
 
@@ -682,7 +682,7 @@ describe('App', () => {
     expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.search).toBe('');
-    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/latest\.json$/));
+    expect(mockLoadCharacterData).not.toHaveBeenCalledWith('latest');
   });
 
   it('shows the inline comment button for a fragment share even without a custom message', async () => {
@@ -774,17 +774,7 @@ describe('App', () => {
           },
         );
       }
-      if (url.endsWith('/data/v49.json')) {
-        return {
-          ok: true,
-          json: async () => mockV49Data,
-        } as Response;
-      }
-
-      return {
-        ok: true,
-        json: async () => mockData,
-      } as Response;
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
     renderGallery();
@@ -824,7 +814,11 @@ describe('App', () => {
   it('does not re-resolve a short share while loading shared-version modal data', async () => {
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
-    const deferredV49 = deferredJsonResponse(mockV49Data);
+    const deferredV49 = deferredData(mockV49Data);
+    mockLoadCharacterData.mockImplementation(async (version) => {
+      if (version === 'v49') return deferredV49.dataPromise;
+      return mockDataForVersion(version);
+    });
 
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
@@ -839,8 +833,7 @@ describe('App', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
-      if (url.endsWith('/data/v49.json')) return deferredV49.responsePromise;
-      return { ok: true, json: async () => mockData } as Response;
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
     renderGallery();
@@ -851,7 +844,7 @@ describe('App', () => {
 
     expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
 
-    deferredV49.resolveResponse();
+    deferredV49.resolveData();
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveTextContent('4.9 林若悠设定');
   });
 
@@ -859,6 +852,10 @@ describe('App', () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
+    mockLoadCharacterData.mockImplementation(async (version) => {
+      if (version === 'v49') throw new Error('v49 unavailable');
+      return mockDataForVersion(version);
+    });
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
@@ -875,10 +872,7 @@ describe('App', () => {
           },
         );
       }
-      if (url.endsWith('/data/v49.json')) {
-        throw new Error('v49 unavailable');
-      }
-      return { ok: true, json: async () => mockData } as Response;
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
     renderGallery();
@@ -897,7 +891,11 @@ describe('App', () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
-    const deferredV50 = deferredJsonResponse(mockV50Data);
+    const deferredV50 = deferredData(mockV50Data);
+    mockLoadCharacterData.mockImplementation(async (version) => {
+      if (version === 'v50') return deferredV50.dataPromise;
+      return mockDataForVersion(version);
+    });
 
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
@@ -915,8 +913,7 @@ describe('App', () => {
           },
         );
       }
-      if (url.endsWith('/data/v50.json')) return deferredV50.responsePromise;
-      return { ok: true, json: async () => mockData } as Response;
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
     renderGallery();
@@ -931,7 +928,7 @@ describe('App', () => {
     expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    deferredV50.resolveResponse();
+    deferredV50.resolveData();
     await flushAsyncWork();
 
     expect(getVersionCombobox()).toHaveTextContent('5.1');
@@ -960,10 +957,7 @@ describe('App', () => {
         });
       }
 
-      return {
-        ok: true,
-        json: async () => mockData,
-      } as Response;
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
     renderGallery();
@@ -1039,12 +1033,6 @@ describe('App', () => {
   it('switches versions inside the modal without changing page version or local storage', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/data/v49.json')) return { ok: true, json: async () => mockV49Data } as Response;
-      if (url.endsWith('/data/v50.json')) return { ok: true, json: async () => mockV50Data } as Response;
-      return { ok: true, json: async () => mockData } as Response;
-    });
 
     renderGallery();
 
@@ -1070,18 +1058,11 @@ describe('App', () => {
 
   it('shows an in-modal unavailable state when the current character is missing in a modal version', async () => {
     const user = userEvent.setup();
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/data/v50.json')) {
-        return {
-          ok: true,
-          json: async () => ({
-            ...mockV50Data,
-            characters: [],
-          }),
-        } as Response;
+    mockLoadCharacterData.mockImplementation(async (version) => {
+      if (version === 'v50') {
+        return { ...mockV50Data, characters: [] };
       }
-      return { ok: true, json: async () => mockData } as Response;
+      return mockDataForVersion(version);
     });
 
     renderGallery();
@@ -1102,18 +1083,11 @@ describe('App', () => {
 
   it('traps keyboard focus inside an in-modal version state', async () => {
     const user = userEvent.setup();
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/data/v50.json')) {
-        return {
-          ok: true,
-          json: async () => ({
-            ...mockV50Data,
-            characters: [],
-          }),
-        } as Response;
+    mockLoadCharacterData.mockImplementation(async (version) => {
+      if (version === 'v50') {
+        return { ...mockV50Data, characters: [] };
       }
-      return { ok: true, json: async () => mockData } as Response;
+      return mockDataForVersion(version);
     });
 
     renderGallery();

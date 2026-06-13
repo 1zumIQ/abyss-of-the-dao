@@ -53,6 +53,7 @@ describe('edge runtime safety', () => {
       const source = readFileSync(join(root, file), 'utf8');
       expect(source).not.toMatch(/fetch\s*\(/);
       expect(source).not.toMatch(/public\/data/);
+      expect(source).not.toMatch(/data\/v(?:49|50|51)\.json/);
     }
   });
 });

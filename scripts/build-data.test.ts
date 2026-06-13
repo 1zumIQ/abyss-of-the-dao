@@ -5,7 +5,6 @@ import {
   getDatasetCharacterOutputPathForVersion,
   getDatasetIndexOutputPathForVersion,
   getDatasetManifestOutputPath,
-  getOutputPathForVersion,
   getSourcePathForVersion,
   imageMapsForVersion,
   scopeOverlayImagesToVersion,
@@ -31,12 +30,6 @@ describe('versioned build paths', () => {
       '《道渊》5.0版本.json',
       '《道渊》5.1版本.json',
     ]);
-  });
-
-  it('maps concrete versions to public output paths', () => {
-    expect(getOutputPathForVersion('v49').replaceAll(path.sep, '/')).toMatch(/public\/data\/v49\.json$/);
-    expect(getOutputPathForVersion('v50').replaceAll(path.sep, '/')).toMatch(/public\/data\/v50\.json$/);
-    expect(getOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(/public\/data\/v51\.json$/);
   });
 
   it('maps dataset module paths for concrete versions', () => {
