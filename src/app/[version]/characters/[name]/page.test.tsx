@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { stubEnv, unstubAllEnvs } from '#test/helpers';
 import { metadata, resolveMetadataBaseUrl } from '../../../layout';
@@ -16,6 +18,8 @@ jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
+const root = resolve(import.meta.dirname, '../../../../..');
+
 describe('character detail route', () => {
   beforeEach(() => {
     redirectMock.mockClear();
@@ -26,11 +30,18 @@ describe('character detail route', () => {
     unstubAllEnvs();
   });
 
-  it('generates static params for canonical and alias character names', async () => {
+  it('generates static params for canonical character names only', async () => {
     const params = await generateStaticParams();
 
     expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+  });
+
+  it('keeps alias routes out of static generation', () => {
+    const source = readFileSync(join(root, 'src/app/[version]/characters/[name]/page.tsx'), 'utf8');
+
+    expect(source).not.toContain('dynamicParams = false');
+    expect(source).not.toContain('includeAliases: true');
   });
 
   it('renders a canonical character detail page', async () => {
@@ -63,6 +74,19 @@ describe('character detail route', () => {
         height: 630,
         alt: '林若悠 - 《道渊》人物小全',
       },
+    ]);
+  });
+
+  it('canonicalizes alias metadata URLs without exposing alias paths', async () => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) });
+
+    expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(metadata.openGraph?.images).toEqual([
+      expect.objectContaining({
+        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
+        alt: '林若悠 - 《道渊》人物小全',
+      }),
     ]);
   });
 

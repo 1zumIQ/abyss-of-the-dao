@@ -10,10 +10,8 @@ type CharacterPageParams = {
   name: string;
 };
 
-export const dynamicParams = false;
-
 export async function generateStaticParams() {
-  return getAllCharacterRouteParams({ includeAliases: true });
+  return getAllCharacterRouteParams();
 }
 
 export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {
@@ -62,7 +60,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   const resolution = await resolveCharacterRouteName(version, rawName);
   if (!resolution) notFound();
 
-  if (!isCanonicalRouteName(rawName, resolution.canonicalName)) {
+  if (resolution.matchedBy === 'alias' || !isCanonicalRouteName(rawName, resolution.canonicalName)) {
     redirect(characterPath(version, resolution.canonicalName));
   }
 
