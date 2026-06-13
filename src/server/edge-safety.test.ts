@@ -56,4 +56,15 @@ describe('edge runtime safety', () => {
       expect(source).not.toMatch(/data\/v(?:49|50|51)\.json/);
     }
   });
+
+  it('does not add app dataset API routes for client data loading', () => {
+    const appFiles = readFileSync(join(root, 'src/app/page.tsx'), 'utf8');
+    expect(appFiles).not.toContain('/api/datasets');
+    expect(readFileSync(join(root, 'src/app/[version]/page.tsx'), 'utf8')).not.toContain(
+      '/api/datasets',
+    );
+    expect(readFileSync(join(root, 'src/components/GalleryClient.tsx'), 'utf8')).not.toContain(
+      '/api/datasets',
+    );
+  });
 });
