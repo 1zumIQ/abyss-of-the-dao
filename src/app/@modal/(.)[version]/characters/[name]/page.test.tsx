@@ -1,0 +1,46 @@
+import { render, screen } from '@testing-library/react';
+import ModalCharacterPage from './page';
+
+const redirectMock = jest.fn((path: string) => {
+  throw new Error(`NEXT_REDIRECT:${path}`);
+});
+
+const notFoundMock = jest.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+jest.mock('next/navigation', () => ({
+  redirect: (path: string) => redirectMock(path),
+  notFound: () => notFoundMock(),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+}));
+
+describe('intercepted character modal route', () => {
+  beforeEach(() => {
+    redirectMock.mockClear();
+    notFoundMock.mockClear();
+  });
+
+  it('renders a route-level modal for a canonical character', async () => {
+    render(await ModalCharacterPage({
+      params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+      searchParams: Promise.resolve({}),
+    }));
+
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+  });
+
+  it('redirects alias modal URLs to canonical character paths', async () => {
+    await expect(ModalCharacterPage({
+      params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),
+      searchParams: Promise.resolve({}),
+    })).rejects.toThrow('NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+  });
+
+  it('returns not found for invalid versions', async () => {
+    await expect(ModalCharacterPage({
+      params: Promise.resolve({ version: 'latest', name: '林若悠' }),
+      searchParams: Promise.resolve({}),
+    })).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+});
