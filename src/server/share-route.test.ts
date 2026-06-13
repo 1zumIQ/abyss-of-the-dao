@@ -114,7 +114,7 @@ describe('share routes', () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?share=abc123xyz');
-    expect(html).toContain('window.location.replace("/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0")');
+    expect(html).toContain('window.location.replace("/v51?share=abc123xyz")');
   });
 
   it('keeps fragment stored short links on the version landing query without exposing message or fragment content', async () => {
@@ -138,7 +138,7 @@ describe('share routes', () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?share=frag123xyz');
-    expect(html).toContain('window.location.replace("/v50?share=frag123xyz")');
+    expect(html).toContain('window.location.replace("/v51?share=frag123xyz")');
     expect(html).not.toContain('秘密内容');
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
     expect(html).not.toContain('隐藏片段');
@@ -188,7 +188,7 @@ describe('share routes', () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49&amp;rev=1');
-    expect(html).toContain('window.location.replace("/v49/characters/%E8%8B%8F%E5%AA%9A")');
+    expect(html).toContain('window.location.replace("/v51?name=%E8%8B%8F%E5%AA%9A&version=v49")');
   });
 
   it('keeps direct fragment long links on the version landing query', async () => {
@@ -206,7 +206,7 @@ describe('share routes', () => {
     const html = await response.text();
 
     expect(response.status).toBe(200);
-    expect(html).toContain('/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2');
+    expect(html).toContain('/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2');
     expect(html).toContain('message=A%2BB');
     expect(html).toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
   });

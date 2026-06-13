@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CharacterCard } from './CharacterCard';
 import { FilterPanel, VersionControl } from './FilterPanel';
@@ -8,13 +8,12 @@ import { EmptyState } from './StateViews';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
 import { findCharacterByName } from '../domain/characterLookup';
 import { characterPath, versionPath } from '../domain/characterRoute';
+import { loadModalCharacterByName } from '../data/modalCharacterData';
 import { filterCharacters } from '../domain/filterCharacters';
 import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
 import { useLocalStorageState } from '../hooks/useLocalStorage';
-import {
-  normalizeVersionKey,
-  type VersionKey,
-} from '../config/versions';
+import { VERSION_LABELS, type VersionKey } from '../config/versions';
+import { ModalVersionState } from './ModalVersionState';
 
 const CharacterModal = lazy(() =>
   import('./CharacterModal').then((m) => ({ default: m.CharacterModal }))
@@ -36,8 +35,16 @@ type ShareLandingResolution = {
 
 type ModalSelection = {
   name: string;
+  version: VersionKey;
   shareLanding?: ShareLandingPayload;
 };
+
+type ModalDataState =
+  | { kind: 'idle'; key: string }
+  | { kind: 'loading'; key: string }
+  | { kind: 'ready'; key: string; character: CharacterRecord }
+  | { kind: 'error'; key: string; message: string }
+  | { kind: 'unavailable'; key: string; message: string };
 
 function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -155,7 +162,8 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_KEY, []);
   const [storedVersion, setStoredVersion] = useLocalStorageState<unknown>(VERSION_KEY, initialVersion);
-  const [selected, setSelected] = useState<ModalSelection | null>(() => initialSelectedName ? { name: initialSelectedName } : null);
+  const [selected, setSelected] = useState<ModalSelection | null>(() => initialSelectedName ? { name: initialSelectedName, version: initialVersion } : null);
+  const [modalDataState, setModalDataState] = useState<ModalDataState>({ kind: 'idle', key: '' });
   const [deferGridImages, setDeferGridImages] = useState(() => shouldDeferInitialGridImages(initialVersion, initialSelectedName));
   const [shareToastMessage, setShareToastMessage] = useState('');
   const bootGenerationRef = useRef(0);
@@ -178,7 +186,7 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     const selectionKey = `${version}:${initialSelectedName ?? ''}`;
     if (initialSelectionRef.current !== selectionKey) {
       initialSelectionRef.current = selectionKey;
-      setSelected(initialSelectedName ? { name: initialSelectedName } : null);
+      setSelected(initialSelectedName ? { name: initialSelectedName, version } : null);
       setDeferGridImages(shouldDeferInitialGridImages(version, initialSelectedName));
     }
   }, [initialSelectedName, version]);
@@ -189,12 +197,6 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     const timeout = window.setTimeout(() => setShareToastMessage(''), 2400);
     return () => window.clearTimeout(timeout);
   }, [shareToastMessage]);
-
-  const redirectShareToVersion = useCallback((nextVersion: VersionKey, params: URLSearchParams) => {
-    const redirectParams = new URLSearchParams(params);
-    const query = redirectParams.toString();
-    router.replace(query ? `${versionPath(nextVersion)}?${query}` : versionPath(nextVersion));
-  }, [router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,12 +213,6 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
       }
 
       const landingPayload = landingResolution.payload;
-      const requestedVersion = landingPayload?.version ?? normalizeVersionKey(params.get('version'));
-      if (requestedVersion && requestedVersion !== version) {
-        redirectShareToVersion(requestedVersion, params);
-        return;
-      }
-
       clearBootShareParams({ clearUrl: true });
 
       if (landingResolution.expired) {
@@ -224,16 +220,18 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
       }
 
       if (landingPayload) {
-        const char = findCharacterByName(data, landingPayload.name);
-        if (!char) {
+        const payloadVersion = landingPayload.version;
+        if (!payloadVersion) return;
+        if (payloadVersion === version && !findCharacterByName(data, landingPayload.name)) {
           setShareToastMessage('该人物在此版本不可用');
           return;
         }
 
         setSelected({
-          name: char.name,
+          name: landingPayload.name,
+          version: payloadVersion,
           shareLanding: hasVisibleShareContent(landingPayload)
-            ? { ...landingPayload, name: char.name, version }
+            ? { ...landingPayload, version: payloadVersion }
             : undefined,
         });
       }
@@ -249,7 +247,46 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     return () => {
       cancelled = true;
     };
-  }, [data, redirectShareToVersion, version]);
+  }, [data, version]);
+
+  const selectedName = selected?.name;
+  const selectedVersion = selected?.version;
+
+  useEffect(() => {
+    if (!selectedName || !selectedVersion || selectedVersion === version) {
+      return;
+    }
+
+    const key = `${selectedVersion}:${selectedName}`;
+    let cancelled = false;
+
+    loadModalCharacterByName(selectedVersion, selectedName)
+      .then((character) => {
+        if (cancelled) return;
+        if (!character) {
+          setModalDataState({
+            kind: 'unavailable',
+            key,
+            message: `该人物在 ${VERSION_LABELS[selectedVersion]} 版本不可用`,
+          });
+          return;
+        }
+
+        setModalDataState({ kind: 'ready', key, character });
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        setModalDataState({
+          kind: 'error',
+          key,
+          message: reason instanceof Error ? reason.message : '详情版本读取失败',
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedName, selectedVersion, version]);
 
   const filtered = useMemo(() => {
     return filterCharacters(data.characters, {
@@ -268,7 +305,7 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
   }
 
   function selectCharacter(character: CharacterRecord) {
-    setSelected({ name: character.name });
+    setSelected({ name: character.name, version });
     setDeferGridImages(false);
     markModalRouteNavigation(version, character.name);
     router.push(characterPath(version, character.name));
@@ -276,6 +313,7 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
 
   function closeModal() {
     setSelected(null);
+    setModalDataState({ kind: 'idle', key: '' });
     setDeferGridImages(false);
     clearModalRouteNavigation();
     if (typeof window !== 'undefined' && window.location.pathname !== versionPath(version)) {
@@ -284,17 +322,22 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
   }
 
   function selectModalCharacter(character: CharacterRecord) {
-    setSelected((current) => current ? { ...current, name: character.name, shareLanding: undefined } : { name: character.name });
+    const nextVersion = selected?.version ?? version;
+    setSelected((current) => current ? { ...current, name: character.name, version: nextVersion, shareLanding: undefined } : { name: character.name, version: nextVersion });
     setDeferGridImages(false);
-    markModalRouteNavigation(version, character.name);
-    router.push(characterPath(version, character.name));
+    if (nextVersion === version) {
+      markModalRouteNavigation(version, character.name);
+      router.push(characterPath(version, character.name));
+    }
   }
 
   function changeModalVersion(nextVersion: VersionKey, characterName: string) {
-    if (nextVersion === version) return;
+    if (selected?.version === nextVersion) return;
     setDeferGridImages(false);
-    markModalRouteNavigation(nextVersion, characterName);
-    router.push(characterPath(nextVersion, characterName));
+    clearModalRouteNavigation();
+    setSelected((current) => current
+      ? { ...current, name: characterName, version: nextVersion, shareLanding: undefined }
+      : { name: characterName, version: nextVersion });
   }
 
   function resetFilters() {
@@ -306,11 +349,32 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     setFavoritesOnly(false);
   }
 
-  const selectedCharacter = selected ? findCharacterByName(data, selected.name) : null;
-  const modalCharacters = data.characters;
-  const modalFilteredCharacters = filtered;
-  const modalShareLanding = selected?.shareLanding && selectedCharacter?.name === selected.shareLanding.name
-    ? selected.shareLanding
+  const modalLoadKey = selected ? `${selected.version}:${selected.name}` : '';
+  const pageSelectedCharacter = selected ? findCharacterByName(data, selected.name) : null;
+  const selectedCharacter = selected
+    ? selected.version === version
+      ? pageSelectedCharacter
+      : modalDataState.kind === 'ready' && modalDataState.key === modalLoadKey
+        ? modalDataState.character
+        : null
+    : null;
+  const modalStatus = selected
+    ? selected.version === version
+      ? selectedCharacter
+        ? { kind: 'ready' as const }
+        : { kind: 'unavailable' as const, message: `该人物在 ${VERSION_LABELS[selected.version]} 版本不可用` }
+      : modalDataState.key === modalLoadKey
+        ? modalDataState.kind === 'ready'
+          ? { kind: 'ready' as const }
+          : modalDataState.kind === 'idle'
+            ? { kind: 'loading' as const }
+            : modalDataState
+        : { kind: 'loading' as const }
+    : { kind: 'ready' as const };
+  const modalCharacters = selected?.version === version ? data.characters : selectedCharacter ? [selectedCharacter] : [];
+  const modalFilteredCharacters = selected?.version === version ? filtered : selectedCharacter ? [selectedCharacter] : [];
+  const modalShareLanding = selected?.shareLanding && selectedCharacter
+    ? { ...selected.shareLanding, name: selectedCharacter.name, version: selected.version }
     : undefined;
 
   function changeVersion(nextVersion: VersionKey) {
@@ -377,13 +441,23 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
         </div>
       </div>
 
-      {selected && selectedCharacter && (
+      {selected && modalStatus.kind !== 'ready' && (
+        <ModalVersionState
+          selectedName={selected.name}
+          version={selected.version}
+          status={modalStatus}
+          onVersionChange={(nextVersion) => changeModalVersion(nextVersion, selected.name)}
+          onClose={closeModal}
+        />
+      )}
+
+      {selected && selectedCharacter && modalStatus.kind === 'ready' && (
         <Suspense fallback={null}>
           <CharacterModal
             character={selectedCharacter}
             allCharacters={modalCharacters}
             filteredCharacters={modalFilteredCharacters}
-            version={version}
+            version={selected.version}
             onVersionChange={changeModalVersion}
             onClose={closeModal}
             favoriteNames={favoriteNames}
