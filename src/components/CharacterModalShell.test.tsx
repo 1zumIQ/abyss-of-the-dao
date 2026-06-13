@@ -87,6 +87,11 @@ describe('CharacterModalShell', () => {
 
   it('routes version changes without preserving share query', async () => {
     const user = userEvent.setup();
+    window.history.replaceState(
+      {},
+      '',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz&fragment=old',
+    );
     renderShell();
     await waitForPreferenceHydration();
 
@@ -94,6 +99,9 @@ describe('CharacterModalShell', () => {
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    const pushedPath = pushMock.mock.calls.at(-1)?.[0];
+    expect(pushedPath).not.toContain('share');
+    expect(pushedPath).not.toContain('fragment');
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: '4.9' })).not.toBeInTheDocument();
     });
