@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { VersionKey } from '../config/versions';
 import {
@@ -21,6 +21,12 @@ type UserPreferencesContextValue = {
 
 const UserPreferencesContext = createContext<UserPreferencesContextValue | null>(null);
 
+function hasSameStringItems(value: unknown, expected: string[]): value is string[] {
+  return Array.isArray(value)
+    && value.length === expected.length
+    && value.every((item, index) => typeof item === 'string' && item === expected[index]);
+}
+
 export function UserPreferencesProvider({
   children,
   initialVersion,
@@ -33,6 +39,18 @@ export function UserPreferencesProvider({
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
+
+  useEffect(() => {
+    if (!hasSameStringItems(storedFavoriteList, favoriteList)) {
+      setStoredFavoriteList(favoriteList);
+    }
+  }, [favoriteList, setStoredFavoriteList, storedFavoriteList]);
+
+  useEffect(() => {
+    if (storedVersion !== defaultVersion) {
+      setStoredVersion(defaultVersion);
+    }
+  }, [defaultVersion, setStoredVersion, storedVersion]);
 
   const value = useMemo<UserPreferencesContextValue>(() => ({
     favoriteNames,
