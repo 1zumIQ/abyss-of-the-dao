@@ -656,9 +656,9 @@ export interface CharacterDetailContentProps {
   version: VersionKey;
   navigationCharacters: CharacterRecord[];
   favorite: boolean;
-  onToggleFavorite: (name: string) => void;
-  onVersionChange: (version: VersionKey, characterName: string) => void;
-  onNavigate: (name: string) => void;
+  onToggleFavorite?: (name: string) => void;
+  onVersionChange?: (version: VersionKey, characterName: string) => void;
+  onNavigate?: (name: string) => void;
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
@@ -666,14 +666,18 @@ export interface CharacterDetailContentProps {
   showDesktopActions?: boolean;
 }
 
+const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
+const noopVersionChange: NonNullable<CharacterDetailContentProps['onVersionChange']> = () => {};
+const noopNavigate: NonNullable<CharacterDetailContentProps['onNavigate']> = () => {};
+
 export function CharacterDetailContent({
   character,
   version,
   navigationCharacters,
   favorite,
-  onToggleFavorite,
-  onVersionChange,
-  onNavigate,
+  onToggleFavorite = noopToggleFavorite,
+  onVersionChange = noopVersionChange,
+  onNavigate = noopNavigate,
   shareLanding,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,

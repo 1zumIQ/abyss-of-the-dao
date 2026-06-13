@@ -138,6 +138,15 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('max-height: 94dvh;');
   });
 
+  it('keeps shared character detail content from adding modal layout wrappers', () => {
+    const contentRule = readRule('.c-character-detail-content');
+    const actionsRule = readRule('.c-character-detail-content__actions');
+
+    expect(contentRule).toContain('display: contents;');
+    expect(actionsRule).toContain('gap: 0.5rem;');
+    expect(actionsRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
   it('prevents modal scroll chaining into the page', () => {
     expect(readRule('.l-modal-backdrop')).toContain('overscroll-behavior: contain;');
     expect(readRule('.c-character-modal')).toContain('overscroll-behavior: contain;');

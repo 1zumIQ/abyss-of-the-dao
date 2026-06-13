@@ -1066,6 +1066,17 @@ img {
   box-shadow: var(--shadow);
 }
 
+.c-character-detail-content {
+  display: contents;
+}
+
+.c-character-detail-content__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 .c-character-modal__media {
   position: relative;
   display: flex;

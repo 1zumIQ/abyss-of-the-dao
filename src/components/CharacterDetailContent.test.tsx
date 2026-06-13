@@ -35,6 +35,22 @@ const qiao = {
 } satisfies CharacterRecord;
 
 describe('CharacterDetailContent', () => {
+  it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        showDesktopActions={false}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '收藏 林若悠' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '分享' })).not.toBeInTheDocument();
+  });
+
   it('renders reusable character details with version, favorite, share, and links', async () => {
     const user = userEvent.setup();
     const onVersionChange = jest.fn();
