@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
+import fs, { readFileSync } from 'node:fs';
+import path, { resolve } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import {
   buildCharacterData,
@@ -199,14 +199,21 @@ describe('real data build', () => {
         schemaVersion: number;
         sourceVersion: string;
         generatedAt: string;
+        stats: ReturnType<typeof buildCharacterData>['stats'];
         characters: Array<{ id: number; name: string; aliases: string[] }>;
       };
+      const v51DatasetIndex = JSON.parse(
+        readFileSync(resolve(process.cwd(), 'src/gen/datasets/v51/index.json'), 'utf8'),
+      ) as { stats?: { characterCount?: number }; characters: unknown[] };
       const manifest = fs.readFileSync(path.join(root, 'src/gen/datasets/manifest.ts'), 'utf8');
+
+      expect(v51DatasetIndex.stats?.characterCount).toBe(v51DatasetIndex.characters.length);
 
       expect(datasetIndex).toEqual({
         schemaVersion: 1,
         sourceVersion: 'v51',
         generatedAt: data51.generatedAt,
+        stats: data51.stats,
         characters: data51.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
       });
 

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
+import { characterPath } from '../domain/characterRoute';
 import type { CharacterRecord, Gender } from '../domain/character';
 import type { VersionKey } from '../config/versions';
 import { FavoriteButton } from './FavoriteButton';
@@ -88,7 +89,17 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
-      <button type="button" className="c-character-card__open-btn" aria-label={`查看 ${character.name} 详情`} onClick={() => onOpen(character)}>
+      <a
+        href={characterPath(version, character.name)}
+        className="c-character-card__open-btn"
+        aria-label={`查看 ${character.name} 详情`}
+        onClick={(event) => {
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+          event.preventDefault();
+          onOpen(character);
+        }}
+      >
         {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="c-character-card__body">
           <div className="c-character-card__heading">
@@ -108,7 +119,7 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
             <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>
         </div>
-      </button>
+      </a>
       <FavoriteButton
         characterName={character.name}
         favorite={favorite}

@@ -2,6 +2,16 @@
   "schemaVersion": 1,
   "sourceVersion": "v51",
   "generatedAt": "2026-06-11T12:03:46.000Z",
+  "stats": {
+    "sourceEntries": 285,
+    "characterCount": 146,
+    "imageCount": 148,
+    "excludedEntries": 139,
+    "namelessCount": 0,
+    "missingGenderCount": 0,
+    "missingRealmCount": 0,
+    "missingImageCount": 0
+  },
   "characters": [
     {
       "id": 2,

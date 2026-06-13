@@ -95,9 +95,31 @@ describe('share routes', () => {
     });
   });
 
-  it('resolves stored short links without exposing message or fragment content', async () => {
+  it('redirects ordinary stored short links to the canonical character detail page', async () => {
     const { records, store } = createMemoryStore();
     records.set('share:abc123xyz', {
+      ttlSeconds: 60 * 60 * 24 * 30,
+      payload: {
+        schemaVersion: 1,
+        name: '林若悠',
+        version: 'v51',
+        rev: 1,
+        createdAt: '2026-06-10T00:00:00.000Z',
+      },
+    });
+    const handlers = createShareHandlers({ store });
+
+    const response = await handlers.GET(new Request('https://example.test/share/abc123xyz'));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('https://example.test/api/og?share=abc123xyz');
+    expect(html).toContain('window.location.replace("/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0")');
+  });
+
+  it('keeps fragment stored short links on the version landing query without exposing message or fragment content', async () => {
+    const { records, store } = createMemoryStore();
+    records.set('share:frag123xyz', {
       ttlSeconds: 60 * 60 * 24 * 30,
       payload: {
         schemaVersion: 1,
@@ -111,12 +133,12 @@ describe('share routes', () => {
     });
     const handlers = createShareHandlers({ store });
 
-    const response = await handlers.GET(new Request('https://example.test/share/abc123xyz'));
+    const response = await handlers.GET(new Request('https://example.test/share/frag123xyz'));
     const html = await response.text();
 
     expect(response.status).toBe(200);
-    expect(html).toContain('https://example.test/api/og?share=abc123xyz');
-    expect(html).toContain('window.location.replace("/?share=abc123xyz")');
+    expect(html).toContain('https://example.test/api/og?share=frag123xyz');
+    expect(html).toContain('window.location.replace("/v50?share=frag123xyz")');
     expect(html).not.toContain('秘密内容');
     expect(html).not.toContain(encodeURIComponent('秘密内容'));
     expect(html).not.toContain('隐藏片段');
@@ -166,7 +188,27 @@ describe('share routes', () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain('https://example.test/api/og?name=%E8%8B%8F%E5%AA%9A&amp;version=v49&amp;rev=1');
-    expect(html).toContain('window.location.replace("/?name=%E8%8B%8F%E5%AA%9A&version=v49&rev=1")');
+    expect(html).toContain('window.location.replace("/v49/characters/%E8%8B%8F%E5%AA%9A")');
+  });
+
+  it('keeps direct fragment long links on the version landing query', async () => {
+    const { store } = createMemoryStore();
+    const handlers = createShareHandlers({ store });
+    const params = new URLSearchParams({
+      name: '林若悠',
+      version: 'v49',
+      rev: '2',
+      message: 'A+B',
+      fragment: '功法/能力：C++ A+B',
+    });
+
+    const response = await handlers.GET(new Request(`https://example.test/share?${params.toString()}`));
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2');
+    expect(html).toContain('message=A%2BB');
+    expect(html).toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
   });
 
   it('rejects direct long links without a version in JSON requests and redirects HTML requests', async () => {

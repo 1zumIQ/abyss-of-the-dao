@@ -1,6 +1,7 @@
 import type { CharacterRecord } from '../domain/character';
 import type { ShareRev } from '../domain/share';
-import { LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
+import { DEFAULT_VERSION_KEY, LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
+import { characterPath, versionPath } from '../domain/characterRoute';
 import { findDatasetCharacterByName } from './dataset';
 import { escapeHtmlAttribute, getQueryParam, getRequestOrigin, getRequestUrl } from './request-url';
 import {
@@ -235,28 +236,34 @@ function buildExpiredShareResponse(origin: string) {
   });
 }
 
+function buildLandingRedirectPath({ character, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
+  const concreteVersion = version ?? LEGACY_SHARE_VERSION_KEY;
+  const isFragmentShare = rev === 2 || Boolean(fragment);
+
+  if (shareId) {
+    if (!isFragmentShare) return characterPath(concreteVersion, character.name);
+    const params = new URLSearchParams();
+    params.set('share', shareId);
+    return `${versionPath(concreteVersion)}?${params.toString()}`;
+  }
+
+  if (!isFragmentShare) {
+    return characterPath(concreteVersion, character.name);
+  }
+
+  const params = new URLSearchParams();
+  params.set('name', character.name);
+  params.set('version', concreteVersion);
+  if (rev) params.set('rev', String(rev));
+  if (message) params.set('message', message);
+  if (fragment) params.set('fragment', fragment);
+  return `${versionPath(concreteVersion)}?${params.toString()}`;
+}
+
 function buildShareHtml({ character, origin, message, fragment, version, rev, shareId }: ShareHtmlOptions): string {
   const isFragmentShare = rev === 2 || Boolean(fragment);
   const title = isFragmentShare ? `${character.name} 的角色设定片段 - 《道渊》人物小全` : `${character.name} - 《道渊》人物小全`;
-  const redirectParams = new URLSearchParams();
-  if (shareId) {
-    redirectParams.set('share', shareId);
-  } else {
-    redirectParams.set('name', character.name);
-    if (version) {
-      redirectParams.set('version', version);
-    }
-    if (rev) {
-      redirectParams.set('rev', String(rev));
-    }
-    if (message) {
-      redirectParams.set('message', message);
-    }
-    if (fragment) {
-      redirectParams.set('fragment', fragment);
-    }
-  }
-  const redirectPath = `/?${redirectParams.toString()}`;
+  const redirectPath = buildLandingRedirectPath({ character, origin, message, fragment, version, rev, shareId });
   const ogImageUrl = new URL('/api/og', origin);
   if (shareId) {
     ogImageUrl.searchParams.set('share', shareId);
@@ -302,7 +309,7 @@ function buildExpiredShareHtml(origin: string): string {
   const description = '这条分享链接已过期，点击进入《道渊》人物小全首页。';
   const redirectParams = new URLSearchParams();
   redirectParams.set(SHARE_EXPIRED_QUERY, '1');
-  const redirectPath = `/?${redirectParams.toString()}`;
+  const redirectPath = `${versionPath(DEFAULT_VERSION_KEY)}?${redirectParams.toString()}`;
   const ogImageUrl = new URL('/api/og', origin);
   ogImageUrl.searchParams.set(SHARE_EXPIRED_OG_QUERY, '1');
 
