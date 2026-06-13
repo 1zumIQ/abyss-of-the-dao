@@ -19,7 +19,18 @@ import { findDatasetCharacterByName } from './dataset';
 import { getQueryParam, getRequestOrigin } from './request-url';
 import { upstashShareStore, type ShareStore } from './share-store';
 
-type ImageResponseLike = new (element: React.ReactElement, options: { width: number; height: number }) => Response;
+type ImageResponseFont = {
+  name: string;
+  data: ArrayBuffer;
+  weight: 400 | 700 | 900;
+  style: 'normal';
+};
+type ImageResponseOptions = {
+  width: number;
+  height: number;
+  fonts?: ImageResponseFont[];
+};
+type ImageResponseLike = new (element: React.ReactElement, options: ImageResponseOptions) => Response;
 type FragmentLine = {
   kind: 'heading' | 'quote' | 'list' | 'text';
   text: string;
@@ -73,6 +84,7 @@ type OgTag = {
 type OgHandlerOptions = {
   store?: Pick<ShareStore, 'get'>;
   ImageResponse: ImageResponseLike;
+  loadFonts?: () => Promise<ImageResponseFont[]>;
   wikiAvatarUrl: string;
 };
 
@@ -92,6 +104,8 @@ const DISCORD = {
 
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
+const OG_FONT_NAME = 'Noto Sans SC';
+const OG_FONT_FAMILY = `"${OG_FONT_NAME}", Arial, sans-serif`;
 const OG_ACCENT_WIDTH = 10;
 const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
 const SELECTED_FRAGMENT_PADDING_Y = 13;
@@ -100,6 +114,47 @@ const FRAGMENT_MESSAGE_FONT_SIZE = 22;
 const FRAGMENT_MESSAGE_FONT_WEIGHT = 650;
 const FRAGMENT_MESSAGE_LINE_HEIGHT = 1.34;
 const FRAGMENT_MESSAGE_MAX_LINES = 3;
+const OG_FONT_SOURCES = [
+  {
+    weight: 400,
+    url: new URL('../../node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff', import.meta.url),
+  },
+  {
+    weight: 700,
+    url: new URL('../../node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-700-normal.woff', import.meta.url),
+  },
+  {
+    weight: 900,
+    url: new URL('../../node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-900-normal.woff', import.meta.url),
+  },
+] as const;
+let ogFontsPromise: Promise<ImageResponseFont[]> | null = null;
+
+async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
+  ogFontsPromise ??= Promise.all(
+    OG_FONT_SOURCES.map(async ({ weight, url }) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Failed to load OG font ${weight}`);
+
+      return {
+        name: OG_FONT_NAME,
+        data: await response.arrayBuffer(),
+        weight,
+        style: 'normal' as const,
+      };
+    })
+  );
+
+  return ogFontsPromise;
+}
+
+function getImageResponseOptions(fonts: ImageResponseFont[]): ImageResponseOptions {
+  return {
+    width: OG_WIDTH,
+    height: OG_HEIGHT,
+    fonts,
+  };
+}
 
 function getRealmColor(tier: string): string {
   switch (tier) {
@@ -572,6 +627,7 @@ function linesReferToSameFragment(fragmentLine: string, sourceLine: string): boo
 export function createOgHandler(options: OgHandlerOptions) {
   const store = options.store ?? upstashShareStore;
   const { ImageResponse, wikiAvatarUrl } = options;
+  const loadFonts = options.loadFonts ?? loadBundledOgFonts;
 
   return {
     async GET(request: Request) {
@@ -583,10 +639,8 @@ export function createOgHandler(options: OgHandlerOptions) {
         const shouldRenderExpiredFallback = getQueryParam(request, 'expired') === '1' || Boolean(shareId && !sharePayload);
 
         if (shouldRenderExpiredFallback) {
-          return new ImageResponse(renderExpiredShareOg({ wikiAvatarUrl: resolvedWikiAvatarUrl }), {
-            width: OG_WIDTH,
-            height: OG_HEIGHT,
-          });
+          const fonts = await loadFonts();
+          return new ImageResponse(renderExpiredShareOg({ wikiAvatarUrl: resolvedWikiAvatarUrl }), getImageResponseOptions(fonts));
         }
 
         const directFragment = normalizeShareFragment(normalizeDirectShareText(getQueryParam(request, 'fragment')));
@@ -621,15 +675,13 @@ export function createOgHandler(options: OgHandlerOptions) {
         const imageUrl = characterImageFor(character, version);
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
         const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
+        const fonts = await loadFonts();
 
         return new ImageResponse(
           rev === 2
             ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, wikiAvatarUrl: resolvedWikiAvatarUrl })
             : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, wikiAvatarUrl: resolvedWikiAvatarUrl }),
-          {
-            width: OG_WIDTH,
-            height: OG_HEIGHT,
-          }
+          getImageResponseOptions(fonts)
         );
       } catch (e: unknown) {
         console.error(e);
@@ -649,7 +701,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
         padding: '0',
         backgroundColor: DISCORD.panelBg,
         color: DISCORD.textNormal,
-        fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+        fontFamily: OG_FONT_FAMILY,
       }}
     >
       <div
@@ -773,7 +825,7 @@ function renderDiscordDefaultOg({
         padding: '0',
         backgroundColor: DISCORD.panelBg,
         color: DISCORD.textNormal,
-        fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+        fontFamily: OG_FONT_FAMILY,
       }}
     >
       <div
@@ -1117,7 +1169,7 @@ function renderDiscordFragmentOg({
         padding: '0',
         backgroundColor: DISCORD.panelBg,
         color: DISCORD.textNormal,
-        fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+        fontFamily: OG_FONT_FAMILY,
       }}
     >
       <div
@@ -1233,7 +1285,7 @@ function renderDiscordFragmentOg({
                   fontSize: '44px',
                   fontWeight: 900,
                   lineHeight: 1,
-                  fontFamily: '"Noto Serif Simplified Chinese", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", Georgia, serif',
+                  fontFamily: OG_FONT_FAMILY,
                   textShadow: '0 3px 8px rgba(0, 0, 0, 0.85)',
                 }}
               >
@@ -1636,7 +1688,7 @@ function FragmentVisualText({
               style={{
                 display: 'contents',
                 color: segment.strong ? (tone === 'context' ? DISCORD.textMuted : DISCORD.text) : color,
-                fontFamily: 'Arial, PingFang SC, Microsoft YaHei, sans-serif',
+                fontFamily: OG_FONT_FAMILY,
                 fontWeight: segment.strong || segment.code ? (tone === 'context' ? 700 : 850) : fontWeight,
               }}
             >

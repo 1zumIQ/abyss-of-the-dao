@@ -33,6 +33,22 @@ describe('OG route', () => {
     expect(collectImageSources(rendered[0])).toContain('data:image/png;base64,test');
   });
 
+  it('passes configured CJK fonts to ImageResponse', async () => {
+    const options: ImageResponseOptions[] = [];
+    const handler = createTestHandler([], undefined, 'data:image/png;base64,test', options);
+
+    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
+
+    expect(response.status).toBe(200);
+    expect(options[0]?.fonts).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: 'Noto Sans SC',
+        data: expect.any(ArrayBuffer),
+        style: 'normal',
+      }),
+    ]));
+  });
+
   it('imports the wiki icon as an inline data URL for protected previews', () => {
     expect(wikiAvatarUrl).toMatch(/^data:image\/png;base64,/);
   });
@@ -110,10 +126,12 @@ function createTestHandler(
     },
   },
   wikiAvatarUrl = 'data:image/png;base64,test',
+  imageOptions: ImageResponseOptions[] = [],
 ) {
   class FakeImageResponse extends Response {
-    constructor(element: unknown) {
+    constructor(element: unknown, options: ImageResponseOptions) {
       rendered.push(element);
+      imageOptions.push(options);
       super('image', { status: 200 });
     }
   }
@@ -122,8 +140,29 @@ function createTestHandler(
     ImageResponse: FakeImageResponse,
     wikiAvatarUrl,
     store,
+    async loadFonts() {
+      return [
+        {
+          name: 'Noto Sans SC',
+          data: new ArrayBuffer(1),
+          weight: 400,
+          style: 'normal',
+        },
+      ];
+    },
   });
 }
+
+type ImageResponseOptions = {
+  width: number;
+  height: number;
+  fonts?: Array<{
+    name: string;
+    data: ArrayBuffer;
+    weight?: number;
+    style?: string;
+  }>;
+};
 
 function collectText(value: unknown): string {
   if (typeof value === 'string' || typeof value === 'number') return String(value);

@@ -95,6 +95,7 @@ describe('OG fragment context layout', () => {
         },
       },
       ImageResponse: FakeImageResponse,
+      loadFonts: loadTestFonts,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -125,6 +126,7 @@ describe('OG fragment context layout', () => {
         },
       },
       ImageResponse: FakeImageResponse,
+      loadFonts: loadTestFonts,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -151,6 +153,7 @@ describe('OG fragment context layout', () => {
         },
       },
       ImageResponse: FakeImageResponse,
+      loadFonts: loadTestFonts,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -180,6 +183,7 @@ describe('OG fragment context layout', () => {
         },
       },
       ImageResponse: FakeImageResponse,
+      loadFonts: loadTestFonts,
       wikiAvatarUrl: 'data:image/png;base64,test',
     });
 
@@ -190,6 +194,17 @@ describe('OG fragment context layout', () => {
     expect(renderedText).toContain('林若悠');
   });
 });
+
+async function loadTestFonts() {
+  return [
+    {
+      name: 'Noto Sans SC',
+      data: new ArrayBuffer(1),
+      weight: 400 as const,
+      style: 'normal' as const,
+    },
+  ];
+}
 
 function collectText(value: unknown): string {
   if (typeof value === 'string' || typeof value === 'number') return String(value);
