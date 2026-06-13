@@ -37,10 +37,17 @@ describe('version app routes', () => {
     await expectRootRedirect(undefined, '/v51');
   });
 
-  it('preserves root share query params when redirecting to the default version', async () => {
+  it('redirects root share queries to their concrete requested version', async () => {
     await expectRootRedirect(
-      { searchParams: Promise.resolve({ share: 'abc123xyz', message: 'A+B' }) },
-      '/v51?share=abc123xyz&message=A%2BB',
+      { searchParams: Promise.resolve({ name: '林若悠', version: 'v49', message: 'A+B' }) },
+      '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB',
+    );
+  });
+
+  it('falls back to the default version when root query version is invalid', async () => {
+    await expectRootRedirect(
+      { searchParams: Promise.resolve({ name: '林若悠', version: 'latest' }) },
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest',
     );
   });
 
