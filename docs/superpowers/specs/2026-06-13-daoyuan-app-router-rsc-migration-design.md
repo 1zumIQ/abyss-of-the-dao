@@ -10,13 +10,14 @@
 
 1. 使用 App Router 路由承载版本列表页和人物详情页。
 2. 使用 Server Components 从构建期生成数据加载首屏列表和详情内容。
-3. 使用 SSG 预生成版本页和人物详情页。
+3. 使用 SSG 预生成版本页和规范姓名人物详情页。
 4. 让首屏和版本切换都经过服务端数据边界，不再由客户端 fetch 展示数据。
 5. 为人物详情建立可直接打开、可分享、可被 metadata/OG 使用的 URL。
 6. 普通分享优先落到人物详情页，带留言或片段的分享保留上下文落地体验。
 7. 保持现有具体版本模型：只接受 `v49 | v50 | v51`，不恢复运行时 `latest`。
 8. 保持现有分享、OG、预览域名、`+` 解码、移动端 modal 布局和 Edge-safe 约束。
 9. 保证运行时展示数据的唯一项目内数据源是 `src/gen/datasets`。
+10. 别名详情 URL 只作为外部兼容入口运行时重定向，不参与静态页面生成；项目内部服务端生成的人物链接必须使用规范姓名，避免把正常站内流量打到动态重定向路径。
 
 ## 非目标
 
@@ -56,9 +57,9 @@ src/app/share/[id]/route.ts
 
 - `/` 服务端重定向到 `/${DEFAULT_VERSION_KEY}`，当前是 `/v51`。
 - `/${version}` 是版本列表页，`generateStaticParams` 生成 `v49`、`v50`、`v51`。
-- `/${version}/characters/${name}` 是人物详情页，`name` 使用正式姓名的 URL 编码。
+- `/${version}/characters/${name}` 是人物详情页；规范姓名 URL 参与 SSG，`name` 使用正式姓名的 URL 编码。
 - 非法版本或不存在的人物进入 404，不静默降级。
-- 若 URL 中的 `name` 命中别名或非规范编码，服务端重定向到正式姓名 URL。
+- 若 URL 中的 `name` 命中别名或非规范编码，服务端在请求时解析并重定向到正式姓名 URL；这些别名路径不进入 `generateStaticParams`。
 
 ## Server 和 Client 边界
 
@@ -68,12 +69,13 @@ Server Components 负责：
 - 构建期数据读取。
 - 列表页首屏数据加载。
 - 人物详情数据加载。
-- `generateStaticParams`。
+- 版本页和规范姓名详情页的 `generateStaticParams`。
 - `generateMetadata`。
 - canonical redirect。
 - 404 和 loading 状态。
 - 版本切换后的新页面数据注入。
 - 普通分享落地重定向和详情页面展示。
+- 站内人物链接规范化，服务端生成的详情 URL 必须以 canonical 正式姓名构造。
 
 Client Components 负责：
 
@@ -125,7 +127,7 @@ src/server/character-data.ts
 - `getVersionDataset(version)`：返回完整 `CharacterData`。
 - `getCharacterByCanonicalName(version, name)`：按正式姓名读取人物详情。
 - `resolveCharacterRouteName(version, rawName)`：把正式姓名或别名解析到 canonical 正式姓名。
-- `getAllCharacterRouteParams()`：返回全部 `{ version, name }`，供详情页 `generateStaticParams`。
+- `getAllCharacterRouteParams({ includeAliases?: boolean })`：默认只返回规范姓名 `{ version, name }`，供详情页 `generateStaticParams`；只有显式传入 `includeAliases: true` 的测试或诊断代码才可枚举别名。
 - `getCharacterNamesForVersion(version)` 或等价 helper：给同版本 modal 导航、人物名称链接和测试提供轻量索引。
 
 要求：
@@ -152,6 +154,8 @@ src/domain/characterRoute.ts
 
 该模块必须纯净，可被 server、client、share 逻辑复用。
 
+任何从别名解析出的人物跳转，都必须先得到 canonical 正式姓名，再调用人物详情路径 helper。列表卡片、详情页 metadata、分享落地、跨版本详情跳转和未来服务端渲染的人物文本链接，都不得把别名直接传给 URL helper。
+
 ## 版本页
 
 `src/app/[version]/page.tsx` 是 Server Component。
@@ -176,6 +180,12 @@ src/domain/characterRoute.ts
 ## 人物详情页
 
 `src/app/[version]/characters/[name]/page.tsx` 是 Server Component。
+
+生成策略：
+
+- `generateStaticParams()` 只调用默认的 `getAllCharacterRouteParams()`，即只预生成规范姓名详情页。
+- 不导出 `dynamicParams = false`；允许未预生成的别名 URL 进入页面组件，由服务端运行时完成解析、重定向或 404。
+- 别名 URL 是外部兼容路径，不应由站内链接制造。站内所有服务端生成的人物详情链接必须使用 canonical 正式姓名。
 
 流程：
 
@@ -208,7 +218,7 @@ src/components/CharacterDetailView.tsx
 
 - title 包含人物名、版本和《道渊》人物小全。
 - description 来自人物摘要或基础设定。
-- canonical URL 指向 `/${version}/characters/${name}`。
+- canonical URL 指向 `/${version}/characters/${canonicalName}`，不得沿用别名输入。
 - Open Graph image 优先指向现有 `/api/og?name=...&version=...`。
 
 本次可先保留现有 `/api/og` Route Handler，不强制迁到 `opengraph-image.tsx`。后续如果迁到 file-based OG，必须保持：
@@ -225,7 +235,7 @@ src/components/CharacterDetailView.tsx
 
 - 短链 payload 无 `message` 且无 `fragment` 时，落地页重定向到 `/${version}/characters/${name}`。
 - 直接长链也应能导向对应详情页。
-- URL 中使用 canonical 正式姓名。
+- URL 中使用 canonical 正式姓名；即使入口 payload 或 query 使用别名，也必须解析后重定向或生成 canonical 详情 URL。
 
 带留言或片段分享：
 
@@ -268,7 +278,8 @@ src/components/CharacterDetailView.tsx
 
 SSG：
 
-- 版本页和人物详情页默认静态生成。
+- 版本页和规范姓名人物详情页默认静态生成。
+- 别名人物详情路径不静态生成，只在请求时解析后重定向或 404。
 - 不需要 ISR；数据变更通过重新构建部署发布。
 
 Route Handlers：
@@ -287,7 +298,7 @@ Vercel/Next 要求：
 - 非法版本页面：404。
 - 非法版本 API/OG：400。
 - 不存在人物详情：404。
-- 别名或非 canonical route：重定向到正式姓名。
+- 别名或非 canonical route：运行时重定向到正式姓名。
 - 数据 schema 不匹配：构建或测试失败，不在运行时猜测恢复。
 - 分享短链过期：JSON 410，HTML 显示过期或返回版本页提示。
 - 版本切换数据加载失败：由 Next 路由级 error/loading 处理，不再保留客户端版本数据 fetch 的 error/toast 分支。
@@ -320,6 +331,8 @@ src/server/share-page.ts
 src/server/og-render.tsx
 src/server/dataset.ts
 src/server/edge-safety.test.ts
+src/server/character-data.test.ts
+src/app/[version]/characters/[name]/page.test.tsx
 src/App.test.tsx
 src/server/share-route.test.ts
 src/server/og-route.test.ts
@@ -342,7 +355,8 @@ src/hooks/useCharacterDataCache.ts
 新增或更新测试：
 
 - server data：
-  - 全版本 route params 生成。
+  - 全版本 route params 默认只生成规范姓名。
+  - 显式 `includeAliases: true` 时才枚举别名，且不能用于详情页 `generateStaticParams`。
   - 版本内姓名唯一。
   - 别名解析到 canonical 姓名。
   - 非法版本拒绝。
@@ -352,8 +366,10 @@ src/hooks/useCharacterDataCache.ts
   - 版本页用服务端初始数据渲染，不默认客户端 fetch。
   - 版本切换使用 Next navigation 到目标版本 URL。
   - 详情页找不到人物时 404。
+  - 详情页 `generateStaticParams` 不包含别名，且不导出 `dynamicParams = false`。
   - 别名 URL redirect 到 canonical URL。
   - `generateMetadata` 使用人物和版本。
+  - metadata、分享落地和服务端生成的人物详情链接都使用 canonical URL。
 - 客户端：
   - `GalleryClient` 保持现有搜索、筛选、收藏、modal 行为。
   - `GalleryClient` 不 import `loadCharacterData`，不 fetch `data/v*.json`。
@@ -387,6 +403,7 @@ pnpm exec vercel build --no-color
 - 先检查端口 3000 是否已服务当前项目。
 - 优先复用现有服务，否则启动 `vercel dev --listen 3000` 或项目等价命令。
 - 验证 `/`、`/v51`、`/v50`、`/v49`、`/v51/characters/林若悠`。
+- 验证 `/v51/characters/玉灵宫圣女` 重定向到 `/v51/characters/林若悠`，且站内人物详情链接仍指向 canonical 路径。
 - 验证列表搜索筛选、收藏、版本切换、详情页、普通分享、片段分享、OG。
 - 移动端用 `390x844` 检查 modal 宽度和摘要卡片要求。
 
@@ -396,16 +413,19 @@ pnpm exec vercel build --no-color
 2. 把当前 `App` 拆为 `GalleryClient(initialData, initialVersion)`，保持 UI 行为不变。
 3. 建立 `/[version]` SSG 列表页和 `/` redirect。
 4. 建立 `/[version]/characters/[name]` SSG 详情页、metadata、canonical redirect。
-5. 调整列表人物点击、版本切换和普通分享到新 URL 模型。
-6. 保留并修正 fragment/message 分享落地体验。
-7. 移除客户端版本数据 fetch、`public/data` 输出和不再需要的数据路径 helper。
-8. 跑完整验证和浏览器验收。
+5. 将别名 route 从 SSG 参数中移除，改为动态解析后重定向，同时固定站内服务端生成链接只使用 canonical 姓名。
+6. 调整列表人物点击、版本切换和普通分享到新 URL 模型。
+7. 保留并修正 fragment/message 分享落地体验。
+8. 移除客户端版本数据 fetch、`public/data` 输出和不再需要的数据路径 helper。
+9. 跑完整验证和浏览器验收。
 
 ## 成功标准
 
 - 默认首屏人物列表由 Server Component 加载并可静态生成。
 - 版本切换由 Next navigation 进入目标版本 Server Component，不通过客户端 fetch 展示数据。
-- 三个版本列表页和每个版本的人物详情页可直接打开。
+- 三个版本列表页和每个规范姓名人物详情页可直接打开并可静态生成。
+- 别名详情 URL 可直接打开并动态重定向到 canonical URL，但不会增加构建期静态页面数量。
+- 站内服务端生成的人物详情链接一律使用 canonical 姓名，不把内部流量导向别名动态重定向路径。
 - 客户端筛选、收藏、modal 和分享创建体验不退化。
 - 普通分享最终落到详情页，片段分享保留上下文体验。
 - 不接受运行时 `latest`。

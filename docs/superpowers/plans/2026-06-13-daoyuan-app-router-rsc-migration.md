@@ -4,7 +4,7 @@
 
 **Goal:** Finish the App Router RSC migration so runtime display data has exactly one in-project source, `src/gen/datasets`, and every version switch or cross-version landing goes through a server-rendered route boundary.
 
-**Architecture:** The existing `/${version}` and `/${version}/characters/${name}` App Router routes remain the display data boundary. `GalleryClient` receives one server-provided `CharacterData` object, keeps only browser-local interaction state, and navigates instead of fetching another version. `pnpm build:data` writes only `src/gen/datasets`, while share and OG routes continue using server-side dataset helpers.
+**Architecture:** The existing `/${version}` and `/${version}/characters/${name}` App Router routes remain the display data boundary. `GalleryClient` receives one server-provided `CharacterData` object, keeps only browser-local interaction state, and navigates instead of fetching another version. Canonical character detail paths are statically generated; alias detail paths are runtime redirect compatibility entries only. `pnpm build:data` writes only `src/gen/datasets`, while share and OG routes continue using server-side dataset helpers.
 
 **Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Jest, Testing Library, generated JSON imports, Vercel Route Handlers, Upstash Redis REST SDK.
 
@@ -26,6 +26,7 @@ Remaining boundary violations:
 - `src/App.tsx`, `src/data/loadCharacterData.ts`, and `src/hooks/useCharacterDataCache.ts` keep the old client fetch path alive.
 - `src/components/GalleryClient.tsx` still calls `loadVersion()` for cross-version share modals and modal version changes.
 - `src/App.test.tsx` still contains `/data/v*.json` fetch branches and assertions.
+- `src/app/[version]/characters/[name]/page.tsx` still prebuilds alias redirect pages through `dynamicParams = false` plus `getAllCharacterRouteParams({ includeAliases: true })`.
 
 ## File Structure
 
@@ -39,6 +40,9 @@ Modify:
 - `src/app/[version]/page.test.tsx` - Cover version-aware root redirect.
 - `src/components/GalleryClient.tsx` - Remove client dataset cache, route cross-version share landings, and route modal version changes.
 - `src/App.test.tsx` - Remove wrapper tests and all `/data/v*.json` mocks; assert route navigation replaces data fetch.
+- `src/app/[version]/characters/[name]/page.tsx` - Generate static params for canonical names only; keep alias routes as runtime redirects.
+- `src/app/[version]/characters/[name]/page.test.tsx` - Assert canonical-only static params, alias redirects, and canonical metadata URLs.
+- `src/server/character-data.test.ts` - Assert route params exclude aliases by default and only include them when explicitly requested.
 - `src/server/edge-safety.test.ts` - Guard runtime source files against the old client data path.
 
 Create:
@@ -888,7 +892,159 @@ git commit -m "fix(routes): preserve share version redirects"
 
 ---
 
-### Task 5: Final Source-Boundary Cleanup
+### Task 5: Make Alias Detail Routes Dynamic Redirects
+
+**Files:**
+- Modify: `src/app/[version]/characters/[name]/page.tsx`
+- Modify: `src/app/[version]/characters/[name]/page.test.tsx`
+- Modify: `src/server/character-data.test.ts`
+- Test: `src/app/[version]/characters/[name]/page.test.tsx`
+- Test: `src/server/character-data.test.ts`
+
+- [ ] **Step 1: Write failing route generation tests**
+
+In `src/app/[version]/characters/[name]/page.test.tsx`, add these imports above the Testing Library import:
+
+```ts
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+```
+
+Add this constant after the Next navigation mock:
+
+```ts
+const root = resolve(import.meta.dirname, '../../../../..');
+```
+
+Replace the static params test with:
+
+```ts
+  it('generates static params for canonical character names only', async () => {
+    const params = await generateStaticParams();
+
+    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+  });
+```
+
+Add this source-level guard after the static params test:
+
+```ts
+  it('keeps alias routes out of static generation', () => {
+    const source = readFileSync(join(root, 'src/app/[version]/characters/[name]/page.tsx'), 'utf8');
+
+    expect(source).not.toContain('dynamicParams = false');
+    expect(source).not.toContain('includeAliases: true');
+  });
+```
+
+Add this metadata regression after `generates metadata for canonical character pages`:
+
+```ts
+  it('canonicalizes alias metadata URLs without exposing alias paths', async () => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) });
+
+    expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(metadata.openGraph?.images).toEqual([
+      expect.objectContaining({
+        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
+        alt: '林若悠 - 《道渊》人物小全',
+      }),
+    ]);
+  });
+```
+
+- [ ] **Step 2: Guard route param helper defaults**
+
+In `src/server/character-data.test.ts`, replace `it('generates unique static params for every version and character name', ...)` with:
+
+```ts
+  it('generates unique static params for canonical character names only by default', async () => {
+    const params = await getAllCharacterRouteParams();
+    const keys = params.map((item) => `${item.version}:${item.name}`);
+
+    expect(new Set(params.map((item) => item.version))).toEqual(new Set(CONCRETE_VERSION_KEYS));
+    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('enumerates alias route params only when explicitly requested', async () => {
+    await expect(getAllCharacterRouteParams({ includeAliases: true })).resolves.toContainEqual({
+      version: 'v51',
+      name: '玉灵宫圣女',
+    });
+  });
+```
+
+- [ ] **Step 3: Run focused tests to verify the page test fails**
+
+Run:
+
+```bash
+pnpm test --runInBand 'src/app/[version]/characters/[name]/page.test.tsx' src/server/character-data.test.ts
+```
+
+Expected: the page route test FAILS because `generateStaticParams()` still includes `玉灵宫圣女` and the page still exports `dynamicParams = false`.
+
+- [ ] **Step 4: Change the detail route static/dynamic boundary**
+
+In `src/app/[version]/characters/[name]/page.tsx`, delete:
+
+```ts
+export const dynamicParams = false;
+```
+
+Change `generateStaticParams()` to:
+
+```ts
+export async function generateStaticParams() {
+  return getAllCharacterRouteParams();
+}
+```
+
+Change the redirect guard to make alias matches explicit:
+
+```ts
+  if (resolution.matchedBy === 'alias' || !isCanonicalRouteName(rawName, resolution.canonicalName)) {
+    redirect(characterPath(version, resolution.canonicalName));
+  }
+```
+
+Do not add `dynamicParams = true`; the App Router default is the intended behavior.
+
+- [ ] **Step 5: Audit internal canonical link generation**
+
+Run:
+
+```bash
+! rg -n "dynamicParams = false|includeAliases: true" 'src/app/[version]/characters/[name]/page.tsx'
+! rg -n "characterPath\\([^\\n]*(alias|rawName|decodedName)" src/app src/components src/server
+```
+
+Expected: both commands produce no matches. Existing internal links should continue to pass canonical names, such as `character.name` or `resolution.canonicalName`, into `characterPath()`. Client-only modal text links may resolve aliases for in-modal navigation, but they must not generate route hrefs from alias text.
+
+- [ ] **Step 6: Run focused tests**
+
+Run:
+
+```bash
+pnpm test --runInBand 'src/app/[version]/characters/[name]/page.test.tsx' src/server/character-data.test.ts src/server/share-route.test.ts src/App.test.tsx
+```
+
+Expected: PASS. The share and app tests confirm ordinary internal/share links still use canonical detail URLs, so normal site traffic does not consume dynamic alias redirect capacity.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add 'src/app/[version]/characters/[name]/page.tsx' 'src/app/[version]/characters/[name]/page.test.tsx' src/server/character-data.test.ts
+git commit -m "perf(routes): redirect aliases dynamically"
+```
+
+---
+
+### Task 6: Final Source-Boundary Cleanup
 
 **Files:**
 - Modify: `src/server/edge-safety.test.ts`
@@ -941,7 +1097,7 @@ git commit -m "test(data): prevent client dataset APIs"
 
 ---
 
-### Task 6: Full Verification and Browser Smoke
+### Task 7: Full Verification and Browser Smoke
 
 **Files:**
 - Modify only files needed to fix failures found by the commands below.
@@ -1000,6 +1156,7 @@ http://127.0.0.1:3000/v51
 http://127.0.0.1:3000/v50
 http://127.0.0.1:3000/v49
 http://127.0.0.1:3000/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0
+http://127.0.0.1:3000/v51/characters/%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3
 ```
 
 Expected:
@@ -1007,6 +1164,7 @@ Expected:
 - `/` redirects to `/v51`.
 - Each version page renders the gallery.
 - The detail page renders 林若悠 with version `5.1`.
+- The alias detail URL redirects to `/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`.
 - Browser console has no application errors.
 
 - [ ] **Step 6: Browser-smoke data-boundary interactions**
@@ -1019,6 +1177,7 @@ On `/v51`:
 - Open 林若悠 card; expected modal opens from current page data.
 - Inside the modal choose `5.0`; expected navigation goes to `/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`.
 - Verify Network panel has no `data/v49.json`, `data/v50.json`, or `data/v51.json` request.
+- Inspect rendered character detail links; expected internal hrefs use canonical names, not alias paths.
 
 - [ ] **Step 7: Browser-smoke share and OG**
 
@@ -1047,7 +1206,7 @@ Use viewport `390x844` on `/v51`:
 
 - [ ] **Step 9: Commit verification fixes**
 
-If verification reveals a failure, return to the task that introduced the failing behavior, repair that task, repeat Task 6 from Step 1, and then commit the repaired task with that task's commit command. Do not create a Task 6 commit when verification passes without code changes.
+If verification reveals a failure, return to the task that introduced the failing behavior, repair that task, repeat Task 7 from Step 1, and then commit the repaired task with that task's commit command. Do not create a Task 7 commit when verification passes without code changes.
 
 ---
 
@@ -1061,20 +1220,25 @@ If verification reveals a failure, return to the task that introduced the failin
 - [ ] `pnpm exec vercel build --no-color`
 - [ ] `test ! -e public/data`
 - [ ] `rg -n "loadCharacterData|useCharacterDataCache|dataPathForVersion|data/v(49|50|51)\\.json|/data/v" src scripts public`
+- [ ] `! rg -n "dynamicParams = false|includeAliases: true" 'src/app/[version]/characters/[name]/page.tsx'`
+- [ ] `! rg -n "characterPath\\([^\\n]*(alias|rawName|decodedName)" src/app src/components src/server`
 - [ ] Browser smoke for `/`, `/v51`, `/v50`, `/v49`, and `/v51/characters/林若悠`
+- [ ] Browser smoke for `/v51/characters/玉灵宫圣女` redirects to `/v51/characters/林若悠`
 - [ ] Browser smoke confirms no `data/v*.json` requests during page version changes or modal version changes.
 - [ ] Browser smoke for ordinary share, fragment share, and `/api/og`
 - [ ] Mobile viewport `390x844` modal check
 
 ## Spec Coverage Map
 
-- Single source under `src/gen/datasets`: Tasks 1, 2, 3, and 5.
+- Single source under `src/gen/datasets`: Tasks 1, 2, 3, and 6.
 - No `public/data` generated or committed: Task 2.
-- No client-side display-data fetch: Tasks 1, 3, and 5.
-- Version page data through Server Components: already implemented; Tasks 3 and 6 verify no fallback client fetch remains.
-- Version switching through route navigation: Tasks 3, 4, and 6.
+- No client-side display-data fetch: Tasks 1, 3, and 6.
+- Version page data through Server Components: already implemented; Tasks 3 and 7 verify no fallback client fetch remains.
+- Version switching through route navigation: Tasks 3, 4, and 7.
 - Modal cross-version change through detail route navigation: Task 3.
-- Fragment/message share context without cross-version client data load: Tasks 3, 4, and 6.
+- Alias detail routes are runtime redirects, not SSG pages: Task 5.
+- Internal server-generated character links use canonical names: Tasks 3, 5, and 7.
+- Fragment/message share context without cross-version client data load: Tasks 3, 4, and 7.
 - Strict concrete-version model and no runtime `latest`: existing tests stay in force; Task 4 preserves invalid-version fallback behavior at root.
-- Edge and server route safety: Tasks 1, 5, and 6.
-- Responsive/mobile modal constraints: Task 6.
+- Edge and server route safety: Tasks 1, 6, and 7.
+- Responsive/mobile modal constraints: Task 7.
