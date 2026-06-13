@@ -4,6 +4,7 @@ import { normalizeVersionKey } from '../../../../../config/versions';
 import type { CharacterRecord } from '../../../../../domain/character';
 import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
 import { getCharacterDetailRouteData } from '../../../../../server/character-data';
+import { resolveShareLandingFromSearchParams } from '../../../../../server/share-resolution';
 
 type ModalCharacterPageParams = {
   version: string;
@@ -38,7 +39,7 @@ function navigationEntryToCharacter(entry: { id: number; name: string; aliases: 
   };
 }
 
-export default async function ModalCharacterPage({ params }: ModalCharacterPageProps) {
+export default async function ModalCharacterPage({ params, searchParams }: ModalCharacterPageProps) {
   const { version: rawVersion, name: rawName } = await params;
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
@@ -50,11 +51,18 @@ export default async function ModalCharacterPage({ params }: ModalCharacterPageP
     redirect(characterPath(version, routeData.canonicalName));
   }
 
+  const shareLanding = await resolveShareLandingFromSearchParams({
+    routeName: routeData.character.name,
+    routeVersion: version,
+    searchParams: await searchParams ?? {},
+  });
+
   return (
     <CharacterModalShell
       character={routeData.character}
       version={version}
       navigationCharacters={routeData.charactersForNavigation.map(navigationEntryToCharacter)}
+      shareLanding={shareLanding}
     />
   );
 }
