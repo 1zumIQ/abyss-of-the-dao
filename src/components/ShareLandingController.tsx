@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type { VersionKey } from '../config/versions';
+import { normalizeVersionKey, type VersionKey } from '../config/versions';
 import {
   buildCleanGalleryPath,
   buildDirectShareModalPath,
@@ -24,6 +24,11 @@ type ShortShareResolution =
   | { kind: 'retryable' }
   | { kind: 'success'; name: string; version: VersionKey };
 
+function isGalleryLandingPath(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  return segments.length === 1 && !!normalizeVersionKey(segments[0]);
+}
+
 export function ShareLandingController({ onToast }: ShareLandingControllerProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -35,8 +40,10 @@ export function ShareLandingController({ onToast }: ShareLandingControllerProps)
   } | null>(null);
 
   useEffect(() => {
+    if (!pathname || !isGalleryLandingPath(pathname)) return;
+
     const params = new URLSearchParams(searchParams.toString());
-    if (!pathname || !hasShareLandingParams(params)) return;
+    if (!hasShareLandingParams(params)) return;
 
     const key = `${pathname}?${params.toString()}`;
     if (completedKeyRef.current === key) return;

@@ -44,6 +44,12 @@ function lastPushOrder(path: string): number {
   return requireMockInvocationOrder(order, `push('${path}')`);
 }
 
+function waitForEffects() {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0);
+  });
+}
+
 describe('ShareLandingController', () => {
   beforeEach(() => {
     pushMock.mockClear();
@@ -145,6 +151,49 @@ describe('ShareLandingController', () => {
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', '/v51');
     expect(window.location.search).toBe('?share=frag123xyz');
+  });
+
+  it('keeps retryable non-OK short-share URLs intact', async () => {
+    window.history.pushState({}, '', '/v51?share=frag123xyz');
+    jest.mocked(fetch).mockResolvedValueOnce(new Response('temporary outage', { status: 500 }));
+
+    render(<ShareLandingController onToast={toastMock} />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', '/v51');
+    expect(window.location.search).toBe('?share=frag123xyz');
+  });
+
+  it('ignores short-share params on detail routes', async () => {
+    const detailPath = '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+    window.history.pushState({}, '', `${detailPath}?share=frag123xyz`);
+
+    render(<ShareLandingController onToast={toastMock} />);
+
+    await waitForEffects();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', detailPath);
+    expect(window.location.search).toBe('?share=frag123xyz');
+  });
+
+  it('ignores direct-share params on detail routes', async () => {
+    const detailPath = '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+    window.history.pushState(
+      {},
+      '',
+      `${detailPath}?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB`,
+    );
+
+    render(<ShareLandingController onToast={toastMock} />);
+
+    await waitForEffects();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', detailPath);
+    expect(window.location.search).toBe(
+      '?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB',
+    );
   });
 
   it('handles expired short links as a terminal toast without modal navigation', async () => {
