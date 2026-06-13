@@ -17,6 +17,7 @@ jest.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  usePathname: jest.fn(() => window.location.pathname),
 }));
 
 const root = resolve(import.meta.dirname, '../../../../..');

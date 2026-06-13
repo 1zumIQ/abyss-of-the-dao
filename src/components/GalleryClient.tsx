@@ -1,7 +1,7 @@
 'use client';
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { CharacterCard } from './CharacterCard';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
@@ -154,6 +154,7 @@ interface GalleryClientProps {
 
 export function GalleryClient({ initialData, initialVersion, initialSelectedName }: GalleryClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [query, setQuery] = useState('');
   const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
   const [worlds, setWorlds] = useState<Set<World>>(() => new Set(WORLDS));
@@ -168,6 +169,27 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
   const [shareToastMessage, setShareToastMessage] = useState('');
   const bootGenerationRef = useRef(0);
   const initialSelectionRef = useRef(`${initialVersion}:${initialSelectedName ?? ''}`);
+
+  useEffect(() => {
+    if (!pathname) return;
+    const parts = pathname.split('/').filter(Boolean);
+    if (parts.length >= 3 && parts[1] === 'characters') {
+      const routeName = decodeURIComponent(parts[2]);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelected((current) => {
+        if (current?.name === routeName && current?.version === initialVersion) return current;
+        return { name: routeName, version: initialVersion };
+      });
+      setDeferGridImages(false);
+    } else if (parts.length === 1 || (parts.length === 2 && parts[1] !== 'characters')) {
+      setSelected((current) => {
+        if (current && current.version === initialVersion) {
+          return null;
+        }
+        return current;
+      });
+    }
+  }, [pathname, initialVersion]);
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const version = initialVersion;
@@ -308,7 +330,7 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     setSelected({ name: character.name, version });
     setDeferGridImages(false);
     markModalRouteNavigation(version, character.name);
-    router.push(characterPath(version, character.name));
+    window.history.pushState(null, '', characterPath(version, character.name));
   }
 
   function closeModal() {
@@ -317,7 +339,7 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     setDeferGridImages(false);
     clearModalRouteNavigation();
     if (typeof window !== 'undefined' && window.location.pathname !== versionPath(version)) {
-      router.push(versionPath(version));
+      window.history.pushState(null, '', versionPath(version));
     }
   }
 
@@ -327,7 +349,7 @@ export function GalleryClient({ initialData, initialVersion, initialSelectedName
     setDeferGridImages(false);
     if (nextVersion === version) {
       markModalRouteNavigation(version, character.name);
-      router.push(characterPath(version, character.name));
+      window.history.pushState(null, '', characterPath(version, character.name));
     }
   }
 
