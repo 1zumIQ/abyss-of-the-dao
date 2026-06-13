@@ -388,7 +388,9 @@ describe('App', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(JSON.parse(window.localStorage.getItem(VERSION_KEY) ?? 'null')).toBe('v51');
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(VERSION_KEY) ?? 'null')).toBe('v51');
+    });
   });
 
   it('keeps the current page visible while navigating to a new page version', async () => {
