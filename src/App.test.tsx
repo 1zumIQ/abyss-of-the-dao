@@ -859,7 +859,7 @@ describe('App', () => {
     expect(dialog.querySelector('.c-image-version-control')).not.toBeInTheDocument();
   });
 
-  it('navigates to the target character detail route when modal version changes', async () => {
+  it('navigates through the version page query when modal version changes', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
 
@@ -875,7 +875,8 @@ describe('App', () => {
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
+    expect(pushMock).not.toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/));
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
@@ -910,8 +911,9 @@ describe('App', () => {
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
-    expect(pushMock).not.toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenCalledWith('/v50?name=%E4%B9%94%E6%A2%A6%E7%8E%89&version=v50');
+    expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
+    expect(pushMock).not.toHaveBeenCalledWith('/v50/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
   });
 
   it('renders only base metadata cards before markdown details', async () => {
