@@ -4,18 +4,19 @@
 
 项目已从早期 Vite SPA 迁到 Next.js App Router 的基础形态：`src/app/page.tsx` 目前只是把客户端 `App` 包进 Next 页面，分享与 OG 入口已迁到 Route Handlers，版本数据也已有 `src/gen/datasets` 生成产物和 `src/server/dataset.ts` 查询层。
 
-这次迁移的目标不是再包一层 Next，而是把项目结构升级为真正利用 Server Components、服务端数据加载、SSG 和 streaming 的 App Router 架构。现有客户端筛选、收藏、弹窗、分享创建等高频交互仍保留在客户端岛内。
+这次迁移的目标不是再包一层 Next，而是把项目结构升级为真正利用 Server Components、服务端数据加载、SSG 和 streaming 的 App Router 架构。除搜索、筛选、收藏、modal 操作、分享创建等必须依赖浏览器状态或用户即时交互的功能外，其余页面数据读取、版本切换、详情渲染、metadata 和分享落地都应优先使用 Server Component、SSR 或 SSG。
 
 ## 目标
 
 1. 使用 App Router 路由承载版本列表页和人物详情页。
 2. 使用 Server Components 从构建期生成数据加载首屏列表和详情内容。
 3. 使用 SSG 预生成版本页和人物详情页。
-4. 保留客户端搜索、筛选、收藏、版本选择和 modal 交互状态。
+4. 让首屏和版本切换都经过服务端数据边界，不再由客户端 fetch 展示数据。
 5. 为人物详情建立可直接打开、可分享、可被 metadata/OG 使用的 URL。
 6. 普通分享优先落到人物详情页，带留言或片段的分享保留上下文落地体验。
 7. 保持现有具体版本模型：只接受 `v49 | v50 | v51`，不恢复运行时 `latest`。
 8. 保持现有分享、OG、预览域名、`+` 解码、移动端 modal 布局和 Edge-safe 约束。
+9. 保证运行时展示数据的唯一项目内数据源是 `src/gen/datasets`。
 
 ## 非目标
 
@@ -26,6 +27,7 @@
 - 不把人物详情 URL 改成 id 或 `id-name` 混合 slug。
 - 不重新引入 4.9 HTML fallback。
 - 不放宽 `AGENTS.md` 中的响应式 CSS 单位要求。
+- 不新增给客户端消费的静态 JSON API 来替代 `public/data`；版本页本身就是数据边界。
 
 ## 路由结构
 
@@ -70,6 +72,8 @@ Server Components 负责：
 - `generateMetadata`。
 - canonical redirect。
 - 404 和 loading 状态。
+- 版本切换后的新页面数据注入。
+- 普通分享落地重定向和详情页面展示。
 
 Client Components 负责：
 
@@ -78,7 +82,7 @@ Client Components 负责：
 - 收藏与 localStorage。
 - 版本选择 UI。
 - 列表即时过滤。
-- modal 打开、关闭、跨人物切换。
+- modal 打开、关闭、同版本跨人物切换。
 - 分享弹窗和复制链接。
 
 当前 `src/App.tsx` 应拆成接收服务端初始数据的客户端入口，例如 `GalleryClient`：
@@ -87,14 +91,28 @@ Client Components 负责：
 <GalleryClient initialData={data} initialVersion={version} />
 ```
 
-默认版本首屏不再在客户端 mount 后 fetch；服务器已经把该版本数据传入客户端岛。
+默认版本首屏和后续版本切换都不再在客户端 fetch 展示数据。服务器读取对应版本数据并传入客户端岛；客户端岛只消费 props 和本地交互状态。
 
 ## 数据模型
 
-`pnpm build:data` 继续是源数据到展示数据的唯一生成入口。生成产物继续服务两类消费者：
+`pnpm build:data` 继续是源数据到展示数据的唯一生成入口。生成后的运行时展示数据只保存在 `src/gen/datasets`，这是页面、Route Handlers、分享和 OG 读取人物展示数据的唯一项目内数据源。
 
-- Server Components 和 Route Handlers：读取 `src/gen/datasets`。
-- 客户端后续交互：可继续读取 `public/data/v*.json`，但不得成为服务端首屏数据源。
+不再生成或依赖：
+
+```txt
+public/data/v49.json
+public/data/v50.json
+public/data/v51.json
+public/data.json
+```
+
+不新增：
+
+```txt
+src/app/api/datasets/**/route.ts
+```
+
+原因是这类静态 API 仍会把数据暴露成一条客户端 fetch 数据链路。版本页和人物详情页应直接通过 Server Components 从 `src/gen/datasets` 读取并渲染。
 
 新增 server-only 数据模块，例如：
 
@@ -108,6 +126,7 @@ src/server/character-data.ts
 - `getCharacterByCanonicalName(version, name)`：按正式姓名读取人物详情。
 - `resolveCharacterRouteName(version, rawName)`：把正式姓名或别名解析到 canonical 正式姓名。
 - `getAllCharacterRouteParams()`：返回全部 `{ version, name }`，供详情页 `generateStaticParams`。
+- `getCharacterNamesForVersion(version)` 或等价 helper：给同版本 modal 导航、人物名称链接和测试提供轻量索引。
 
 要求：
 
@@ -115,6 +134,8 @@ src/server/character-data.ts
 - 若未来出现重名，必须在数据清理或 override 层修正，不能在 URL 解析层猜测。
 - `CharacterData` 仍使用 `schemaVersion: 2` 和单一 `image` 字段。
 - 服务端读取生成数据不得自 HTTP fetch `public/data`。
+- 客户端代码不得 import 或 fetch `src/gen/datasets`、`public/data` 或任何展示数据 JSON。
+- `src/config/versions.ts` 中不再提供客户端数据文件路径 helper，例如 `dataPathForVersion`。
 
 可新增纯函数模块：
 
@@ -143,13 +164,14 @@ src/domain/characterRoute.ts
 4. 读取该版本完整 `CharacterData`。
 5. 渲染 `GalleryClient initialData initialVersion`。
 
-版本切换默认使用 Next navigation 到 `/${nextVersion}`。localStorage 可以继续记住上次版本，但 URL 是当前版本的 source of truth。
+版本切换必须使用 Next navigation 到 `/${nextVersion}`。新版本数据由目标版本页的 Server Component 读取并传入客户端岛，不能在当前页面内通过客户端 fetch 切换数据。localStorage 可以继续记住上次版本，但 URL 是当前版本的 source of truth。
 
 客户端筛选保持现状：
 
 - 搜索和筛选不进入 URL。
 - 收藏仍保存在 localStorage。
 - 筛选即时发生在客户端，不触发服务器请求。
+- 筛选、收藏和同版本 modal 导航只操作当前服务端注入的数据。
 
 ## 人物详情页
 
@@ -177,6 +199,8 @@ src/components/CharacterDetailView.tsx
 - 如果继续在列表里保留 modal，modal 的 CSS 类和移动端布局约束不得破坏。
 - 详情页应提供返回版本列表的入口。
 - 人物详情中的图片、基础信息、原始设定、分享入口应和当前 modal 语义一致。
+- 人物详情页是跨版本查看某人物的服务端边界；跨版本切换应导航到目标版本对应人物详情或版本页。
+- modal 内如果保留版本选择，选择其他版本也应触发路由导航，不能在当前客户端岛私下加载另一个版本数据。
 
 ## Metadata 和 OG
 
@@ -193,6 +217,7 @@ src/components/CharacterDetailView.tsx
 - 不自 fetch 本部署静态 icon。
 - 不接受 `latest`。
 - 旧短链 payload 缺版本时仍使用 `LEGACY_SHARE_VERSION_KEY`。
+- OG 读取人物数据时只使用 `src/gen/datasets` 查询层或其 Edge-safe 等价层，不能 fetch `public/data`。
 
 ## 分享行为
 
@@ -219,6 +244,7 @@ src/components/CharacterDetailView.tsx
 - 新 share POST 必须带具体版本。
 - `latest`、空版本、未知版本均为无效输入。
 - 历史 KV payload 缺版本时仍使用 `LEGACY_SHARE_VERSION_KEY`。
+- 分享落地如果需要人物详情展示，应通过服务端数据查询和服务端 redirect/render 完成，不要求客户端先加载版本数据。
 
 ## Streaming 和 Loading
 
@@ -264,7 +290,7 @@ Vercel/Next 要求：
 - 别名或非 canonical route：重定向到正式姓名。
 - 数据 schema 不匹配：构建或测试失败，不在运行时猜测恢复。
 - 分享短链过期：JSON 410，HTML 显示过期或返回版本页提示。
-- 客户端后续版本数据加载失败：沿用现有 error/toast 体验。
+- 版本切换数据加载失败：由 Next 路由级 error/loading 处理，不再保留客户端版本数据 fetch 的 error/toast 分支。
 
 ## 文件拆分
 
@@ -297,9 +323,19 @@ src/server/edge-safety.test.ts
 src/App.test.tsx
 src/server/share-route.test.ts
 src/server/og-route.test.ts
+scripts/build-data.ts
+src/config/versions.ts
 ```
 
-`src/App.tsx` 可以在迁移期间暂时 re-export `GalleryClient` 或作为薄兼容层存在。最终命名以实现计划为准，但首屏数据必须由 Server Component 注入。
+删除：
+
+```txt
+src/data/loadCharacterData.ts
+src/data/loadCharacterData.test.ts
+src/hooks/useCharacterDataCache.ts
+```
+
+`src/App.tsx` 可以在迁移期间暂时 re-export `GalleryClient` 或作为薄兼容层存在。最终命名以实现计划为准，但首屏和版本切换数据必须由 Server Component 注入。
 
 ## 测试策略
 
@@ -313,14 +349,16 @@ src/server/og-route.test.ts
   - 服务端数据读取不自 fetch `public/data`。
 - App Router：
   - `/` 重定向到默认版本。
-  - 版本页用初始数据渲染，不默认客户端 fetch。
+  - 版本页用服务端初始数据渲染，不默认客户端 fetch。
+  - 版本切换使用 Next navigation 到目标版本 URL。
   - 详情页找不到人物时 404。
   - 别名 URL redirect 到 canonical URL。
   - `generateMetadata` 使用人物和版本。
 - 客户端：
   - `GalleryClient` 保持现有搜索、筛选、收藏、modal 行为。
-  - 版本切换走目标版本 URL。
-  - modal 内跨版本预览仍加载正确版本。
+  - `GalleryClient` 不 import `loadCharacterData`，不 fetch `data/v*.json`。
+  - modal 同版本跨人物切换仍可用。
+  - modal 跨版本选择走目标版本 URL 或目标人物详情 URL。
 - 分享：
   - 普通分享重定向到人物详情页。
   - fragment/message 分享保留上下文落地。
@@ -360,16 +398,19 @@ pnpm exec vercel build --no-color
 4. 建立 `/[version]/characters/[name]` SSG 详情页、metadata、canonical redirect。
 5. 调整列表人物点击、版本切换和普通分享到新 URL 模型。
 6. 保留并修正 fragment/message 分享落地体验。
-7. 清理默认首屏客户端 fetch 和不再需要的兼容路径。
+7. 移除客户端版本数据 fetch、`public/data` 输出和不再需要的数据路径 helper。
 8. 跑完整验证和浏览器验收。
 
 ## 成功标准
 
 - 默认首屏人物列表由 Server Component 加载并可静态生成。
+- 版本切换由 Next navigation 进入目标版本 Server Component，不通过客户端 fetch 展示数据。
 - 三个版本列表页和每个版本的人物详情页可直接打开。
 - 客户端筛选、收藏、modal 和分享创建体验不退化。
 - 普通分享最终落到详情页，片段分享保留上下文体验。
 - 不接受运行时 `latest`。
+- 运行时展示数据的唯一项目内数据源是 `src/gen/datasets`。
+- 项目不再生成、测试或依赖 `public/data/*.json`。
 - 服务端数据读取不自 HTTP fetch 本项目静态 JSON。
 - Edge route 安全约束仍有测试保护。
 - `pnpm build` 和 `vercel build` 通过。
