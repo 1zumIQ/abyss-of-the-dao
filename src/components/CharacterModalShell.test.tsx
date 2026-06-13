@@ -69,6 +69,10 @@ describe('CharacterModalShell', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     document.body.style.pointerEvents = '';
+    document.body.style.overflow = '';
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.width = '';
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -78,11 +82,81 @@ describe('CharacterModalShell', () => {
     const user = userEvent.setup();
     window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     renderShell();
+    await waitForPreferenceHydration();
 
     expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '关闭详情' }));
     expect(backMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('renders route modal actions outside the content flex layout', async () => {
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const controls = dialog.querySelector('.c-character-modal__absolute-controls');
+    if (!(controls instanceof HTMLElement)) {
+      throw new Error('Expected route modal absolute controls');
+    }
+    expect(controls).toContainElement(screen.getByRole('button', { name: '分享' }));
+    expect(controls).toContainElement(screen.getByRole('button', { name: '收藏 林若悠' }));
+    expect(controls).toContainElement(screen.getByRole('button', { name: '关闭详情' }));
+    expect(dialog.querySelector('.c-character-detail-content__actions')).not.toBeInTheDocument();
+  });
+
+  it('uses route and collapsed classes so mobile markdown is readable', async () => {
+    renderShell();
+    await waitForPreferenceHydration();
+
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveClass(
+      'c-character-modal--route',
+      'is-collapsed',
+    );
+  });
+
+  it('closes with Escape through router.back', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell();
+    await waitForPreferenceHydration();
+
+    await user.keyboard('{Escape}');
+
+    expect(backMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('focuses the close button after render', async () => {
+    renderShell();
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+    });
+  });
+
+  it('locks body scroll while mounted and restores it on unmount', async () => {
+    document.body.style.overflow = 'auto';
+    document.body.style.position = 'relative';
+    document.body.style.top = '1rem';
+    document.body.style.width = '80%';
+
+    const { unmount } = renderShell();
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.body.style.position).toBe('fixed');
+      expect(document.body.style.width).toBe('100%');
+    });
+
+    unmount();
+
+    expect(document.body.style.overflow).toBe('auto');
+    expect(document.body.style.position).toBe('relative');
+    expect(document.body.style.top).toBe('1rem');
+    expect(document.body.style.width).toBe('80%');
   });
 
   it('routes version changes without preserving share query', async () => {
