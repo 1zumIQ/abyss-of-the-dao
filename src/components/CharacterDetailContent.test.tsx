@@ -56,8 +56,12 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
     expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
-    expect(screen.getByRole('button', { name: '收藏 林若悠' })).toBeInTheDocument();
+    const favoriteButton = screen.getByRole('button', { name: '收藏 林若悠' });
+    expect(favoriteButton).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
+
+    await user.click(favoriteButton);
+    expect(onToggleFavorite).toHaveBeenCalledWith('林若悠');
 
     await user.click(screen.getByRole('button', { name: '乔梦玉' }));
     expect(onNavigate).toHaveBeenCalledWith('乔梦玉');
