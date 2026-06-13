@@ -49,6 +49,34 @@ describe('OG route', () => {
     ]));
   });
 
+  it('loads bundled CJK fonts without fetching local file URLs', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => {
+      throw new Error('OG font loading must not depend on fetch() for local files');
+    }) as typeof fetch;
+
+    try {
+      const rendered: unknown[] = [];
+      const options: ImageResponseOptions[] = [];
+      const handler = createTestHandlerWithDefaultFonts(rendered, options);
+
+      const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
+
+      expect(response.status).toBe(200);
+      expect(collectText(rendered[0])).toContain('林若悠');
+      expect(options[0]?.fonts).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Noto Sans SC',
+          data: expect.any(ArrayBuffer),
+          style: 'normal',
+        }),
+      ]));
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('imports the wiki icon as an inline data URL for protected previews', () => {
     expect(wikiAvatarUrl).toMatch(/^data:image\/png;base64,/);
   });
@@ -150,6 +178,24 @@ function createTestHandler(
         },
       ];
     },
+  });
+}
+
+function createTestHandlerWithDefaultFonts(
+  rendered: unknown[] = [],
+  imageOptions: ImageResponseOptions[] = [],
+) {
+  class FakeImageResponse extends Response {
+    constructor(element: unknown, options: ImageResponseOptions) {
+      rendered.push(element);
+      imageOptions.push(options);
+      super('image', { status: 200 });
+    }
+  }
+
+  return createOgHandler({
+    ImageResponse: FakeImageResponse,
+    wikiAvatarUrl: 'data:image/png;base64,test',
   });
 }
 

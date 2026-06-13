@@ -14,3 +14,9 @@ declare module '*.png?inline' {
 
   export default dataUrl;
 }
+
+declare module '*.woff?inline' {
+  const fontData: string | Uint8Array;
+
+  export default fontData;
+}

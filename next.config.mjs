@@ -14,6 +14,11 @@ const nextConfig = {
       resourceQuery: /inline/,
       type: 'asset/inline',
     });
+    config.module.rules.push({
+      test: /\.woff$/i,
+      resourceQuery: /inline/,
+      type: 'asset/inline',
+    });
 
     return config;
   },
@@ -26,6 +31,12 @@ const nextConfig = {
             { path: /^src\/assets\/icon-192\.png$/ },
             { query: /[?&]inline(?=&|$)/ },
           ],
+        },
+        type: 'bytes',
+      },
+      '*.woff': {
+        condition: {
+          query: /[?&]inline(?=&|$)/,
         },
         type: 'bytes',
       },
