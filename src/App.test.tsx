@@ -11,6 +11,7 @@ const replaceMock = jest.fn();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  usePathname: jest.fn(() => window.location.pathname),
 }));
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
@@ -181,7 +182,7 @@ describe('App', () => {
 
     await user.click(openLink);
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(window.location.pathname).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
   it('allows modified character card link clicks to use native browser behavior', async () => {

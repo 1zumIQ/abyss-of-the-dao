@@ -25,6 +25,7 @@ jest.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: jest.fn() }),
+  usePathname: jest.fn(() => window.location.pathname),
 }));
 
 describe('version app routes', () => {
