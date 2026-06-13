@@ -11,6 +11,17 @@ export type CharacterRouteResolution = {
   matchedBy: 'name' | 'alias';
 };
 
+export type CharacterNavigationEntry = {
+  id: number;
+  name: string;
+  aliases: string[];
+};
+
+export type CharacterDetailRouteData = CharacterRouteResolution & {
+  version: VersionKey;
+  charactersForNavigation: CharacterNavigationEntry[];
+};
+
 type CharacterRouteParamOptions = {
   includeAliases?: boolean;
 };
@@ -41,6 +52,32 @@ export async function getCharacterByCanonicalName(
   const resolution = await resolveCharacterRouteName(versionValue, nameValue);
   if (!resolution || resolution.matchedBy !== 'name') return null;
   return resolution.character;
+}
+
+export async function getCharacterDetailRouteData(
+  versionValue: unknown,
+  rawName: string,
+): Promise<CharacterDetailRouteData | null> {
+  const version = requireServerVersion(versionValue);
+  const decodedName = decodeCharacterRouteName(rawName).trim();
+  if (!decodedName) return null;
+
+  const index = await loadDatasetIndex(version);
+  const entry = index.characters.find((item) => item.name === decodedName || item.aliases.includes(decodedName));
+  if (!entry) return null;
+
+  const file = await loadDatasetCharacter(version, entry.id);
+  return {
+    version,
+    character: file.character,
+    canonicalName: file.character.name,
+    matchedBy: file.character.name === decodedName ? 'name' : 'alias',
+    charactersForNavigation: index.characters.map((item) => ({
+      id: item.id,
+      name: item.name,
+      aliases: [...item.aliases],
+    })),
+  };
 }
 
 export async function resolveCharacterRouteName(
