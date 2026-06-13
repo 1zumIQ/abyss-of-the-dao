@@ -1,268 +1,186 @@
-# Daoyuan App Router RSC Migration Implementation Plan
+# Daoyuan Server Data Boundary Completion Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Migrate the gallery from a client-loaded SPA shell to App Router routes where version pages and character detail pages are statically generated from Server Component data.
+**Goal:** Finish the App Router RSC migration so runtime display data has exactly one in-project source, `src/gen/datasets`, and every version switch or cross-version landing goes through a server-rendered route boundary.
 
-**Architecture:** Server Components load generated character data from `src/gen/datasets` through server-only helpers and pass initial data into a client `GalleryClient` island. Version pages live at `/${version}`, character detail pages live at `/${version}/characters/${name}`, and share/OG routes reuse the same canonical route helpers. Search, filtering, favorites, modal behavior, and share creation remain client-side.
+**Architecture:** The existing `/${version}` and `/${version}/characters/${name}` App Router routes remain the display data boundary. `GalleryClient` receives one server-provided `CharacterData` object, keeps only browser-local interaction state, and navigates instead of fetching another version. `pnpm build:data` writes only `src/gen/datasets`, while share and OG routes continue using server-side dataset helpers.
 
-**Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Jest with next/jest, Testing Library, generated JSON imports, Vercel Route Handlers, Upstash Redis REST SDK.
+**Tech Stack:** Next.js 16 App Router, React 19, TypeScript, Jest, Testing Library, generated JSON imports, Vercel Route Handlers, Upstash Redis REST SDK.
 
 ---
+
+## Current State
+
+Already in place:
+
+- `src/app/[version]/page.tsx` renders version pages from `src/server/character-data`.
+- `src/app/[version]/characters/[name]/page.tsx` renders static character detail pages.
+- `src/server/dataset.ts` and `src/server/character-data.ts` load `src/gen/datasets`.
+- Ordinary share HTML already redirects to detail pages, and fragment shares land on version pages.
+
+Remaining boundary violations:
+
+- `scripts/build-data.ts` still writes `public/data/v49.json`, `v50.json`, and `v51.json`.
+- `src/config/versions.ts` still exports `dataPathForVersion`.
+- `src/App.tsx`, `src/data/loadCharacterData.ts`, and `src/hooks/useCharacterDataCache.ts` keep the old client fetch path alive.
+- `src/components/GalleryClient.tsx` still calls `loadVersion()` for cross-version share modals and modal version changes.
+- `src/App.test.tsx` still contains `/data/v*.json` fetch branches and assertions.
 
 ## File Structure
 
-Create:
-
-- `src/domain/characterRoute.ts` - Pure path and route-name helpers for version pages and character detail pages.
-- `src/domain/characterRoute.test.ts` - Unit tests for route path encoding, decoding, and canonical comparison.
-- `src/server/character-data.ts` - Server-only data access for full version datasets, canonical character lookup, and static params.
-- `src/server/character-data.test.ts` - Tests for no self-fetch, route params, alias canonicalization, unique names, and invalid versions.
-- `src/components/GalleryClient.tsx` - Client component split from the current `src/App.tsx`, seeded by Server Component data.
-- `src/app/[version]/page.tsx` - SSG version list page.
-- `src/app/[version]/loading.tsx` - Version-page navigation loading state.
-- `src/app/[version]/not-found.tsx` - Version-page 404 UI.
-- `src/app/[version]/page.test.tsx` - Unit tests for static params and page behavior.
-- `src/app/[version]/characters/[name]/page.tsx` - SSG character detail page with metadata and canonical redirect.
-- `src/app/[version]/characters/[name]/loading.tsx` - Detail-page loading state.
-- `src/app/[version]/characters/[name]/not-found.tsx` - Detail-page 404 UI.
-- `src/app/[version]/characters/[name]/page.test.tsx` - Unit tests for detail params, metadata, canonical redirect, and 404.
-- `src/components/CharacterDetailView.tsx` - Pure character detail display usable from Server Components.
-- `src/components/CharacterDetailView.test.tsx` - Render tests for the detail view.
-
 Modify:
 
-- `scripts/build-data.ts` - Include `stats` in generated dataset indexes and manifest types.
-- `scripts/build-data.integration.test.ts` - Assert dataset index stats are emitted.
-- `src/server/dataset.ts` - Export reusable dataset index and single-character loaders.
-- `src/server/dataset.test.ts` - Keep existing no-fetch coverage and add exported-loader checks.
-- `src/hooks/useCharacterDataCache.ts` - Seed cache with Server Component initial data.
-- `src/App.tsx` - Become a small compatibility wrapper around `GalleryClient`.
-- `src/App.test.tsx` - Import and render `GalleryClient` for client behavior tests.
-- `src/app/page.tsx` - Redirect `/` to `/${DEFAULT_VERSION_KEY}`.
-- `src/components/CharacterCard.tsx` - Optionally support link-style card opening while preserving modal callbacks.
-- `src/components/FilterPanel.tsx` - Route version changes through the page URL via `GalleryClient`.
-- `src/components/ShareButton.tsx` - Keep POST behavior but consume canonical share URLs.
-- `src/server/share-page.ts` - Redirect ordinary shares to character detail URLs and fragment shares to version-page landing queries.
-- `src/server/share-route.test.ts` - Update share landing assertions.
-- `src/server/og-render.tsx` - Reuse canonical route helpers where OG text or metadata needs paths.
-- `src/server/og-route.test.ts` - Keep strict concrete-version and local icon coverage.
-- `src/server/edge-safety.test.ts` - Add new edge/server route files where relevant and keep forbidden import checks.
-- `src/styles.css` - Add detail-page and route loading styles using existing BEM and responsive unit rules.
-- `src/styles.test.ts` - Assert new detail/loading styles use responsive units and do not break modal constraints.
+- `scripts/build-data.ts` - Stop writing `public/data`; delete stale `public/data` during generation.
+- `scripts/build-data.integration.test.ts` - Assert generated dataset indexes directly and assert `public/data` is absent.
+- `src/config/versions.ts` - Remove `dataPathForVersion`.
+- `src/config/versions.test.ts` - Remove data-path expectations.
+- `src/app/page.tsx` - Redirect root share queries to the concrete version in the query when present.
+- `src/app/[version]/page.test.tsx` - Cover version-aware root redirect.
+- `src/components/GalleryClient.tsx` - Remove client dataset cache, route cross-version share landings, and route modal version changes.
+- `src/App.test.tsx` - Remove wrapper tests and all `/data/v*.json` mocks; assert route navigation replaces data fetch.
+- `src/server/edge-safety.test.ts` - Guard runtime source files against the old client data path.
 
-Do not modify:
+Create:
 
-- `src/config/versions.ts` version semantics except imports.
-- Generated `public/data/v*.json` schema.
-- Upstash lazy initialization behavior.
-- Mobile modal width/height rules except when a test explicitly requires preserving them.
+- `src/data-boundary.test.ts` - Repository-level runtime data-source guard.
+
+Delete:
+
+- `src/App.tsx`
+- `src/data/loadCharacterData.ts`
+- `src/data/loadCharacterData.test.ts`
+- `src/hooks/useCharacterDataCache.ts`
+- `public/data/v49.json`
+- `public/data/v50.json`
+- `public/data/v51.json`
 
 ---
 
-### Task 1: Generated Dataset Index Stats and Server Data API
+### Task 1: Add Data-Boundary Regression Tests
+
+**Files:**
+- Create: `src/data-boundary.test.ts`
+- Modify: `src/server/edge-safety.test.ts`
+
+- [ ] **Step 1: Create a failing public artifact data-boundary test**
+
+Create `src/data-boundary.test.ts`:
+
+```ts
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+
+describe('runtime data boundary', () => {
+  it('does not keep generated public data artifacts in the repository', () => {
+    expect(existsSync(join(root, 'public/data'))).toBe(false);
+  });
+});
+```
+
+- [ ] **Step 2: Tighten server route data-path safety**
+
+In `src/server/edge-safety.test.ts`, extend the existing `keeps server component data paths from self-fetching public JSON` test:
+
+```ts
+  it('keeps server component data paths from self-fetching public JSON', () => {
+    for (const file of serverOnlyFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).not.toMatch(/fetch\s*\(/);
+      expect(source).not.toMatch(/public\/data/);
+      expect(source).not.toMatch(/data\/v(?:49|50|51)\.json/);
+    }
+  });
+```
+
+- [ ] **Step 3: Run data-boundary tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand src/data-boundary.test.ts src/server/edge-safety.test.ts
+```
+
+Expected: `src/data-boundary.test.ts` FAILS because `public/data` exists.
+
+- [ ] **Step 4: Leave the failing guard unstaged until Task 2 fixes it**
+
+Run `git status --short` and confirm the only intended changes from this task are `src/data-boundary.test.ts` and `src/server/edge-safety.test.ts`.
+
+---
+
+### Task 2: Stop Generating `public/data`
 
 **Files:**
 - Modify: `scripts/build-data.ts`
 - Modify: `scripts/build-data.integration.test.ts`
-- Modify: `src/server/dataset.ts`
-- Modify: `src/server/dataset.test.ts`
-- Create: `src/domain/characterRoute.ts`
-- Create: `src/domain/characterRoute.test.ts`
-- Create: `src/server/character-data.ts`
-- Create: `src/server/character-data.test.ts`
-- Generated by command: `src/gen/datasets/manifest.ts`
-- Generated by command: `src/gen/datasets/v49/index.json`
-- Generated by command: `src/gen/datasets/v50/index.json`
-- Generated by command: `src/gen/datasets/v51/index.json`
+- Modify: `src/config/versions.ts`
+- Modify: `src/config/versions.test.ts`
+- Delete: `public/data/v49.json`
+- Delete: `public/data/v50.json`
+- Delete: `public/data/v51.json`
+- Test: `scripts/build-data.integration.test.ts`
+- Test: `src/config/versions.test.ts`
+- Test: `src/data-boundary.test.ts`
 
-- [ ] **Step 1: Write failing route helper tests**
+- [ ] **Step 1: Update build-data integration expectations first**
 
-Create `src/domain/characterRoute.test.ts`:
+In `scripts/build-data.integration.test.ts`, remove the `readFileSync` and `resolve` named imports:
 
 ```ts
-import { characterPath, decodeCharacterRouteName, isCanonicalRouteName, versionPath } from './characterRoute';
-
-describe('character route helpers', () => {
-  it('builds version and encoded character paths', () => {
-    expect(versionPath('v51')).toBe('/v51');
-    expect(characterPath('v51', '林若悠')).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    expect(characterPath('v49', 'A+B')).toBe('/v49/characters/A%2BB');
-  });
-
-  it('decodes route names without treating plus signs as spaces', () => {
-    expect(decodeCharacterRouteName('%E6%9E%97%E8%8B%A5%E6%82%A0')).toBe('林若悠');
-    expect(decodeCharacterRouteName('A%2BB')).toBe('A+B');
-    expect(decodeCharacterRouteName('A+B')).toBe('A+B');
-  });
-
-  it('detects canonical route names after decoding', () => {
-    expect(isCanonicalRouteName('林若悠', '林若悠')).toBe(true);
-    expect(isCanonicalRouteName('%E6%9E%97%E8%8B%A5%E6%82%A0', '林若悠')).toBe(true);
-    expect(isCanonicalRouteName('玉灵宫圣女', '林若悠')).toBe(false);
-  });
-});
+import fs from 'node:fs';
+import path from 'node:path';
 ```
 
-- [ ] **Step 2: Run route helper tests to verify they fail**
-
-Run:
-
-```bash
-pnpm test --runInBand src/domain/characterRoute.test.ts
-```
-
-Expected: FAIL with a module-not-found error for `./characterRoute`.
-
-- [ ] **Step 3: Implement route helpers**
-
-Create `src/domain/characterRoute.ts`:
+Replace the generated artifact assertion block inside `it('writes dataset module artifacts and removes stale dataset character files', ...)` with:
 
 ```ts
-import type { VersionKey } from '../config/versions';
+      const publicDataPath = path.join(root, 'public/data');
+      const datasetIndex = JSON.parse(fs.readFileSync(path.join(root, 'src/gen/datasets/v51/index.json'), 'utf8')) as {
+        schemaVersion: number;
+        sourceVersion: string;
+        generatedAt: string;
+        stats: ReturnType<typeof buildCharacterData>['stats'];
+        characters: Array<{ id: number; name: string; aliases: string[] }>;
+      };
+      const linCharacterFile = JSON.parse(
+        fs.readFileSync(path.join(root, 'src/gen/datasets/v51/characters/2.json'), 'utf8'),
+      ) as {
+        schemaVersion: number;
+        sourceVersion: string;
+        character: { id: number; name: string; aliases: string[]; image: string };
+      };
+      const manifest = fs.readFileSync(path.join(root, 'src/gen/datasets/manifest.ts'), 'utf8');
 
-export type CharacterRouteParams = {
-  version: VersionKey;
-  name: string;
-};
+      expect(fs.existsSync(publicDataPath)).toBe(false);
+      expect(datasetIndex.schemaVersion).toBe(1);
+      expect(datasetIndex.sourceVersion).toBe('v51');
+      expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
+      expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
+      expect(linCharacterFile).toMatchObject({
+        schemaVersion: 1,
+        sourceVersion: 'v51',
+        character: {
+          name: '林若悠',
+          aliases: ['玉灵宫圣女', '空明幻体'],
+          image: expect.stringContaining('https://'),
+        },
+      });
+      expect(fs.existsSync(staleCharacterPath)).toBe(false);
 
-export function versionPath(version: VersionKey): `/${VersionKey}` {
-  return `/${version}`;
-}
-
-export function characterPath(version: VersionKey, name: string): `/${VersionKey}/characters/${string}` {
-  return `/${version}/characters/${encodeURIComponent(name)}`;
-}
-
-export function decodeCharacterRouteName(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-export function isCanonicalRouteName(rawName: string, canonicalName: string): boolean {
-  return decodeCharacterRouteName(rawName) === canonicalName;
-}
+      const linEntry = datasetIndex.characters.find((item) => item.name === '林若悠');
+      expect(linEntry).toEqual({
+        id: linCharacterFile.character.id,
+        name: '林若悠',
+        aliases: ['玉灵宫圣女', '空明幻体'],
+      });
+      expect(manifest).toContain("v51: () => import('./v51/index.json')");
+      expect(manifest).toContain(`${linEntry?.id}: () => import('./v51/characters/${linEntry?.id}.json')`);
 ```
 
-- [ ] **Step 4: Run route helper tests to verify they pass**
-
-Run:
-
-```bash
-pnpm test --runInBand src/domain/characterRoute.test.ts
-```
-
-Expected: PASS.
-
-- [ ] **Step 5: Write failing server-data tests**
-
-Create `src/server/character-data.test.ts`:
-
-```ts
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
-import {
-  getAllCharacterRouteParams,
-  getCharacterByCanonicalName,
-  getVersionDataset,
-  resolveCharacterRouteName,
-} from './character-data';
-
-describe('server character data', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-  });
-
-  it('loads a full version dataset from generated modules without self-fetching public data', async () => {
-    const fetchMock = jest.fn(async () => {
-      throw new Error('server character data must not fetch public/data');
-    });
-    stubGlobal('fetch', fetchMock);
-
-    const dataset = await getVersionDataset('v51');
-
-    expect(dataset.schemaVersion).toBe(2);
-    expect(dataset.sourceVersion).toBe('v51');
-    expect(dataset.characters.length).toBe(dataset.stats.characterCount);
-    expect(dataset.characters.some((character) => character.name === '林若悠')).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects non-concrete versions', async () => {
-    await expect(getVersionDataset('latest')).rejects.toThrow('Invalid version');
-    await expect(resolveCharacterRouteName('bad', '林若悠')).rejects.toThrow('Invalid version');
-  });
-
-  it('resolves canonical names and aliases to the canonical character route target', async () => {
-    await expect(resolveCharacterRouteName('v51', '林若悠')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'name',
-      character: expect.objectContaining({ name: '林若悠' }),
-    });
-    await expect(resolveCharacterRouteName('v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
-      character: expect.objectContaining({ name: '林若悠' }),
-    });
-  });
-
-  it('returns null for missing route names', async () => {
-    await expect(resolveCharacterRouteName('v51', '不存在的人物')).resolves.toBeNull();
-    await expect(getCharacterByCanonicalName('v51', '玉灵宫圣女')).resolves.toBeNull();
-  });
-
-  it('generates unique static params for every version and character name', async () => {
-    const params = await getAllCharacterRouteParams();
-    const keys = params.map((item) => `${item.version}:${item.name}`);
-
-    expect(new Set(params.map((item) => item.version))).toEqual(new Set(CONCRETE_VERSION_KEYS));
-    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  it('keeps canonical names unique inside each version', async () => {
-    for (const version of CONCRETE_VERSION_KEYS) {
-      const dataset = await getVersionDataset(version);
-      const names = dataset.characters.map((character) => character.name);
-      expect(new Set(names).size).toBe(names.length);
-    }
-  });
-});
-```
-
-- [ ] **Step 6: Run server-data tests to verify they fail**
-
-Run:
-
-```bash
-pnpm test --runInBand src/server/character-data.test.ts
-```
-
-Expected: FAIL with a module-not-found error for `./character-data`.
-
-- [ ] **Step 7: Add failing build-data integration assertion for index stats**
-
-In `scripts/build-data.integration.test.ts`, add this assertion after the test code that reads generated version outputs:
-
-```ts
-const v51DatasetIndex = JSON.parse(
-  readFileSync(resolve(process.cwd(), 'src/gen/datasets/v51/index.json'), 'utf8'),
-) as { stats?: { characterCount?: number }; characters: unknown[] };
-
-expect(v51DatasetIndex.stats?.characterCount).toBe(v51DatasetIndex.characters.length);
-```
-
-Ensure these imports exist at the top of `scripts/build-data.integration.test.ts`:
-
-```ts
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-```
-
-- [ ] **Step 8: Run build-data integration test to verify it fails**
+- [ ] **Step 2: Run build-data integration test to verify it fails**
 
 Run:
 
@@ -270,185 +188,107 @@ Run:
 pnpm test --runInBand scripts/build-data.integration.test.ts
 ```
 
-Expected: FAIL because generated dataset indexes do not yet contain `stats`.
+Expected: FAIL because `public/data` still exists after `pnpm build:data`.
 
-- [ ] **Step 9: Emit stats in generated dataset indexes and manifest types**
+- [ ] **Step 3: Remove public data output from the build script**
 
-In `scripts/build-data.ts`, update `writeDataset` so the index JSON includes `stats`:
+In `scripts/build-data.ts`, change the version import to remove `dataPathForVersion` and `VersionKey`:
 
 ```ts
-function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
-  fs.rmSync(path.join(root, 'src', 'gen', 'datasets', version), { recursive: true, force: true });
+import {
+  CONCRETE_VERSION_KEYS,
+  type ConcreteVersionKey,
+} from '../src/config/versions';
+```
 
-  writeJsonFile(getDatasetIndexOutputPathForVersion(version), {
-    schemaVersion: 1,
-    sourceVersion: version,
-    generatedAt: data.generatedAt,
-    stats: data.stats,
-    characters: data.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
+Delete this function:
+
+```ts
+export function getOutputPathForVersion(version: VersionKey): string {
+  return path.join(root, 'public', dataPathForVersion(version));
+}
+```
+
+Delete this function:
+
+```ts
+function writeCharacterData(version: VersionKey, data: unknown) {
+  writeJsonFile(getOutputPathForVersion(version), data);
+}
+```
+
+Change `logDataSummary` to use `ConcreteVersionKey` and remove the public data log line:
+
+```ts
+function logDataSummary(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
+  const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
+  const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
+  const missingImage = data.characters.filter((item) => !item.image).map((item) => item.name);
+
+  console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
+  console.log(`[data:${version}] characters: ${data.stats.characterCount}`);
+  console.log(`[data:${version}] excluded entries: ${data.stats.excludedEntries}`);
+  console.log(`[data:${version}] images: ${data.stats.imageCount}`);
+  console.log(`[data:${version}] overlay entries: ${Object.keys(overlays).length}`);
+  console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
+  console.log(`[dataset:${version}] wrote ${path.relative(root, getDatasetIndexOutputPathForVersion(version))}`);
+}
+```
+
+Add this helper near `writeJsonFile`:
+
+```ts
+function removePublicDataArtifacts() {
+  fs.rmSync(path.join(root, 'public', 'data'), { recursive: true, force: true });
+}
+```
+
+Call it at the start of `main()` after `const datasets = ...`:
+
+```ts
+  const datasets = {} as Record<ConcreteVersionKey, ReturnType<typeof buildCharacterData>>;
+  removePublicDataArtifacts();
+```
+
+Inside the version loop, delete:
+
+```ts
+    writeCharacterData(version, data);
+```
+
+- [ ] **Step 4: Remove the client data-path helper**
+
+In `src/config/versions.ts`, delete:
+
+```ts
+export function dataPathForVersion(version: VersionKey): `data/${VersionKey}.json` {
+  return `data/${version}.json`;
+}
+```
+
+In `src/config/versions.test.ts`, remove `dataPathForVersion` from the import list and replace the data-path test with:
+
+```ts
+  it('maps concrete versions to themselves for compatibility helpers', () => {
+    expect(resolveConcreteVersionKey('v49')).toBe('v49');
+    expect(resolveConcreteVersionKey('v50')).toBe('v50');
+    expect(resolveConcreteVersionKey('v51')).toBe('v51');
   });
-
-  for (const character of data.characters) {
-    writeJsonFile(getDatasetCharacterOutputPathForVersion(version, character.id), {
-      schemaVersion: 1,
-      sourceVersion: version,
-      character,
-    });
-  }
-}
 ```
 
-In `writeDatasetManifest`, change the generated imports and `DatasetIndex` type lines to include `CharacterData['stats']`:
+- [ ] **Step 5: Remove existing public data artifacts**
 
-```ts
-const lines = [
-  '// This file is generated by scripts/build-data.ts. Do not edit manually.',
-  "import type { ConcreteVersionKey } from '../../config/versions';",
-  "import type { CharacterData, CharacterRecord } from '../../domain/character';",
-  '',
-  'export type DatasetIndex = {',
-  '  schemaVersion: 1;',
-  '  sourceVersion: ConcreteVersionKey;',
-  '  generatedAt: string;',
-  "  stats: CharacterData['stats'];",
-  '  characters: Array<{ id: number; name: string; aliases: string[] }>;',
-  '};',
+Run:
+
+```bash
+git rm -r public/data
 ```
 
-- [ ] **Step 10: Export dataset loaders for server data composition**
+Expected: removes `public/data/v49.json`, `public/data/v50.json`, and `public/data/v51.json`.
 
-In `src/server/dataset.ts`, change the private loader functions to exported functions:
-
-```ts
-export async function loadDatasetIndex(version: VersionKey): Promise<DatasetIndex> {
-  const value = await datasetIndexLoaders[version]();
-  if (!isDatasetIndex(value, version)) {
-    throw new Error(`Invalid dataset index for ${version}`);
-  }
-  return value;
-}
-
-export async function loadDatasetCharacter(version: VersionKey, id: number): Promise<DatasetCharacterFile> {
-  const loader = datasetCharacterLoaders[version][id];
-  if (!loader) {
-    throw new Error(`Missing dataset character ${id} for ${version}`);
-  }
-
-  const value = await loader();
-  if (value.schemaVersion !== 1 || value.sourceVersion !== version || value.character?.id !== id) {
-    throw new Error(`Invalid dataset character ${id} for ${version}`);
-  }
-  return value;
-}
-```
-
-Update `isDatasetIndex` so it validates `stats`:
-
-```ts
-function isDatasetIndex(value: unknown, version: VersionKey): value is DatasetIndex {
-  if (!value || typeof value !== 'object') return false;
-  const index = value as Partial<DatasetIndex>;
-  return (
-    index.schemaVersion === 1 &&
-    index.sourceVersion === version &&
-    typeof index.generatedAt === 'string' &&
-    Boolean(index.stats) &&
-    typeof index.stats?.characterCount === 'number' &&
-    Array.isArray(index.characters) &&
-    index.characters.every(isDatasetIndexEntry)
-  );
-}
-```
-
-- [ ] **Step 11: Implement server character-data module**
-
-Create `src/server/character-data.ts`:
-
-```ts
-import 'server-only';
-
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../config/versions';
-import type { CharacterData, CharacterRecord } from '../domain/character';
-import { decodeCharacterRouteName, type CharacterRouteParams } from '../domain/characterRoute';
-import { loadDatasetCharacter, loadDatasetIndex } from './dataset';
-
-export type CharacterRouteResolution = {
-  character: CharacterRecord;
-  canonicalName: string;
-  matchedBy: 'name' | 'alias';
-};
-
-export async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
-  const version = requireServerVersion(versionValue);
-  const index = await loadDatasetIndex(version);
-  const characters = await Promise.all(
-    index.characters.map(async (entry) => {
-      const file = await loadDatasetCharacter(version, entry.id);
-      return file.character;
-    }),
-  );
-
-  return {
-    schemaVersion: 2,
-    sourceVersion: version,
-    generatedAt: index.generatedAt,
-    stats: index.stats,
-    characters,
-  };
-}
-
-export async function getCharacterByCanonicalName(
-  versionValue: unknown,
-  nameValue: string,
-): Promise<CharacterRecord | null> {
-  const resolution = await resolveCharacterRouteName(versionValue, nameValue);
-  if (!resolution || resolution.matchedBy !== 'name') return null;
-  return resolution.character;
-}
-
-export async function resolveCharacterRouteName(
-  versionValue: unknown,
-  rawName: string,
-): Promise<CharacterRouteResolution | null> {
-  const version = requireServerVersion(versionValue);
-  const decodedName = decodeCharacterRouteName(rawName).trim();
-  if (!decodedName) return null;
-
-  const index = await loadDatasetIndex(version);
-  const entry = index.characters.find((item) => item.name === decodedName || item.aliases.includes(decodedName));
-  if (!entry) return null;
-
-  const file = await loadDatasetCharacter(version, entry.id);
-  return {
-    character: file.character,
-    canonicalName: file.character.name,
-    matchedBy: file.character.name === decodedName ? 'name' : 'alias',
-  };
-}
-
-export async function getAllCharacterRouteParams(): Promise<CharacterRouteParams[]> {
-  const params: CharacterRouteParams[] = [];
-
-  for (const version of CONCRETE_VERSION_KEYS) {
-    const index = await loadDatasetIndex(version);
-    for (const character of index.characters) {
-      params.push({ version, name: character.name });
-    }
-  }
-
-  return params;
-}
-
-function requireServerVersion(value: unknown): VersionKey {
-  const version = normalizeVersionKey(value);
-  if (!version) {
-    throw new Error('Invalid version');
-  }
-  return version;
-}
-```
-
-- [ ] **Step 12: Regenerate data artifacts**
+- [ ] **Step 6: Regenerate data**
 
 Run:
 
@@ -456,291 +296,14 @@ Run:
 pnpm build:data
 ```
 
-Expected: command exits 0 and rewrites `src/gen/datasets/manifest.ts` plus `src/gen/datasets/*/index.json` with `stats`.
+Expected: exits 0, rewrites `src/gen/datasets`, and leaves no `public/data` directory.
 
-- [ ] **Step 13: Run focused tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/domain/characterRoute.test.ts src/server/dataset.test.ts src/server/character-data.test.ts scripts/build-data.integration.test.ts
-```
-
-Expected: PASS.
-
-- [ ] **Step 14: Commit**
-
-```bash
-git add scripts/build-data.ts scripts/build-data.integration.test.ts src/domain/characterRoute.ts src/domain/characterRoute.test.ts src/server/dataset.ts src/server/dataset.test.ts src/server/character-data.ts src/server/character-data.test.ts src/gen/datasets
-git commit -m "feat(data): add server character routes"
-```
-
----
-
-### Task 2: Split GalleryClient and Seed It With Server Data
-
-**Files:**
-- Create: `src/components/GalleryClient.tsx`
-- Modify: `src/App.tsx`
-- Modify: `src/App.test.tsx`
-- Modify: `src/hooks/useCharacterDataCache.ts`
-- Test: `src/App.test.tsx`
-
-- [ ] **Step 1: Write failing client initial-data test**
-
-In `src/App.test.tsx`, change the import from `App` to `GalleryClient`:
-
-```ts
-import { GalleryClient } from './components/GalleryClient';
-```
-
-Add this helper below `selectVersion`:
-
-```ts
-function renderGallery(options: { initialData?: typeof mockData; initialVersion?: 'v49' | 'v50' | 'v51' } = {}) {
-  return render(
-    <GalleryClient
-      initialData={options.initialData ?? mockData}
-      initialVersion={options.initialVersion ?? 'v51'}
-    />,
-  );
-}
-```
-
-Add this test near the top of the `describe('App', ...)` block:
-
-```ts
-it('renders server-provided initial data without fetching the page version', async () => {
-  renderGallery();
-
-  expect(await screen.findByText('林若悠')).toBeInTheDocument();
-  expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-  expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
-});
-```
-
-Replace existing simple `render(<App />);` calls in `src/App.test.tsx` with `renderGallery();`. For the existing StrictMode test, render:
-
-```tsx
-render(
-  <StrictMode>
-    <GalleryClient initialData={mockData} initialVersion="v51" />
-  </StrictMode>,
-);
-```
-
-Keep tests that assert `fetch` for `v49` and `v50`; those should still fetch when modal preview or explicit version loading needs non-initial data.
-
-- [ ] **Step 2: Run the client test to verify it fails**
+- [ ] **Step 7: Run focused tests**
 
 Run:
 
 ```bash
-pnpm test --runInBand src/App.test.tsx
-```
-
-Expected: FAIL with a module-not-found error for `./components/GalleryClient`.
-
-- [ ] **Step 3: Move current App implementation into GalleryClient**
-
-Run:
-
-```bash
-git mv src/App.tsx src/components/GalleryClient.tsx
-```
-
-At the top of `src/components/GalleryClient.tsx`, keep `'use client';` and adjust relative imports:
-
-```ts
-import { CharacterCard } from './CharacterCard';
-import { FilterPanel, VersionControl } from './FilterPanel';
-import { ModalVersionState } from './ModalVersionState';
-import { EmptyState, ErrorState, LoadingState } from './StateViews';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
-import { findCharacterByName } from '../domain/characterLookup';
-import { filterCharacters } from '../domain/filterCharacters';
-import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
-import { useCharacterDataCache } from '../hooks/useCharacterDataCache';
-import { useLocalStorageState } from '../hooks/useLocalStorage';
-import {
-  DEFAULT_VERSION_KEY,
-  VERSION_LABELS,
-  normalizeVersionKey,
-  type VersionKey,
-} from '../config/versions';
-```
-
-Change the lazy modal import:
-
-```ts
-const CharacterModal = lazy(() =>
-  import('./CharacterModal').then((m) => ({ default: m.CharacterModal }))
-);
-```
-
-Add props before `export function`:
-
-```ts
-interface GalleryClientProps {
-  initialData: CharacterData;
-  initialVersion: VersionKey;
-}
-```
-
-Change the component signature and initial state:
-
-```ts
-export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
-  const [data, setData] = useState<CharacterData | null>(initialData);
-  const dataRef = useRef<CharacterData | null>(initialData);
-```
-
-Change the stored version fallback and cache initialization:
-
-```ts
-const [storedVersion, setStoredVersion] = useLocalStorageState<unknown>(VERSION_KEY, initialVersion);
-const { cache: dataCache, loadVersion, seedVersion } = useCharacterDataCache(initialVersion, initialData);
-```
-
-Change the `version` memo so the URL-provided initial version wins over corrupt local storage:
-
-```ts
-const version = useMemo(() => normalizeVersionKey(storedVersion) ?? initialVersion, [initialVersion, storedVersion]);
-```
-
-Add this effect after `favoriteNames`:
-
-```ts
-useEffect(() => {
-  setData(initialData);
-  dataRef.current = initialData;
-  seedVersion(initialVersion, initialData);
-}, [initialData, initialVersion, seedVersion]);
-```
-
-In the boot effect, replace the default page load:
-
-```ts
-const pageData = initialVersion === version ? initialData : await loadVersion(version);
-```
-
-Include `initialData` and `initialVersion` in that effect dependency list.
-
-- [ ] **Step 4: Seed the character data cache hook**
-
-Replace `src/hooks/useCharacterDataCache.ts` with:
-
-```ts
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { VersionKey } from '../config/versions';
-import type { CharacterData } from '../domain/character';
-import { loadCharacterData } from '../data/loadCharacterData';
-
-type CharacterDataCache = Partial<Record<VersionKey, CharacterData>>;
-
-export function useCharacterDataCache(initialVersion?: VersionKey, initialData?: CharacterData) {
-  const initialCache = initialVersion && initialData ? { [initialVersion]: initialData } : {};
-  const [cache, setCache] = useState<CharacterDataCache>(initialCache);
-  const cacheRef = useRef<CharacterDataCache>(initialCache);
-
-  useEffect(() => {
-    cacheRef.current = cache;
-  }, [cache]);
-
-  const seedVersion = useCallback((version: VersionKey, data: CharacterData) => {
-    setCache((current) => {
-      if (current[version] === data) {
-        cacheRef.current = current;
-        return current;
-      }
-      const next = { ...current, [version]: data };
-      cacheRef.current = next;
-      return next;
-    });
-  }, []);
-
-  const loadVersion = useCallback(async (version: VersionKey): Promise<CharacterData> => {
-    const cached = cacheRef.current[version];
-    if (cached) return cached;
-
-    const data = await loadCharacterData(version);
-    setCache((current) => {
-      if (current[version]) {
-        cacheRef.current = current;
-        return current;
-      }
-      const next = { ...current, [version]: data };
-      cacheRef.current = next;
-      return next;
-    });
-    return data;
-  }, []);
-
-  const getCachedVersion = useCallback((version: VersionKey): CharacterData | null => {
-    return cacheRef.current[version] ?? null;
-  }, []);
-
-  return { cache, loadVersion, getCachedVersion, seedVersion };
-}
-```
-
-- [ ] **Step 5: Add compatibility App wrapper**
-
-Create a new `src/App.tsx`:
-
-```tsx
-'use client';
-
-import { useEffect, useState } from 'react';
-import { DEFAULT_VERSION_KEY } from './config/versions';
-import { loadCharacterData } from './data/loadCharacterData';
-import type { CharacterData } from './domain/character';
-import { GalleryClient } from './components/GalleryClient';
-import { ErrorState, LoadingState } from './components/StateViews';
-
-export function App() {
-  const [data, setData] = useState<CharacterData | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-
-    loadCharacterData(DEFAULT_VERSION_KEY)
-      .then((loadedData) => {
-        if (!cancelled) setData(loadedData);
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : '人物数据加载失败');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (error) return <ErrorState message={error} onRetry={() => window.location.reload()} />;
-  if (!data) return <LoadingState />;
-
-  return <GalleryClient initialData={data} initialVersion={DEFAULT_VERSION_KEY} />;
-}
-```
-
-- [ ] **Step 6: Run focused client tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/App.test.tsx
-```
-
-Expected: PASS.
-
-- [ ] **Step 7: Run typecheck**
-
-Run:
-
-```bash
-pnpm exec tsc -b
+pnpm test --runInBand scripts/build-data.integration.test.ts src/config/versions.test.ts src/data-boundary.test.ts
 ```
 
 Expected: PASS.
@@ -748,1227 +311,640 @@ Expected: PASS.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add src/App.tsx src/App.test.tsx src/components/GalleryClient.tsx src/hooks/useCharacterDataCache.ts
-git commit -m "refactor(app): seed gallery from server data"
+git add scripts/build-data.ts scripts/build-data.integration.test.ts src/config/versions.ts src/config/versions.test.ts src/gen/datasets src/data-boundary.test.ts src/server/edge-safety.test.ts
+git add -u public/data
+git commit -m "build(data): emit only server datasets"
 ```
 
 ---
 
-### Task 3: Add Static Version Pages and URL-Driven Version Navigation
+### Task 3: Remove Client Data Fetching and Cross-Version Data Cache
 
 **Files:**
-- Modify: `src/app/page.tsx`
-- Create: `src/app/[version]/page.tsx`
-- Create: `src/app/[version]/page.test.tsx`
-- Create: `src/app/[version]/loading.tsx`
-- Create: `src/app/[version]/not-found.tsx`
 - Modify: `src/components/GalleryClient.tsx`
 - Modify: `src/App.test.tsx`
-- Test: `src/app/[version]/page.test.tsx`
+- Delete: `src/App.tsx`
+- Delete: `src/data/loadCharacterData.ts`
+- Delete: `src/data/loadCharacterData.test.ts`
+- Delete: `src/hooks/useCharacterDataCache.ts`
 - Test: `src/App.test.tsx`
+- Test: `src/data-boundary.test.ts`
 
-- [ ] **Step 1: Write failing version page tests**
+- [ ] **Step 1: Add the failing runtime source guard**
 
-Create `src/app/[version]/page.test.tsx`:
+In `src/data-boundary.test.ts`, change the `node:fs` import and add the runtime source guard below the public artifact test:
 
-```tsx
-import React from 'react';
-import { render, screen } from '@testing-library/react';
-import RootPage from '../page';
-import VersionPage, { generateStaticParams } from './page';
+```ts
+import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
-const redirectMock = jest.fn((path: string) => {
-  throw new Error(`NEXT_REDIRECT:${path}`);
-});
-
-const notFoundMock = jest.fn(() => {
-  throw new Error('NEXT_NOT_FOUND');
-});
-
-jest.mock('next/navigation', () => ({
-  redirect: (path: string) => redirectMock(path),
-  notFound: () => notFoundMock(),
-  useRouter: () => ({ push: jest.fn() }),
-}));
-
-describe('version app routes', () => {
-  beforeEach(() => {
-    redirectMock.mockClear();
-    notFoundMock.mockClear();
+function gitFiles(paths: string[]): string[] {
+  const output = execFileSync('git', ['-C', root, 'ls-files', ...paths], {
+    encoding: 'utf8',
   });
-
-  it('redirects the root route to the default concrete version', () => {
-    expect(() => RootPage()).toThrow('NEXT_REDIRECT:/v51');
-    expect(redirectMock).toHaveBeenCalledWith('/v51');
-  });
-
-  it('generates static params for concrete versions only', () => {
-    expect(generateStaticParams()).toEqual([
-      { version: 'v49' },
-      { version: 'v50' },
-      { version: 'v51' },
-    ]);
-  });
-
-  it('renders a version page from server data', async () => {
-    render(await VersionPage({ params: Promise.resolve({ version: 'v51' }) }));
-
-    expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
-  });
-
-  it('returns not found for invalid versions', async () => {
-    await expect(VersionPage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(notFoundMock).toHaveBeenCalled();
-  });
-});
+  return output.split('\n').filter(Boolean);
+}
 ```
 
-- [ ] **Step 2: Run version page tests to verify they fail**
+Add this test inside `describe('runtime data boundary', ...)`:
+
+```ts
+  it('keeps runtime source files away from client-side dataset fetch helpers', () => {
+    const runtimeFiles = gitFiles(['src']).filter((file) => {
+      if (file === 'src/data-boundary.test.ts') return false;
+      if (file.endsWith('.test.ts') || file.endsWith('.test.tsx')) return false;
+      return /\.(ts|tsx)$/.test(file);
+    });
+
+    for (const file of runtimeFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).not.toContain('loadCharacterData');
+      expect(source).not.toContain('useCharacterDataCache');
+      expect(source).not.toMatch(/data\/v(?:49|50|51)\.json/);
+      expect(source).not.toContain('public/data');
+    }
+  });
+```
 
 Run:
 
 ```bash
-pnpm test --runInBand src/app/[version]/page.test.tsx
+pnpm test --runInBand src/data-boundary.test.ts
 ```
 
-Expected: FAIL because `src/app/[version]/page.tsx` does not exist and `src/app/page.tsx` does not redirect.
+Expected: FAIL because runtime source files still reference `loadCharacterData` and `useCharacterDataCache`.
 
-- [ ] **Step 3: Make root route redirect**
+- [ ] **Step 2: Update the Next navigation mock in App tests**
 
-Replace `src/app/page.tsx` with:
-
-```tsx
-import { redirect } from 'next/navigation';
-import { DEFAULT_VERSION_KEY } from '../config/versions';
-import { versionPath } from '../domain/characterRoute';
-
-export default function Page() {
-  redirect(versionPath(DEFAULT_VERSION_KEY));
-}
-```
-
-- [ ] **Step 4: Create version route page**
-
-Create `src/app/[version]/page.tsx`:
-
-```tsx
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
-import { notFound } from 'next/navigation';
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey } from '../../config/versions';
-import { GalleryClient } from '../../components/GalleryClient';
-import { getVersionDataset } from '../../server/character-data';
-
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
-}
-
-export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {
-  const { version: rawVersion } = await params;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) notFound();
-
-  const data = await getVersionDataset(version);
-
-  return (
-    <>
-      <GalleryClient initialData={data} initialVersion={version} />
-      <SpeedInsights />
-      <Analytics />
-    </>
-  );
-}
-```
-
-- [ ] **Step 5: Create version loading and not-found UI**
-
-Create `src/app/[version]/loading.tsx`:
-
-```tsx
-import { LoadingState } from '../../components/StateViews';
-
-export default function Loading() {
-  return <LoadingState />;
-}
-```
-
-Create `src/app/[version]/not-found.tsx`:
-
-```tsx
-import Link from 'next/link';
-import { DEFAULT_VERSION_KEY } from '../../config/versions';
-import { versionPath } from '../../domain/characterRoute';
-
-export default function VersionNotFound() {
-  return (
-    <main className="l-app-shell">
-      <div className="c-state-view c-state-view--error">
-        <p>未找到这个版本的人物数据</p>
-        <Link href={versionPath(DEFAULT_VERSION_KEY)}>返回默认版本</Link>
-      </div>
-    </main>
-  );
-}
-```
-
-- [ ] **Step 6: Route version changes through Next navigation**
-
-In `src/components/GalleryClient.tsx`, import `useRouter` and `versionPath`:
+In `src/App.test.tsx`, remove:
 
 ```ts
-import { useRouter } from 'next/navigation';
-import { versionPath } from '../domain/characterRoute';
+import { App } from './App';
 ```
 
-Inside `GalleryClient`, create the router:
-
-```ts
-const router = useRouter();
-```
-
-Replace `changeVersion` with:
-
-```ts
-function changeVersion(nextVersion: VersionKey) {
-  if (nextVersion === version) return;
-  setSelected(null);
-  setModalError('');
-  setStoredVersion(nextVersion);
-  router.push(versionPath(nextVersion));
-}
-```
-
-Add an effect to keep localStorage aligned with the current URL version:
-
-```ts
-useEffect(() => {
-  if (storedVersion !== initialVersion) setStoredVersion(initialVersion);
-}, [initialVersion, setStoredVersion, storedVersion]);
-```
-
-- [ ] **Step 7: Update client tests for navigation**
-
-In `src/App.test.tsx`, add this mock near the imports:
+Add a replace mock beside `pushMock`:
 
 ```ts
 const pushMock = jest.fn();
+const replaceMock = jest.fn();
+```
 
+Change the `next/navigation` mock to:
+
+```ts
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
 }));
 ```
 
 In `beforeEach`, add:
 
 ```ts
-pushMock.mockClear();
+    replaceMock.mockClear();
 ```
 
-Change the existing version-change test assertion from expecting a default fetch to expecting navigation:
+Replace the default fetch stub with one that rejects old data paths:
 
 ```ts
-await selectVersion(user, '4.9');
-
-expect(pushMock).toHaveBeenCalledWith('/v49');
-expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
-```
-
-Keep modal cross-version tests that intentionally load a non-page version.
-
-- [ ] **Step 8: Run focused tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/app/[version]/page.test.tsx src/App.test.tsx
-```
-
-Expected: PASS.
-
-- [ ] **Step 9: Run typecheck**
-
-Run:
-
-```bash
-pnpm exec tsc -b
-```
-
-Expected: PASS.
-
-- [ ] **Step 10: Commit**
-
-```bash
-git add src/app/page.tsx src/app/[version]/page.tsx src/app/[version]/page.test.tsx src/app/[version]/loading.tsx src/app/[version]/not-found.tsx src/components/GalleryClient.tsx src/App.test.tsx
-git commit -m "feat(routes): add static version pages"
-```
-
----
-
-### Task 4: Add Character Detail View and Static Detail Routes
-
-**Files:**
-- Create: `src/components/CharacterDetailView.tsx`
-- Create: `src/components/CharacterDetailView.test.tsx`
-- Create: `src/app/[version]/characters/[name]/page.tsx`
-- Create: `src/app/[version]/characters/[name]/page.test.tsx`
-- Create: `src/app/[version]/characters/[name]/loading.tsx`
-- Create: `src/app/[version]/characters/[name]/not-found.tsx`
-- Modify: `src/styles.css`
-- Modify: `src/styles.test.ts`
-
-- [ ] **Step 1: Write failing detail view test**
-
-Create `src/components/CharacterDetailView.test.tsx`:
-
-```tsx
-import { render, screen } from '@testing-library/react';
-import type { CharacterRecord } from '../domain/character';
-import { CharacterDetailView } from './CharacterDetailView';
-
-const character = {
-  id: 1,
-  name: '林若悠',
-  aliases: ['玉灵宫圣女'],
-  enabled: true,
-  sourceComment: '详细人物:林若悠',
-  affiliation: '玉灵宫',
-  identity: '玉灵宫圣女',
-  position: '',
-  gender: '女',
-  world: '仙界',
-  realm: '玄仙初期',
-  realmTier: '玄仙境',
-  appearance: '墨黑软发',
-  personality: '天然呆',
-  ability: '空明幻体',
-  deeds: '误入上古穷奇巢穴',
-  rawText: '## 角色信息\n**身份**：玉灵宫圣女\n**能力**：空明幻体',
-  image: 'fresh-lin.png',
-} satisfies CharacterRecord;
-
-describe('CharacterDetailView', () => {
-  it('renders character details without browser-only modal behavior', () => {
-    render(<CharacterDetailView character={character} version="v51" />);
-
-    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
-    expect(screen.getByText('5.1')).toBeInTheDocument();
-    expect(screen.getByText('玉灵宫圣女')).toBeInTheDocument();
-    expect(screen.getByText('玄仙初期')).toBeInTheDocument();
-    expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
-  });
-});
-```
-
-- [ ] **Step 2: Run detail view test to verify it fails**
-
-Run:
-
-```bash
-pnpm test --runInBand src/components/CharacterDetailView.test.tsx
-```
-
-Expected: FAIL with a module-not-found error for `./CharacterDetailView`.
-
-- [ ] **Step 3: Implement pure detail view**
-
-Create `src/components/CharacterDetailView.tsx`:
-
-```tsx
-/* eslint-disable @next/next/no-img-element -- Character portraits are data-provided URLs and need simple fallback-free SSR output. */
-import Link from 'next/link';
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
-import { versionPath } from '../domain/characterRoute';
-
-interface CharacterDetailViewProps {
-  character: CharacterRecord;
-  version: VersionKey;
-}
-
-export function CharacterDetailView({ character, version }: CharacterDetailViewProps) {
-  const image = characterImageFor(character, version);
-  const aliases = character.aliases.length ? character.aliases.join('、') : '别名未载';
-
-  return (
-    <main className="l-app-shell c-character-detail">
-      <nav className="c-character-detail__nav" aria-label="详情导航">
-        <Link href={versionPath(version)}>返回人物列表</Link>
-        <span>{VERSION_LABELS[version]}</span>
-      </nav>
-
-      <article className="c-character-detail__body">
-        <div className="c-character-detail__media">
-          {image ? <img src={image} alt={character.name} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
-        </div>
-
-        <section className="c-character-detail__content" aria-labelledby="character-detail-title">
-          <div className="c-character-detail__title-row">
-            <h1 id="character-detail-title">{character.name}</h1>
-            <span className="c-character-detail__version">{VERSION_LABELS[version]}</span>
-          </div>
-
-          <dl className="c-character-detail__facts">
-            <div>
-              <dt>别名</dt>
-              <dd>{aliases}</dd>
-            </div>
-            <div>
-              <dt>世界</dt>
-              <dd>{character.world}</dd>
-            </div>
-            <div>
-              <dt>宗门/势力</dt>
-              <dd>{character.affiliation || '未载'}</dd>
-            </div>
-            <div>
-              <dt>境界</dt>
-              <dd>{displayRealmLabel(character.realm, character.realmTier)}</dd>
-            </div>
-            <div>
-              <dt>性别</dt>
-              <dd>{character.gender}</dd>
-            </div>
-          </dl>
-
-          <section className="c-character-detail__summary" aria-label="人物设定">
-            <p>{character.identity || character.description || character.personality || character.ability || '简介未载'}</p>
-            <pre>{character.rawText}</pre>
-          </section>
-        </section>
-      </article>
-    </main>
-  );
-}
-```
-
-- [ ] **Step 4: Add responsive detail styles**
-
-Append to `src/styles.css`:
-
-```css
-.c-character-detail {
-  --detail-gap: 1.25rem;
-}
-
-.c-character-detail__nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  color: var(--muted-foreground);
-}
-
-.c-character-detail__body {
-  display: grid;
-  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
-  gap: var(--detail-gap);
-  align-items: start;
-}
-
-.c-character-detail__media {
-  overflow: hidden;
-  border-radius: 0.5rem;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.c-character-detail__media img,
-.c-character-detail__media .c-text-avatar {
-  display: block;
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: contain;
-}
-
-.c-character-detail__content {
-  display: grid;
-  gap: 1rem;
-}
-
-.c-character-detail__title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.c-character-detail__title-row h1 {
-  margin: 0;
-  font-size: 2rem;
-  line-height: 1.15;
-}
-
-.c-character-detail__version {
-  flex: 0 0 auto;
-  border-radius: 999rem;
-  padding: 0.2rem 0.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 0.875rem;
-}
-
-.c-character-detail__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-}
-
-.c-character-detail__facts div {
-  min-width: 0;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.c-character-detail__facts dt {
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-}
-
-.c-character-detail__facts dd {
-  margin: 0.25rem 0 0;
-}
-
-.c-character-detail__summary {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.c-character-detail__summary pre {
-  overflow: auto;
-  max-height: 38rem;
-  white-space: pre-wrap;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.24);
-  font: inherit;
-}
-
-@media (max-width: 45rem) {
-  .c-character-detail {
-    --detail-gap: 0.875rem;
-  }
-
-  .c-character-detail__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-character-detail__title-row {
-    align-items: flex-start;
-  }
-
-  .c-character-detail__title-row h1 {
-    font-size: 1.5rem;
-  }
-
-  .c-character-detail__facts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-```
-
-- [ ] **Step 5: Add style regression assertions**
-
-In `src/styles.test.ts`, add:
-
-```ts
-it('uses responsive units for the character detail page', () => {
-  expect(readRule('.c-character-detail')).toContain('--detail-gap: 1.25rem;');
-  expect(readRule('.c-character-detail__body')).toContain('grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);');
-  expect(readRule('.c-character-detail__body')).toContain('gap: var(--detail-gap);');
-  expect(readRule('.c-character-detail__media img,\\n.c-character-detail__media .c-text-avatar')).not.toContain('px');
-
-  const mobileMarker = '@media (max-width: 45rem)';
-  expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('--detail-gap: 0.875rem;');
-  expect(readRuleAfter(mobileMarker, '.c-character-detail__body')).toContain('grid-template-columns: minmax(0, 1fr);');
-});
-```
-
-- [ ] **Step 6: Run detail view and style tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/components/CharacterDetailView.test.tsx src/styles.test.ts
-```
-
-Expected: PASS.
-
-- [ ] **Step 7: Write failing detail route tests**
-
-Create `src/app/[version]/characters/[name]/page.test.tsx`:
-
-```tsx
-import React from 'react';
-import { render, screen } from '@testing-library/react';
-import CharacterPage, { generateMetadata, generateStaticParams } from './page';
-
-const redirectMock = jest.fn((path: string) => {
-  throw new Error(`NEXT_REDIRECT:${path}`);
-});
-
-const notFoundMock = jest.fn(() => {
-  throw new Error('NEXT_NOT_FOUND');
-});
-
-jest.mock('next/navigation', () => ({
-  redirect: (path: string) => redirectMock(path),
-  notFound: () => notFoundMock(),
-}));
-
-describe('character detail route', () => {
-  beforeEach(() => {
-    redirectMock.mockClear();
-    notFoundMock.mockClear();
-  });
-
-  it('generates static params for canonical character names', async () => {
-    const params = await generateStaticParams();
-
-    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
-  });
-
-  it('renders a canonical character detail page', async () => {
-    render(await CharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
-
-    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.getByText('5.1')).toBeInTheDocument();
-  });
-
-  it('redirects aliases to canonical character URLs', async () => {
-    await expect(CharacterPage({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) })).rejects.toThrow(
-      'NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    stubGlobal(
+      'fetch',
+      jest.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/share?id=')) {
+          throw new Error(`Unexpected share fetch without test override: ${url}`);
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
     );
-  });
+```
 
-  it('returns not found for invalid versions or missing characters', async () => {
-    await expect(CharacterPage({ params: Promise.resolve({ version: 'latest', name: '林若悠' }) })).rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(CharacterPage({ params: Promise.resolve({ version: 'v51', name: '不存在的人物' }) })).rejects.toThrow('NEXT_NOT_FOUND');
-  });
+- [ ] **Step 3: Delete wrapper tests that require client initial data fetch**
 
-  it('generates metadata for canonical character pages', async () => {
-    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
+In `src/App.test.tsx`, delete these two tests completely:
 
-    expect(metadata.title).toBe('林若悠 - 5.1 - 《道渊》人物小全');
-    expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    expect(metadata.openGraph?.images).toEqual([
-      {
-        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
-        width: 1200,
-        height: 630,
-        alt: '林若悠 - 《道渊》人物小全',
-      },
-    ]);
-  });
+```ts
+it('shows loading and passes default wrapper data to the gallery', async () => {
+  ...
+});
+
+it('shows wrapper error state when default data load fails', async () => {
+  ...
 });
 ```
 
-- [ ] **Step 8: Run detail route tests to verify they fail**
+- [ ] **Step 4: Replace cross-version share tests with route-boundary assertions**
 
-Run:
-
-```bash
-pnpm test --runInBand src/app/[version]/characters/[name]/page.test.tsx
-```
-
-Expected: FAIL because the detail route file does not exist.
-
-- [ ] **Step 9: Implement detail route page**
-
-Create `src/app/[version]/characters/[name]/page.tsx`:
-
-```tsx
-import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
-import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
-import { CharacterDetailView } from '../../../../components/CharacterDetailView';
-import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
-import { getAllCharacterRouteParams, resolveCharacterRouteName } from '../../../../server/character-data';
-
-type CharacterPageParams = {
-  version: string;
-  name: string;
-};
-
-export const dynamicParams = false;
-
-export async function generateStaticParams() {
-  return getAllCharacterRouteParams();
-}
-
-export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {
-  const { version: rawVersion, name: rawName } = await params;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) return {};
-
-  const resolution = await resolveCharacterRouteName(version, rawName);
-  if (!resolution) return {};
-
-  const url = characterPath(version, resolution.canonicalName);
-  const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}`;
-
-  return {
-    title: `${resolution.canonicalName} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
-    description: resolution.character.identity || resolution.character.description || resolution.character.rawText.slice(0, 120),
-    alternates: {
-      canonical: url,
-    },
-    openGraph: {
-      title: `${resolution.canonicalName} - 《道渊》人物小全`,
-      description: resolution.character.identity || resolution.character.description || undefined,
-      url,
-      images: [
-        {
-          url: ogUrl,
-          width: 1200,
-          height: 630,
-          alt: `${resolution.canonicalName} - 《道渊》人物小全`,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `${resolution.canonicalName} - 《道渊》人物小全`,
-      images: [ogUrl],
-    },
-  };
-}
-
-export default async function CharacterPage({ params }: { params: Promise<CharacterPageParams> }) {
-  const { version: rawVersion, name: rawName } = await params;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) notFound();
-
-  const resolution = await resolveCharacterRouteName(version, rawName);
-  if (!resolution) notFound();
-
-  if (!isCanonicalRouteName(rawName, resolution.canonicalName)) {
-    redirect(characterPath(version, resolution.canonicalName));
-  }
-
-  return <CharacterDetailView character={resolution.character} version={version} />;
-}
-```
-
-- [ ] **Step 10: Add detail loading and not-found UI**
-
-Create `src/app/[version]/characters/[name]/loading.tsx`:
-
-```tsx
-import { LoadingState } from '../../../../components/StateViews';
-
-export default function Loading() {
-  return <LoadingState />;
-}
-```
-
-Create `src/app/[version]/characters/[name]/not-found.tsx`:
-
-```tsx
-import Link from 'next/link';
-import { DEFAULT_VERSION_KEY } from '../../../../config/versions';
-import { versionPath } from '../../../../domain/characterRoute';
-
-export default function CharacterNotFound() {
-  return (
-    <main className="l-app-shell">
-      <div className="c-state-view c-state-view--error">
-        <p>未找到这个版本中的人物</p>
-        <Link href={versionPath(DEFAULT_VERSION_KEY)}>返回默认版本</Link>
-      </div>
-    </main>
-  );
-}
-```
-
-- [ ] **Step 11: Run detail route tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/app/[version]/characters/[name]/page.test.tsx
-```
-
-Expected: PASS.
-
-- [ ] **Step 12: Run typecheck**
-
-Run:
-
-```bash
-pnpm exec tsc -b
-```
-
-Expected: PASS.
-
-- [ ] **Step 13: Commit**
-
-```bash
-git add src/components/CharacterDetailView.tsx src/components/CharacterDetailView.test.tsx src/app/[version]/characters src/styles.css src/styles.test.ts
-git commit -m "feat(routes): add character detail pages"
-```
-
----
-
-### Task 5: Route Ordinary Shares to Detail Pages
-
-**Files:**
-- Modify: `src/server/share-page.ts`
-- Modify: `src/server/share-route.test.ts`
-- Modify: `src/components/GalleryClient.tsx`
-- Test: `src/server/share-route.test.ts`
-- Test: `src/App.test.tsx`
-
-- [ ] **Step 1: Write failing share route tests**
-
-In `src/server/share-route.test.ts`, replace the existing "resolves stored short links without exposing message or fragment content" test with two tests:
+In `src/App.test.tsx`, replace `it('opens a direct share in the shared version without changing the page default version', ...)` with:
 
 ```ts
-it('redirects ordinary stored short links to the canonical character detail page', async () => {
-  const { records, store } = createMemoryStore();
-  records.set('share:abc123xyz', {
-    ttlSeconds: 60 * 60 * 24 * 30,
-    payload: {
-      schemaVersion: 1,
-      name: '林若悠',
-      version: 'v51',
-      rev: 1,
-      createdAt: '2026-06-10T00:00:00.000Z',
-    },
+  it('routes a direct share query to its requested version before opening modal data', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+    );
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith(
+        '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+      );
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
-  const handlers = createShareHandlers({ store });
+```
 
-  const response = await handlers.GET(new Request('https://example.test/share/abc123xyz'));
-  const html = await response.text();
+Replace `it('returns ordinary modals to the page default version after closing a shared version modal', ...)` with:
 
-  expect(response.status).toBe(200);
-  expect(html).toContain('https://example.test/api/og?share=abc123xyz');
-  expect(html).toContain('window.location.replace("/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0")');
+```ts
+  it('opens same-version direct share modals from server-provided page data', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+    );
+
+    renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('4.9');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+    expect(dialog).toHaveTextContent('4.9 林若悠设定');
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+    expect(window.location.search).toBe('');
+  });
+```
+
+- [ ] **Step 5: Update short-share tests to route mismatched payload versions**
+
+In `src/App.test.tsx`, replace `it('opens a short fragment share by resolving the stored payload without exposing the message in the URL', ...)` with:
+
+```ts
+  it('routes a short fragment share to the stored payload version before opening modal data', async () => {
+    window.history.pushState({}, '', '/v51?share=frag123xyz');
+    jest.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        return new Response(
+          JSON.stringify({
+            name: '林若悠',
+            version: 'v49',
+            rev: 2,
+            message: '这段很关键',
+            fragment: '功法/能力：空明幻体',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    renderGallery();
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/v49?share=frag123xyz'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.href).not.toContain('这段很关键');
+  });
+```
+
+Replace `it('does not re-resolve a short share while loading shared-version modal data', ...)` with:
+
+```ts
+  it('opens same-version short fragment shares without loading another dataset', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/v49?share=frag123xyz');
+    jest.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        return new Response(
+          JSON.stringify({
+            name: '林若悠',
+            version: 'v49',
+            rev: 2,
+            message: '这段很关键',
+            fragment: '功法/能力：空明幻体',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
+    expect(sharedHighlight).not.toBeNull();
+    expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+```
+
+Delete these tests because cross-version modal preview is no longer a client-side feature:
+
+```ts
+it('does not reuse stale short share params after shared-version modal data fails', async () => {
+  ...
 });
 
-it('keeps fragment stored short links on the version landing query without exposing message or fragment content', async () => {
-  const { records, store } = createMemoryStore();
-  records.set('share:frag123xyz', {
-    ttlSeconds: 60 * 60 * 24 * 30,
-    payload: {
-      schemaVersion: 1,
-      name: '苏媚',
-      version: 'v50',
-      rev: 2,
-      message: '秘密内容',
-      fragment: '## 隐藏片段',
-      createdAt: '2026-06-10T00:00:00.000Z',
-    },
-  });
-  const handlers = createShareHandlers({ store });
+it('does not open a stale shared modal when page version navigation starts during shared modal loading', async () => {
+  ...
+});
 
-  const response = await handlers.GET(new Request('https://example.test/share/frag123xyz'));
-  const html = await response.text();
+it('shows an in-modal unavailable state when the current character is missing in a modal version', async () => {
+  ...
+});
 
-  expect(response.status).toBe(200);
-  expect(html).toContain('https://example.test/api/og?share=frag123xyz');
-  expect(html).toContain('window.location.replace("/v50?share=frag123xyz")');
-  expect(html).not.toContain('秘密内容');
-  expect(html).not.toContain(encodeURIComponent('秘密内容'));
-  expect(html).not.toContain('隐藏片段');
-  expect(html).not.toContain(encodeURIComponent('隐藏片段'));
-  expect(html).not.toContain('fragment=');
+it('traps keyboard focus inside an in-modal version state', async () => {
+  ...
 });
 ```
 
-Update the direct concrete long-link test expected redirect:
+- [ ] **Step 6: Replace modal cross-version preview test**
+
+In `src/App.test.tsx`, replace `it('switches versions inside the modal without changing page version or local storage', ...)` with:
 
 ```ts
-expect(html).toContain('window.location.replace("/v49/characters/%E8%8B%8F%E5%AA%9A")');
-```
+  it('navigates to the target character detail route when modal version changes', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
 
-Add a direct fragment long-link assertion:
+    renderGallery();
 
-```ts
-it('keeps direct fragment long links on the version landing query', async () => {
-  const { store } = createMemoryStore();
-  const handlers = createShareHandlers({ store });
-  const params = new URLSearchParams({
-    name: '林若悠',
-    version: 'v49',
-    rev: '2',
-    message: 'A+B',
-    fragment: '功法/能力：C++ A+B',
+    const card = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const modalVersion = within(dialog).getByRole('combobox', { name: '详情版本' });
+    expect(modalVersion).toHaveTextContent('5.1');
+
+    await user.click(modalVersion);
+    await user.click(await screen.findByRole('option', { name: '5.0' }));
+
+    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/));
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
-
-  const response = await handlers.GET(new Request(`https://example.test/share?${params.toString()}`));
-  const html = await response.text();
-
-  expect(response.status).toBe(200);
-  expect(html).toContain('/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2');
-  expect(html).toContain('message=A%2BB');
-  expect(html).toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
-});
 ```
 
-- [ ] **Step 2: Run share tests to verify they fail**
+- [ ] **Step 7: Refactor GalleryClient to consume one server dataset**
 
-Run:
-
-```bash
-pnpm test --runInBand src/server/share-route.test.ts
-```
-
-Expected: FAIL because share HTML still redirects to `/?...`.
-
-- [ ] **Step 3: Update share HTML redirect paths**
-
-In `src/server/share-page.ts`, import helpers:
+In `src/components/GalleryClient.tsx`, change the imports to remove the old cache and add `characterPath`:
 
 ```ts
-import { DEFAULT_VERSION_KEY, LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
 import { characterPath, versionPath } from '../domain/characterRoute';
 ```
 
-Add this helper near `buildShareHtml`:
+Delete these imports:
 
 ```ts
-function buildLandingRedirectPath({
-  character,
-  message,
-  fragment,
-  version,
-  rev,
-  shareId,
-}: ShareHtmlOptions): string {
-  const concreteVersion = version ?? LEGACY_SHARE_VERSION_KEY;
-  const isFragmentShare = rev === 2 || Boolean(fragment);
+import { ModalVersionState } from './ModalVersionState';
+import { useCharacterDataCache } from '../hooks/useCharacterDataCache';
+import { VERSION_LABELS } from '../config/versions';
+```
 
-  if (shareId) {
-    if (!isFragmentShare) return characterPath(concreteVersion, character.name);
-    const params = new URLSearchParams();
-    params.set('share', shareId);
-    return `${versionPath(concreteVersion)}?${params.toString()}`;
+Replace the `ModalSelection` and remove `ModalStatus`:
+
+```ts
+type ModalSelection = {
+  name: string;
+  shareLanding?: ShareLandingPayload;
+};
+```
+
+Inside `GalleryClient`, remove `data`, `dataRef`, `error`, `pendingVersionNavigationRef`, and `useCharacterDataCache` state. Use:
+
+```ts
+  const [selected, setSelected] = useState<ModalSelection | null>(null);
+  const [modalError, setModalError] = useState('');
+  const [shareToastMessage, setShareToastMessage] = useState('');
+  const bootGenerationRef = useRef(0);
+
+  const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
+  const version = initialVersion;
+  const data = initialData;
+  const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
+```
+
+Replace the stored-version synchronization effect with:
+
+```ts
+  useEffect(() => {
+    if (storedVersion !== initialVersion) setStoredVersion(initialVersion);
+  }, [initialVersion, setStoredVersion, storedVersion]);
+```
+
+Add this helper above the boot effect:
+
+```ts
+  function redirectShareToVersion(nextVersion: VersionKey, params: URLSearchParams) {
+    const redirectParams = new URLSearchParams(params);
+    router.replace(`${versionPath(nextVersion)}?${redirectParams.toString()}`);
+  }
+```
+
+Replace the boot effect body with:
+
+```ts
+  useEffect(() => {
+    let cancelled = false;
+    const bootGeneration = ++bootGenerationRef.current;
+    const params = readBootShareParams();
+    const isStaleBoot = () => cancelled || bootGeneration !== bootGenerationRef.current;
+
+    async function boot() {
+      const landingResolution = await resolveShareLandingPayload(params);
+      if (isStaleBoot()) return;
+      if (landingResolution.retryable) {
+        clearBootShareParams({ clearUrl: false });
+        return;
+      }
+
+      const landingPayload = landingResolution.payload;
+      const requestedVersion = landingPayload?.version ?? normalizeVersionKey(params.get('version'));
+      if (requestedVersion && requestedVersion !== version) {
+        redirectShareToVersion(requestedVersion, params);
+        return;
+      }
+
+      clearBootShareParams({ clearUrl: true });
+
+      if (landingResolution.expired) {
+        setShareToastMessage(SHARE_EXPIRED_TOAST);
+      }
+
+      if (landingPayload) {
+        const char = findCharacterByName(data, landingPayload.name);
+        if (!char) {
+          setShareToastMessage('该人物在此版本不可用');
+          return;
+        }
+
+        setSelected({
+          name: char.name,
+          shareLanding: hasVisibleShareContent(landingPayload)
+            ? { ...landingPayload, name: char.name, version }
+            : undefined,
+        });
+      }
+    }
+
+    boot().catch((reason: unknown) => {
+      if (!isStaleBoot()) {
+        setShareToastMessage(reason instanceof Error ? reason.message : '分享链接读取失败');
+        clearBootShareParams({ clearUrl: true });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [data, router, version]);
+```
+
+Replace modal selection handlers with:
+
+```ts
+  function selectCharacter(character: CharacterRecord) {
+    setModalError('');
+    setSelected({ name: character.name });
   }
 
-  if (!isFragmentShare) {
-    return characterPath(concreteVersion, character.name);
+  function selectModalCharacter(character: CharacterRecord) {
+    setModalError('');
+    setSelected((current) => current ? { ...current, name: character.name, shareLanding: undefined } : { name: character.name });
   }
 
-  const params = new URLSearchParams();
-  params.set('name', character.name);
-  params.set('version', concreteVersion);
-  if (rev) params.set('rev', String(rev));
-  if (message) params.set('message', message);
-  if (fragment) params.set('fragment', fragment);
-  return `${versionPath(concreteVersion)}?${params.toString()}`;
-}
+  function changeModalVersion(nextVersion: VersionKey) {
+    if (!selected || nextVersion === version) return;
+    setModalError('');
+    router.push(characterPath(nextVersion, selected.name));
+  }
 ```
 
-Inside `buildShareHtml`, replace the existing `redirectParams` and `redirectPath` construction with:
+Replace modal derivation with:
 
 ```ts
-const redirectPath = buildLandingRedirectPath({ character, origin, message, fragment, version, rev, shareId });
+  const selectedCharacter = selected ? findCharacterByName(data, selected.name) : null;
+  const modalCharacters = data.characters;
+  const modalFilteredCharacters = filtered;
+  const modalShareLanding = selected?.shareLanding && selectedCharacter?.name === selected.shareLanding.name
+    ? selected.shareLanding
+    : undefined;
 ```
 
-Inside `buildExpiredShareHtml`, change the redirect path to the default concrete version page:
+Replace the error/loading early returns with no early return; `data` is always present because it is a required prop.
 
-```ts
-const redirectPath = `${versionPath(DEFAULT_VERSION_KEY)}?${redirectParams.toString()}`;
-```
-
-- [ ] **Step 4: Run share tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/server/share-route.test.ts
-```
-
-Expected: PASS.
-
-- [ ] **Step 5: Update GalleryClient share landing behavior for version paths**
-
-In `src/components/GalleryClient.tsx`, `readBootShareParams()` already reads `window.location.search` on any path. Keep that behavior. Add a regression test in `src/App.test.tsx`:
-
-```ts
-it('opens a fragment share from a version route query', async () => {
-  window.history.pushState(
-    {},
-    '',
-    '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
-  );
-
-  renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
-
-  const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-  expect(getVersionCombobox()).toHaveTextContent('4.9');
-  expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
-  expect(window.location.search).toBe('');
-});
-```
-
-- [ ] **Step 6: Run client share landing tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/App.test.tsx
-```
-
-Expected: PASS.
-
-- [ ] **Step 7: Commit**
-
-```bash
-git add src/server/share-page.ts src/server/share-route.test.ts src/components/GalleryClient.tsx src/App.test.tsx
-git commit -m "fix(share): route shares to details"
-```
-
----
-
-### Task 6: Wire Character Cards and Preserve Modal Behavior
-
-**Files:**
-- Modify: `src/components/CharacterCard.tsx`
-- Modify: `src/components/GalleryClient.tsx`
-- Modify: `src/App.test.tsx`
-- Test: `src/App.test.tsx`
-
-- [ ] **Step 1: Write failing card navigation test**
-
-In `src/App.test.tsx`, add:
-
-```ts
-it('uses canonical detail URLs for character cards while preserving modal open behavior', async () => {
-  const user = userEvent.setup();
-  renderGallery();
-
-  const linCard = await screen.findByTestId('character-card-林若悠');
-  const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
-
-  expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-
-  await user.click(openLink);
-  expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
-});
-```
-
-- [ ] **Step 2: Run client test to verify it fails**
-
-Run:
-
-```bash
-pnpm test --runInBand src/App.test.tsx --testNamePattern="canonical detail URLs"
-```
-
-Expected: FAIL because `CharacterCard` currently renders a button, not a link.
-
-- [ ] **Step 3: Convert card opener to an anchor with prevented default**
-
-In `src/components/CharacterCard.tsx`, import `characterPath`:
-
-```ts
-import { characterPath } from '../domain/characterRoute';
-```
-
-Replace the `button` wrapper with an anchor:
+Replace the modal render block with:
 
 ```tsx
-<a
-  href={characterPath(version, character.name)}
-  className="c-character-card__open-btn"
-  aria-label={`查看 ${character.name} 详情`}
-  onClick={(event) => {
-    event.preventDefault();
-    onOpen(character);
-  }}
->
-  {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
-  <div className="c-character-card__body">
-    <div className="c-character-card__heading">
-      <div className="c-character-card__title-line">
-        <h2>{character.name}</h2>
-        <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
-          {genderSymbol(character.gender)}
-        </span>
-      </div>
-      <span className="c-character-card__affiliation" title={affiliation}>
-        {affiliation}
-      </span>
-    </div>
-    <p>{summary}</p>
-    <div className="c-character-card__badges">
-      <Badge variant="outline">{character.world}</Badge>
-      <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
-    </div>
-  </div>
-</a>
+      {selected && selectedCharacter && (
+        <Suspense fallback={null}>
+          <CharacterModal
+            character={selectedCharacter}
+            allCharacters={modalCharacters}
+            filteredCharacters={modalFilteredCharacters}
+            version={version}
+            onVersionChange={changeModalVersion}
+            onClose={closeModal}
+            favoriteNames={favoriteNames}
+            onToggleFavorite={toggleFavorite}
+            onSelectCharacter={selectModalCharacter}
+            shareLanding={modalShareLanding}
+          />
+        </Suspense>
+      )}
 ```
 
-Remove the closing `</button>` and use `</a>`.
-
-- [ ] **Step 4: Update existing tests that query the opener role**
-
-In `src/App.test.tsx`, replace opener queries like:
-
-```ts
-within(pageCard).getByRole('button', { name: '查看 林若悠 详情' })
-```
-
-with:
-
-```ts
-within(pageCard).getByRole('link', { name: '查看 林若悠 详情' })
-```
-
-- [ ] **Step 5: Run focused client tests**
+- [ ] **Step 8: Delete obsolete client data modules**
 
 Run:
 
 ```bash
-pnpm test --runInBand src/App.test.tsx
+git rm src/App.tsx src/data/loadCharacterData.ts src/data/loadCharacterData.test.ts src/hooks/useCharacterDataCache.ts
 ```
 
-Expected: PASS.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add src/components/CharacterCard.tsx src/App.test.tsx
-git commit -m "feat(cards): expose detail links"
-```
-
----
-
-### Task 7: Metadata, Edge Safety, and Build Verification
-
-**Files:**
-- Modify: `src/server/edge-safety.test.ts`
-- Modify: `src/server/og-route.test.ts`
-- Modify: `src/app/[version]/characters/[name]/page.test.tsx`
-- Test: `src/server/edge-safety.test.ts`
-- Test: `src/server/og-route.test.ts`
-- Test: `src/app/[version]/characters/[name]/page.test.tsx`
-
-- [ ] **Step 1: Extend edge safety checks**
-
-In `src/server/edge-safety.test.ts`, update `edgeFiles` to include only Edge route dependencies and add a separate `serverOnlyFiles` list:
-
-```ts
-const edgeFiles = [
-  'src/app/api/share/route.ts',
-  'src/app/api/og/route.tsx',
-  'src/app/share/route.ts',
-  'src/app/share/[id]/route.ts',
-  'src/server/dataset.ts',
-  'src/server/share-store.ts',
-  'src/server/request-url.ts',
-  'src/server/share-page.ts',
-  'src/server/og-render.tsx',
-  'src/server/og-assets.ts',
-];
-
-const serverOnlyFiles = [
-  'src/server/character-data.ts',
-  'src/app/[version]/page.tsx',
-  'src/app/[version]/characters/[name]/page.tsx',
-];
-```
-
-Add this test:
-
-```ts
-it('keeps server component data paths from self-fetching public JSON', () => {
-  for (const file of serverOnlyFiles) {
-    const source = readFileSync(join(root, file), 'utf8');
-    expect(source).not.toMatch(/fetch\s*\(/);
-    expect(source).not.toMatch(/public\/data/);
-  }
-});
-```
-
-- [ ] **Step 2: Run edge safety test**
+- [ ] **Step 9: Run focused tests**
 
 Run:
 
 ```bash
-pnpm test --runInBand src/server/edge-safety.test.ts
+pnpm test --runInBand src/App.test.tsx src/data-boundary.test.ts
 ```
 
 Expected: PASS.
 
-- [ ] **Step 3: Keep OG tests strict**
-
-In `src/server/og-route.test.ts`, add:
-
-```ts
-it('continues to reject route-style latest values after detail pages are added', async () => {
-  const handler = createTestHandler();
-
-  const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=latest'));
-
-  expect(response.status).toBe(400);
-  expect(await response.text()).toBe('Invalid version');
-});
-```
-
-- [ ] **Step 4: Run OG tests**
-
-Run:
-
-```bash
-pnpm test --runInBand src/server/og-route.test.ts
-```
-
-Expected: PASS.
-
-- [ ] **Step 5: Run route and client tests together**
-
-Run:
-
-```bash
-pnpm test --runInBand src/server/character-data.test.ts src/app/[version]/page.test.tsx src/app/[version]/characters/[name]/page.test.tsx src/App.test.tsx
-```
-
-Expected: PASS.
-
-- [ ] **Step 6: Run typecheck and lint**
+- [ ] **Step 10: Run typecheck**
 
 Run:
 
 ```bash
 pnpm exec tsc -b
-pnpm lint
 ```
 
-Expected: both commands PASS.
+Expected: PASS.
 
-- [ ] **Step 7: Run build**
-
-Run:
+- [ ] **Step 11: Commit**
 
 ```bash
-pnpm build
-```
-
-Expected: PASS, and Next build lists generated static routes for `/v49`, `/v50`, `/v51`, and character detail pages.
-
-- [ ] **Step 8: Commit**
-
-```bash
-git add src/server/edge-safety.test.ts src/server/og-route.test.ts src/app/[version]/characters/[name]/page.test.tsx
-git commit -m "test(nextjs): guard RSC route safety"
+git add src/components/GalleryClient.tsx src/App.test.tsx src/data-boundary.test.ts
+git commit -m "refactor(app): remove client data loader"
 ```
 
 ---
 
-### Task 8: Vercel Build and Browser Verification
+### Task 4: Route Root Share Queries to the Requested Version
 
 **Files:**
-- Modify only if verification reveals a real failure in files changed by Tasks 1-7.
-- Test: browser verification through `vercel dev` on port `3000`.
+- Modify: `src/app/page.tsx`
+- Modify: `src/app/[version]/page.test.tsx`
+- Test: `src/app/[version]/page.test.tsx`
+
+- [ ] **Step 1: Write failing root redirect tests**
+
+In `src/app/[version]/page.test.tsx`, replace the root share query test with:
+
+```ts
+  it('redirects root share queries to their concrete requested version', async () => {
+    await expectRootRedirect(
+      { searchParams: Promise.resolve({ name: '林若悠', version: 'v49', message: 'A+B' }) },
+      '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB',
+    );
+  });
+```
+
+Add this test after it:
+
+```ts
+  it('falls back to the default version when root query version is invalid', async () => {
+    await expectRootRedirect(
+      { searchParams: Promise.resolve({ name: '林若悠', version: 'latest' }) },
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest',
+    );
+  });
+```
+
+- [ ] **Step 2: Run root route tests to verify they fail**
+
+Run:
+
+```bash
+pnpm test --runInBand 'src/app/[version]/page.test.tsx'
+```
+
+Expected: FAIL because root currently always redirects to `/v51` when query params exist.
+
+- [ ] **Step 3: Use the query version when root redirects**
+
+In `src/app/page.tsx`, import `normalizeVersionKey`:
+
+```ts
+import { DEFAULT_VERSION_KEY, normalizeVersionKey } from '../config/versions';
+```
+
+Add this helper after `serializeSearchParams`:
+
+```ts
+function firstSearchParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+```
+
+Replace the page function with:
+
+```ts
+export default async function Page({ searchParams }: PageProps = {}) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const requestedVersion = normalizeVersionKey(firstSearchParam(resolvedSearchParams?.version));
+  const targetPath = versionPath(requestedVersion ?? DEFAULT_VERSION_KEY);
+  const query = serializeSearchParams(resolvedSearchParams);
+
+  redirect(query ? `${targetPath}?${query}` : targetPath);
+}
+```
+
+- [ ] **Step 4: Run root route tests**
+
+Run:
+
+```bash
+pnpm test --runInBand 'src/app/[version]/page.test.tsx'
+```
+
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/app/page.tsx 'src/app/[version]/page.test.tsx'
+git commit -m "fix(routes): preserve share version redirects"
+```
+
+---
+
+### Task 5: Final Source-Boundary Cleanup
+
+**Files:**
+- Modify: `src/server/edge-safety.test.ts`
+- Test: `src/data-boundary.test.ts`
+- Test: `src/server/edge-safety.test.ts`
+
+- [ ] **Step 1: Search for old data path references**
+
+Run:
+
+```bash
+rg -n "loadCharacterData|useCharacterDataCache|dataPathForVersion|public/data|data/v(49|50|51)\\.json|/data/v" src scripts public docs/superpowers/plans/2026-06-13-daoyuan-app-router-rsc-migration.md
+```
+
+Expected output may contain:
+
+- This plan file.
+- Tests that intentionally assert forbidden patterns are absent.
+- No runtime source file references.
+
+- [ ] **Step 2: Strengthen edge safety against accidental client data APIs**
+
+In `src/server/edge-safety.test.ts`, add this test:
+
+```ts
+  it('does not add app dataset API routes for client data loading', () => {
+    const appFiles = readFileSync(join(root, 'src/app/page.tsx'), 'utf8');
+    expect(appFiles).not.toContain('/api/datasets');
+    expect(readFileSync(join(root, 'src/app/[version]/page.tsx'), 'utf8')).not.toContain('/api/datasets');
+    expect(readFileSync(join(root, 'src/components/GalleryClient.tsx'), 'utf8')).not.toContain('/api/datasets');
+  });
+```
+
+- [ ] **Step 3: Run boundary tests**
+
+Run:
+
+```bash
+pnpm test --runInBand src/data-boundary.test.ts src/server/edge-safety.test.ts
+```
+
+Expected: PASS.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add src/server/edge-safety.test.ts
+git commit -m "test(data): prevent client dataset APIs"
+```
+
+---
+
+### Task 6: Full Verification and Browser Smoke
+
+**Files:**
+- Modify only files needed to fix failures found by the commands below.
 
 - [ ] **Step 1: Run full local verification**
 
@@ -1978,10 +954,11 @@ Run:
 pnpm build:data
 pnpm test --runInBand
 pnpm exec tsc -b
+pnpm lint
 pnpm build
 ```
 
-Expected: all commands PASS.
+Expected: all commands PASS, and `public/data` remains absent after `pnpm build:data`.
 
 - [ ] **Step 2: Run Vercel build**
 
@@ -2003,7 +980,7 @@ curl -I --max-time 2 http://127.0.0.1:3000/v51 || true
 
 Expected if already running: HTTP headers from the local app. Expected if not running: curl connection failure.
 
-- [ ] **Step 4: Start local Vercel dev only if needed**
+- [ ] **Step 4: Start local Vercel dev when Step 3 does not return app headers**
 
 If Step 3 did not return app headers, run:
 
@@ -2013,7 +990,7 @@ pnpm exec vercel dev --listen 3000
 
 Expected: Vercel dev server starts on port `3000`. Keep this session open until browser checks finish.
 
-- [ ] **Step 5: Browser-smoke the core routes**
+- [ ] **Step 5: Browser-smoke core routes**
 
 Open and verify:
 
@@ -2032,15 +1009,16 @@ Expected:
 - The detail page renders 林若悠 with version `5.1`.
 - Browser console has no application errors.
 
-- [ ] **Step 6: Browser-smoke interactions**
+- [ ] **Step 6: Browser-smoke data-boundary interactions**
 
 On `/v51`:
 
 - Search `阵天宗`; expected only matching characters remain.
 - Toggle a favorite; expected favorite state updates and persists across reload.
-- Change version to `4.9`; expected URL becomes `/v49`.
-- Open 林若悠 card; expected modal opens and close button works.
-- Use mobile viewport `390x844`; expected modal width does not change across portrait aspect ratios and summary cards remain visible.
+- Change page version to `4.9`; expected URL becomes `/v49`, and the new page renders 4.9 data.
+- Open 林若悠 card; expected modal opens from current page data.
+- Inside the modal choose `5.0`; expected navigation goes to `/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`.
+- Verify Network panel has no `data/v49.json`, `data/v50.json`, or `data/v51.json` request.
 
 - [ ] **Step 7: Browser-smoke share and OG**
 
@@ -2055,25 +1033,25 @@ http://127.0.0.1:3000/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51
 Expected:
 
 - Ordinary direct share lands on `/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`.
-- Fragment direct share lands on `/v49?...` and opens contextual modal.
+- Fragment direct share lands on `/v49?...` and opens contextual modal using server-provided v49 page data.
 - OG route returns `200` with `image/png`.
 
-- [ ] **Step 8: Commit any verification fixes**
+- [ ] **Step 8: Browser-smoke mobile modal**
 
-If verification required fixes, commit only those fixes:
+Use viewport `390x844` on `/v51`:
 
-```bash
-git add <fixed-files>
-git commit -m "fix(nextjs): stabilize RSC migration"
-```
+- Open 林若悠 modal.
+- Expected modal width and height use responsive units.
+- Expected summary cards remain visible.
+- Expected no overlapping text or controls.
 
-If no fixes were needed, do not create an empty commit.
+- [ ] **Step 9: Commit verification fixes**
+
+If verification reveals a failure, return to the task that introduced the failing behavior, repair that task, repeat Task 6 from Step 1, and then commit the repaired task with that task's commit command. Do not create a Task 6 commit when verification passes without code changes.
 
 ---
 
 ## Final Checklist
-
-Before handing off or merging, verify:
 
 - [ ] `pnpm build:data`
 - [ ] `pnpm test --runInBand`
@@ -2081,22 +1059,22 @@ Before handing off or merging, verify:
 - [ ] `pnpm lint`
 - [ ] `pnpm build`
 - [ ] `pnpm exec vercel build --no-color`
+- [ ] `test ! -e public/data`
+- [ ] `rg -n "loadCharacterData|useCharacterDataCache|dataPathForVersion|data/v(49|50|51)\\.json|/data/v" src scripts public`
 - [ ] Browser smoke for `/`, `/v51`, `/v50`, `/v49`, and `/v51/characters/林若悠`
+- [ ] Browser smoke confirms no `data/v*.json` requests during page version changes or modal version changes.
 - [ ] Browser smoke for ordinary share, fragment share, and `/api/og`
 - [ ] Mobile viewport `390x844` modal check
 
 ## Spec Coverage Map
 
-- App Router version routes: Tasks 3 and 8.
-- App Router character detail routes: Task 4.
-- Server Component data loading from generated artifacts: Tasks 1, 3, and 4.
-- SSG static params for versions and characters: Tasks 3 and 4.
-- Client-side search, filters, favorites, modal behavior: Tasks 2, 3, 5, and 6.
-- Canonical name URLs with alias redirect: Tasks 1 and 4.
-- Ordinary share to detail page: Task 5.
-- Fragment/message share context landing: Task 5.
-- Strict concrete-version model and no runtime `latest`: Tasks 1, 3, 4, 5, and 7.
-- No server self-fetch of `public/data`: Tasks 1 and 7.
-- Local icon and OG behavior remains strict: Task 7.
-- Responsive CSS and mobile modal constraints: Tasks 4 and 8.
-- Vercel build and browser verification: Task 8.
+- Single source under `src/gen/datasets`: Tasks 1, 2, 3, and 5.
+- No `public/data` generated or committed: Task 2.
+- No client-side display-data fetch: Tasks 1, 3, and 5.
+- Version page data through Server Components: already implemented; Tasks 3 and 6 verify no fallback client fetch remains.
+- Version switching through route navigation: Tasks 3, 4, and 6.
+- Modal cross-version change through detail route navigation: Task 3.
+- Fragment/message share context without cross-version client data load: Tasks 3, 4, and 6.
+- Strict concrete-version model and no runtime `latest`: existing tests stay in force; Task 4 preserves invalid-version fallback behavior at root.
+- Edge and server route safety: Tasks 1, 5, and 6.
+- Responsive/mobile modal constraints: Task 6.
