@@ -33,20 +33,27 @@ export function CharacterModalShell({
   shareLanding,
 }: CharacterModalShellProps) {
   const router = useRouter();
+  const routerRef = useRef(router);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const { favoriteNames, toggleFavorite, defaultVersion } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
   const backgroundPath = versionPath(defaultVersion);
+  const backgroundPathRef = useRef(backgroundPath);
+
+  useEffect(() => {
+    routerRef.current = router;
+    backgroundPathRef.current = backgroundPath;
+  }, [backgroundPath, router]);
 
   const closeModal = useCallback(() => {
     if (window.history.length > 1) {
-      router.back();
+      routerRef.current.back();
       return;
     }
-    router.replace(backgroundPath);
-  }, [backgroundPath, router]);
+    routerRef.current.replace(backgroundPathRef.current);
+  }, []);
 
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(navigationCharacters, name);
@@ -96,7 +103,11 @@ export function CharacterModalShell({
       if (!first || !last) return;
 
       const activeElement = document.activeElement;
-      if (event.shiftKey && (activeElement === first || !dialogRef.current?.contains(activeElement))) {
+      if (!dialogRef.current?.contains(activeElement)) {
+        event.preventDefault();
+        if (event.shiftKey) last.focus();
+        else first.focus();
+      } else if (event.shiftKey && activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && activeElement === last) {
@@ -133,13 +144,13 @@ export function CharacterModalShell({
             <ShareButton
               characterName={character.name}
               version={version}
-              triggerClassName="c-icon-button c-character-modal__control-btn c-desktop-only"
+              triggerClassName="c-icon-button c-character-modal__control-btn"
             />
             <FavoriteButton
               characterName={character.name}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
-              className="c-character-modal__control-btn c-desktop-only"
+              className="c-character-modal__control-btn"
             />
             <Button
               ref={closeButtonRef}

@@ -36,6 +36,26 @@ describe('intercepted character modal route', () => {
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
   });
 
+  it('passes direct share query context into the route modal content', async () => {
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        {await ModalCharacterPage({
+          params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+          searchParams: Promise.resolve({
+            rev: '2',
+            message: '这段很关键',
+            fragment: '身份：玉灵宫圣女',
+          }),
+        })}
+      </UserPreferencesProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const highlight = dialog.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
+  });
+
   it('redirects alias modal URLs to canonical character paths', async () => {
     await expect(ModalCharacterPage({
       params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),

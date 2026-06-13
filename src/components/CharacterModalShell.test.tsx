@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '../domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
@@ -105,6 +105,14 @@ describe('CharacterModalShell', () => {
     expect(dialog.querySelector('.c-character-detail-content__actions')).not.toBeInTheDocument();
   });
 
+  it('keeps route modal share and favorite controls available on mobile', async () => {
+    renderShell();
+    await waitForPreferenceHydration();
+
+    expect(screen.getByRole('button', { name: '分享' })).not.toHaveClass('c-desktop-only');
+    expect(screen.getByRole('button', { name: '收藏 林若悠' })).not.toHaveClass('c-desktop-only');
+  });
+
   it('uses route and collapsed classes so mobile markdown is readable', async () => {
     renderShell();
     await waitForPreferenceHydration();
@@ -134,6 +142,25 @@ describe('CharacterModalShell', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
     });
+  });
+
+  it('returns focus to the first dialog control when Tab starts outside the modal', async () => {
+    const outside = document.createElement('button');
+    outside.type = 'button';
+    outside.textContent = 'Outside';
+    document.body.appendChild(outside);
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      outside.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+
+      expect(screen.getByRole('button', { name: '分享' })).toHaveFocus();
+    } finally {
+      outside.remove();
+    }
   });
 
   it('locks body scroll while mounted and restores it on unmount', async () => {
