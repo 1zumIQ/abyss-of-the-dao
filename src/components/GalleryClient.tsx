@@ -1,20 +1,17 @@
 'use client';
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CharacterCard } from './CharacterCard';
 import { FilterPanel, VersionControl } from './FilterPanel';
-import { ModalVersionState } from './ModalVersionState';
-import { EmptyState, ErrorState, LoadingState } from './StateViews';
+import { EmptyState } from './StateViews';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
 import { findCharacterByName } from '../domain/characterLookup';
-import { versionPath } from '../domain/characterRoute';
+import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
-import { useCharacterDataCache } from '../hooks/useCharacterDataCache';
 import { useLocalStorageState } from '../hooks/useLocalStorage';
 import {
-  VERSION_LABELS,
   normalizeVersionKey,
   type VersionKey,
 } from '../config/versions';
@@ -37,15 +34,8 @@ type ShareLandingResolution = {
 
 type ModalSelection = {
   name: string;
-  version: VersionKey;
   shareLanding?: ShareLandingPayload;
 };
-
-type ModalStatus =
-  | { kind: 'ready' }
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'unavailable'; message: string };
 
 function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -112,9 +102,6 @@ interface GalleryClientProps {
 
 export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
   const router = useRouter();
-  const [data, setData] = useState<CharacterData | null>(initialData);
-  const dataRef = useRef<CharacterData | null>(initialData);
-  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
   const [worlds, setWorlds] = useState<Set<World>>(() => new Set(WORLDS));
@@ -124,44 +111,19 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_KEY, []);
   const [storedVersion, setStoredVersion] = useLocalStorageState<unknown>(VERSION_KEY, initialVersion);
   const [selected, setSelected] = useState<ModalSelection | null>(null);
-  const [modalError, setModalError] = useState('');
   const [shareToastMessage, setShareToastMessage] = useState('');
-  const pendingVersionNavigationRef = useRef<VersionKey | null>(null);
   const bootGenerationRef = useRef(0);
-  const { cache: dataCache, loadVersion, seedVersion } = useCharacterDataCache(initialVersion, initialData);
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const version = initialVersion;
+  const data = initialData;
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
-
-  useEffect(() => {
-    let cancelled = false;
-    dataRef.current = initialData;
-    seedVersion(initialVersion, initialData);
-
-    // Defer prop resync to avoid synchronous setState in effects under React lint.
-    queueMicrotask(() => {
-      if (!cancelled) setData(initialData);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [initialData, initialVersion, seedVersion]);
-
-  useEffect(() => {
-    dataRef.current = data;
-  }, [data]);
 
   useEffect(() => {
     if (storedFavoriteList !== favoriteList) setStoredFavoriteList(favoriteList);
   }, [favoriteList, setStoredFavoriteList, storedFavoriteList]);
 
   useEffect(() => {
-    if (pendingVersionNavigationRef.current === initialVersion) {
-      pendingVersionNavigationRef.current = null;
-    }
-    if (pendingVersionNavigationRef.current) return;
     if (storedVersion !== initialVersion) setStoredVersion(initialVersion);
   }, [initialVersion, setStoredVersion, storedVersion]);
 
@@ -172,6 +134,12 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     return () => window.clearTimeout(timeout);
   }, [shareToastMessage]);
 
+  const redirectShareToVersion = useCallback((nextVersion: VersionKey, params: URLSearchParams) => {
+    const redirectParams = new URLSearchParams(params);
+    const query = redirectParams.toString();
+    router.replace(query ? `${versionPath(nextVersion)}?${query}` : versionPath(nextVersion));
+  }, [router]);
+
   useEffect(() => {
     let cancelled = false;
     const bootGeneration = ++bootGenerationRef.current;
@@ -179,51 +147,45 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     const isStaleBoot = () => cancelled || bootGeneration !== bootGenerationRef.current;
 
     async function boot() {
-      setError('');
-
       const landingResolution = await resolveShareLandingPayload(params);
       if (isStaleBoot()) return;
       if (landingResolution.retryable) {
         clearBootShareParams({ clearUrl: false });
         return;
       }
-      clearBootShareParams({ clearUrl: true });
 
       const landingPayload = landingResolution.payload;
       const requestedVersion = landingPayload?.version ?? normalizeVersionKey(params.get('version'));
-      const pageData = initialVersion === version ? initialData : await loadVersion(version);
-      if (isStaleBoot()) return;
+      if (requestedVersion && requestedVersion !== version) {
+        redirectShareToVersion(requestedVersion, params);
+        return;
+      }
+
+      clearBootShareParams({ clearUrl: true });
 
       if (landingResolution.expired) {
         setShareToastMessage(SHARE_EXPIRED_TOAST);
       }
 
-      setData(pageData);
-      dataRef.current = pageData;
-
       if (landingPayload) {
-        const modalVersion = requestedVersion ?? version;
-        const modalData = modalVersion === version ? pageData : await loadVersion(modalVersion);
-        if (isStaleBoot()) return;
+        const char = findCharacterByName(data, landingPayload.name);
+        if (!char) {
+          setShareToastMessage('该人物在此版本不可用');
+          return;
+        }
 
-        const char = findCharacterByName(modalData, landingPayload.name);
         setSelected({
-          name: char?.name ?? landingPayload.name,
-          version: modalVersion,
-          shareLanding: char && hasVisibleShareContent(landingPayload)
-            ? { ...landingPayload, name: char.name }
+          name: char.name,
+          shareLanding: hasVisibleShareContent(landingPayload)
+            ? { ...landingPayload, name: char.name, version }
             : undefined,
         });
       }
-
-      clearBootShareParams({ clearUrl: true });
     }
 
     boot().catch((reason: unknown) => {
       if (!isStaleBoot()) {
-        const message = reason instanceof Error ? reason.message : '人物数据加载失败';
-        if (!dataRef.current) setError(message);
-        else setShareToastMessage(message);
+        setShareToastMessage(reason instanceof Error ? reason.message : '分享链接读取失败');
         clearBootShareParams({ clearUrl: true });
       }
     });
@@ -231,27 +193,9 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     return () => {
       cancelled = true;
     };
-  }, [initialData, initialVersion, loadVersion, version]);
-
-  useEffect(() => {
-    if (!selected) return;
-    if (dataCache[selected.version]) return;
-
-    let cancelled = false;
-
-    loadVersion(selected.version).catch((reason: unknown) => {
-      if (!cancelled) {
-        setModalError(reason instanceof Error ? reason.message : `无法加载 ${VERSION_LABELS[selected.version]} 版本`);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [dataCache, loadVersion, selected]);
+  }, [data, redirectShareToVersion, version]);
 
   const filtered = useMemo(() => {
-    if (!data) return [];
     return filterCharacters(data.characters, {
       query,
       genders,
@@ -268,27 +212,20 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   }
 
   function selectCharacter(character: CharacterRecord) {
-    setModalError('');
-    setSelected({ name: character.name, version });
+    setSelected({ name: character.name });
   }
 
   function closeModal() {
     setSelected(null);
-    setModalError('');
   }
 
   function selectModalCharacter(character: CharacterRecord) {
-    setModalError('');
-    setSelected((current) => current ? { ...current, name: character.name, shareLanding: undefined } : { name: character.name, version });
+    setSelected((current) => current ? { ...current, name: character.name, shareLanding: undefined } : { name: character.name });
   }
 
-  function changeModalVersion(nextVersion: VersionKey) {
-    setModalError('');
-    setSelected((current) => current ? { ...current, version: nextVersion, shareLanding: undefined } : current);
-  }
-
-  function retry() {
-    window.location.reload();
+  function changeModalVersion(nextVersion: VersionKey, characterName: string) {
+    if (nextVersion === version) return;
+    router.push(characterPath(nextVersion, characterName));
   }
 
   function resetFilters() {
@@ -300,19 +237,9 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     setFavoritesOnly(false);
   }
 
-  const modalData = selected ? (dataCache[selected.version] ?? null) : null;
-  const selectedCharacter = selected ? findCharacterByName(modalData, selected.name) : null;
-  const modalCharacters = modalData?.characters ?? [];
-  const modalFilteredCharacters = selected?.version === version ? filtered : modalCharacters;
-  const modalStatus: ModalStatus = selected
-    ? modalError
-      ? { kind: 'error', message: modalError }
-      : !modalData
-        ? { kind: 'loading' }
-        : selectedCharacter
-          ? { kind: 'ready' }
-          : { kind: 'unavailable', message: '该人物在此版本不可用' }
-    : { kind: 'ready' };
+  const selectedCharacter = selected ? findCharacterByName(data, selected.name) : null;
+  const modalCharacters = data.characters;
+  const modalFilteredCharacters = filtered;
   const modalShareLanding = selected?.shareLanding && selectedCharacter?.name === selected.shareLanding.name
     ? selected.shareLanding
     : undefined;
@@ -321,15 +248,10 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     if (nextVersion === version) return;
     bootGenerationRef.current += 1;
     clearBootShareParams({ clearUrl: true });
-    pendingVersionNavigationRef.current = nextVersion;
     setSelected(null);
-    setModalError('');
     setStoredVersion(nextVersion);
     router.push(versionPath(nextVersion));
   }
-
-  if (error) return <ErrorState message={error} onRetry={retry} />;
-  if (!data) return <LoadingState />;
 
   return (
     <main className="l-app-shell">
@@ -383,30 +305,20 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
         </div>
       </div>
 
-      {selected && (
+      {selected && selectedCharacter && (
         <Suspense fallback={null}>
-          {selectedCharacter && modalStatus.kind === 'ready' ? (
-            <CharacterModal
-              character={selectedCharacter}
-              allCharacters={modalCharacters}
-              filteredCharacters={modalFilteredCharacters}
-              version={selected.version}
-              onVersionChange={changeModalVersion}
-              onClose={closeModal}
-              favoriteNames={favoriteNames}
-              onToggleFavorite={toggleFavorite}
-              onSelectCharacter={selectModalCharacter}
-              shareLanding={modalShareLanding}
-            />
-          ) : (
-            <ModalVersionState
-              selectedName={selected.name}
-              version={selected.version}
-              status={modalStatus}
-              onVersionChange={changeModalVersion}
-              onClose={closeModal}
-            />
-          )}
+          <CharacterModal
+            character={selectedCharacter}
+            allCharacters={modalCharacters}
+            filteredCharacters={modalFilteredCharacters}
+            version={version}
+            onVersionChange={changeModalVersion}
+            onClose={closeModal}
+            favoriteNames={favoriteNames}
+            onToggleFavorite={toggleFavorite}
+            onSelectCharacter={selectModalCharacter}
+            shareLanding={modalShareLanding}
+          />
         </Suspense>
       )}
 
