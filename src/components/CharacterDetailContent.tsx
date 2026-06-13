@@ -1,3 +1,5 @@
+'use client';
+
 /* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
