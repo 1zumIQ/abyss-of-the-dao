@@ -106,11 +106,12 @@ async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: st
   await user.click(await screen.findByRole('option', { name: label }));
 }
 
-function renderGallery(options: { initialData?: typeof mockData; initialVersion?: 'v49' | 'v50' | 'v51' } = {}) {
+function renderGallery(options: { initialData?: typeof mockData; initialVersion?: 'v49' | 'v50' | 'v51'; initialSelectedName?: string } = {}) {
   return render(
     <GalleryClient
       initialData={options.initialData ?? mockData}
       initialVersion={options.initialVersion ?? 'v51'}
+      initialSelectedName={options.initialSelectedName}
     />,
   );
 }
@@ -134,6 +135,7 @@ describe('App', () => {
     replaceMock.mockClear();
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
+    window.sessionStorage.clear();
     stubGlobal(
       'fetch',
       jest.fn(async (input: string | URL) => {
@@ -179,6 +181,7 @@ describe('App', () => {
 
     await user.click(openLink);
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
   it('allows modified character card link clicks to use native browser behavior', async () => {
@@ -859,7 +862,7 @@ describe('App', () => {
     expect(dialog.querySelector('.c-image-version-control')).not.toBeInTheDocument();
   });
 
-  it('navigates through the version page query when modal version changes', async () => {
+  it('navigates through the canonical character route when modal version changes', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
 
@@ -875,8 +878,8 @@ describe('App', () => {
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
-    expect(pushMock).not.toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/));
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
@@ -911,9 +914,87 @@ describe('App', () => {
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v50?name=%E4%B9%94%E6%A2%A6%E7%8E%89&version=v50');
+    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
     expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v50');
-    expect(pushMock).not.toHaveBeenCalledWith('/v50/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(pushMock).not.toHaveBeenCalledWith('/v50?name=%E4%B9%94%E6%A2%A6%E7%8E%89&version=v50');
+  });
+
+  it('keeps background character card images mounted while opening a modal from the gallery', async () => {
+    const user = userEvent.setup();
+    const dataWithMoreImages: CharacterData = {
+      ...mockData,
+      characters: [
+        mockData.characters[0],
+        {
+          ...mockData.characters[1],
+          image: 'qiao.png',
+        },
+      ],
+    };
+
+    renderGallery({ initialData: dataWithMoreImages });
+
+    const qiaoCard = await screen.findByTestId('character-card-乔梦玉');
+    expect(within(qiaoCard).getByRole('img', { name: '乔梦玉' })).toHaveAttribute('src', 'qiao.png');
+
+    await user.click(screen.getByRole('link', { name: '查看 林若悠 详情' }));
+    await screen.findByRole('dialog', { name: '林若悠' });
+
+    expect(within(qiaoCard).getByRole('img', { name: '乔梦玉' })).toHaveAttribute('src', 'qiao.png');
+  });
+
+  it('keeps background images when a gallery-opened modal remounts on the canonical route', async () => {
+    const user = userEvent.setup();
+    const dataWithMoreImages: CharacterData = {
+      ...mockData,
+      characters: [
+        mockData.characters[0],
+        {
+          ...mockData.characters[1],
+          image: 'qiao.png',
+        },
+      ],
+    };
+
+    const { unmount } = renderGallery({ initialData: dataWithMoreImages });
+
+    await user.click(await screen.findByRole('link', { name: '查看 林若悠 详情' }));
+    await screen.findByRole('dialog', { name: '林若悠' });
+
+    unmount();
+    renderGallery({ initialData: dataWithMoreImages, initialSelectedName: '林若悠' });
+
+    const qiaoCard = await screen.findByTestId('character-card-乔梦玉');
+    expect(within(qiaoCard).getByRole('img', { name: '乔梦玉' })).toHaveAttribute('src', 'qiao.png');
+  });
+
+  it('opens route-provided modal state without rendering unrelated grid or preload images', async () => {
+    const dataWithMoreImages: CharacterData = {
+      ...mockData,
+      characters: [
+        mockData.characters[0],
+        {
+          ...mockData.characters[1],
+          image: 'qiao.png',
+        },
+        {
+          ...mockData.characters[1],
+          id: 3,
+          name: '陆青',
+          aliases: [],
+          image: 'lu-qing.png',
+          rawText: '陆青 玄天界',
+        },
+      ],
+    };
+
+    renderGallery({ initialData: dataWithMoreImages, initialSelectedName: '林若悠' });
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+
+    expect(within(dialog).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(document.querySelector('img[src="qiao.png"]')).not.toBeInTheDocument();
+    expect(document.querySelector('img[src="lu-qing.png"]')).not.toBeInTheDocument();
   });
 
   it('renders only base metadata cards before markdown details', async () => {

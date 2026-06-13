@@ -13,6 +13,7 @@ interface CharacterCardProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
+  deferImage?: boolean;
 }
 
 const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
@@ -79,7 +80,7 @@ function genderSymbol(gender: Gender): string {
   return genderSymbols[gender];
 }
 
-export function CharacterCard({ character, version, favorite, onToggleFavorite, onOpen }: CharacterCardProps) {
+export function CharacterCard({ character, version, favorite, onToggleFavorite, onOpen, deferImage = false }: CharacterCardProps) {
   const image = characterImageFor(character, version);
   const imageFailureKey = image ? `${character.id}:${image}` : null;
   const affiliation = character.affiliation || '宗门/势力未载';
@@ -100,7 +101,7 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
           onOpen(character);
         }}
       >
-        {image && !imageFailed ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        {image && !imageFailed && !deferImage ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="c-character-card__body">
           <div className="c-character-card__heading">
             <div className="c-character-card__title-line">

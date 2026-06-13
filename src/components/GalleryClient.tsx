@@ -7,7 +7,7 @@ import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
 import { findCharacterByName } from '../domain/characterLookup';
-import { versionPath } from '../domain/characterRoute';
+import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { normalizeDirectShareText, normalizeShareId, normalizeShareLandingPayload, type ShareLandingPayload } from '../domain/share';
 import { useLocalStorageState } from '../hooks/useLocalStorage';
@@ -24,6 +24,8 @@ const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
 const VERSION_KEY = 'daoyuan_character_gallery_version';
 const SHARE_EXPIRED_PARAM = 'shareExpired';
 const SHARE_EXPIRED_TOAST = '分享链接已过期';
+const MODAL_ROUTE_NAVIGATION_KEY = 'daoyuan_character_gallery_modal_route_navigation';
+const MODAL_ROUTE_NAVIGATION_TTL_MS = 10_000;
 let bootShareSearch: string | null = null;
 
 type ShareLandingResolution = {
@@ -67,9 +69,46 @@ function hasVisibleShareContent(payload: ShareLandingPayload): boolean {
   return Boolean(payload.message || payload.fragment);
 }
 
-function modalVersionPath(version: VersionKey, characterName: string): string {
-  const params = new URLSearchParams({ name: characterName, version });
-  return `${versionPath(version)}?${params.toString()}`;
+function markModalRouteNavigation(version: VersionKey, name: string) {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.sessionStorage.setItem(
+      MODAL_ROUTE_NAVIGATION_KEY,
+      JSON.stringify({ version, name, timestamp: Date.now() }),
+    );
+  } catch {
+    // sessionStorage can be unavailable in private or restricted contexts.
+  }
+}
+
+function hasRecentModalRouteNavigation(version: VersionKey, name: string | undefined): boolean {
+  if (!name || typeof window === 'undefined') return false;
+
+  try {
+    const raw = window.sessionStorage.getItem(MODAL_ROUTE_NAVIGATION_KEY);
+    if (!raw) return false;
+
+    const value = JSON.parse(raw) as Partial<{ version: string; name: string; timestamp: number }>;
+    const isFresh = typeof value.timestamp === 'number' && Date.now() - value.timestamp <= MODAL_ROUTE_NAVIGATION_TTL_MS;
+    return value.version === version && value.name === name && isFresh;
+  } catch {
+    return false;
+  }
+}
+
+function clearModalRouteNavigation() {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.sessionStorage.removeItem(MODAL_ROUTE_NAVIGATION_KEY);
+  } catch {
+    // sessionStorage can be unavailable in private or restricted contexts.
+  }
+}
+
+function shouldDeferInitialGridImages(version: VersionKey, initialSelectedName: string | undefined): boolean {
+  return Boolean(initialSelectedName) && !hasRecentModalRouteNavigation(version, initialSelectedName);
 }
 
 async function resolveShareLandingPayload(params: URLSearchParams): Promise<ShareLandingResolution> {
@@ -103,9 +142,10 @@ async function resolveShareLandingPayload(params: URLSearchParams): Promise<Shar
 interface GalleryClientProps {
   initialData: CharacterData;
   initialVersion: VersionKey;
+  initialSelectedName?: string;
 }
 
-export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
+export function GalleryClient({ initialData, initialVersion, initialSelectedName }: GalleryClientProps) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
@@ -115,9 +155,11 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_KEY, []);
   const [storedVersion, setStoredVersion] = useLocalStorageState<unknown>(VERSION_KEY, initialVersion);
-  const [selected, setSelected] = useState<ModalSelection | null>(null);
+  const [selected, setSelected] = useState<ModalSelection | null>(() => initialSelectedName ? { name: initialSelectedName } : null);
+  const [deferGridImages, setDeferGridImages] = useState(() => shouldDeferInitialGridImages(initialVersion, initialSelectedName));
   const [shareToastMessage, setShareToastMessage] = useState('');
   const bootGenerationRef = useRef(0);
+  const initialSelectionRef = useRef(`${initialVersion}:${initialSelectedName ?? ''}`);
 
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const version = initialVersion;
@@ -131,6 +173,15 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   useEffect(() => {
     if (storedVersion !== initialVersion) setStoredVersion(initialVersion);
   }, [initialVersion, setStoredVersion, storedVersion]);
+
+  useEffect(() => {
+    const selectionKey = `${version}:${initialSelectedName ?? ''}`;
+    if (initialSelectionRef.current !== selectionKey) {
+      initialSelectionRef.current = selectionKey;
+      setSelected(initialSelectedName ? { name: initialSelectedName } : null);
+      setDeferGridImages(shouldDeferInitialGridImages(version, initialSelectedName));
+    }
+  }, [initialSelectedName, version]);
 
   useEffect(() => {
     if (!shareToastMessage) return;
@@ -218,19 +269,32 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
   function selectCharacter(character: CharacterRecord) {
     setSelected({ name: character.name });
+    setDeferGridImages(false);
+    markModalRouteNavigation(version, character.name);
+    router.push(characterPath(version, character.name));
   }
 
   function closeModal() {
     setSelected(null);
+    setDeferGridImages(false);
+    clearModalRouteNavigation();
+    if (typeof window !== 'undefined' && window.location.pathname !== versionPath(version)) {
+      router.push(versionPath(version));
+    }
   }
 
   function selectModalCharacter(character: CharacterRecord) {
     setSelected((current) => current ? { ...current, name: character.name, shareLanding: undefined } : { name: character.name });
+    setDeferGridImages(false);
+    markModalRouteNavigation(version, character.name);
+    router.push(characterPath(version, character.name));
   }
 
   function changeModalVersion(nextVersion: VersionKey, characterName: string) {
     if (nextVersion === version) return;
-    router.push(modalVersionPath(nextVersion, characterName));
+    setDeferGridImages(false);
+    markModalRouteNavigation(nextVersion, characterName);
+    router.push(characterPath(nextVersion, characterName));
   }
 
   function resetFilters() {
@@ -253,7 +317,9 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     if (nextVersion === version) return;
     bootGenerationRef.current += 1;
     clearBootShareParams({ clearUrl: true });
+    clearModalRouteNavigation();
     setSelected(null);
+    setDeferGridImages(false);
     setStoredVersion(nextVersion);
     router.push(versionPath(nextVersion));
   }
@@ -303,6 +369,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
                   favorite={favoriteNames.has(character.name)}
                   onToggleFavorite={toggleFavorite}
                   onOpen={selectCharacter}
+                  deferImage={deferGridImages}
                 />
               ))}
             </section>
