@@ -22,7 +22,7 @@ interface CharacterModalProps {
   allCharacters: CharacterRecord[];
   filteredCharacters: CharacterRecord[];
   version: VersionKey;
-  onVersionChange: (value: VersionKey) => void;
+  onVersionChange: (value: VersionKey, characterName: string) => void;
   onClose: () => void;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
@@ -1194,7 +1194,12 @@ export function CharacterModal({
         <span className="c-character-card__gender-symbol" aria-label={`性别：${char.gender}`} title={`性别：${char.gender}`}>
           {genderSymbols[char.gender] ?? '?'}
         </span>
-        {showVersionSelect && <ModalVersionSelect version={version} onVersionChange={onVersionChange} />}
+        {showVersionSelect && (
+          <ModalVersionSelect
+            version={version}
+            onVersionChange={(nextVersion) => onVersionChange(nextVersion, char.name)}
+          />
+        )}
       </div>
     );
   }

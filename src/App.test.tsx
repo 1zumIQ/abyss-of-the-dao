@@ -2,20 +2,15 @@ import { fireEvent, render, screen, waitFor, within, act } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import React, { StrictMode } from 'react';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { App } from './App';
 import { GalleryClient } from './components/GalleryClient';
 import type { CharacterData } from './domain/character';
 import { DEFAULT_SHARE_MESSAGE } from './domain/share';
-import { loadCharacterData } from './data/loadCharacterData';
 
 const pushMock = jest.fn();
+const replaceMock = jest.fn();
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
-}));
-
-jest.mock('./data/loadCharacterData', () => ({
-  loadCharacterData: jest.fn(),
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
 }));
 
 const FAVORITES_KEY = 'daoyuan_character_gallery_favorites';
@@ -96,35 +91,6 @@ const mockV49Data: CharacterData = {
   ],
 };
 
-const mockV50Data: CharacterData = {
-  ...mockData,
-  sourceVersion: 'v50',
-  characters: [
-    {
-      ...mockData.characters[0],
-      rawText: ['现状：5.0 林若悠设定', '## 角色信息', '**身份**：玉灵宫圣女'].join('\n'),
-      image: 'mid-lin.png',
-    },
-  ],
-};
-
-const mockLoadCharacterData = jest.mocked(loadCharacterData);
-
-function mockDataForVersion(version: 'v49' | 'v50' | 'v51'): CharacterData {
-  if (version === 'v49') return mockV49Data;
-  if (version === 'v50') return mockV50Data;
-  return mockData;
-}
-
-function deferredData(data: CharacterData) {
-  let resolveData!: () => void;
-  const dataPromise = new Promise<CharacterData>((resolve) => {
-    resolveData = () => resolve(data);
-  });
-
-  return { dataPromise, resolveData };
-}
-
 function getVersionCombobox(): HTMLElement {
   return screen.getByRole('combobox', { name: '版本' });
 }
@@ -165,13 +131,17 @@ async function flushAsyncWork() {
 describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
+    replaceMock.mockClear();
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
-    mockLoadCharacterData.mockImplementation(async (version) => mockDataForVersion(version));
     stubGlobal(
       'fetch',
       jest.fn(async (input: string | URL) => {
-        throw new Error(`Unexpected fetch: ${String(input)}`);
+        const url = String(input);
+        if (url.startsWith('/api/share?id=')) {
+          throw new Error(`Unexpected share fetch without test override: ${url}`);
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
       }),
     );
   });
@@ -195,7 +165,7 @@ describe('App', () => {
     expect(dialog).toHaveTextContent('空明幻体');
     await flushEffects();
 
-    expect(mockLoadCharacterData).not.toHaveBeenCalledWith('v51');
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v51\.json$/));
   });
 
   it('uses canonical detail URLs for character cards while preserving modal open behavior', async () => {
@@ -227,34 +197,6 @@ describe('App', () => {
     }
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('shows loading and passes default wrapper data to the gallery', async () => {
-    const deferredV51 = deferredData(mockData);
-    mockLoadCharacterData.mockImplementationOnce(async () => deferredV51.dataPromise);
-
-    render(<App />);
-
-    expect(screen.getByText('正在读取人物数据...')).toBeInTheDocument();
-    await waitFor(() => expect(mockLoadCharacterData).toHaveBeenCalledWith('v51'));
-
-    await act(async () => {
-      deferredV51.resolveData();
-    });
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('正在读取人物数据...')).not.toBeInTheDocument();
-  });
-
-  it('shows wrapper error state when default data load fails', async () => {
-    mockLoadCharacterData.mockRejectedValueOnce(new Error('v51 dataset unavailable'));
-
-    render(<App />);
-
-    expect(screen.getByText('正在读取人物数据...')).toBeInTheDocument();
-    expect(await screen.findByText('v51 dataset unavailable')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
   it('loads and searches characters', async () => {
@@ -382,7 +324,7 @@ describe('App', () => {
     await selectVersion(user, '4.9');
 
     expect(pushMock).toHaveBeenCalledWith('/v49');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
   });
 
   it('normalizes a stored latest preference to the default concrete version', async () => {
@@ -407,28 +349,26 @@ describe('App', () => {
     expect(screen.queryByText('正在读取人物数据...')).not.toBeInTheDocument();
     expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
     expect(pushMock).toHaveBeenCalledWith('/v49');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
-    expect(mockLoadCharacterData).not.toHaveBeenCalledWith('v49');
+    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
 
-  it('opens a direct share in the shared version without changing the page default version', async () => {
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
+  it('routes a direct share query to its requested version before opening modal data', async () => {
     window.history.pushState(
       {},
       '',
-      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
     );
 
     renderGallery();
 
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(dialog).toHaveTextContent('4.9 林若悠设定');
-    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
-    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
-    expect(dialog).not.toHaveTextContent('分享来自');
-    expect(mockLoadCharacterData).toHaveBeenCalledWith('v49');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith(
+        '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+      );
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
 
   it('opens a fragment share from a version route query', async () => {
@@ -446,32 +386,21 @@ describe('App', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('returns ordinary modals to the page default version after closing a shared version modal', async () => {
-    const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
+  it('opens same-version direct share modals from server-provided page data', async () => {
     window.history.pushState(
       {},
       '',
-      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49',
+      '/v49?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
     );
 
-    renderGallery();
+    renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
 
-    const sharedDialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(sharedDialog).toHaveTextContent('4.9 林若悠设定');
-    await user.click(within(sharedDialog).getByRole('button', { name: '关闭详情' }));
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    const pageCard = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(pageCard).getByRole('link', { name: '查看 林若悠 详情' }));
-
-    const ordinaryDialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(ordinaryDialog).toHaveTextContent('空明幻体');
-    expect(ordinaryDialog).not.toHaveTextContent('4.9 林若悠设定');
-    expect(within(ordinaryDialog).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
-    expect(getModalVersionTag(ordinaryDialog)).toHaveTextContent('5.1');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(getVersionCombobox()).toHaveTextContent('4.9');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
+    expect(dialog).toHaveTextContent('4.9 林若悠设定');
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
+    expect(window.location.search).toBe('');
   });
 
   it('renders the version selector as a shadcn select trigger', async () => {
@@ -643,7 +572,7 @@ describe('App', () => {
     window.history.pushState(
       {},
       '',
-      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
     );
 
     renderGallery();
@@ -652,8 +581,8 @@ describe('App', () => {
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
 
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
-    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('5.1');
+    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
@@ -682,7 +611,7 @@ describe('App', () => {
     expect(getVersionCombobox()).toHaveTextContent('5.1');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.search).toBe('');
-    expect(mockLoadCharacterData).not.toHaveBeenCalledWith('latest');
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/latest\.json$/));
   });
 
   it('shows the inline comment button for a fragment share even without a custom message', async () => {
@@ -690,7 +619,7 @@ describe('App', () => {
     window.history.pushState(
       {},
       '',
-      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93',
     );
 
     renderGallery();
@@ -712,7 +641,7 @@ describe('App', () => {
     window.history.pushState(
       {},
       '',
-      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E8%BA%AB%E4%BB%BD%EF%BC%9A%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3&message=%E8%B7%A8%E8%8A%82%E7%82%B9%E7%89%87%E6%AE%B5',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&rev=2&fragment=%E8%BA%AB%E4%BB%BD%EF%BC%9A%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3&message=%E8%B7%A8%E8%8A%82%E7%82%B9%E7%89%87%E6%AE%B5',
     );
 
     renderGallery();
@@ -732,7 +661,7 @@ describe('App', () => {
     window.history.pushState(
       {},
       '',
-      '/?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&rev=2&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9A%E7%A9%BA%E6%98%8E%E5%B9%BB%E4%BD%93&message=%E8%BF%99%E6%AE%B5%E5%BE%88%E5%85%B3%E9%94%AE',
     );
 
     render(
@@ -745,8 +674,8 @@ describe('App', () => {
 
     const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
     expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(getModalVersionTag(dialog)).toHaveTextContent('4.9');
-    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
+    expect(getModalVersionTag(dialog)).toHaveTextContent('5.1');
+    expect(within(dialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
     expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
     expect(sharedHighlight).not.toBeNull();
     expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
@@ -754,9 +683,8 @@ describe('App', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('opens a short fragment share by resolving the stored payload without exposing the message in the URL', async () => {
-    const user = userEvent.setup();
-    window.history.pushState({}, '', '/?share=frag123xyz');
+  it('routes a short fragment share to the stored payload version before opening modal data', async () => {
+    window.history.pushState({}, '', '/v51?share=frag123xyz');
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
@@ -779,17 +707,10 @@ describe('App', () => {
 
     renderGallery();
 
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
-    expect(within(dialog).queryByLabelText('分享片段')).not.toBeInTheDocument();
-    expect(sharedHighlight).not.toBeNull();
-    expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
-    expect(window.location.search).toBe('');
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/v49?share=frag123xyz'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.href).not.toContain('这段很关键');
-
-    await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
-
-    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
   it('keeps a short-share URL retryable when payload resolution fails transiently', async () => {
@@ -811,15 +732,9 @@ describe('App', () => {
     expect(window.location.search).toBe('?share=frag123xyz');
   });
 
-  it('does not re-resolve a short share while loading shared-version modal data', async () => {
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
-    window.history.pushState({}, '', '/?share=frag123xyz');
-    const deferredV49 = deferredData(mockV49Data);
-    mockLoadCharacterData.mockImplementation(async (version) => {
-      if (version === 'v49') return deferredV49.dataPromise;
-      return mockDataForVersion(version);
-    });
-
+  it('opens same-version short fragment shares without loading another dataset', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/v49?share=frag123xyz');
     jest.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/share?id=frag123xyz&format=json') {
@@ -828,6 +743,7 @@ describe('App', () => {
             name: '林若悠',
             version: 'v49',
             rev: 2,
+            message: '这段很关键',
             fragment: '功法/能力：空明幻体',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -836,103 +752,16 @@ describe('App', () => {
       throw new Error(`Unexpected fetch: ${url}`);
     });
 
-    renderGallery();
+    renderGallery({ initialData: mockV49Data, initialVersion: 'v49' });
 
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const sharedHighlight = dialog.querySelector('.c-shared-fragment-highlight');
+    expect(sharedHighlight).not.toBeNull();
+    expect(sharedHighlight).toHaveTextContent('功法/能力：空明幻体');
+    expect(fetch).toHaveBeenCalledTimes(1);
 
-    expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
-
-    deferredV49.resolveData();
-    expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveTextContent('4.9 林若悠设定');
-  });
-
-  it('does not reuse stale short share params after shared-version modal data fails', async () => {
-    const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
-    window.history.pushState({}, '', '/?share=frag123xyz');
-    mockLoadCharacterData.mockImplementation(async (version) => {
-      if (version === 'v49') throw new Error('v49 unavailable');
-      return mockDataForVersion(version);
-    });
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url === '/api/share?id=frag123xyz&format=json') {
-        return new Response(
-          JSON.stringify({
-            name: '林若悠',
-            version: 'v49',
-            rev: 2,
-            fragment: '功法/能力：空明幻体',
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        );
-      }
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
-
-    renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(await screen.findByRole('status')).toHaveTextContent('v49 unavailable');
-
-    await selectVersion(user, '5.0');
-
-    expect(pushMock).toHaveBeenCalledWith('/v50');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v50'));
-    expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
-  });
-
-  it('does not open a stale shared modal when page version navigation starts during shared modal loading', async () => {
-    const user = userEvent.setup();
-    window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
-    window.history.pushState({}, '', '/?share=frag123xyz');
-    const deferredV50 = deferredData(mockV50Data);
-    mockLoadCharacterData.mockImplementation(async (version) => {
-      if (version === 'v50') return deferredV50.dataPromise;
-      return mockDataForVersion(version);
-    });
-
-    jest.mocked(fetch).mockImplementation(async (input) => {
-      const url = String(input);
-      if (url === '/api/share?id=frag123xyz&format=json') {
-        return new Response(
-          JSON.stringify({
-            name: '林若悠',
-            version: 'v50',
-            rev: 2,
-            fragment: '功法/能力：空明幻体',
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        );
-      }
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
-
-    renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
-
-    await selectVersion(user, '4.9');
-
-    expect(pushMock).toHaveBeenCalledWith('/v49');
-    expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v49'));
-    expect(jest.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/share?id=frag123xyz&format=json')).toHaveLength(1);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    deferredV50.resolveData();
-    await flushAsyncWork();
-
-    expect(getVersionCombobox()).toHaveTextContent('5.1');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(within(sharedHighlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
   it('shows an expired-short-link toast on the homepage landing', async () => {
@@ -1030,7 +859,7 @@ describe('App', () => {
     expect(dialog.querySelector('.c-image-version-control')).not.toBeInTheDocument();
   });
 
-  it('switches versions inside the modal without changing page version or local storage', async () => {
+  it('navigates to the target character detail route when modal version changes', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
 
@@ -1046,70 +875,43 @@ describe('App', () => {
     await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    const switchedDialog = await screen.findByRole('dialog', { name: '林若悠' });
-    await waitFor(() => expect(switchedDialog).toHaveTextContent('5.0 林若悠设定'));
-    expect(getModalVersionTag(switchedDialog)).toHaveTextContent('5.0');
-    expect(within(switchedDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
-    expect(getVersionCombobox()).toHaveTextContent('5.1');
+    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v50\.json$/));
     expect(window.localStorage.getItem(VERSION_KEY)).toBe(JSON.stringify('v51'));
-    expect(screen.getByTestId('character-card-林若悠')).toHaveTextContent('玉灵宫圣女');
-    expect(within(screen.getByTestId('character-card-林若悠')).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
   });
 
-  it('shows an in-modal unavailable state when the current character is missing in a modal version', async () => {
+  it('navigates modal version changes for the currently displayed linked character', async () => {
     const user = userEvent.setup();
-    mockLoadCharacterData.mockImplementation(async (version) => {
-      if (version === 'v50') {
-        return { ...mockV50Data, characters: [] };
-      }
-      return mockDataForVersion(version);
-    });
+    const dataWithLinkedCharacter = {
+      ...mockData,
+      characters: [
+        {
+          ...mockData.characters[0],
+          rawText: [
+            mockData.characters[0].rawText,
+            '相关人物：乔梦玉',
+          ].join('\n'),
+        },
+        mockData.characters[1],
+      ],
+    };
 
-    renderGallery();
+    renderGallery({ initialData: dataWithLinkedCharacter });
 
     const card = await screen.findByTestId('character-card-林若悠');
     await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
 
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
+    const linDialog = await screen.findByRole('dialog', { name: '林若悠' });
+    await user.click(within(linDialog).getByRole('button', { name: '乔梦玉' }));
+
+    const qiaoDialog = await screen.findByRole('dialog', { name: '乔梦玉' });
+    const modalVersion = within(qiaoDialog).getByRole('combobox', { name: '详情版本' });
+
+    await user.click(modalVersion);
     await user.click(await screen.findByRole('option', { name: '5.0' }));
 
-    const stateDialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(await within(stateDialog).findByRole('status')).toHaveTextContent('该人物在此版本不可用');
-    expect(getModalVersionTag(stateDialog)).toHaveTextContent('5.0');
-    expect(within(stateDialog).getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.0');
-    expect(getVersionCombobox()).toHaveTextContent('5.1');
-  });
-
-  it('traps keyboard focus inside an in-modal version state', async () => {
-    const user = userEvent.setup();
-    mockLoadCharacterData.mockImplementation(async (version) => {
-      if (version === 'v50') {
-        return { ...mockV50Data, characters: [] };
-      }
-      return mockDataForVersion(version);
-    });
-
-    renderGallery();
-
-    const card = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(card).getByRole('link', { name: '查看 林若悠 详情' }));
-
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    await user.click(within(dialog).getByRole('combobox', { name: '详情版本' }));
-    await user.click(await screen.findByRole('option', { name: '5.0' }));
-
-    const stateDialog = await screen.findByRole('dialog', { name: '林若悠' });
-    const closeButton = within(stateDialog).getByRole('button', { name: '关闭详情' });
-    const stateVersion = within(stateDialog).getByRole('combobox', { name: '详情版本' });
-
-    expect(closeButton).toHaveFocus();
-
-    await user.tab();
-    expect(stateVersion).toHaveFocus();
-
-    await user.tab({ shift: true });
-    expect(closeButton).toHaveFocus();
+    expect(pushMock).toHaveBeenCalledWith('/v50/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(pushMock).not.toHaveBeenCalledWith('/v50/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
   it('renders only base metadata cards before markdown details', async () => {
