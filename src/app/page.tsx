@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { DEFAULT_VERSION_KEY } from '../config/versions';
+import { DEFAULT_VERSION_KEY, normalizeVersionKey } from '../config/versions';
 import { versionPath } from '../domain/characterRoute';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
@@ -23,9 +23,15 @@ function serializeSearchParams(searchParams: RootSearchParams | undefined): stri
   return params.toString();
 }
 
+function firstSearchParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export default async function Page({ searchParams }: PageProps = {}) {
-  const targetPath = versionPath(DEFAULT_VERSION_KEY);
-  const query = serializeSearchParams(searchParams ? await searchParams : undefined);
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const requestedVersion = normalizeVersionKey(firstSearchParam(resolvedSearchParams?.version));
+  const targetPath = versionPath(requestedVersion ?? DEFAULT_VERSION_KEY);
+  const query = serializeSearchParams(resolvedSearchParams);
 
   redirect(query ? `${targetPath}?${query}` : targetPath);
 }
