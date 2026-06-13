@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import React, { StrictMode } from 'react';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { ShareLandingController } from './ShareLandingController';
@@ -12,6 +12,37 @@ jest.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+
+function requireMockInvocationOrder(order: number | undefined, callDescription: string): number {
+  if (typeof order !== 'number') {
+    throw new Error(`Expected ${callDescription} to have an invocation order`);
+  }
+  return order;
+}
+
+function lastCleanUrlReplaceOrder(path: string): number {
+  let order: number | undefined;
+
+  replaceStateSpy.mock.calls.forEach((call, index) => {
+    if (call[0] === null && call[1] === '' && call[2] === path) {
+      order = replaceStateSpy.mock.invocationCallOrder[index];
+    }
+  });
+
+  return requireMockInvocationOrder(order, `replaceState(null, '', '${path}')`);
+}
+
+function lastPushOrder(path: string): number {
+  let order: number | undefined;
+
+  pushMock.mock.calls.forEach((call, index) => {
+    if (call[0] === path) {
+      order = pushMock.mock.invocationCallOrder[index];
+    }
+  });
+
+  return requireMockInvocationOrder(order, `push('${path}')`);
+}
 
 describe('ShareLandingController', () => {
   beforeEach(() => {
@@ -48,10 +79,11 @@ describe('ShareLandingController', () => {
 
     render(<ShareLandingController onToast={toastMock} />);
 
-    await waitFor(() =>
-      expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz'),
-    );
+    const modalPath = '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz';
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
+    expect(lastCleanUrlReplaceOrder('/v51')).toBeLessThan(lastPushOrder(modalPath));
     expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
     expect(toastMock).not.toHaveBeenCalled();
   });
@@ -65,12 +97,12 @@ describe('ShareLandingController', () => {
 
     render(<ShareLandingController onToast={toastMock} />);
 
-    await waitFor(() =>
-      expect(pushMock).toHaveBeenCalledWith(
-        '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB',
-      ),
-    );
+    const modalPath =
+      '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB';
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
+    expect(lastCleanUrlReplaceOrder('/v51')).toBeLessThan(lastPushOrder(modalPath));
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -119,8 +151,8 @@ describe('ShareLandingController', () => {
   });
 
   it('renders no visible UI', () => {
-    render(<ShareLandingController onToast={toastMock} />);
+    const { container } = render(<ShareLandingController onToast={toastMock} />);
 
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 });
