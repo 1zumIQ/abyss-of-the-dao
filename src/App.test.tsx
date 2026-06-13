@@ -802,6 +802,25 @@ describe('App', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
+  it('keeps a short-share URL retryable when payload resolution fails transiently', async () => {
+    window.history.pushState({}, '', '/?share=frag123xyz');
+    jest.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/share?id=frag123xyz&format=json') {
+        throw new Error('temporary share outage');
+      }
+
+      return { ok: true, json: async () => mockData } as Response;
+    });
+
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.search).toBe('?share=frag123xyz');
+  });
+
   it('does not re-resolve a short share while loading shared-version modal data', async () => {
     window.localStorage.setItem(VERSION_KEY, JSON.stringify('v51'));
     window.history.pushState({}, '', '/?share=frag123xyz');
