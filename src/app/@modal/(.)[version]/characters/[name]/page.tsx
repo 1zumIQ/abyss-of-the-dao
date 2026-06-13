@@ -1,5 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
+import { CharacterModalShell } from '../../../../../components/CharacterModalShell';
 import { normalizeVersionKey } from '../../../../../config/versions';
+import type { CharacterRecord } from '../../../../../domain/character';
 import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
 import { getCharacterDetailRouteData } from '../../../../../server/character-data';
 
@@ -12,6 +14,29 @@ type ModalCharacterPageProps = {
   params: Promise<ModalCharacterPageParams>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
+
+function navigationEntryToCharacter(entry: { id: number; name: string; aliases: string[] }): CharacterRecord {
+  return {
+    id: entry.id,
+    name: entry.name,
+    aliases: entry.aliases,
+    enabled: true,
+    sourceComment: '',
+    affiliation: '',
+    identity: '',
+    position: '',
+    gender: '未知',
+    world: '未知',
+    realm: '未知',
+    realmTier: '未知',
+    appearance: '',
+    personality: '',
+    ability: '',
+    deeds: '',
+    rawText: '',
+    image: '',
+  };
+}
 
 export default async function ModalCharacterPage({ params }: ModalCharacterPageProps) {
   const { version: rawVersion, name: rawName } = await params;
@@ -26,21 +51,10 @@ export default async function ModalCharacterPage({ params }: ModalCharacterPageP
   }
 
   return (
-    <div className="l-modal-backdrop" role="presentation">
-      <div className="l-modal-wrapper">
-        <section
-          className="c-character-modal c-character-modal--state c-character-modal--fg"
-          role="dialog"
-          aria-modal="true"
-          aria-label={routeData.character.name}
-        >
-          <div className="c-character-modal__content c-character-modal__content--state">
-            <section className="c-character-modal__state" role="status" data-tone="muted">
-              <p>{routeData.character.name}</p>
-            </section>
-          </div>
-        </section>
-      </div>
-    </div>
+    <CharacterModalShell
+      character={routeData.character}
+      version={version}
+      navigationCharacters={routeData.charactersForNavigation.map(navigationEntryToCharacter)}
+    />
   );
 }
