@@ -1,0 +1,94 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { CharacterRecord } from '../domain/character';
+import { CharacterDetailContent } from './CharacterDetailContent';
+
+const lin = {
+  id: 1,
+  name: '林若悠',
+  aliases: ['玉灵宫圣女'],
+  enabled: true,
+  sourceComment: '详细人物:林若悠',
+  affiliation: '玉灵宫',
+  identity: '玉灵宫圣女',
+  position: '',
+  gender: '女',
+  world: '仙界',
+  realm: '玄仙初期',
+  realmTier: '玄仙境',
+  appearance: '墨黑软发',
+  personality: '天然呆',
+  ability: '空明幻体',
+  deeds: '误入上古穷奇巢穴',
+  rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**能力**：空明幻体', '相关人物：乔梦玉'].join('\n'),
+  image: 'fresh-lin.png',
+} satisfies CharacterRecord;
+
+const qiao = {
+  ...lin,
+  id: 2,
+  name: '乔梦玉',
+  aliases: ['阵天宗宗主'],
+  affiliation: '阵天宗',
+  rawText: '乔梦玉 阵天宗',
+  image: '',
+} satisfies CharacterRecord;
+
+describe('CharacterDetailContent', () => {
+  it('renders reusable character details with version, favorite, share, and links', async () => {
+    const user = userEvent.setup();
+    const onVersionChange = jest.fn();
+    const onNavigate = jest.fn();
+    const onToggleFavorite = jest.fn();
+
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={onToggleFavorite}
+        onVersionChange={onVersionChange}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
+    expect(screen.getByRole('button', { name: '收藏 林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    expect(onNavigate).toHaveBeenCalledWith('乔梦玉');
+  });
+
+  it('renders shared fragment highlights and comments', async () => {
+    const user = userEvent.setup();
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v51',
+          rev: 2,
+          fragment: '身份：玉灵宫圣女',
+          message: '这段很关键',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
+
+    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+});
