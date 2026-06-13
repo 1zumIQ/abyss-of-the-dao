@@ -51,6 +51,25 @@ describe('CharacterDetailContent', () => {
     expect(screen.queryByRole('button', { name: '分享' })).not.toBeInTheDocument();
   });
 
+  it('can render standalone-safe content without version or character link controls', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        showDesktopActions={false}
+        showVersionSelect={false}
+        linkCharacters={false}
+      />,
+    );
+
+    expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
+    expect(screen.getByText('5.1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
+    expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
+  });
+
   it('renders reusable character details with version, favorite, share, and links', async () => {
     const user = userEvent.setup();
     const onVersionChange = jest.fn();

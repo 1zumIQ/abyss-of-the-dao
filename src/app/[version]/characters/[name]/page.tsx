@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { notFound, redirect } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
 import { StandaloneCharacterPage } from '../../../../components/StandaloneCharacterPage';
@@ -65,29 +67,33 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   }
 
   return (
-    <StandaloneCharacterPage
-      character={routeData.character}
-      version={version}
-      navigationCharacters={routeData.charactersForNavigation.map((entry) => ({
-        id: entry.id,
-        name: entry.name,
-        aliases: entry.aliases,
-        enabled: true,
-        sourceComment: '',
-        affiliation: '',
-        identity: '',
-        position: '',
-        gender: '未知',
-        world: '未知',
-        realm: '未知',
-        realmTier: '未知',
-        appearance: '',
-        personality: '',
-        ability: '',
-        deeds: '',
-        rawText: '',
-        image: '',
-      }))}
-    />
+    <>
+      <StandaloneCharacterPage
+        character={routeData.character}
+        version={version}
+        navigationCharacters={routeData.charactersForNavigation.map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          aliases: entry.aliases,
+          enabled: true,
+          sourceComment: '',
+          affiliation: '',
+          identity: '',
+          position: '',
+          gender: '未知',
+          world: '未知',
+          realm: '未知',
+          realmTier: '未知',
+          appearance: '',
+          personality: '',
+          ability: '',
+          deeds: '',
+          rawText: '',
+          image: '',
+        }))}
+      />
+      <SpeedInsights />
+      <Analytics />
+    </>
   );
 }

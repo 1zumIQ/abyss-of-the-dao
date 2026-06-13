@@ -19,15 +19,24 @@ const character = {
   personality: '天然呆',
   ability: '空明幻体',
   deeds: '误入上古穷奇巢穴',
-  rawText: '## 角色信息\n**身份**：玉灵宫圣女\n**能力**：空明幻体',
+  rawText: '## 角色信息\n**身份**：玉灵宫圣女\n**能力**：空明幻体\n相关人物：乔梦玉',
   image: 'fresh-lin.png',
+} satisfies CharacterRecord;
+
+const qiao = {
+  ...character,
+  id: 2,
+  name: '乔梦玉',
+  aliases: [],
+  rawText: '乔梦玉',
+  image: '',
 } satisfies CharacterRecord;
 
 describe('CharacterDetailView', () => {
   it('renders the standalone character detail page without browser-only modal behavior', () => {
-    render(<CharacterDetailView character={character} version="v51" />);
+    render(<CharacterDetailView character={character} version="v51" navigationCharacters={[character, qiao]} />);
 
-    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
     expect(screen.getByText('5.1')).toBeInTheDocument();
     expect(screen.getAllByText('玉灵宫圣女').length).toBeGreaterThan(0);
@@ -35,5 +44,7 @@ describe('CharacterDetailView', () => {
     expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
   });
 });
