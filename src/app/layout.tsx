@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from 'next';
+import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
+import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
 
 function configuredUrl(value: string | undefined): string | undefined {
@@ -34,10 +36,21 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+  modal,
+}: {
+  children: React.ReactNode;
+  modal: React.ReactNode;
+}) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body>
+        <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
+          {children}
+          {modal}
+        </UserPreferencesProvider>
+      </body>
     </html>
   );
 }
