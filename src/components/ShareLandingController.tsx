@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import type { VersionKey } from '../config/versions';
 import {
   buildCleanGalleryPath,
   buildDirectShareModalPath,
@@ -17,22 +18,57 @@ type ShareLandingControllerProps = {
   onToast: (message: string) => void;
 };
 
+type ShortShareResolution =
+  | { kind: 'expired' }
+  | { kind: 'invalid' }
+  | { kind: 'retryable' }
+  | { kind: 'success'; name: string; version: VersionKey };
+
 export function ShareLandingController({ onToast }: ShareLandingControllerProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const handledKeyRef = useRef('');
+  const completedKeyRef = useRef('');
+  const shortShareRequestRef = useRef<{
+    key: string;
+    promise: Promise<ShortShareResolution>;
+  } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(searchParams.toString());
     if (!pathname || !hasShareLandingParams(params)) return;
 
     const key = `${pathname}?${params.toString()}`;
-    if (handledKeyRef.current === key) return;
-    handledKeyRef.current = key;
+    if (completedKeyRef.current === key) return;
 
     let cancelled = false;
     const cleanBackgroundPath = buildCleanGalleryPath(pathname, params);
+
+    async function resolveShortShare(shareId: string): Promise<ShortShareResolution> {
+      const response = await fetch(`/api/share?id=${encodeURIComponent(shareId)}&format=json`);
+
+      if (response.status === 410) return { kind: 'expired' };
+      if (!response.ok) return { kind: 'retryable' };
+
+      const payload = normalizeShareLandingPayload(await response.json());
+      if (!payload?.version) return { kind: 'invalid' };
+
+      return {
+        kind: 'success',
+        name: payload.name,
+        version: payload.version,
+      };
+    }
+
+    function shortShareRequest(shareId: string) {
+      if (shortShareRequestRef.current?.key === key) {
+        return shortShareRequestRef.current.promise;
+      }
+
+      const promise = resolveShortShare(shareId).catch((): ShortShareResolution => ({ kind: 'retryable' }));
+      shortShareRequestRef.current = { key, promise };
+      return promise;
+    }
 
     async function handleLanding() {
       const parsed = parseShareLandingSearchParams(params);
@@ -42,48 +78,49 @@ export function ShareLandingController({ onToast }: ShareLandingControllerProps)
       if (parsed.kind === 'expired') {
         window.history.replaceState(null, '', cleanBackgroundPath);
         onToast(SHARE_EXPIRED_TOAST);
+        completedKeyRef.current = key;
         return;
       }
 
       if (parsed.kind === 'invalid') {
         window.history.replaceState(null, '', cleanBackgroundPath);
+        completedKeyRef.current = key;
         return;
       }
 
       if (parsed.kind === 'direct') {
         window.history.replaceState(null, '', cleanBackgroundPath);
         router.push(buildDirectShareModalPath(parsed));
+        completedKeyRef.current = key;
         return;
       }
 
-      try {
-        const response = await fetch(`/api/share?id=${encodeURIComponent(parsed.shareId)}&format=json`);
-        if (cancelled) return;
+      const resolution = await shortShareRequest(parsed.shareId);
+      if (cancelled) return;
 
-        if (response.status === 410) {
-          window.history.replaceState(null, '', cleanBackgroundPath);
-          onToast(SHARE_EXPIRED_TOAST);
-          return;
-        }
+      if (resolution.kind === 'expired') {
+        window.history.replaceState(null, '', cleanBackgroundPath);
+        onToast(SHARE_EXPIRED_TOAST);
+        completedKeyRef.current = key;
+        return;
+      }
 
-        if (!response.ok) return;
+      if (resolution.kind === 'invalid') {
+        window.history.replaceState(null, '', cleanBackgroundPath);
+        completedKeyRef.current = key;
+        return;
+      }
 
-        const payload = normalizeShareLandingPayload(await response.json());
-        if (!payload?.version) {
-          window.history.replaceState(null, '', cleanBackgroundPath);
-          return;
-        }
-
+      if (resolution.kind === 'success') {
         window.history.replaceState(null, '', cleanBackgroundPath);
         router.push(
           buildShortShareModalPath({
             shareId: parsed.shareId,
-            version: payload.version,
-            name: payload.name,
+            version: resolution.version,
+            name: resolution.name,
           }),
         );
-      } catch {
-        return;
+        completedKeyRef.current = key;
       }
     }
 

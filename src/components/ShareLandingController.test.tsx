@@ -88,6 +88,35 @@ describe('ShareLandingController', () => {
     expect(toastMock).not.toHaveBeenCalled();
   });
 
+  it('navigates once for a successful short share under StrictMode', async () => {
+    window.history.pushState({}, '', '/v51?share=frag123xyz');
+    jest.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          name: '林若悠',
+          version: 'v49',
+          rev: 2,
+          message: '这段很关键',
+          fragment: '功法/能力：空明幻体',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(
+      <StrictMode>
+        <ShareLandingController onToast={toastMock} />
+      </StrictMode>,
+    );
+
+    const modalPath = '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz';
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(pushMock).toHaveBeenCalledWith(modalPath);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
+  });
+
   it('cleans the background URL synchronously before pushing a direct-share modal route', async () => {
     window.history.pushState(
       {},
