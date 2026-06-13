@@ -50,13 +50,21 @@ describe('server character data', () => {
     await expect(getCharacterByCanonicalName('v51', '玉灵宫圣女')).resolves.toBeNull();
   });
 
-  it('generates unique static params for every version and character name', async () => {
+  it('generates unique static params for canonical character names only by default', async () => {
     const params = await getAllCharacterRouteParams();
     const keys = params.map((item) => `${item.version}:${item.name}`);
 
     expect(new Set(params.map((item) => item.version))).toEqual(new Set(CONCRETE_VERSION_KEYS));
     expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('enumerates alias route params only when explicitly requested', async () => {
+    await expect(getAllCharacterRouteParams({ includeAliases: true })).resolves.toContainEqual({
+      version: 'v51',
+      name: '玉灵宫圣女',
+    });
   });
 
   it('keeps canonical names unique inside each version', async () => {
