@@ -1191,6 +1191,15 @@ img {
   background: rgba(200, 164, 90, 0.18);
 }
 
+.c-character-modal__version-tag--static {
+  cursor: default;
+}
+
+.c-character-modal__version-tag--static:hover {
+  border-color: rgba(211, 177, 99, 0.3);
+  background: rgba(200, 164, 90, 0.12);
+}
+
 .c-character-modal__version-tag:focus-visible {
   outline: 0.125rem solid rgba(228, 200, 120, 0.38);
   outline-offset: 0.125rem;
@@ -1601,6 +1610,23 @@ img {
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
   gap: var(--detail-gap);
   align-items: start;
+}
+
+.c-character-detail .c-character-modal__media {
+  flex: none;
+  align-self: start;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 2 / 3;
+  border-right: 0;
+  border-radius: 0.5rem;
+}
+
+.c-character-detail .c-character-modal__content {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  overflow: visible;
 }
 
 .c-character-detail__media {

@@ -15,6 +15,7 @@ export function StandaloneCharacterPage({
 }) {
   return (
     <main className="l-app-shell c-character-detail">
+      <h1 className="sr-only">{character.name}</h1>
       <nav className="c-character-detail__nav" aria-label="详情导航">
         <Link href={versionPath(version)}>返回人物列表</Link>
       </nav>
@@ -25,6 +26,8 @@ export function StandaloneCharacterPage({
           navigationCharacters={navigationCharacters}
           favorite={false}
           showDesktopActions={false}
+          showVersionSelect={false}
+          linkCharacters={false}
         />
       </article>
     </main>

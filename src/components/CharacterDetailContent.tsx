@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
-import type { VersionKey } from '../config/versions';
+import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import * as ReactMarkdownModule from 'react-markdown';
 import type { Components } from 'react-markdown';
@@ -356,6 +356,7 @@ export interface MarkdownSectionProps {
   characterNames: string[];
   excludeNames: ReadonlySet<string>;
   onNavigate: (name: string) => void;
+  linkCharacters?: boolean;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
   sharedFragment?: string;
@@ -526,6 +527,7 @@ export function MarkdownSection({
   characterNames,
   excludeNames,
   onNavigate,
+  linkCharacters = true,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedFragment,
@@ -540,11 +542,11 @@ export function MarkdownSection({
     if (shareHighlightCandidates.length > 0) {
       plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
-    if (namePattern) {
+    if (linkCharacters && namePattern) {
       plugins.push(remarkCharacterLinks(namePattern, excludeNames));
     }
     return plugins;
-  }, [namePattern, excludeNames, shareHighlightCandidates]);
+  }, [linkCharacters, namePattern, excludeNames, shareHighlightCandidates]);
 
   const components = useMemo<Components>(
     () => ({
@@ -664,6 +666,8 @@ export interface CharacterDetailContentProps {
   isFragmentShareOpen?: boolean;
   className?: string;
   showDesktopActions?: boolean;
+  showVersionSelect?: boolean;
+  linkCharacters?: boolean;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -683,6 +687,8 @@ export function CharacterDetailContent({
   isFragmentShareOpen = false,
   className,
   showDesktopActions = true,
+  showVersionSelect = true,
+  linkCharacters = true,
 }: CharacterDetailContentProps) {
   const allMatchableNames = useMemo(() => {
     const names: string[] = [];
@@ -731,10 +737,16 @@ export function CharacterDetailContent({
                 <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
                   {{ 男: '♂', 女: '♀', 未知: '?' }[character.gender] ?? '?'}
                 </span>
-                <ModalVersionSelect
-                  version={version}
-                  onVersionChange={(nextVersion) => onVersionChange(nextVersion, character.name)}
-                />
+                {showVersionSelect ? (
+                  <ModalVersionSelect
+                    version={version}
+                    onVersionChange={(nextVersion) => onVersionChange(nextVersion, character.name)}
+                  />
+                ) : (
+                  <span className="c-character-modal__version-tag c-character-modal__version-tag--static">
+                    {VERSION_LABELS[version]}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -745,6 +757,7 @@ export function CharacterDetailContent({
           characterNames={allMatchableNames}
           excludeNames={currentExcludeNames}
           onNavigate={onNavigate}
+          linkCharacters={linkCharacters}
           onFragmentSelectionChange={onFragmentSelectionChange}
           isFragmentShareOpen={isFragmentShareOpen}
           sharedFragment={sharedFragment}

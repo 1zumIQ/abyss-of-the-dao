@@ -274,6 +274,11 @@ describe('styles', () => {
     expect(readRule('.c-character-detail__body')).toContain('gap: var(--detail-gap);');
     expect(readRulesWithSelectorPrefix('.c-character-detail').join('\n')).not.toContain('px');
 
+    const standaloneMediaRule = readRule('.c-character-detail .c-character-modal__media');
+    expect(standaloneMediaRule).toContain('width: 100%;');
+    expect(standaloneMediaRule).toContain('aspect-ratio: 2 / 3;');
+    expect(standaloneMediaRule).not.toMatch(/\b\d*\.?\d+px\b/);
+
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('--detail-gap: 0.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__body')).toContain('grid-template-columns: minmax(0, 1fr);');
