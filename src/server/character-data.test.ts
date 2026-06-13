@@ -3,6 +3,7 @@ import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import {
   getAllCharacterRouteParams,
   getCharacterByCanonicalName,
+  getCharacterDetailRouteData,
   getVersionDataset,
   resolveCharacterRouteName,
 } from './character-data';
@@ -73,5 +74,49 @@ describe('server character data', () => {
       const names = dataset.characters.map((character) => character.name);
       expect(new Set(names).size).toBe(names.length);
     }
+  });
+
+  it('loads one character plus the canonical navigation index for detail routes', async () => {
+    const routeData = await getCharacterDetailRouteData('v51', '林若悠');
+
+    expect(routeData).not.toBeNull();
+    if (!routeData) throw new Error('Expected detail route data');
+    expect(routeData).toMatchObject({
+      version: 'v51',
+      canonicalName: '林若悠',
+      matchedBy: 'name',
+      character: expect.objectContaining({ name: '林若悠' }),
+    });
+    expect(routeData.charactersForNavigation.length).toBeGreaterThan(1);
+    expect(routeData.charactersForNavigation[0]).toEqual(
+      expect.objectContaining({
+        id: expect.any(Number),
+        name: expect.any(String),
+        aliases: expect.any(Array),
+      }),
+    );
+  });
+
+  it('resolves aliases to canonical detail route data without adding alias navigation entries', async () => {
+    const routeData = await getCharacterDetailRouteData('v51', '玉灵宫圣女');
+
+    expect(routeData).not.toBeNull();
+    if (!routeData) throw new Error('Expected detail route data');
+    expect(routeData).toMatchObject({
+      canonicalName: '林若悠',
+      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
+    });
+    expect(routeData.charactersForNavigation).toContainEqual(
+      expect.objectContaining({ name: '林若悠' }),
+    );
+    expect(routeData.charactersForNavigation).not.toContainEqual(
+      expect.objectContaining({ name: '玉灵宫圣女' }),
+    );
+  });
+
+  it('returns null for missing detail route data and rejects invalid versions', async () => {
+    await expect(getCharacterDetailRouteData('v51', '不存在的人物')).resolves.toBeNull();
+    await expect(getCharacterDetailRouteData('latest', '林若悠')).rejects.toThrow('Invalid version');
   });
 });
