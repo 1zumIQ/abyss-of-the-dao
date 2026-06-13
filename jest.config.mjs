@@ -10,6 +10,7 @@ const config = {
   moduleNameMapper: {
     '^#test/helpers$': '<rootDir>/src/test/jest-helpers.ts',
     '^.+\\.png\\?inline$': '<rootDir>/src/test/png-inline-data-url.ts',
+    '^.+\\.woff\\?inline$': '<rootDir>/src/test/font-inline-bytes.ts',
   },
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   testEnvironment: 'jest-environment-jsdom',
