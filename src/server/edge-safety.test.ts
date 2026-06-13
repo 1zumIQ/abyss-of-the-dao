@@ -16,6 +16,12 @@ const edgeFiles = [
 ];
 const nodeRouteFiles = ['src/app/api/og/route.tsx'];
 
+const serverOnlyFiles = [
+  'src/server/character-data.ts',
+  'src/app/[version]/page.tsx',
+  'src/app/[version]/characters/[name]/page.tsx',
+];
+
 describe('edge runtime safety', () => {
   it('keeps edge route sources free of Node and CommonJS APIs', () => {
     for (const file of edgeFiles) {
@@ -39,6 +45,14 @@ describe('edge runtime safety', () => {
     for (const file of nodeRouteFiles) {
       const source = readFileSync(join(root, file), 'utf8');
       expect(source).toContain("export const runtime = 'nodejs'");
+    }
+  });
+
+  it('keeps server component data paths from self-fetching public JSON', () => {
+    for (const file of serverOnlyFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).not.toMatch(/fetch\s*\(/);
+      expect(source).not.toMatch(/public\/data/);
     }
   });
 });

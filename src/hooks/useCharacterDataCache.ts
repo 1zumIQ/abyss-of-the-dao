@@ -5,13 +5,26 @@ import { loadCharacterData } from '../data/loadCharacterData';
 
 type CharacterDataCache = Partial<Record<VersionKey, CharacterData>>;
 
-export function useCharacterDataCache() {
-  const [cache, setCache] = useState<CharacterDataCache>({});
-  const cacheRef = useRef<CharacterDataCache>({});
+export function useCharacterDataCache(initialVersion?: VersionKey, initialData?: CharacterData) {
+  const initialCache = initialVersion && initialData ? { [initialVersion]: initialData } : {};
+  const [cache, setCache] = useState<CharacterDataCache>(initialCache);
+  const cacheRef = useRef<CharacterDataCache>(initialCache);
 
   useEffect(() => {
     cacheRef.current = cache;
   }, [cache]);
+
+  const seedVersion = useCallback((version: VersionKey, data: CharacterData) => {
+    setCache((current) => {
+      if (current[version] === data) {
+        cacheRef.current = current;
+        return current;
+      }
+      const next = { ...current, [version]: data };
+      cacheRef.current = next;
+      return next;
+    });
+  }, []);
 
   const loadVersion = useCallback(async (version: VersionKey): Promise<CharacterData> => {
     const cached = cacheRef.current[version];
@@ -34,5 +47,5 @@ export function useCharacterDataCache() {
     return cacheRef.current[version] ?? null;
   }, []);
 
-  return { cache, loadVersion, getCachedVersion };
+  return { cache, loadVersion, getCachedVersion, seedVersion };
 }
