@@ -7,10 +7,11 @@ import {
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 
 function Probe() {
-  const { favoriteNames, defaultVersion, toggleFavorite, setDefaultVersion } = useUserPreferences();
+  const { favoriteNames, favoriteList, defaultVersion, toggleFavorite, setDefaultVersion } = useUserPreferences();
   return (
     <div>
       <p data-testid="favorites">{[...favoriteNames].join(',')}</p>
+      <p data-testid="favorite-list">{favoriteList.join(',')}</p>
       <p data-testid="version">{defaultVersion}</p>
       <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
@@ -35,6 +36,7 @@ describe('UserPreferencesProvider', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('favorites')).toHaveTextContent('林若悠,乔梦玉'));
+    expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v50');
 
     await user.click(screen.getByRole('button', { name: 'toggle favorite' }));
@@ -48,6 +50,21 @@ describe('UserPreferencesProvider', () => {
     });
   });
 
+  it('repairs corrupt favorites storage after hydration', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['林若悠', 1, null, '乔梦玉']));
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉'));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['林若悠', '乔梦玉']);
+    });
+  });
+
   it('normalizes corrupt version storage to the initial concrete version', async () => {
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('latest'));
 
@@ -58,5 +75,8 @@ describe('UserPreferencesProvider', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent('v50'));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v50');
+    });
   });
 });
