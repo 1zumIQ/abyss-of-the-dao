@@ -46,13 +46,12 @@ describe('character detail route', () => {
     expect(source).not.toContain('includeAliases: true');
   });
 
-  it('renders a canonical character route as a gallery-backed modal deeplink', async () => {
+  it('renders a canonical character route as a standalone detail page', async () => {
     render(await CharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
 
-    expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(dialog).toHaveTextContent('空明幻体');
-    expect(dialog.querySelector('.c-character-modal__version-tag')).toHaveTextContent('5.1');
+    expect(await screen.findByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('redirects aliases to canonical character URLs', async () => {

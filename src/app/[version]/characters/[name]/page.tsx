@@ -1,11 +1,9 @@
 import type { Metadata } from 'next';
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
 import { notFound, redirect } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
-import { GalleryClient } from '../../../../components/GalleryClient';
+import { StandaloneCharacterPage } from '../../../../components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
-import { getAllCharacterRouteParams, getVersionDataset, resolveCharacterRouteName } from '../../../../server/character-data';
+import { getAllCharacterRouteParams, getCharacterDetailRouteData, resolveCharacterRouteName } from '../../../../server/character-data';
 
 type CharacterPageParams = {
   version: string;
@@ -59,24 +57,37 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const resolution = await resolveCharacterRouteName(version, rawName);
-  if (!resolution) notFound();
+  const routeData = await getCharacterDetailRouteData(version, rawName);
+  if (!routeData) notFound();
 
-  if (resolution.matchedBy === 'alias' || !isCanonicalRouteName(rawName, resolution.canonicalName)) {
-    redirect(characterPath(version, resolution.canonicalName));
+  if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
+    redirect(characterPath(version, routeData.canonicalName));
   }
 
-  const data = await getVersionDataset(version);
-
   return (
-    <>
-      <GalleryClient
-        initialData={data}
-        initialVersion={version}
-        initialSelectedName={resolution.character.name}
-      />
-      <SpeedInsights />
-      <Analytics />
-    </>
+    <StandaloneCharacterPage
+      character={routeData.character}
+      version={version}
+      navigationCharacters={routeData.charactersForNavigation.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        aliases: entry.aliases,
+        enabled: true,
+        sourceComment: '',
+        affiliation: '',
+        identity: '',
+        position: '',
+        gender: '未知',
+        world: '未知',
+        realm: '未知',
+        realmTier: '未知',
+        appearance: '',
+        personality: '',
+        ability: '',
+        deeds: '',
+        rawText: '',
+        image: '',
+      }))}
+    />
   );
 }
