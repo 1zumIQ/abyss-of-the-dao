@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { notFound, redirect } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
-import { CharacterDetailView } from '../../../../components/CharacterDetailView';
+import { GalleryClient } from '../../../../components/GalleryClient';
 import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
-import { getAllCharacterRouteParams, resolveCharacterRouteName } from '../../../../server/character-data';
+import { getAllCharacterRouteParams, getVersionDataset, resolveCharacterRouteName } from '../../../../server/character-data';
 
 type CharacterPageParams = {
   version: string;
@@ -64,5 +66,17 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
     redirect(characterPath(version, resolution.canonicalName));
   }
 
-  return <CharacterDetailView character={resolution.character} version={version} />;
+  const data = await getVersionDataset(version);
+
+  return (
+    <>
+      <GalleryClient
+        initialData={data}
+        initialVersion={version}
+        initialSelectedName={resolution.character.name}
+      />
+      <SpeedInsights />
+      <Analytics />
+    </>
+  );
 }

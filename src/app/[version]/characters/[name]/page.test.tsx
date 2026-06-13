@@ -16,6 +16,7 @@ const notFoundMock = jest.fn(() => {
 jest.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
 const root = resolve(import.meta.dirname, '../../../../..');
@@ -44,11 +45,13 @@ describe('character detail route', () => {
     expect(source).not.toContain('includeAliases: true');
   });
 
-  it('renders a canonical character detail page', async () => {
+  it('renders a canonical character route as a gallery-backed modal deeplink', async () => {
     render(await CharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
 
-    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.getByText('5.1')).toBeInTheDocument();
+    expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(dialog).toHaveTextContent('空明幻体');
+    expect(dialog.querySelector('.c-character-modal__version-tag')).toHaveTextContent('5.1');
   });
 
   it('redirects aliases to canonical character URLs', async () => {

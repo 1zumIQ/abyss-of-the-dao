@@ -536,18 +536,6 @@ export function CharacterModal({
     return style;
   }, [progress, isDraggingCard]);
 
-  const nextImage = useMemo(() => {
-    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
-    const nextChar = filteredCharacters[(currentIndex + 1) % filteredCharacters.length];
-    return characterImageFor(nextChar, version);
-  }, [currentIndex, filteredCharacters, version]);
-
-  const prevImage = useMemo(() => {
-    if (currentIndex === -1 || !filteredCharacters || filteredCharacters.length <= 1) return null;
-    const prevChar = filteredCharacters[(currentIndex - 1 + filteredCharacters.length) % filteredCharacters.length];
-    return characterImageFor(prevChar, version);
-  }, [currentIndex, filteredCharacters, version]);
-
   const image = characterImageFor(character, version);
   const characterStateKey = `${version}:${character.id}:${character.name}:${image ?? ''}`;
   const [imageFailed, setImageFailed] = useState(false);
@@ -1509,12 +1497,6 @@ export function CharacterModal({
           </div>
         </div>
       )}
-      
-      {/* Hidden image preloaders to cache next/prev character cards */}
-      <div style={{ display: 'none', width: 0, height: 0, overflow: 'hidden' }} aria-hidden="true">
-        {nextImage && <img src={nextImage} alt="" />}
-        {prevImage && <img src={prevImage} alt="" />}
-      </div>
     </div>
   );
 }
