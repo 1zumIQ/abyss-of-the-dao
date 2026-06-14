@@ -412,6 +412,7 @@ export interface MarkdownSectionProps {
   linkCharacters?: boolean;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
+  sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
 }
@@ -419,10 +420,12 @@ export interface MarkdownSectionProps {
 function SharedFragmentHighlight({
   children,
   message,
+  dismissSignal,
   withCommentButton,
 }: {
   children: ReactNode;
   message?: string;
+  dismissSignal?: number;
   withCommentButton: boolean;
 }) {
   const [isMessageOpen, setIsMessageOpen] = useState(false);
@@ -430,6 +433,14 @@ function SharedFragmentHighlight({
   const [popoverPlacement, setPopoverPlacement] = useState<'top' | 'bottom'>('top');
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLSpanElement>(null);
+  const lastDismissSignalRef = useRef(dismissSignal);
+
+  useEffect(() => {
+    if (dismissSignal === undefined || lastDismissSignalRef.current === dismissSignal) return;
+    lastDismissSignalRef.current = dismissSignal;
+    setIsMessageOpen(false);
+    setPopoverStyle(undefined);
+  }, [dismissSignal]);
 
   useEffect(() => {
     if (!isMessageOpen) return;
@@ -583,6 +594,7 @@ export function MarkdownSection({
   linkCharacters = true,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
+  sharedMessageDismissSignal,
   sharedFragment,
   sharedMessage,
 }: MarkdownSectionProps) {
@@ -614,6 +626,7 @@ export function MarkdownSection({
           return (
             <SharedFragmentHighlight
               message={sharedMessage}
+              dismissSignal={sharedMessageDismissSignal}
               withCommentButton={href === `${SHARE_HIGHLIGHT_PROTOCOL}comment`}
             >
               {children}
@@ -645,7 +658,7 @@ export function MarkdownSection({
         return <a href={href}>{children}</a>;
       },
     }),
-    [onNavigate, sharedMessage],
+    [onNavigate, sharedMessage, sharedMessageDismissSignal],
   );
 
   const updateFragmentSelection = useCallback(() => {
@@ -718,6 +731,7 @@ export interface CharacterDetailContentProps {
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
+  sharedMessageDismissSignal?: number;
   className?: string;
   showDesktopActions?: boolean;
   showVersionSelect?: boolean;
@@ -750,6 +764,7 @@ export function CharacterDetailContent({
   shareLanding,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
+  sharedMessageDismissSignal,
   className,
   showDesktopActions = true,
   showVersionSelect = true,
@@ -854,6 +869,7 @@ export function CharacterDetailContent({
           linkCharacters={linkCharacters}
           onFragmentSelectionChange={onFragmentSelectionChange}
           isFragmentShareOpen={isFragmentShareOpen}
+          sharedMessageDismissSignal={sharedMessageDismissSignal}
           sharedFragment={sharedFragment}
           sharedMessage={sharedMessage}
         />
