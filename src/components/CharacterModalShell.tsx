@@ -304,6 +304,8 @@ export function CharacterModalShell({
   }, [writePendingModalNavigationState]);
 
   const closeModal = useCallback(() => {
+    if (readModalNavigationPendingPath()) return;
+
     const depth = modalNavigationDepthRef.current;
     if (depth > 0 && typeof window.history.go === 'function') {
       updateModalNavigationState(0);
@@ -324,6 +326,8 @@ export function CharacterModalShell({
   }, [updateModalNavigationState]);
 
   const goBackToPreviousModalCharacter = useCallback(() => {
+    if (readModalNavigationPendingPath()) return;
+
     const depth = modalNavigationDepthRef.current;
     if (depth <= 0) return;
 
