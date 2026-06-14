@@ -856,6 +856,7 @@ export function CharacterModalShell({
     if (typeof content.scrollTo === 'function') {
       try {
         content.scrollTo({ top: anchor, behavior });
+        if (behavior === 'auto') content.scrollTop = anchor;
         return;
       } catch {
         // Fall back for DOM implementations without smooth scroll options.
@@ -863,6 +864,23 @@ export function CharacterModalShell({
     }
     content.scrollTop = anchor;
   }, [updateAnchorCache]);
+
+  const snapContentToFirstAnchor = useCallback(() => {
+    const content = contentRef.current;
+    if (!content) return;
+
+    if (typeof content.scrollTo === 'function') {
+      try {
+        content.scrollTo({ top: 0, behavior: 'auto' });
+      } catch {
+        content.scrollTop = 0;
+      }
+    } else {
+      content.scrollTop = 0;
+    }
+
+    content.scrollTop = 0;
+  }, []);
 
   const collapseToDetailsAnchor = useCallback(() => {
     if (transitionGuard.current || isCollapsing || isExpanding) return;
@@ -875,9 +893,9 @@ export function CharacterModalShell({
     setIsExpanding(false);
     setIsCollapsing(true);
     focusDialogOutsideSummary();
-    setIsCollapsed(true);
 
-    snapContentToDetailsAnchor('smooth');
+    snapContentToDetailsAnchor('auto');
+    setIsCollapsed(true);
 
     collapseTransitionTimeout.current = window.setTimeout(() => {
       setIsCollapsing(false);
@@ -894,29 +912,16 @@ export function CharacterModalShell({
     }, MOBILE_COLLAPSE_TRANSITION_MS);
     clearCollapseTransition();
     clearExpandTransition();
+    snapContentToFirstAnchor();
     setIsExpanding(true);
     setIsCollapsed(false);
-
-    if (contentRef.current) {
-      if (typeof contentRef.current.scrollTo === 'function') {
-        try {
-          contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-        } catch {
-          contentRef.current.scrollTop = 0;
-        }
-      } else {
-        contentRef.current.scrollTop = 0;
-      }
-    }
 
     expandTransitionTimeout.current = window.setTimeout(() => {
       setIsExpanding(false);
       expandTransitionTimeout.current = null;
-      if (contentRef.current) {
-        contentRef.current.scrollTop = 0;
-      }
+      snapContentToFirstAnchor();
     }, MOBILE_COLLAPSE_TRANSITION_MS);
-  }, [clearCollapseTransition, clearExpandTransition, isCollapsing, isExpanding]);
+  }, [clearCollapseTransition, clearExpandTransition, isCollapsing, isExpanding, snapContentToFirstAnchor]);
 
   const getMobileCollapseThreshold = useCallback(() => {
     const summary = summaryRef.current;
@@ -997,8 +1002,13 @@ export function CharacterModalShell({
       if (!isCollapsed && diffYScroll > 0 && moveExpandedAnchor(diffYScroll)) {
         if (event.cancelable) event.preventDefault();
         touchStartY.current = touchY;
-      } else if (isCollapsed && diffYScroll < -15 && (contentRef.current?.scrollTop ?? 0) <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
-        expandToFirstAnchor();
+      } else if (isCollapsed && diffYScroll < -15) {
+        const scrollTop = contentRef.current?.scrollTop ?? 0;
+        if (scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE || scrollTop + diffYScroll <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
+          expandToFirstAnchor();
+          if (event.cancelable) event.preventDefault();
+          touchStartY.current = touchY;
+        }
       }
     }
   }, [expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
@@ -1041,8 +1051,12 @@ export function CharacterModalShell({
 
     if (!isCollapsed && event.deltaY > 0 && moveExpandedAnchor(event.deltaY)) {
       if (event.cancelable) event.preventDefault();
-    } else if (isCollapsed && event.deltaY < 0 && (contentRef.current?.scrollTop ?? 0) <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
-      expandToFirstAnchor();
+    } else if (isCollapsed && event.deltaY < 0) {
+      const scrollTop = contentRef.current?.scrollTop ?? 0;
+      if (scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE || scrollTop + event.deltaY <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
+        expandToFirstAnchor();
+        if (event.cancelable) event.preventDefault();
+      }
     }
   }, [expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
 
