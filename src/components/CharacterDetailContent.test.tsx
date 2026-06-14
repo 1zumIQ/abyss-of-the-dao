@@ -131,6 +131,34 @@ describe('CharacterDetailContent', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
+  it('prefers the full shared fragment before suffix fallback when both are present', () => {
+    render(
+      <CharacterDetailContent
+        character={{
+          ...lin,
+          rawText: ['## 角色信息', '传闻：玉灵宫圣女曾误入秘境', '**身份**：玉灵宫圣女', '**能力**：空明幻体'].join('\n'),
+        }}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v51',
+          rev: 2,
+          fragment: '身份：玉灵宫圣女',
+          message: '这段很关键',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
+  });
+
   it('falls back to highlighting legacy display-field suffixes while keeping share comments', async () => {
     const user = userEvent.setup();
     render(

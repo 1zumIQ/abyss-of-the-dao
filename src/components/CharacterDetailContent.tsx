@@ -115,9 +115,16 @@ function stripShareFragmentMarkdown(text: string): string {
     .trim();
 }
 
-function normalizeShareHighlightCandidates(fragment: string | undefined): string[] {
+type ShareHighlightCandidateGroups = string[][];
+
+function uniqueSortedCandidates(candidates: string[]): string[] {
+  return [...new Set(candidates)].sort((a, b) => b.length - a.length);
+}
+
+function normalizeShareHighlightCandidates(fragment: string | undefined): ShareHighlightCandidateGroups {
   if (!fragment) return [];
-  const candidates: string[] = [];
+  const exactCandidates: string[] = [];
+  const fallbackCandidates: string[] = [];
   const lines = fragment
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -125,18 +132,18 @@ function normalizeShareHighlightCandidates(fragment: string | undefined): string
     .filter((line) => Array.from(line).length >= 2);
 
   for (const line of lines) {
-    candidates.push(line);
+    exactCandidates.push(line);
 
     const colonIndex = Math.max(line.lastIndexOf('：'), line.lastIndexOf(':'));
     if (colonIndex === -1) continue;
 
     const suffix = line.slice(colonIndex + 1).trim();
     if (Array.from(suffix).length >= 2) {
-      candidates.push(suffix);
+      fallbackCandidates.push(suffix);
     }
   }
 
-  return [...new Set(candidates)].sort((a, b) => b.length - a.length);
+  return [uniqueSortedCandidates(exactCandidates), uniqueSortedCandidates(fallbackCandidates)].filter((group) => group.length > 0);
 }
 
 type ShareHighlightParent = {
@@ -243,36 +250,66 @@ function hasDirectLinkChild(children: PhrasingContent[]): boolean {
   return children.some((child) => child.type === 'link');
 }
 
-function remarkShareHighlight(candidates: string[]): Plugin<[], Root, Root> {
+function findShareHighlightMatches(text: string, candidates: string[], insertedCommentButton: boolean): {
+  matches: ShareHighlightMatch[];
+  insertedCommentButton: boolean;
+} {
+  const matches: ShareHighlightMatch[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    let matchedCandidate = '';
+    let matchedIndex = -1;
+
+    for (const candidate of candidates) {
+      const nextIndex = text.indexOf(candidate, cursor);
+      if (nextIndex !== -1 && (matchedIndex === -1 || nextIndex < matchedIndex || (nextIndex === matchedIndex && candidate.length > matchedCandidate.length))) {
+        matchedCandidate = candidate;
+        matchedIndex = nextIndex;
+      }
+    }
+
+    if (matchedIndex === -1) break;
+
+    const href = insertedCommentButton ? `${SHARE_HIGHLIGHT_PROTOCOL}text` : `${SHARE_HIGHLIGHT_PROTOCOL}comment`;
+    matches.push({ start: matchedIndex, end: matchedIndex + matchedCandidate.length, href });
+    insertedCommentButton = true;
+    cursor = matchedIndex + matchedCandidate.length;
+  }
+
+  return { matches, insertedCommentButton };
+}
+
+function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     let insertedCommentButton = false;
+    let selectedCandidates: string[] = [];
+
+    for (const candidates of candidateGroups) {
+      let hasMatch = false;
+
+      visit(tree, (node) => {
+        if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
+        const text = node.children.map(phrasingText).join('');
+        hasMatch = candidates.some((candidate) => text.includes(candidate));
+        return hasMatch ? SKIP : undefined;
+      });
+
+      if (hasMatch) {
+        selectedCandidates = candidates;
+        break;
+      }
+    }
+
+    if (selectedCandidates.length === 0) return;
 
     visit(tree, (node) => {
       if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
 
       const text = node.children.map(phrasingText).join('');
-      const matches: ShareHighlightMatch[] = [];
-      let cursor = 0;
-
-      while (cursor < text.length) {
-        let matchedCandidate = '';
-        let matchedIndex = -1;
-
-        for (const candidate of candidates) {
-          const nextIndex = text.indexOf(candidate, cursor);
-          if (nextIndex !== -1 && (matchedIndex === -1 || nextIndex < matchedIndex || (nextIndex === matchedIndex && candidate.length > matchedCandidate.length))) {
-            matchedCandidate = candidate;
-            matchedIndex = nextIndex;
-          }
-        }
-
-        if (matchedIndex === -1) break;
-
-        const href = insertedCommentButton ? `${SHARE_HIGHLIGHT_PROTOCOL}text` : `${SHARE_HIGHLIGHT_PROTOCOL}comment`;
-        matches.push({ start: matchedIndex, end: matchedIndex + matchedCandidate.length, href });
-        insertedCommentButton = true;
-        cursor = matchedIndex + matchedCandidate.length;
-      }
+      const result = findShareHighlightMatches(text, selectedCandidates, insertedCommentButton);
+      const { matches } = result;
+      insertedCommentButton = result.insertedCommentButton;
 
       if (matches.length === 0) return;
 
