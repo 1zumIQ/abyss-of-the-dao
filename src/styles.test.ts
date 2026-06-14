@@ -131,6 +131,24 @@ describe('styles', () => {
     expect(readRule('.c-character-card__badges')).toContain('margin-top: auto;');
   });
 
+  it('lays out the virtualized character grid with responsive units', () => {
+    expect(readRule('.c-character-virtual-grid')).toContain('--character-grid-card-min: 11.125rem;');
+    expect(readRule('.c-character-virtual-grid')).toContain('--character-grid-gap: 1rem;');
+    expect(readRule('.c-character-virtual-grid')).toContain('position: relative;');
+    expect(readRule('.c-character-virtual-grid__spacer')).toContain('position: relative;');
+    expect(readRule('.c-character-virtual-grid__row')).toContain('position: absolute;');
+    expect(readRule('.c-character-virtual-grid__row')).toContain('transform: translateY(var(--virtual-row-start));');
+    expect(readRule('.c-character-virtual-grid__row-grid')).toContain('grid-template-columns: repeat(var(--virtual-grid-columns), minmax(0, 1fr));');
+    expect(readRule('.c-character-virtual-grid__row-grid')).toContain('gap: var(--character-grid-gap);');
+
+    const mobileMarker = '@media (max-width: 45rem)';
+    expect(readRuleAfter(mobileMarker, '.c-character-virtual-grid')).toContain('--character-grid-card-min: 9.0625rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-virtual-grid')).toContain('--character-grid-gap: 0.625rem;');
+
+    const virtualRules = readRulesWithSelectorPrefix('.c-character-virtual-grid').join('\n');
+    expect(virtualRules).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
   it('keeps gallery loading aligned with the real shell using responsive units', () => {
     expect(readRule('.c-loading-skeleton')).toContain('overflow: hidden;');
     expect(readRule('.c-gallery-loading .c-filter-panel')).toContain('pointer-events: none;');

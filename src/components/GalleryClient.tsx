@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CharacterCard } from './CharacterCard';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
+import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
@@ -49,24 +49,24 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     });
   }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
 
-  function selectCharacter(character: CharacterRecord) {
+  const selectCharacter = useCallback((character: CharacterRecord) => {
     router.push(characterPath(version, character.name));
-  }
+  }, [router, version]);
 
-  function resetFilters() {
+  const resetFilters = useCallback(() => {
     setQuery('');
     setGenders(new Set(GENDERS));
     setWorlds(new Set(WORLDS));
     setRealms(new Set(REALM_TIERS));
     setAffiliations(new Set(AFFILIATIONS));
     setFavoritesOnly(false);
-  }
+  }, []);
 
-  function changeVersion(nextVersion: VersionKey) {
+  const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
     setDefaultVersion(nextVersion);
     router.push(versionPath(nextVersion));
-  }
+  }, [router, setDefaultVersion, version]);
 
   return (
     <main className="l-app-shell">
@@ -106,18 +106,13 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
           {filtered.length === 0 ? (
             <EmptyState />
           ) : (
-            <section className="l-character-grid" aria-label="人物列表">
-              {filtered.map((character) => (
-                <CharacterCard
-                  key={character.id}
-                  character={character}
-                  version={version}
-                  favorite={favoriteNames.has(character.name)}
-                  onToggleFavorite={toggleFavorite}
-                  onOpen={selectCharacter}
-                />
-              ))}
-            </section>
+            <VirtualizedCharacterGrid
+              characters={filtered}
+              version={version}
+              favoriteNames={favoriteNames}
+              onToggleFavorite={toggleFavorite}
+              onOpen={selectCharacter}
+            />
           )}
         </div>
       </div>

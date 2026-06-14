@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { GalleryClient } from './components/GalleryClient';
 import { UserPreferencesProvider } from './components/UserPreferencesProvider';
-import type { CharacterData } from './domain/character';
+import type { CharacterData, CharacterRecord } from './domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
 import type { VersionKey } from './config/versions';
 
@@ -102,6 +102,46 @@ async function flushAsyncWork() {
   });
 }
 
+function makeMockCharacter(index: number): CharacterRecord {
+  const realmTier = index % 2 === 0 ? '玄仙境' : '合体期';
+  const world = index % 2 === 0 ? '仙界' : '玄天界';
+  const affiliation = index % 2 === 0 ? '玉灵宫' : '阵天宗';
+
+  return {
+    id: index,
+    name: `测试角色${String(index).padStart(2, '0')}`,
+    aliases: [`测试别名${index}`],
+    enabled: true,
+    sourceComment: `人物详情：测试角色${index}`,
+    affiliation,
+    identity: `${affiliation}弟子`,
+    position: '',
+    gender: '女',
+    world,
+    realm: realmTier,
+    realmTier,
+    appearance: '眉眼清朗',
+    personality: index === 47 ? '唯一检索关键词' : '',
+    ability: '',
+    deeds: '',
+    rawText: index === 47 ? '唯一检索关键词' : `${affiliation} ${world}`,
+    image: `mock-${index}.png`,
+  };
+}
+
+function makeLargeMockData(count: number): CharacterData {
+  return {
+    ...mockData,
+    stats: {
+      ...mockData.stats,
+      sourceEntries: count,
+      characterCount: count,
+      imageCount: count,
+    },
+    characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
+  };
+}
+
 describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
@@ -179,6 +219,34 @@ describe('App', () => {
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
+  });
+
+  it('virtualizes large gallery results while keeping first-screen cards available', async () => {
+    renderGallery({ initialData: makeLargeMockData(48) });
+
+    expect(await screen.findByTestId('character-card-测试角色01')).toBeInTheDocument();
+
+    await waitFor(() => {
+      const cards = screen.getAllByTestId(/^character-card-/);
+      expect(cards.length).toBeGreaterThan(0);
+      expect(cards.length).toBeLessThan(48);
+    });
+
+    const virtualGrid = screen.getByRole('region', { name: '人物列表' });
+    expect(virtualGrid).toHaveClass('c-character-virtual-grid');
+    expect(screen.queryByTestId('character-card-测试角色48')).not.toBeInTheDocument();
+  });
+
+  it('keeps searching functional when the full dataset is virtualized', async () => {
+    const user = userEvent.setup();
+    renderGallery({ initialData: makeLargeMockData(48) });
+
+    expect(await screen.findByTestId('character-card-测试角色01')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '唯一检索关键词');
+
+    expect(await screen.findByTestId('character-card-测试角色47')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^character-card-/)).toHaveLength(1);
   });
 
   it('filters characters by affiliation controls', async () => {

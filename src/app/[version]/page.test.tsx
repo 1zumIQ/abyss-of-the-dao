@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import RootPage from '../page';
-import VersionPage, { dynamicParams, generateStaticParams } from './page';
+import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './page';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -63,15 +65,27 @@ describe('version app routes', () => {
     expect(dynamicParams).toBe(false);
   });
 
-  it('renders a version page from server data', async () => {
+  it('renders the version gallery from server data', async () => {
     render(
       <UserPreferencesProvider initialVersion="v51">
-        {await VersionPage({ params: Promise.resolve({ version: 'v51' }) })}
+        {await VersionGallery({ version: 'v51' })}
       </UserPreferencesProvider>,
     );
 
     expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('146/146 位')).toBeInTheDocument();
+    expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
+  });
+
+  it('keeps version pages on a streaming gallery boundary', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/app/[version]/page.tsx'), 'utf8');
+    const pageBody = source.slice(source.indexOf('export default async function VersionPage'));
+
+    expect(source).toContain("import { Suspense } from 'react';");
+    expect(source).toContain("import { GalleryLoadingState } from '../../components/LoadingViews';");
+    expect(source).toContain('export async function VersionGallery');
+    expect(pageBody).toContain('<Suspense fallback={<GalleryLoadingState />}>');
+    expect(pageBody).toContain('<VersionGallery version={version} />');
   });
 
   it('returns not found for invalid versions', async () => {
