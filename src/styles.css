@@ -1818,118 +1818,224 @@ img {
 }
 
 .c-character-detail {
+  --detail-page-max: 74rem;
   --detail-gap: 1.25rem;
+  width: min(var(--detail-page-max), calc(100% - 2rem));
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+
+.c-character-detail__stage {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.c-character-detail__nav,
+.c-character-detail__nav-meta,
+.c-character-detail__hero,
+.c-character-detail__title-row,
+.c-character-detail__portrait-caption {
+  display: flex;
+  align-items: center;
 }
 
 .c-character-detail__nav {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
+  gap: 0.75rem;
   color: var(--muted-foreground);
 }
 
-.c-character-detail__body {
+.c-character-detail__back-btn {
+  border-color: rgba(211, 177, 99, 0.28);
+  background: rgba(9, 12, 8, 0.58);
+  color: var(--text);
+}
+
+.c-character-detail__back-btn:hover {
+  background: rgba(228, 200, 120, 0.12);
+}
+
+.c-character-detail__nav-meta {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.c-character-detail__nav-meta [data-slot="badge"] {
+  border-radius: 0.3125rem;
+  border-color: rgba(211, 177, 99, 0.22);
+}
+
+.c-character-detail__shell {
   display: grid;
-  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
-  gap: var(--detail-gap);
+  grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr);
+  gap: 1rem;
   align-items: start;
 }
 
-.c-character-detail .c-character-modal__media {
-  flex: none;
-  align-self: start;
-  width: 100%;
-  min-width: 0;
-  aspect-ratio: 2 / 3;
-  border-right: 0;
-  border-radius: 0.5rem;
-}
-
-.c-character-detail .c-character-modal__content {
+.c-character-detail__portrait-panel {
+  position: sticky;
+  top: 1.5rem;
   display: grid;
-  gap: 1rem;
-  padding: 0;
-  overflow: visible;
-}
-
-.c-character-detail__media {
-  overflow: hidden;
+  gap: 0.875rem;
+  min-width: 0;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.24);
   border-radius: 0.5rem;
-  background: rgba(255, 255, 255, 0.04);
+  padding: 0.75rem;
+  background:
+    linear-gradient(180deg, rgba(228, 200, 120, 0.035), transparent 8rem),
+    rgba(14, 17, 12, 0.82);
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.34), 0 0 0 0.0625rem rgba(228, 200, 120, 0.055);
 }
 
-.c-character-detail__media img,
-.c-character-detail__media .c-text-avatar {
-  display: block;
-  width: 100%;
+.c-character-detail__portrait-frame {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 2 / 3;
+  border: 0.0625rem solid rgba(211, 177, 99, 0.25);
+  border-radius: 0.375rem;
+  background: #080b07;
+}
+
+.c-character-detail__portrait-glow {
+  position: absolute;
+  inset: -8%;
+  opacity: 0.34;
+  filter: blur(1.5rem) saturate(0.82);
+  background-position: center;
+  background-size: cover;
+}
+
+.c-character-detail__portrait-frame img,
+.c-character-detail__portrait-frame .c-text-avatar {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
-.c-character-detail__content {
+.c-character-detail__portrait-caption {
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.c-character-detail__portrait-caption span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-character-detail__portrait-caption strong {
+  flex: none;
+  color: var(--gold-bright);
+  font-weight: 650;
+}
+
+.c-character-detail__reader-panel {
   display: grid;
   gap: 1rem;
+  min-width: 0;
+  min-height: min(46rem, calc(100dvh - 5rem));
+  border: 0.0625rem solid rgba(194, 163, 91, 0.24);
+  border-radius: 0.5rem;
+  padding: clamp(1rem, 2.4vw, 1.625rem);
+  background:
+    linear-gradient(180deg, rgba(228, 200, 120, 0.035), transparent 8rem),
+    rgba(14, 17, 12, 0.82);
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.34), 0 0 0 0.0625rem rgba(228, 200, 120, 0.055);
+}
+
+.c-character-detail__hero {
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.25rem;
+}
+
+.c-character-detail__title-stack {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
 }
 
 .c-character-detail__title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  min-width: 0;
 }
 
 .c-character-detail__title-row h1 {
   margin: 0;
-  font-size: 2rem;
-  line-height: 1.15;
-}
-
-.c-character-detail__version {
-  flex: 0 0 auto;
-  border-radius: 999rem;
-  padding: 0.2rem 0.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 0.875rem;
-}
-
-.c-character-detail__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-}
-
-.c-character-detail__facts div {
   min-width: 0;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  background: rgba(255, 255, 255, 0.05);
+  overflow-wrap: anywhere;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-size: clamp(2rem, 5.5vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
-.c-character-detail__facts dt {
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
+.c-character-detail__title-stack p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1.7;
 }
 
-.c-character-detail__facts dd {
-  margin: 0.25rem 0 0;
+.c-character-detail__share-trigger {
+  --icon-button-size: 2.25rem;
+  --icon-button-icon-size: 1.125rem;
+  flex: none;
+  border-color: rgba(211, 177, 99, 0.28);
+  background: rgba(9, 12, 8, 0.58);
 }
 
-.c-character-detail__summary {
-  display: grid;
-  gap: 0.75rem;
+.c-character-detail__share-trigger:hover {
+  background: rgba(228, 200, 120, 0.12);
 }
 
-.c-character-detail__summary pre {
-  overflow: auto;
-  max-height: 38rem;
-  white-space: pre-wrap;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.24);
-  font: inherit;
+.c-character-detail__reader-panel .c-info-grid {
+  gap: 0.625rem;
+}
+
+.c-character-detail__reader-panel .c-info-grid div {
+  background: rgba(9, 12, 8, 0.42);
+}
+
+.c-character-detail__separator {
+  background: rgba(194, 163, 91, 0.22);
+}
+
+.c-character-detail__reader-panel .c-character-modal__markdown-section {
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+}
+
+.c-character-detail__reader-panel .c-markdown-body {
+  color: rgba(242, 234, 216, 0.92);
+  font-size: 0.98rem;
+  line-height: 1.9;
+}
+
+.c-character-detail__reader-panel .c-markdown-body h4 {
+  margin-top: 0;
+  color: var(--gold-bright);
+}
+
+.c-character-detail__reader-panel .c-markdown-body p,
+.c-character-detail__reader-panel .c-markdown-body ul,
+.c-character-detail__reader-panel .c-markdown-body ol {
+  max-width: 64ch;
 }
 
 @media (max-width: 93.75rem) {
@@ -2977,21 +3083,57 @@ img {
 @media (max-width: 45rem) {
   .c-character-detail {
     --detail-gap: 0.875rem;
+    width: min(calc(100% - 1rem), 34rem);
+    padding: 0.875rem 0 2rem;
   }
 
-  .c-character-detail__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-character-detail__title-row {
+  .c-character-detail__nav {
     align-items: flex-start;
   }
 
-  .c-character-detail__title-row h1 {
-    font-size: 1.5rem;
+  .c-character-detail__nav-meta {
+    gap: 0.375rem;
   }
 
-  .c-character-detail__facts {
+  .c-character-detail__shell {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--detail-gap);
+  }
+
+  .c-character-detail__portrait-panel {
+    position: static;
+    padding: 0.625rem;
+  }
+
+  .c-character-detail__portrait-frame {
+    max-height: 58dvh;
+  }
+
+  .c-character-detail__reader-panel {
+    min-height: auto;
+    padding: 0.9375rem;
+  }
+
+  .c-character-detail__hero {
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .c-character-detail__title-row h1 {
+    font-size: clamp(1.85rem, 12vw, 3rem);
+  }
+
+  .c-character-detail__title-stack p {
+    font-size: 0.9rem;
+  }
+
+  .c-character-detail__share-trigger {
+    --icon-button-size: 1.875rem;
+    --icon-button-icon-size: 1rem;
+  }
+
+  .c-character-detail__reader-panel .c-markdown-body {
+    font-size: 0.94rem;
+    line-height: 1.85;
   }
 }

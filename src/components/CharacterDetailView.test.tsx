@@ -36,13 +36,21 @@ describe('CharacterDetailView', () => {
   it('renders the standalone character detail page without browser-only modal behavior', () => {
     render(<CharacterDetailView character={character} version="v51" navigationCharacters={[character, qiao]} />);
 
+    const page = screen.getByRole('main', { name: '林若悠 详情页' });
+    expect(page).toHaveClass('c-character-detail');
+    expect(page.querySelector('.c-character-detail__shell')).toBeInTheDocument();
+    expect(page.querySelector('.c-character-detail__hero')).toBeInTheDocument();
+    expect(page.querySelector('.c-character-detail__portrait-panel')).toBeInTheDocument();
+    expect(page.querySelector('.c-character-detail__reader-panel')).toBeInTheDocument();
+
     expect(screen.getByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
-    expect(screen.getByText('5.1')).toBeInTheDocument();
+    expect(screen.getAllByText('5.1').length).toBeGreaterThan(0);
     expect(screen.getAllByText('玉灵宫圣女').length).toBeGreaterThan(0);
-    expect(screen.getByText('玄仙初期')).toBeInTheDocument();
+    expect(screen.getAllByText('玄仙初期').length).toBeGreaterThan(0);
     expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '返回人物列表' })).toHaveAttribute('href', '/v51');
+    expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
