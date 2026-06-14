@@ -283,28 +283,25 @@ export function CharacterModalShell({
     setModalNavigationDepth(normalizedDepth);
   }, []);
 
-  const reduceModalNavigationDepth = useCallback(() => {
-    const nextDepth = normalizeModalNavigationDepth(modalNavigationDepthRef.current - 1);
-    const nextSession = nextDepth > 0 ? buildPreviousModalNavigationSession() : undefined;
-    updateModalNavigationState(
-      nextDepth,
-      nextSession,
-      nextSession?.currentPath,
-    );
-    return nextDepth;
-  }, [updateModalNavigationState]);
+  const writePendingModalNavigationState = useCallback((
+    pendingDepth: number,
+    pendingSession: ModalNavigationSession | undefined,
+    pendingPath: string | undefined,
+  ) => {
+    writeModalNavigationState(pendingDepth, pendingSession, pendingPath);
+  }, []);
 
   const pushModalRoute = useCallback((path: string) => {
     if (readModalNavigationPendingPath()) return;
 
     const cleanPath = buildModalRoutePushPath(path);
-    updateModalNavigationState(
+    writePendingModalNavigationState(
       modalNavigationDepthRef.current + 1,
       buildNextModalNavigationSession(cleanPath),
       cleanPath,
     );
     routerRef.current.push(cleanPath);
-  }, [updateModalNavigationState]);
+  }, [writePendingModalNavigationState]);
 
   const closeModal = useCallback(() => {
     const depth = modalNavigationDepthRef.current;
@@ -314,6 +311,8 @@ export function CharacterModalShell({
       return;
     }
     if (depth > 0) {
+      updateModalNavigationState(0);
+    } else if (readModalNavigationPendingPath()) {
       updateModalNavigationState(0);
     }
 
@@ -328,9 +327,15 @@ export function CharacterModalShell({
     const depth = modalNavigationDepthRef.current;
     if (depth <= 0) return;
 
-    reduceModalNavigationDepth();
+    const nextDepth = normalizeModalNavigationDepth(depth - 1);
+    const nextSession = nextDepth > 0 ? buildPreviousModalNavigationSession() : undefined;
+    writePendingModalNavigationState(
+      nextDepth,
+      nextSession,
+      nextSession?.currentPath,
+    );
     routerRef.current.back();
-  }, [reduceModalNavigationDepth]);
+  }, [writePendingModalNavigationState]);
 
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(navigationCharacters, name);
