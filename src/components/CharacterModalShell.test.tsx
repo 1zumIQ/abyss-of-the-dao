@@ -559,6 +559,23 @@ describe('CharacterModalShell', () => {
     }
   });
 
+  it('clears stale pending modal navigation state even when the current path matches', async () => {
+    window.history.replaceState({}, '', currentQiaoPath());
+    setModalNavigationSession(1, currentQiaoPath());
+    setModalNavigationPending(currentQiaoPath(), 60_000);
+
+    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
+    });
+  });
+
   it('ignores close while a nested route push is pending from the first modal route', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
@@ -828,6 +845,60 @@ describe('CharacterModalShell', () => {
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
       });
+    } finally {
+      goSpy.mockRestore();
+      restoreHistoryLength();
+    }
+  });
+
+  it('closes safely when a pending previous route becomes stale after the history cursor moved', async () => {
+    const user = userEvent.setup();
+    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const restoreHistoryLength = mockHistoryLength(5);
+    window.history.replaceState({}, '', currentLinPath());
+
+    try {
+      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
+      await waitForPreferenceHydration();
+
+      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      firstRender.unmount();
+      window.history.replaceState({}, '', currentQiaoPath());
+      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
+      await waitForPreferenceHydration();
+      await waitFor(() => {
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      });
+
+      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      secondRender.unmount();
+      window.history.replaceState({}, '', currentSuPath());
+      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
+      await waitForPreferenceHydration();
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      });
+
+      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+      expect(backMock).toHaveBeenCalledTimes(1);
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+
+      window.history.replaceState({}, '', currentQiaoPath());
+      setModalNavigationPending(currentQiaoPath(), 60_000);
+      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(goSpy).not.toHaveBeenCalled();
+      expect(backMock).toHaveBeenCalledTimes(2);
+      expect(replaceMock).not.toHaveBeenCalled();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
     } finally {
       goSpy.mockRestore();
       restoreHistoryLength();
