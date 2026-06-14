@@ -68,18 +68,22 @@ function mockHistoryLength(length: number) {
 }
 
 function renderShell({
+  character = lin,
+  navigationCharacters = [lin, qiao],
   version = 'v51',
   initialVersion = 'v51',
 }: {
+  character?: CharacterRecord;
+  navigationCharacters?: CharacterRecord[];
   version?: VersionKey;
   initialVersion?: VersionKey;
 } = {}) {
   return render(
     <UserPreferencesProvider initialVersion={initialVersion}>
       <CharacterModalShell
-        character={lin}
+        character={character}
         version={version}
-        navigationCharacters={[lin, qiao]}
+        navigationCharacters={navigationCharacters}
         shareLanding={undefined}
       />
     </UserPreferencesProvider>,
@@ -180,6 +184,56 @@ describe('CharacterModalShell', () => {
       expect(replaceMock).toHaveBeenCalledWith('/v49');
     } finally {
       restoreHistoryLength();
+    }
+  });
+
+  it('cycles previous and next route navigation through canonical clean character paths', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(
+      {},
+      '',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz&fragment=old&message=hello&rev=2',
+    );
+    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    expect(pushMock).toHaveBeenLastCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('?');
+    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+
+    pushMock.mockClear();
+    firstRender.unmount();
+    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
+    expect(pushMock).toHaveBeenLastCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('?');
+    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('2');
+  });
+
+  it('disables previous and next route navigation when only one character is available', async () => {
+    renderShell({ navigationCharacters: [lin] });
+    await waitForPreferenceHydration();
+
+    for (const button of screen.getAllByRole('button', { name: '上一个角色' })) {
+      expect(button).toBeDisabled();
+    }
+    for (const button of screen.getAllByRole('button', { name: '下一个角色' })) {
+      expect(button).toBeDisabled();
+    }
+  });
+
+  it('disables previous and next route navigation when the current character is missing from the navigation list', async () => {
+    renderShell({ character: lin, navigationCharacters: [qiao, { ...qiao, id: 3, name: '苏媚', aliases: [] }] });
+    await waitForPreferenceHydration();
+
+    for (const button of screen.getAllByRole('button', { name: '上一个角色' })) {
+      expect(button).toBeDisabled();
+    }
+    for (const button of screen.getAllByRole('button', { name: '下一个角色' })) {
+      expect(button).toBeDisabled();
     }
   });
 
@@ -299,6 +353,7 @@ describe('CharacterModalShell', () => {
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
     const pushedPath = pushMock.mock.calls.at(-1)?.[0];
     expect(pushedPath).not.toContain('share');
     expect(pushedPath).not.toContain('fragment');
@@ -309,11 +364,59 @@ describe('CharacterModalShell', () => {
 
   it('routes character links to canonical modal paths', async () => {
     const user = userEvent.setup();
-    renderShell();
+    renderShell({
+      character: {
+        ...lin,
+        rawText: '相关人物：阵天宗宗主',
+      },
+    });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
     expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+  });
+
+  it('closes a nested route modal stack back to the gallery and clears navigation depth', async () => {
+    const user = userEvent.setup();
+    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const restoreHistoryLength = mockHistoryLength(4);
+    window.sessionStorage.setItem('daoyuan_modal_navigation_depth', '2');
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(goSpy).toHaveBeenCalledWith(-3);
+      expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBeNull();
+      expect(backMock).not.toHaveBeenCalled();
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      goSpy.mockRestore();
+      restoreHistoryLength();
+    }
+  });
+
+  it('returns to the previous route modal layer without closing when navigation depth is positive', async () => {
+    const user = userEvent.setup();
+    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    window.sessionStorage.setItem('daoyuan_modal_navigation_depth', '2');
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+
+      expect(backMock).toHaveBeenCalledTimes(1);
+      expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+      expect(goSpy).not.toHaveBeenCalled();
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      goSpy.mockRestore();
+    }
   });
 });
