@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- Data-driven portraits need native load failure handling. */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import { characterPath } from '../domain/characterRoute';
@@ -14,6 +14,7 @@ interface CharacterCardProps {
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
   deferImage?: boolean;
+  imageLoading?: 'eager' | 'lazy';
 }
 
 const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
@@ -80,7 +81,7 @@ function genderSymbol(gender: Gender): string {
   return genderSymbols[gender];
 }
 
-export function CharacterCard({ character, version, favorite, onToggleFavorite, onOpen, deferImage = false }: CharacterCardProps) {
+function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
   const image = characterImageFor(character, version);
   const imageFailureKey = image ? `${character.id}:${image}` : null;
   const affiliation = character.affiliation || '宗门/势力未载';
@@ -101,7 +102,7 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
           onOpen(character);
         }}
       >
-        {image && !imageFailed && !deferImage ? <img src={image} alt={character.name} onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        {image && !imageFailed && !deferImage ? <img src={image} alt={character.name} loading={imageLoading} decoding="async" onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="c-character-card__body">
           <div className="c-character-card__heading">
             <div className="c-character-card__title-line">
@@ -129,3 +130,6 @@ export function CharacterCard({ character, version, favorite, onToggleFavorite, 
     </article>
   );
 }
+
+export const CharacterCard = memo(CharacterCardComponent);
+CharacterCard.displayName = 'CharacterCard';

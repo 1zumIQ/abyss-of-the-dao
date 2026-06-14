@@ -793,10 +793,40 @@ img {
   background: rgba(9, 12, 8, 0.38);
 }
 
+.c-character-virtual-grid {
+  --character-grid-card-min: 11.125rem;
+  --character-grid-gap: 1rem;
+  --character-card-body-height: 8.5rem;
+  position: relative;
+  width: 100%;
+}
+
+.c-character-virtual-grid--static,
 .l-character-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11.125rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(var(--character-grid-card-min, 11.125rem), 1fr));
+  gap: var(--character-grid-gap, 1rem);
+}
+
+.c-character-virtual-grid__spacer {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+}
+
+.c-character-virtual-grid__row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  transform: translateY(var(--virtual-row-start));
+  will-change: transform;
+}
+
+.c-character-virtual-grid__row-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--virtual-grid-columns), minmax(0, 1fr));
+  gap: var(--character-grid-gap);
 }
 
 .c-character-card {
@@ -2200,6 +2230,11 @@ img {
   .c-filter-sheet__footer {
     display: grid;
     grid-template-columns: 1fr 1fr;
+  }
+
+  .c-character-virtual-grid {
+    --character-grid-card-min: 9.0625rem;
+    --character-grid-gap: 0.625rem;
   }
 
   .l-character-grid {
