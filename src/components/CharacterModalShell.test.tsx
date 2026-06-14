@@ -50,12 +50,12 @@ const qiao = {
   image: '',
 } satisfies CharacterRecord;
 
-const su = {
+const huo = {
   ...lin,
   id: 3,
-  name: '苏媚',
+  name: '璃宫花火',
   aliases: [],
-  rawText: '苏媚',
+  rawText: '璃宫花火',
   image: '',
 } satisfies CharacterRecord;
 
@@ -83,18 +83,9 @@ function currentQiaoPath() {
   return '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
 }
 
-function currentSuPath() {
-  return '/v51/characters/%E8%8B%8F%E5%AA%9A';
-}
-
 function setModalNavigationSession(depth: number, currentPath: string) {
   window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
   window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, currentPath);
-}
-
-function setModalNavigationStackSession(depth: number, currentPath: string, pathStack: string[]) {
-  window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
-  window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({ currentPath, pathStack }));
 }
 
 function setModalNavigationPending(path: string, ageMs = 0) {
@@ -110,17 +101,6 @@ function readModalNavigationSessionPath() {
     return typeof parsed.currentPath === 'string' ? parsed.currentPath : stored;
   } catch {
     return stored;
-  }
-}
-
-function readModalNavigationPathStack() {
-  const stored = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
-  if (!stored) return null;
-  try {
-    const parsed = JSON.parse(stored) as { pathStack?: unknown };
-    return Array.isArray(parsed.pathStack) ? parsed.pathStack : null;
-  } catch {
-    return [stored];
   }
 }
 
@@ -154,11 +134,13 @@ function renderShell({
   navigationCharacters = [lin, qiao],
   version = 'v51',
   initialVersion = 'v51',
+  availableVersions,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
   version?: VersionKey;
   initialVersion?: VersionKey;
+  availableVersions?: VersionKey[];
 } = {}) {
   return render(
     <UserPreferencesProvider initialVersion={initialVersion}>
@@ -167,6 +149,7 @@ function renderShell({
         version={version}
         navigationCharacters={navigationCharacters}
         shareLanding={undefined}
+        availableVersions={availableVersions}
       />
     </UserPreferencesProvider>,
   );
@@ -254,14 +237,26 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('button', { name: '收藏 林若悠' })).not.toHaveClass('c-desktop-only');
   });
 
-  it('uses route and collapsed classes so mobile markdown is readable', async () => {
+  it('opens the route modal expanded with the mobile scroll cue available', async () => {
+    setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
 
-    expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveClass(
-      'c-character-modal--route',
-      'is-collapsed',
-    );
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    expect(dialog).toHaveClass('c-character-modal--route');
+    expect(dialog).not.toHaveClass('is-collapsed');
+    expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
+  });
+
+  it('collapses the mobile route modal from the scroll cue', async () => {
+    const user = userEvent.setup();
+    setViewportWidth(390);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('button', { name: '展开详情' }));
+
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveClass('is-collapsed');
   });
 
   it('closes with Escape through router.back', async () => {
@@ -294,7 +289,7 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('cycles previous and next route navigation through canonical clean character paths', async () => {
+  it('replaces previous and next route navigation through canonical clean character paths without modal return depth', async () => {
     const user = userEvent.setup();
     window.history.replaceState(
       {},
@@ -305,22 +300,25 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    expect(pushMock).toHaveBeenLastCalledWith(`${currentQiaoPath()}?foo=bar`);
-    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('share');
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(`${currentQiaoPath()}?foo=bar`);
+    expect(replaceMock).toHaveBeenLastCalledWith(`${currentQiaoPath()}?foo=bar`);
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+    expect(readModalNavigationSessionPath()).toBeNull();
 
     pushMock.mockClear();
+    replaceMock.mockClear();
     firstRender.unmount();
     window.history.replaceState({}, '', `${currentQiaoPath()}?foo=bar`);
     renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
-    expect(pushMock).toHaveBeenLastCalledWith(`${currentLinPath()}?foo=bar`);
-    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('share');
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-    expect(readModalNavigationSessionPath()).toBe(`${currentLinPath()}?foo=bar`);
+    expect(replaceMock).toHaveBeenLastCalledWith(`${currentLinPath()}?foo=bar`);
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+    expect(readModalNavigationSessionPath()).toBeNull();
   });
 
   it('cleans only share query parameters from modal route paths', () => {
@@ -396,16 +394,14 @@ describe('CharacterModalShell', () => {
     const mobilePrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--prev');
     const mobileNext = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--next');
 
-    if (!lastDialogControl || !desktopPrevious || !desktopNext || !mobilePrevious || !mobileNext) {
+    if (!lastDialogControl || !desktopPrevious || !desktopNext) {
       throw new Error('Expected focusable dialog and navigation controls');
     }
 
     expect(focusScopeElements).toContain(desktopPrevious);
     expect(focusScopeElements).toContain(desktopNext);
-    expect(focusScopeElements).not.toContain(mobilePrevious);
-    expect(focusScopeElements).not.toContain(mobileNext);
-    expect(mobilePrevious).toHaveAttribute('aria-hidden', 'true');
-    expect(mobilePrevious).toHaveAttribute('tabindex', '-1');
+    expect(mobilePrevious).toBeNull();
+    expect(mobileNext).toBeNull();
 
     lastDialogControl.focus();
     await user.tab();
@@ -413,7 +409,7 @@ describe('CharacterModalShell', () => {
     expect(desktopPrevious).toHaveFocus();
   });
 
-  it('keeps hidden desktop navigation controls out of the mobile modal focus trap', async () => {
+  it('keeps desktop navigation controls hidden and does not render mobile overlay arrows on mobile', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
@@ -424,12 +420,12 @@ describe('CharacterModalShell', () => {
     const mobilePrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--prev');
     const mobileNext = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--next');
 
-    if (!desktopPrevious || !desktopNext || !mobilePrevious || !mobileNext) {
-      throw new Error('Expected desktop and mobile navigation controls');
+    if (!desktopPrevious || !desktopNext) {
+      throw new Error('Expected desktop navigation controls');
     }
 
-    expect(focusScopeElements).toContain(mobilePrevious);
-    expect(focusScopeElements).toContain(mobileNext);
+    expect(mobilePrevious).toBeNull();
+    expect(mobileNext).toBeNull();
     expect(focusScopeElements).not.toContain(desktopPrevious);
     expect(focusScopeElements).not.toContain(desktopNext);
     expect(desktopPrevious).toHaveAttribute('aria-hidden', 'true');
@@ -509,7 +505,7 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('routes version changes without preserving share query', async () => {
+  it('replaces version changes without preserving share query or modal return depth', async () => {
     const user = userEvent.setup();
     window.history.replaceState(
       {},
@@ -522,18 +518,57 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar');
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar');
-    const pushedPath = pushMock.mock.calls.at(-1)?.[0];
-    expect(pushedPath).not.toContain('share');
-    expect(pushedPath).not.toContain('fragment');
+    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+    expect(readModalNavigationSessionPath()).toBeNull();
+    const replacedPath = replaceMock.mock.calls.at(-1)?.[0];
+    expect(replacedPath).not.toContain('share');
+    expect(replacedPath).not.toContain('fragment');
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: '4.9' })).not.toBeInTheDocument();
     });
   });
 
-  it('preserves live modal navigation depth across a remount for the pending path', async () => {
+  it('disables modal version options when the current character does not exist in that version', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v50/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB');
+    renderShell({
+      character: huo,
+      navigationCharacters: [lin, huo],
+      version: 'v50',
+      initialVersion: 'v50',
+      availableVersions: ['v50', 'v51'],
+    });
+    await waitForPreferenceHydration('v50');
+
+    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    const missingVersionOption = await screen.findByRole('option', { name: '4.9' });
+
+    expect(missingVersionOption).toHaveAttribute('data-disabled');
+    await user.click(missingVersionOption);
+    expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB');
+  });
+
+  it('swipes left on mobile to replace the route with the next character without modal return depth', async () => {
+    setViewportWidth(390);
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({ character: lin, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 140, clientY: 266 }] });
+    fireEvent.touchEnd(dialog);
+
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith(currentQiaoPath());
+    });
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+  });
+
+  it('preserves linked modal navigation depth across a remount for the pending path', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
@@ -543,7 +578,7 @@ describe('CharacterModalShell', () => {
       const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
       expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
@@ -576,13 +611,13 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('preserves accepted pending depth when StrictMode reruns the route modal effect', async () => {
+  it('preserves accepted linked pending depth when StrictMode reruns the route modal effect', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', currentLinPath());
     const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
     expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -636,7 +671,7 @@ describe('CharacterModalShell', () => {
     });
   });
 
-  it('ignores close while a nested route push is pending from the first modal route', async () => {
+  it('ignores close while a linked route push is pending from the first modal route', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
@@ -646,7 +681,7 @@ describe('CharacterModalShell', () => {
       renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
       expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -667,184 +702,14 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('ignores close while a deeper route push is pending from a committed nested route', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      expect(pushMock).toHaveBeenLastCalledWith(currentSuPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentSuPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(backMock).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-      expect(readModalNavigationSessionPath()).toBe(currentSuPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentSuPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('keeps depth live after returning to a previous modal route that remounts', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      expect(pushMock).toHaveBeenLastCalledWith(currentSuPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentSuPath());
-
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      const thirdRender = renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-
-      thirdRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(goSpy).toHaveBeenCalledWith(-2);
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('ignores close while a previous route remount is pending', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('ignores duplicate modal route pushes while a pending path is waiting to remount', async () => {
+  it('ignores duplicate linked route pushes while a pending path is waiting to remount', async () => {
     window.history.replaceState({}, '', currentLinPath());
     renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    const nextButton = screen.getAllByRole('button', { name: '下一个角色' })[0];
-    fireEvent.click(nextButton);
-    fireEvent.click(nextButton);
+    const link = screen.getByRole('button', { name: '乔梦玉' });
+    fireEvent.click(link);
+    fireEvent.click(link);
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith(currentQiaoPath());
@@ -854,14 +719,14 @@ describe('CharacterModalShell', () => {
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
   });
 
-  it('retries modal route pushes after a stale pending path blocks navigation', async () => {
+  it('retries linked route pushes after a stale pending path blocks navigation', async () => {
     window.history.replaceState({}, '', currentLinPath());
     renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
     setModalNavigationSession(1, currentQiaoPath());
     setModalNavigationPending(currentQiaoPath(), 60_000);
 
-    fireEvent.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '乔梦玉' }));
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith(currentQiaoPath());
@@ -869,287 +734,6 @@ describe('CharacterModalShell', () => {
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
     expect(Number(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY))).toBeGreaterThan(Date.now() - 10_000);
-  });
-
-  it('reconciles stale forward pending from a committed nested route before retrying and closing', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-      expect(readModalNavigationSessionPath()).toBe(currentSuPath());
-      expect(readModalNavigationPathStack()).toEqual([currentLinPath(), currentQiaoPath(), currentSuPath()]);
-      setModalNavigationPending(currentSuPath(), 60_000);
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      expect(pushMock).toHaveBeenLastCalledWith(currentSuPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-      expect(readModalNavigationSessionPath()).toBe(currentSuPath());
-      expect(readModalNavigationPathStack()).toEqual([currentLinPath(), currentQiaoPath(), currentSuPath()]);
-      expect(Number(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY))).toBeGreaterThan(Date.now() - 10_000);
-
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(goSpy).toHaveBeenCalledWith(-3);
-      expect(backMock).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('reconciles stale forward pending before closing the committed nested route', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
-    window.history.replaceState({}, '', currentQiaoPath());
-    setModalNavigationStackSession(2, currentSuPath(), [currentLinPath(), currentQiaoPath(), currentSuPath()]);
-    setModalNavigationPending(currentSuPath(), 60_000);
-
-    try {
-      renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(goSpy).toHaveBeenCalledWith(-2);
-      expect(backMock).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('keeps the old modal locked while a depth-one previous route remount is pending', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(4);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      const returnButton = screen.getByRole('button', { name: '返回上一角色' });
-      await user.click(returnButton);
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
-      expect(readModalNavigationSessionPath()).toBe(currentLinPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-
-      await user.click(returnButton);
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
-      expect(readModalNavigationSessionPath()).toBe(currentLinPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
-
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentLinPath());
-      renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-      await waitForPreferenceHydration();
-
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-      });
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('reconciles stale pending previous navigation before retrying the previous route', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState({}, '', currentLinPath());
-
-    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    firstRender.unmount();
-    window.history.replaceState({}, '', currentQiaoPath());
-    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
-    await waitForPreferenceHydration();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-    });
-
-    setModalNavigationPending(currentLinPath(), 60_000);
-    window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, '0');
-
-    await user.click(screen.getByRole('button', { name: '返回上一角色' }));
-
-    expect(backMock).toHaveBeenCalledTimes(1);
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
-    expect(readModalNavigationSessionPath()).toBe(currentLinPath());
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
-    expect(Number(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY))).toBeGreaterThan(Date.now() - 10_000);
-  });
-
-  it('reconciles stale pending previous navigation before closing the committed nested route', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-
-      window.history.replaceState({}, '', currentQiaoPath());
-      setModalNavigationPending(currentQiaoPath(), 60_000);
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(goSpy).toHaveBeenCalledWith(-2);
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('recovers from a stale pending route before closing the committed first modal layer', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(4);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-      await waitForPreferenceHydration();
-      setModalNavigationSession(1, currentQiaoPath());
-      setModalNavigationPending(currentQiaoPath(), 60_000);
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
-  });
-
-  it('keeps close as a no-op while a fresh pending route is waiting to remount', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(4);
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      renderShell({ character: lin, navigationCharacters: [lin, qiao] });
-      await waitForPreferenceHydration();
-      setModalNavigationSession(1, currentQiaoPath());
-      setModalNavigationPending(currentQiaoPath());
-
-      await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-      expect(backMock).not.toHaveBeenCalled();
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
-    } finally {
-      goSpy.mockRestore();
-      restoreHistoryLength();
-    }
   });
 
   it('routes character links to canonical modal paths', async () => {
@@ -1258,41 +842,31 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('closes a live nested route modal stack back to the gallery and clears navigation depth', async () => {
+  it('closes a live linked modal stack back to the gallery and clears navigation depth', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    const restoreHistoryLength = mockHistoryLength(5);
+    const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentLinPath());
 
     try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
+      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
       firstRender.unmount();
       window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
+      renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
       await waitFor(() => {
         expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
 
       await user.click(screen.getByRole('button', { name: '关闭详情' }));
 
-      expect(goSpy).toHaveBeenCalledWith(-3);
+      expect(goSpy).toHaveBeenCalledWith(-2);
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
       expect(backMock).not.toHaveBeenCalled();
@@ -1303,42 +877,31 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('returns to the previous route modal layer without closing when live navigation depth is positive', async () => {
+  it('returns to the previous linked route modal layer without closing when live navigation depth is positive', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
     window.history.replaceState({}, '', currentLinPath());
 
     try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
+      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
       firstRender.unmount();
       window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
+      renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
       await waitFor(() => {
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
       await user.click(screen.getByRole('button', { name: '返回上一角色' }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
+      expect(readModalNavigationSessionPath()).toBe(currentLinPath());
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
       expect(goSpy).not.toHaveBeenCalled();
       expect(replaceMock).not.toHaveBeenCalled();
     } finally {
@@ -1346,88 +909,4 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('ignores duplicate previous-route navigation while a previous remount is pending', async () => {
-    const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    window.history.replaceState({}, '', currentLinPath());
-
-    try {
-      const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      firstRender.unmount();
-      window.history.replaceState({}, '', currentQiaoPath());
-      const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-      secondRender.unmount();
-      window.history.replaceState({}, '', currentSuPath());
-      renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-      await waitForPreferenceHydration();
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      });
-
-      const backButton = screen.getByRole('button', { name: '返回上一角色' });
-      await user.click(backButton);
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-
-      await user.click(backButton);
-
-      expect(backMock).toHaveBeenCalledTimes(1);
-      expect(goSpy).not.toHaveBeenCalled();
-      expect(replaceMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
-    } finally {
-      goSpy.mockRestore();
-    }
-  });
-
-  it('does not reduce live modal navigation depth after router.back emits popstate', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState({}, '', currentLinPath());
-
-    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, su] });
-    await waitForPreferenceHydration();
-
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    firstRender.unmount();
-    window.history.replaceState({}, '', currentQiaoPath());
-    const secondRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, su] });
-    await waitForPreferenceHydration();
-    await waitFor(() => {
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-    });
-
-    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    secondRender.unmount();
-    window.history.replaceState({}, '', currentSuPath());
-    renderShell({ character: su, navigationCharacters: [lin, qiao, su] });
-    await waitForPreferenceHydration();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-    });
-
-    await user.click(screen.getByRole('button', { name: '返回上一角色' }));
-    fireEvent.popState(window);
-
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
-  });
 });

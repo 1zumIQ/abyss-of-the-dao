@@ -273,14 +273,14 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-scroll-arrow-container')).toContain('display: flex;');
   });
 
-  it('keeps mobile route navigation overlay buttons visible after the mobile media rules', () => {
+  it('keeps mobile route navigation overlay buttons hidden so swipe remains the mobile navigation affordance', () => {
     const mobileMarker = '/* Mobile viewports */';
     const selector = '.c-modal-wrapper__mobile-nav-overlay-btn';
     const mobileRuleIndex = styles.indexOf(selector, styles.indexOf(mobileMarker));
     const trailingSameSelectorRules = findRuleIndices(selector).filter((index) => index > mobileRuleIndex);
 
     expect(readRule(selector)).toContain('display: none;');
-    expect(readRuleAfter(mobileMarker, selector)).toContain('display: flex;');
+    expect(readRuleAfter(mobileMarker, selector)).not.toContain('display: flex;');
     expect(readRuleAfter(mobileMarker, selector)).not.toMatch(/\b\d*\.?\d+px\b/);
     expect(trailingSameSelectorRules).toEqual([]);
   });

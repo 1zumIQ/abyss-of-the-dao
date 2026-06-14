@@ -4,14 +4,18 @@ import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../conf
 interface ModalVersionSelectProps {
   version: VersionKey;
   onVersionChange: (value: VersionKey) => void;
+  availableVersions?: readonly VersionKey[];
   label?: string;
 }
 
 export function ModalVersionSelect({
   version,
   onVersionChange,
+  availableVersions,
   label = '详情版本',
 }: ModalVersionSelectProps) {
+  const availableVersionSet = availableVersions ? new Set(availableVersions) : null;
+
   return (
     <Select
       value={version}
@@ -25,7 +29,12 @@ export function ModalVersionSelect({
       <SelectContent className="c-character-modal__version-dropdown">
         <SelectGroup>
           {VERSION_SELECTOR_ORDER.map((item) => (
-            <SelectItem key={item} value={item} className="c-character-modal__version-option">
+            <SelectItem
+              key={item}
+              value={item}
+              className="c-character-modal__version-option"
+              disabled={availableVersionSet ? !availableVersionSet.has(item) : false}
+            >
               {VERSION_LABELS[item]}
             </SelectItem>
           ))}

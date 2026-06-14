@@ -146,4 +146,20 @@ describe('intercepted character modal route', () => {
       searchParams: Promise.resolve({}),
     })).rejects.toThrow('NEXT_NOT_FOUND');
   });
+
+  it('renders a missing-in-version modal instead of 404 when the character exists in other versions', async () => {
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        {await ModalCharacterPage({
+          params: Promise.resolve({ version: 'v49', name: '璃宫花火' }),
+          searchParams: Promise.resolve({}),
+        })}
+      </UserPreferencesProvider>,
+    );
+
+    expect(notFoundMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('dialog', { name: '璃宫花火' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('4.9 暂无璃宫花火的人物设定');
+    expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
+  });
 });
