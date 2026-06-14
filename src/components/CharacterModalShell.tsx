@@ -17,6 +17,8 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
+const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
+const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
 const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev', 'name', 'version', 'shareExpired']);
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 
@@ -170,11 +172,42 @@ function readModalNavigationPendingPath(): string | null {
   }
 }
 
+function readModalNavigationPendingAt(): number | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const value = window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
+    if (!value) return null;
+    const timestamp = Number.parseInt(value, 10);
+    return Number.isFinite(timestamp) ? timestamp : null;
+  } catch {
+    return null;
+  }
+}
+
+function isModalNavigationPendingStale(): boolean {
+  const pendingAt = readModalNavigationPendingAt();
+  if (pendingAt === null) return true;
+  return Date.now() - pendingAt > MODAL_NAVIGATION_PENDING_STALE_MS;
+}
+
+function writeModalNavigationPendingPath(pendingPath: string) {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, pendingPath);
+    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, String(Date.now()));
+  } catch {
+    // Session storage can be unavailable in private or constrained browser contexts.
+  }
+}
+
 function clearModalNavigationPendingPath() {
   if (typeof window === 'undefined') return;
 
   try {
     window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
   } catch {
     // Session storage can be unavailable in private or constrained browser contexts.
   }
@@ -187,6 +220,7 @@ function clearModalNavigationState() {
     window.sessionStorage.removeItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
     window.sessionStorage.removeItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
     window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
   } catch {
     // Session storage can be unavailable in private or constrained browser contexts.
   }
@@ -196,13 +230,14 @@ function writeModalNavigationState(depth: number, session?: ModalNavigationSessi
   if (typeof window === 'undefined') return;
 
   try {
-    if (depth > 0 && session) {
-      window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
+    const normalizedDepth = normalizeModalNavigationDepth(depth);
+    if (session && (normalizedDepth > 0 || typeof pendingPath === 'string')) {
+      window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(normalizedDepth));
       window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify(session));
       if (typeof pendingPath === 'string') {
-        window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, pendingPath);
+        writeModalNavigationPendingPath(pendingPath);
       } else {
-        window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+        clearModalNavigationPendingPath();
       }
       return;
     }
@@ -304,7 +339,10 @@ export function CharacterModalShell({
   }, [writePendingModalNavigationState]);
 
   const closeModal = useCallback(() => {
-    if (readModalNavigationPendingPath()) return;
+    if (readModalNavigationPendingPath()) {
+      if (!isModalNavigationPendingStale()) return;
+      clearModalNavigationState();
+    }
 
     const depth = modalNavigationDepthRef.current;
     if (depth > 0 && typeof window.history.go === 'function') {
@@ -313,8 +351,6 @@ export function CharacterModalShell({
       return;
     }
     if (depth > 0) {
-      updateModalNavigationState(0);
-    } else if (readModalNavigationPendingPath()) {
       updateModalNavigationState(0);
     }
 
@@ -332,11 +368,11 @@ export function CharacterModalShell({
     if (depth <= 0) return;
 
     const nextDepth = normalizeModalNavigationDepth(depth - 1);
-    const nextSession = nextDepth > 0 ? buildPreviousModalNavigationSession() : undefined;
+    const nextSession = buildPreviousModalNavigationSession();
     writePendingModalNavigationState(
       nextDepth,
       nextSession,
-      nextSession?.currentPath,
+      nextSession.currentPath,
     );
     routerRef.current.back();
   }, [writePendingModalNavigationState]);
@@ -378,8 +414,7 @@ export function CharacterModalShell({
     const currentPath = getCurrentModalRoutePath();
     const { depth, session } = readModalNavigationState();
     const pendingPath = readModalNavigationPendingPath();
-    const canAcceptPendingNavigation = depth > 0
-      && session?.currentPath === currentPath
+    const canAcceptPendingNavigation = session?.currentPath === currentPath
       && pendingPath === currentPath;
 
     if (canAcceptPendingNavigation) {
@@ -390,7 +425,11 @@ export function CharacterModalShell({
           setModalNavigationDepth(depth);
         }
       });
-      clearModalNavigationPendingPath();
+      if (depth > 0) {
+        clearModalNavigationPendingPath();
+      } else {
+        clearModalNavigationState();
+      }
       return () => {
         cancelled = true;
       };
