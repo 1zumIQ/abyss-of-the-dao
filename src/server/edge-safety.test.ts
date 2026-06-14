@@ -21,6 +21,10 @@ const serverOnlyFiles = [
   'src/app/[version]/page.tsx',
   'src/app/[version]/characters/[name]/page.tsx',
 ];
+const serverOnlyGuardFiles = [
+  'src/server/character-data.ts',
+  'src/server/share-resolution.ts',
+];
 
 describe('edge runtime safety', () => {
   it('keeps edge route sources free of Node and CommonJS APIs', () => {
@@ -54,6 +58,13 @@ describe('edge runtime safety', () => {
       expect(source).not.toMatch(/fetch\s*\(/);
       expect(source).not.toMatch(/public\/data/);
       expect(source).not.toMatch(/data\/v(?:49|50|51)\.json/);
+    }
+  });
+
+  it('marks server-only helper modules with the server-only guard', () => {
+    for (const file of serverOnlyGuardFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).toContain("import 'server-only';");
     }
   });
 

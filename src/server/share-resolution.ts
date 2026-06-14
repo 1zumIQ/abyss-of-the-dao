@@ -1,3 +1,4 @@
+import 'server-only';
 import { LEGACY_SHARE_VERSION_KEY, type VersionKey } from '../config/versions';
 import {
   normalizeDirectShareText,

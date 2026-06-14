@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 import { CharacterModalShell } from './CharacterModalShell';
@@ -43,12 +44,41 @@ const qiao = {
   image: '',
 } satisfies CharacterRecord;
 
-function renderShell() {
+const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+    .filter((element) => element.tabIndex >= 0);
+}
+
+function mockHistoryLength(length: number) {
+  const ownDescriptor = Object.getOwnPropertyDescriptor(window.history, 'length');
+  Object.defineProperty(window.history, 'length', {
+    configurable: true,
+    get: () => length,
+  });
+
+  return () => {
+    if (ownDescriptor) {
+      Object.defineProperty(window.history, 'length', ownDescriptor);
+      return;
+    }
+    Reflect.deleteProperty(window.history, 'length');
+  };
+}
+
+function renderShell({
+  version = 'v51',
+  initialVersion = 'v51',
+}: {
+  version?: VersionKey;
+  initialVersion?: VersionKey;
+} = {}) {
   return render(
-    <UserPreferencesProvider initialVersion="v51">
+    <UserPreferencesProvider initialVersion={initialVersion}>
       <CharacterModalShell
         character={lin}
-        version="v51"
+        version={version}
         navigationCharacters={[lin, qiao]}
         shareLanding={undefined}
       />
@@ -56,10 +86,10 @@ function renderShell() {
   );
 }
 
-async function waitForPreferenceHydration() {
+async function waitForPreferenceHydration(expectedVersion: VersionKey = 'v51') {
   await waitFor(() => {
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
-    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify(expectedVersion));
   });
 }
 
@@ -135,6 +165,24 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
+  it('falls back to the route version path when the modal has no prior history entry', async () => {
+    const user = userEvent.setup();
+    const restoreHistoryLength = mockHistoryLength(1);
+
+    try {
+      window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+      renderShell({ version: 'v49', initialVersion: 'v51' });
+      await waitForPreferenceHydration('v51');
+
+      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(backMock).not.toHaveBeenCalled();
+      expect(replaceMock).toHaveBeenCalledWith('/v49');
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
   it('focuses the close button after render', async () => {
     renderShell();
     await waitForPreferenceHydration();
@@ -163,6 +211,30 @@ describe('CharacterModalShell', () => {
     }
   });
 
+  it('returns focus to the last dialog control when Shift+Tab starts outside the modal', async () => {
+    const outside = document.createElement('button');
+    outside.type = 'button';
+    outside.textContent = 'Outside';
+    document.body.appendChild(outside);
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      const dialog = screen.getByRole('dialog', { name: '林若悠' });
+      const focusable = getFocusableElements(dialog);
+      const last = focusable.at(-1);
+      if (!last) throw new Error('Expected route modal focusable controls');
+
+      outside.focus();
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+
+      expect(last).toHaveFocus();
+    } finally {
+      outside.remove();
+    }
+  });
+
   it('locks body scroll while mounted and restores it on unmount', async () => {
     document.body.style.overflow = 'auto';
     document.body.style.position = 'relative';
@@ -184,6 +256,33 @@ describe('CharacterModalShell', () => {
     expect(document.body.style.position).toBe('relative');
     expect(document.body.style.top).toBe('1rem');
     expect(document.body.style.width).toBe('80%');
+  });
+
+  it('keeps the close and scroll effect stable when provider preferences hydrate from localStorage', async () => {
+    window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
+    const opener = document.createElement('button');
+    opener.type = 'button';
+    opener.textContent = 'Open modal';
+    document.body.appendChild(opener);
+    opener.focus();
+    const openerFocusSpy = jest.spyOn(opener, 'focus');
+
+    try {
+      renderShell({ version: 'v51', initialVersion: 'v51' });
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+      });
+      await waitForPreferenceHydration('v49');
+
+      expect(openerFocusSpy).not.toHaveBeenCalled();
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.body.style.position).toBe('fixed');
+      expect(document.body.style.width).toBe('100%');
+    } finally {
+      openerFocusSpy.mockRestore();
+      opener.remove();
+    }
   });
 
   it('routes version changes without preserving share query', async () => {
