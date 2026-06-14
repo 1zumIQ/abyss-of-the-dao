@@ -247,6 +247,32 @@ function writeModalNavigationState(depth: number, session?: ModalNavigationSessi
   }
 }
 
+function reconcileStaleModalNavigationPendingState(): number {
+  const currentPath = getCurrentModalRoutePath();
+  const { session } = readModalNavigationState();
+  const currentPathIndex = session?.pathStack.lastIndexOf(currentPath) ?? -1;
+
+  if (!session || currentPathIndex === -1) {
+    clearModalNavigationState();
+    return 0;
+  }
+
+  const pathStack = session.pathStack.slice(0, currentPathIndex + 1);
+  const depth = normalizeModalNavigationDepth(currentPathIndex);
+  const reconciledSession = {
+    currentPath,
+    pathStack: pathStack.length > 0 ? pathStack : [currentPath],
+  };
+
+  if (depth > 0) {
+    writeModalNavigationState(depth, reconciledSession);
+    return depth;
+  }
+
+  clearModalNavigationState();
+  return 0;
+}
+
 function buildNextModalNavigationSession(nextPath: string): ModalNavigationSession {
   const currentPath = getCurrentModalRoutePath();
   const { session } = readModalNavigationState();
@@ -329,9 +355,9 @@ export function CharacterModalShell({
   const pushModalRoute = useCallback((path: string) => {
     if (readModalNavigationPendingPath()) {
       if (!isModalNavigationPendingStale()) return;
-      clearModalNavigationState();
-      modalNavigationDepthRef.current = 0;
-      setModalNavigationDepth(0);
+      const depth = reconcileStaleModalNavigationPendingState();
+      modalNavigationDepthRef.current = depth;
+      setModalNavigationDepth(depth);
     }
 
     const cleanPath = buildModalRoutePushPath(path);
@@ -346,9 +372,9 @@ export function CharacterModalShell({
   const closeModal = useCallback(() => {
     if (readModalNavigationPendingPath()) {
       if (!isModalNavigationPendingStale()) return;
-      clearModalNavigationState();
-      modalNavigationDepthRef.current = 0;
-      setModalNavigationDepth(0);
+      const depth = reconcileStaleModalNavigationPendingState();
+      modalNavigationDepthRef.current = depth;
+      setModalNavigationDepth(depth);
     }
 
     const depth = modalNavigationDepthRef.current;
@@ -371,9 +397,9 @@ export function CharacterModalShell({
   const goBackToPreviousModalCharacter = useCallback(() => {
     if (readModalNavigationPendingPath()) {
       if (!isModalNavigationPendingStale()) return;
-      clearModalNavigationState();
-      modalNavigationDepthRef.current = 0;
-      setModalNavigationDepth(0);
+      const depth = reconcileStaleModalNavigationPendingState();
+      modalNavigationDepthRef.current = depth;
+      setModalNavigationDepth(depth);
     }
 
     const depth = modalNavigationDepthRef.current;
@@ -443,6 +469,20 @@ export function CharacterModalShell({
       } else {
         clearModalNavigationState();
       }
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (pendingPath && isModalNavigationPendingStale()) {
+      let cancelled = false;
+      const depth = reconcileStaleModalNavigationPendingState();
+      modalNavigationDepthRef.current = depth;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setModalNavigationDepth(depth);
+        }
+      });
       return () => {
         cancelled = true;
       };
