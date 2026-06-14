@@ -103,6 +103,15 @@ function mockHistoryLength(length: number) {
   };
 }
 
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event('resize'));
+}
+
 function renderShell({
   character = lin,
   navigationCharacters = [lin, qiao],
@@ -146,6 +155,7 @@ describe('CharacterModalShell', () => {
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
+    setViewportWidth(1024);
   });
 
   it('renders a dialog and closes the first modal layer with router.back', async () => {
@@ -252,28 +262,28 @@ describe('CharacterModalShell', () => {
     window.history.replaceState(
       {},
       '',
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz&fragment=old&message=hello&rev=2',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&share=frag123xyz&fragment=old&message=hello&rev=2',
     );
     const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
-    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('?');
+    expect(pushMock).toHaveBeenLastCalledWith(`${currentQiaoPath()}?foo=bar`);
+    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('share');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
+    expect(readModalNavigationSessionPath()).toBe(`${currentQiaoPath()}?foo=bar`);
 
     pushMock.mockClear();
     firstRender.unmount();
-    window.history.replaceState({}, '', currentQiaoPath());
+    window.history.replaceState({}, '', `${currentQiaoPath()}?foo=bar`);
     renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
-    expect(pushMock).toHaveBeenLastCalledWith(currentLinPath());
-    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('?');
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
-    expect(readModalNavigationSessionPath()).toBe(currentLinPath());
+    expect(pushMock).toHaveBeenLastCalledWith(`${currentLinPath()}?foo=bar`);
+    expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('share');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readModalNavigationSessionPath()).toBe(`${currentLinPath()}?foo=bar`);
   });
 
   it('cleans only share query parameters from modal route paths', () => {
@@ -346,18 +356,47 @@ describe('CharacterModalShell', () => {
     const focusScopeElements = getModalFocusScopeElements();
     const desktopPrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__desktop-nav-btn--prev');
     const desktopNext = document.querySelector<HTMLElement>('.c-modal-wrapper__desktop-nav-btn--next');
+    const mobilePrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--prev');
+    const mobileNext = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--next');
 
-    if (!lastDialogControl || !desktopPrevious || !desktopNext) {
-      throw new Error('Expected focusable dialog and desktop navigation controls');
+    if (!lastDialogControl || !desktopPrevious || !desktopNext || !mobilePrevious || !mobileNext) {
+      throw new Error('Expected focusable dialog and navigation controls');
     }
 
     expect(focusScopeElements).toContain(desktopPrevious);
     expect(focusScopeElements).toContain(desktopNext);
+    expect(focusScopeElements).not.toContain(mobilePrevious);
+    expect(focusScopeElements).not.toContain(mobileNext);
+    expect(mobilePrevious).toHaveAttribute('aria-hidden', 'true');
+    expect(mobilePrevious).toHaveAttribute('tabindex', '-1');
 
     lastDialogControl.focus();
     await user.tab();
 
     expect(desktopPrevious).toHaveFocus();
+  });
+
+  it('keeps hidden desktop navigation controls out of the mobile modal focus trap', async () => {
+    setViewportWidth(390);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const focusScopeElements = getModalFocusScopeElements();
+    const desktopPrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__desktop-nav-btn--prev');
+    const desktopNext = document.querySelector<HTMLElement>('.c-modal-wrapper__desktop-nav-btn--next');
+    const mobilePrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--prev');
+    const mobileNext = document.querySelector<HTMLElement>('.c-modal-wrapper__mobile-nav-overlay-btn--next');
+
+    if (!desktopPrevious || !desktopNext || !mobilePrevious || !mobileNext) {
+      throw new Error('Expected desktop and mobile navigation controls');
+    }
+
+    expect(focusScopeElements).toContain(mobilePrevious);
+    expect(focusScopeElements).toContain(mobileNext);
+    expect(focusScopeElements).not.toContain(desktopPrevious);
+    expect(focusScopeElements).not.toContain(desktopNext);
+    expect(desktopPrevious).toHaveAttribute('aria-hidden', 'true');
+    expect(desktopPrevious).toHaveAttribute('tabindex', '-1');
   });
 
   it('returns focus to the last dialog control when Shift+Tab starts outside the modal', async () => {
@@ -438,7 +477,7 @@ describe('CharacterModalShell', () => {
     window.history.replaceState(
       {},
       '',
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz&fragment=old',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&share=frag123xyz&fragment=old',
     );
     renderShell();
     await waitForPreferenceHydration();
@@ -446,9 +485,9 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(readModalNavigationSessionPath()).toBe('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar');
     const pushedPath = pushMock.mock.calls.at(-1)?.[0];
     expect(pushedPath).not.toContain('share');
     expect(pushedPath).not.toContain('fragment');
@@ -459,6 +498,11 @@ describe('CharacterModalShell', () => {
 
   it('routes character links to canonical modal paths', async () => {
     const user = userEvent.setup();
+    window.history.replaceState(
+      {},
+      '',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&share=frag123xyz',
+    );
     renderShell({
       character: {
         ...lin,
@@ -469,9 +513,9 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
-    expect(pushMock).toHaveBeenCalledWith(currentQiaoPath());
+    expect(pushMock).toHaveBeenCalledWith(`${currentQiaoPath()}?foo=bar`);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
+    expect(readModalNavigationSessionPath()).toBe(`${currentQiaoPath()}?foo=bar`);
   });
 
   it('ignores stale stored modal navigation depth from another modal path', async () => {
@@ -501,7 +545,7 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('closes a nested route modal stack back to the gallery and clears navigation depth', async () => {
+  it('ignores stale stored modal navigation depth from the same modal path', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
@@ -511,6 +555,36 @@ describe('CharacterModalShell', () => {
     try {
       renderShell();
       await waitForPreferenceHydration();
+
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
+      });
+
+      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(goSpy).not.toHaveBeenCalled();
+      expect(backMock).toHaveBeenCalledTimes(1);
+    } finally {
+      goSpy.mockRestore();
+      restoreHistoryLength();
+    }
+  });
+
+  it('closes a live nested route modal stack back to the gallery and clears navigation depth', async () => {
+    const user = userEvent.setup();
+    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const restoreHistoryLength = mockHistoryLength(4);
+    window.history.replaceState({}, '', currentLinPath());
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
 
       await user.click(screen.getByRole('button', { name: '关闭详情' }));
 
@@ -525,16 +599,17 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('returns to the previous route modal layer without closing when navigation depth is positive', async () => {
+  it('returns to the previous route modal layer without closing when live navigation depth is positive', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
     window.history.replaceState({}, '', currentLinPath());
-    setModalNavigationSession(2, currentLinPath());
 
     try {
       renderShell();
       await waitForPreferenceHydration();
 
+      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+      await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
       await user.click(screen.getByRole('button', { name: '返回上一角色' }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
@@ -546,17 +621,19 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('reduces stored modal navigation depth on browser popstate', async () => {
-    window.history.replaceState({}, '', currentQiaoPath());
-    setModalNavigationSession(2, currentQiaoPath());
+  it('does not reduce live modal navigation depth after router.back emits popstate', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', currentLinPath());
 
-    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
+    renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    window.history.replaceState({}, '', currentLinPath());
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    await user.click(screen.getByRole('button', { name: '返回上一角色' }));
     fireEvent.popState(window);
 
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(currentLinPath());
+    expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
   });
 });
