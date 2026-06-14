@@ -21,6 +21,8 @@ describe('modal route navigation', () => {
     const versionModalCatchAllPath = resolve(process.cwd(), 'src/app/[version]/@modal/[...catchAll]/page.tsx');
     const versionModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/(.)characters/[name]/page.tsx');
     const versionModalLoadingPath = resolve(process.cwd(), 'src/app/[version]/@modal/(.)characters/[name]/loading.tsx');
+    const crossVersionModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/(..)[version]/characters/[name]/page.tsx');
+    const crossVersionModalLoadingPath = resolve(process.cwd(), 'src/app/[version]/@modal/(..)[version]/characters/[name]/loading.tsx');
     const rootVersionModalPath = resolve(process.cwd(), 'src/app/[version]/@modal/(...)[version]');
 
     expect(existsSync(rootModalDefaultPath)).toBe(true);
@@ -32,6 +34,8 @@ describe('modal route navigation', () => {
     expect(existsSync(versionModalCatchAllPath)).toBe(true);
     expect(readFileSync(versionModalPagePath, 'utf8')).toContain('@modal/(.)[version]/characters/[name]/page');
     expect(readFileSync(versionModalLoadingPath, 'utf8')).toContain('@modal/(.)[version]/characters/[name]/loading');
+    expect(readFileSync(crossVersionModalPagePath, 'utf8')).toContain('@modal/(.)[version]/characters/[name]/page');
+    expect(readFileSync(crossVersionModalLoadingPath, 'utf8')).toContain('@modal/(.)[version]/characters/[name]/loading');
     expect(existsSync(rootVersionModalPath)).toBe(false);
   });
 });
