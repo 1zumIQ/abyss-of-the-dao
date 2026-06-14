@@ -117,11 +117,25 @@ function stripShareFragmentMarkdown(text: string): string {
 
 function normalizeShareHighlightCandidates(fragment: string | undefined): string[] {
   if (!fragment) return [];
-  const candidates = fragment
+  const candidates: string[] = [];
+  const lines = fragment
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => stripShareFragmentMarkdown(line.trim()))
     .filter((line) => Array.from(line).length >= 2);
+
+  for (const line of lines) {
+    candidates.push(line);
+
+    const colonIndex = Math.max(line.lastIndexOf('：'), line.lastIndexOf(':'));
+    if (colonIndex === -1) continue;
+
+    const suffix = line.slice(colonIndex + 1).trim();
+    if (Array.from(suffix).length >= 2) {
+      candidates.push(suffix);
+    }
+  }
+
   return [...new Set(candidates)].sort((a, b) => b.length - a.length);
 }
 
