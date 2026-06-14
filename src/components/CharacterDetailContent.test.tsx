@@ -187,4 +187,33 @@ describe('CharacterDetailContent', () => {
     await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
     expect(await screen.findByRole('status')).toHaveTextContent('A+B');
   });
+
+  it('keeps a fallback highlight when later markdown blocks do not match', () => {
+    render(
+      <CharacterDetailContent
+        character={{
+          ...lin,
+          rawText: ['**能力**：空明幻体', '', '相关人物：乔梦玉'].join('\n'),
+        }}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v49',
+          rev: 2,
+          fragment: '功法/能力：空明幻体',
+          message: 'A+B',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('空明幻体');
+    expect(screen.getAllByRole('button', { name: '查看分享评论' })).toHaveLength(1);
+  });
 });

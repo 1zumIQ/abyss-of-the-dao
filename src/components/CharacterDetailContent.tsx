@@ -289,10 +289,12 @@ function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): P
       let hasMatch = false;
 
       visit(tree, (node) => {
+        if (hasMatch) return SKIP;
         if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
         const text = node.children.map(phrasingText).join('');
-        hasMatch = candidates.some((candidate) => text.includes(candidate));
-        return hasMatch ? SKIP : undefined;
+        if (!candidates.some((candidate) => text.includes(candidate))) return;
+        hasMatch = true;
+        return SKIP;
       });
 
       if (hasMatch) {
