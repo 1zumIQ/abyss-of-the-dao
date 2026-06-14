@@ -63,6 +63,22 @@ describe('intercepted character modal route', () => {
     })).rejects.toThrow('NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
+  it.each([
+    [
+      { share: 'frag123xyz' },
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz',
+    ],
+    [
+      { fragment: '身份：玉灵宫圣女' },
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?fragment=%E8%BA%AB%E4%BB%BD%EF%BC%9A%E7%8E%89%E7%81%B5%E5%AE%AB%E5%9C%A3%E5%A5%B3',
+    ],
+  ])('preserves modal share query params when redirecting aliases to canonical paths', async (searchParams, expectedPath) => {
+    await expect(ModalCharacterPage({
+      params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),
+      searchParams: Promise.resolve(searchParams),
+    })).rejects.toThrow(`NEXT_REDIRECT:${expectedPath}`);
+  });
+
   it('returns not found for invalid versions', async () => {
     await expect(ModalCharacterPage({
       params: Promise.resolve({ version: 'latest', name: '林若悠' }),

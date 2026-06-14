@@ -37,9 +37,9 @@ export function CharacterModalShell({
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
-  const { favoriteNames, toggleFavorite, defaultVersion } = useUserPreferences();
+  const { favoriteNames, toggleFavorite } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
-  const backgroundPath = versionPath(defaultVersion);
+  const backgroundPath = versionPath(version);
   const backgroundPathRef = useRef(backgroundPath);
 
   useEffect(() => {

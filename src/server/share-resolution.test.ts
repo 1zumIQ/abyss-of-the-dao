@@ -69,4 +69,20 @@ describe('share route resolution', () => {
       }),
     })).resolves.toBeUndefined();
   });
+
+  it('ignores short share payloads for the same character on a different route version', async () => {
+    await expect(resolveShareLandingFromSearchParams({
+      routeName: '林若悠',
+      routeVersion: 'v51',
+      searchParams: { share: 'frag123xyz' },
+      store: fakeStore({
+        schemaVersion: 1,
+        name: '林若悠',
+        version: 'v49',
+        rev: 2,
+        fragment: '功法/能力：空明幻体',
+        createdAt: '2026-06-13T00:00:00.000Z',
+      }),
+    })).resolves.toBeUndefined();
+  });
 });

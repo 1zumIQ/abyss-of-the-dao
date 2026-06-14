@@ -16,6 +16,8 @@ type ModalCharacterPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
+type ModalCharacterSearchParams = NonNullable<Awaited<ModalCharacterPageProps['searchParams']>>;
+
 function navigationEntryToCharacter(entry: { id: number; name: string; aliases: string[] }): CharacterRecord {
   return {
     id: entry.id,
@@ -39,6 +41,21 @@ function navigationEntryToCharacter(entry: { id: number; name: string; aliases: 
   };
 }
 
+function appendSearchParams(path: string, searchParams: ModalCharacterSearchParams): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item);
+      continue;
+    }
+    params.append(key, value);
+  }
+
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export default async function ModalCharacterPage({ params, searchParams }: ModalCharacterPageProps) {
   const { version: rawVersion, name: rawName } = await params;
   const version = normalizeVersionKey(rawVersion);
@@ -47,14 +64,16 @@ export default async function ModalCharacterPage({ params, searchParams }: Modal
   const routeData = await getCharacterDetailRouteData(version, rawName);
   if (!routeData) notFound();
 
+  const resolvedSearchParams = await searchParams ?? {};
+
   if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
-    redirect(characterPath(version, routeData.canonicalName));
+    redirect(appendSearchParams(characterPath(version, routeData.canonicalName), resolvedSearchParams));
   }
 
   const shareLanding = await resolveShareLandingFromSearchParams({
     routeName: routeData.character.name,
     routeVersion: version,
-    searchParams: await searchParams ?? {},
+    searchParams: resolvedSearchParams,
   });
 
   return (
