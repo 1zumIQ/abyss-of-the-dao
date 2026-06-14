@@ -22,6 +22,11 @@ function readRulesWithSelectorPrefix(selectorPrefix: string): string[] {
   return [...styles.matchAll(new RegExp(`[^{}]*${escapedPrefix}[^{}]*{([^}]*)}`, 'gm'))].map((match) => match[1]);
 }
 
+function findRuleIndices(selector: string): number[] {
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [...styles.matchAll(new RegExp(`${escapedSelector}\\s*{`, 'gm'))].map((match) => match.index ?? -1);
+}
+
 describe('styles', () => {
   it('explicitly includes app sources for Tailwind utility detection', () => {
     expect(styles).toContain('@source "./";');
@@ -266,6 +271,18 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal .c-character-modal__content')).toContain('overflow-y: auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal.is-collapsed .c-character-modal__content')).toContain('padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + 0.9375rem);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-scroll-arrow-container')).toContain('display: flex;');
+  });
+
+  it('keeps mobile route navigation overlay buttons visible after the mobile media rules', () => {
+    const mobileMarker = '/* Mobile viewports */';
+    const selector = '.c-modal-wrapper__mobile-nav-overlay-btn';
+    const mobileRuleIndex = styles.indexOf(selector, styles.indexOf(mobileMarker));
+    const trailingSameSelectorRules = findRuleIndices(selector).filter((index) => index > mobileRuleIndex);
+
+    expect(readRule(selector)).toContain('display: none;');
+    expect(readRuleAfter(mobileMarker, selector)).toContain('display: flex;');
+    expect(readRuleAfter(mobileMarker, selector)).not.toMatch(/\b\d*\.?\d+px\b/);
+    expect(trailingSameSelectorRules).toEqual([]);
   });
 
   it('uses responsive units for the character detail page', () => {

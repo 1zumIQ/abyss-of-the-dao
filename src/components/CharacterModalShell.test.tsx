@@ -1,14 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
-import { CharacterModalShell } from './CharacterModalShell';
+import { CharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
+const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
+const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock }),
@@ -49,6 +52,39 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
     .filter((element) => element.tabIndex >= 0);
+}
+
+function getModalFocusScopeElements(): HTMLElement[] {
+  const focusScope = document.querySelector<HTMLElement>('.l-modal-wrapper');
+  if (!focusScope) throw new Error('Expected modal focus scope');
+  const dialog = screen.getByRole('dialog', { name: '林若悠' });
+
+  return getFocusableElements(focusScope)
+    .filter((element) => element !== dialog);
+}
+
+function currentLinPath() {
+  return '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+}
+
+function currentQiaoPath() {
+  return '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+}
+
+function setModalNavigationSession(depth: number, currentPath: string) {
+  window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
+  window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, currentPath);
+}
+
+function readModalNavigationSessionPath() {
+  const stored = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
+  if (!stored) return null;
+  try {
+    const parsed = JSON.parse(stored) as { currentPath?: unknown };
+    return typeof parsed.currentPath === 'string' ? parsed.currentPath : stored;
+  } catch {
+    return stored;
+  }
 }
 
 function mockHistoryLength(length: number) {
@@ -122,6 +158,30 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('button', { name: '关闭详情' }));
     expect(backMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('does not read persisted modal navigation depth into the initial render output', () => {
+    window.history.replaceState({}, '', currentLinPath());
+    setModalNavigationSession(1, currentLinPath());
+    const getItemSpy = jest.spyOn(window.sessionStorage.__proto__, 'getItem');
+
+    try {
+      const markup = renderToString(
+        <UserPreferencesProvider initialVersion="v51">
+          <CharacterModalShell
+            character={lin}
+            version="v51"
+            navigationCharacters={[lin, qiao]}
+            shareLanding={undefined}
+          />
+        </UserPreferencesProvider>,
+      );
+
+      expect(markup).not.toContain('返回上一角色');
+      expect(getItemSpy).not.toHaveBeenCalledWith(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
+    } finally {
+      getItemSpy.mockRestore();
+    }
   });
 
   it('renders route modal actions outside the content flex layout', async () => {
@@ -198,19 +258,29 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    expect(pushMock).toHaveBeenLastCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
     expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('?');
-    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
 
     pushMock.mockClear();
     firstRender.unmount();
+    window.history.replaceState({}, '', currentQiaoPath());
     renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
-    expect(pushMock).toHaveBeenLastCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenLastCalledWith(currentLinPath());
     expect(pushMock.mock.calls.at(-1)?.[0]).not.toContain('?');
-    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('2');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('2');
+    expect(readModalNavigationSessionPath()).toBe(currentLinPath());
+  });
+
+  it('cleans only share query parameters from modal route paths', () => {
+    expect(cleanModalRoutePath('/v51/characters/林?foo=bar&share=x')).toBe('/v51/characters/林?foo=bar');
+    expect(cleanModalRoutePath('/v51/characters/林?foo=bar&fragment=a&message=b&rev=2&baz=qux')).toBe(
+      '/v51/characters/林?foo=bar&baz=qux',
+    );
   });
 
   it('disables previous and next route navigation when only one character is available', async () => {
@@ -265,6 +335,31 @@ describe('CharacterModalShell', () => {
     }
   });
 
+  it('keeps desktop previous and next controls reachable inside the modal focus trap', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const dialogFocusable = getFocusableElements(dialog);
+    const lastDialogControl = dialogFocusable.at(-1);
+    const focusScopeElements = getModalFocusScopeElements();
+    const desktopPrevious = document.querySelector<HTMLElement>('.c-modal-wrapper__desktop-nav-btn--prev');
+    const desktopNext = document.querySelector<HTMLElement>('.c-modal-wrapper__desktop-nav-btn--next');
+
+    if (!lastDialogControl || !desktopPrevious || !desktopNext) {
+      throw new Error('Expected focusable dialog and desktop navigation controls');
+    }
+
+    expect(focusScopeElements).toContain(desktopPrevious);
+    expect(focusScopeElements).toContain(desktopNext);
+
+    lastDialogControl.focus();
+    await user.tab();
+
+    expect(desktopPrevious).toHaveFocus();
+  });
+
   it('returns focus to the last dialog control when Shift+Tab starts outside the modal', async () => {
     const outside = document.createElement('button');
     outside.type = 'button';
@@ -275,10 +370,9 @@ describe('CharacterModalShell', () => {
       renderShell();
       await waitForPreferenceHydration();
 
-      const dialog = screen.getByRole('dialog', { name: '林若悠' });
-      const focusable = getFocusableElements(dialog);
+      const focusable = getModalFocusScopeElements();
       const last = focusable.at(-1);
-      if (!last) throw new Error('Expected route modal focusable controls');
+      if (!last) throw new Error('Expected route modal focus scope controls');
 
       outside.focus();
       fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
@@ -353,7 +447,8 @@ describe('CharacterModalShell', () => {
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readModalNavigationSessionPath()).toBe('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     const pushedPath = pushMock.mock.calls.at(-1)?.[0];
     expect(pushedPath).not.toContain('share');
     expect(pushedPath).not.toContain('fragment');
@@ -374,15 +469,44 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
-    expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+    expect(pushMock).toHaveBeenCalledWith(currentQiaoPath());
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
+  });
+
+  it('ignores stale stored modal navigation depth from another modal path', async () => {
+    const user = userEvent.setup();
+    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const restoreHistoryLength = mockHistoryLength(4);
+    window.history.replaceState({}, '', currentLinPath());
+    setModalNavigationSession(2, currentQiaoPath());
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
+      });
+
+      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(goSpy).not.toHaveBeenCalled();
+      expect(backMock).toHaveBeenCalledTimes(1);
+    } finally {
+      goSpy.mockRestore();
+      restoreHistoryLength();
+    }
   });
 
   it('closes a nested route modal stack back to the gallery and clears navigation depth', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
-    window.sessionStorage.setItem('daoyuan_modal_navigation_depth', '2');
+    window.history.replaceState({}, '', currentLinPath());
+    setModalNavigationSession(2, currentLinPath());
 
     try {
       renderShell();
@@ -391,7 +515,8 @@ describe('CharacterModalShell', () => {
       await user.click(screen.getByRole('button', { name: '关闭详情' }));
 
       expect(goSpy).toHaveBeenCalledWith(-3);
-      expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
       expect(backMock).not.toHaveBeenCalled();
       expect(replaceMock).not.toHaveBeenCalled();
     } finally {
@@ -403,7 +528,8 @@ describe('CharacterModalShell', () => {
   it('returns to the previous route modal layer without closing when navigation depth is positive', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
-    window.sessionStorage.setItem('daoyuan_modal_navigation_depth', '2');
+    window.history.replaceState({}, '', currentLinPath());
+    setModalNavigationSession(2, currentLinPath());
 
     try {
       renderShell();
@@ -412,11 +538,25 @@ describe('CharacterModalShell', () => {
       await user.click(screen.getByRole('button', { name: '返回上一角色' }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
-      expect(window.sessionStorage.getItem('daoyuan_modal_navigation_depth')).toBe('1');
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(goSpy).not.toHaveBeenCalled();
       expect(replaceMock).not.toHaveBeenCalled();
     } finally {
       goSpy.mockRestore();
     }
+  });
+
+  it('reduces stored modal navigation depth on browser popstate', async () => {
+    window.history.replaceState({}, '', currentQiaoPath());
+    setModalNavigationSession(2, currentQiaoPath());
+
+    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    window.history.replaceState({}, '', currentLinPath());
+    fireEvent.popState(window);
+
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readModalNavigationSessionPath()).toBe(currentLinPath());
   });
 });
