@@ -129,29 +129,38 @@ function setViewportWidth(width: number) {
   window.dispatchEvent(new Event('resize'));
 }
 
-function renderShell({
+function renderShellElement({
   character = lin,
   navigationCharacters = [lin, qiao],
   version = 'v51',
+  navigationVersion,
   initialVersion = 'v51',
   availableVersions,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
   version?: VersionKey;
+  navigationVersion?: VersionKey;
   initialVersion?: VersionKey;
   availableVersions?: VersionKey[];
 } = {}) {
-  return render(
+  return (
     <UserPreferencesProvider initialVersion={initialVersion}>
       <CharacterModalShell
         character={character}
         version={version}
+        navigationVersion={navigationVersion}
         navigationCharacters={navigationCharacters}
         shareLanding={undefined}
         availableVersions={availableVersions}
       />
-    </UserPreferencesProvider>,
+    </UserPreferencesProvider>
+  );
+}
+
+function renderShell(options: Parameters<typeof renderShellElement>[0] = {}) {
+  return render(
+    renderShellElement(options),
   );
 }
 
@@ -323,8 +332,8 @@ describe('CharacterModalShell', () => {
 
   it('cleans only share query parameters from modal route paths', () => {
     expect(cleanModalRoutePath('/v51/characters/林?foo=bar&share=x')).toBe('/v51/characters/林?foo=bar');
-    expect(cleanModalRoutePath('/v51/characters/林?foo=bar&name=林&version=v49&shareExpired=1&fragment=a&message=b&rev=2&baz=qux')).toBe(
-      '/v51/characters/林?foo=bar&baz=qux',
+    expect(cleanModalRoutePath('/v51/characters/林?foo=bar&modalVersion=v49&modalSequenceVersion=v51&name=林&version=v49&shareExpired=1&fragment=a&message=b&rev=2&baz=qux')).toBe(
+      '/v51/characters/林?foo=bar&modalVersion=v49&modalSequenceVersion=v51&baz=qux',
     );
   });
 
@@ -518,8 +527,9 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar');
+    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&modalVersion=v49&modalSequenceVersion=v51');
     expect(pushMock).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
     expect(readModalNavigationSessionPath()).toBeNull();
     const replacedPath = replaceMock.mock.calls.at(-1)?.[0];
@@ -528,6 +538,67 @@ describe('CharacterModalShell', () => {
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: '4.9' })).not.toBeInTheDocument();
     });
+  });
+
+  it('keeps previous and next navigation on the modal sequence version after a local version change', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', currentLinPath());
+    const rendered = renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v51' });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?modalVersion=v49&modalSequenceVersion=v51');
+
+    replaceMock.mockClear();
+    rendered.unmount();
+    window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?modalVersion=v49&modalSequenceVersion=v51');
+    renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v49', navigationVersion: 'v51' });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+
+    expect(replaceMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?modalSequenceVersion=v51');
+    expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion=v49');
+    expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+  });
+
+  it('lets linked character navigation inherit the current modal version after a local version change', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', `${currentLinPath()}?foo=bar`);
+    const rendered = renderShell({
+      character: {
+        ...lin,
+        rawText: '相关人物：阵天宗宗主',
+      },
+      navigationCharacters: [lin, qiao],
+      version: 'v51',
+    });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '4.9' }));
+    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&modalVersion=v49&modalSequenceVersion=v51');
+
+    replaceMock.mockClear();
+    window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&modalVersion=v49&modalSequenceVersion=v51');
+    rendered.rerender(renderShellElement({
+      character: {
+        ...lin,
+        rawText: '相关人物：阵天宗宗主',
+      },
+      navigationCharacters: [lin, qiao],
+      version: 'v49',
+      navigationVersion: 'v51',
+    }));
+
+    await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
+
+    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?foo=bar&modalVersion=v49&modalSequenceVersion=v51');
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
   });
 
   it('disables modal version options when the current character does not exist in that version', async () => {

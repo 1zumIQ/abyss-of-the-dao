@@ -1029,6 +1029,231 @@ img {
   color: var(--red);
 }
 
+.c-loading-skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 0.3125rem;
+  background:
+    linear-gradient(90deg, rgba(242, 234, 216, 0.05), rgba(228, 200, 120, 0.14), rgba(242, 234, 216, 0.05));
+  background-size: 220% 100%;
+  box-shadow: inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.06);
+}
+
+.c-loading-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 248, 222, 0.1), transparent);
+  transform: translateX(-100%);
+  animation: c-loading-shimmer 1.45s ease-in-out infinite;
+}
+
+@keyframes c-loading-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-loading-skeleton::after {
+    animation: none;
+    transform: none;
+  }
+}
+
+.c-gallery-loading .c-filter-panel {
+  pointer-events: none;
+}
+
+.c-gallery-loading .c-character-card--loading {
+  pointer-events: none;
+}
+
+.c-character-modal--loading {
+  pointer-events: none;
+}
+
+.c-image-version-control--loading {
+  justify-content: flex-start;
+}
+
+.c-image-version-control--loading .c-loading-skeleton--select {
+  margin-left: auto;
+}
+
+.c-filter-panel__search--loading {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+}
+
+.c-filter-group--loading {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.c-gallery-loading__summary-lines {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.c-character-card__image-skeleton {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 0;
+}
+
+.c-loading-skeleton--icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--label {
+  width: 2.5rem;
+  height: 0.875rem;
+}
+
+.c-loading-skeleton--select {
+  width: 4.875rem;
+  height: 1.75rem;
+}
+
+.c-loading-skeleton--search {
+  width: 100%;
+  height: 1rem;
+}
+
+.c-loading-skeleton--badge {
+  width: 4.5rem;
+  height: 1.375rem;
+}
+
+.c-loading-skeleton--badge-short {
+  width: 3.25rem;
+}
+
+.c-loading-skeleton--control {
+  width: 5.75rem;
+  height: 1.875rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--icon-button {
+  width: var(--icon-button-size, 2.125rem);
+  height: var(--icon-button-size, 2.125rem);
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--filter-button {
+  width: 5rem;
+  height: 2rem;
+}
+
+.c-loading-skeleton--group-title {
+  width: 7rem;
+  height: 0.95rem;
+}
+
+.c-loading-skeleton--tiny-action {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.c-loading-skeleton--option {
+  width: 4.25rem;
+  height: 1.875rem;
+  border-radius: 0.3125rem;
+}
+
+.c-loading-skeleton--option-long {
+  width: 5.5rem;
+}
+
+.c-loading-skeleton--option-short {
+  width: 3.5rem;
+}
+
+.c-loading-skeleton--card-title {
+  width: min(7.25rem, 68%);
+  height: 1.08rem;
+}
+
+.c-loading-skeleton--gender {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--affiliation {
+  width: 4.25rem;
+  height: 0.85rem;
+}
+
+.c-loading-skeleton--line {
+  width: 100%;
+  height: 0.75rem;
+}
+
+.c-loading-skeleton--line-medium {
+  width: 78%;
+}
+
+.c-loading-skeleton--line-short {
+  width: 56%;
+}
+
+.c-character-modal__media--loading {
+  background: var(--panel-soft);
+}
+
+.c-loading-skeleton--modal-portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.c-loading-skeleton--modal-title {
+  width: min(14rem, 48vw);
+  height: 1.55rem;
+}
+
+.c-loading-skeleton--version-tag {
+  width: 3.25rem;
+  height: 1.6rem;
+  border-radius: 999rem;
+}
+
+.c-loading-skeleton--info-label {
+  width: 2rem;
+  height: 0.75rem;
+}
+
+.c-loading-skeleton--info-value {
+  width: 75%;
+  height: 0.9rem;
+  margin-top: 0.375rem;
+}
+
+.c-loading-skeleton--info-value-long {
+  width: 90%;
+}
+
+.c-character-modal__markdown-section--loading {
+  display: grid;
+  gap: 1rem;
+}
+
+.c-markdown-body--loading {
+  gap: 0.625rem;
+}
+
+.c-loading-skeleton--markdown-heading {
+  width: 6.5rem;
+  height: 1rem;
+}
+
 .l-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -2036,6 +2261,16 @@ img {
   .c-character-modal__version-tag svg {
     width: 0.625rem;
     height: 0.625rem;
+  }
+
+  .c-loading-skeleton--modal-title {
+    width: min(9rem, 48vw);
+    height: 1.25rem;
+  }
+
+  .c-loading-skeleton--version-tag {
+    width: 2.75rem;
+    height: 1.5rem;
   }
 
   .c-character-modal--state {
