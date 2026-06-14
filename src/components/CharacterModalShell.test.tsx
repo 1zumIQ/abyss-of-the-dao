@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
@@ -573,6 +574,49 @@ describe('CharacterModalShell', () => {
       goSpy.mockRestore();
       restoreHistoryLength();
     }
+  });
+
+  it('preserves accepted pending depth when StrictMode reruns the route modal effect', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', currentLinPath());
+    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+    expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath());
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+
+    firstRender.unmount();
+    window.history.replaceState({}, '', currentQiaoPath());
+    render(
+      <StrictMode>
+        <UserPreferencesProvider initialVersion="v51">
+          <CharacterModalShell
+            character={qiao}
+            version="v51"
+            navigationCharacters={[lin, qiao]}
+            shareLanding={undefined}
+          />
+        </UserPreferencesProvider>
+      </StrictMode>,
+    );
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
+    });
+
+    await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+
+    expect(backMock).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
+    expect(readModalNavigationSessionPath()).toBe(currentLinPath());
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
   });
 
   it('clears stale pending modal navigation state even when the current path matches', async () => {

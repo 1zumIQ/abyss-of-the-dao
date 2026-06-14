@@ -488,6 +488,24 @@ export function CharacterModalShell({
       };
     }
 
+    const canReuseCommittedNavigation = depth > 0
+      && session?.currentPath === currentPath
+      && session.pathStack.length === depth + 1
+      && session.pathStack.at(-1) === currentPath;
+
+    if (!pendingPath && canReuseCommittedNavigation) {
+      let cancelled = false;
+      modalNavigationDepthRef.current = depth;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setModalNavigationDepth(depth);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     modalNavigationDepthRef.current = 0;
     writeModalNavigationState(0);
     return undefined;
