@@ -1,9 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
-import { CharacterModalShell } from '../../../../../components/CharacterModalShell';
+import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../components/CharacterModalShell';
 import { normalizeVersionKey } from '../../../../../config/versions';
 import type { CharacterRecord } from '../../../../../domain/character';
 import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
-import { getCharacterDetailRouteData } from '../../../../../server/character-data';
+import { getModalCharacterRouteData } from '../../../../../server/character-data';
 import { resolveShareLandingFromSearchParams } from '../../../../../server/share-resolution';
 
 type ModalCharacterPageParams = {
@@ -61,13 +61,23 @@ export default async function ModalCharacterPage({ params, searchParams }: Modal
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const routeData = await getCharacterDetailRouteData(version, rawName);
+  const routeData = await getModalCharacterRouteData(version, rawName);
   if (!routeData) notFound();
 
   const resolvedSearchParams = await searchParams ?? {};
 
   if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
     redirect(appendSearchParams(characterPath(version, routeData.canonicalName), resolvedSearchParams));
+  }
+
+  if (routeData.kind === 'missing-in-version') {
+    return (
+      <MissingCharacterModalShell
+        name={routeData.canonicalName}
+        version={version}
+        availableVersions={routeData.versionsWithCharacter}
+      />
+    );
   }
 
   const shareLanding = await resolveShareLandingFromSearchParams({
@@ -82,6 +92,7 @@ export default async function ModalCharacterPage({ params, searchParams }: Modal
       version={version}
       navigationCharacters={routeData.charactersForNavigation.map(navigationEntryToCharacter)}
       shareLanding={shareLanding}
+      availableVersions={routeData.versionsWithCharacter}
     />
   );
 }

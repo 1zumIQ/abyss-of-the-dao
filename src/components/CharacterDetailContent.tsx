@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -713,6 +713,7 @@ export interface CharacterDetailContentProps {
   favorite: boolean;
   onToggleFavorite?: (name: string) => void;
   onVersionChange?: (version: VersionKey, characterName: string) => void;
+  availableVersions?: readonly VersionKey[];
   onNavigate?: (name: string) => void;
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
@@ -721,6 +722,16 @@ export interface CharacterDetailContentProps {
   showDesktopActions?: boolean;
   showVersionSelect?: boolean;
   linkCharacters?: boolean;
+  mediaStyle?: CSSProperties;
+  imageFailed?: boolean;
+  imageRef?: Ref<HTMLImageElement>;
+  onImageLoad?: (event: SyntheticEvent<HTMLImageElement>) => void;
+  onImageError?: () => void;
+  contentRef?: Ref<HTMLDivElement>;
+  contentClassName?: string;
+  onContentScroll?: (event: UIEvent<HTMLDivElement>) => void;
+  summaryRef?: Ref<HTMLDivElement>;
+  mobileActionMenu?: ReactNode;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -734,6 +745,7 @@ export function CharacterDetailContent({
   favorite,
   onToggleFavorite = noopToggleFavorite,
   onVersionChange = noopVersionChange,
+  availableVersions,
   onNavigate = noopNavigate,
   shareLanding,
   onFragmentSelectionChange,
@@ -742,6 +754,16 @@ export function CharacterDetailContent({
   showDesktopActions = true,
   showVersionSelect = true,
   linkCharacters = true,
+  mediaStyle,
+  imageFailed = false,
+  imageRef,
+  onImageLoad,
+  onImageError,
+  contentRef,
+  contentClassName,
+  onContentScroll,
+  summaryRef,
+  mobileActionMenu,
 }: CharacterDetailContentProps) {
   const allMatchableNames = useMemo(() => {
     const names: string[] = [];
@@ -777,12 +799,30 @@ export function CharacterDetailContent({
         </div>
       ) : null}
 
-      <div className="c-character-modal__media">
-        {charImage ? <img src={charImage} alt={character.name} /> : <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>}
+      <div className="c-character-modal__media" style={mediaStyle}>
+        {charImage && !imageFailed ? (
+          <>
+            <div className="c-character-modal__media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
+            <img
+              ref={imageRef}
+              src={charImage}
+              alt={character.name}
+              onLoad={onImageLoad}
+              onError={onImageError}
+            />
+          </>
+        ) : (
+          <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>
+        )}
       </div>
 
-      <div className="c-character-modal__content">
-        <div className="c-character-modal__summary">
+      <div
+        ref={contentRef}
+        className={['c-character-modal__content', contentClassName].filter(Boolean).join(' ')}
+        onScroll={onContentScroll}
+      >
+        {mobileActionMenu}
+        <div ref={summaryRef} className="c-character-modal__summary">
           <div className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row">
@@ -793,6 +833,7 @@ export function CharacterDetailContent({
                 {showVersionSelect ? (
                   <ModalVersionSelect
                     version={version}
+                    availableVersions={availableVersions}
                     onVersionChange={(nextVersion) => onVersionChange(nextVersion, character.name)}
                   />
                 ) : (

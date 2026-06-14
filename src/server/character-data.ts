@@ -19,8 +19,19 @@ export type CharacterNavigationEntry = {
 
 export type CharacterDetailRouteData = CharacterRouteResolution & {
   version: VersionKey;
+  versionsWithCharacter: VersionKey[];
   charactersForNavigation: CharacterNavigationEntry[];
 };
+
+export type ModalCharacterRouteData =
+  | ({ kind: 'found' } & CharacterDetailRouteData)
+  | {
+    kind: 'missing-in-version';
+    version: VersionKey;
+    canonicalName: string;
+    matchedBy: 'name' | 'alias';
+    versionsWithCharacter: VersionKey[];
+  };
 
 type CharacterRouteParamOptions = {
   includeAliases?: boolean;
@@ -72,11 +83,40 @@ export async function getCharacterDetailRouteData(
     character: file.character,
     canonicalName: file.character.name,
     matchedBy: file.character.name === decodedName ? 'name' : 'alias',
+    versionsWithCharacter: await getCharacterVersionKeys(file.character.name),
     charactersForNavigation: index.characters.map((item) => ({
       id: item.id,
       name: item.name,
       aliases: [...item.aliases],
     })),
+  };
+}
+
+export async function getModalCharacterRouteData(
+  versionValue: unknown,
+  rawName: string,
+): Promise<ModalCharacterRouteData | null> {
+  const version = requireServerVersion(versionValue);
+  const detailRouteData = await getCharacterDetailRouteData(version, rawName);
+  if (detailRouteData) {
+    return {
+      kind: 'found',
+      ...detailRouteData,
+    };
+  }
+
+  const decodedName = decodeCharacterRouteName(rawName).trim();
+  if (!decodedName) return null;
+
+  const availability = await getCharacterVersionAvailability(decodedName);
+  if (!availability) return null;
+
+  return {
+    kind: 'missing-in-version',
+    version,
+    canonicalName: availability.canonicalName,
+    matchedBy: availability.matchedBy,
+    versionsWithCharacter: availability.versions,
   };
 }
 
@@ -116,6 +156,48 @@ export async function getAllCharacterRouteParams(options: CharacterRouteParamOpt
   }
 
   return params;
+}
+
+async function getCharacterVersionKeys(nameValue: string): Promise<VersionKey[]> {
+  const availability = await getCharacterVersionAvailability(nameValue);
+  return availability?.versions ?? [];
+}
+
+async function getCharacterVersionAvailability(nameValue: string): Promise<{
+  canonicalName: string;
+  matchedBy: 'name' | 'alias';
+  versions: VersionKey[];
+} | null> {
+  const decodedName = decodeCharacterRouteName(nameValue).trim();
+  if (!decodedName) return null;
+
+  const matches: {
+    version: VersionKey;
+    canonicalName: string;
+    matchedBy: 'name' | 'alias';
+  }[] = [];
+
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const index = await loadDatasetIndex(version);
+    const entry = index.characters.find((item) => item.name === decodedName || item.aliases.includes(decodedName));
+    if (!entry) continue;
+    matches.push({
+      version,
+      canonicalName: entry.name,
+      matchedBy: entry.name === decodedName ? 'name' : 'alias',
+    });
+  }
+
+  if (matches.length === 0) return null;
+
+  const exactMatch = matches.find((item) => item.matchedBy === 'name');
+  const canonicalMatch = exactMatch ?? matches[0];
+
+  return {
+    canonicalName: canonicalMatch.canonicalName,
+    matchedBy: canonicalMatch.matchedBy,
+    versions: matches.map((item) => item.version),
+  };
 }
 
 function requireServerVersion(value: unknown): VersionKey {

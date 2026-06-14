@@ -2200,7 +2200,9 @@ img {
     justify-content: center;
     align-items: center;
     flex: 0 0 auto;
+    border: 0;
     color: var(--gold-bright);
+    background: transparent;
     pointer-events: auto;
     cursor: pointer;
     padding: 0.25rem 0.5rem;
@@ -2501,23 +2503,7 @@ img {
   }
 
   .c-modal-wrapper__mobile-nav-overlay-btn {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 10;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    color: var(--gold-bright);
-    background: rgba(15, 18, 13, 0.55);
-    border: 0.0625rem solid rgba(228, 200, 120, 0.24);
-    border-radius: 50%;
-    width: 2.125rem;
-    height: 2.125rem;
-    box-shadow: 0 0.25rem 0.625rem rgba(0, 0, 0, 0.4);
-    transition: all 0.2s ease;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
+    display: none;
   }
 
   .c-modal-wrapper__mobile-nav-overlay-btn:active:not(:disabled) {
