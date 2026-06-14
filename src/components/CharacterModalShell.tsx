@@ -548,6 +548,7 @@ export function CharacterModalShell({
   const [selectedShareFragment, setSelectedShareFragment] = useState<string | null>(null);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
+  const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const routeNavigationTimeoutRef = useRef<number | null>(null);
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
@@ -572,6 +573,7 @@ export function CharacterModalShell({
     setSelectedShareFragment(null);
     setIsShareDialogOpen(false);
     setIsActionDrawerOpen(false);
+    setSharedMessageDismissSignal((signal) => signal + 1);
   }
 
   const clearRouteNavigationTimeout = useCallback(() => {
@@ -882,6 +884,10 @@ export function CharacterModalShell({
     content.scrollTop = 0;
   }, []);
 
+  const dismissSharedMessagePopover = useCallback(() => {
+    setSharedMessageDismissSignal((signal) => signal + 1);
+  }, []);
+
   const collapseToDetailsAnchor = useCallback(() => {
     if (transitionGuard.current || isCollapsing || isExpanding) return;
     transitionGuard.current = true;
@@ -892,6 +898,7 @@ export function CharacterModalShell({
     clearExpandTransition();
     setIsExpanding(false);
     setIsCollapsing(true);
+    dismissSharedMessagePopover();
     focusDialogOutsideSummary();
 
     snapContentToDetailsAnchor('auto');
@@ -902,7 +909,7 @@ export function CharacterModalShell({
       collapseTransitionTimeout.current = null;
       snapContentToDetailsAnchor('auto');
     }, MOBILE_COLLAPSE_TRANSITION_MS);
-  }, [clearCollapseTransition, clearExpandTransition, focusDialogOutsideSummary, isCollapsing, isExpanding, snapContentToDetailsAnchor]);
+  }, [clearCollapseTransition, clearExpandTransition, dismissSharedMessagePopover, focusDialogOutsideSummary, isCollapsing, isExpanding, snapContentToDetailsAnchor]);
 
   const expandToFirstAnchor = useCallback(() => {
     if (transitionGuard.current || isCollapsing || isExpanding) return;
@@ -915,13 +922,14 @@ export function CharacterModalShell({
     snapContentToFirstAnchor();
     setIsExpanding(true);
     setIsCollapsed(false);
+    dismissSharedMessagePopover();
 
     expandTransitionTimeout.current = window.setTimeout(() => {
       setIsExpanding(false);
       expandTransitionTimeout.current = null;
       snapContentToFirstAnchor();
     }, MOBILE_COLLAPSE_TRANSITION_MS);
-  }, [clearCollapseTransition, clearExpandTransition, isCollapsing, isExpanding, snapContentToFirstAnchor]);
+  }, [clearCollapseTransition, clearExpandTransition, dismissSharedMessagePopover, isCollapsing, isExpanding, snapContentToFirstAnchor]);
 
   const getMobileCollapseThreshold = useCallback(() => {
     const summary = summaryRef.current;
@@ -1329,6 +1337,7 @@ export function CharacterModalShell({
             shareLanding={shareLanding}
             onFragmentSelectionChange={setSelectedShareFragment}
             isFragmentShareOpen={isShareDialogOpen}
+            sharedMessageDismissSignal={sharedMessageDismissSignal}
             showDesktopActions={false}
             mediaStyle={mediaStyle}
             imageFailed={imageFailed}

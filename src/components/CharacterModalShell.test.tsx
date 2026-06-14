@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
+import type { ShareLandingPayload } from '../domain/share';
 import { CharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 
@@ -136,6 +137,7 @@ function renderShellElement({
   navigationVersion,
   initialVersion = 'v51',
   availableVersions,
+  shareLanding,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -143,6 +145,7 @@ function renderShellElement({
   navigationVersion?: VersionKey;
   initialVersion?: VersionKey;
   availableVersions?: VersionKey[];
+  shareLanding?: ShareLandingPayload;
 } = {}) {
   return (
     <UserPreferencesProvider initialVersion={initialVersion}>
@@ -151,7 +154,7 @@ function renderShellElement({
         version={version}
         navigationVersion={navigationVersion}
         navigationCharacters={navigationCharacters}
-        shareLanding={undefined}
+        shareLanding={shareLanding}
         availableVersions={availableVersions}
       />
     </UserPreferencesProvider>
@@ -338,6 +341,54 @@ describe('CharacterModalShell', () => {
       expect(dialog).toHaveClass('is-expanding');
       expect(content.scrollTop).toBe(0);
       expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('closes an open shared message popover when mobile returns to the large image anchor', async () => {
+    setViewportWidth(390);
+    renderShell({
+      shareLanding: {
+        name: '林若悠',
+        version: 'v51',
+        rev: 2,
+        fragment: '功法/能力：空明幻体',
+        message: '这段很关键',
+      },
+    });
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
+    if (!content) throw new Error('Expected mobile modal content');
+
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+      act(() => {
+        jest.advanceTimersByTime(840);
+      });
+
+      const highlight = document.querySelector('.c-shared-fragment-highlight');
+      if (!(highlight instanceof HTMLElement)) {
+        throw new Error('Expected shared fragment highlight');
+      }
+
+      fireEvent.click(within(highlight).getByRole('button', { name: '查看分享评论' }));
+      expect(document.body.querySelector('.c-shared-message-popover')).toHaveTextContent('这段很关键');
+
+      content.scrollTop = 1;
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
+      fireEvent.touchMove(dialog, {
+        cancelable: true,
+        touches: [{ clientX: 220, clientY: 246 }],
+      });
+
+      await waitFor(() => {
+        expect(dialog).not.toHaveClass('is-collapsed');
+        expect(document.body.querySelector('.c-shared-message-popover')).not.toBeInTheDocument();
+      });
     } finally {
       jest.useRealTimers();
     }
