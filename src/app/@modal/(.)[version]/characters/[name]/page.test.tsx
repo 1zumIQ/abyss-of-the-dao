@@ -1,6 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { UserPreferencesProvider } from '../../../../../components/UserPreferencesProvider';
 import ModalCharacterPage from './page';
+
+const mockResolveShareLandingFromSearchParams = jest.fn();
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -16,10 +19,29 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
 }));
 
+jest.mock('../../../../../server/share-resolution', () => {
+  const actual = jest.requireActual('../../../../../server/share-resolution');
+  return {
+    ...actual,
+    resolveShareLandingFromSearchParams: (...args: unknown[]) => mockResolveShareLandingFromSearchParams(...args),
+  };
+});
+
 describe('intercepted character modal route', () => {
   beforeEach(() => {
     redirectMock.mockClear();
     notFoundMock.mockClear();
+    mockResolveShareLandingFromSearchParams.mockClear();
+    mockResolveShareLandingFromSearchParams.mockImplementation(async (options) => {
+      const actual = jest.requireActual('../../../../../server/share-resolution');
+      return actual.resolveShareLandingFromSearchParams({
+        ...(options as Record<string, unknown>),
+        store: {
+          create: jest.fn(),
+          get: jest.fn(async () => null),
+        },
+      });
+    });
     window.localStorage.clear();
   });
 
@@ -37,6 +59,8 @@ describe('intercepted character modal route', () => {
   });
 
   it('passes direct share query context into the route modal content', async () => {
+    const user = userEvent.setup();
+
     render(
       <UserPreferencesProvider initialVersion="v51">
         {await ModalCharacterPage({
@@ -54,6 +78,43 @@ describe('intercepted character modal route', () => {
     const highlight = dialog.querySelector('.c-shared-fragment-highlight');
     expect(highlight).not.toBeNull();
     expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
+
+    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+
+  it('resolves short share query context into the route modal content', async () => {
+    const user = userEvent.setup();
+    mockResolveShareLandingFromSearchParams.mockResolvedValueOnce({
+      name: '林若悠',
+      version: 'v49',
+      rev: 2,
+      message: '这段很关键',
+      fragment: '能力：空明幻体',
+    });
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        {await ModalCharacterPage({
+          params: Promise.resolve({ version: 'v49', name: '林若悠' }),
+          searchParams: Promise.resolve({ share: 'frag123xyz' }),
+        })}
+      </UserPreferencesProvider>,
+    );
+
+    expect(mockResolveShareLandingFromSearchParams).toHaveBeenCalledWith({
+      routeName: '林若悠',
+      routeVersion: 'v49',
+      searchParams: { share: 'frag123xyz' },
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    const highlight = dialog.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('能力：空明幻体');
+
+    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
   it('redirects alias modal URLs to canonical character paths', async () => {
