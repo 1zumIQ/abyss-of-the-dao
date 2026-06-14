@@ -2463,6 +2463,10 @@ img {
   display: none;
 }
 
+.c-modal-wrapper__mobile-nav-overlay-btn {
+  display: none;
+}
+
 /* Responsive adjustment for narrower desktop viewports */
 @media (max-width: 86.5rem) {
   .c-modal-wrapper__desktop-nav-btn--prev {
@@ -2533,10 +2537,6 @@ img {
   .c-modal-wrapper__mobile-nav-overlay-btn--next {
     right: 0.5rem;
   }
-}
-
-.c-modal-wrapper__mobile-nav-overlay-btn {
-  display: none;
 }
 
 /* Card slide transition animations */

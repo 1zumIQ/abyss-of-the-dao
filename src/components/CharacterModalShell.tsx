@@ -15,6 +15,13 @@ import { useUserPreferences } from './UserPreferencesProvider';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
+const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
+const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev']);
+
+type ModalNavigationSession = {
+  currentPath: string;
+  pathStack: string[];
+};
 
 type CharacterModalShellProps = {
   character: CharacterRecord;
@@ -32,29 +39,115 @@ function normalizeModalNavigationDepth(value: number): number {
   return Math.trunc(value);
 }
 
-function readModalNavigationDepth(): number {
-  if (typeof window === 'undefined') return 0;
+export function cleanModalRoutePath(path: string): string {
+  const hashIndex = path.indexOf('#');
+  const hash = hashIndex === -1 ? '' : path.slice(hashIndex);
+  const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
+  const queryIndex = pathWithSearch.indexOf('?');
+
+  if (queryIndex === -1) return path;
+
+  const pathname = pathWithSearch.slice(0, queryIndex);
+  const params = new URLSearchParams(pathWithSearch.slice(queryIndex + 1));
+
+  for (const key of MODAL_ROUTE_SHARE_QUERY_KEYS) {
+    params.delete(key);
+  }
+
+  const query = params.toString();
+  return `${pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
+function getCurrentModalRoutePath(): string {
+  if (typeof window === 'undefined') return '';
+  return cleanModalRoutePath(`${window.location.pathname}${window.location.search}`);
+}
+
+function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
+  if (!value) return null;
+
+  try {
+    const parsed = JSON.parse(value) as { currentPath?: unknown; pathStack?: unknown };
+    if (typeof parsed.currentPath === 'string') {
+      const parsedStack = Array.isArray(parsed.pathStack)
+        ? parsed.pathStack.filter((item): item is string => typeof item === 'string')
+        : [];
+      const pathStack = parsedStack.length > 0 ? parsedStack : [parsed.currentPath];
+      return {
+        currentPath: parsed.currentPath,
+        pathStack,
+      };
+    }
+  } catch {
+    // Older session entries stored the current path as a plain string.
+  }
+
+  return {
+    currentPath: value,
+    pathStack: [value],
+  };
+}
+
+function readModalNavigationState(): { depth: number; session: ModalNavigationSession | null } {
+  if (typeof window === 'undefined') return { depth: 0, session: null };
 
   try {
     const storedDepth = window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
-    return normalizeModalNavigationDepth(Number.parseInt(storedDepth ?? '', 10));
+    const storedSession = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
+    return {
+      depth: normalizeModalNavigationDepth(Number.parseInt(storedDepth ?? '', 10)),
+      session: parseModalNavigationSession(storedSession),
+    };
   } catch {
-    return 0;
+    return { depth: 0, session: null };
   }
 }
 
-function writeModalNavigationDepth(depth: number) {
+function writeModalNavigationState(depth: number, session?: ModalNavigationSession) {
   if (typeof window === 'undefined') return;
 
   try {
-    if (depth > 0) {
+    if (depth > 0 && session) {
       window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
+      window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify(session));
       return;
     }
     window.sessionStorage.removeItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
   } catch {
     // Session storage can be unavailable in private or constrained browser contexts.
   }
+}
+
+function buildNextModalNavigationSession(nextPath: string): ModalNavigationSession {
+  const currentPath = getCurrentModalRoutePath();
+  const { session } = readModalNavigationState();
+  const pathStack = session?.currentPath === currentPath && session.pathStack.length > 0
+    ? session.pathStack
+    : [currentPath];
+
+  return {
+    currentPath: nextPath,
+    pathStack: [...pathStack, nextPath],
+  };
+}
+
+function buildPreviousModalNavigationSession(): ModalNavigationSession {
+  const currentPath = getCurrentModalRoutePath();
+  const { session } = readModalNavigationState();
+  const pathStack = session?.pathStack.length ? [...session.pathStack] : [currentPath];
+
+  if (pathStack.length > 1) {
+    pathStack.pop();
+  }
+
+  const previousPath = pathStack.length > 1 || session?.currentPath === currentPath
+    ? (pathStack.at(-1) ?? currentPath)
+    : currentPath;
+  return {
+    currentPath: previousPath,
+    pathStack: pathStack.length > 0 ? pathStack : [previousPath],
+  };
 }
 
 export function CharacterModalShell({
@@ -65,10 +158,11 @@ export function CharacterModalShell({
 }: CharacterModalShellProps) {
   const router = useRouter();
   const routerRef = useRef(router);
+  const focusScopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
-  const [modalNavigationDepth, setModalNavigationDepth] = useState(readModalNavigationDepth);
+  const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const modalNavigationDepthRef = useRef(modalNavigationDepth);
   const { favoriteNames, toggleFavorite } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
@@ -80,31 +174,40 @@ export function CharacterModalShell({
     backgroundPathRef.current = backgroundPath;
   }, [backgroundPath, router]);
 
-  const updateModalNavigationDepth = useCallback((nextDepth: number) => {
+  const updateModalNavigationState = useCallback((nextDepth: number, nextSession?: ModalNavigationSession) => {
     const normalizedDepth = normalizeModalNavigationDepth(nextDepth);
     modalNavigationDepthRef.current = normalizedDepth;
-    writeModalNavigationDepth(normalizedDepth);
+    writeModalNavigationState(normalizedDepth, nextSession);
     setModalNavigationDepth(normalizedDepth);
   }, []);
 
-  const incrementModalNavigationDepth = useCallback(() => {
-    updateModalNavigationDepth(modalNavigationDepthRef.current + 1);
-  }, [updateModalNavigationDepth]);
+  const reduceModalNavigationDepth = useCallback(() => {
+    const nextDepth = normalizeModalNavigationDepth(modalNavigationDepthRef.current - 1);
+    updateModalNavigationState(
+      nextDepth,
+      nextDepth > 0 ? buildPreviousModalNavigationSession() : undefined,
+    );
+    return nextDepth;
+  }, [updateModalNavigationState]);
 
   const pushModalRoute = useCallback((path: string) => {
-    incrementModalNavigationDepth();
-    routerRef.current.push(path);
-  }, [incrementModalNavigationDepth]);
+    const cleanPath = cleanModalRoutePath(path);
+    updateModalNavigationState(
+      modalNavigationDepthRef.current + 1,
+      buildNextModalNavigationSession(cleanPath),
+    );
+    routerRef.current.push(cleanPath);
+  }, [updateModalNavigationState]);
 
   const closeModal = useCallback(() => {
     const depth = modalNavigationDepthRef.current;
     if (depth > 0 && typeof window.history.go === 'function') {
+      updateModalNavigationState(0);
       window.history.go(-(depth + 1));
-      updateModalNavigationDepth(0);
       return;
     }
     if (depth > 0) {
-      updateModalNavigationDepth(0);
+      updateModalNavigationState(0);
     }
 
     if (window.history.length > 1) {
@@ -112,15 +215,15 @@ export function CharacterModalShell({
       return;
     }
     routerRef.current.replace(backgroundPathRef.current);
-  }, [updateModalNavigationDepth]);
+  }, [updateModalNavigationState]);
 
   const goBackToPreviousModalCharacter = useCallback(() => {
     const depth = modalNavigationDepthRef.current;
     if (depth <= 0) return;
 
-    updateModalNavigationDepth(depth - 1);
+    reduceModalNavigationDepth();
     routerRef.current.back();
-  }, [updateModalNavigationDepth]);
+  }, [reduceModalNavigationDepth]);
 
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(navigationCharacters, name);
@@ -156,6 +259,48 @@ export function CharacterModalShell({
   }, [nextCharacter, pushModalRoute, version]);
 
   useEffect(() => {
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (cancelled) return;
+
+      const currentPath = getCurrentModalRoutePath();
+      const { depth, session } = readModalNavigationState();
+
+      if (depth > 0 && session?.currentPath === currentPath) {
+        updateModalNavigationState(depth, {
+          currentPath,
+          pathStack: session.pathStack.length > 0 ? session.pathStack : [currentPath],
+        });
+        return;
+      }
+
+      updateModalNavigationState(0);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [updateModalNavigationState]);
+
+  useEffect(() => {
+    function handlePopState() {
+      if (modalNavigationDepthRef.current <= 0) {
+        updateModalNavigationState(0);
+        return;
+      }
+
+      reduceModalNavigationDepth();
+    }
+
+    window.addEventListener('popstate', handlePopState);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [reduceModalNavigationDepth, updateModalNavigationState]);
+
+  useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scrollY = window.scrollY;
     const previousBodyStyle = {
@@ -172,8 +317,8 @@ export function CharacterModalShell({
     document.body.style.width = '100%';
 
     function focusableElements() {
-      return Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
-        .filter((element) => element.tabIndex >= 0);
+      return Array.from(focusScopeRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
+        .filter((element) => element.tabIndex >= 0 && element !== dialogRef.current);
     }
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -191,7 +336,7 @@ export function CharacterModalShell({
       if (!first || !last) return;
 
       const activeElement = document.activeElement;
-      if (!dialogRef.current?.contains(activeElement)) {
+      if (!focusScopeRef.current?.contains(activeElement)) {
         event.preventDefault();
         if (event.shiftKey) last.focus();
         else first.focus();
@@ -219,17 +364,7 @@ export function CharacterModalShell({
 
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
-      <div className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
-        <button
-          type="button"
-          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
-          onClick={navigateToPreviousCharacter}
-          disabled={!canNavigateCharacters}
-          aria-label="上一个角色"
-        >
-          <ChevronLeft aria-hidden="true" className="w-6 h-6" />
-        </button>
-
+      <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
         <section
           ref={dialogRef}
           className="c-character-modal c-character-modal--fg c-character-modal--route is-collapsed"
@@ -304,6 +439,15 @@ export function CharacterModalShell({
             showDesktopActions={false}
           />
         </section>
+        <button
+          type="button"
+          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
+          onClick={navigateToPreviousCharacter}
+          disabled={!canNavigateCharacters}
+          aria-label="上一个角色"
+        >
+          <ChevronLeft aria-hidden="true" className="w-6 h-6" />
+        </button>
         <button
           type="button"
           className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
