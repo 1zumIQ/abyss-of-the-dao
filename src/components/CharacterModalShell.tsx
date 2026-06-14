@@ -285,14 +285,18 @@ export function CharacterModalShell({
 
   const reduceModalNavigationDepth = useCallback(() => {
     const nextDepth = normalizeModalNavigationDepth(modalNavigationDepthRef.current - 1);
+    const nextSession = nextDepth > 0 ? buildPreviousModalNavigationSession() : undefined;
     updateModalNavigationState(
       nextDepth,
-      nextDepth > 0 ? buildPreviousModalNavigationSession() : undefined,
+      nextSession,
+      nextSession?.currentPath,
     );
     return nextDepth;
   }, [updateModalNavigationState]);
 
   const pushModalRoute = useCallback((path: string) => {
+    if (readModalNavigationPendingPath()) return;
+
     const cleanPath = buildModalRoutePushPath(path);
     updateModalNavigationState(
       modalNavigationDepthRef.current + 1,
