@@ -65,6 +65,16 @@ export async function getCharacterByCanonicalName(
   return resolution.character;
 }
 
+export async function getCharacterNavigationEntries(versionValue: unknown): Promise<CharacterNavigationEntry[]> {
+  const version = requireServerVersion(versionValue);
+  const index = await loadDatasetIndex(version);
+  return index.characters.map((item) => ({
+    id: item.id,
+    name: item.name,
+    aliases: [...item.aliases],
+  }));
+}
+
 export async function getCharacterDetailRouteData(
   versionValue: unknown,
   rawName: string,

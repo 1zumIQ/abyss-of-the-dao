@@ -20,6 +20,8 @@ const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
 const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
 const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
+const MODAL_VERSION_QUERY_KEY = 'modalVersion';
+const MODAL_SEQUENCE_VERSION_QUERY_KEY = 'modalSequenceVersion';
 const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev', 'name', 'version', 'shareExpired']);
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
@@ -54,6 +56,7 @@ type ModalAnimationState =
 type CharacterModalShellProps = {
   character: CharacterRecord;
   version: VersionKey;
+  navigationVersion?: VersionKey;
   navigationCharacters: CharacterRecord[];
   shareLanding?: ShareLandingPayload;
   availableVersions?: readonly VersionKey[];
@@ -165,6 +168,53 @@ function buildModalRoutePushPath(path: string): string {
 
   const currentSearch = getCurrentCleanModalRouteSearch();
   return currentSearch ? appendSearchToModalRoutePath(cleanPath, currentSearch) : cleanPath;
+}
+
+function updateModalRouteSearchParams(path: string, updates: Record<string, string | null>): string {
+  const hashIndex = path.indexOf('#');
+  const hash = hashIndex === -1 ? '' : path.slice(hashIndex);
+  const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
+  const queryIndex = pathWithSearch.indexOf('?');
+  const pathname = queryIndex === -1 ? pathWithSearch : pathWithSearch.slice(0, queryIndex);
+  const params = queryIndex === -1
+    ? new URLSearchParams(getCurrentCleanModalRouteSearch().slice(1))
+    : new URLSearchParams(pathWithSearch.slice(queryIndex + 1));
+
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === null) {
+      params.delete(key);
+    } else {
+      params.set(key, value);
+    }
+  }
+
+  const query = params.toString();
+  return `${pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
+function withModalSequenceVersion(path: string, sequenceVersion: VersionKey): string {
+  return updateModalRouteSearchParams(cleanModalRoutePath(path), {
+    [MODAL_SEQUENCE_VERSION_QUERY_KEY]: sequenceVersion,
+  });
+}
+
+function withCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): string {
+  return updateModalRouteSearchParams(cleanModalRoutePath(path), {
+    [MODAL_VERSION_QUERY_KEY]: modalVersion,
+    [MODAL_SEQUENCE_VERSION_QUERY_KEY]: sequenceVersion,
+  });
+}
+
+function withoutCurrentModalVersion(path: string): string {
+  return updateModalRouteSearchParams(cleanModalRoutePath(path), {
+    [MODAL_VERSION_QUERY_KEY]: null,
+  });
+}
+
+function withInheritedCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): string {
+  return modalVersion === sequenceVersion
+    ? withoutCurrentModalVersion(path)
+    : withCurrentModalVersion(path, modalVersion, sequenceVersion);
 }
 
 function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
@@ -377,7 +427,7 @@ export function MissingCharacterModalShell({
     if (!availableVersionSet.has(nextVersion)) return;
 
     clearModalNavigationState();
-    router.replace(buildModalRoutePushPath(characterPath(nextVersion, name)));
+    router.replace(buildModalRoutePushPath(withCurrentModalVersion(characterPath(nextVersion, name), nextVersion, version)));
   }, [availableVersionSet, name, router, version]);
 
   useEffect(() => {
@@ -458,6 +508,7 @@ export function MissingCharacterModalShell({
 export function CharacterModalShell({
   character,
   version,
+  navigationVersion,
   navigationCharacters,
   shareLanding,
   availableVersions,
@@ -484,7 +535,9 @@ export function CharacterModalShell({
   const modalNavigationDepthRef = useRef(modalNavigationDepth);
   const { favoriteNames, toggleFavorite } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
-  const backgroundPath = versionPath(version);
+  const modalSequenceVersion = navigationVersion ?? version;
+  const modalSequenceCharacters = navigationCharacters;
+  const backgroundPath = versionPath(modalSequenceVersion);
   const backgroundPathRef = useRef(backgroundPath);
   const availableVersionSet = useMemo(() => (
     availableVersions ? new Set(availableVersions) : null
@@ -660,16 +713,16 @@ export function CharacterModalShell({
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(navigationCharacters, name);
     if (!target || target.name === character.name) return;
-    pushLinkedModalRoute(characterPath(version, target.name));
-  }, [character.name, navigationCharacters, pushLinkedModalRoute, version]);
+    pushLinkedModalRoute(withInheritedCurrentModalVersion(characterPath(version, target.name), version, modalSequenceVersion));
+  }, [character.name, modalSequenceVersion, navigationCharacters, pushLinkedModalRoute, version]);
 
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
     if (nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
-    replaceModalRoute(characterPath(nextVersion, characterName));
-  }, [availableVersionSet, replaceModalRoute, version]);
+    replaceModalRoute(withCurrentModalVersion(characterPath(nextVersion, characterName), nextVersion, modalSequenceVersion));
+  }, [availableVersionSet, modalSequenceVersion, replaceModalRoute, version]);
 
-  const orderedCharacters = useMemo(() => navigationCharacters, [navigationCharacters]);
+  const orderedCharacters = useMemo(() => modalSequenceCharacters, [modalSequenceCharacters]);
   const currentNavigationIndex = useMemo(
     () => orderedCharacters.findIndex((item) => item.name === character.name),
     [character.name, orderedCharacters],
@@ -684,29 +737,29 @@ export function CharacterModalShell({
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
-    replaceModalRoute(characterPath(version, previousCharacter.name));
-  }, [previousCharacter, replaceModalRoute, version]);
+    replaceModalRoute(withoutCurrentModalVersion(characterPath(modalSequenceVersion, previousCharacter.name)));
+  }, [modalSequenceVersion, previousCharacter, replaceModalRoute]);
 
   const navigateToNextCharacter = useCallback(() => {
     if (!nextCharacter) return;
-    replaceModalRoute(characterPath(version, nextCharacter.name));
-  }, [nextCharacter, replaceModalRoute, version]);
+    replaceModalRoute(withoutCurrentModalVersion(characterPath(modalSequenceVersion, nextCharacter.name)));
+  }, [modalSequenceVersion, nextCharacter, replaceModalRoute]);
 
   const swipeToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) {
       setDragX(0);
       return;
     }
-    replaceModalRouteAfterSwipe(characterPath(version, previousCharacter.name), 'previous');
-  }, [previousCharacter, replaceModalRouteAfterSwipe, version]);
+    replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(modalSequenceVersion, previousCharacter.name)), 'previous');
+  }, [modalSequenceVersion, previousCharacter, replaceModalRouteAfterSwipe]);
 
   const swipeToNextCharacter = useCallback(() => {
     if (!nextCharacter) {
       setDragX(0);
       return;
     }
-    replaceModalRouteAfterSwipe(characterPath(version, nextCharacter.name), 'next');
-  }, [nextCharacter, replaceModalRouteAfterSwipe, version]);
+    replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(modalSequenceVersion, nextCharacter.name)), 'next');
+  }, [modalSequenceVersion, nextCharacter, replaceModalRouteAfterSwipe]);
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();

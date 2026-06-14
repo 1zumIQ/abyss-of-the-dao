@@ -3,7 +3,7 @@ import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../
 import { normalizeVersionKey } from '../../../../../config/versions';
 import type { CharacterRecord } from '../../../../../domain/character';
 import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
-import { getModalCharacterRouteData } from '../../../../../server/character-data';
+import { getCharacterNavigationEntries, getModalCharacterRouteData } from '../../../../../server/character-data';
 import { resolveShareLandingFromSearchParams } from '../../../../../server/share-resolution';
 
 type ModalCharacterPageParams = {
@@ -17,6 +17,8 @@ type ModalCharacterPageProps = {
 };
 
 type ModalCharacterSearchParams = NonNullable<Awaited<ModalCharacterPageProps['searchParams']>>;
+const MODAL_VERSION_PARAM = 'modalVersion';
+const MODAL_SEQUENCE_VERSION_PARAM = 'modalSequenceVersion';
 
 function navigationEntryToCharacter(entry: { id: number; name: string; aliases: string[] }): CharacterRecord {
   return {
@@ -56,15 +58,29 @@ function appendSearchParams(path: string, searchParams: ModalCharacterSearchPara
   return query ? `${path}?${query}` : path;
 }
 
+function firstSearchParamValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function resolveModalSequenceVersion(searchParams: ModalCharacterSearchParams, fallbackVersion: NonNullable<ReturnType<typeof normalizeVersionKey>>): NonNullable<ReturnType<typeof normalizeVersionKey>> {
+  return normalizeVersionKey(firstSearchParamValue(searchParams[MODAL_SEQUENCE_VERSION_PARAM])) ?? fallbackVersion;
+}
+
+function resolveCurrentModalVersion(searchParams: ModalCharacterSearchParams, fallbackVersion: NonNullable<ReturnType<typeof normalizeVersionKey>>): NonNullable<ReturnType<typeof normalizeVersionKey>> {
+  return normalizeVersionKey(firstSearchParamValue(searchParams[MODAL_VERSION_PARAM])) ?? fallbackVersion;
+}
+
 export default async function ModalCharacterPage({ params, searchParams }: ModalCharacterPageProps) {
   const { version: rawVersion, name: rawName } = await params;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) notFound();
+  const routeVersion = normalizeVersionKey(rawVersion);
+  if (!routeVersion) notFound();
+
+  const resolvedSearchParams = await searchParams ?? {};
+  const version = resolveCurrentModalVersion(resolvedSearchParams, routeVersion);
+  const navigationVersion = resolveModalSequenceVersion(resolvedSearchParams, version);
 
   const routeData = await getModalCharacterRouteData(version, rawName);
   if (!routeData) notFound();
-
-  const resolvedSearchParams = await searchParams ?? {};
 
   if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
     redirect(appendSearchParams(characterPath(version, routeData.canonicalName), resolvedSearchParams));
@@ -90,7 +106,11 @@ export default async function ModalCharacterPage({ params, searchParams }: Modal
     <CharacterModalShell
       character={routeData.character}
       version={version}
-      navigationCharacters={routeData.charactersForNavigation.map(navigationEntryToCharacter)}
+      navigationVersion={navigationVersion}
+      navigationCharacters={(navigationVersion === version
+        ? routeData.charactersForNavigation
+        : await getCharacterNavigationEntries(navigationVersion)
+      ).map(navigationEntryToCharacter)}
       shareLanding={shareLanding}
       availableVersions={routeData.versionsWithCharacter}
     />

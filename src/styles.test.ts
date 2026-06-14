@@ -131,6 +131,17 @@ describe('styles', () => {
     expect(readRule('.c-character-card__badges')).toContain('margin-top: auto;');
   });
 
+  it('keeps gallery loading aligned with the real shell using responsive units', () => {
+    expect(readRule('.c-loading-skeleton')).toContain('overflow: hidden;');
+    expect(readRule('.c-gallery-loading .c-filter-panel')).toContain('pointer-events: none;');
+    expect(readRule('.c-character-card__image-skeleton')).toContain('aspect-ratio: 2 / 3;');
+    expect(readRule('.c-loading-skeleton--search')).toContain('height: 1rem;');
+    expect(readRule('.c-loading-skeleton--filter-button')).toContain('height: 2rem;');
+
+    const loadingRules = readRulesWithSelectorPrefix('.c-loading-skeleton').join('\n');
+    expect(loadingRules).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
   it('decouples desktop modal media height from text content height', () => {
     expect(readRule('.c-character-modal')).toContain('--modal-desktop-height: min(calc(100dvh - 3rem), 47.5rem);');
     expect(readRule('.c-character-modal')).toContain('height: var(--modal-desktop-height);');
@@ -141,6 +152,19 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('height: var(--modal-mobile-expanded-frame-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('max-height: 94dvh;');
+  });
+
+  it('keeps modal route loading on the real modal frame', () => {
+    const loadingModalRule = readRule('.c-character-modal--loading');
+    const loadingMediaRule = readRule('.c-character-modal__media--loading');
+    const loadingMarkdownRule = readRule('.c-character-modal__markdown-section--loading');
+
+    expect(loadingModalRule).toContain('pointer-events: none;');
+    expect(loadingModalRule).not.toContain('height: auto;');
+    expect(loadingModalRule).not.toContain('width: min(38rem');
+    expect(loadingMediaRule).toContain('background: var(--panel-soft);');
+    expect(loadingMarkdownRule).toContain('display: grid;');
+    expect(readRulesWithSelectorPrefix('.c-character-modal--loading').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
   it('keeps shared character detail content from adding modal layout wrappers', () => {

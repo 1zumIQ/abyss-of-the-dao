@@ -1,5 +1,5 @@
-import { LoadingState } from '../../components/StateViews';
+import { GalleryLoadingState } from '../../components/LoadingViews';
 
 export default function Loading() {
-  return <LoadingState />;
+  return <GalleryLoadingState />;
 }

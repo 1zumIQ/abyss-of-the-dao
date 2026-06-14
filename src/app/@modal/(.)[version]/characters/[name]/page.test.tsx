@@ -58,6 +58,23 @@ describe('intercepted character modal route', () => {
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
   });
 
+  it('uses the modal version query as the current modal version when the background version is different', async () => {
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        {await ModalCharacterPage({
+          params: Promise.resolve({ version: 'v51', name: '商心慈' }),
+          searchParams: Promise.resolve({
+            modalVersion: 'v49',
+            modalSequenceVersion: 'v51',
+          }),
+        })}
+      </UserPreferencesProvider>,
+    );
+
+    expect(await screen.findByRole('dialog', { name: '商心慈' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('4.9');
+  });
+
   it('passes direct share query context into the route modal content', async () => {
     const user = userEvent.setup();
 
