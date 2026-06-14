@@ -192,12 +192,6 @@ function updateModalRouteSearchParams(path: string, updates: Record<string, stri
   return `${pathname}${query ? `?${query}` : ''}${hash}`;
 }
 
-function withModalSequenceVersion(path: string, sequenceVersion: VersionKey): string {
-  return updateModalRouteSearchParams(cleanModalRoutePath(path), {
-    [MODAL_SEQUENCE_VERSION_QUERY_KEY]: sequenceVersion,
-  });
-}
-
 function withCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): string {
   return updateModalRouteSearchParams(cleanModalRoutePath(path), {
     [MODAL_VERSION_QUERY_KEY]: modalVersion,
