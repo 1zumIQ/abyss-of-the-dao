@@ -342,6 +342,8 @@ export function CharacterModalShell({
     if (readModalNavigationPendingPath()) {
       if (!isModalNavigationPendingStale()) return;
       clearModalNavigationState();
+      modalNavigationDepthRef.current = 0;
+      setModalNavigationDepth(0);
     }
 
     const depth = modalNavigationDepthRef.current;
@@ -415,7 +417,8 @@ export function CharacterModalShell({
     const { depth, session } = readModalNavigationState();
     const pendingPath = readModalNavigationPendingPath();
     const canAcceptPendingNavigation = session?.currentPath === currentPath
-      && pendingPath === currentPath;
+      && pendingPath === currentPath
+      && !isModalNavigationPendingStale();
 
     if (canAcceptPendingNavigation) {
       let cancelled = false;
