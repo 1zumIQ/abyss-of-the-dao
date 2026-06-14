@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev']);
+const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 
 type ModalNavigationSession = {
   currentPath: string;
@@ -37,6 +38,28 @@ function canonicalCharacterForName(characters: CharacterRecord[], name: string):
 function normalizeModalNavigationDepth(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
   return Math.trunc(value);
+}
+
+function getMobileModalMaxWidthPx(): number {
+  if (typeof window === 'undefined') return MOBILE_MODAL_MAX_WIDTH_REM * 16;
+  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return MOBILE_MODAL_MAX_WIDTH_REM * rootFontSize;
+}
+
+function isMobileModalViewport(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth <= getMobileModalMaxWidthPx();
+}
+
+function subscribeToModalViewportChanges(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('resize', onStoreChange);
+  return () => {
+    window.removeEventListener('resize', onStoreChange);
+  };
+}
+
+function getModalViewportServerSnapshot(): boolean {
+  return false;
 }
 
 export function cleanModalRoutePath(path: string): string {
@@ -61,6 +84,39 @@ export function cleanModalRoutePath(path: string): string {
 function getCurrentModalRoutePath(): string {
   if (typeof window === 'undefined') return '';
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}`);
+}
+
+function getCurrentCleanModalRouteSearch(): string {
+  if (typeof window === 'undefined') return '';
+
+  const params = new URLSearchParams(window.location.search);
+  for (const key of MODAL_ROUTE_SHARE_QUERY_KEYS) {
+    params.delete(key);
+  }
+
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
+
+function modalRoutePathHasSearch(path: string): boolean {
+  const hashIndex = path.indexOf('#');
+  const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
+  return pathWithSearch.includes('?');
+}
+
+function appendSearchToModalRoutePath(path: string, search: string): string {
+  const hashIndex = path.indexOf('#');
+  if (hashIndex === -1) return `${path}${search}`;
+  return `${path.slice(0, hashIndex)}${search}${path.slice(hashIndex)}`;
+}
+
+function buildModalRoutePushPath(path: string): string {
+  const targetHasSearch = modalRoutePathHasSearch(path);
+  const cleanPath = cleanModalRoutePath(path);
+  if (targetHasSearch) return cleanPath;
+
+  const currentSearch = getCurrentCleanModalRouteSearch();
+  return currentSearch ? appendSearchToModalRoutePath(cleanPath, currentSearch) : cleanPath;
 }
 
 function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
@@ -150,6 +206,10 @@ function buildPreviousModalNavigationSession(): ModalNavigationSession {
   };
 }
 
+function isHiddenFromModalFocus(element: HTMLElement): boolean {
+  return Boolean(element.closest('[aria-hidden="true"], [inert]'));
+}
+
 export function CharacterModalShell({
   character,
   version,
@@ -163,6 +223,11 @@ export function CharacterModalShell({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
+  const isMobileViewport = useSyncExternalStore(
+    subscribeToModalViewportChanges,
+    isMobileModalViewport,
+    getModalViewportServerSnapshot,
+  );
   const modalNavigationDepthRef = useRef(modalNavigationDepth);
   const { favoriteNames, toggleFavorite } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
@@ -191,7 +256,7 @@ export function CharacterModalShell({
   }, [updateModalNavigationState]);
 
   const pushModalRoute = useCallback((path: string) => {
-    const cleanPath = cleanModalRoutePath(path);
+    const cleanPath = buildModalRoutePushPath(path);
     updateModalNavigationState(
       modalNavigationDepthRef.current + 1,
       buildNextModalNavigationSession(cleanPath),
@@ -259,46 +324,9 @@ export function CharacterModalShell({
   }, [nextCharacter, pushModalRoute, version]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    queueMicrotask(() => {
-      if (cancelled) return;
-
-      const currentPath = getCurrentModalRoutePath();
-      const { depth, session } = readModalNavigationState();
-
-      if (depth > 0 && session?.currentPath === currentPath) {
-        updateModalNavigationState(depth, {
-          currentPath,
-          pathStack: session.pathStack.length > 0 ? session.pathStack : [currentPath],
-        });
-        return;
-      }
-
-      updateModalNavigationState(0);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [updateModalNavigationState]);
-
-  useEffect(() => {
-    function handlePopState() {
-      if (modalNavigationDepthRef.current <= 0) {
-        updateModalNavigationState(0);
-        return;
-      }
-
-      reduceModalNavigationDepth();
-    }
-
-    window.addEventListener('popstate', handlePopState);
-
-    return () => {
-      window.removeEventListener('popstate', handlePopState);
-    };
-  }, [reduceModalNavigationDepth, updateModalNavigationState]);
+    modalNavigationDepthRef.current = 0;
+    writeModalNavigationState(0);
+  }, []);
 
   useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -318,7 +346,11 @@ export function CharacterModalShell({
 
     function focusableElements() {
       return Array.from(focusScopeRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
-        .filter((element) => element.tabIndex >= 0 && element !== dialogRef.current);
+        .filter((element) => (
+          element.tabIndex >= 0
+          && element !== dialogRef.current
+          && !isHiddenFromModalFocus(element)
+        ));
     }
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -361,6 +393,9 @@ export function CharacterModalShell({
       priorFocusRef.current?.focus();
     };
   }, [closeModal]);
+
+  const mobileNavigationHidden = !isMobileViewport;
+  const desktopNavigationHidden = isMobileViewport;
 
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
@@ -415,6 +450,8 @@ export function CharacterModalShell({
             onClick={navigateToPreviousCharacter}
             disabled={!canNavigateCharacters}
             aria-label="上一个角色"
+            aria-hidden={mobileNavigationHidden}
+            tabIndex={mobileNavigationHidden ? -1 : 0}
           >
             <ChevronLeft aria-hidden="true" className="w-5 h-5" />
           </button>
@@ -424,6 +461,8 @@ export function CharacterModalShell({
             onClick={navigateToNextCharacter}
             disabled={!canNavigateCharacters}
             aria-label="下一个角色"
+            aria-hidden={mobileNavigationHidden}
+            tabIndex={mobileNavigationHidden ? -1 : 0}
           >
             <ChevronRight aria-hidden="true" className="w-5 h-5" />
           </button>
@@ -445,6 +484,8 @@ export function CharacterModalShell({
           onClick={navigateToPreviousCharacter}
           disabled={!canNavigateCharacters}
           aria-label="上一个角色"
+          aria-hidden={desktopNavigationHidden}
+          tabIndex={desktopNavigationHidden ? -1 : 0}
         >
           <ChevronLeft aria-hidden="true" className="w-6 h-6" />
         </button>
@@ -454,6 +495,8 @@ export function CharacterModalShell({
           onClick={navigateToNextCharacter}
           disabled={!canNavigateCharacters}
           aria-label="下一个角色"
+          aria-hidden={desktopNavigationHidden}
+          tabIndex={desktopNavigationHidden ? -1 : 0}
         >
           <ChevronRight aria-hidden="true" className="w-6 h-6" />
         </button>
