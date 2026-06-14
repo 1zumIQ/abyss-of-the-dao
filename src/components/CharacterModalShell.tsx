@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import type { VersionKey } from '../config/versions';
@@ -14,6 +14,7 @@ import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 
 type CharacterModalShellProps = {
   character: CharacterRecord;
@@ -24,6 +25,36 @@ type CharacterModalShellProps = {
 
 function canonicalCharacterForName(characters: CharacterRecord[], name: string): CharacterRecord | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
+}
+
+function normalizeModalNavigationDepth(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.trunc(value);
+}
+
+function readModalNavigationDepth(): number {
+  if (typeof window === 'undefined') return 0;
+
+  try {
+    const storedDepth = window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
+    return normalizeModalNavigationDepth(Number.parseInt(storedDepth ?? '', 10));
+  } catch {
+    return 0;
+  }
+}
+
+function writeModalNavigationDepth(depth: number) {
+  if (typeof window === 'undefined') return;
+
+  try {
+    if (depth > 0) {
+      window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
+      return;
+    }
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
+  } catch {
+    // Session storage can be unavailable in private or constrained browser contexts.
+  }
 }
 
 export function CharacterModalShell({
@@ -37,6 +68,8 @@ export function CharacterModalShell({
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
+  const [modalNavigationDepth, setModalNavigationDepth] = useState(readModalNavigationDepth);
+  const modalNavigationDepthRef = useRef(modalNavigationDepth);
   const { favoriteNames, toggleFavorite } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
   const backgroundPath = versionPath(version);
@@ -47,25 +80,80 @@ export function CharacterModalShell({
     backgroundPathRef.current = backgroundPath;
   }, [backgroundPath, router]);
 
+  const updateModalNavigationDepth = useCallback((nextDepth: number) => {
+    const normalizedDepth = normalizeModalNavigationDepth(nextDepth);
+    modalNavigationDepthRef.current = normalizedDepth;
+    writeModalNavigationDepth(normalizedDepth);
+    setModalNavigationDepth(normalizedDepth);
+  }, []);
+
+  const incrementModalNavigationDepth = useCallback(() => {
+    updateModalNavigationDepth(modalNavigationDepthRef.current + 1);
+  }, [updateModalNavigationDepth]);
+
+  const pushModalRoute = useCallback((path: string) => {
+    incrementModalNavigationDepth();
+    routerRef.current.push(path);
+  }, [incrementModalNavigationDepth]);
+
   const closeModal = useCallback(() => {
+    const depth = modalNavigationDepthRef.current;
+    if (depth > 0 && typeof window.history.go === 'function') {
+      window.history.go(-(depth + 1));
+      updateModalNavigationDepth(0);
+      return;
+    }
+    if (depth > 0) {
+      updateModalNavigationDepth(0);
+    }
+
     if (window.history.length > 1) {
       routerRef.current.back();
       return;
     }
     routerRef.current.replace(backgroundPathRef.current);
-  }, []);
+  }, [updateModalNavigationDepth]);
+
+  const goBackToPreviousModalCharacter = useCallback(() => {
+    const depth = modalNavigationDepthRef.current;
+    if (depth <= 0) return;
+
+    updateModalNavigationDepth(depth - 1);
+    routerRef.current.back();
+  }, [updateModalNavigationDepth]);
 
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(navigationCharacters, name);
     if (!target || target.name === character.name) return;
-    router.push(characterPath(version, target.name));
-  }, [character.name, navigationCharacters, router, version]);
+    pushModalRoute(characterPath(version, target.name));
+  }, [character.name, navigationCharacters, pushModalRoute, version]);
 
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
-    router.push(characterPath(nextVersion, characterName));
-  }, [router]);
+    pushModalRoute(characterPath(nextVersion, characterName));
+  }, [pushModalRoute]);
 
   const orderedCharacters = useMemo(() => navigationCharacters, [navigationCharacters]);
+  const currentNavigationIndex = useMemo(
+    () => orderedCharacters.findIndex((item) => item.name === character.name),
+    [character.name, orderedCharacters],
+  );
+  const canNavigateCharacters = orderedCharacters.length > 1 && currentNavigationIndex !== -1;
+  const previousCharacter = canNavigateCharacters
+    ? orderedCharacters[(currentNavigationIndex - 1 + orderedCharacters.length) % orderedCharacters.length]
+    : undefined;
+  const nextCharacter = canNavigateCharacters
+    ? orderedCharacters[(currentNavigationIndex + 1) % orderedCharacters.length]
+    : undefined;
+
+  const navigateToPreviousCharacter = useCallback(() => {
+    if (!previousCharacter) return;
+    pushModalRoute(characterPath(version, previousCharacter.name));
+  }, [previousCharacter, pushModalRoute, version]);
+
+  const navigateToNextCharacter = useCallback(() => {
+    if (!nextCharacter) return;
+    pushModalRoute(characterPath(version, nextCharacter.name));
+  }, [nextCharacter, pushModalRoute, version]);
 
   useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -132,6 +220,16 @@ export function CharacterModalShell({
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
       <div className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+        <button
+          type="button"
+          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
+          onClick={navigateToPreviousCharacter}
+          disabled={!canNavigateCharacters}
+          aria-label="上一个角色"
+        >
+          <ChevronLeft aria-hidden="true" className="w-6 h-6" />
+        </button>
+
         <section
           ref={dialogRef}
           className="c-character-modal c-character-modal--fg c-character-modal--route is-collapsed"
@@ -164,6 +262,36 @@ export function CharacterModalShell({
               <X aria-hidden="true" className="size-5" />
             </Button>
           </div>
+          {modalNavigationDepth > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
+              aria-label="返回上一角色"
+              onClick={goBackToPreviousModalCharacter}
+            >
+              <ArrowLeft aria-hidden="true" className="size-5" />
+            </Button>
+          ) : null}
+          <button
+            type="button"
+            className="c-modal-wrapper__mobile-nav-overlay-btn c-modal-wrapper__mobile-nav-overlay-btn--prev"
+            onClick={navigateToPreviousCharacter}
+            disabled={!canNavigateCharacters}
+            aria-label="上一个角色"
+          >
+            <ChevronLeft aria-hidden="true" className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            className="c-modal-wrapper__mobile-nav-overlay-btn c-modal-wrapper__mobile-nav-overlay-btn--next"
+            onClick={navigateToNextCharacter}
+            disabled={!canNavigateCharacters}
+            aria-label="下一个角色"
+          >
+            <ChevronRight aria-hidden="true" className="w-5 h-5" />
+          </button>
           <CharacterDetailContent
             character={character}
             version={version}
@@ -176,6 +304,15 @@ export function CharacterModalShell({
             showDesktopActions={false}
           />
         </section>
+        <button
+          type="button"
+          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
+          onClick={navigateToNextCharacter}
+          disabled={!canNavigateCharacters}
+          aria-label="下一个角色"
+        >
+          <ChevronRight aria-hidden="true" className="w-6 h-6" />
+        </button>
       </div>
     </div>
   );
