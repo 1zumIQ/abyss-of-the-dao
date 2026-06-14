@@ -327,7 +327,12 @@ export function CharacterModalShell({
   }, []);
 
   const pushModalRoute = useCallback((path: string) => {
-    if (readModalNavigationPendingPath()) return;
+    if (readModalNavigationPendingPath()) {
+      if (!isModalNavigationPendingStale()) return;
+      clearModalNavigationState();
+      modalNavigationDepthRef.current = 0;
+      setModalNavigationDepth(0);
+    }
 
     const cleanPath = buildModalRoutePushPath(path);
     writePendingModalNavigationState(
@@ -364,7 +369,12 @@ export function CharacterModalShell({
   }, [updateModalNavigationState]);
 
   const goBackToPreviousModalCharacter = useCallback(() => {
-    if (readModalNavigationPendingPath()) return;
+    if (readModalNavigationPendingPath()) {
+      if (!isModalNavigationPendingStale()) return;
+      clearModalNavigationState();
+      modalNavigationDepthRef.current = 0;
+      setModalNavigationDepth(0);
+    }
 
     const depth = modalNavigationDepthRef.current;
     if (depth <= 0) return;
