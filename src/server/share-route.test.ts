@@ -252,6 +252,10 @@ describe('share routes', () => {
     const html = await response.text();
 
     expect(response.status).toBe(200);
+    expect(html).toContain(
+      'window.location.replace("/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=C%2B%2B+A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB")',
+    );
+    expect(html).not.toContain('/characters/');
     expect(html).toContain('message=C%2B%2B+A%2BB');
     expect(html).toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
     expect(html).not.toContain('message=C+++A+B');
