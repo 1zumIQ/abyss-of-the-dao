@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
@@ -266,6 +266,122 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('button', { name: '展开详情' }));
 
     expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveClass('is-collapsed');
+  });
+
+  it('snaps the mobile modal to the compact details anchor without smooth scroll drift', async () => {
+    setViewportWidth(390);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
+    const summary = dialog.querySelector<HTMLDivElement>('.c-character-modal__summary');
+    if (!content || !summary) throw new Error('Expected mobile modal content and summary');
+
+    Object.defineProperty(summary, 'offsetHeight', { configurable: true, value: 20 });
+    Object.defineProperty(content, 'clientHeight', { configurable: true, value: 4 });
+    const scrollToMock = jest.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
+      if (options.behavior !== 'smooth') {
+        this.scrollTop = Number(options.top ?? 0);
+      }
+    });
+    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
+
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 260 }] });
+    const touchMoveResult = fireEvent.touchMove(dialog, {
+      cancelable: true,
+      touches: [{ clientX: 220, clientY: 240 }],
+    });
+
+    expect(touchMoveResult).toBe(false);
+    await waitFor(() => {
+      expect(dialog).toHaveClass('is-collapsed');
+    });
+    expect(content.style.getPropertyValue('--modal-summary-anchor')).toBe('20px');
+    expect(content.scrollTop).toBe(20);
+    expect(scrollToMock).toHaveBeenCalledWith({ top: 20, behavior: 'auto' });
+  });
+
+  it('restores the mobile modal to the full image anchor without a stale scroll frame', async () => {
+    setViewportWidth(390);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
+    if (!content) throw new Error('Expected mobile modal content');
+
+    const scrollToMock = jest.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
+      if (options.behavior !== 'smooth') {
+        this.scrollTop = Number(options.top ?? 0);
+      }
+    });
+    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
+
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+      act(() => {
+        jest.advanceTimersByTime(840);
+      });
+
+      expect(dialog).toHaveClass('is-collapsed');
+      content.scrollTop = 1;
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
+      const touchMoveResult = fireEvent.touchMove(dialog, {
+        cancelable: true,
+        touches: [{ clientX: 220, clientY: 246 }],
+      });
+
+      expect(touchMoveResult).toBe(false);
+      expect(dialog).not.toHaveClass('is-collapsed');
+      expect(dialog).toHaveClass('is-expanding');
+      expect(content.scrollTop).toBe(0);
+      expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('restores the mobile modal when a fast long pull crosses the compact anchor', async () => {
+    setViewportWidth(390);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
+    if (!content) throw new Error('Expected mobile modal content');
+
+    const scrollToMock = jest.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
+      if (options.behavior !== 'smooth') {
+        this.scrollTop = Number(options.top ?? 0);
+      }
+    });
+    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
+
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+      act(() => {
+        jest.advanceTimersByTime(840);
+      });
+
+      expect(dialog).toHaveClass('is-collapsed');
+      content.scrollTop = 188;
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
+      const touchMoveResult = fireEvent.touchMove(dialog, {
+        cancelable: true,
+        touches: [{ clientX: 220, clientY: 520 }],
+      });
+
+      expect(touchMoveResult).toBe(false);
+      expect(dialog).not.toHaveClass('is-collapsed');
+      expect(dialog).toHaveClass('is-expanding');
+      expect(content.scrollTop).toBe(0);
+      expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('closes with Escape through router.back', async () => {
