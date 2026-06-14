@@ -16,7 +16,8 @@ import { useUserPreferences } from './UserPreferencesProvider';
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
-const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev']);
+const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
+const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev', 'name', 'version', 'shareExpired']);
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 
 type ModalNavigationSession = {
@@ -159,17 +160,53 @@ function readModalNavigationState(): { depth: number; session: ModalNavigationSe
   }
 }
 
-function writeModalNavigationState(depth: number, session?: ModalNavigationSession) {
+function readModalNavigationPendingPath(): string | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    return window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function clearModalNavigationPendingPath() {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+  } catch {
+    // Session storage can be unavailable in private or constrained browser contexts.
+  }
+}
+
+function clearModalNavigationState() {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
+    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+  } catch {
+    // Session storage can be unavailable in private or constrained browser contexts.
+  }
+}
+
+function writeModalNavigationState(depth: number, session?: ModalNavigationSession, pendingPath?: string) {
   if (typeof window === 'undefined') return;
 
   try {
     if (depth > 0 && session) {
       window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
       window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify(session));
+      if (typeof pendingPath === 'string') {
+        window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, pendingPath);
+      } else {
+        window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+      }
       return;
     }
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
+    clearModalNavigationState();
   } catch {
     // Session storage can be unavailable in private or constrained browser contexts.
   }
@@ -239,10 +276,10 @@ export function CharacterModalShell({
     backgroundPathRef.current = backgroundPath;
   }, [backgroundPath, router]);
 
-  const updateModalNavigationState = useCallback((nextDepth: number, nextSession?: ModalNavigationSession) => {
+  const updateModalNavigationState = useCallback((nextDepth: number, nextSession?: ModalNavigationSession, pendingPath?: string) => {
     const normalizedDepth = normalizeModalNavigationDepth(nextDepth);
     modalNavigationDepthRef.current = normalizedDepth;
-    writeModalNavigationState(normalizedDepth, nextSession);
+    writeModalNavigationState(normalizedDepth, nextSession, pendingPath);
     setModalNavigationDepth(normalizedDepth);
   }, []);
 
@@ -260,6 +297,7 @@ export function CharacterModalShell({
     updateModalNavigationState(
       modalNavigationDepthRef.current + 1,
       buildNextModalNavigationSession(cleanPath),
+      cleanPath,
     );
     routerRef.current.push(cleanPath);
   }, [updateModalNavigationState]);
@@ -324,8 +362,30 @@ export function CharacterModalShell({
   }, [nextCharacter, pushModalRoute, version]);
 
   useEffect(() => {
+    const currentPath = getCurrentModalRoutePath();
+    const { depth, session } = readModalNavigationState();
+    const pendingPath = readModalNavigationPendingPath();
+    const canAcceptPendingNavigation = depth > 0
+      && session?.currentPath === currentPath
+      && pendingPath === currentPath;
+
+    if (canAcceptPendingNavigation) {
+      let cancelled = false;
+      modalNavigationDepthRef.current = depth;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setModalNavigationDepth(depth);
+        }
+      });
+      clearModalNavigationPendingPath();
+      return () => {
+        cancelled = true;
+      };
+    }
+
     modalNavigationDepthRef.current = 0;
     writeModalNavigationState(0);
+    return undefined;
   }, []);
 
   useEffect(() => {
