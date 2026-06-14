@@ -1,8 +1,20 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 
 const root = resolve(import.meta.dirname, '../..');
+
+function gitFiles(paths: string[]): string[] {
+  const output = execFileSync('git', ['-C', root, 'ls-files', ...paths], {
+    encoding: 'utf8',
+  });
+  return output
+    .split('\n')
+    .filter(Boolean)
+    .filter((file) => existsSync(join(root, file)));
+}
+
 const edgeFiles = [
   'src/app/api/share/route.ts',
   'src/app/share/route.ts',
@@ -24,6 +36,16 @@ const serverOnlyFiles = [
 const serverOnlyGuardFiles = [
   'src/server/character-data.ts',
   'src/server/share-resolution.ts',
+];
+const runtimeSourceFiles = gitFiles(['src']).filter((file) => {
+  if (file.endsWith('.test.ts') || file.endsWith('.test.tsx')) return false;
+  return /\.(ts|tsx)$/.test(file);
+});
+const legacyClientModalPatterns = [
+  new RegExp(`\\bmodal${'CharacterData'}\\b`),
+  new RegExp(`\\bload${'Modal'}CharacterByName\\b`),
+  new RegExp(`\\b${'Modal'}VersionState\\b`),
+  new RegExp(`\\b${'Character'}Modal\\b`),
 ];
 
 describe('edge runtime safety', () => {
@@ -77,5 +99,15 @@ describe('edge runtime safety', () => {
     expect(readFileSync(join(root, 'src/components/GalleryClient.tsx'), 'utf8')).not.toContain(
       '/api/datasets',
     );
+  });
+
+  it('keeps runtime source files away from legacy client modal data paths', () => {
+    for (const file of runtimeSourceFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      const searchable = `${file}\n${source}`;
+      for (const pattern of legacyClientModalPatterns) {
+        expect(searchable).not.toMatch(pattern);
+      }
+    }
   });
 });

@@ -8,12 +8,27 @@ function gitFiles(paths: string[]): string[] {
   const output = execFileSync('git', ['-C', root, 'ls-files', ...paths], {
     encoding: 'utf8',
   });
-  return output.split('\n').filter(Boolean);
+  return output
+    .split('\n')
+    .filter(Boolean)
+    .filter((file) => existsSync(join(root, file)));
 }
 
 describe('runtime data boundary', () => {
   it('does not keep generated public data artifacts in the repository', () => {
     expect(existsSync(join(root, 'public/data'))).toBe(false);
+  });
+
+  it('does not keep legacy client modal data or compatibility components', () => {
+    const legacyModalFiles = [
+      ['src', 'data', `modal${'CharacterData'}.ts`].join('/'),
+      ['src', 'components', `${'Modal'}VersionState.tsx`].join('/'),
+      ['src', 'components', `${'Character'}Modal.tsx`].join('/'),
+    ];
+
+    for (const file of legacyModalFiles) {
+      expect(existsSync(join(root, file))).toBe(false);
+    }
   });
 
   it('keeps runtime source files away from client-side dataset fetch helpers', () => {
