@@ -307,12 +307,45 @@ function isVariantKeyCollision(
   );
 }
 
-async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
-  const response = await fetch(sourceUrl);
-  if (!response.ok) {
-    throw new Error(`Failed to download ${sourceUrl}: ${response.status} ${response.statusText}`);
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  contextName: string,
+  retries = 3,
+  delayMs = 1000,
+  backoffFactor = 2,
+): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await fn();
+    } catch (error) {
+      attempt++;
+      if (attempt > retries) {
+        throw error;
+      }
+      const delay = delayMs * Math.pow(backoffFactor, attempt - 1);
+      const jitter = Math.random() * 0.2 * delay;
+      const totalDelay = delay + jitter;
+      console.warn(
+        pc.yellow(
+          `\n⚠ [Retry ${attempt}/${retries}] Failed in ${contextName}. Retrying in ${Math.round(
+            totalDelay,
+          )}ms... Error: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+      await new Promise((resolve) => setTimeout(resolve, totalDelay));
+    }
   }
-  return Buffer.from(await response.arrayBuffer());
+}
+
+async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
+  return withRetry(async () => {
+    const response = await fetch(sourceUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to download ${sourceUrl}: ${response.status} ${response.statusText}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
+  }, `fetch image (${sourceUrl})`);
 }
 
 async function defaultUploadObject(bucket: string, upload: ImageAssetUpload): Promise<void> {
@@ -321,21 +354,23 @@ async function defaultUploadObject(bucket: string, upload: ImageAssetUpload): Pr
 
   try {
     fs.writeFileSync(tmpPath, upload.bytes);
-    await execFileAsync('pnpm', [
-      'exec',
-      'wrangler',
-      'r2',
-      'object',
-      'put',
-      `${bucket}/${upload.key}`,
-      '--file',
-      tmpPath,
-      '--content-type',
-      upload.contentType,
-      '--cache-control',
-      upload.cacheControl,
-      '--remote',
-    ], { cwd: root });
+    await withRetry(async () => {
+      await execFileAsync('pnpm', [
+        'exec',
+        'wrangler',
+        'r2',
+        'object',
+        'put',
+        `${bucket}/${upload.key}`,
+        '--file',
+        tmpPath,
+        '--content-type',
+        upload.contentType,
+        '--cache-control',
+        upload.cacheControl,
+        '--remote',
+      ], { cwd: root });
+    }, `upload R2 object (${upload.key})`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
