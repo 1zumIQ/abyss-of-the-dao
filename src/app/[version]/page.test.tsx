@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import RootPage from '../page';
 import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './page';
@@ -27,7 +28,7 @@ async function expectRootRedirect(props: RootPageProps | undefined, path: string
 jest.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -67,9 +68,11 @@ describe('version app routes', () => {
 
   it('renders the version gallery from server data', async () => {
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await VersionGallery({ version: 'v51' })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await VersionGallery({ version: 'v51' })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();

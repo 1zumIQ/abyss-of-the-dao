@@ -18,6 +18,7 @@ jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const root = resolve(import.meta.dirname, '../../../../..');

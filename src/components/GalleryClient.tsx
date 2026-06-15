@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean, debounce } from 'nuqs';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type Affiliation, type CharacterData, type CharacterRecord, type Gender, type RealmTier, type World } from '../domain/character';
+import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey } from '../config/versions';
@@ -17,15 +18,58 @@ interface GalleryClientProps {
   initialVersion: VersionKey;
 }
 
+function useQueryStateSet<T extends string>(
+  key: string,
+  defaultValue: readonly T[]
+) {
+  const [arrayValue, setArrayValue] = useQueryState(
+    key,
+    parseAsArrayOf(parseAsString)
+      .withDefault(defaultValue as T[])
+      .withOptions({ history: 'replace', shallow: true })
+  );
+
+  const setValue = useMemo(() => new Set(arrayValue as T[]), [arrayValue]);
+
+  const setSet = useCallback(
+    (newValue: Set<T> | ((prev: Set<T>) => Set<T>)) => {
+      void setArrayValue((prevArray) => {
+        const prevSet = new Set(prevArray as T[]);
+        const nextSet = typeof newValue === 'function' ? newValue(prevSet) : newValue;
+
+        const isDefault =
+          nextSet.size === defaultValue.length &&
+          defaultValue.every((val) => nextSet.has(val));
+
+        if (isDefault) {
+          return null;
+        }
+        return Array.from(nextSet);
+      });
+    },
+    [setArrayValue, defaultValue]
+  );
+
+  return [setValue, setSet] as const;
+}
+
 export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
   const router = useRouter();
   const { favoriteNames, toggleFavorite, setDefaultVersion } = useUserPreferences();
-  const [query, setQuery] = useState('');
-  const [genders, setGenders] = useState<Set<Gender>>(() => new Set(GENDERS));
-  const [worlds, setWorlds] = useState<Set<World>>(() => new Set(WORLDS));
-  const [realms, setRealms] = useState<Set<RealmTier>>(() => new Set(REALM_TIERS));
-  const [affiliations, setAffiliations] = useState<Set<Affiliation>>(() => new Set(AFFILIATIONS));
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [query, setQuery] = useQueryState('q', {
+    defaultValue: '',
+    history: 'replace',
+    shallow: false,
+    limitUrlUpdates: debounce(300),
+  });
+  const [genders, setGenders] = useQueryStateSet('gender', GENDERS);
+  const [worlds, setWorlds] = useQueryStateSet('world', WORLDS);
+  const [realms, setRealms] = useQueryStateSet('realm', REALM_TIERS);
+  const [affiliations, setAffiliations] = useQueryStateSet('affiliation', AFFILIATIONS);
+  const [favoritesOnly, setFavoritesOnly] = useQueryState(
+    'favorites',
+    parseAsBoolean.withDefault(false).withOptions({ history: 'replace', shallow: true })
+  );
   const [shareToastMessage, setShareToastMessage] = useState('');
   const version = initialVersion;
   const data = initialData;
@@ -60,7 +104,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     setRealms(new Set(REALM_TIERS));
     setAffiliations(new Set(AFFILIATIONS));
     setFavoritesOnly(false);
-  }, []);
+  }, [setQuery, setGenders, setWorlds, setRealms, setAffiliations, setFavoritesOnly]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;

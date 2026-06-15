@@ -20,6 +20,8 @@ const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock }),
+  usePathname: jest.fn(() => window.location.pathname),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const lin = {
