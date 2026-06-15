@@ -25,6 +25,10 @@ describe('server character data', () => {
     expect(dataset.sourceVersion).toBe('v51');
     expect(dataset.characters.length).toBe(dataset.stats.characterCount);
     expect(dataset.characters.some((character) => character.name === '林若悠')).toBe(true);
+    expect(dataset.characters.find((character) => character.name === '林若悠')?.imageSize).toEqual({
+      width: expect.any(Number),
+      height: expect.any(Number),
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

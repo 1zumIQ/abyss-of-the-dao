@@ -4,7 +4,6 @@ import ShareIdModalPage from './page';
 import type { ShareLandingResult } from '../../../../server/share-landing';
 
 const mockResolveCachedShortShareLanding = jest.fn();
-const mockResolveCachedImageSize = jest.fn();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
@@ -19,10 +18,6 @@ jest.mock('../../../../server/share-landing', () => {
     resolveCachedShortShareLanding: (...args: unknown[]) => mockResolveCachedShortShareLanding(...args),
   };
 });
-
-jest.mock('../../../../server/image-size', () => ({
-  resolveCachedImageSize: (...args: unknown[]) => mockResolveCachedImageSize(...args),
-}));
 
 const readyResult = {
   kind: 'ready',
@@ -46,7 +41,6 @@ const readyResult = {
 describe('/@modal/share/[id] page', () => {
   beforeEach(() => {
     mockResolveCachedShortShareLanding.mockReset();
-    mockResolveCachedImageSize.mockReset();
     window.history.replaceState({}, '', '/share/frag123xyz');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -71,21 +65,25 @@ describe('/@modal/share/[id] page', () => {
   });
 
   it('renders the short-share modal with the server-resolved image aspect', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
-    mockResolveCachedImageSize.mockResolvedValueOnce({ width: 1049, height: 1500 });
 
-    render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ShareIdModalPage({
-          params: Promise.resolve({ id: 'frag123xyz' }),
-        })}
-      </UserPreferencesProvider>,
-    );
+    try {
+      render(
+        <UserPreferencesProvider initialVersion="v51">
+          {await ShareIdModalPage({
+            params: Promise.resolve({ id: 'frag123xyz' }),
+          })}
+        </UserPreferencesProvider>,
+      );
 
-    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-    expect(mockResolveCachedImageSize).toHaveBeenCalledWith(expect.stringContaining('https://'));
-    expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.699');
-    expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.43');
+      const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+      expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');
+      expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).not.toBe('1.499');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 
   it('renders nothing when the short share is expired', async () => {

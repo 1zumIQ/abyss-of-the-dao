@@ -215,7 +215,13 @@ describe('real data build', () => {
       ) as {
         schemaVersion: number;
         sourceVersion: string;
-        character: { id: number; name: string; aliases: string[]; image: string };
+        character: {
+          id: number;
+          name: string;
+          aliases: string[];
+          image: string;
+          imageSize?: { width: number; height: number };
+        };
       };
       const manifest = fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/manifest.ts'), 'utf8');
 
@@ -231,9 +237,15 @@ describe('real data build', () => {
           name: '林若悠',
           aliases: ['玉灵宫圣女', '空明幻体'],
           image: expect.stringContaining('https://'),
+          imageSize: {
+            width: expect.any(Number),
+            height: expect.any(Number),
+          },
         },
       });
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
+      expect(linCharacterFile.character.imageSize?.width).toBeGreaterThan(0);
+      expect(linCharacterFile.character.imageSize?.height).toBeGreaterThan(0);
 
       const linEntry = datasetIndex.characters.find((item) => item.name === '林若悠');
       expect(linEntry).toEqual({
