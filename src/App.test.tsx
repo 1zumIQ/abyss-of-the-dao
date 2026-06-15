@@ -16,6 +16,11 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+const mockGetShareAction = jest.fn();
+jest.mock('./app/actions/share', () => ({
+  getShareAction: (...args: unknown[]) => mockGetShareAction(...args),
+}));
+
 const mockData: CharacterData = {
   schemaVersion: 2,
   sourceVersion: 'v51',
@@ -146,6 +151,8 @@ function makeLargeMockData(count: number): CharacterData {
 describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
+    mockGetShareAction.mockReset();
+    mockGetShareAction.mockRejectedValue(new Error('Unexpected getShareAction call'));
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -339,18 +346,13 @@ describe('App', () => {
   it('routes short share landing params to the payload version modal route and cleans the gallery URL', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
     const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
-    jest.mocked(fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          name: '林若悠',
-          version: 'v49',
-          rev: 2,
-          message: '这段很关键',
-          fragment: '功法/能力：空明幻体',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    mockGetShareAction.mockResolvedValueOnce({
+      name: '林若悠',
+      version: 'v49',
+      rev: 2,
+      message: '这段很关键',
+      fragment: '功法/能力：空明幻体',
+    });
 
     renderGallery();
 
@@ -358,7 +360,7 @@ describe('App', () => {
       expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz', MODAL_NAVIGATION_OPTIONS);
     });
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
-    expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
+    expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz');
     expect(window.location.pathname).toBe('/v51');
     expect(window.location.search).toBe('');
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
@@ -380,11 +382,11 @@ describe('App', () => {
   it('keeps retryable short-share URLs intact for later retry', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
     const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
-    jest.mocked(fetch).mockRejectedValueOnce(new Error('temporary share outage'));
+    mockGetShareAction.mockRejectedValueOnce(new Error('temporary share outage'));
 
     renderGallery();
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    await waitFor(() => expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz'));
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', '/v51');
     expect(window.location.pathname).toBe('/v51');

@@ -16,7 +16,6 @@ function gitFiles(paths: string[]): string[] {
 }
 
 const edgeFiles = [
-  'src/app/api/share/route.ts',
   'src/app/share/route.ts',
   'src/app/share/[id]/route.ts',
   'src/app/api/og/route.tsx',

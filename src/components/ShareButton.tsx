@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { VersionKey } from '../config/versions';
+import { createShareAction } from '../app/actions/share';
 
 interface ShareButtonProps {
   characterName: string;
@@ -47,22 +48,14 @@ export function ShareButton({
     try {
       const trimmedMessage = message.trim();
       const trimmedFragment = fragmentText;
-      const response = await fetch('/api/share', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: characterName,
-          version,
-          ...(trimmedFragment ? {} : { rev: 1 }),
-          ...(trimmedMessage ? { message: trimmedMessage } : {}),
-          ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
-        }),
+      const result = await createShareAction({
+        name: characterName,
+        version,
+        ...(trimmedFragment ? {} : { rev: 1 }),
+        ...(trimmedMessage ? { message: trimmedMessage } : {}),
+        ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
       });
-      if (!response.ok) {
-        throw new Error('分享链接生成失败');
-      }
 
-      const result = (await response.json()) as { url?: string };
       if (!result.url) {
         throw new Error('分享链接生成失败');
       }
