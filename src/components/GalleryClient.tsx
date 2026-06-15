@@ -94,7 +94,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
-    router.push(characterPath(version, character.name), { scroll: false });
+    const path = characterPath(version, character.name);
+    const search = window.location.search;
+    router.push(`${path}${search}` as typeof path, { scroll: false });
   }, [router, version]);
 
   const resetFilters = useCallback(() => {

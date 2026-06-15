@@ -8,7 +8,8 @@ describe('modal route navigation', () => {
 
     expect(characterCardSource).toContain('onOpen');
     expect(characterCardSource).toContain('event.preventDefault();');
-    expect(galleryClientSource).toContain('router.push(characterPath');
+    expect(galleryClientSource).toContain('characterPath(');
+    expect(galleryClientSource).toContain('router.push(');
   });
 
   it('keeps the character modal mounted in slots that match root and version-level navigation', () => {
