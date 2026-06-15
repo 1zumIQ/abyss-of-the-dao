@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, type ComponentProps } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
@@ -133,6 +133,45 @@ function setViewportWidth(width: number) {
   window.dispatchEvent(new Event('resize'));
 }
 
+function mockCompletedImageSize(width: number, height: number): () => void {
+  const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
+  const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+  const naturalHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight');
+
+  Object.defineProperties(HTMLImageElement.prototype, {
+    complete: {
+      configurable: true,
+      get: () => true,
+    },
+    naturalWidth: {
+      configurable: true,
+      get: () => width,
+    },
+    naturalHeight: {
+      configurable: true,
+      get: () => height,
+    },
+  });
+
+  return () => {
+    if (completeDescriptor) {
+      Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
+    } else {
+      Reflect.deleteProperty(HTMLImageElement.prototype, 'complete');
+    }
+    if (naturalWidthDescriptor) {
+      Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', naturalWidthDescriptor);
+    } else {
+      Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalWidth');
+    }
+    if (naturalHeightDescriptor) {
+      Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', naturalHeightDescriptor);
+    } else {
+      Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
+    }
+  };
+}
+
 function renderShellElement({
   character = lin,
   navigationCharacters = [lin, qiao],
@@ -141,6 +180,7 @@ function renderShellElement({
   initialVersion = 'v51',
   availableVersions,
   shareLanding,
+  closeToPath,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -149,6 +189,7 @@ function renderShellElement({
   initialVersion?: VersionKey;
   availableVersions?: VersionKey[];
   shareLanding?: ShareLandingPayload;
+  closeToPath?: import('next').Route;
 } = {}) {
   return (
     <UserPreferencesProvider initialVersion={initialVersion}>
@@ -159,6 +200,7 @@ function renderShellElement({
         navigationCharacters={navigationCharacters}
         shareLanding={shareLanding}
         availableVersions={availableVersions}
+        closeToPath={closeToPath}
       />
     </UserPreferencesProvider>
   );
@@ -167,6 +209,25 @@ function renderShellElement({
 function renderShell(options: Parameters<typeof renderShellElement>[0] = {}) {
   return render(
     renderShellElement(options),
+  );
+}
+
+function renderShellWithInitialImageSize(initialImageSize: { width: number; height: number }) {
+  const ModalShellWithInitialImageSize = CharacterModalShell as React.ComponentType<
+    ComponentProps<typeof CharacterModalShell> & {
+      initialImageSize: { width: number; height: number };
+    }
+  >;
+
+  return render(
+    <UserPreferencesProvider initialVersion="v51">
+      <ModalShellWithInitialImageSize
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        initialImageSize={initialImageSize}
+      />
+    </UserPreferencesProvider>,
   );
 }
 
@@ -226,6 +287,24 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
+  it('closes a share-entry modal by replacing to the clean gallery route', async () => {
+    const user = userEvent.setup();
+    const restoreHistoryLength = mockHistoryLength(4);
+    window.history.replaceState({}, '', '/share/frag123xyz');
+
+    try {
+      renderShell({ closeToPath: '/v51' });
+      await waitForPreferenceHydration();
+
+      await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(replaceMock).toHaveBeenCalledWith('/v51');
+      expect(backMock).not.toHaveBeenCalled();
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
   it('does not read persisted modal navigation depth into the initial render output', () => {
     window.history.replaceState({}, '', currentLinPath());
     setModalNavigationSession(1, currentLinPath());
@@ -282,6 +361,34 @@ describe('CharacterModalShell', () => {
     expect(dialog).toHaveClass('c-character-modal--route');
     expect(dialog).not.toHaveClass('is-collapsed');
     expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
+  });
+
+  it('hydrates completed route images into the mobile image aspect', async () => {
+    setViewportWidth(390);
+    const restoreImageSize = mockCompletedImageSize(1000, 1250);
+
+    try {
+      renderShell();
+      await waitForPreferenceHydration();
+
+      const dialog = screen.getByRole('dialog', { name: '林若悠' });
+      await waitFor(() => {
+        expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.8');
+      });
+      expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
+    } finally {
+      restoreImageSize();
+    }
+  });
+
+  it('uses a server-provided image size for the initial route modal aspect', async () => {
+    setViewportWidth(390);
+    renderShellWithInitialImageSize({ width: 1049, height: 1500 });
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.699');
+    expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.43');
   });
 
   it('collapses the mobile route modal from the scroll cue', async () => {

@@ -13,10 +13,22 @@ export function generateStaticParams() {
   return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
 }
 
-export async function VersionGallery({ version }: { version: VersionKey }) {
+export async function VersionGallery({
+  version,
+  initialShareToastMessage,
+}: {
+  version: VersionKey;
+  initialShareToastMessage?: string;
+}) {
   const data = await getVersionDataset(version);
 
-  return <GalleryClient initialData={data} initialVersion={version} />;
+  return (
+    <GalleryClient
+      initialData={data}
+      initialVersion={version}
+      initialShareToastMessage={initialShareToastMessage}
+    />
+  );
 }
 
 export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {

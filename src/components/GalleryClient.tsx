@@ -10,12 +10,12 @@ import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type CharacterData, type Ch
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey } from '../config/versions';
-import { ShareLandingController } from './ShareLandingController';
 import { useUserPreferences } from './UserPreferencesProvider';
 
 interface GalleryClientProps {
   initialData: CharacterData;
   initialVersion: VersionKey;
+  initialShareToastMessage?: string;
 }
 
 function useQueryStateSet<T extends string>(
@@ -53,7 +53,7 @@ function useQueryStateSet<T extends string>(
   return [setValue, setSet] as const;
 }
 
-export function GalleryClient({ initialData, initialVersion }: GalleryClientProps) {
+export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const router = useRouter();
   const { favoriteNames, toggleFavorite, setDefaultVersion } = useUserPreferences();
   const [query, setQuery] = useQueryState('q', {
@@ -70,7 +70,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
     'favorites',
     parseAsBoolean.withDefault(false).withOptions({ history: 'replace', shallow: true })
   );
-  const [shareToastMessage, setShareToastMessage] = useState('');
+  const [shareToastMessage, setShareToastMessage] = useState(initialShareToastMessage ?? '');
   const version = initialVersion;
   const data = initialData;
 
@@ -114,8 +114,6 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
 
   return (
     <main className="l-app-shell">
-      <ShareLandingController onToast={setShareToastMessage} />
-
       <header className="c-page-header">
         <div className="c-page-header__copy">
           <h1>《道渊》人物小全</h1>

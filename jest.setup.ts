@@ -29,6 +29,13 @@ Object.assign(globalThis, {
   Response,
 });
 
+if (typeof performance.markResourceTiming !== 'function') {
+  Object.defineProperty(performance, 'markResourceTiming', {
+    configurable: true,
+    value: () => undefined,
+  });
+}
+
 if (!HTMLElement.prototype.hasPointerCapture) {
   HTMLElement.prototype.hasPointerCapture = () => false;
 }
