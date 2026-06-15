@@ -116,7 +116,7 @@ export function ShareButton({
       </Button>
 
       {isOpen && createPortal(
-        <div className="l-modal-backdrop c-share-dialog-backdrop" style={{ zIndex: 60 }} onMouseDown={() => setDialogOpen(false)}>
+        <div className="l-modal-backdrop c-share-dialog-backdrop" onMouseDown={() => setDialogOpen(false)}>
           <div className="c-share-dialog" onMouseDown={e => e.stopPropagation()}>
             <div className="c-share-dialog__header">
               <h3>{dialogTitle ?? `分享 ${characterName}`}</h3>
