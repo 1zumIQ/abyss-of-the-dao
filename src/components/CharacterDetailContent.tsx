@@ -746,6 +746,7 @@ export interface CharacterDetailContentProps {
   onContentScroll?: (event: UIEvent<HTMLDivElement>) => void;
   summaryRef?: Ref<HTMLDivElement>;
   mobileActionMenu?: ReactNode;
+  isLargeImageLoaded?: boolean;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -779,6 +780,7 @@ export function CharacterDetailContent({
   onContentScroll,
   summaryRef,
   mobileActionMenu,
+  isLargeImageLoaded = true,
 }: CharacterDetailContentProps) {
   const allMatchableNames = useMemo(() => {
     const names: string[] = [];
@@ -817,11 +819,23 @@ export function CharacterDetailContent({
       <div className="c-character-modal__media" style={mediaStyle}>
         {charImage && !imageFailed ? (
           <>
-            <div className="c-character-modal__media-blur-bg" style={{ backgroundImage: `url(${charImage})` }} />
+            <div
+              className="c-character-modal__media-blur-bg"
+              style={{ backgroundImage: `url(${character.imageThumb || charImage})` }}
+            />
+            {character.imageThumb && (
+              <img
+                src={character.imageThumb}
+                alt=""
+                className={`c-character-modal__media-image--thumb ${isLargeImageLoaded ? 'is-hidden' : ''}`}
+                aria-hidden="true"
+              />
+            )}
             <img
               ref={imageRef}
               src={charImage}
               alt={character.name}
+              className={`c-character-modal__media-image--large ${isLargeImageLoaded ? 'is-loaded' : ''}`}
               onLoad={onImageLoad}
               onError={onImageError}
             />

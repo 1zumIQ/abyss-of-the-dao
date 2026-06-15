@@ -678,8 +678,10 @@ export function CharacterModalShell({
   const characterStateKey = `${version}:${character.id}:${character.name}:${image ?? ''}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterStateKey);
   const [imageFailed, setImageFailed] = useState(false);
-  const [mediaAspect, setMediaAspect] = useState(() => getInitialModalMediaAspect(initialImageSize));
-  const [imageAspect, setImageAspect] = useState(() => getInitialModalImageAspect(initialImageSize));
+  const initialSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
+  const [mediaAspect, setMediaAspect] = useState(() => getInitialModalMediaAspect(initialSize));
+  const [imageAspect, setImageAspect] = useState(() => getInitialModalImageAspect(initialSize));
+  const [isLargeImageLoaded, setIsLargeImageLoaded] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
   const [isCollapsing, setIsCollapsing] = useState(false);
@@ -703,8 +705,10 @@ export function CharacterModalShell({
   if (characterStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterStateKey);
     setImageFailed(false);
-    setMediaAspect(getInitialModalMediaAspect(initialImageSize));
-    setImageAspect(getInitialModalImageAspect(initialImageSize));
+    setIsLargeImageLoaded(false);
+    const nextSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
+    setMediaAspect(getInitialModalMediaAspect(nextSize));
+    setImageAspect(getInitialModalImageAspect(nextSize));
     setIsCollapsed(false);
     setIsExpanding(false);
     setIsCollapsing(false);
@@ -1232,6 +1236,7 @@ export function CharacterModalShell({
     const { naturalWidth, naturalHeight } = imageElement;
     setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
     setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
+    setIsLargeImageLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -1261,8 +1266,9 @@ export function CharacterModalShell({
 
   function handleImageError() {
     setImageFailed(true);
-    setMediaAspect(getInitialModalMediaAspect(initialImageSize));
-    setImageAspect(getInitialModalImageAspect(initialImageSize));
+    const fallbackSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
+    setMediaAspect(getInitialModalMediaAspect(fallbackSize));
+    setImageAspect(getInitialModalImageAspect(fallbackSize));
   }
 
   useEffect(() => {
@@ -1490,6 +1496,7 @@ export function CharacterModalShell({
             imageRef={imgRef}
             onImageLoad={handleImageLoad}
             onImageError={handleImageError}
+            isLargeImageLoaded={isLargeImageLoaded}
             contentRef={contentRef}
             contentClassName={(isCollapsing || isExpanding) ? 'is-transitioning' : undefined}
             onContentScroll={handleMobileScroll}
