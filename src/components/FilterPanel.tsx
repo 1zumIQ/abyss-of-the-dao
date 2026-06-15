@@ -229,7 +229,7 @@ export function VersionControl({
         <SelectTrigger id={selectId} aria-labelledby={labelId} className="c-image-version-control__select" size="sm">
           <SelectValue>{VERSION_LABELS[version]}</SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent position="popper" className="min-w-0 w-(--radix-select-trigger-width)">
           <SelectGroup>
             {VERSION_SELECTOR_ORDER.map((item) => (
               <SelectItem key={item} value={item}>
