@@ -82,12 +82,15 @@ function genderSymbol(gender: Gender): string {
 }
 
 function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
-  const image = characterImageFor(character, version);
-  const imageFailureKey = image ? `${character.id}:${image}` : null;
+  const imageCandidates = [character.imageThumb, characterImageFor(character, version)]
+    .filter((candidate): candidate is string => Boolean(candidate))
+    .filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
   const affiliation = character.affiliation || '宗门/势力未载';
   const summary = cardSummary(character);
-  const [failedImageKey, setFailedImageKey] = useState<string | null>(null);
-  const imageFailed = imageFailureKey !== null && failedImageKey === imageFailureKey;
+  const imageSetKey = `${character.id}:${imageCandidates.join('|')}`;
+  const [imageFailureState, setImageFailureState] = useState({ imageSetKey, failedCount: 0 });
+  const failedCount = imageFailureState.imageSetKey === imageSetKey ? imageFailureState.failedCount : 0;
+  const image = !deferImage ? imageCandidates[failedCount] : undefined;
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
@@ -102,7 +105,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
           onOpen(character);
         }}
       >
-        {image && !imageFailed && !deferImage ? <img src={image} alt={character.name} loading={imageLoading} decoding="async" onError={() => setFailedImageKey(imageFailureKey)} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        {image ? <img src={image} alt={character.name} loading={imageLoading} decoding="async" onError={() => setImageFailureState((state) => ({ imageSetKey, failedCount: state.imageSetKey === imageSetKey ? state.failedCount + 1 : 1 }))} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
         <div className="c-character-card__body">
           <div className="c-character-card__heading">
             <div className="c-character-card__title-line">

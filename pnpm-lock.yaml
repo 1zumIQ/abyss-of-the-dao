@@ -126,6 +126,9 @@ importers:
       jest-environment-jsdom:
         specifier: ^30.4.1
         version: 30.4.1
+      sharp:
+        specifier: 0.34.5
+        version: 0.34.5
       tsx:
         specifier: ^4.19.2
         version: 4.22.4

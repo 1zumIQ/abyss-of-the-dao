@@ -109,6 +109,8 @@ export interface CharacterRecord {
   rawText: string;
   image: string;
   imageSize?: CharacterImageSize;
+  imageThumb?: string;
+  imageThumbSize?: CharacterImageSize;
 }
 
 export interface CharacterData {

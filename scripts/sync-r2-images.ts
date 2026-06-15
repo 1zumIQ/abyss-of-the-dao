@@ -1,0 +1,585 @@
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import sharp, { type ResizeOptions, type Sharp, type WebpOptions } from 'sharp';
+import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
+import { extractImageMapFromDeclaration } from './data-cleaner';
+
+const execFileAsync = promisify(execFile);
+
+const root = process.cwd();
+const DEFAULT_BUCKET = 'daoyuan';
+const DEFAULT_CDN_BASE_URL = 'https://cdn.daoyuan.mayuworld.com';
+const CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const DEFAULT_THUMB_SIZE = { width: 512, height: 768 };
+const VARIANT_CONFIG = {
+  portrait: {
+    format: 'webp',
+    lossless: true,
+    effort: 6,
+    exact: true,
+  },
+  thumb: {
+    format: 'webp',
+    width: DEFAULT_THUMB_SIZE.width,
+    height: DEFAULT_THUMB_SIZE.height,
+    fit: 'cover',
+    position: 'centre',
+    quality: 88,
+    effort: 6,
+    smartSubsample: true,
+  },
+} as const;
+
+export type ImageAssetVariant = 'portrait' | 'thumb';
+
+export interface SourceImageEntry {
+  version: ConcreteVersionKey;
+  name: string;
+  sourceUrl: string;
+}
+
+export interface ImageAssetVariantRecord {
+  key: string;
+  url: string;
+  hash: string;
+  outputHash?: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+export interface ImageAssetManifestEntry extends SourceImageEntry {
+  sourceHash: string;
+  variantConfigFingerprint: string;
+  variants: Record<ImageAssetVariant, ImageAssetVariantRecord>;
+}
+
+export interface ImageAssetManifest {
+  schemaVersion: 1;
+  generatedAt: string;
+  variantConfigFingerprint: string;
+  entries: Record<string, ImageAssetManifestEntry>;
+}
+
+export interface ImageAssetUpload {
+  key: string;
+  bytes: Buffer;
+  contentType: 'image/webp';
+  cacheControl: typeof CACHE_CONTROL;
+}
+
+export interface ImageVariantOutput {
+  bytes: Buffer;
+  info: {
+    format: string;
+    width: number;
+    height: number;
+    size: number;
+  };
+}
+
+export interface ImageVariantOutputs {
+  portrait: ImageVariantOutput;
+  thumb: ImageVariantOutput;
+}
+
+export interface TransformImageVariantOptions {
+  thumb?: {
+    width?: number;
+    height?: number;
+    kernel?: ResizeOptions['kernel'];
+  };
+}
+
+export interface SyncImageAssetsOptions {
+  entries: SourceImageEntry[];
+  manifest: ImageAssetManifest;
+  bucket?: string;
+  cdnBaseUrl?: string;
+  force?: boolean;
+  dryRun?: boolean;
+  verifyContent?: boolean;
+  now?: () => Date;
+  fetchImage?: (entry: SourceImageEntry) => Promise<Buffer>;
+  uploadObject?: (upload: ImageAssetUpload) => Promise<void>;
+}
+
+type RawSourceJson = {
+  data?: {
+    extensions?: {
+      regex_scripts?: Array<{
+        scriptName?: unknown;
+        replaceString?: unknown;
+      }>;
+    };
+  };
+};
+
+function hashBuffer(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(',')}]`;
+  }
+
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, nested]) => `${JSON.stringify(key)}:${stableJson(nested)}`)
+      .join(',')}}`;
+  }
+
+  return JSON.stringify(value);
+}
+
+export function createVariantConfigFingerprint(): string {
+  return createHash('sha256').update(stableJson(VARIANT_CONFIG)).digest('hex').slice(0, 16);
+}
+
+export function createImageAssetManifest(now: Date = new Date(0)): ImageAssetManifest {
+  return {
+    schemaVersion: 1,
+    generatedAt: now.toISOString(),
+    variantConfigFingerprint: createVariantConfigFingerprint(),
+    entries: {},
+  };
+}
+
+export function manifestEntryKey(version: ConcreteVersionKey, name: string): string {
+  return `${version}:${name}`;
+}
+
+export function buildImageAssetKey({
+  version,
+  name,
+  variant,
+  hash,
+  ext,
+}: {
+  version: ConcreteVersionKey;
+  name: string;
+  variant: ImageAssetVariant;
+  hash: string;
+  ext: 'webp';
+}): string {
+  return `characters/${version}/images/${name}.${variant}.${hash}.${ext}`;
+}
+
+export function buildImageAssetUrl(cdnBaseUrl: string, key: string): string {
+  const base = cdnBaseUrl.replace(/\/+$/, '');
+  const encodedKey = key.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+  return `${base}/${encodedKey}`;
+}
+
+export function selectHashPrefix(fullHash: string, isTaken: (prefix: string) => boolean): string {
+  const shortPrefix = fullHash.slice(0, 6);
+  if (!isTaken(shortPrefix)) return shortPrefix;
+  return fullHash.slice(0, 10);
+}
+
+export function calculateGalleryCoverCrop(width: number, height: number): { left: number; top: number; width: number; height: number } {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
+    throw new Error(`Invalid image dimensions: ${width}x${height}`);
+  }
+
+  const ratioUnit = Math.max(1, Math.floor(Math.min(width / 2, height / 3)));
+  const cropWidth = Math.min(width, ratioUnit * 2);
+  const cropHeight = Math.min(height, ratioUnit * 3);
+  return {
+    left: Math.max(0, Math.round((width - cropWidth) / 2)),
+    top: Math.max(0, Math.round((height - cropHeight) / 2)),
+    width: cropWidth,
+    height: cropHeight,
+  };
+}
+
+function thumbOutputSize(crop: { width: number; height: number }, target: { width: number; height: number }) {
+  const outputUnit = Math.max(1, Math.floor(Math.min(
+    crop.width / 2,
+    crop.height / 3,
+    target.width / 2,
+    target.height / 3,
+  )));
+  return {
+    width: outputUnit * 2,
+    height: outputUnit * 3,
+  };
+}
+
+async function toWebpBuffer(image: Sharp, options: WebpOptions): Promise<ImageVariantOutput> {
+  const { data, info } = await image.webp(options).toBuffer({ resolveWithObject: true });
+  return {
+    bytes: data,
+    info: {
+      format: info.format,
+      width: info.width,
+      height: info.height,
+      size: info.size,
+    },
+  };
+}
+
+export async function transformImageVariants(
+  source: Buffer,
+  options: TransformImageVariantOptions = {},
+): Promise<ImageVariantOutputs> {
+  const metadata = await sharp(source).metadata();
+  if (!metadata.width || !metadata.height) {
+    throw new Error('Unable to read source image dimensions');
+  }
+
+  const thumbTarget = {
+    width: options.thumb?.width ?? DEFAULT_THUMB_SIZE.width,
+    height: options.thumb?.height ?? DEFAULT_THUMB_SIZE.height,
+  };
+  const crop = calculateGalleryCoverCrop(metadata.width, metadata.height);
+  const output = thumbOutputSize(crop, thumbTarget);
+
+  const portrait = await toWebpBuffer(
+    sharp(source),
+    VARIANT_CONFIG.portrait,
+  );
+  const thumb = await toWebpBuffer(
+    sharp(source)
+      .extract(crop)
+      .resize(output.width, output.height, {
+        fit: 'fill',
+        kernel: options.thumb?.kernel,
+      }),
+    {
+      quality: VARIANT_CONFIG.thumb.quality,
+      effort: VARIANT_CONFIG.thumb.effort,
+      smartSubsample: VARIANT_CONFIG.thumb.smartSubsample,
+    },
+  );
+
+  return { portrait, thumb };
+}
+
+function hasReusableManifestEntry(
+  entry: SourceImageEntry,
+  existing: ImageAssetManifestEntry | undefined,
+  variantConfigFingerprint: string,
+): existing is ImageAssetManifestEntry {
+  return Boolean(
+    existing
+    && existing.sourceUrl === entry.sourceUrl
+    && existing.sourceHash
+    && existing.variantConfigFingerprint === variantConfigFingerprint
+    && existing.variants.portrait?.url
+    && existing.variants.thumb?.url,
+  );
+}
+
+function usedVariantKeys(manifest: ImageAssetManifest, currentEntryKey: string): Set<string> {
+  const used = new Set<string>();
+  for (const [entryKey, entry] of Object.entries(manifest.entries)) {
+    if (entryKey === currentEntryKey) continue;
+    used.add(entry.variants.portrait.key);
+    used.add(entry.variants.thumb.key);
+  }
+  return used;
+}
+
+function isVariantKeyCollision(
+  key: string,
+  existingVariant: ImageAssetVariantRecord | undefined,
+  outputHash: string,
+  usedKeys: ReadonlySet<string>,
+): boolean {
+  if (usedKeys.has(key)) return true;
+  return Boolean(
+    existingVariant
+    && existingVariant.key === key
+    && existingVariant.outputHash
+    && existingVariant.outputHash !== outputHash,
+  );
+}
+
+async function defaultFetchImage(entry: SourceImageEntry): Promise<Buffer> {
+  const response = await fetch(entry.sourceUrl);
+  if (!response.ok) {
+    throw new Error(`Failed to download ${entry.sourceUrl}: ${response.status} ${response.statusText}`);
+  }
+  return Buffer.from(await response.arrayBuffer());
+}
+
+async function defaultUploadObject(bucket: string, upload: ImageAssetUpload): Promise<void> {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-r2-image-'));
+  const tmpPath = path.join(tmpDir, path.basename(upload.key));
+
+  try {
+    fs.writeFileSync(tmpPath, upload.bytes);
+    await execFileAsync('pnpm', [
+      'exec',
+      'wrangler',
+      'r2',
+      'object',
+      'put',
+      `${bucket}/${upload.key}`,
+      '--file',
+      tmpPath,
+      '--content-type',
+      upload.contentType,
+      '--cache-control',
+      upload.cacheControl,
+      '--remote',
+    ], { cwd: root });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+export async function syncImageAssets({
+  entries,
+  manifest,
+  bucket = DEFAULT_BUCKET,
+  cdnBaseUrl = DEFAULT_CDN_BASE_URL,
+  force = false,
+  dryRun = false,
+  verifyContent = false,
+  now = () => new Date(),
+  fetchImage = defaultFetchImage,
+  uploadObject = (upload) => defaultUploadObject(bucket, upload),
+}: SyncImageAssetsOptions): Promise<ImageAssetManifest> {
+  const variantConfigFingerprint = createVariantConfigFingerprint();
+  const nextManifest: ImageAssetManifest = {
+    schemaVersion: 1,
+    generatedAt: now().toISOString(),
+    variantConfigFingerprint,
+    entries: { ...manifest.entries },
+  };
+  const failures: string[] = [];
+
+  for (const entry of entries) {
+    const entryKey = manifestEntryKey(entry.version, entry.name);
+    const existing = manifest.entries[entryKey];
+
+    if (!force && !verifyContent && hasReusableManifestEntry(entry, existing, variantConfigFingerprint)) {
+      nextManifest.entries[entryKey] = existing;
+      continue;
+    }
+
+    try {
+      const source = await fetchImage(entry);
+      const sourceHash = hashBuffer(source);
+
+      if (
+        !force
+        && verifyContent
+        && hasReusableManifestEntry(entry, existing, variantConfigFingerprint)
+        && existing.sourceHash === sourceHash
+      ) {
+        nextManifest.entries[entryKey] = existing;
+        continue;
+      }
+
+      const variants = await transformImageVariants(source);
+      const usedKeys = usedVariantKeys(manifest, entryKey);
+      const variantRecords = {} as Record<ImageAssetVariant, ImageAssetVariantRecord>;
+
+      for (const variant of ['portrait', 'thumb'] as const) {
+        const output = variants[variant];
+        const outputHash = hashBuffer(output.bytes);
+        const hash = selectHashPrefix(outputHash, (prefix) => (
+          isVariantKeyCollision(buildImageAssetKey({
+            version: entry.version,
+            name: entry.name,
+            variant,
+            hash: prefix,
+            ext: 'webp',
+          }), existing?.variants[variant], outputHash, usedKeys)
+        ));
+        const key = buildImageAssetKey({
+          version: entry.version,
+          name: entry.name,
+          variant,
+          hash,
+          ext: 'webp',
+        });
+        usedKeys.add(key);
+
+        variantRecords[variant] = {
+          key,
+          url: buildImageAssetUrl(cdnBaseUrl, key),
+          hash,
+          outputHash,
+          width: output.info.width,
+          height: output.info.height,
+          bytes: output.info.size,
+        };
+
+        if (!dryRun) {
+          await uploadObject({
+            key,
+            bytes: output.bytes,
+            contentType: 'image/webp',
+            cacheControl: CACHE_CONTROL,
+          });
+        }
+      }
+
+      nextManifest.entries[entryKey] = {
+        ...entry,
+        sourceHash,
+        variantConfigFingerprint,
+        variants: variantRecords,
+      };
+    } catch (error) {
+      failures.push(`${entry.version}:${entry.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`Failed to sync ${failures.length} image asset(s):\n${failures.join('\n')}`);
+  }
+
+  return sortManifest(nextManifest);
+}
+
+function sortManifest(manifest: ImageAssetManifest): ImageAssetManifest {
+  return {
+    ...manifest,
+    entries: Object.fromEntries(
+      Object.entries(manifest.entries).sort(([left], [right]) => left.localeCompare(right)),
+    ),
+  };
+}
+
+function sourcePathForVersion(version: ConcreteVersionKey): string {
+  const filenames = {
+    v49: '《道渊》4.9版本.json',
+    v50: '《道渊》5.0版本.json',
+    v51: '《道渊》5.1版本.json',
+  } as const satisfies Record<ConcreteVersionKey, string>;
+  return path.join(root, 'data', filenames[version]);
+}
+
+function readJson(pathname: string): unknown {
+  return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
+}
+
+function getMvuStatusScript(source: unknown): string {
+  const scripts = (source as RawSourceJson).data?.extensions?.regex_scripts;
+  if (!Array.isArray(scripts)) {
+    throw new Error('Missing data.extensions.regex_scripts');
+  }
+
+  const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
+  if (typeof script?.replaceString !== 'string') {
+    throw new Error('Missing enabled MVU状态栏 replaceString');
+  }
+
+  return script.replaceString;
+}
+
+export function readSourceImageEntries(versions: readonly ConcreteVersionKey[] = CONCRETE_VERSION_KEYS): SourceImageEntry[] {
+  const entries: SourceImageEntry[] = [];
+
+  for (const version of versions) {
+    const source = readJson(sourcePathForVersion(version));
+    const imageMap = extractImageMapFromDeclaration(getMvuStatusScript(source), 'charPortraits');
+
+    for (const [name, sourceUrl] of Object.entries(imageMap)) {
+      if (sourceUrl) entries.push({ version, name, sourceUrl });
+    }
+  }
+
+  return entries;
+}
+
+export function readImageAssetManifest(pathname = path.join(root, 'data', 'image-assets.json')): ImageAssetManifest {
+  if (!fs.existsSync(pathname)) {
+    return createImageAssetManifest();
+  }
+
+  const manifest = readJson(pathname) as Partial<ImageAssetManifest>;
+  return {
+    schemaVersion: 1,
+    generatedAt: typeof manifest.generatedAt === 'string' ? manifest.generatedAt : new Date(0).toISOString(),
+    variantConfigFingerprint: typeof manifest.variantConfigFingerprint === 'string'
+      ? manifest.variantConfigFingerprint
+      : createVariantConfigFingerprint(),
+    entries: manifest.entries && typeof manifest.entries === 'object' ? manifest.entries as ImageAssetManifest['entries'] : {},
+  };
+}
+
+export function writeImageAssetManifest(manifest: ImageAssetManifest, pathname = path.join(root, 'data', 'image-assets.json')): void {
+  fs.mkdirSync(path.dirname(pathname), { recursive: true });
+  fs.writeFileSync(pathname, `${JSON.stringify(sortManifest(manifest), null, 2)}\n`, 'utf8');
+}
+
+function parseVersions(value: string | undefined): ConcreteVersionKey[] {
+  if (!value) return [...CONCRETE_VERSION_KEYS];
+  const versions = value.split(',').map((item) => item.trim()).filter(Boolean);
+  for (const version of versions) {
+    if (!CONCRETE_VERSION_KEYS.includes(version as ConcreteVersionKey)) {
+      throw new Error(`Invalid version: ${version}`);
+    }
+  }
+  return versions as ConcreteVersionKey[];
+}
+
+function parseArgs(argv: string[]) {
+  const args = {
+    versions: [...CONCRETE_VERSION_KEYS] as ConcreteVersionKey[],
+    force: false,
+    dryRun: false,
+    verifyContent: false,
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--force') args.force = true;
+    else if (arg === '--dry-run') args.dryRun = true;
+    else if (arg === '--verify-content') args.verifyContent = true;
+    else if (arg === '--versions') {
+      index += 1;
+      if (!argv[index]) {
+        throw new Error('Missing value for --versions');
+      }
+      args.versions = parseVersions(argv[index]);
+    } else if (arg.startsWith('--versions=')) {
+      args.versions = parseVersions(arg.slice('--versions='.length));
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+
+  return args;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const manifestPath = path.join(root, 'data', 'image-assets.json');
+  const manifest = readImageAssetManifest(manifestPath);
+  const entries = readSourceImageEntries(args.versions);
+  const nextManifest = await syncImageAssets({
+    entries,
+    manifest,
+    force: args.force,
+    dryRun: args.dryRun,
+    verifyContent: args.verifyContent,
+  });
+
+  if (!args.dryRun) {
+    writeImageAssetManifest(nextManifest, manifestPath);
+  }
+
+  const syncedCount = Object.keys(nextManifest.entries).length;
+  console.log(`[sync:images:r2] ${args.dryRun ? 'dry run: ' : ''}${syncedCount} manifest entries`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

@@ -220,7 +220,9 @@ describe('real data build', () => {
           name: string;
           aliases: string[];
           image: string;
+          imageThumb?: string;
           imageSize?: { width: number; height: number };
+          imageThumbSize?: { width: number; height: number };
         };
       };
       const manifest = fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/manifest.ts'), 'utf8');
@@ -243,6 +245,13 @@ describe('real data build', () => {
           },
         },
       });
+      if (linCharacterFile.character.imageThumb) {
+        expect(linCharacterFile.character.imageThumb).toContain('https://cdn.daoyuan.mayuworld.com/');
+        expect(linCharacterFile.character.imageThumbSize).toEqual({
+          width: expect.any(Number),
+          height: expect.any(Number),
+        });
+      }
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
       expect(linCharacterFile.character.imageSize?.width).toBeGreaterThan(0);
       expect(linCharacterFile.character.imageSize?.height).toBeGreaterThan(0);
