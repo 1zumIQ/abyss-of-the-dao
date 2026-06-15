@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { GalleryClient } from './components/GalleryClient';
 import { UserPreferencesProvider } from './components/UserPreferencesProvider';
@@ -8,10 +9,11 @@ import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences
 import type { VersionKey } from './config/versions';
 
 const pushMock = jest.fn();
+const replaceMock = jest.fn();
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -92,12 +94,14 @@ function renderGallery(options: { initialData?: CharacterData; initialVersion?: 
   const initialVersion = options.initialVersion ?? 'v51';
 
   return render(
-    <UserPreferencesProvider initialVersion={initialVersion}>
-      <GalleryClient
-        initialData={options.initialData ?? mockData}
-        initialVersion={initialVersion}
-      />
-    </UserPreferencesProvider>,
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion={initialVersion}>
+        <GalleryClient
+          initialData={options.initialData ?? mockData}
+          initialVersion={initialVersion}
+        />
+      </UserPreferencesProvider>
+    </NuqsAdapter>,
   );
 }
 
@@ -151,6 +155,7 @@ function makeLargeMockData(count: number): CharacterData {
 describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
+    replaceMock.mockClear();
     mockGetShareAction.mockReset();
     mockGetShareAction.mockRejectedValue(new Error('Unexpected getShareAction call'));
     window.history.replaceState({}, '', '/v51');
