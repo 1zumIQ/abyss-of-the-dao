@@ -18,9 +18,12 @@ import {
 import { findDatasetCharacterByName } from './dataset';
 import { getQueryParam, getRequestOrigin } from './request-url';
 import { upstashShareStore, type ShareStore } from './share-store';
-import notoSansSc400 from '@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff?inline';
-import notoSansSc700 from '@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-700-normal.woff?inline';
-import notoSansSc900 from '@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-900-normal.woff?inline';
+const FONT_URLS = {
+  400: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-400-normal.woff',
+  700: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-700-normal.woff',
+  900: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-900-normal.woff',
+};
+
 
 type ImageResponseFont = {
   name: string;
@@ -33,7 +36,6 @@ type ImageResponseOptions = {
   height: number;
   fonts?: ImageResponseFont[];
 };
-type InlineFontAsset = string | Uint8Array | ArrayBuffer;
 type ImageResponseLike = new (element: React.ReactElement, options: ImageResponseOptions) => Response;
 type FragmentLine = {
   kind: 'heading' | 'quote' | 'list' | 'text';
@@ -118,53 +120,33 @@ const FRAGMENT_MESSAGE_FONT_SIZE = 22;
 const FRAGMENT_MESSAGE_FONT_WEIGHT = 650;
 const FRAGMENT_MESSAGE_LINE_HEIGHT = 1.34;
 const FRAGMENT_MESSAGE_MAX_LINES = 3;
-const OG_FONT_SOURCES = [
-  {
-    weight: 400,
-    data: notoSansSc400,
-  },
-  {
-    weight: 700,
-    data: notoSansSc700,
-  },
-  {
-    weight: 900,
-    data: notoSansSc900,
-  },
-] as const;
 let ogFontsPromise: Promise<ImageResponseFont[]> | null = null;
 
 async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
-  ogFontsPromise ??= Promise.resolve(
-    OG_FONT_SOURCES.map(({ weight, data }) => ({
-      name: OG_FONT_NAME,
-      data: inlineFontAssetToArrayBuffer(data),
-      weight,
-      style: 'normal' as const,
-    }))
-  );
+  if (ogFontsPromise) {
+    return ogFontsPromise;
+  }
+
+  ogFontsPromise = (async () => {
+    return Promise.all(
+      Object.entries(FONT_URLS).map(async ([weightStr, url]) => {
+        const weight = parseInt(weightStr, 10) as 400 | 700 | 900;
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch font from ${url}: ${response.statusText}`);
+        }
+        const data = await response.arrayBuffer();
+        return {
+          name: OG_FONT_NAME,
+          data,
+          weight,
+          style: 'normal' as const,
+        };
+      })
+    );
+  })();
 
   return ogFontsPromise;
-}
-
-function inlineFontAssetToArrayBuffer(asset: InlineFontAsset): ArrayBuffer {
-  if (asset instanceof ArrayBuffer) return asset.slice(0);
-  if (asset instanceof Uint8Array) {
-    const buffer = new ArrayBuffer(asset.byteLength);
-    new Uint8Array(buffer).set(asset);
-    return buffer;
-  }
-
-  const commaIndex = asset.indexOf(',');
-  const isDataUrl = asset.startsWith('data:') && commaIndex >= 0;
-  const metadata = isDataUrl ? asset.slice(0, commaIndex) : '';
-  const payload = isDataUrl ? asset.slice(commaIndex + 1) : asset;
-  const binary = metadata.includes(';base64') ? atob(payload) : decodeURIComponent(payload);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes.buffer;
 }
 
 function getImageResponseOptions(fonts: ImageResponseFont[]): ImageResponseOptions {

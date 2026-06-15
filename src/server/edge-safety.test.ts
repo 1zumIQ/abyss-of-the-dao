@@ -19,6 +19,7 @@ const edgeFiles = [
   'src/app/api/share/route.ts',
   'src/app/share/route.ts',
   'src/app/share/[id]/route.ts',
+  'src/app/api/og/route.tsx',
   'src/server/dataset.ts',
   'src/server/share-store.ts',
   'src/server/request-url.ts',
@@ -26,7 +27,7 @@ const edgeFiles = [
   'src/server/og-render.tsx',
   'src/server/og-assets.ts',
 ];
-const nodeRouteFiles = ['src/app/api/og/route.tsx'];
+
 
 const serverOnlyFiles = [
   'src/server/character-data.ts',
@@ -67,12 +68,6 @@ describe('edge runtime safety', () => {
     }
   });
 
-  it('keeps the OG image route on the Node runtime to avoid Edge bundle limits', () => {
-    for (const file of nodeRouteFiles) {
-      const source = readFileSync(join(root, file), 'utf8');
-      expect(source).toContain("export const runtime = 'nodejs'");
-    }
-  });
 
   it('keeps server component data paths from self-fetching public JSON', () => {
     for (const file of serverOnlyFiles) {
