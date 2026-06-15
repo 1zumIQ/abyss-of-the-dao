@@ -6,6 +6,7 @@ import { ShareLandingController } from './ShareLandingController';
 const pushMock = jest.fn();
 const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
 const toastMock = jest.fn();
+const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
@@ -87,7 +88,7 @@ describe('ShareLandingController', () => {
 
     const modalPath = '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz';
 
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
     expect(lastCleanUrlReplaceOrder('/v51')).toBeLessThan(lastPushOrder(modalPath));
     expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
@@ -118,7 +119,7 @@ describe('ShareLandingController', () => {
     const modalPath = '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz';
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
-    expect(pushMock).toHaveBeenCalledWith(modalPath);
+    expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
   });
@@ -135,7 +136,7 @@ describe('ShareLandingController', () => {
     const modalPath =
       '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB';
 
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
     expect(lastCleanUrlReplaceOrder('/v51')).toBeLessThan(lastPushOrder(modalPath));
     expect(fetch).not.toHaveBeenCalled();
@@ -225,7 +226,7 @@ describe('ShareLandingController', () => {
     );
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
-    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('renders no visible UI', () => {

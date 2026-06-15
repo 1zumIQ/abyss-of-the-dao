@@ -23,6 +23,7 @@ const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
 const MODAL_VERSION_QUERY_KEY = 'modalVersion';
 const MODAL_SEQUENCE_VERSION_QUERY_KEY = 'modalSequenceVersion';
 const MODAL_ROUTE_SHARE_QUERY_KEYS = new Set(['share', 'fragment', 'message', 'rev', 'name', 'version', 'shareExpired']);
+const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
 const MIN_MODAL_MEDIA_ASPECT = 0.62;
@@ -52,6 +53,12 @@ type ModalAnimationState =
   | 'is-exit-left-swipe'
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
+
+type DeferredModalCleanup = {
+  cancelled: boolean;
+  restorePageScroll: () => void;
+  restoreFocus?: () => void;
+};
 
 type CharacterModalShellProps = {
   character: CharacterRecord;
@@ -111,6 +118,78 @@ function subscribeToModalViewportChanges(onStoreChange: () => void): () => void 
 
 function getModalViewportServerSnapshot(): boolean {
   return false;
+}
+
+function focusWithoutPageScroll(element: HTMLElement | null) {
+  if (!element) return;
+
+  try {
+    element.focus({ preventScroll: true });
+  } catch {
+    element.focus();
+  }
+}
+
+function lockModalPageScroll(): () => void {
+  const previousDocumentOverflow = document.documentElement.style.overflow;
+  const previousBodyOverflow = document.body.style.overflow;
+  const lockedScrollY = window.scrollY;
+  let restoringScroll = false;
+
+  function keepPageScrollPinned() {
+    if (restoringScroll || Math.abs(window.scrollY - lockedScrollY) < 0.5) return;
+    restoringScroll = true;
+    window.scrollTo({ top: lockedScrollY, left: window.scrollX, behavior: 'auto' });
+    queueMicrotask(() => {
+      restoringScroll = false;
+    });
+  }
+
+  document.documentElement.style.overflow = 'hidden';
+  document.body.style.overflow = 'hidden';
+  window.addEventListener('scroll', keepPageScrollPinned, { capture: true, passive: true });
+
+  return () => {
+    window.removeEventListener('scroll', keepPageScrollPinned, true);
+    document.documentElement.style.overflow = previousDocumentOverflow;
+    document.body.style.overflow = previousBodyOverflow;
+  };
+}
+
+function lockModalPageScrollWithReplayGuard(cleanupRef: { current: DeferredModalCleanup | null }): () => void {
+  const pendingCleanup = cleanupRef.current;
+
+  if (pendingCleanup) {
+    pendingCleanup.cancelled = true;
+    cleanupRef.current = null;
+    return pendingCleanup.restorePageScroll;
+  }
+
+  return lockModalPageScroll();
+}
+
+function deferModalCleanup(
+  cleanupRef: { current: DeferredModalCleanup | null },
+  restorePageScroll: () => void,
+  restoreFocus?: () => void,
+) {
+  const pendingCleanup: DeferredModalCleanup = {
+    cancelled: false,
+    restorePageScroll,
+    restoreFocus,
+  };
+
+  if (cleanupRef.current) {
+    cleanupRef.current.cancelled = true;
+  }
+  cleanupRef.current = pendingCleanup;
+
+  queueMicrotask(() => {
+    if (pendingCleanup.cancelled || cleanupRef.current !== pendingCleanup) return;
+    cleanupRef.current = null;
+    restorePageScroll();
+    restoreFocus?.();
+  });
 }
 
 export function cleanModalRoutePath(path: string): string {
@@ -404,6 +483,7 @@ export function MissingCharacterModalShell({
 }: MissingCharacterModalShellProps) {
   const router = useRouter();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
   const backgroundPath = versionPath(version);
 
@@ -421,23 +501,13 @@ export function MissingCharacterModalShell({
     if (!availableVersionSet.has(nextVersion)) return;
 
     clearModalNavigationState();
-    router.replace(buildModalRoutePushPath(withCurrentModalVersion(characterPath(nextVersion, name), nextVersion, version)));
+    router.replace(buildModalRoutePushPath(withCurrentModalVersion(characterPath(nextVersion, name), nextVersion, version)), MODAL_ROUTE_NAVIGATION_OPTIONS);
   }, [availableVersionSet, name, router, version]);
 
   useEffect(() => {
-    const scrollY = window.scrollY;
-    const previousBodyStyle = {
-      overflow: document.body.style.overflow,
-      position: document.body.style.position,
-      top: document.body.style.top,
-      width: document.body.style.width,
-    };
+    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
 
-    closeButtonRef.current?.focus();
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
+    focusWithoutPageScroll(closeButtonRef.current);
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
@@ -449,11 +519,7 @@ export function MissingCharacterModalShell({
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousBodyStyle.overflow;
-      document.body.style.position = previousBodyStyle.position;
-      document.body.style.top = previousBodyStyle.top;
-      document.body.style.width = previousBodyStyle.width;
-      if (scrollY > 0) window.scrollTo(0, scrollY);
+      deferModalCleanup(cleanupRef, restorePageScroll);
     };
   }, [closeModal]);
 
@@ -516,6 +582,7 @@ export function CharacterModalShell({
   const contentRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const [animState, setAnimState] = useState<ModalAnimationState>('is-idle');
   const [dragX, setDragX] = useState(0);
@@ -631,7 +698,7 @@ export function CharacterModalShell({
       buildNextModalNavigationSession(cleanPath),
       cleanPath,
     );
-    routerRef.current.push(cleanPath);
+    routerRef.current.push(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
   }, [writePendingModalNavigationState]);
 
   const replaceModalRoute = useCallback((path: string) => {
@@ -640,7 +707,7 @@ export function CharacterModalShell({
     modalNavigationDepthRef.current = 0;
     clearModalNavigationState();
     setModalNavigationDepth(0);
-    routerRef.current.replace(cleanPath);
+    routerRef.current.replace(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
   }, [clearRouteNavigationTimeout]);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
@@ -656,7 +723,7 @@ export function CharacterModalShell({
 
     routeNavigationTimeoutRef.current = window.setTimeout(() => {
       routeNavigationTimeoutRef.current = null;
-      routerRef.current.replace(cleanPath);
+      routerRef.current.replace(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
     }, MODAL_ROUTE_SLIDE_TRANSITION_MS);
   }, [animState, clearRouteNavigationTimeout]);
 
@@ -1109,19 +1176,9 @@ export function CharacterModalShell({
 
   useEffect(() => {
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const scrollY = window.scrollY;
-    const previousBodyStyle = {
-      overflow: document.body.style.overflow,
-      position: document.body.style.position,
-      top: document.body.style.top,
-      width: document.body.style.width,
-    };
+    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
 
-    closeButtonRef.current?.focus();
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
+    focusWithoutPageScroll(closeButtonRef.current);
 
     function focusableElements() {
       return Array.from(focusScopeRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
@@ -1164,12 +1221,8 @@ export function CharacterModalShell({
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousBodyStyle.overflow;
-      document.body.style.position = previousBodyStyle.position;
-      document.body.style.top = previousBodyStyle.top;
-      document.body.style.width = previousBodyStyle.width;
-      if (scrollY > 0) window.scrollTo(0, scrollY);
-      priorFocusRef.current?.focus();
+      const priorFocus = priorFocusRef.current;
+      deferModalCleanup(cleanupRef, restorePageScroll, () => focusWithoutPageScroll(priorFocus));
     };
   }, [closeModal]);
 

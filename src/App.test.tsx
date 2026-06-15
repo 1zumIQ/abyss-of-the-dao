@@ -8,6 +8,7 @@ import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences
 import type { VersionKey } from './config/versions';
 
 const pushMock = jest.fn();
+const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
@@ -183,7 +184,7 @@ describe('App', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/v51');
   });
@@ -328,7 +329,7 @@ describe('App', () => {
     const modalPath =
       '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB';
 
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
     expect(window.location.pathname).toBe('/v51');
     expect(window.location.search).toBe('');
@@ -354,7 +355,7 @@ describe('App', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz');
+      expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz', MODAL_NAVIGATION_OPTIONS);
     });
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
     expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');

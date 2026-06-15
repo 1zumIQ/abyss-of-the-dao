@@ -13,6 +13,7 @@ import {
 import { normalizeShareLandingPayload } from '../domain/share';
 
 const SHARE_EXPIRED_TOAST = '分享链接已过期';
+const MODAL_NAVIGATION_OPTIONS = { scroll: false } as const;
 
 type ShareLandingControllerProps = {
   onToast: (message: string) => void;
@@ -97,7 +98,7 @@ export function ShareLandingController({ onToast }: ShareLandingControllerProps)
 
       if (parsed.kind === 'direct') {
         window.history.replaceState(null, '', cleanBackgroundPath);
-        router.push(buildDirectShareModalPath(parsed));
+        router.push(buildDirectShareModalPath(parsed), MODAL_NAVIGATION_OPTIONS);
         completedKeyRef.current = key;
         return;
       }
@@ -126,6 +127,7 @@ export function ShareLandingController({ onToast }: ShareLandingControllerProps)
             version: resolution.version,
             name: resolution.name,
           }),
+          MODAL_NAVIGATION_OPTIONS,
         );
         completedKeyRef.current = key;
       }

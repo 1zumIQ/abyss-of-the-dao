@@ -50,7 +50,7 @@ export function GalleryClient({ initialData, initialVersion }: GalleryClientProp
   }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
-    router.push(characterPath(version, character.name));
+    router.push(characterPath(version, character.name), { scroll: false });
   }, [router, version]);
 
   const resetFilters = useCallback(() => {
