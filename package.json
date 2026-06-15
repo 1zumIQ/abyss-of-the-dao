@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build:data": "tsx scripts/build-data.ts",
+    "sync:images:r2": "tsx scripts/sync-r2-images.ts",
     "build": "pnpm build:data && next build",
     "preview": "next start --hostname 127.0.0.1",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
@@ -60,6 +61,7 @@
     "image-size": "^2.0.2",
     "jest": "^30.4.2",
     "jest-environment-jsdom": "^30.4.1",
+    "sharp": "0.34.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.61.0",

@@ -16,6 +16,11 @@ import {
   type CharacterOverlayMap,
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
+import {
+  manifestEntryKey,
+  readImageAssetManifest,
+  type ImageAssetManifest,
+} from './sync-r2-images';
 
 const root = process.cwd();
 const outputRoot = process.env.DATASET_OUTPUT_ROOT || root;
@@ -25,6 +30,7 @@ const sourceJsonPaths = {
   v51: path.join(root, 'data/《道渊》5.1版本.json'),
 } as const satisfies Record<ConcreteVersionKey, string>;
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
+const imageAssetManifestPath = path.join(root, 'data/image-assets.json');
 const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
 const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
 type ImageMap = Record<string, string>;
@@ -279,7 +285,10 @@ async function resolveImageSizeMap(
   datasets: Record<ConcreteVersionKey, CharacterData>,
 ): Promise<Map<string, CharacterImageSize>> {
   const imageUrls = [...new Set(
-    CONCRETE_VERSION_KEYS.flatMap((version) => datasets[version].characters.map((character) => character.image).filter(Boolean)),
+    CONCRETE_VERSION_KEYS.flatMap((version) => datasets[version].characters
+      .filter((character) => character.image && !character.imageSize)
+      .map((character) => character.image)
+      .filter(Boolean)),
   )];
 
   const entries = await mapWithConcurrency(
@@ -301,8 +310,33 @@ function attachImageSizes(
     ...data,
     characters: data.characters.map((character) => ({
       ...character,
-      imageSize: character.image ? resolvedImageSizes.get(character.image) : undefined,
+      imageSize: character.image ? (resolvedImageSizes.get(character.image) ?? character.imageSize) : undefined,
     })),
+  };
+}
+
+export function applyImageAssetManifest(data: CharacterData, manifest: ImageAssetManifest): CharacterData {
+  return {
+    ...data,
+    characters: data.characters.map((character) => {
+      const asset = manifest.entries[manifestEntryKey(data.sourceVersion as ConcreteVersionKey, character.name)];
+      const currentImage = character.image.trim();
+      if (!asset || !currentImage || asset.sourceUrl !== currentImage) return character;
+
+      return {
+        ...character,
+        image: asset.variants.portrait.url,
+        imageSize: {
+          width: asset.variants.portrait.width,
+          height: asset.variants.portrait.height,
+        },
+        imageThumb: asset.variants.thumb.url,
+        imageThumbSize: {
+          width: asset.variants.thumb.width,
+          height: asset.variants.thumb.height,
+        },
+      };
+    }),
   };
 }
 
@@ -413,9 +447,11 @@ async function main() {
     }),
   ) as ImageMapsByVersion;
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
+  const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
   const generatedAtSourceFiles = [
     ...CONCRETE_VERSION_KEYS.map((version) => sourceJsonPaths[version]),
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
+    ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
   const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
@@ -425,7 +461,7 @@ async function main() {
     const imageMaps = imageMapsForVersion(version, mvuImages);
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
     const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
-    datasets[version] = data;
+    datasets[version] = applyImageAssetManifest(data, imageAssetManifest);
   }
 
   const resolvedImageSizes = await resolveImageSizeMap(datasets);
