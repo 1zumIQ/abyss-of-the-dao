@@ -1,7 +1,6 @@
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../components/CharacterModalShell';
-import { characterImageFor, type CharacterRecord } from '../../../domain/character';
+import type { CharacterRecord } from '../../../domain/character';
 import { getModalCharacterRouteData } from '../../../server/character-data';
-import { resolveCachedImageSize } from '../../../server/image-size';
 import type { ReadyShareLanding } from '../../../server/share-landing';
 
 function navigationEntryToCharacter(entry: { id: number; name: string; aliases: string[] }): CharacterRecord {
@@ -42,8 +41,6 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
     );
   }
 
-  const initialImageSize = await resolveCachedImageSize(characterImageFor(routeData.character, result.version));
-
   return (
     <CharacterModalShell
       character={routeData.character}
@@ -53,7 +50,7 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
       shareLanding={result.shareLanding}
       availableVersions={routeData.versionsWithCharacter}
       closeToPath={result.modalClosePath}
-      initialImageSize={initialImageSize}
+      initialImageSize={routeData.character.imageSize}
     />
   );
 }

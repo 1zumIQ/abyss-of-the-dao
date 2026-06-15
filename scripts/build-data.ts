@@ -2,10 +2,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { imageSize as readImageSize } from 'image-size';
 import {
   CONCRETE_VERSION_KEYS,
   type ConcreteVersionKey,
 } from '../src/config/versions';
+import type { CharacterData, CharacterImageSize } from '../src/domain/character';
 import {
   buildCharacterData,
   extractImageMapFromDeclaration,
@@ -23,6 +25,8 @@ const sourceJsonPaths = {
   v51: path.join(root, 'data/《道渊》5.1版本.json'),
 } as const satisfies Record<ConcreteVersionKey, string>;
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
+const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
+const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
 type ImageMap = Record<string, string>;
 type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
 
@@ -197,6 +201,111 @@ function removePublicDataArtifacts() {
   fs.rmSync(path.join(outputRoot, 'public', 'data'), { recursive: true, force: true });
 }
 
+function normalizeImageSize(value: { width?: number; height?: number } | undefined): CharacterImageSize | undefined {
+  if (!value) return undefined;
+  const width = value.width;
+  const height = value.height;
+  if (
+    typeof width !== 'number'
+    || typeof height !== 'number'
+    || !Number.isSafeInteger(width)
+    || !Number.isSafeInteger(height)
+    || width <= 0
+    || height <= 0
+  ) {
+    return undefined;
+  }
+  return { width, height };
+}
+
+async function fetchImageBytes(imageUrl: string, range: string | undefined): Promise<Uint8Array | undefined> {
+  const response = await fetch(imageUrl, {
+    headers: range ? { range } : undefined,
+  });
+  if (!response.ok) return undefined;
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+export async function resolveRemoteImageSize(imageUrl: string): Promise<CharacterImageSize | undefined> {
+  let url: URL;
+  try {
+    url = new URL(imageUrl);
+  } catch {
+    return undefined;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return undefined;
+  }
+
+  try {
+    const rangedBytes = await fetchImageBytes(url.toString(), IMAGE_SIZE_RANGE_HEADER);
+    const rangedSize = normalizeImageSize(rangedBytes ? readImageSize(rangedBytes) : undefined);
+    if (rangedSize) return rangedSize;
+
+    const fullBytes = await fetchImageBytes(url.toString(), undefined);
+    return normalizeImageSize(fullBytes ? readImageSize(fullBytes) : undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  values: readonly T[],
+  concurrency: number,
+  mapper: (value: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (values.length === 0) return [];
+
+  const results = new Array<R>(values.length);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < values.length) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+      results[currentIndex] = await mapper(values[currentIndex], currentIndex);
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, values.length) }, () => worker()),
+  );
+
+  return results;
+}
+
+async function resolveImageSizeMap(
+  datasets: Record<ConcreteVersionKey, CharacterData>,
+): Promise<Map<string, CharacterImageSize>> {
+  const imageUrls = [...new Set(
+    CONCRETE_VERSION_KEYS.flatMap((version) => datasets[version].characters.map((character) => character.image).filter(Boolean)),
+  )];
+
+  const entries = await mapWithConcurrency(
+    imageUrls,
+    IMAGE_SIZE_FETCH_CONCURRENCY,
+    async (imageUrl) => [imageUrl, await resolveRemoteImageSize(imageUrl)] as const,
+  );
+
+  return new Map(
+    entries.filter((entry): entry is readonly [string, CharacterImageSize] => Boolean(entry[1])),
+  );
+}
+
+function attachImageSizes(
+  data: CharacterData,
+  resolvedImageSizes: ReadonlyMap<string, CharacterImageSize>,
+): CharacterData {
+  return {
+    ...data,
+    characters: data.characters.map((character) => ({
+      ...character,
+      imageSize: character.image ? resolvedImageSizes.get(character.image) : undefined,
+    })),
+  };
+}
+
 function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
   fs.rmSync(path.join(outputRoot, 'src', 'gen', 'datasets', version), { recursive: true, force: true });
 
@@ -273,10 +382,13 @@ function writeDatasetManifest(datasets: Record<ConcreteVersionKey, ReturnType<ty
   fs.writeFileSync(outputPath, `${lines.join('\n')}`, 'utf8');
 }
 
-function logDataSummary(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>, overlays: CharacterOverlayMap) {
+function logDataSummary(version: ConcreteVersionKey, data: CharacterData, overlays: CharacterOverlayMap) {
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
   const missingImage = data.characters.filter((item) => !item.image).map((item) => item.name);
+  const missingImageSize = data.characters
+    .filter((item) => item.image && !item.imageSize)
+    .map((item) => item.name);
 
   console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
   console.log(`[data:${version}] characters: ${data.stats.characterCount}`);
@@ -286,10 +398,11 @@ function logDataSummary(version: ConcreteVersionKey, data: ReturnType<typeof bui
   console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
   console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
   console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing image size (${missingImageSize.length}): ${missingImageSize.join('、') || 'none'}`);
   console.log(`[dataset:${version}] wrote ${path.relative(root, getDatasetIndexOutputPathForVersion(version))}`);
 }
 
-function main() {
+async function main() {
   const sources = Object.fromEntries(
     CONCRETE_VERSION_KEYS.map((version) => [version, readJson(sourceJsonPaths[version])]),
   ) as Record<ConcreteVersionKey, unknown>;
@@ -305,13 +418,21 @@ function main() {
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
-  const datasets = {} as Record<ConcreteVersionKey, ReturnType<typeof buildCharacterData>>;
+  const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
   removePublicDataArtifacts();
 
   for (const version of CONCRETE_VERSION_KEYS) {
     const imageMaps = imageMapsForVersion(version, mvuImages);
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
     const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
+    datasets[version] = data;
+  }
+
+  const resolvedImageSizes = await resolveImageSizeMap(datasets);
+
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
+    const data = attachImageSizes(datasets[version], resolvedImageSizes);
     datasets[version] = data;
     writeDataset(version, data);
     logDataSummary(version, data, overlays);
@@ -321,5 +442,8 @@ function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  void main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }

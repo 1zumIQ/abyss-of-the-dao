@@ -8,7 +8,6 @@ const replaceMock = jest.fn();
 const backMock = jest.fn();
 const pushMock = jest.fn();
 const mockResolveCachedDirectShareLanding = jest.fn();
-const mockResolveCachedImageSize = jest.fn();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock, back: backMock }),
@@ -23,10 +22,6 @@ jest.mock('../../../server/share-landing', () => {
     resolveCachedDirectShareLanding: (...args: unknown[]) => mockResolveCachedDirectShareLanding(...args),
   };
 });
-
-jest.mock('../../../server/image-size', () => ({
-  resolveCachedImageSize: (...args: unknown[]) => mockResolveCachedImageSize(...args),
-}));
 
 const readyResult = {
   kind: 'ready',
@@ -52,7 +47,6 @@ describe('/@modal/share page', () => {
     backMock.mockClear();
     pushMock.mockClear();
     mockResolveCachedDirectShareLanding.mockReset();
-    mockResolveCachedImageSize.mockReset();
     window.history.replaceState({}, '', '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -97,5 +91,27 @@ describe('/@modal/share page', () => {
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders the direct-share modal with the dataset image aspect without runtime probing', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
+
+    try {
+      render(
+        <UserPreferencesProvider initialVersion="v51">
+          {await ShareModalPage({
+            searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+          })}
+        </UserPreferencesProvider>,
+      );
+
+      const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+      expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');
+      expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).not.toBe('1.499');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 });

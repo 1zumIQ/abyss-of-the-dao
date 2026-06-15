@@ -82,6 +82,11 @@ export interface CharacterImages {
   v51: string;
 }
 
+export interface CharacterImageSize {
+  width: number;
+  height: number;
+}
+
 export interface CharacterRecord {
   id: number;
   name: string;
@@ -103,6 +108,7 @@ export interface CharacterRecord {
   realmTier: RealmTier;
   rawText: string;
   image: string;
+  imageSize?: CharacterImageSize;
 }
 
 export interface CharacterData {
