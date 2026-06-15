@@ -3,9 +3,11 @@
 import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean } from 'nuqs';
 import { Button } from '@/components/ui/button';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import { characterImageFor, type CharacterRecord } from '../domain/character';
+import { characterImageFor, type CharacterRecord, GENDERS, WORLDS, REALM_TIERS, AFFILIATIONS } from '../domain/character';
+import { filterCharacters } from '../domain/filterCharacters';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import type { ShareLandingPayload } from '../domain/share';
 import { CharacterDetailContent } from './CharacterDetailContent';
@@ -13,6 +15,19 @@ import { FavoriteButton } from './FavoriteButton';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
+
+function useQueryStateSetReadonly<T extends string>(
+  key: string,
+  defaultValue: readonly T[]
+) {
+  const [arrayValue] = useQueryState(
+    key,
+    parseAsArrayOf(parseAsString)
+      .withDefault(defaultValue as T[])
+  );
+
+  return useMemo(() => new Set(arrayValue as T[]), [arrayValue]);
+}
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
@@ -889,18 +904,50 @@ export function CharacterModalShell({
     replaceModalRoute(withCurrentModalVersion(characterPath(nextVersion, characterName), nextVersion, modalSequenceVersion));
   }, [availableVersionSet, modalSequenceVersion, replaceModalRoute, version]);
 
-  const orderedCharacters = useMemo(() => modalSequenceCharacters, [modalSequenceCharacters]);
+  const [query] = useQueryState('q', { defaultValue: '' });
+  const genders = useQueryStateSetReadonly('gender', GENDERS);
+  const worlds = useQueryStateSetReadonly('world', WORLDS);
+  const realms = useQueryStateSetReadonly('realm', REALM_TIERS);
+  const affiliations = useQueryStateSetReadonly('affiliation', AFFILIATIONS);
+  const [favoritesOnly] = useQueryState(
+    'favorites',
+    parseAsBoolean.withDefault(false)
+  );
+
+  const orderedCharacters = useMemo(() => {
+    return filterCharacters(modalSequenceCharacters, {
+      query,
+      genders,
+      worlds,
+      realms,
+      affiliations,
+      favoritesOnly,
+      favoriteNames,
+    });
+  }, [modalSequenceCharacters, query, genders, worlds, realms, affiliations, favoritesOnly, favoriteNames]);
+
   const currentNavigationIndex = useMemo(
     () => orderedCharacters.findIndex((item) => item.name === character.name),
     [character.name, orderedCharacters],
   );
-  const canNavigateCharacters = orderedCharacters.length > 1 && currentNavigationIndex !== -1;
-  const previousCharacter = canNavigateCharacters
-    ? orderedCharacters[(currentNavigationIndex - 1 + orderedCharacters.length) % orderedCharacters.length]
-    : undefined;
-  const nextCharacter = canNavigateCharacters
-    ? orderedCharacters[(currentNavigationIndex + 1) % orderedCharacters.length]
-    : undefined;
+
+  const canNavigateCharacters = orderedCharacters.length > 1;
+
+  const previousCharacter = useMemo(() => {
+    if (orderedCharacters.length === 0) return undefined;
+    if (currentNavigationIndex === -1) {
+      return orderedCharacters[orderedCharacters.length - 1];
+    }
+    return orderedCharacters[(currentNavigationIndex - 1 + orderedCharacters.length) % orderedCharacters.length];
+  }, [orderedCharacters, currentNavigationIndex]);
+
+  const nextCharacter = useMemo(() => {
+    if (orderedCharacters.length === 0) return undefined;
+    if (currentNavigationIndex === -1) {
+      return orderedCharacters[0];
+    }
+    return orderedCharacters[(currentNavigationIndex + 1) % orderedCharacters.length];
+  }, [orderedCharacters, currentNavigationIndex]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;

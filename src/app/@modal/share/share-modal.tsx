@@ -1,30 +1,6 @@
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../components/CharacterModalShell';
-import type { CharacterRecord } from '../../../domain/character';
-import { getModalCharacterRouteData } from '../../../server/character-data';
+import { getModalCharacterRouteData, getVersionDataset } from '../../../server/character-data';
 import type { ReadyShareLanding } from '../../../server/share-landing';
-
-function navigationEntryToCharacter(entry: { id: number; name: string; aliases: string[] }): CharacterRecord {
-  return {
-    id: entry.id,
-    name: entry.name,
-    aliases: entry.aliases,
-    enabled: true,
-    sourceComment: '',
-    affiliation: '',
-    identity: '',
-    position: '',
-    gender: '未知',
-    world: '未知',
-    realm: '未知',
-    realmTier: '未知',
-    appearance: '',
-    personality: '',
-    ability: '',
-    deeds: '',
-    rawText: '',
-    image: '',
-  };
-}
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {
   const routeData = await getModalCharacterRouteData(result.version, result.character.name);
@@ -41,12 +17,14 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
     );
   }
 
+  const dataset = await getVersionDataset(result.version);
+
   return (
     <CharacterModalShell
       character={routeData.character}
       version={result.version}
       navigationVersion={result.version}
-      navigationCharacters={routeData.charactersForNavigation.map(navigationEntryToCharacter)}
+      navigationCharacters={dataset.characters}
       shareLanding={result.shareLanding}
       availableVersions={routeData.versionsWithCharacter}
       closeToPath={result.modalClosePath}
