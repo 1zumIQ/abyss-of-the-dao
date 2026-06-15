@@ -781,9 +781,13 @@ export function CharacterModalShell({
     setIsZoomed(false);
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
+    setAnimState('is-idle');
+    setDragX(0);
+    setIsDraggingCard(false);
   }
 
   useEffect(() => {
+    gestureType.current = 'none';
     isPreviewOpenRef.current = false;
     isInitialPreviewFocusPassRef.current = true;
   }, [characterStateKey]);
@@ -873,6 +877,12 @@ export function CharacterModalShell({
   }, [animState, clearRouteNavigationTimeout]);
 
   const closeModal = useCallback(() => {
+    clearRouteNavigationTimeout();
+    setAnimState('is-idle');
+    setDragX(0);
+    setIsDraggingCard(false);
+    gestureType.current = 'none';
+
     if (readModalNavigationPendingPath()) {
       if (!isModalNavigationPendingStale()) return;
       const depth = reconcileStaleModalNavigationPendingState();
@@ -903,7 +913,7 @@ export function CharacterModalShell({
       return;
     }
     routerRef.current.replace(backgroundPathRef.current);
-  }, [closeToPath, updateModalNavigationState]);
+  }, [clearRouteNavigationTimeout, closeToPath, updateModalNavigationState]);
 
   const goBackToPreviousModalCharacter = useCallback(() => {
     if (readModalNavigationPendingPath()) {
