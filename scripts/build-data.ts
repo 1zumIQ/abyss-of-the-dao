@@ -17,7 +17,6 @@ import {
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 import {
-  manifestEntryKey,
   readImageAssetManifest,
   type ImageAssetManifest,
 } from './sync-r2-images';
@@ -319,9 +318,11 @@ export function applyImageAssetManifest(data: CharacterData, manifest: ImageAsse
   return {
     ...data,
     characters: data.characters.map((character) => {
-      const asset = manifest.entries[manifestEntryKey(data.sourceVersion as ConcreteVersionKey, character.name)];
       const currentImage = character.image.trim();
-      if (!asset || !currentImage || asset.sourceUrl !== currentImage) return character;
+      if (!currentImage) return character;
+
+      const asset = manifest.entries[currentImage];
+      if (!asset) return character;
 
       return {
         ...character,

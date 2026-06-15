@@ -124,28 +124,27 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
-        'v51:林若悠': {
-          version: 'v51',
-          name: '林若悠',
+        'https://free-img.example/lin.png': {
           sourceUrl: 'https://free-img.example/lin.png',
           sourceHash: 'sourcehash',
           variantConfigFingerprint: 'fingerprint',
+          usages: [{ version: 'v51', name: '林若悠' }],
           variants: {
             portrait: {
-              key: 'characters/v51/images/林若悠.portrait.abcdef.webp',
-              url: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
+              key: 'characters/images/林若悠.portrait.abcdef.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
               hash: 'abcdef',
               width: 1024,
               height: 1536,
               bytes: 1234,
             },
             thumb: {
-              key: 'characters/v51/images/林若悠.thumb.123456.webp',
-              url: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
+              key: 'characters/images/林若悠.thumb.123456.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
               hash: '123456',
               width: 512,
               height: 768,
@@ -157,8 +156,8 @@ describe('image asset manifest integration', () => {
     });
 
     expect(next.characters[0]).toMatchObject({
-      image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
-      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
+      image: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
+      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
       imageSize: { width: 1024, height: 1536 },
       imageThumbSize: { width: 512, height: 768 },
     });
@@ -198,28 +197,27 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
-        'v51:林若悠': {
-          version: 'v51',
-          name: '林若悠',
+        'https://free-img.example/lin-v1.png': {
           sourceUrl: 'https://free-img.example/lin-v1.png',
           sourceHash: 'sourcehash',
           variantConfigFingerprint: 'fingerprint',
+          usages: [{ version: 'v51', name: '林若悠' }],
           variants: {
             portrait: {
-              key: 'characters/v51/images/林若悠.portrait.abcdef.webp',
-              url: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
+              key: 'characters/images/林若悠.portrait.abcdef.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
               hash: 'abcdef',
               width: 1024,
               height: 1536,
               bytes: 1234,
             },
             thumb: {
-              key: 'characters/v51/images/林若悠.thumb.123456.webp',
-              url: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
+              key: 'characters/images/林若悠.thumb.123456.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
               hash: '123456',
               width: 512,
               height: 768,

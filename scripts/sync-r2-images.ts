@@ -55,14 +55,21 @@ export interface ImageAssetVariantRecord {
   bytes: number;
 }
 
-export interface ImageAssetManifestEntry extends SourceImageEntry {
+export interface ImageAssetUsage {
+  version: ConcreteVersionKey;
+  name: string;
+}
+
+export interface ImageAssetManifestEntry {
+  sourceUrl: string;
   sourceHash: string;
   variantConfigFingerprint: string;
+  usages: ImageAssetUsage[];
   variants: Record<ImageAssetVariant, ImageAssetVariantRecord>;
 }
 
 export interface ImageAssetManifest {
-  schemaVersion: 1;
+  schemaVersion: 2;
   generatedAt: string;
   variantConfigFingerprint: string;
   entries: Record<string, ImageAssetManifestEntry>;
@@ -107,7 +114,7 @@ export interface SyncImageAssetsOptions {
   dryRun?: boolean;
   verifyContent?: boolean;
   now?: () => Date;
-  fetchImage?: (entry: SourceImageEntry) => Promise<Buffer>;
+  fetchImage?: (sourceUrl: string) => Promise<Buffer>;
   uploadObject?: (upload: ImageAssetUpload) => Promise<void>;
   silent?: boolean;
 }
@@ -148,31 +155,25 @@ export function createVariantConfigFingerprint(): string {
 
 export function createImageAssetManifest(now: Date = new Date(0)): ImageAssetManifest {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: now.toISOString(),
     variantConfigFingerprint: createVariantConfigFingerprint(),
     entries: {},
   };
 }
 
-export function manifestEntryKey(version: ConcreteVersionKey, name: string): string {
-  return `${version}:${name}`;
-}
-
 export function buildImageAssetKey({
-  version,
   name,
   variant,
   hash,
   ext,
 }: {
-  version: ConcreteVersionKey;
   name: string;
   variant: ImageAssetVariant;
   hash: string;
   ext: 'webp';
 }): string {
-  return `characters/${version}/images/${name}.${variant}.${hash}.${ext}`;
+  return `characters/images/${name}.${variant}.${hash}.${ext}`;
 }
 
 export function buildImageAssetUrl(cdnBaseUrl: string, key: string): string {
@@ -267,13 +268,13 @@ export async function transformImageVariants(
 }
 
 function hasReusableManifestEntry(
-  entry: SourceImageEntry,
+  sourceUrl: string,
   existing: ImageAssetManifestEntry | undefined,
   variantConfigFingerprint: string,
 ): existing is ImageAssetManifestEntry {
   return Boolean(
     existing
-    && existing.sourceUrl === entry.sourceUrl
+    && existing.sourceUrl === sourceUrl
     && existing.sourceHash
     && existing.variantConfigFingerprint === variantConfigFingerprint
     && existing.variants.portrait?.url
@@ -306,10 +307,10 @@ function isVariantKeyCollision(
   );
 }
 
-async function defaultFetchImage(entry: SourceImageEntry): Promise<Buffer> {
-  const response = await fetch(entry.sourceUrl);
+async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
+  const response = await fetch(sourceUrl);
   if (!response.ok) {
-    throw new Error(`Failed to download ${entry.sourceUrl}: ${response.status} ${response.statusText}`);
+    throw new Error(`Failed to download ${sourceUrl}: ${response.status} ${response.statusText}`);
   }
   return Buffer.from(await response.arrayBuffer());
 }
@@ -348,6 +349,47 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
 }
 
+export interface UniqueSourceEntry {
+  sourceUrl: string;
+  usages: ImageAssetUsage[];
+  representativeName: string;
+}
+
+export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSourceEntry[] {
+  const groups = new Map<string, { usages: ImageAssetUsage[]; names: Set<string> }>();
+  for (const entry of entries) {
+    const url = entry.sourceUrl.trim();
+    if (!url) continue;
+
+    let group = groups.get(url);
+    if (!group) {
+      group = { usages: [], names: new Set() };
+      groups.set(url, group);
+    }
+
+    const exists = group.usages.some((u) => u.version === entry.version && u.name === entry.name);
+    if (!exists) {
+      group.usages.push({ version: entry.version, name: entry.name });
+    }
+    group.names.add(entry.name);
+  }
+
+  const uniqueEntries: UniqueSourceEntry[] = [];
+  for (const [sourceUrl, { usages, names }] of groups.entries()) {
+    usages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name));
+    const sortedNames = Array.from(names).sort((a, b) => a.localeCompare(b));
+    const representativeName = sortedNames[0] || 'unknown';
+    uniqueEntries.push({
+      sourceUrl,
+      usages,
+      representativeName,
+    });
+  }
+
+  uniqueEntries.sort((a, b) => a.sourceUrl.localeCompare(b.sourceUrl));
+  return uniqueEntries;
+}
+
 export async function syncImageAssets({
   entries,
   manifest,
@@ -363,12 +405,14 @@ export async function syncImageAssets({
 }: SyncImageAssetsOptions): Promise<ImageAssetManifest> {
   const variantConfigFingerprint = createVariantConfigFingerprint();
   const nextManifest: ImageAssetManifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: now().toISOString(),
     variantConfigFingerprint,
     entries: { ...manifest.entries },
   };
   const failures: string[] = [];
+
+  const uniqueEntries = groupEntriesBySourceUrl(entries);
 
   let uploadedCount = 0;
   let skippedCount = 0;
@@ -388,7 +432,7 @@ export async function syncImageAssets({
       barCompleteChar: '\u2588',
       barIncompleteChar: '\u2591',
     }, cliProgress.Presets.shades_grey);
-    bar = multibar.create(entries.length, 0, { status: 'Initializing...' });
+    bar = multibar.create(uniqueEntries.length, 0, { status: 'Initializing...' });
   }
 
   const logMessage = (msg: string) => {
@@ -403,45 +447,62 @@ export async function syncImageAssets({
   const CONCURRENCY = 4;
   let activeIndex = 0;
 
-  const processEntry = async (entry: SourceImageEntry) => {
-    const entryKey = manifestEntryKey(entry.version, entry.name);
-    const existing = manifest.entries[entryKey];
-    const displayName = `characters/${entry.version}/images/${entry.name}`;
+  const processEntry = async (uniqueEntry: UniqueSourceEntry) => {
+    const existing = manifest.entries[uniqueEntry.sourceUrl];
+    const displayName = `characters/images/${uniqueEntry.representativeName}`;
 
     // 1. Quick manifest check
-    if (!force && !verifyContent && hasReusableManifestEntry(entry, existing, variantConfigFingerprint)) {
-      nextManifest.entries[entryKey] = existing;
+    if (!force && !verifyContent && hasReusableManifestEntry(uniqueEntry.sourceUrl, existing, variantConfigFingerprint)) {
+      const mergedUsages = [...existing.usages];
+      for (const u of uniqueEntry.usages) {
+        if (!mergedUsages.some(mu => mu.version === u.version && mu.name === u.name)) {
+          mergedUsages.push(u);
+        }
+      }
+      nextManifest.entries[uniqueEntry.sourceUrl] = {
+        ...existing,
+        usages: mergedUsages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name)),
+      };
       skippedCount++;
       logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (manifest match)`)}\n`);
       if (bar) {
-        bar.increment(1, { status: `Syncing: ${entry.name}` });
+        bar.increment(1, { status: `Syncing: ${uniqueEntry.representativeName}` });
       }
       return;
     }
 
     try {
-      const source = await fetchImage(entry);
+      const source = await fetchImage(uniqueEntry.sourceUrl);
       const sourceHash = hashBuffer(source);
 
       // 2. Verification check after downloading
       if (
         !force
         && verifyContent
-        && hasReusableManifestEntry(entry, existing, variantConfigFingerprint)
+        && hasReusableManifestEntry(uniqueEntry.sourceUrl, existing, variantConfigFingerprint)
         && existing.sourceHash === sourceHash
       ) {
-        nextManifest.entries[entryKey] = existing;
+        const mergedUsages = [...existing.usages];
+        for (const u of uniqueEntry.usages) {
+          if (!mergedUsages.some(mu => mu.version === u.version && mu.name === u.name)) {
+            mergedUsages.push(u);
+          }
+        }
+        nextManifest.entries[uniqueEntry.sourceUrl] = {
+          ...existing,
+          usages: mergedUsages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name)),
+        };
         skippedCount++;
         logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (content match)`)}\n`);
         if (bar) {
-          bar.increment(1, { status: `Syncing: ${entry.name}` });
+          bar.increment(1, { status: `Syncing: ${uniqueEntry.representativeName}` });
         }
         return;
       }
 
       // 3. Transformation & Upload
       const variants = await transformImageVariants(source);
-      const usedKeys = usedVariantKeys(manifest, entryKey);
+      const usedKeys = usedVariantKeys(manifest, uniqueEntry.sourceUrl);
       const variantRecords = {} as Record<ImageAssetVariant, ImageAssetVariantRecord>;
       let totalSize = 0;
 
@@ -450,16 +511,14 @@ export async function syncImageAssets({
         const outputHash = hashBuffer(output.bytes);
         const hash = selectHashPrefix(outputHash, (prefix) => (
           isVariantKeyCollision(buildImageAssetKey({
-            version: entry.version,
-            name: entry.name,
+            name: uniqueEntry.representativeName,
             variant,
             hash: prefix,
             ext: 'webp',
           }), existing?.variants[variant], outputHash, usedKeys)
         ));
         const key = buildImageAssetKey({
-          version: entry.version,
-          name: entry.name,
+          name: uniqueEntry.representativeName,
           variant,
           hash,
           ext: 'webp',
@@ -487,10 +546,11 @@ export async function syncImageAssets({
         }
       }
 
-      nextManifest.entries[entryKey] = {
-        ...entry,
+      nextManifest.entries[uniqueEntry.sourceUrl] = {
+        sourceUrl: uniqueEntry.sourceUrl,
         sourceHash,
         variantConfigFingerprint,
+        usages: uniqueEntry.usages,
         variants: variantRecords,
       };
 
@@ -503,29 +563,29 @@ export async function syncImageAssets({
     } catch (error) {
       failedCount++;
       const errMsg = error instanceof Error ? error.message : String(error);
-      failures.push(`${entry.version}:${entry.name}: ${errMsg}`);
+      failures.push(`${uniqueEntry.representativeName}: ${errMsg}`);
       logMessage(`${pc.red(`✗ [Failed]   ${displayName}: ${errMsg}`)}\n`);
     }
 
     if (bar) {
-      bar.increment(1, { status: `Syncing: ${entry.name}` });
+      bar.increment(1, { status: `Syncing: ${uniqueEntry.representativeName}` });
     }
   };
 
   const workers = Array.from({ length: CONCURRENCY }, async () => {
-    while (activeIndex < entries.length) {
+    while (activeIndex < uniqueEntries.length) {
       const currentIndex = activeIndex;
       activeIndex++;
-      const entry = entries[currentIndex];
-      if (!entry) break;
-      await processEntry(entry);
+      const uniqueEntry = uniqueEntries[currentIndex];
+      if (!uniqueEntry) break;
+      await processEntry(uniqueEntry);
     }
   });
 
   await Promise.all(workers);
 
   if (bar) {
-    bar.update(entries.length, { status: 'Done!' });
+    bar.update(uniqueEntries.length, { status: 'Done!' });
   }
   if (multibar) {
     multibar.stop();
@@ -537,7 +597,7 @@ export async function syncImageAssets({
     console.log(pc.bold(pc.cyan(' R2 Image Sync Summary')));
     console.log(pc.cyan('═'.repeat(50)));
     console.log(` Duration:  ${elapsedSeconds}s`);
-    console.log(` Total:     ${entries.length}`);
+    console.log(` Total:     ${uniqueEntries.length}`);
     console.log(` Uploaded:  ${pc.green(uploadedCount)}`);
     console.log(` Skipped:   ${pc.gray(skippedCount)}`);
     console.log(` Failed:    ${failedCount > 0 ? pc.red(failedCount) : '0'}`);
@@ -602,19 +662,75 @@ export function readSourceImageEntries(versions: readonly ConcreteVersionKey[] =
   return entries;
 }
 
+interface ImageAssetManifestV1 {
+  generatedAt?: string;
+  variantConfigFingerprint?: string;
+  entries?: Record<string, {
+    version: ConcreteVersionKey;
+    name: string;
+    sourceUrl: string;
+    sourceHash: string;
+    variantConfigFingerprint: string;
+    variants: Record<ImageAssetVariant, ImageAssetVariantRecord>;
+  }>;
+}
+
+export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManifest {
+  const v2: ImageAssetManifest = {
+    schemaVersion: 2,
+    generatedAt: v1.generatedAt || new Date().toISOString(),
+    variantConfigFingerprint: v1.variantConfigFingerprint || createVariantConfigFingerprint(),
+    entries: {},
+  };
+
+  if (v1.entries && typeof v1.entries === 'object') {
+    for (const entry of Object.values(v1.entries)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const sourceUrl = entry.sourceUrl;
+      if (!sourceUrl) continue;
+
+      const usage: ImageAssetUsage = { version: entry.version, name: entry.name };
+      const existing = v2.entries[sourceUrl];
+      if (existing) {
+        const exists = existing.usages.some((u) => u.version === usage.version && u.name === usage.name);
+        if (!exists) {
+          existing.usages.push(usage);
+        }
+        existing.usages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name));
+      } else {
+        v2.entries[sourceUrl] = {
+          sourceUrl,
+          sourceHash: entry.sourceHash,
+          variantConfigFingerprint: entry.variantConfigFingerprint,
+          usages: [usage],
+          variants: entry.variants,
+        };
+      }
+    }
+  }
+
+  return v2;
+}
+
 export function readImageAssetManifest(pathname = path.join(root, 'data', 'image-assets.json')): ImageAssetManifest {
   if (!fs.existsSync(pathname)) {
     return createImageAssetManifest();
   }
 
-  const manifest = readJson(pathname) as Partial<ImageAssetManifest>;
+  const manifest = readJson(pathname) as { schemaVersion?: number; generatedAt?: string; variantConfigFingerprint?: string; entries?: unknown };
+  if (manifest.schemaVersion === 1) {
+    return migrateManifestV1ToV2(manifest as ImageAssetManifestV1);
+  }
+
+  const entriesObj = manifest.entries && typeof manifest.entries === 'object' ? manifest.entries : {};
+
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: typeof manifest.generatedAt === 'string' ? manifest.generatedAt : new Date(0).toISOString(),
     variantConfigFingerprint: typeof manifest.variantConfigFingerprint === 'string'
       ? manifest.variantConfigFingerprint
       : createVariantConfigFingerprint(),
-    entries: manifest.entries && typeof manifest.entries === 'object' ? manifest.entries as ImageAssetManifest['entries'] : {},
+    entries: entriesObj as ImageAssetManifest['entries'],
   };
 }
 

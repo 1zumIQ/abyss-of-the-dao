@@ -27,16 +27,15 @@ async function makePng(width: number, height: number): Promise<Buffer> {
 describe('R2 image asset naming', () => {
   it('builds the requested R2 key and URL-encodes the public URL path', () => {
     const key = buildImageAssetKey({
-      version: 'v51',
       name: '苏千媚',
       variant: 'thumb',
       hash: '91b72d',
       ext: 'webp',
     });
 
-    expect(key).toBe('characters/v51/images/苏千媚.thumb.91b72d.webp');
+    expect(key).toBe('characters/images/苏千媚.thumb.91b72d.webp');
     expect(buildImageAssetUrl('https://cdn.daoyuan.mayuworld.com', key)).toBe(
-      'https://cdn.daoyuan.mayuworld.com/characters/v51/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.thumb.91b72d.webp',
+      'https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.thumb.91b72d.webp',
     );
   });
 
@@ -102,11 +101,11 @@ describe('incremental R2 image sync', () => {
       },
     });
 
-    const record = manifest.entries['v51:林若悠'];
+    const record = manifest.entries['https://example.test/lin.png'];
     expect(record.sourceUrl).toBe('https://example.test/lin.png');
     expect(record.sourceHash).toBe(sourceHash);
-    expect(record.variants.portrait.key).toMatch(/^characters\/v51\/images\/林若悠\.portrait\.[a-f0-9]{6}\.webp$/);
-    expect(record.variants.thumb.key).toMatch(/^characters\/v51\/images\/林若悠\.thumb\.[a-f0-9]{6}\.webp$/);
+    expect(record.variants.portrait.key).toMatch(/^characters\/images\/林若悠\.portrait\.[a-f0-9]{6}\.webp$/);
+    expect(record.variants.thumb.key).toMatch(/^characters\/images\/林若悠\.thumb\.[a-f0-9]{6}\.webp$/);
     expect(record.variants.thumb.width / record.variants.thumb.height).toBeCloseTo(2 / 3, 5);
     expect(uploads).toHaveLength(2);
     expect(uploads.every((upload) => upload.contentType === 'image/webp')).toBe(true);
@@ -130,7 +129,7 @@ describe('incremental R2 image sync', () => {
       uploadObject,
     });
 
-    expect(next.entries['v51:林若悠']).toEqual(initial.entries['v51:林若悠']);
+    expect(next.entries['https://example.test/lin.png']).toEqual(initial.entries['https://example.test/lin.png']);
     expect(uploadObject).not.toHaveBeenCalled();
   });
 
@@ -142,14 +141,12 @@ describe('incremental R2 image sync', () => {
       fetchImage: async () => source,
       uploadObject: async () => undefined,
     });
-    const previous = initial.entries['v51:林若悠'];
+    const previous = initial.entries['https://example.test/lin.png'];
     const manifest = {
       ...initial,
       entries: {
-        ...initial.entries,
-        'v51:林若悠': {
+        'https://example.test/lin.png': {
           ...previous,
-          sourceUrl: 'https://example.test/lin-v2.png',
           variants: {
             ...previous.variants,
             portrait: {
@@ -162,14 +159,14 @@ describe('incremental R2 image sync', () => {
     };
 
     const next = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin-v2.png' }],
+      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
       manifest,
       force: true,
       fetchImage: async () => source,
       uploadObject: async () => undefined,
     });
 
-    expect(next.entries['v51:林若悠'].variants.portrait.hash).toHaveLength(10);
-    expect(next.entries['v51:林若悠'].variants.thumb.hash).toHaveLength(6);
+    expect(next.entries['https://example.test/lin.png'].variants.portrait.hash).toHaveLength(10);
+    expect(next.entries['https://example.test/lin.png'].variants.thumb.hash).toHaveLength(6);
   });
 });
