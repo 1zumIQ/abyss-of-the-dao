@@ -12,6 +12,7 @@ interface VirtualizedCharacterGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
+  onPrefetch?: (character: CharacterRecord) => void;
 }
 
 type GridMetrics = {
@@ -121,6 +122,7 @@ export function VirtualizedCharacterGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
+  onPrefetch,
 }: VirtualizedCharacterGridProps) {
   const gridRef = useRef<HTMLElement | null>(null);
   const hydrated = useHydrated();
@@ -190,6 +192,7 @@ export function VirtualizedCharacterGrid({
             favorite={favoriteNames.has(character.name)}
             onToggleFavorite={onToggleFavorite}
             onOpen={onOpen}
+            onPrefetch={onPrefetch}
             imageLoading={index < metrics.columns ? 'eager' : 'lazy'}
           />
         ))}
@@ -225,6 +228,7 @@ export function VirtualizedCharacterGrid({
                     favorite={favoriteNames.has(character.name)}
                     onToggleFavorite={onToggleFavorite}
                     onOpen={onOpen}
+                    onPrefetch={onPrefetch}
                     imageLoading={virtualRow.index === 0 ? 'eager' : 'lazy'}
                   />
                 ))}

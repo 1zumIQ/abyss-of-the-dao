@@ -128,6 +128,13 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     router.push(`${path}${search}` as typeof path, { scroll: false });
   }, [router, version]);
 
+  const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
+    if (typeof router.prefetch !== 'function') return;
+    const path = characterPath(version, character.name);
+    const search = window.location.search;
+    router.prefetch(`${path}${search}` as typeof path);
+  }, [router, version]);
+
   const resetFilters = useCallback(() => {
     setQuery('');
     setGenders(new Set(GENDERS));
@@ -189,6 +196,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
               favoriteNames={favoriteNames}
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
+              onPrefetch={prefetchCharacterRoute}
             />
           )}
         </div>

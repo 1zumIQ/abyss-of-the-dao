@@ -668,6 +668,7 @@ export function CharacterModalShell({
   const contentRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const imageDecodeTokenRef = useRef(0);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const [animState, setAnimState] = useState<ModalAnimationState>('is-idle');
@@ -948,6 +949,22 @@ export function CharacterModalShell({
     }
     return orderedCharacters[(currentNavigationIndex + 1) % orderedCharacters.length];
   }, [orderedCharacters, currentNavigationIndex]);
+
+  useEffect(() => {
+    if (!canNavigateCharacters || typeof routerRef.current.prefetch !== 'function') return;
+
+    const routeTargets = new Set<import('next').Route>();
+    for (const target of [previousCharacter, nextCharacter]) {
+      if (!target || target.name === character.name) continue;
+      routeTargets.add(buildModalRoutePushPath(
+        withoutCurrentModalVersion(characterPath(modalSequenceVersion, target.name)),
+      ));
+    }
+
+    for (const routeTarget of routeTargets) {
+      routerRef.current.prefetch(routeTarget);
+    }
+  }, [canNavigateCharacters, character.name, modalSequenceVersion, nextCharacter, previousCharacter]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
@@ -1301,10 +1318,27 @@ export function CharacterModalShell({
       return;
     }
 
-    const { naturalWidth, naturalHeight } = imageElement;
-    setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
-    setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
-    setIsLargeImageLoaded(true);
+    const decodeToken = imageDecodeTokenRef.current + 1;
+    const decodedSource = imageElement.currentSrc || imageElement.src;
+    imageDecodeTokenRef.current = decodeToken;
+
+    const commitDecodedImage = () => {
+      if (imageDecodeTokenRef.current !== decodeToken || imgRef.current !== imageElement) return;
+      if ((imageElement.currentSrc || imageElement.src) !== decodedSource) return;
+      if (!imageElement.complete || imageElement.naturalWidth <= 0 || imageElement.naturalHeight <= 0) return;
+
+      const { naturalWidth, naturalHeight } = imageElement;
+      setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
+      setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
+      setIsLargeImageLoaded(true);
+    };
+
+    if (typeof imageElement.decode === 'function') {
+      void imageElement.decode().then(commitDecodedImage, commitDecodedImage);
+      return;
+    }
+
+    commitDecodedImage();
   }, []);
 
   useEffect(() => {
@@ -1333,6 +1367,7 @@ export function CharacterModalShell({
   }
 
   function handleImageError() {
+    imageDecodeTokenRef.current += 1;
     setImageFailed(true);
     const fallbackSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
     setMediaAspect(getInitialModalMediaAspect(fallbackSize));

@@ -13,6 +13,7 @@ import { UserPreferencesProvider } from './UserPreferencesProvider';
 const backMock = jest.fn();
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
+const prefetchMock = jest.fn();
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
@@ -20,7 +21,7 @@ const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pendin
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock }),
+  useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: jest.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -86,6 +87,10 @@ function currentLinPath() {
 
 function currentQiaoPath() {
   return '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+}
+
+function currentHuoPath() {
+  return '/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
 }
 
 function setModalNavigationSession(depth: number, currentPath: string) {
@@ -170,6 +175,64 @@ function mockCompletedImageSize(width: number, height: number): () => void {
     } else {
       Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
     }
+  };
+}
+
+function mockCompletedImageDecode(width: number, height: number) {
+  const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
+  const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+  const naturalHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight');
+  const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
+  let resolveDecode: (() => void) | undefined;
+  const decodePromise = new Promise<void>((resolve) => {
+    resolveDecode = resolve;
+  });
+  const decodeMock = jest.fn(() => decodePromise);
+
+  Object.defineProperties(HTMLImageElement.prototype, {
+    complete: {
+      configurable: true,
+      get: () => true,
+    },
+    naturalWidth: {
+      configurable: true,
+      get: () => width,
+    },
+    naturalHeight: {
+      configurable: true,
+      get: () => height,
+    },
+    decode: {
+      configurable: true,
+      value: decodeMock,
+    },
+  });
+
+  return {
+    decodeMock,
+    resolveDecode: resolveDecode as () => void,
+    restore: () => {
+      if (completeDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'complete');
+      }
+      if (naturalWidthDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', naturalWidthDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalWidth');
+      }
+      if (naturalHeightDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', naturalHeightDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
+      }
+      if (decodeDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'decode', decodeDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
+      }
+    },
   };
 }
 
@@ -268,6 +331,7 @@ describe('CharacterModalShell', () => {
     backMock.mockClear();
     replaceMock.mockClear();
     pushMock.mockClear();
+    prefetchMock.mockClear();
     document.documentElement.style.overflow = '';
     document.body.style.pointerEvents = '';
     document.body.style.overflow = '';
@@ -385,6 +449,41 @@ describe('CharacterModalShell', () => {
       expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
     } finally {
       restoreImageSize();
+    }
+  });
+
+  it('keeps the thumbnail visible until the full modal image decodes', async () => {
+    const imageDecode = mockCompletedImageDecode(1000, 1250);
+    const characterWithThumb = {
+      ...lin,
+      imageThumb: 'fresh-lin.thumb.png',
+    } satisfies CharacterRecord;
+
+    try {
+      renderShell({ character: characterWithThumb });
+      await waitForPreferenceHydration();
+
+      const largeImage = screen.getByRole('img', { name: '林若悠' });
+      const thumbImage = document.querySelector<HTMLImageElement>('.c-character-modal__media-image--thumb');
+      if (!thumbImage) throw new Error('Expected thumbnail image');
+
+      await waitFor(() => {
+        expect(imageDecode.decodeMock).toHaveBeenCalled();
+      });
+      expect(largeImage).not.toHaveClass('is-loaded');
+      expect(thumbImage).not.toHaveClass('is-hidden');
+
+      await act(async () => {
+        imageDecode.resolveDecode();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(largeImage).toHaveClass('is-loaded');
+      });
+      expect(thumbImage).toHaveClass('is-hidden');
+    } finally {
+      imageDecode.restore();
     }
   });
 
@@ -643,6 +742,17 @@ describe('CharacterModalShell', () => {
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
     expect(readModalNavigationSessionPath()).toBeNull();
+  });
+
+  it('prefetches the previous and next modal routes for in-modal navigation', async () => {
+    renderShell({ character: lin, navigationCharacters: [huo, lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(prefetchMock).toHaveBeenCalledWith(currentHuoPath());
+      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoPath());
+    });
+    expect(prefetchMock).not.toHaveBeenCalledWith(currentLinPath());
   });
 
   it('cleans only share query parameters from modal route paths', () => {
