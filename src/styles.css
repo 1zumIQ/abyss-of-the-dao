@@ -130,6 +130,8 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: var(--font-noto-serif-sc), "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
 }
 
 * {
@@ -210,7 +212,7 @@ body {
   background:
     linear-gradient(180deg, rgba(226, 200, 120, 0.045), transparent 15rem),
     linear-gradient(145deg, #10140f 0%, #0d100c 58%, #15120c 100%);
-  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   text-rendering: optimizeLegibility;
 }
 
@@ -285,7 +287,7 @@ img {
 
 .c-page-header h1 {
   margin: 0;
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-size: clamp(1.85rem, 5.5vw, 3.85rem);
   font-weight: 600;
   line-height: 1.04;
@@ -884,7 +886,7 @@ img {
   display: grid;
   place-items: center;
   color: var(--gold-bright);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-size: 2rem;
   font-weight: 700;
 }
@@ -912,7 +914,7 @@ img {
 .c-character-card__body h2,
 .c-character-modal__content h2 {
   margin: 0;
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-size: 1.08rem;
   font-weight: 650;
   letter-spacing: 0;
@@ -2005,7 +2007,7 @@ img {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-size: clamp(2rem, 5.5vw, 4.25rem);
   font-weight: 600;
   line-height: 1;
@@ -2942,7 +2944,7 @@ img {
   margin: 0;
   font-size: 1.1rem;
   color: var(--text);
-  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: var(--font-serif);
   font-weight: 600;
 }
 

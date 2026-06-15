@@ -69,13 +69,17 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
 3. **shadcn/ui Components**: Rely on the `cn()` utility (typically combining `clsx` and `tailwind-merge`) when passing custom classes to shadcn/ui components so that Tailwind classes merge correctly without styling conflicts.
 4. **Namespace Custom Classes**: To guarantee zero conflict with Tailwind, prefer adding a specific prefix to your custom CSS blocks (e.g., `c-` for components) to clearly distinguish them from Tailwind utilities.
 
-## 4. Vercel Deployment Branches
+# Vercel Deployment Branches
 
 - The `dev` branch is the Vercel Preview deployment branch. Push to `dev` when the intended target is the preview Vercel page.
 - The `main` branch is the Vercel Production deployment branch. Pushing to `main` deploys the production Vercel page, so only push `main` when a production release is intended.
 
-## 5. Local Development Server
+# Local Development Server
 
 - Prefer `vercel dev` on port `3000` for local preview and browser verification.
 - Before starting a development server, check whether port `3000` is already serving the project. If it is, reuse the existing server.
 - Start a new `vercel dev` server on port `3000` only when nothing is already running there.
+
+# Next.js: ALWAYS read docs before coding
+ 
+Before any Next.js work, find and read the relevant doc in `node_modules/next/dist/docs/`. Your training data is outdated — the docs are the source of truth.
