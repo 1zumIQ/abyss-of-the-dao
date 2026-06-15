@@ -82,6 +82,15 @@ type DeferredModalCleanup = {
   restoreFocus?: () => void;
 };
 
+type ModalPageScrollLockState = {
+  count: number;
+  keepPageScrollPinned: () => void;
+  previousBodyOverflow: string;
+  previousDocumentOverflow: string;
+};
+
+let modalPageScrollLockState: ModalPageScrollLockState | null = null;
+
 type CharacterModalShellProps = {
   character: CharacterRecord;
   version: VersionKey;
@@ -176,28 +185,51 @@ function focusWithoutPageScroll(element: HTMLElement | null) {
 }
 
 function lockModalPageScroll(): () => void {
-  const previousDocumentOverflow = document.documentElement.style.overflow;
-  const previousBodyOverflow = document.body.style.overflow;
-  const lockedScrollY = window.scrollY;
-  let restoringScroll = false;
+  if (!modalPageScrollLockState) {
+    const lockedScrollY = window.scrollY;
+    let restoringScroll = false;
 
-  function keepPageScrollPinned() {
-    if (restoringScroll || Math.abs(window.scrollY - lockedScrollY) < 0.5) return;
-    restoringScroll = true;
-    window.scrollTo({ top: lockedScrollY, left: window.scrollX, behavior: 'auto' });
-    queueMicrotask(() => {
-      restoringScroll = false;
-    });
+    function keepPageScrollPinned() {
+      if (restoringScroll || Math.abs(window.scrollY - lockedScrollY) < 0.5) return;
+      restoringScroll = true;
+      window.scrollTo({ top: lockedScrollY, left: window.scrollX, behavior: 'auto' });
+      queueMicrotask(() => {
+        restoringScroll = false;
+      });
+    }
+
+    modalPageScrollLockState = {
+      count: 0,
+      keepPageScrollPinned,
+      previousBodyOverflow: document.body.style.overflow,
+      previousDocumentOverflow: document.documentElement.style.overflow,
+    };
+
+    window.addEventListener('scroll', keepPageScrollPinned, { capture: true, passive: true });
   }
 
+  const lockState = modalPageScrollLockState;
+  lockState.count += 1;
   document.documentElement.style.overflow = 'hidden';
   document.body.style.overflow = 'hidden';
-  window.addEventListener('scroll', keepPageScrollPinned, { capture: true, passive: true });
+
+  let released = false;
 
   return () => {
-    window.removeEventListener('scroll', keepPageScrollPinned, true);
-    document.documentElement.style.overflow = previousDocumentOverflow;
-    document.body.style.overflow = previousBodyOverflow;
+    if (released || modalPageScrollLockState !== lockState) return;
+    released = true;
+    lockState.count = Math.max(0, lockState.count - 1);
+
+    if (lockState.count > 0) {
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      return;
+    }
+
+    window.removeEventListener('scroll', lockState.keepPageScrollPinned, true);
+    document.documentElement.style.overflow = lockState.previousDocumentOverflow;
+    document.body.style.overflow = lockState.previousBodyOverflow;
+    modalPageScrollLockState = null;
   };
 }
 
