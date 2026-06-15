@@ -1047,6 +1047,40 @@ describe('CharacterModalShell', () => {
     }
   });
 
+  it('restores page scroll after overlapping route modal locks unmount together', async () => {
+    const rendered = render(
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          <CharacterModalShell
+            character={lin}
+            version="v51"
+            navigationCharacters={[lin, qiao]}
+            shareLanding={undefined}
+          />
+          <CharacterModalShell
+            character={qiao}
+            version="v51"
+            navigationCharacters={[lin, qiao]}
+            shareLanding={undefined}
+          />
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
+    );
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(document.documentElement.style.overflow).toBe('hidden');
+      expect(document.body.style.overflow).toBe('hidden');
+    });
+
+    rendered.unmount();
+
+    await waitFor(() => {
+      expect(document.documentElement.style.overflow).toBe('');
+      expect(document.body.style.overflow).toBe('');
+    });
+  });
+
   it('replaces version changes without preserving share query or modal return depth', async () => {
     const user = userEvent.setup();
     window.history.replaceState(
