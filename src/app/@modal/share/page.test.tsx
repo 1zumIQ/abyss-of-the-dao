@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { UserPreferencesProvider } from '../../../components/UserPreferencesProvider';
 import ShareModalPage from './page';
 import type { ShareLandingResult } from '../../../server/share-landing';
@@ -57,11 +58,13 @@ describe('/@modal/share page', () => {
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ShareModalPage({
-          searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ShareModalPage({
+            searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
@@ -83,11 +86,13 @@ describe('/@modal/share page', () => {
     } satisfies ShareLandingResult);
 
     const { container } = render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ShareModalPage({
-          searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ShareModalPage({
+            searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(container).toBeEmptyDOMElement();
@@ -99,11 +104,13 @@ describe('/@modal/share page', () => {
 
     try {
       render(
-        <UserPreferencesProvider initialVersion="v51">
-          {await ShareModalPage({
-            searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
-          })}
-        </UserPreferencesProvider>,
+        <NuqsAdapter>
+          <UserPreferencesProvider initialVersion="v51">
+            {await ShareModalPage({
+              searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+            })}
+          </UserPreferencesProvider>
+        </NuqsAdapter>,
       );
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });

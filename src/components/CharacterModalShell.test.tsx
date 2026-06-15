@@ -6,6 +6,7 @@ import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 import type { ShareLandingPayload } from '../domain/share';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 
@@ -192,17 +193,19 @@ function renderShellElement({
   closeToPath?: import('next').Route;
 } = {}) {
   return (
-    <UserPreferencesProvider initialVersion={initialVersion}>
-      <CharacterModalShell
-        character={character}
-        version={version}
-        navigationVersion={navigationVersion}
-        navigationCharacters={navigationCharacters}
-        shareLanding={shareLanding}
-        availableVersions={availableVersions}
-        closeToPath={closeToPath}
-      />
-    </UserPreferencesProvider>
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion={initialVersion}>
+        <CharacterModalShell
+          character={character}
+          version={version}
+          navigationVersion={navigationVersion}
+          navigationCharacters={navigationCharacters}
+          shareLanding={shareLanding}
+          availableVersions={availableVersions}
+          closeToPath={closeToPath}
+        />
+      </UserPreferencesProvider>
+    </NuqsAdapter>
   );
 }
 
@@ -220,14 +223,16 @@ function renderShellWithInitialImageSize(initialImageSize: { width: number; heig
   >;
 
   return render(
-    <UserPreferencesProvider initialVersion="v51">
-      <ModalShellWithInitialImageSize
-        character={lin}
-        version="v51"
-        navigationCharacters={[lin, qiao]}
-        initialImageSize={initialImageSize}
-      />
-    </UserPreferencesProvider>,
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion="v51">
+        <ModalShellWithInitialImageSize
+          character={lin}
+          version="v51"
+          navigationCharacters={[lin, qiao]}
+          initialImageSize={initialImageSize}
+        />
+      </UserPreferencesProvider>
+    </NuqsAdapter>,
   );
 }
 
@@ -312,14 +317,16 @@ describe('CharacterModalShell', () => {
 
     try {
       const markup = renderToString(
-        <UserPreferencesProvider initialVersion="v51">
-          <CharacterModalShell
-            character={lin}
-            version="v51"
-            navigationCharacters={[lin, qiao]}
-            shareLanding={undefined}
-          />
-        </UserPreferencesProvider>,
+        <NuqsAdapter>
+          <UserPreferencesProvider initialVersion="v51">
+            <CharacterModalShell
+              character={lin}
+              version="v51"
+              navigationCharacters={[lin, qiao]}
+              shareLanding={undefined}
+            />
+          </UserPreferencesProvider>
+        </NuqsAdapter>,
       );
 
       expect(markup).not.toContain('返回上一角色');
@@ -657,16 +664,21 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('disables previous and next route navigation when the current character is missing from the navigation list', async () => {
+  it('enables previous and next route navigation when the current character is missing from the navigation list, fallback to first/last respectively', async () => {
+    const user = userEvent.setup();
     renderShell({ character: lin, navigationCharacters: [qiao, { ...qiao, id: 3, name: '苏媚', aliases: [] }] });
     await waitForPreferenceHydration();
 
     for (const button of screen.getAllByRole('button', { name: '上一个角色' })) {
-      expect(button).toBeDisabled();
+      expect(button).not.toBeDisabled();
     }
     for (const button of screen.getAllByRole('button', { name: '下一个角色' })) {
-      expect(button).toBeDisabled();
+      expect(button).not.toBeDisabled();
     }
+
+    const nextButtons = screen.getAllByRole('button', { name: '下一个角色' });
+    await user.click(nextButtons[0]);
+    expect(replaceMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
   });
 
   it('focuses the close button after render', async () => {
@@ -1108,14 +1120,16 @@ describe('CharacterModalShell', () => {
     window.history.replaceState({}, '', currentQiaoPath());
     render(
       <StrictMode>
-        <UserPreferencesProvider initialVersion="v51">
-          <CharacterModalShell
-            character={qiao}
-            version="v51"
-            navigationCharacters={[lin, qiao]}
-            shareLanding={undefined}
-          />
-        </UserPreferencesProvider>
+        <NuqsAdapter>
+          <UserPreferencesProvider initialVersion="v51">
+            <CharacterModalShell
+              character={qiao}
+              version="v51"
+              navigationCharacters={[lin, qiao]}
+              shareLanding={undefined}
+            />
+          </UserPreferencesProvider>
+        </NuqsAdapter>
       </StrictMode>,
     );
     await waitForPreferenceHydration();

@@ -1,9 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../components/CharacterModalShell';
 import { normalizeVersionKey } from '../../../../../config/versions';
-import type { CharacterRecord } from '../../../../../domain/character';
 import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
-import { getCharacterNavigationEntries, getModalCharacterRouteData } from '../../../../../server/character-data';
+import { getModalCharacterRouteData, getVersionDataset } from '../../../../../server/character-data';
 import { resolveShareLandingFromSearchParams } from '../../../../../server/share-resolution';
 
 type ModalCharacterPageParams = {
@@ -19,29 +18,6 @@ type ModalCharacterPageProps = {
 type ModalCharacterSearchParams = NonNullable<Awaited<ModalCharacterPageProps['searchParams']>>;
 const MODAL_VERSION_PARAM = 'modalVersion';
 const MODAL_SEQUENCE_VERSION_PARAM = 'modalSequenceVersion';
-
-function navigationEntryToCharacter(entry: { id: number; name: string; aliases: string[] }): CharacterRecord {
-  return {
-    id: entry.id,
-    name: entry.name,
-    aliases: entry.aliases,
-    enabled: true,
-    sourceComment: '',
-    affiliation: '',
-    identity: '',
-    position: '',
-    gender: '未知',
-    world: '未知',
-    realm: '未知',
-    realmTier: '未知',
-    appearance: '',
-    personality: '',
-    ability: '',
-    deeds: '',
-    rawText: '',
-    image: '',
-  };
-}
 
 function appendSearchParams(path: string, searchParams: ModalCharacterSearchParams): import('next').Route {
   const params = new URLSearchParams();
@@ -102,15 +78,14 @@ export default async function ModalCharacterPage({ params, searchParams }: Modal
     searchParams: resolvedSearchParams,
   });
 
+  const dataset = await getVersionDataset(navigationVersion);
+
   return (
     <CharacterModalShell
       character={routeData.character}
       version={version}
       navigationVersion={navigationVersion}
-      navigationCharacters={(navigationVersion === version
-        ? routeData.charactersForNavigation
-        : await getCharacterNavigationEntries(navigationVersion)
-      ).map(navigationEntryToCharacter)}
+      navigationCharacters={dataset.characters}
       shareLanding={shareLanding}
       availableVersions={routeData.versionsWithCharacter}
     />

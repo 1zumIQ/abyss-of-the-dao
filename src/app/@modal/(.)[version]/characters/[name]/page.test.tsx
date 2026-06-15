@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { UserPreferencesProvider } from '../../../../../components/UserPreferencesProvider';
 import ModalCharacterPage from './page';
 
@@ -49,12 +50,14 @@ describe('intercepted character modal route', () => {
 
   it('renders a route-level modal for a canonical character', async () => {
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ModalCharacterPage({
-          params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-          searchParams: Promise.resolve({}),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ModalCharacterPage({
+            params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+            searchParams: Promise.resolve({}),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
@@ -62,15 +65,17 @@ describe('intercepted character modal route', () => {
 
   it('uses the modal version query as the current modal version when the background version is different', async () => {
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ModalCharacterPage({
-          params: Promise.resolve({ version: 'v51', name: '商心慈' }),
-          searchParams: Promise.resolve({
-            modalVersion: 'v49',
-            modalSequenceVersion: 'v51',
-          }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ModalCharacterPage({
+            params: Promise.resolve({ version: 'v51', name: '商心慈' }),
+            searchParams: Promise.resolve({
+              modalVersion: 'v49',
+              modalSequenceVersion: 'v51',
+            }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(await screen.findByRole('dialog', { name: '商心慈' })).toBeInTheDocument();
@@ -81,16 +86,18 @@ describe('intercepted character modal route', () => {
     const user = userEvent.setup();
 
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ModalCharacterPage({
-          params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-          searchParams: Promise.resolve({
-            rev: '2',
-            message: '这段很关键',
-            fragment: '身份：玉灵宫圣女',
-          }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ModalCharacterPage({
+            params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+            searchParams: Promise.resolve({
+              rev: '2',
+              message: '这段很关键',
+              fragment: '身份：玉灵宫圣女',
+            }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -113,12 +120,14 @@ describe('intercepted character modal route', () => {
     });
 
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ModalCharacterPage({
-          params: Promise.resolve({ version: 'v49', name: '林若悠' }),
-          searchParams: Promise.resolve({ share: 'frag123xyz' }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ModalCharacterPage({
+            params: Promise.resolve({ version: 'v49', name: '林若悠' }),
+            searchParams: Promise.resolve({ share: 'frag123xyz' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(mockResolveShareLandingFromSearchParams).toHaveBeenCalledWith({
@@ -168,12 +177,14 @@ describe('intercepted character modal route', () => {
 
   it('renders a missing-in-version modal instead of 404 when the character exists in other versions', async () => {
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ModalCharacterPage({
-          params: Promise.resolve({ version: 'v49', name: '璃宫花火' }),
-          searchParams: Promise.resolve({}),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ModalCharacterPage({
+            params: Promise.resolve({ version: 'v49', name: '璃宫花火' }),
+            searchParams: Promise.resolve({}),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(notFoundMock).not.toHaveBeenCalled();

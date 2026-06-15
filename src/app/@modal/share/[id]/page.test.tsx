@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { UserPreferencesProvider } from '../../../../components/UserPreferencesProvider';
 import ShareIdModalPage from './page';
 import type { ShareLandingResult } from '../../../../server/share-landing';
@@ -50,11 +51,13 @@ describe('/@modal/share/[id] page', () => {
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
     render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ShareIdModalPage({
-          params: Promise.resolve({ id: 'frag123xyz' }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ShareIdModalPage({
+            params: Promise.resolve({ id: 'frag123xyz' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(mockResolveCachedShortShareLanding).toHaveBeenCalledWith('frag123xyz');
@@ -70,11 +73,13 @@ describe('/@modal/share/[id] page', () => {
 
     try {
       render(
-        <UserPreferencesProvider initialVersion="v51">
-          {await ShareIdModalPage({
-            params: Promise.resolve({ id: 'frag123xyz' }),
-          })}
-        </UserPreferencesProvider>,
+        <NuqsAdapter>
+          <UserPreferencesProvider initialVersion="v51">
+            {await ShareIdModalPage({
+              params: Promise.resolve({ id: 'frag123xyz' }),
+            })}
+          </UserPreferencesProvider>
+        </NuqsAdapter>,
       );
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
@@ -98,11 +103,13 @@ describe('/@modal/share/[id] page', () => {
     } satisfies ShareLandingResult);
 
     const { container } = render(
-      <UserPreferencesProvider initialVersion="v51">
-        {await ShareIdModalPage({
-          params: Promise.resolve({ id: 'expired1' }),
-        })}
-      </UserPreferencesProvider>,
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ShareIdModalPage({
+            params: Promise.resolve({ id: 'expired1' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
     );
 
     expect(container).toBeEmptyDOMElement();
