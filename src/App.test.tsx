@@ -248,6 +248,46 @@ describe('App', () => {
     expect(screen.queryByTestId('character-card-测试角色48')).not.toBeInTheDocument();
   });
 
+  it('measures virtualized columns before the first client paint', async () => {
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
+      if (this instanceof HTMLElement && this.classList.contains('c-character-virtual-grid')) {
+        return {
+          x: 0,
+          y: 120,
+          top: 120,
+          left: 0,
+          right: 720,
+          bottom: 520,
+          width: 720,
+          height: 400,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+
+    renderGallery({ initialData: makeLargeMockData(48) });
+    await flushAsyncWork();
+
+    const virtualGrid = screen.getByRole('region', { name: '人物列表' });
+
+    expect(virtualGrid).toHaveClass('c-character-virtual-grid');
+    expect(virtualGrid).toHaveStyle({ '--virtual-grid-columns': '3' });
+  });
+
   it('keeps searching functional when the full dataset is virtualized', async () => {
     const user = userEvent.setup();
     renderGallery({ initialData: makeLargeMockData(48) });

@@ -1,5 +1,6 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { DEFAULT_VERSION_KEY } from '../config/versions';
+import { DEFAULT_VERSION_KEY, normalizeVersionKey } from '../config/versions';
 import { versionPath } from '../domain/characterRoute';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
@@ -25,8 +26,17 @@ function serializeSearchParams(searchParams: RootSearchParams | undefined): stri
 
 export default async function Page({ searchParams }: PageProps = {}) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
-  const targetPath = versionPath(DEFAULT_VERSION_KEY);
-  const query = serializeSearchParams(resolvedSearchParams);
+  
+  const cookieStore = await cookies();
+  const preferredVersion = cookieStore.get('default-version')?.value;
+  const version = (preferredVersion && normalizeVersionKey(preferredVersion)) || DEFAULT_VERSION_KEY;
+
+  const targetPath = versionPath(version);
+  const queryMap = { ...resolvedSearchParams };
+  if (!preferredVersion) {
+    queryMap.fromHome = 'true';
+  }
+  const query = serializeSearchParams(queryMap);
 
   redirect(query ? `${targetPath}?${query}` : targetPath);
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export function useLocalStorageState<T>(key: string, initialValue: T): [T, (nextValue: T) => void] {
+export function useLocalStorageState<T>(key: string, initialValue: T): [T, (nextValue: T) => void, boolean] {
   const initialValueRef = useRef(initialValue);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [value, setValue] = useState<T>(initialValue);
@@ -40,5 +40,5 @@ export function useLocalStorageState<T>(key: string, initialValue: T): [T, (next
     }
   }, [hydratedKey, key, value]);
 
-  return [value, setValue];
+  return [value, setValue, hydratedKey === key];
 }

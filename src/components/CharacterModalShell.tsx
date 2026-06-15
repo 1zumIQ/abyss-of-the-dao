@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, type MouseEvent, type SyntheticEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -689,6 +689,10 @@ export function CharacterModalShell({
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const routeNavigationTimeoutRef = useRef<number | null>(null);
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
@@ -696,6 +700,14 @@ export function CharacterModalShell({
   const collapseTransitionTimeout = useRef<number | null>(null);
   const anchorCache = useRef(0);
   const transitionGuard = useRef(false);
+  const previewTriggerRef = useRef<HTMLButtonElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const previewCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const mouseDownPos = useRef({ x: 0, y: 0 });
+  const previewTouchStartPos = useRef({ x: 0, y: 0 });
+  const isPreviewOpenRef = useRef(isPreviewOpen);
+  const isInitialPreviewFocusPassRef = useRef(true);
 
   useEffect(() => {
     routerRef.current = router;
@@ -716,7 +728,16 @@ export function CharacterModalShell({
     setIsShareDialogOpen(false);
     setIsActionDrawerOpen(false);
     setSharedMessageDismissSignal((signal) => signal + 1);
+    setIsPreviewOpen(false);
+    setIsZoomed(false);
+    setPan({ x: 0, y: 0 });
+    setIsDragging(false);
   }
+
+  useEffect(() => {
+    isPreviewOpenRef.current = false;
+    isInitialPreviewFocusPassRef.current = true;
+  }, [characterStateKey]);
 
   const clearRouteNavigationTimeout = useCallback(() => {
     if (routeNavigationTimeoutRef.current == null) return;
@@ -1271,6 +1292,113 @@ export function CharacterModalShell({
     setImageAspect(getInitialModalImageAspect(fallbackSize));
   }
 
+  const closePreview = useCallback(() => {
+    setIsPreviewOpen(false);
+    setIsZoomed(false);
+    setPan({ x: 0, y: 0 });
+    setIsDragging(false);
+  }, []);
+
+  const handlePreviewImageMouseDown = useCallback((event: MouseEvent<HTMLImageElement>) => {
+    mouseDownPos.current = { x: event.clientX, y: event.clientY };
+    if (!isZoomed) return;
+    event.preventDefault();
+    setIsDragging(true);
+    dragStart.current = { x: event.clientX - pan.x, y: event.clientY - pan.y };
+  }, [isZoomed, pan.x, pan.y]);
+
+  const handlePreviewImageMouseMove = useCallback((event: MouseEvent<HTMLImageElement>) => {
+    if (!isDragging) return;
+    const newX = event.clientX - dragStart.current.x;
+    const newY = event.clientY - dragStart.current.y;
+    setPan({ x: newX, y: newY });
+  }, [isDragging]);
+
+  const handlePreviewImageMouseUp = useCallback((event: MouseEvent<HTMLImageElement>) => {
+    setIsDragging(false);
+    const deltaX = event.clientX - mouseDownPos.current.x;
+    const deltaY = event.clientY - mouseDownPos.current.y;
+    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+
+    if (distance < 5) {
+      if (isZoomed) {
+        setIsZoomed(false);
+        setPan({ x: 0, y: 0 });
+      } else {
+        setIsZoomed(true);
+      }
+    }
+  }, [isZoomed]);
+
+  const handlePreviewImageTouchStart = useCallback((event: ReactTouchEvent<HTMLImageElement>) => {
+    event.preventDefault();
+    const touch = event.touches[0];
+    previewTouchStartPos.current = { x: touch.clientX, y: touch.clientY };
+    if (!isZoomed) return;
+    setIsDragging(true);
+    dragStart.current = { x: touch.clientX - pan.x, y: touch.clientY - pan.y };
+  }, [isZoomed, pan.x, pan.y]);
+
+  const handlePreviewImageTouchMove = useCallback((event: ReactTouchEvent<HTMLImageElement>) => {
+    event.preventDefault();
+    if (!isDragging) return;
+    const touch = event.touches[0];
+    const newX = touch.clientX - dragStart.current.x;
+    const newY = touch.clientY - dragStart.current.y;
+    setPan({ x: newX, y: newY });
+  }, [isDragging]);
+
+  const handlePreviewImageTouchEnd = useCallback((event: ReactTouchEvent<HTMLImageElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+
+    if (event.changedTouches.length <= 0) return;
+
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - previewTouchStartPos.current.x;
+    const deltaY = touch.clientY - previewTouchStartPos.current.y;
+    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+
+    if (distance < 5) {
+      if (isZoomed) {
+        setIsZoomed(false);
+        setPan({ x: 0, y: 0 });
+      } else {
+        setIsZoomed(true);
+      }
+    }
+  }, [isZoomed]);
+
+  const isTouchDevice = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  }, []);
+
+  const previewTipText = useMemo(() => {
+    if (isTouchDevice) {
+      return isZoomed ? '单指拖拽可移动图片，轻触图片缩小' : '轻触图片放大，轻触背景关闭';
+    }
+    return isZoomed ? '拖拽可移动图片，点击图片缩小' : '点击图片放大，点击背景关闭';
+  }, [isTouchDevice, isZoomed]);
+
+  useEffect(() => {
+    isPreviewOpenRef.current = isPreviewOpen;
+  }, [isPreviewOpen]);
+
+  useEffect(() => {
+    if (isInitialPreviewFocusPassRef.current) {
+      isInitialPreviewFocusPassRef.current = false;
+      return;
+    }
+
+    if (isPreviewOpen) {
+      focusWithoutPageScroll(previewCloseButtonRef.current);
+      return;
+    }
+
+    focusWithoutPageScroll(previewTriggerRef.current);
+  }, [isPreviewOpen]);
+
   useEffect(() => {
     writeModalCloseToPath(closeToPath);
 
@@ -1280,6 +1408,11 @@ export function CharacterModalShell({
     focusWithoutPageScroll(closeButtonRef.current);
 
     function focusableElements() {
+      if (isPreviewOpenRef.current) {
+        return Array.from(previewRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
+          .filter((element) => element.tabIndex >= 0);
+      }
+
       return Array.from(focusScopeRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
         .filter((element) => (
           element.tabIndex >= 0
@@ -1291,6 +1424,10 @@ export function CharacterModalShell({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (isPreviewOpenRef.current) {
+          closePreview();
+          return;
+        }
         closeModal();
         return;
       }
@@ -1303,7 +1440,9 @@ export function CharacterModalShell({
       if (!first || !last) return;
 
       const activeElement = document.activeElement;
-      if (!focusScopeRef.current?.contains(activeElement)) {
+      const activeContainer = isPreviewOpenRef.current ? previewRef.current : focusScopeRef.current;
+
+      if (!activeContainer?.contains(activeElement)) {
         event.preventDefault();
         if (event.shiftKey) last.focus();
         else first.focus();
@@ -1323,7 +1462,7 @@ export function CharacterModalShell({
       const priorFocus = priorFocusRef.current;
       deferModalCleanup(cleanupRef, restorePageScroll, () => focusWithoutPageScroll(priorFocus));
     };
-  }, [closeModal, closeToPath]);
+  }, [closeModal, closePreview, closeToPath]);
 
   const desktopNavigationHidden = isMobileViewport;
   const shareFragment = selectedShareFragment?.trim();
@@ -1494,8 +1633,10 @@ export function CharacterModalShell({
             mediaStyle={mediaStyle}
             imageFailed={imageFailed}
             imageRef={imgRef}
+            imagePreviewButtonRef={previewTriggerRef}
             onImageLoad={handleImageLoad}
             onImageError={handleImageError}
+            onOpenImagePreview={() => setIsPreviewOpen(true)}
             isLargeImageLoaded={isLargeImageLoaded}
             contentRef={contentRef}
             contentClassName={(isCollapsing || isExpanding) ? 'is-transitioning' : undefined}
@@ -1541,6 +1682,64 @@ export function CharacterModalShell({
         >
           <ChevronUp aria-hidden="true" className="c-character-modal__mobile-scroll-arrow" />
         </button>
+      ) : null}
+      {isPreviewOpen && image && !imageFailed ? (
+        <div
+          ref={previewRef}
+          className="c-image-preview-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${character.name} 图片预览`}
+          onMouseDown={(event) => {
+            event.stopPropagation();
+            if (event.target === event.currentTarget) {
+              closePreview();
+            }
+          }}
+        >
+          <Button
+            ref={previewCloseButtonRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="c-icon-button c-image-preview-overlay__close-btn"
+            aria-label="关闭预览"
+            onClick={closePreview}
+          >
+            <X aria-hidden="true" className="size-5" />
+          </Button>
+
+          <div
+            className="c-image-preview-overlay__image-container"
+            onMouseDown={(event) => {
+              event.stopPropagation();
+              if (event.target === event.currentTarget) {
+                closePreview();
+              }
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={image}
+              alt={character.name}
+              className={`c-image-preview-overlay__img ${isZoomed ? 'is-zoomed' : ''} ${isDragging ? 'is-dragging' : ''}`}
+              style={{
+                transform: isZoomed ? `translate(${pan.x}px, ${pan.y}px) scale(2)` : undefined,
+              }}
+              onMouseDown={handlePreviewImageMouseDown}
+              onMouseMove={handlePreviewImageMouseMove}
+              onMouseUp={handlePreviewImageMouseUp}
+              onTouchStart={handlePreviewImageTouchStart}
+              onTouchMove={handlePreviewImageTouchMove}
+              onTouchEnd={handlePreviewImageTouchEnd}
+              draggable={false}
+            />
+          </div>
+
+          <div className="c-image-preview-overlay__tip">
+            {previewTipText}
+          </div>
+        </div>
       ) : null}
     </div>
   );
