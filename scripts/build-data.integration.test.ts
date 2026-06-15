@@ -181,19 +181,29 @@ describe('real data build', () => {
   });
 
   it('writes dataset module artifacts and removes stale dataset character files', () => {
-    const staleCharacterPath = path.join(root, 'src/gen/datasets/v51/characters/999999.json');
+    const testOutputRoot = path.join(root, '.next/tmp-datasets-test');
+    // Ensure clean start
+    fs.rmSync(testOutputRoot, { recursive: true, force: true });
+
+    const staleCharacterPath = path.join(testOutputRoot, 'src/gen/datasets/v51/characters/999999.json');
     fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
     fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
 
     try {
       const output = execFileSync('pnpm', ['build:data'], {
         cwd: root,
+        env: {
+          ...process.env,
+          DATASET_OUTPUT_ROOT: testOutputRoot,
+        },
         encoding: 'utf8',
       });
-      expect(output).toContain('[dataset:v51] wrote src/gen/datasets/v51/index.json');
+      expect(output).toContain(
+        `[dataset:v51] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v51/index.json'))}`,
+      );
 
-      const publicDataPath = path.join(root, 'public/data');
-      const datasetIndex = JSON.parse(fs.readFileSync(path.join(root, 'src/gen/datasets/v51/index.json'), 'utf8')) as {
+      const publicDataPath = path.join(testOutputRoot, 'public/data');
+      const datasetIndex = JSON.parse(fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v51/index.json'), 'utf8')) as {
         schemaVersion: number;
         sourceVersion: string;
         generatedAt: string;
@@ -201,13 +211,13 @@ describe('real data build', () => {
         characters: Array<{ id: number; name: string; aliases: string[] }>;
       };
       const linCharacterFile = JSON.parse(
-        fs.readFileSync(path.join(root, 'src/gen/datasets/v51/characters/2.json'), 'utf8'),
+        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v51/characters/2.json'), 'utf8'),
       ) as {
         schemaVersion: number;
         sourceVersion: string;
         character: { id: number; name: string; aliases: string[]; image: string };
       };
-      const manifest = fs.readFileSync(path.join(root, 'src/gen/datasets/manifest.ts'), 'utf8');
+      const manifest = fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/manifest.ts'), 'utf8');
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
       expect(datasetIndex.schemaVersion).toBe(1);
@@ -234,7 +244,7 @@ describe('real data build', () => {
       expect(manifest).toContain("v51: () => import('./v51/index.json')");
       expect(manifest).toContain(`${linEntry?.id}: () => import('./v51/characters/${linEntry?.id}.json')`);
     } finally {
-      fs.rmSync(staleCharacterPath, { force: true });
+      fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }
   });
 });

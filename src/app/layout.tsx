@@ -1,7 +1,22 @@
 import type { Metadata, Viewport } from 'next';
+import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
+
+const notoSansSC = Noto_Sans_SC({
+  subsets: ['latin'],
+  weight: ['400', '500', '700', '900'],
+  display: 'swap',
+  variable: '--font-noto-sans-sc',
+});
+
+const notoSerifSC = Noto_Serif_SC({
+  subsets: ['latin'],
+  weight: ['400', '600', '700'],
+  display: 'swap',
+  variable: '--font-noto-serif-sc',
+});
 
 function configuredUrl(value: string | undefined): string | undefined {
   return value?.trim() || undefined;
@@ -44,7 +59,7 @@ export default function RootLayout({
   modal?: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" className={`${notoSansSC.variable} ${notoSerifSC.variable}`}>
       <body>
         <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
           {children}

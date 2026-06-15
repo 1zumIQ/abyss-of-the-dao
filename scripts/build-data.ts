@@ -16,6 +16,7 @@ import {
 } from './data-cleaner';
 
 const root = process.cwd();
+const outputRoot = process.env.DATASET_OUTPUT_ROOT || root;
 const sourceJsonPaths = {
   v49: path.join(root, 'data/《道渊》4.9版本.json'),
   v50: path.join(root, 'data/《道渊》5.0版本.json'),
@@ -30,15 +31,15 @@ export function getSourcePathForVersion(version: ConcreteVersionKey): string {
 }
 
 export function getDatasetManifestOutputPath(): string {
-  return path.join(root, 'src', 'gen', 'datasets', 'manifest.ts');
+  return path.join(outputRoot, 'src', 'gen', 'datasets', 'manifest.ts');
 }
 
 export function getDatasetIndexOutputPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(root, 'src', 'gen', 'datasets', version, 'index.json');
+  return path.join(outputRoot, 'src', 'gen', 'datasets', version, 'index.json');
 }
 
 export function getDatasetCharacterOutputPathForVersion(version: ConcreteVersionKey, id: number): string {
-  return path.join(root, 'src', 'gen', 'datasets', version, 'characters', `${id}.json`);
+  return path.join(outputRoot, 'src', 'gen', 'datasets', version, 'characters', `${id}.json`);
 }
 
 export function imageMapsForVersion(
@@ -193,11 +194,11 @@ function writeJsonFile(outputPath: string, data: unknown) {
 }
 
 function removePublicDataArtifacts() {
-  fs.rmSync(path.join(root, 'public', 'data'), { recursive: true, force: true });
+  fs.rmSync(path.join(outputRoot, 'public', 'data'), { recursive: true, force: true });
 }
 
 function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
-  fs.rmSync(path.join(root, 'src', 'gen', 'datasets', version), { recursive: true, force: true });
+  fs.rmSync(path.join(outputRoot, 'src', 'gen', 'datasets', version), { recursive: true, force: true });
 
   writeJsonFile(getDatasetIndexOutputPathForVersion(version), {
     schemaVersion: 1,
