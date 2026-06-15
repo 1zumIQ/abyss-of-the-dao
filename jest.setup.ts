@@ -29,8 +29,12 @@ Object.assign(globalThis, {
   Response,
 });
 
-if (typeof performance.markResourceTiming !== 'function') {
-  Object.defineProperty(performance, 'markResourceTiming', {
+const resourceTimingPerformance = performance as Performance & {
+  markResourceTiming?: () => void;
+};
+
+if (typeof resourceTimingPerformance.markResourceTiming !== 'function') {
+  Object.defineProperty(resourceTimingPerformance, 'markResourceTiming', {
     configurable: true,
     value: () => undefined,
   });
