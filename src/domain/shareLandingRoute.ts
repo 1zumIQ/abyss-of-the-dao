@@ -78,17 +78,17 @@ export function buildShortShareModalPath({
   shareId: string;
   version: VersionKey;
   name: string;
-}): string {
+}): import('next').Route {
   const params = new URLSearchParams();
   params.set('share', shareId);
-  return `${characterPath(version, name)}?${params.toString()}`;
+  return `${characterPath(version, name)}?${params.toString()}` as import('next').Route;
 }
 
-export function buildDirectShareModalPath(payload: Extract<ParsedShareLanding, { kind: 'direct' }>): string {
+export function buildDirectShareModalPath(payload: Extract<ParsedShareLanding, { kind: 'direct' }>): import('next').Route {
   const params = new URLSearchParams();
   if (payload.rev) params.set('rev', String(payload.rev));
   if (payload.message) params.set('message', payload.message);
   if (payload.fragment) params.set('fragment', payload.fragment);
   const query = params.toString();
-  return query ? `${characterPath(payload.version, payload.name)}?${query}` : characterPath(payload.version, payload.name);
+  return (query ? `${characterPath(payload.version, payload.name)}?${query}` : characterPath(payload.version, payload.name)) as import('next').Route;
 }
