@@ -6,6 +6,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import sharp, { type ResizeOptions, type Sharp, type WebpOptions } from 'sharp';
+import cliProgress from 'cli-progress';
+import pc from 'picocolors';
 import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
 import { extractImageMapFromDeclaration } from './data-cleaner';
 
@@ -107,6 +109,7 @@ export interface SyncImageAssetsOptions {
   now?: () => Date;
   fetchImage?: (entry: SourceImageEntry) => Promise<Buffer>;
   uploadObject?: (upload: ImageAssetUpload) => Promise<void>;
+  silent?: boolean;
 }
 
 type RawSourceJson = {
@@ -337,6 +340,14 @@ async function defaultUploadObject(bucket: string, upload: ImageAssetUpload): Pr
   }
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+}
+
 export async function syncImageAssets({
   entries,
   manifest,
@@ -348,6 +359,7 @@ export async function syncImageAssets({
   now = () => new Date(),
   fetchImage = defaultFetchImage,
   uploadObject = (upload) => defaultUploadObject(bucket, upload),
+  silent = process.env.NODE_ENV === 'test',
 }: SyncImageAssetsOptions): Promise<ImageAssetManifest> {
   const variantConfigFingerprint = createVariantConfigFingerprint();
   const nextManifest: ImageAssetManifest = {
@@ -358,19 +370,60 @@ export async function syncImageAssets({
   };
   const failures: string[] = [];
 
-  for (const entry of entries) {
+  let uploadedCount = 0;
+  let skippedCount = 0;
+  let failedCount = 0;
+  const startTime = Date.now();
+
+  let multibar: cliProgress.MultiBar | undefined;
+  let bar: cliProgress.SingleBar | undefined;
+
+  const isTTY = !silent && process.stdout.isTTY;
+
+  if (isTTY) {
+    multibar = new cliProgress.MultiBar({
+      clearOnComplete: false,
+      hideCursor: true,
+      format: `${pc.cyan('{bar}')} | {percentage}% | {value}/{total} | {status}`,
+      barCompleteChar: '\u2588',
+      barIncompleteChar: '\u2591',
+    }, cliProgress.Presets.shades_grey);
+    bar = multibar.create(entries.length, 0, { status: 'Initializing...' });
+  }
+
+  const logMessage = (msg: string) => {
+    if (multibar) {
+      multibar.log(msg);
+      multibar.update();
+    } else if (!silent) {
+      console.log(msg.trim());
+    }
+  };
+
+  const CONCURRENCY = 4;
+  let activeIndex = 0;
+
+  const processEntry = async (entry: SourceImageEntry) => {
     const entryKey = manifestEntryKey(entry.version, entry.name);
     const existing = manifest.entries[entryKey];
+    const displayName = `characters/${entry.version}/images/${entry.name}`;
 
+    // 1. Quick manifest check
     if (!force && !verifyContent && hasReusableManifestEntry(entry, existing, variantConfigFingerprint)) {
       nextManifest.entries[entryKey] = existing;
-      continue;
+      skippedCount++;
+      logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (manifest match)`)}\n`);
+      if (bar) {
+        bar.increment(1, { status: `Syncing: ${entry.name}` });
+      }
+      return;
     }
 
     try {
       const source = await fetchImage(entry);
       const sourceHash = hashBuffer(source);
 
+      // 2. Verification check after downloading
       if (
         !force
         && verifyContent
@@ -378,12 +431,19 @@ export async function syncImageAssets({
         && existing.sourceHash === sourceHash
       ) {
         nextManifest.entries[entryKey] = existing;
-        continue;
+        skippedCount++;
+        logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (content match)`)}\n`);
+        if (bar) {
+          bar.increment(1, { status: `Syncing: ${entry.name}` });
+        }
+        return;
       }
 
+      // 3. Transformation & Upload
       const variants = await transformImageVariants(source);
       const usedKeys = usedVariantKeys(manifest, entryKey);
       const variantRecords = {} as Record<ImageAssetVariant, ImageAssetVariantRecord>;
+      let totalSize = 0;
 
       for (const variant of ['portrait', 'thumb'] as const) {
         const output = variants[variant];
@@ -415,6 +475,7 @@ export async function syncImageAssets({
           height: output.info.height,
           bytes: output.info.size,
         };
+        totalSize += output.info.size;
 
         if (!dryRun) {
           await uploadObject({
@@ -432,9 +493,55 @@ export async function syncImageAssets({
         variantConfigFingerprint,
         variants: variantRecords,
       };
+
+      if (dryRun) {
+        logMessage(`${pc.yellow(`⚠ [Dry Run]  ${displayName} (${formatBytes(totalSize)})`)}\n`);
+      } else {
+        uploadedCount++;
+        logMessage(`${pc.green(`↑ [Uploaded] ${displayName} (${formatBytes(totalSize)})`)}\n`);
+      }
     } catch (error) {
-      failures.push(`${entry.version}:${entry.name}: ${error instanceof Error ? error.message : String(error)}`);
+      failedCount++;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      failures.push(`${entry.version}:${entry.name}: ${errMsg}`);
+      logMessage(`${pc.red(`✗ [Failed]   ${displayName}: ${errMsg}`)}\n`);
     }
+
+    if (bar) {
+      bar.increment(1, { status: `Syncing: ${entry.name}` });
+    }
+  };
+
+  const workers = Array.from({ length: CONCURRENCY }, async () => {
+    while (activeIndex < entries.length) {
+      const currentIndex = activeIndex;
+      activeIndex++;
+      const entry = entries[currentIndex];
+      if (!entry) break;
+      await processEntry(entry);
+    }
+  });
+
+  await Promise.all(workers);
+
+  if (bar) {
+    bar.update(entries.length, { status: 'Done!' });
+  }
+  if (multibar) {
+    multibar.stop();
+  }
+
+  if (!silent) {
+    const elapsedSeconds = ((Date.now() - startTime) / 1000).toFixed(1);
+    console.log('\n' + pc.bold(pc.cyan('═'.repeat(50))));
+    console.log(pc.bold(pc.cyan(' R2 Image Sync Summary')));
+    console.log(pc.cyan('═'.repeat(50)));
+    console.log(` Duration:  ${elapsedSeconds}s`);
+    console.log(` Total:     ${entries.length}`);
+    console.log(` Uploaded:  ${pc.green(uploadedCount)}`);
+    console.log(` Skipped:   ${pc.gray(skippedCount)}`);
+    console.log(` Failed:    ${failedCount > 0 ? pc.red(failedCount) : '0'}`);
+    console.log(pc.cyan('═'.repeat(50)) + '\n');
   }
 
   if (failures.length > 0) {
