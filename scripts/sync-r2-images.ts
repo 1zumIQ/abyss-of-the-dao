@@ -739,9 +739,34 @@ export function writeImageAssetManifest(manifest: ImageAssetManifest, pathname =
   fs.writeFileSync(pathname, `${JSON.stringify(sortManifest(manifest), null, 2)}\n`, 'utf8');
 }
 
+export function printHelp(): void {
+  console.log(`
+${pc.bold('Usage:')}
+  pnpm sync:images:r2 [options]
+
+${pc.bold('Options:')}
+  --all                   Sync all concrete versions (${CONCRETE_VERSION_KEYS.join(', ')})
+  --version, --versions   Specify one or more versions to sync, comma-separated (e.g. --version v51)
+  --force                 Force re-sync and re-upload all image variants
+  --dry-run               Perform a dry run without uploading or updating the manifest
+  --verify-content        Verify remote content hashes instead of using locally cached metadata
+  -h, --help              Show this help message
+
+${pc.bold('Examples:')}
+  pnpm sync:images:r2 --version v51
+  pnpm sync:images:r2 --versions v50,v51
+  pnpm sync:images:r2 --all --dry-run
+`);
+}
+
 function parseVersions(value: string | undefined): ConcreteVersionKey[] {
-  if (!value) return [...CONCRETE_VERSION_KEYS];
+  if (!value) {
+    throw new Error('No versions specified');
+  }
   const versions = value.split(',').map((item) => item.trim()).filter(Boolean);
+  if (versions.length === 0) {
+    throw new Error('No versions specified');
+  }
   for (const version of versions) {
     if (!CONCRETE_VERSION_KEYS.includes(version as ConcreteVersionKey)) {
       throw new Error(`Invalid version: ${version}`);
@@ -750,37 +775,86 @@ function parseVersions(value: string | undefined): ConcreteVersionKey[] {
   return versions as ConcreteVersionKey[];
 }
 
-function parseArgs(argv: string[]) {
+export function parseArgs(argv: string[]) {
   const args = {
-    versions: [...CONCRETE_VERSION_KEYS] as ConcreteVersionKey[],
+    versions: [] as ConcreteVersionKey[],
+    all: false,
     force: false,
     dryRun: false,
     verifyContent: false,
+    help: false,
   };
+
+  let hasVersionsOption = false;
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === '--force') args.force = true;
-    else if (arg === '--dry-run') args.dryRun = true;
-    else if (arg === '--verify-content') args.verifyContent = true;
-    else if (arg === '--versions') {
+    if (arg === '--force') {
+      args.force = true;
+    } else if (arg === '--dry-run') {
+      args.dryRun = true;
+    } else if (arg === '--verify-content') {
+      args.verifyContent = true;
+    } else if (arg === '--help' || arg === '-h') {
+      args.help = true;
+    } else if (arg === '--all') {
+      args.all = true;
+    } else if (arg === '--versions' || arg === '--version') {
       index += 1;
-      if (!argv[index]) {
-        throw new Error('Missing value for --versions');
+      if (argv[index] === undefined) {
+        throw new Error(`Missing value for ${arg}`);
       }
       args.versions = parseVersions(argv[index]);
+      hasVersionsOption = true;
     } else if (arg.startsWith('--versions=')) {
       args.versions = parseVersions(arg.slice('--versions='.length));
+      hasVersionsOption = true;
+    } else if (arg.startsWith('--version=')) {
+      args.versions = parseVersions(arg.slice('--version='.length));
+      hasVersionsOption = true;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
+  }
+
+  if (args.help) {
+    return args;
+  }
+
+  if (args.all && hasVersionsOption) {
+    throw new Error('Cannot specify both --all and --version/--versions');
+  }
+
+  if (!args.all && !hasVersionsOption) {
+    throw new Error('You must specify either --all or --version/--versions to sync image assets.');
+  }
+
+  if (args.all) {
+    args.versions = [...CONCRETE_VERSION_KEYS];
   }
 
   return args;
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    if (error instanceof Error) {
+      console.error(pc.red(`Error: ${error.message}`));
+      printHelp();
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
+
+  if (args.help) {
+    printHelp();
+    return;
+  }
+
   const manifestPath = path.join(root, 'data', 'image-assets.json');
   const manifest = readImageAssetManifest(manifestPath);
   const entries = readSourceImageEntries(args.versions);

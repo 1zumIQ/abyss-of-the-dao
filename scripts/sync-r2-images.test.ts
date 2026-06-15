@@ -9,6 +9,7 @@ import {
   selectHashPrefix,
   syncImageAssets,
   transformImageVariants,
+  parseArgs,
   type SourceImageEntry,
 } from './sync-r2-images';
 
@@ -158,5 +159,65 @@ describe('incremental R2 image sync', () => {
 
     expect(next.entries['https://example.test/lin.png'].variants.portrait.hash).toHaveLength(10);
     expect(next.entries['https://example.test/lin.png'].variants.thumb.hash).toHaveLength(6);
+  });
+});
+
+describe('argument parsing in sync script', () => {
+  it('correctly parses --all', () => {
+    const result = parseArgs(['--all']);
+    expect(result.all).toBe(true);
+    expect(result.versions).toEqual(['v49', 'v50', 'v51']);
+    expect(result.help).toBe(false);
+  });
+
+  it('correctly parses --version and --versions', () => {
+    expect(parseArgs(['--version', 'v51']).versions).toEqual(['v51']);
+    expect(parseArgs(['--versions', 'v50,v51']).versions).toEqual(['v50', 'v51']);
+    expect(parseArgs(['--version=v49']).versions).toEqual(['v49']);
+    expect(parseArgs(['--versions=v49,v50']).versions).toEqual(['v49', 'v50']);
+  });
+
+  it('correctly parses help flags', () => {
+    expect(parseArgs(['--help']).help).toBe(true);
+    expect(parseArgs(['-h']).help).toBe(true);
+  });
+
+  it('correctly parses optional flags like --force, --dry-run, and --verify-content', () => {
+    const result = parseArgs(['--all', '--force', '--dry-run', '--verify-content']);
+    expect(result.force).toBe(true);
+    expect(result.dryRun).toBe(true);
+    expect(result.verifyContent).toBe(true);
+  });
+
+  it('throws when no arguments are provided', () => {
+    expect(() => parseArgs([])).toThrow(
+      'You must specify either --all or --version/--versions to sync image assets.'
+    );
+  });
+
+  it('throws on unknown arguments', () => {
+    expect(() => parseArgs(['--invalid-flag'])).toThrow('Unknown argument: --invalid-flag');
+  });
+
+  it('throws on missing version values', () => {
+    expect(() => parseArgs(['--version'])).toThrow('Missing value for --version');
+    expect(() => parseArgs(['--versions'])).toThrow('Missing value for --versions');
+  });
+
+  it('throws when both --all and version specs are provided', () => {
+    expect(() => parseArgs(['--all', '--version', 'v51'])).toThrow(
+      'Cannot specify both --all and --version/--versions'
+    );
+    expect(() => parseArgs(['--version', 'v51', '--all'])).toThrow(
+      'Cannot specify both --all and --version/--versions'
+    );
+  });
+
+  it('throws on invalid versions', () => {
+    expect(() => parseArgs(['--version', 'v99'])).toThrow('Invalid version: v99');
+  });
+
+  it('throws on empty versions specifier', () => {
+    expect(() => parseArgs(['--version', ''])).toThrow('No versions specified');
   });
 });
