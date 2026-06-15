@@ -35,19 +35,26 @@ async function main() {
   console.log('Uploading Noto Sans SC fonts to Vercel Blob...');
   
   for (const filename of fontFiles) {
-    const filePath = path.join(
+    let fileBuffer: Buffer;
+    const localPath = path.join(
       projectRoot,
       'node_modules/@fontsource/noto-sans-sc/files',
       filename
     );
     
-    if (!fs.existsSync(filePath)) {
-      console.error(`Font file not found: ${filePath}`);
-      process.exit(1);
+    if (fs.existsSync(localPath)) {
+      console.log(`Reading ${filename} from local node_modules...`);
+      fileBuffer = fs.readFileSync(localPath);
+    } else {
+      const url = `https://unpkg.com/@fontsource/noto-sans-sc@5.2.9/files/${filename}`;
+      console.log(`Downloading ${filename} from ${url}...`);
+      const response = await fetch(url);
+      if (!response.ok) {
+        console.error(`Failed to download ${filename} from ${url}: ${response.statusText}`);
+        process.exit(1);
+      }
+      fileBuffer = Buffer.from(await response.arrayBuffer());
     }
-    
-    console.log(`Reading ${filename}...`);
-    const fileBuffer = fs.readFileSync(filePath);
     
     console.log(`Uploading ${filename} to Vercel Blob...`);
     const blob = await put(`fonts/${filename}`, fileBuffer, {
