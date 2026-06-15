@@ -1,22 +1,7 @@
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
-
-const notoSansSC = Noto_Sans_SC({
-  subsets: ['latin'],
-  weight: ['400', '500', '700', '900'],
-  display: 'swap',
-  variable: '--font-noto-sans-sc',
-});
-
-const notoSerifSC = Noto_Serif_SC({
-  subsets: ['latin'],
-  weight: ['400', '600', '700'],
-  display: 'swap',
-  variable: '--font-noto-serif-sc',
-});
 
 function configuredUrl(value: string | undefined): string | undefined {
   return value?.trim() || undefined;
@@ -59,7 +44,13 @@ export default function RootLayout({
   modal?: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN" className={`${notoSansSC.variable} ${notoSerifSC.variable}`}>
+    <html lang="zh-CN">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet" />
+      </head>
       <body>
         <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
           {children}
