@@ -65,9 +65,9 @@ export function UserPreferencesProvider({
   }), [defaultVersion, favoriteList, favoriteNames, setStoredFavoriteList, setStoredVersion]);
 
   return (
-    <UserPreferencesContext.Provider value={value}>
+    <UserPreferencesContext value={value}>
       {children}
-    </UserPreferencesContext.Provider>
+    </UserPreferencesContext>
   );
 }
 

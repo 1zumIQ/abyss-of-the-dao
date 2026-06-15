@@ -1,6 +1,5 @@
 import { render, waitFor } from '@testing-library/react';
 import React, { StrictMode } from 'react';
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { ShareLandingController } from './ShareLandingController';
 
 const pushMock = jest.fn();
@@ -12,6 +11,11 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+const mockGetShareAction = jest.fn();
+jest.mock('../app/actions/share', () => ({
+  getShareAction: (...args: unknown[]) => mockGetShareAction(...args),
 }));
 
 function requireMockInvocationOrder(order: number | undefined, callDescription: string): number {
@@ -56,33 +60,20 @@ describe('ShareLandingController', () => {
     pushMock.mockClear();
     toastMock.mockClear();
     replaceStateSpy.mockClear();
+    mockGetShareAction.mockReset();
     window.history.replaceState({}, '', '/v51');
-    stubGlobal(
-      'fetch',
-      jest.fn(async () => {
-        throw new Error('Unexpected fetch');
-      }),
-    );
-  });
-
-  afterEach(() => {
-    unstubAllGlobals();
+    mockGetShareAction.mockRejectedValue(new Error('Unexpected getShareAction call'));
   });
 
   it('cleans the background URL synchronously before pushing a short-share modal route', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
-    jest.mocked(fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          name: '林若悠',
-          version: 'v49',
-          rev: 2,
-          message: '这段很关键',
-          fragment: '功法/能力：空明幻体',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    mockGetShareAction.mockResolvedValueOnce({
+      name: '林若悠',
+      version: 'v49',
+      rev: 2,
+      message: '这段很关键',
+      fragment: '功法/能力：空明幻体',
+    });
 
     render(<ShareLandingController onToast={toastMock} />);
 
@@ -91,24 +82,19 @@ describe('ShareLandingController', () => {
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
     expect(lastCleanUrlReplaceOrder('/v51')).toBeLessThan(lastPushOrder(modalPath));
-    expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
+    expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz');
     expect(toastMock).not.toHaveBeenCalled();
   });
 
   it('navigates once for a successful short share under StrictMode', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
-    jest.mocked(fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          name: '林若悠',
-          version: 'v49',
-          rev: 2,
-          message: '这段很关键',
-          fragment: '功法/能力：空明幻体',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    mockGetShareAction.mockResolvedValueOnce({
+      name: '林若悠',
+      version: 'v49',
+      rev: 2,
+      message: '这段很关键',
+      fragment: '功法/能力：空明幻体',
+    });
 
     render(
       <StrictMode>
@@ -120,8 +106,8 @@ describe('ShareLandingController', () => {
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
     expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json');
+    expect(mockGetShareAction).toHaveBeenCalledTimes(1);
+    expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz');
   });
 
   it('cleans the background URL synchronously before pushing a direct-share modal route', async () => {
@@ -139,16 +125,16 @@ describe('ShareLandingController', () => {
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS));
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
     expect(lastCleanUrlReplaceOrder('/v51')).toBeLessThan(lastPushOrder(modalPath));
-    expect(fetch).not.toHaveBeenCalled();
+    expect(mockGetShareAction).not.toHaveBeenCalled();
   });
 
   it('does not clear retryable short-share URLs', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
-    jest.mocked(fetch).mockRejectedValueOnce(new Error('temporary outage'));
+    mockGetShareAction.mockRejectedValueOnce(new Error('temporary outage'));
 
     render(<ShareLandingController onToast={toastMock} />);
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    await waitFor(() => expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz'));
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', '/v51');
     expect(window.location.search).toBe('?share=frag123xyz');
@@ -156,11 +142,11 @@ describe('ShareLandingController', () => {
 
   it('keeps retryable non-OK short-share URLs intact', async () => {
     window.history.pushState({}, '', '/v51?share=frag123xyz');
-    jest.mocked(fetch).mockResolvedValueOnce(new Response('temporary outage', { status: 500 }));
+    mockGetShareAction.mockRejectedValueOnce(new Error('temporary outage'));
 
     render(<ShareLandingController onToast={toastMock} />);
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/share?id=frag123xyz&format=json'));
+    await waitFor(() => expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz'));
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', '/v51');
     expect(window.location.search).toBe('?share=frag123xyz');
@@ -173,7 +159,7 @@ describe('ShareLandingController', () => {
     render(<ShareLandingController onToast={toastMock} />);
 
     await waitForEffects();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(mockGetShareAction).not.toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', detailPath);
     expect(window.location.search).toBe('?share=frag123xyz');
@@ -199,15 +185,10 @@ describe('ShareLandingController', () => {
 
   it('handles expired short links as a terminal toast without modal navigation', async () => {
     window.history.pushState({}, '', '/v51?share=expired1');
-    jest.mocked(fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          error: 'Share expired',
-          expired: true,
-        }),
-        { status: 410, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    mockGetShareAction.mockResolvedValueOnce({
+      error: 'Share expired',
+      expired: true,
+    });
 
     render(<ShareLandingController onToast={toastMock} />);
 

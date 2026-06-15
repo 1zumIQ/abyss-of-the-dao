@@ -11,6 +11,7 @@ import {
   parseShareLandingSearchParams,
 } from '../domain/shareLandingRoute';
 import { normalizeShareLandingPayload } from '../domain/share';
+import { getShareAction } from '../app/actions/share';
 
 const SHARE_EXPIRED_TOAST = '分享链接已过期';
 const MODAL_NAVIGATION_OPTIONS = { scroll: false } as const;
@@ -53,19 +54,23 @@ export function ShareLandingController({ onToast }: ShareLandingControllerProps)
     const cleanBackgroundPath = buildCleanGalleryPath(pathname, params);
 
     async function resolveShortShare(shareId: string): Promise<ShortShareResolution> {
-      const response = await fetch(`/api/share?id=${encodeURIComponent(shareId)}&format=json`);
+      try {
+        const result = await getShareAction(shareId);
 
-      if (response.status === 410) return { kind: 'expired' };
-      if (!response.ok) return { kind: 'retryable' };
+        if ('expired' in result && result.expired) return { kind: 'expired' };
+        if ('error' in result) return { kind: 'invalid' };
 
-      const payload = normalizeShareLandingPayload(await response.json());
-      if (!payload?.version) return { kind: 'invalid' };
+        const payload = normalizeShareLandingPayload(result);
+        if (!payload?.version) return { kind: 'invalid' };
 
-      return {
-        kind: 'success',
-        name: payload.name,
-        version: payload.version,
-      };
+        return {
+          kind: 'success',
+          name: payload.name,
+          version: payload.version,
+        };
+      } catch {
+        return { kind: 'retryable' };
+      }
     }
 
     function shortShareRequest(shareId: string) {

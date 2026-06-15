@@ -1,33 +1,29 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { ShareButton } from './ShareButton';
+
+const mockCreateShareAction = jest.fn();
+
+jest.mock('../app/actions/share', () => ({
+  createShareAction: (...args: unknown[]) => mockCreateShareAction(...args),
+}));
 
 describe('ShareButton', () => {
   afterEach(() => {
-    unstubAllGlobals();
+    mockCreateShareAction.mockReset();
     jest.restoreAllMocks();
   });
 
   it('creates a server-side short link and copies a markdown link containing the returned URL', async () => {
     const user = userEvent.setup();
     const writeText = jest.fn().mockResolvedValue(undefined);
-    const fetch = jest.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          id: 'abc123xyz',
-          url: 'https://example.test/share/abc123xyz',
-          expiresInSeconds: 60 * 60 * 24 * 30,
-        }),
-        {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }
-      )
-    );
+    mockCreateShareAction.mockResolvedValue({
+      id: 'abc123xyz',
+      url: 'https://example.test/share/abc123xyz',
+      expiresInSeconds: 60 * 60 * 24 * 30,
+    });
 
-    stubGlobal('fetch', fetch);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
@@ -40,34 +36,24 @@ describe('ShareButton', () => {
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - 《道渊》人物小全](https://example.test/share/abc123xyz)'));
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/share',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ name: '苏媚', version: 'v50', rev: 1, message: '秘密内容' }),
-      })
-    );
+    expect(mockCreateShareAction).toHaveBeenCalledWith({
+      name: '苏媚',
+      version: 'v50',
+      rev: 1,
+      message: '秘密内容',
+    });
     expect(writeText.mock.calls[0][0]).not.toContain('秘密内容');
   });
 
   it('creates a fragment share link with the selected setting text', async () => {
     const user = userEvent.setup();
     const writeText = jest.fn().mockResolvedValue(undefined);
-    const fetch = jest.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          id: 'frag123xyz',
-          url: 'https://example.test/share/frag123xyz',
-          expiresInSeconds: 60 * 60 * 24 * 30,
-        }),
-        {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }
-      )
-    );
+    mockCreateShareAction.mockResolvedValue({
+      id: 'frag123xyz',
+      url: 'https://example.test/share/frag123xyz',
+      expiresInSeconds: 60 * 60 * 24 * 30,
+    });
 
-    stubGlobal('fetch', fetch);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
@@ -89,18 +75,12 @@ describe('ShareButton', () => {
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 的角色设定片段 - 《道渊》人物小全](https://example.test/share/frag123xyz)'));
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/share',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({
-          name: '林若悠',
-          version: 'v49',
-          message: '这段很关键',
-          rev: 2,
-          fragment: '## 角色信息\n- 功法/能力：空明幻体',
-        }),
-      })
-    );
+    expect(mockCreateShareAction).toHaveBeenCalledWith({
+      name: '林若悠',
+      version: 'v49',
+      message: '这段很关键',
+      rev: 2,
+      fragment: '## 角色信息\n- 功法/能力：空明幻体',
+    });
   });
 });
