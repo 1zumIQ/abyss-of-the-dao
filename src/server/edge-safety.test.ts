@@ -16,13 +16,10 @@ function gitFiles(paths: string[]): string[] {
 }
 
 const edgeFiles = [
-  'src/app/share/route.ts',
-  'src/app/share/[id]/route.ts',
   'src/app/api/og/route.tsx',
   'src/server/dataset.ts',
   'src/server/share-store.ts',
   'src/server/request-url.ts',
-  'src/server/share-page.ts',
   'src/server/og-render.tsx',
   'src/server/og-assets.ts',
 ];
@@ -35,6 +32,7 @@ const serverOnlyFiles = [
 ];
 const serverOnlyGuardFiles = [
   'src/server/character-data.ts',
+  'src/server/share-landing.ts',
   'src/server/share-resolution.ts',
 ];
 const runtimeSourceFiles = gitFiles(['src']).filter((file) => {
@@ -102,6 +100,16 @@ describe('edge runtime safety', () => {
       for (const pattern of legacyClientModalPatterns) {
         expect(searchable).not.toMatch(pattern);
       }
+    }
+  });
+
+  it('does not reintroduce raw HTML share redirects or client share landing controllers', () => {
+    for (const file of runtimeSourceFiles) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).not.toContain('window.location.replace');
+      expect(source).not.toContain('ShareLandingController');
+      expect(source).not.toContain('shareLandingRoute');
+      expect(source).not.toContain('createShareHandlers');
     }
   });
 });

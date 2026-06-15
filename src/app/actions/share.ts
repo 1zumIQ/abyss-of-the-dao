@@ -2,7 +2,7 @@
 
 import { headers } from 'next/headers';
 import { findDatasetCharacterByName } from '../../server/dataset';
-import { normalizeVersionKey, LEGACY_SHARE_VERSION_KEY } from '../../config/versions';
+import { normalizeVersionKey } from '../../config/versions';
 import {
   createShareId,
   DEFAULT_SHARE_REV,
@@ -79,25 +79,4 @@ export async function createShareAction(payload: CreateSharePayload) {
   }
 
   throw new Error('Unable to create share link');
-}
-
-export async function getShareAction(shareId: string) {
-  const payload = await upstashShareStore.get(shareId);
-  if (!payload) {
-    return { error: 'Share expired', expired: true };
-  }
-
-  const version = payload.version ?? LEGACY_SHARE_VERSION_KEY;
-  const character = await findDatasetCharacterByName(version, payload.name);
-  if (!character) {
-    return { error: 'Character not found' };
-  }
-
-  return {
-    name: character.name,
-    version,
-    ...(payload.rev ? { rev: payload.rev } : {}),
-    ...(payload.message ? { message: payload.message } : {}),
-    ...(payload.fragment ? { fragment: payload.fragment } : {}),
-  };
 }

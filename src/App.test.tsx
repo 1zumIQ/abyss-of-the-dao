@@ -18,11 +18,6 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const mockGetShareAction = jest.fn();
-jest.mock('./app/actions/share', () => ({
-  getShareAction: (...args: unknown[]) => mockGetShareAction(...args),
-}));
-
 const mockData: CharacterData = {
   schemaVersion: 2,
   sourceVersion: 'v51',
@@ -90,7 +85,11 @@ async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: st
   await user.click(await screen.findByRole('option', { name: label }));
 }
 
-function renderGallery(options: { initialData?: CharacterData; initialVersion?: VersionKey } = {}) {
+function renderGallery(options: {
+  initialData?: CharacterData;
+  initialVersion?: VersionKey;
+  initialShareToastMessage?: string;
+} = {}) {
   const initialVersion = options.initialVersion ?? 'v51';
 
   return render(
@@ -99,6 +98,7 @@ function renderGallery(options: { initialData?: CharacterData; initialVersion?: 
         <GalleryClient
           initialData={options.initialData ?? mockData}
           initialVersion={initialVersion}
+          initialShareToastMessage={options.initialShareToastMessage}
         />
       </UserPreferencesProvider>
     </NuqsAdapter>,
@@ -156,8 +156,6 @@ describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
     replaceMock.mockClear();
-    mockGetShareAction.mockReset();
-    mockGetShareAction.mockRejectedValue(new Error('Unexpected getShareAction call'));
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -328,74 +326,12 @@ describe('App', () => {
     });
   });
 
-  it('routes direct share landing params to the character modal route and cleans the gallery URL', async () => {
-    window.history.pushState(
-      {},
-      '',
-      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB',
-    );
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
-
-    renderGallery();
-
-    const modalPath =
-      '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?rev=2&message=A%2BB&fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB';
-
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(modalPath, MODAL_NAVIGATION_OPTIONS));
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
-    expect(window.location.pathname).toBe('/v51');
-    expect(window.location.search).toBe('');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('routes short share landing params to the payload version modal route and cleans the gallery URL', async () => {
-    window.history.pushState({}, '', '/v51?share=frag123xyz');
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
-    mockGetShareAction.mockResolvedValueOnce({
-      name: '林若悠',
-      version: 'v49',
-      rev: 2,
-      message: '这段很关键',
-      fragment: '功法/能力：空明幻体',
-    });
-
-    renderGallery();
-
-    await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=frag123xyz', MODAL_NAVIGATION_OPTIONS);
-    });
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
-    expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz');
-    expect(window.location.pathname).toBe('/v51');
-    expect(window.location.search).toBe('');
-    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
-  });
-
-  it('shows expired share landing toast without rendering a Gallery-owned dialog', async () => {
-    window.history.pushState({}, '', '/v51?shareExpired=1');
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
-
-    renderGallery();
+  it('shows an initial share toast supplied by the server-rendered share page', async () => {
+    renderGallery({ initialShareToastMessage: '分享链接已过期' });
 
     expect(await screen.findByRole('status')).toHaveTextContent('分享链接已过期');
     expect(pushMock).not.toHaveBeenCalled();
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/v51');
-    expect(window.location.search).toBe('');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('keeps retryable short-share URLs intact for later retry', async () => {
-    window.history.pushState({}, '', '/v51?share=frag123xyz');
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
-    mockGetShareAction.mockRejectedValueOnce(new Error('temporary share outage'));
-
-    renderGallery();
-
-    await waitFor(() => expect(mockGetShareAction).toHaveBeenCalledWith('frag123xyz'));
-    expect(pushMock).not.toHaveBeenCalled();
-    expect(replaceStateSpy).not.toHaveBeenCalledWith(null, '', '/v51');
-    expect(window.location.pathname).toBe('/v51');
-    expect(window.location.search).toBe('?share=frag123xyz');
+    expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

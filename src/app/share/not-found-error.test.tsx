@@ -1,0 +1,24 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import ShareError from './error';
+import ShareNotFound from './not-found';
+
+describe('share route error states', () => {
+  it('renders a share not-found recovery link', () => {
+    render(<ShareNotFound />);
+
+    expect(screen.getByText('分享链接无效')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回默认版本' })).toHaveAttribute('href', '/v51');
+  });
+
+  it('renders a retry action for transient share landing errors', async () => {
+    const user = userEvent.setup();
+    const retryMock = jest.fn();
+
+    render(<ShareError error={new Error('redis unavailable')} unstable_retry={retryMock} />);
+
+    expect(screen.getByText('分享链接暂时无法打开')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(retryMock).toHaveBeenCalled();
+  });
+});

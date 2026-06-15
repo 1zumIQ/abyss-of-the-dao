@@ -19,6 +19,7 @@ const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
 const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
+const MODAL_CLOSE_TO_PATH_STORAGE_KEY = 'daoyuan_modal_close_to_path';
 const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
 const MODAL_VERSION_QUERY_KEY = 'modalVersion';
 const MODAL_SEQUENCE_VERSION_QUERY_KEY = 'modalSequenceVersion';
@@ -41,6 +42,11 @@ type ModalMediaStyle = CSSProperties & {
   '--modal-media-aspect': string;
   '--modal-image-aspect': string;
   '--modal-image-height-ratio': string;
+};
+
+type ModalImageSize = {
+  width: number;
+  height: number;
 };
 
 type ModalAnimationState =
@@ -67,12 +73,15 @@ type CharacterModalShellProps = {
   navigationCharacters: CharacterRecord[];
   shareLanding?: ShareLandingPayload;
   availableVersions?: readonly VersionKey[];
+  closeToPath?: import('next').Route;
+  initialImageSize?: ModalImageSize;
 };
 
 type MissingCharacterModalShellProps = {
   name: string;
   version: VersionKey;
   availableVersions: readonly VersionKey[];
+  closeToPath?: import('next').Route;
 };
 
 function canonicalCharacterForName(characters: CharacterRecord[], name: string): CharacterRecord | undefined {
@@ -92,6 +101,26 @@ function clampModalMediaAspect(width: number, height: number): number {
 function getModalImageAspect(width: number, height: number): number {
   if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
   return width / height;
+}
+
+function isValidModalImageSize(size: ModalImageSize | undefined): size is ModalImageSize {
+  return Boolean(
+    size &&
+    Number.isFinite(size.width) &&
+    Number.isFinite(size.height) &&
+    size.width > 0 &&
+    size.height > 0,
+  );
+}
+
+function getInitialModalMediaAspect(size: ModalImageSize | undefined): number {
+  if (!isValidModalImageSize(size)) return DEFAULT_MODAL_MEDIA_ASPECT;
+  return clampModalMediaAspect(size.width, size.height);
+}
+
+function getInitialModalImageAspect(size: ModalImageSize | undefined): number {
+  if (!isValidModalImageSize(size)) return DEFAULT_MODAL_MEDIA_ASPECT;
+  return getModalImageAspect(size.width, size.height);
 }
 
 function formatModalMediaAspect(aspect: number): string {
@@ -415,6 +444,37 @@ function writeModalNavigationState(depth: number, session?: ModalNavigationSessi
   }
 }
 
+function readModalCloseToPath(): import('next').Route | undefined {
+  if (typeof window === 'undefined') return undefined;
+
+  try {
+    const value = window.sessionStorage.getItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
+    return value?.startsWith('/') ? (value as import('next').Route) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeModalCloseToPath(path: import('next').Route | undefined) {
+  if (typeof window === 'undefined' || !path) return;
+
+  try {
+    window.sessionStorage.setItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY, path);
+  } catch {
+    // Session storage can be unavailable in private or constrained browser contexts.
+  }
+}
+
+function clearModalCloseToPath() {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.sessionStorage.removeItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
+  } catch {
+    // Session storage can be unavailable in private or constrained browser contexts.
+  }
+}
+
 function reconcileStaleModalNavigationPendingState(): number {
   const currentPath = getCurrentModalRoutePath();
   const { session } = readModalNavigationState();
@@ -480,6 +540,7 @@ export function MissingCharacterModalShell({
   name,
   version,
   availableVersions,
+  closeToPath,
 }: MissingCharacterModalShellProps) {
   const router = useRouter();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -489,12 +550,18 @@ export function MissingCharacterModalShell({
 
   const closeModal = useCallback(() => {
     clearModalNavigationState();
+    const storedCloseToPath = closeToPath ?? readModalCloseToPath();
+    if (storedCloseToPath) {
+      clearModalCloseToPath();
+      router.replace(storedCloseToPath);
+      return;
+    }
     if (window.history.length > 1) {
       router.back();
       return;
     }
     router.replace(backgroundPath);
-  }, [backgroundPath, router]);
+  }, [backgroundPath, closeToPath, router]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -505,6 +572,8 @@ export function MissingCharacterModalShell({
   }, [availableVersionSet, name, router, version]);
 
   useEffect(() => {
+    writeModalCloseToPath(closeToPath);
+
     const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
 
     focusWithoutPageScroll(closeButtonRef.current);
@@ -521,7 +590,7 @@ export function MissingCharacterModalShell({
       document.removeEventListener('keydown', handleKeyDown);
       deferModalCleanup(cleanupRef, restorePageScroll);
     };
-  }, [closeModal]);
+  }, [closeModal, closeToPath]);
 
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
@@ -572,6 +641,8 @@ export function CharacterModalShell({
   navigationCharacters,
   shareLanding,
   availableVersions,
+  closeToPath,
+  initialImageSize,
 }: CharacterModalShellProps) {
   const router = useRouter();
   const routerRef = useRef(router);
@@ -607,8 +678,8 @@ export function CharacterModalShell({
   const characterStateKey = `${version}:${character.id}:${character.name}:${image ?? ''}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterStateKey);
   const [imageFailed, setImageFailed] = useState(false);
-  const [mediaAspect, setMediaAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
-  const [imageAspect, setImageAspect] = useState(DEFAULT_MODAL_MEDIA_ASPECT);
+  const [mediaAspect, setMediaAspect] = useState(() => getInitialModalMediaAspect(initialImageSize));
+  const [imageAspect, setImageAspect] = useState(() => getInitialModalImageAspect(initialImageSize));
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
   const [isCollapsing, setIsCollapsing] = useState(false);
@@ -632,8 +703,8 @@ export function CharacterModalShell({
   if (characterStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterStateKey);
     setImageFailed(false);
-    setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
-    setImageAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setMediaAspect(getInitialModalMediaAspect(initialImageSize));
+    setImageAspect(getInitialModalImageAspect(initialImageSize));
     setIsCollapsed(false);
     setIsExpanding(false);
     setIsCollapsing(false);
@@ -735,6 +806,14 @@ export function CharacterModalShell({
       setModalNavigationDepth(depth);
     }
 
+    const storedCloseToPath = closeToPath ?? readModalCloseToPath();
+    if (storedCloseToPath) {
+      updateModalNavigationState(0);
+      clearModalCloseToPath();
+      routerRef.current.replace(storedCloseToPath);
+      return;
+    }
+
     const depth = modalNavigationDepthRef.current;
     if (depth > 0 && typeof window.history.go === 'function') {
       updateModalNavigationState(0);
@@ -750,7 +829,7 @@ export function CharacterModalShell({
       return;
     }
     routerRef.current.replace(backgroundPathRef.current);
-  }, [updateModalNavigationState]);
+  }, [closeToPath, updateModalNavigationState]);
 
   const goBackToPreviousModalCharacter = useCallback(() => {
     if (readModalNavigationPendingPath()) {
@@ -1145,6 +1224,20 @@ export function CharacterModalShell({
     }
   }, [collapseToDetailsAnchor, expandToFirstAnchor, hasReachedDetailsAnchor, isCollapsed, isCollapsing, isExpanding]);
 
+  const syncModalImageSize = useCallback((imageElement: HTMLImageElement | null) => {
+    if (!imageElement || !imageElement.complete || imageElement.naturalWidth <= 0 || imageElement.naturalHeight <= 0) {
+      return;
+    }
+
+    const { naturalWidth, naturalHeight } = imageElement;
+    setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
+    setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
+  }, []);
+
+  useEffect(() => {
+    syncModalImageSize(imgRef.current);
+  }, [characterStateKey, image, imageFailed, syncModalImageSize]);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -1163,18 +1256,18 @@ export function CharacterModalShell({
   }, [handleMobileTouchEnd, handleMobileTouchMove, handleMobileTouchStart, handleMobileWheel]);
 
   function handleImageLoad(event: SyntheticEvent<HTMLImageElement>) {
-    const { naturalWidth, naturalHeight } = event.currentTarget;
-    setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
-    setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
+    syncModalImageSize(event.currentTarget);
   }
 
   function handleImageError() {
     setImageFailed(true);
-    setMediaAspect(DEFAULT_MODAL_MEDIA_ASPECT);
-    setImageAspect(DEFAULT_MODAL_MEDIA_ASPECT);
+    setMediaAspect(getInitialModalMediaAspect(initialImageSize));
+    setImageAspect(getInitialModalImageAspect(initialImageSize));
   }
 
   useEffect(() => {
+    writeModalCloseToPath(closeToPath);
+
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
 
@@ -1224,7 +1317,7 @@ export function CharacterModalShell({
       const priorFocus = priorFocusRef.current;
       deferModalCleanup(cleanupRef, restorePageScroll, () => focusWithoutPageScroll(priorFocus));
     };
-  }, [closeModal]);
+  }, [closeModal, closeToPath]);
 
   const desktopNavigationHidden = isMobileViewport;
   const shareFragment = selectedShareFragment?.trim();
