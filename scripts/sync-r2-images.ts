@@ -29,7 +29,7 @@ const VARIANT_CONFIG = {
     format: 'webp',
     width: DEFAULT_THUMB_SIZE.width,
     height: DEFAULT_THUMB_SIZE.height,
-    fit: 'cover',
+    fit: 'outside',
     position: 'centre',
     quality: 88,
     effort: 6,
@@ -188,35 +188,6 @@ export function selectHashPrefix(fullHash: string, isTaken: (prefix: string) => 
   return fullHash.slice(0, 10);
 }
 
-export function calculateGalleryCoverCrop(width: number, height: number): { left: number; top: number; width: number; height: number } {
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
-    throw new Error(`Invalid image dimensions: ${width}x${height}`);
-  }
-
-  const ratioUnit = Math.max(1, Math.floor(Math.min(width / 2, height / 3)));
-  const cropWidth = Math.min(width, ratioUnit * 2);
-  const cropHeight = Math.min(height, ratioUnit * 3);
-  return {
-    left: Math.max(0, Math.round((width - cropWidth) / 2)),
-    top: Math.max(0, Math.round((height - cropHeight) / 2)),
-    width: cropWidth,
-    height: cropHeight,
-  };
-}
-
-function thumbOutputSize(crop: { width: number; height: number }, target: { width: number; height: number }) {
-  const outputUnit = Math.max(1, Math.floor(Math.min(
-    crop.width / 2,
-    crop.height / 3,
-    target.width / 2,
-    target.height / 3,
-  )));
-  return {
-    width: outputUnit * 2,
-    height: outputUnit * 3,
-  };
-}
-
 async function toWebpBuffer(image: Sharp, options: WebpOptions): Promise<ImageVariantOutput> {
   const { data, info } = await image.webp(options).toBuffer({ resolveWithObject: true });
   return {
@@ -239,22 +210,16 @@ export async function transformImageVariants(
     throw new Error('Unable to read source image dimensions');
   }
 
-  const thumbTarget = {
-    width: options.thumb?.width ?? DEFAULT_THUMB_SIZE.width,
-    height: options.thumb?.height ?? DEFAULT_THUMB_SIZE.height,
-  };
-  const crop = calculateGalleryCoverCrop(metadata.width, metadata.height);
-  const output = thumbOutputSize(crop, thumbTarget);
-
   const portrait = await toWebpBuffer(
     sharp(source),
     VARIANT_CONFIG.portrait,
   );
   const thumb = await toWebpBuffer(
     sharp(source)
-      .extract(crop)
-      .resize(output.width, output.height, {
-        fit: 'fill',
+      .resize({
+        width: options.thumb?.width ?? DEFAULT_THUMB_SIZE.width,
+        height: options.thumb?.height ?? DEFAULT_THUMB_SIZE.height,
+        fit: VARIANT_CONFIG.thumb.fit,
         kernel: options.thumb?.kernel,
       }),
     {

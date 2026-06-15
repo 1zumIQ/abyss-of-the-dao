@@ -4,7 +4,6 @@ import { describe, expect, it, jest } from '@jest/globals';
 import {
   buildImageAssetKey,
   buildImageAssetUrl,
-  calculateGalleryCoverCrop,
   createImageAssetManifest,
   createVariantConfigFingerprint,
   selectHashPrefix,
@@ -53,16 +52,7 @@ describe('R2 image asset naming', () => {
 });
 
 describe('gallery thumbnail transforms', () => {
-  it.each([
-    ['2:3 portrait', 80, 120, { left: 0, top: 0, width: 80, height: 120 }],
-    ['square', 120, 120, { left: 20, top: 0, width: 80, height: 120 }],
-    ['wide landscape', 180, 120, { left: 50, top: 0, width: 80, height: 120 }],
-    ['narrow portrait', 70, 120, { left: 0, top: 8, width: 70, height: 105 }],
-  ])('calculates the centered cover crop for %s images', (_label, width, height, expected) => {
-    expect(calculateGalleryCoverCrop(width, height)).toEqual(expected);
-  });
-
-  it('creates lossless full portraits and gallery-matched 2:3 thumbnails', async () => {
+  it('creates lossless full portraits and proportionally scaled thumbnails', async () => {
     const source = await makePng(120, 120);
     const variants = await transformImageVariants(source, {
       thumb: { width: 40, height: 60 },
@@ -75,7 +65,7 @@ describe('gallery thumbnail transforms', () => {
     });
     expect(variants.thumb.info).toMatchObject({
       format: 'webp',
-      width: 40,
+      width: 60,
       height: 60,
     });
   });
