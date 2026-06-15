@@ -1406,6 +1406,7 @@ img {
 
 .c-character-modal__media .c-character-modal__media-image--thumb {
   z-index: var(--z-local-fg);
+  transition: opacity 160ms ease;
 }
 
 .c-character-modal__media .c-character-modal__media-image--thumb.is-hidden {
@@ -1416,6 +1417,7 @@ img {
 .c-character-modal__media .c-character-modal__media-image--large {
   z-index: calc(var(--z-local-fg) + 1);
   opacity: 0;
+  transition: opacity 180ms ease;
 }
 
 .c-character-modal__media .c-character-modal__media-image--large.is-loaded {

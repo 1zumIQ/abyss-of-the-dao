@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- Data-driven portraits need native load failure handling. */
-import { memo, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import { characterPath } from '../domain/characterRoute';
@@ -13,6 +13,7 @@ interface CharacterCardProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
+  onPrefetch?: (character: CharacterRecord) => void;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
 }
@@ -81,7 +82,9 @@ function genderSymbol(gender: Gender): string {
   return genderSymbols[gender];
 }
 
-function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
+function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
+  const openLinkRef = useRef<HTMLAnchorElement>(null);
+  const prefetchedRef = useRef(false);
   const imageCandidates = [character.imageThumb, characterImageFor(character, version)]
     .filter((candidate): candidate is string => Boolean(candidate))
     .filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
@@ -91,13 +94,40 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
   const [imageFailureState, setImageFailureState] = useState({ imageSetKey, failedCount: 0 });
   const failedCount = imageFailureState.imageSetKey === imageSetKey ? imageFailureState.failedCount : 0;
   const image = !deferImage ? imageCandidates[failedCount] : undefined;
+  const prefetchRoute = useCallback(() => {
+    if (!onPrefetch || prefetchedRef.current) return;
+    prefetchedRef.current = true;
+    onPrefetch(character);
+  }, [character, onPrefetch]);
+
+  useEffect(() => {
+    prefetchedRef.current = false;
+  }, [imageSetKey]);
+
+  useEffect(() => {
+    const link = openLinkRef.current;
+    if (!link || !onPrefetch || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        prefetchRoute();
+        observer.disconnect();
+      }
+    }, { rootMargin: '25% 0px' });
+
+    observer.observe(link);
+    return () => observer.disconnect();
+  }, [onPrefetch, prefetchRoute]);
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
       <a
+        ref={openLinkRef}
         href={characterPath(version, character.name)}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
+        onMouseEnter={prefetchRoute}
+        onTouchStart={prefetchRoute}
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
