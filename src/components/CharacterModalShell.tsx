@@ -15,6 +15,7 @@ import { FavoriteButton } from './FavoriteButton';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
+import { prefetchFullRoute } from '../navigation/prefetch';
 
 function useQueryStateSetReadonly<T extends string>(
   key: string,
@@ -951,7 +952,7 @@ export function CharacterModalShell({
   }, [orderedCharacters, currentNavigationIndex]);
 
   useEffect(() => {
-    if (!canNavigateCharacters || typeof routerRef.current.prefetch !== 'function') return;
+    if (!canNavigateCharacters) return;
 
     const routeTargets = new Set<import('next').Route>();
     for (const target of [previousCharacter, nextCharacter]) {
@@ -962,7 +963,7 @@ export function CharacterModalShell({
     }
 
     for (const routeTarget of routeTargets) {
-      routerRef.current.prefetch(routeTarget);
+      prefetchFullRoute(routerRef.current, routeTarget);
     }
   }, [canNavigateCharacters, character.name, modalSequenceVersion, nextCharacter, previousCharacter]);
 

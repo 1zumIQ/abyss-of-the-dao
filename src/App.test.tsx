@@ -10,10 +10,11 @@ import type { VersionKey } from './config/versions';
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
+const prefetchMock = jest.fn();
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -156,6 +157,7 @@ describe('App', () => {
   beforeEach(() => {
     pushMock.mockClear();
     replaceMock.mockClear();
+    prefetchMock.mockClear();
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -197,6 +199,17 @@ describe('App', () => {
     expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/v51');
+  });
+
+  it('prefetches card modal routes with full route data on intent', async () => {
+    renderGallery();
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+
+    fireEvent.mouseEnter(openLink);
+
+    expect(prefetchMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {
