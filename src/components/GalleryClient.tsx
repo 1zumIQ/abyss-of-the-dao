@@ -12,6 +12,7 @@ import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
+import { prefetchFullRoute } from '../navigation/prefetch';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -129,10 +130,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   }, [router, version]);
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
-    if (typeof router.prefetch !== 'function') return;
     const path = characterPath(version, character.name);
     const search = window.location.search;
-    router.prefetch(`${path}${search}` as typeof path);
+    prefetchFullRoute(router, `${path}${search}` as typeof path);
   }, [router, version]);
 
   const resetFilters = useCallback(() => {

@@ -749,10 +749,10 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(prefetchMock).toHaveBeenCalledWith(currentHuoPath());
-      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoPath());
+      expect(prefetchMock).toHaveBeenCalledWith(currentHuoPath(), { kind: 'full' });
+      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoPath(), { kind: 'full' });
     });
-    expect(prefetchMock).not.toHaveBeenCalledWith(currentLinPath());
+    expect(prefetchMock).not.toHaveBeenCalledWith(currentLinPath(), expect.anything());
   });
 
   it('cleans only share query parameters from modal route paths', () => {
