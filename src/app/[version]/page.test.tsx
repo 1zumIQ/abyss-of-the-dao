@@ -18,6 +18,14 @@ type RootPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
+const mockCookiesGet = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: mockCookiesGet,
+  }),
+}));
+
 const rootPage = RootPage as (props?: RootPageProps) => unknown;
 
 async function expectRootRedirect(props: RootPageProps | undefined, path: string) {
@@ -37,23 +45,29 @@ describe('version app routes', () => {
   beforeEach(() => {
     redirectMock.mockClear();
     notFoundMock.mockClear();
+    mockCookiesGet.mockReset();
   });
 
   it('redirects the root route to the default concrete version', async () => {
-    await expectRootRedirect(undefined, '/v51');
+    await expectRootRedirect(undefined, '/v51?fromHome=true');
+  });
+
+  it('redirects to the preferred version from cookie when present', async () => {
+    mockCookiesGet.mockReturnValue({ value: 'v49' });
+    await expectRootRedirect(undefined, '/v49');
   });
 
   it('redirects root share queries to the default gallery version', async () => {
     await expectRootRedirect(
       { searchParams: Promise.resolve({ name: '林若悠', version: 'v49', message: 'A+B' }) },
-      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fromHome=true',
     );
   });
 
   it('falls back to the default version when root query version is invalid', async () => {
     await expectRootRedirect(
       { searchParams: Promise.resolve({ name: '林若悠', version: 'latest' }) },
-      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest',
+      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest&fromHome=true',
     );
   });
 

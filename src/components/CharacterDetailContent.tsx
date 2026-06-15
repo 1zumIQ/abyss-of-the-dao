@@ -739,8 +739,10 @@ export interface CharacterDetailContentProps {
   mediaStyle?: CSSProperties;
   imageFailed?: boolean;
   imageRef?: Ref<HTMLImageElement>;
+  imagePreviewButtonRef?: Ref<HTMLButtonElement>;
   onImageLoad?: (event: SyntheticEvent<HTMLImageElement>) => void;
   onImageError?: () => void;
+  onOpenImagePreview?: () => void;
   contentRef?: Ref<HTMLDivElement>;
   contentClassName?: string;
   onContentScroll?: (event: UIEvent<HTMLDivElement>) => void;
@@ -773,8 +775,10 @@ export function CharacterDetailContent({
   mediaStyle,
   imageFailed = false,
   imageRef,
+  imagePreviewButtonRef,
   onImageLoad,
   onImageError,
+  onOpenImagePreview,
   contentRef,
   contentClassName,
   onContentScroll,
@@ -801,6 +805,30 @@ export function CharacterDetailContent({
   const activeShareLanding = shareLanding?.name === character.name ? shareLanding : undefined;
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
+  const modalImage = charImage && !imageFailed ? (
+    <>
+      <div
+        className="c-character-modal__media-blur-bg"
+        style={{ backgroundImage: `url(${character.imageThumb || charImage})` }}
+      />
+      {character.imageThumb ? (
+        <img
+          src={character.imageThumb}
+          alt=""
+          className={`c-character-modal__media-image--thumb ${isLargeImageLoaded ? 'is-hidden' : ''}`}
+          aria-hidden="true"
+        />
+      ) : null}
+      <img
+        ref={imageRef}
+        src={charImage}
+        alt={character.name}
+        className={`c-character-modal__media-image--large ${isLargeImageLoaded ? 'is-loaded' : ''}`}
+        onLoad={onImageLoad}
+        onError={onImageError}
+      />
+    </>
+  ) : null;
 
   return (
     <div className={['c-character-detail-content', className].filter(Boolean).join(' ')}>
@@ -817,29 +845,20 @@ export function CharacterDetailContent({
       ) : null}
 
       <div className="c-character-modal__media" style={mediaStyle}>
-        {charImage && !imageFailed ? (
-          <>
-            <div
-              className="c-character-modal__media-blur-bg"
-              style={{ backgroundImage: `url(${character.imageThumb || charImage})` }}
-            />
-            {character.imageThumb && (
-              <img
-                src={character.imageThumb}
-                alt=""
-                className={`c-character-modal__media-image--thumb ${isLargeImageLoaded ? 'is-hidden' : ''}`}
-                aria-hidden="true"
-              />
-            )}
-            <img
-              ref={imageRef}
-              src={charImage}
-              alt={character.name}
-              className={`c-character-modal__media-image--large ${isLargeImageLoaded ? 'is-loaded' : ''}`}
-              onLoad={onImageLoad}
-              onError={onImageError}
-            />
-          </>
+        {modalImage ? (
+          onOpenImagePreview ? (
+            <button
+              ref={imagePreviewButtonRef}
+              type="button"
+              className="c-character-modal__media-preview-trigger"
+              aria-label={`预览 ${character.name} 大图`}
+              onClick={onOpenImagePreview}
+            >
+              {modalImage}
+            </button>
+          ) : (
+            modalImage
+          )
         ) : (
           <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>
         )}

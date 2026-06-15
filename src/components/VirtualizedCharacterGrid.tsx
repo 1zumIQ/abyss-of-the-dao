@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { CharacterCard } from './CharacterCard';
 import type { VersionKey } from '../config/versions';
@@ -33,6 +33,7 @@ const DEFAULT_GRID_GAP_REM = 1;
 const DEFAULT_CARD_BODY_HEIGHT_REM = 8.5;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 function subscribeToHydration(): () => void {
   return () => undefined;
@@ -130,7 +131,7 @@ export function VirtualizedCharacterGrid({
     scrollMargin: 0,
   }));
 
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     if (!hydrated || !gridRef.current) return undefined;
     const element = gridRef.current;
 
@@ -139,6 +140,7 @@ export function VirtualizedCharacterGrid({
       setMetrics((current) => (hasMetricChanged(current, next) ? next : current));
     };
 
+    updateMetrics();
     const frame = window.requestAnimationFrame(updateMetrics);
     const observer = typeof ResizeObserver === 'undefined'
       ? null

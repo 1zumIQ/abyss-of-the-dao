@@ -1,15 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean, debounce } from 'nuqs';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
+import { GalleryLoadingState } from './LoadingViews';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
-import { type VersionKey } from '../config/versions';
+import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
 
 interface GalleryClientProps {
@@ -55,7 +56,9 @@ function useQueryStateSet<T extends string>(
 
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const router = useRouter();
-  const { favoriteNames, toggleFavorite, setDefaultVersion } = useUserPreferences();
+  const searchParams = useSearchParams();
+  const fromHome = searchParams.get('fromHome');
+  const { favoriteNames, toggleFavorite, defaultVersion, isVersionHydrated, setDefaultVersion } = useUserPreferences();
   const [query, setQuery] = useQueryState('q', {
     defaultValue: '',
     history: 'replace',
@@ -73,6 +76,32 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const [shareToastMessage, setShareToastMessage] = useState(initialShareToastMessage ?? '');
   const version = initialVersion;
   const data = initialData;
+
+  useEffect(() => {
+    if (fromHome === 'true') {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('fromHome');
+      const search = params.toString();
+
+      if (defaultVersion !== version) {
+        const path = versionPath(defaultVersion);
+        router.replace(search ? `${path}?${search}` : path);
+      } else {
+        const cleanPath = `${window.location.pathname}${search ? `?${search}` : ''}`;
+        window.history.replaceState(null, '', cleanPath);
+      }
+    }
+  }, [fromHome, defaultVersion, version, router]);
+
+  useEffect(() => {
+    if (typeof router.prefetch === 'function') {
+      for (const v of VERSION_KEYS) {
+        if (v !== version) {
+          router.prefetch(versionPath(v));
+        }
+      }
+    }
+  }, [router, version]);
 
   useEffect(() => {
     if (!shareToastMessage) return;
@@ -113,6 +142,10 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     setDefaultVersion(nextVersion);
     router.push(versionPath(nextVersion));
   }, [router, setDefaultVersion, version]);
+
+  if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
+    return <GalleryLoadingState />;
+  }
 
   return (
     <main className="l-app-shell">

@@ -79,4 +79,23 @@ describe('UserPreferencesProvider', () => {
       expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v50');
     });
   });
+
+  it('synchronizes version preference to cookies', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => {
+      expect(document.cookie).toContain('default-version=v51');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'set version' }));
+    await waitFor(() => {
+      expect(document.cookie).toContain('default-version=v49');
+    });
+  });
 });

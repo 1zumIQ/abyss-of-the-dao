@@ -391,6 +391,16 @@ describe('CharacterModalShell', () => {
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.43');
   });
 
+  it('opens the fullscreen preview when clicking the modal large image', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('img', { name: '林若悠' }));
+
+    expect(screen.getByRole('dialog', { name: '林若悠 图片预览' })).toBeInTheDocument();
+  });
+
   it('collapses the mobile route modal from the scroll cue', async () => {
     const user = userEvent.setup();
     setViewportWidth(390);

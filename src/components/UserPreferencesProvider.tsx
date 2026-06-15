@@ -15,6 +15,7 @@ type UserPreferencesContextValue = {
   favoriteNames: Set<string>;
   favoriteList: string[];
   defaultVersion: VersionKey;
+  isVersionHydrated: boolean;
   setDefaultVersion: (version: VersionKey) => void;
   toggleFavorite: (name: string) => void;
 };
@@ -35,7 +36,7 @@ export function UserPreferencesProvider({
   initialVersion: VersionKey;
 }) {
   const [storedFavoriteList, setStoredFavoriteList] = useLocalStorageState<unknown>(FAVORITES_STORAGE_KEY, []);
-  const [storedVersion, setStoredVersion] = useLocalStorageState<unknown>(VERSION_STORAGE_KEY, initialVersion);
+  const [storedVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState<unknown>(VERSION_STORAGE_KEY, initialVersion);
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
@@ -52,17 +53,24 @@ export function UserPreferencesProvider({
     }
   }, [defaultVersion, setStoredVersion, storedVersion]);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.cookie = `default-version=${defaultVersion}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+  }, [defaultVersion]);
+
   const value = useMemo<UserPreferencesContextValue>(() => ({
     favoriteNames,
     favoriteList,
     defaultVersion,
+    isVersionHydrated,
     setDefaultVersion: setStoredVersion,
     toggleFavorite(name: string) {
       setStoredFavoriteList(favoriteNames.has(name)
         ? favoriteList.filter((item) => item !== name)
         : [...favoriteList, name]);
     },
-  }), [defaultVersion, favoriteList, favoriteNames, setStoredFavoriteList, setStoredVersion]);
+  }), [defaultVersion, favoriteList, favoriteNames, isVersionHydrated, setStoredFavoriteList, setStoredVersion]);
 
   return (
     <UserPreferencesContext value={value}>
