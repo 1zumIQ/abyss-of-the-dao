@@ -1206,6 +1206,66 @@ describe('CharacterModalShell', () => {
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
   });
 
+  it('cancels a pending mobile swipe route replace when closing before the swipe transition ends', async () => {
+    const restoreHistoryLength = mockHistoryLength(3);
+    setViewportWidth(390);
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({ character: lin, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    jest.useFakeTimers();
+    try {
+      const dialog = screen.getByRole('dialog', { name: '林若悠' });
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
+      fireEvent.touchMove(dialog, { touches: [{ clientX: 140, clientY: 266 }] });
+      fireEvent.touchEnd(dialog);
+
+      fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+
+      expect(backMock).toHaveBeenCalledTimes(1);
+      expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+
+      act(() => {
+        jest.advanceTimersByTime(240);
+      });
+
+      expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    } finally {
+      jest.useRealTimers();
+      restoreHistoryLength();
+    }
+  });
+
+  it('clears the mobile swipe transform when the route renders the swiped character in the same shell', async () => {
+    setViewportWidth(390);
+    window.history.replaceState({}, '', currentLinPath());
+    const view = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    jest.useFakeTimers();
+    try {
+      const dialog = screen.getByRole('dialog', { name: '林若悠' });
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
+      fireEvent.touchMove(dialog, { touches: [{ clientX: 140, clientY: 266 }] });
+      fireEvent.touchEnd(dialog);
+
+      act(() => {
+        jest.advanceTimersByTime(240);
+      });
+
+      expect(replaceMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+
+      window.history.replaceState({}, '', currentQiaoPath());
+      view.rerender(renderShellElement({ character: qiao, navigationCharacters: [lin, qiao] }));
+
+      const swipedDialog = screen.getByRole('dialog', { name: '乔梦玉' });
+      expect(swipedDialog.style.transform).toBe('');
+      expect(swipedDialog.style.opacity).toBe('');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('preserves linked modal navigation depth across a remount for the pending path', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
