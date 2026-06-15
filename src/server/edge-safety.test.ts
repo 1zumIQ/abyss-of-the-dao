@@ -15,7 +15,7 @@ function gitFiles(paths: string[]): string[] {
     .filter((file) => existsSync(join(root, file)));
 }
 
-const edgeFiles = [
+const ogRuntimeFiles = [
   'src/app/api/og/route.tsx',
   'src/server/dataset.ts',
   'src/server/share-store.ts',
@@ -46,11 +46,10 @@ const legacyClientModalPatterns = [
   new RegExp(`\\b${'Character'}Modal\\b`),
 ];
 
-describe('edge runtime safety', () => {
-  it('keeps edge route sources free of Node and CommonJS APIs', () => {
-    for (const file of edgeFiles) {
+describe('runtime boundary safety', () => {
+  it('keeps OG route sources free of CommonJS and legacy public data paths', () => {
+    for (const file of ogRuntimeFiles) {
       const source = readFileSync(join(root, file), 'utf8');
-      expect(source).not.toContain('node:');
       expect(source).not.toMatch(/require\s*\(/);
       expect(source).not.toContain('new Function');
       expect(source).not.toContain('@vercel/og');
@@ -58,11 +57,10 @@ describe('edge runtime safety', () => {
     }
   });
 
-  it('declares edge runtime on all app route handlers', () => {
-    for (const file of edgeFiles.filter((item) => item.startsWith('src/app/'))) {
-      const source = readFileSync(join(root, file), 'utf8');
-      expect(source).toContain("export const runtime = 'edge'");
-    }
+  it('declares Node runtime for the OG route handler', () => {
+    const source = readFileSync(join(root, 'src/app/api/og/route.tsx'), 'utf8');
+    expect(source).toContain("export const runtime = 'nodejs'");
+    expect(source).not.toContain("export const runtime = 'edge'");
   });
 
 
