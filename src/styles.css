@@ -130,8 +130,8 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --font-sans: var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-serif: var(--font-noto-serif-sc), "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
 
   /* Z-Index Stacking Context Layers */
   --z-filter-panel: 5;
@@ -234,7 +234,7 @@ body {
   background:
     linear-gradient(180deg, rgba(226, 200, 120, 0.045), transparent 15rem),
     linear-gradient(145deg, #10140f 0%, #0d100c 58%, #15120c 100%);
-  font-family: var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   text-rendering: optimizeLegibility;
 }
 
