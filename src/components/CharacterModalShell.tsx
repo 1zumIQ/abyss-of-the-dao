@@ -240,16 +240,16 @@ function appendSearchToModalRoutePath(path: string, search: string): string {
   return `${path.slice(0, hashIndex)}${search}${path.slice(hashIndex)}`;
 }
 
-function buildModalRoutePushPath(path: string): string {
+function buildModalRoutePushPath(path: string): import('next').Route {
   const targetHasSearch = modalRoutePathHasSearch(path);
   const cleanPath = cleanModalRoutePath(path);
-  if (targetHasSearch) return cleanPath;
+  if (targetHasSearch) return cleanPath as import('next').Route;
 
   const currentSearch = getCurrentCleanModalRouteSearch();
-  return currentSearch ? appendSearchToModalRoutePath(cleanPath, currentSearch) : cleanPath;
+  return (currentSearch ? appendSearchToModalRoutePath(cleanPath, currentSearch) : cleanPath) as import('next').Route;
 }
 
-function updateModalRouteSearchParams(path: string, updates: Record<string, string | null>): string {
+function updateModalRouteSearchParams(path: string, updates: Record<string, string | null>): import('next').Route {
   const hashIndex = path.indexOf('#');
   const hash = hashIndex === -1 ? '' : path.slice(hashIndex);
   const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
@@ -268,23 +268,23 @@ function updateModalRouteSearchParams(path: string, updates: Record<string, stri
   }
 
   const query = params.toString();
-  return `${pathname}${query ? `?${query}` : ''}${hash}`;
+  return `${pathname}${query ? `?${query}` : ''}${hash}` as import('next').Route;
 }
 
-function withCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): string {
+function withCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): import('next').Route {
   return updateModalRouteSearchParams(cleanModalRoutePath(path), {
     [MODAL_VERSION_QUERY_KEY]: modalVersion,
     [MODAL_SEQUENCE_VERSION_QUERY_KEY]: sequenceVersion,
   });
 }
 
-function withoutCurrentModalVersion(path: string): string {
+function withoutCurrentModalVersion(path: string): import('next').Route {
   return updateModalRouteSearchParams(cleanModalRoutePath(path), {
     [MODAL_VERSION_QUERY_KEY]: null,
   });
 }
 
-function withInheritedCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): string {
+function withInheritedCurrentModalVersion(path: string, modalVersion: VersionKey, sequenceVersion: VersionKey): import('next').Route {
   return modalVersion === sequenceVersion
     ? withoutCurrentModalVersion(path)
     : withCurrentModalVersion(path, modalVersion, sequenceVersion);

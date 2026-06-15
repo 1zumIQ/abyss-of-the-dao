@@ -43,7 +43,7 @@ function navigationEntryToCharacter(entry: { id: number; name: string; aliases: 
   };
 }
 
-function appendSearchParams(path: string, searchParams: ModalCharacterSearchParams): string {
+function appendSearchParams(path: string, searchParams: ModalCharacterSearchParams): import('next').Route {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(searchParams)) {
     if (value === undefined) continue;
@@ -55,7 +55,7 @@ function appendSearchParams(path: string, searchParams: ModalCharacterSearchPara
   }
 
   const query = params.toString();
-  return query ? `${path}?${query}` : path;
+  return (query ? `${path}?${query}` : path) as import('next').Route;
 }
 
 function firstSearchParamValue(value: string | string[] | undefined): string | undefined {
