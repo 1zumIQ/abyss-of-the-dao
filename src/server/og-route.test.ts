@@ -49,10 +49,16 @@ describe('OG route', () => {
     ]));
   });
 
-  it('loads bundled CJK fonts without fetching local file URLs', async () => {
+  it('loads CDN CJK fonts using fetch and caches them in memory', async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = jest.fn(async () => {
-      throw new Error('OG font loading must not depend on fetch() for local files');
+    const fetchCalls: string[] = [];
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetchCalls.push(url);
+      if (url.includes('vercel-storage.com') || url.includes('noto-sans-sc')) {
+        return new Response(new Uint8Array([0, 1, 2, 3]).buffer);
+      }
+      throw new Error(`Unexpected fetch call in test: ${url}`);
     }) as typeof fetch;
 
     try {
@@ -60,6 +66,7 @@ describe('OG route', () => {
       const options: ImageResponseOptions[] = [];
       const handler = createTestHandlerWithDefaultFonts(rendered, options);
 
+      // First run: fetches fonts from CDN
       const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
 
       expect(response.status).toBe(200);
@@ -71,7 +78,13 @@ describe('OG route', () => {
           style: 'normal',
         }),
       ]));
-      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(fetchCalls.length).toBe(3);
+      expect(fetchCalls[0]).toContain('noto-sans-sc-chinese-simplified-400-normal.woff');
+
+      // Second run: should use cached fonts, fetch should not be called again
+      const response2 = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
+      expect(response2.status).toBe(200);
+      expect(fetchCalls.length).toBe(3);
     } finally {
       globalThis.fetch = originalFetch;
     }
