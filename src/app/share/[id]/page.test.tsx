@@ -1,17 +1,19 @@
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '../../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../../components/UserPreferencesProvider';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '../../../server/share-landing';
 
 const mockResolveCachedShortShareLanding = jest.fn();
+const pushMock = jest.fn();
 const notFoundMock = jest.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 });
 
 jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: pushMock, replace: jest.fn(), back: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -28,7 +30,9 @@ function renderSharePage(node: React.ReactNode) {
   return render(
     <NuqsAdapter>
       <UserPreferencesProvider initialVersion="v51">
-        {node}
+        <ModalInteractionProvider>
+          {node}
+        </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>,
   );
@@ -56,6 +60,7 @@ const readyResult = {
 describe('/share/[id] page', () => {
   beforeEach(() => {
     mockResolveCachedShortShareLanding.mockReset();
+    pushMock.mockClear();
     notFoundMock.mockClear();
     window.history.replaceState({}, '', '/share/frag123xyz');
     window.localStorage.clear();
@@ -95,6 +100,21 @@ describe('/share/[id] page', () => {
     });
     expect(JSON.stringify(metadata)).not.toContain('这段很关键');
     expect(JSON.stringify(metadata)).not.toContain('功法/能力');
+  });
+
+  it('renders ready short shares as the background gallery without client navigation', async () => {
+    mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
+
+    renderSharePage(await ShareIdPage({
+      params: Promise.resolve({ id: 'frag123xyz' }),
+    }));
+
+    await screen.findByText('《道渊》人物小全');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/share/frag123xyz');
+    expect(window.location.href).not.toContain('fragment=');
+    expect(window.location.href).not.toContain('message=');
   });
 
   it('renders the default gallery with an expired-share toast when the short link is gone', async () => {

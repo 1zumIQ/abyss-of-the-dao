@@ -131,6 +131,27 @@ describe('CharacterDetailContent', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
+  it('ignores shared fragment context from another version of the same character', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin]}
+        favorite={false}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v49',
+          rev: 2,
+          fragment: '身份：玉灵宫圣女',
+          message: '这段很关键',
+        }}
+      />,
+    );
+
+    expect(document.querySelector('.c-shared-fragment-highlight')).toBeNull();
+    expect(screen.queryByRole('button', { name: '查看分享评论' })).not.toBeInTheDocument();
+  });
+
   it('prefers the full shared fragment before suffix fallback when both are present', () => {
     render(
       <CharacterDetailContent
@@ -172,7 +193,7 @@ describe('CharacterDetailContent', () => {
         onNavigate={jest.fn()}
         shareLanding={{
           name: '林若悠',
-          version: 'v49',
+          version: 'v51',
           rev: 2,
           fragment: '功法/能力：空明幻体',
           message: 'A+B',
@@ -203,7 +224,7 @@ describe('CharacterDetailContent', () => {
         onNavigate={jest.fn()}
         shareLanding={{
           name: '林若悠',
-          version: 'v49',
+          version: 'v51',
           rev: 2,
           fragment: '功法/能力：空明幻体',
           message: 'A+B',

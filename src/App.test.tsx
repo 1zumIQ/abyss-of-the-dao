@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { GalleryClient } from './components/GalleryClient';
+import { ModalInteractionProvider, useModalInteraction } from './components/ModalInteractionProvider';
 import { UserPreferencesProvider } from './components/UserPreferencesProvider';
 import type { CharacterData, CharacterRecord } from './domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
 import type { VersionKey } from './config/versions';
+import { writeShareModalPendingTarget } from './navigation/shareModalNavigation';
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -90,19 +92,32 @@ function renderGallery(options: {
   initialData?: CharacterData;
   initialVersion?: VersionKey;
   initialShareToastMessage?: string;
+  showModalInteractionSnapshot?: boolean;
 } = {}) {
   const initialVersion = options.initialVersion ?? 'v51';
 
   return render(
     <NuqsAdapter>
       <UserPreferencesProvider initialVersion={initialVersion}>
-        <GalleryClient
-          initialData={options.initialData ?? mockData}
-          initialVersion={initialVersion}
-          initialShareToastMessage={options.initialShareToastMessage}
-        />
+        <ModalInteractionProvider>
+          <GalleryClient
+            initialData={options.initialData ?? mockData}
+            initialVersion={initialVersion}
+            initialShareToastMessage={options.initialShareToastMessage}
+          />
+          {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
+        </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>,
+  );
+}
+
+function ModalInteractionSnapshot() {
+  const { state } = useModalInteraction();
+  return (
+    <pre data-testid="modal-interaction-snapshot">
+      {JSON.stringify(state)}
+    </pre>
   );
 }
 
@@ -201,6 +216,17 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/v51');
   });
 
+  it('opens a pending share modal target after returning to the gallery background', async () => {
+    writeShareModalPendingTarget('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    });
+  });
+
   it('prefetches card modal routes with full route data on intent', async () => {
     renderGallery();
 
@@ -243,6 +269,27 @@ describe('App', () => {
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
+  });
+
+  it('updates gallery modal context to the filtered character sequence', async () => {
+    const user = userEvent.setup();
+    renderGallery({ showModalInteractionSnapshot: true });
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '阵天宗');
+
+    await waitFor(() => {
+      const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
+        variant?: string;
+        navigationVersion?: string;
+        navigationEntries?: { version: string; name: string }[];
+      };
+      expect(state.variant).toBe('gallery');
+      expect(state.navigationVersion).toBe('v51');
+      expect(state.navigationEntries).toEqual([{ version: 'v51', name: '乔梦玉' }]);
+    });
   });
 
   it('virtualizes large gallery results while keeping first-screen cards available', async () => {

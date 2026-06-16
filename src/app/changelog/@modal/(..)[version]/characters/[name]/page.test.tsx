@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import type { ReactNode } from 'react';
 import { UserPreferencesProvider } from '../../../../../../components/UserPreferencesProvider';
 import ChangelogModalCharacterPage, { generateStaticParams } from './page';
+import { ModalInteractionProvider } from '../../../../../../components/ModalInteractionProvider';
 
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
@@ -41,6 +43,29 @@ describe('changelog intercepted character modal route', () => {
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
+  function renderChangelogModal(node: ReactNode) {
+    return render(
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          <ModalInteractionProvider
+            initialState={{
+              variant: 'changelog',
+              closeToPath: '/changelog',
+              navigationEntries: [
+                { version: 'v51', name: '许千寻' },
+                { version: 'v50', name: '璃宫花火' },
+                { version: 'v51', name: '林若悠' },
+                { version: 'v51', name: '乔梦玉' },
+              ],
+            }}
+          >
+            {node}
+          </ModalInteractionProvider>
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
+    );
+  }
+
   it('generates static params for canonical character routes', async () => {
     const params = await generateStaticParams();
 
@@ -51,14 +76,10 @@ describe('changelog intercepted character modal route', () => {
   it('renders a changelog modal for a canonical character and closes back to changelog', async () => {
     const user = userEvent.setup();
 
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ChangelogModalCharacterPage({
-            params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
+    renderChangelogModal(
+      await ChangelogModalCharacterPage({
+        params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+      }),
     );
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
@@ -73,14 +94,10 @@ describe('changelog intercepted character modal route', () => {
   it('navigates to the next character through the changelog modal route without modal query', async () => {
     const user = userEvent.setup();
 
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ChangelogModalCharacterPage({
-            params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
+    renderChangelogModal(
+      await ChangelogModalCharacterPage({
+        params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+      }),
     );
 
     await user.click(await screen.findByRole('button', { name: '下一个角色' }));
@@ -96,14 +113,10 @@ describe('changelog intercepted character modal route', () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51/characters/%E8%AE%B8%E5%8D%83%E5%AF%BB');
 
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ChangelogModalCharacterPage({
-            params: Promise.resolve({ version: 'v51', name: '许千寻' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
+    renderChangelogModal(
+      await ChangelogModalCharacterPage({
+        params: Promise.resolve({ version: 'v51', name: '许千寻' }),
+      }),
     );
 
     await user.click(await screen.findByRole('button', { name: '下一个角色' }));

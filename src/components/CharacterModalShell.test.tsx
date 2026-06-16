@@ -8,7 +8,9 @@ import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preference
 import type { ShareLandingPayload } from '../domain/share';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
+import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
+import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -270,19 +272,31 @@ function renderShellElement({
   closeToPath?: import('next').Route;
   modalRouteScope?: 'changelog';
 } = {}) {
+  const sequenceVersion = navigationVersion ?? version;
+  const navigationEntries = navigationCharacters.map((item) => ({
+    version: sequenceVersion,
+    name: item.name,
+  }));
+
   return (
     <NuqsAdapter>
       <UserPreferencesProvider initialVersion={initialVersion}>
-        <CharacterModalShell
-          character={character}
-          version={version}
-          navigationVersion={navigationVersion}
-          navigationCharacters={navigationCharacters}
-          shareLanding={shareLanding}
-          availableVersions={availableVersions}
-          closeToPath={closeToPath}
-          modalRouteScope={modalRouteScope}
-        />
+        <ModalInteractionProvider
+          initialState={{
+            variant: modalRouteScope === 'changelog' ? 'changelog' : 'gallery',
+            closeToPath,
+            navigationVersion,
+            navigationEntries,
+            shareLanding,
+          }}
+        >
+          <CharacterModalShell
+            character={character}
+            version={version}
+            linkableCharacters={navigationCharacters}
+            availableVersions={availableVersions}
+          />
+        </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>
   );
@@ -304,12 +318,23 @@ function renderShellWithInitialImageSize(initialImageSize: { width: number; heig
   return render(
     <NuqsAdapter>
       <UserPreferencesProvider initialVersion="v51">
-        <ModalShellWithInitialImageSize
-          character={lin}
-          version="v51"
-          navigationCharacters={[lin, qiao]}
-          initialImageSize={initialImageSize}
-        />
+        <ModalInteractionProvider
+          initialState={{
+            variant: 'gallery',
+            navigationVersion: 'v51',
+            navigationEntries: [
+              { version: 'v51', name: lin.name },
+              { version: 'v51', name: qiao.name },
+            ],
+          }}
+        >
+          <ModalShellWithInitialImageSize
+            character={lin}
+            version="v51"
+            linkableCharacters={[lin, qiao]}
+            initialImageSize={initialImageSize}
+          />
+        </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>,
   );
@@ -326,12 +351,23 @@ function renderMissingShell({
 } = {}) {
   return render(
     <UserPreferencesProvider initialVersion={version}>
-      <MissingCharacterModalShell
-        name={name}
-        version={version}
-        availableVersions={availableVersions}
-      />
+      <ModalInteractionProvider>
+        <MissingCharacterModalShell
+          name={name}
+          version={version}
+          availableVersions={availableVersions}
+        />
+      </ModalInteractionProvider>
     </UserPreferencesProvider>,
+  );
+}
+
+function ModalInteractionSnapshot() {
+  const { state } = useModalInteraction();
+  return (
+    <pre data-testid="modal-interaction-snapshot">
+      {JSON.stringify(state)}
+    </pre>
   );
 }
 
@@ -399,12 +435,22 @@ describe('CharacterModalShell', () => {
       const markup = renderToString(
         <NuqsAdapter>
           <UserPreferencesProvider initialVersion="v51">
-            <CharacterModalShell
-              character={lin}
-              version="v51"
-              navigationCharacters={[lin, qiao]}
-              shareLanding={undefined}
-            />
+            <ModalInteractionProvider
+              initialState={{
+                variant: 'gallery',
+                navigationVersion: 'v51',
+                navigationEntries: [
+                  { version: 'v51', name: lin.name },
+                  { version: 'v51', name: qiao.name },
+                ],
+              }}
+            >
+              <CharacterModalShell
+                character={lin}
+                version="v51"
+                linkableCharacters={[lin, qiao]}
+              />
+            </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>,
       );
@@ -739,7 +785,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    expect(replaceMock).toHaveBeenLastCalledWith(`${currentQiaoPath()}?foo=bar`, MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -753,7 +799,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
-    expect(replaceMock).toHaveBeenLastCalledWith(`${currentLinPath()}?foo=bar`, MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(currentLinPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -789,10 +835,10 @@ describe('CharacterModalShell', () => {
     expect(prefetchMock).not.toHaveBeenCalledWith(currentLinPath(), expect.anything());
   });
 
-  it('cleans only share query parameters from modal route paths', () => {
-    expect(cleanModalRoutePath('/v51/characters/林?foo=bar&share=x')).toBe('/v51/characters/林?foo=bar');
+  it('cleans all query parameters from modal route paths', () => {
+    expect(cleanModalRoutePath('/v51/characters/林?foo=bar&share=x')).toBe('/v51/characters/林');
     expect(cleanModalRoutePath('/v51/characters/林?foo=bar&modalVersion=v49&modalSequenceVersion=v51&name=林&version=v49&shareExpired=1&fragment=a&message=b&rev=2&baz=qux')).toBe(
-      '/v51/characters/林?foo=bar&modalVersion=v49&modalSequenceVersion=v51&baz=qux',
+      '/v51/characters/林',
     );
   });
 
@@ -1085,18 +1131,27 @@ describe('CharacterModalShell', () => {
     const rendered = render(
       <NuqsAdapter>
         <UserPreferencesProvider initialVersion="v51">
-          <CharacterModalShell
-            character={lin}
-            version="v51"
-            navigationCharacters={[lin, qiao]}
-            shareLanding={undefined}
-          />
-          <CharacterModalShell
-            character={qiao}
-            version="v51"
-            navigationCharacters={[lin, qiao]}
-            shareLanding={undefined}
-          />
+          <ModalInteractionProvider
+            initialState={{
+              variant: 'gallery',
+              navigationVersion: 'v51',
+              navigationEntries: [
+                { version: 'v51', name: lin.name },
+                { version: 'v51', name: qiao.name },
+              ],
+            }}
+          >
+            <CharacterModalShell
+              character={lin}
+              version="v51"
+              linkableCharacters={[lin, qiao]}
+            />
+            <CharacterModalShell
+              character={qiao}
+              version="v51"
+              linkableCharacters={[lin, qiao]}
+            />
+          </ModalInteractionProvider>
         </UserPreferencesProvider>
       </NuqsAdapter>,
     );
@@ -1128,7 +1183,7 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&modalVersion=v49&modalSequenceVersion=v51', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -1139,6 +1194,76 @@ describe('CharacterModalShell', () => {
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: '4.9' })).not.toBeInTheDocument();
     });
+  });
+
+  it('clears provider share context when changing versions inside the modal', async () => {
+    const user = userEvent.setup();
+    render(
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          <ModalInteractionProvider
+            initialState={{
+              variant: 'gallery',
+              navigationVersion: 'v51',
+              navigationEntries: [
+                { version: 'v51', name: lin.name },
+                { version: 'v51', name: qiao.name },
+              ],
+              shareLanding: {
+                name: lin.name,
+                version: 'v51',
+                rev: 2,
+                fragment: '功法/能力：空明幻体',
+                message: '这段很关键',
+              },
+            }}
+          >
+            <CharacterModalShell
+              character={lin}
+              version="v51"
+              linkableCharacters={[lin, qiao]}
+              availableVersions={['v49', 'v51']}
+            />
+            <ModalInteractionSnapshot />
+          </ModalInteractionProvider>
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
+    );
+    await waitForPreferenceHydration();
+
+    expect(screen.getByTestId('modal-interaction-snapshot')).toHaveTextContent('shareLanding');
+
+    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '4.9' }));
+
+    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(screen.getByTestId('modal-interaction-snapshot')).not.toHaveTextContent('shareLanding');
+  });
+
+  it('detours share-entry character navigation through the clean gallery background', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/share/frag123xyz');
+    renderShell({
+      character: lin,
+      navigationCharacters: [lin, qiao],
+      version: 'v51',
+      navigationVersion: 'v51',
+      closeToPath: '/v51',
+      shareLanding: {
+        name: lin.name,
+        version: 'v51',
+        rev: 2,
+        fragment: '功法/能力：空明幻体',
+        message: '这段很关键',
+      },
+    });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+
+    expect(replaceMock).toHaveBeenCalledWith('/v51');
+    expect(consumeShareModalPendingTarget()).toBe('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it('routes changelog-scoped version changes through the changelog modal path without modal query', async () => {
@@ -1170,17 +1295,17 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
-    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?modalVersion=v49&modalSequenceVersion=v51', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
 
     replaceMock.mockClear();
     rendered.unmount();
-    window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?modalVersion=v49&modalSequenceVersion=v51');
+    window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v49', navigationVersion: 'v51' });
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
 
-    expect(replaceMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?modalSequenceVersion=v51', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion=v49');
     expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
     expect(pushMock).not.toHaveBeenCalled();
@@ -1202,10 +1327,10 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
-    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&modalVersion=v49&modalSequenceVersion=v51', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
 
     replaceMock.mockClear();
-    window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?foo=bar&modalVersion=v49&modalSequenceVersion=v51');
+    window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     rendered.rerender(renderShellElement({
       character: {
         ...lin,
@@ -1218,7 +1343,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?foo=bar&modalVersion=v49&modalSequenceVersion=v51', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
   });
@@ -1381,12 +1506,22 @@ describe('CharacterModalShell', () => {
       <StrictMode>
         <NuqsAdapter>
           <UserPreferencesProvider initialVersion="v51">
-            <CharacterModalShell
-              character={qiao}
-              version="v51"
-              navigationCharacters={[lin, qiao]}
-              shareLanding={undefined}
-            />
+            <ModalInteractionProvider
+              initialState={{
+                variant: 'gallery',
+                navigationVersion: 'v51',
+                navigationEntries: [
+                  { version: 'v51', name: lin.name },
+                  { version: 'v51', name: qiao.name },
+                ],
+              }}
+            >
+              <CharacterModalShell
+                character={qiao}
+                version="v51"
+                linkableCharacters={[lin, qiao]}
+              />
+            </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>
       </StrictMode>,
@@ -1508,9 +1643,9 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
-    expect(pushMock).toHaveBeenCalledWith(`${currentQiaoPath()}?foo=bar`, MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(readModalNavigationSessionPath()).toBe(`${currentQiaoPath()}?foo=bar`);
+    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
   });
 
   it('ignores stale stored modal navigation depth from another modal path', async () => {

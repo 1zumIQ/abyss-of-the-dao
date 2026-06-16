@@ -1,9 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '../../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../../components/UserPreferencesProvider';
 import ShareModalPage from './page';
-import type { ShareLandingResult } from '../../../server/share-landing';
+import type { ReadyShareLanding, ShareLandingResult } from '../../../server/share-landing';
 
 const replaceMock = jest.fn();
 const backMock = jest.fn();
@@ -40,7 +41,19 @@ const readyResult = {
     message: '这段很关键',
     fragment: '功法/能力：空明幻体',
   },
-} as ShareLandingResult;
+} as ReadyShareLanding;
+
+function renderShareModal(node: React.ReactNode) {
+  return render(
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion="v51">
+        <ModalInteractionProvider>
+          {node}
+        </ModalInteractionProvider>
+      </UserPreferencesProvider>
+    </NuqsAdapter>,
+  );
+}
 
 describe('/@modal/share page', () => {
   beforeEach(() => {
@@ -57,17 +70,12 @@ describe('/@modal/share page', () => {
     const user = userEvent.setup();
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ShareModalPage({
-            searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    renderShareModal(await ShareModalPage({
+      searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+    }));
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: '关闭详情' }));
 
     expect(replaceMock).toHaveBeenCalledWith('/v51');
@@ -85,15 +93,9 @@ describe('/@modal/share page', () => {
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 
-    const { container } = render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ShareModalPage({
-            searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    const { container } = renderShareModal(await ShareModalPage({
+      searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
+    }));
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -103,15 +105,9 @@ describe('/@modal/share page', () => {
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
     try {
-      render(
-        <NuqsAdapter>
-          <UserPreferencesProvider initialVersion="v51">
-            {await ShareModalPage({
-              searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
-            })}
-          </UserPreferencesProvider>
-        </NuqsAdapter>,
-      );
+      renderShareModal(await ShareModalPage({
+        searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+      }));
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');

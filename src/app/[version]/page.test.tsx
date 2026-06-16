@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import RootPage from '../page';
 import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './page';
@@ -84,7 +85,9 @@ describe('version app routes', () => {
     render(
       <NuqsAdapter>
         <UserPreferencesProvider initialVersion="v51">
-          {await VersionGallery({ version: 'v51' })}
+          <ModalInteractionProvider>
+            {await VersionGallery({ version: 'v51' })}
+          </ModalInteractionProvider>
         </UserPreferencesProvider>
       </NuqsAdapter>,
     );
