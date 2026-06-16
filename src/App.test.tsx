@@ -157,8 +157,8 @@ function makeMockCharacter(index: number): CharacterRecord {
   };
 }
 
-function getPreloadedImageHref(href: string): HTMLLinkElement | null {
-  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
+function getPrefetchedImageHref(href: string): HTMLLinkElement | null {
+  return document.head.querySelector<HTMLLinkElement>(`link[rel="prefetch"][as="image"][href="${href}"]`);
 }
 
 function makeLargeMockData(count: number): CharacterData {
@@ -179,7 +179,7 @@ describe('App', () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
-    document.head.querySelectorAll('link[data-daoyuan-modal-preload="image"]').forEach((node) => node.remove());
+    document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -277,7 +277,7 @@ describe('App', () => {
     });
   });
 
-  it('prefetches card modal routes and thumbnail previews on intent without preloading the full portrait', async () => {
+  it('prefetches card modal routes and thumbnail previews on intent without prefetching the full portrait', async () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
@@ -286,8 +286,8 @@ describe('App', () => {
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
-    expect(getPreloadedImageHref('fresh-lin.thumb.png')).not.toBeNull();
-    expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
+    expect(getPrefetchedImageHref('fresh-lin.thumb.png')).not.toBeNull();
+    expect(getPrefetchedImageHref('fresh-lin.png')).toBeNull();
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {
