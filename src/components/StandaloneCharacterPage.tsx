@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- Standalone detail pages render dataset image URLs directly to match modal image behavior. */
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
 import { versionPath } from '../domain/characterRoute';
@@ -44,7 +44,7 @@ export function StandaloneCharacterPage({
       <header className="c-header">
         <div className="c-header__row c-header__row--nav">
           <div className="c-header__container">
-            <span className="c-header__title">《道渊》人物小全</span>
+            <span className="c-header__title">《道渊》WIKI</span>
             <NavigationMenu>
               <NavigationMenuList className="gap-2">
                 <NavigationMenuItem>
@@ -142,12 +142,16 @@ export function StandaloneCharacterPage({
               </div>
 
               <InfoGrid character={character} />
-              <Separator className="c-character-detail__separator" />
+              <div className="c-character-detail__separator" role="separator" aria-orientation="horizontal">
+                <div className="c-character-detail__separator-line" />
+                <span className="c-character-detail__separator-icon">✦</span>
+                <div className="c-character-detail__separator-line" />
+              </div>
               <MarkdownSection
                 value={character.rawText}
                 characterNames={characterNames}
                 excludeNames={excludedNames}
-                onNavigate={() => {}}
+                onNavigate={() => { }}
                 linkCharacters={false}
               />
             </section>

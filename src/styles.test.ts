@@ -202,7 +202,7 @@ describe('styles', () => {
     expect(readRule('.c-character-detail')).toContain('min-height: 100dvh;');
     expect(readRule('.c-character-detail__shell')).toContain('grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr);');
     expect(readRule('.c-character-detail__portrait-panel')).toContain('position: sticky;');
-    expect(readRule('.c-character-detail__portrait-panel')).toContain('top: 1.5rem;');
+    expect(readRule('.c-character-detail__portrait-panel')).toContain('top: 7rem;');
     expect(readRule('.c-character-detail__reader-panel')).toContain('min-height: min(46rem, calc(100dvh - 5rem));');
     expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('padding: 0.875rem 0 2rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__shell')).toContain('grid-template-columns: minmax(0, 1fr);');
