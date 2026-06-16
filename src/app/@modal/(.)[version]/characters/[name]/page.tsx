@@ -48,10 +48,12 @@ function resolveCurrentModalVersion(searchParams: ModalCharacterSearchParams, fa
 
 export default async function ModalCharacterPage({ params, searchParams }: ModalCharacterPageProps) {
   const { version: rawVersion, name: rawName } = await params;
-  const routeVersion = normalizeVersionKey(rawVersion);
+  const resolvedSearchParams = await searchParams ?? {};
+  const queryVersion = normalizeVersionKey(firstSearchParamValue(resolvedSearchParams[MODAL_VERSION_PARAM]));
+  const routeVersion = normalizeVersionKey(rawVersion) ?? queryVersion;
+  
   if (!routeVersion) notFound();
 
-  const resolvedSearchParams = await searchParams ?? {};
   const version = resolveCurrentModalVersion(resolvedSearchParams, routeVersion);
   const navigationVersion = resolveModalSequenceVersion(resolvedSearchParams, version);
 

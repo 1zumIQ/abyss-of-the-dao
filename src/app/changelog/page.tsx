@@ -16,8 +16,8 @@ import {
   NavigationMenuItem,
   NavigationMenuLink,
 } from '@/components/ui/navigation-menu';
-import { DEFAULT_VERSION_KEY } from '../../config/versions';
-import { versionPath } from '../../domain/characterRoute';
+import { DEFAULT_VERSION_KEY, CONCRETE_VERSION_KEYS, type VersionKey, VERSION_LABELS } from '../../config/versions';
+import { versionPath, characterPath } from '../../domain/characterRoute';
 
 interface ChangelogItem {
   version: string;
@@ -60,6 +60,19 @@ export const metadata = {
   title: '《道渊》版本更新日志',
   description: '《道渊》人物小全的版本更新记录，包含各版本人物新增、设定修改及头像更迭。',
 };
+
+function getPreviousVersionKey(version: string): VersionKey | undefined {
+  const currentIndex = CONCRETE_VERSION_KEYS.indexOf(version as VersionKey);
+  if (currentIndex > 0) {
+    return CONCRETE_VERSION_KEYS[currentIndex - 1];
+  }
+  return undefined;
+}
+
+function characterPathWithModal(version: VersionKey, name: string): import('next').Route {
+  const path = characterPath(version, name);
+  return `${path}?modalVersion=${version}&modalSequenceVersion=${version}` as import('next').Route;
+}
 
 export default function ChangelogPage() {
   const textFieldsLabels: Record<string, string> = {
@@ -208,18 +221,32 @@ export default function ChangelogPage() {
                             <div className="c-changelog__card" key={char.name}>
                               <div className="c-changelog__card-media">
                                 {char.imageThumb ? (
-                                  <img
-                                    src={char.imageThumb}
-                                    alt={char.name}
-                                    className="c-changelog__card-img"
-                                    loading="lazy"
-                                  />
+                                  <Link
+                                    href={characterPathWithModal(item.version as VersionKey, char.name)}
+                                    scroll={false}
+                                    className="block w-full h-full"
+                                  >
+                                    <img
+                                      src={char.imageThumb}
+                                      alt={char.name}
+                                      className="c-changelog__card-img transition-opacity hover:opacity-85"
+                                      loading="lazy"
+                                    />
+                                  </Link>
                                 ) : (
                                   <div className="w-full h-full bg-neutral-900" />
                                 )}
                               </div>
                               <div className="c-changelog__card-body">
-                                <div className="c-changelog__card-name">{char.name}</div>
+                                <div className="c-changelog__card-name">
+                                  <Link
+                                    href={characterPathWithModal(item.version as VersionKey, char.name)}
+                                    scroll={false}
+                                    className="hover:text-primary transition-colors"
+                                  >
+                                    {char.name}
+                                  </Link>
+                                </div>
                                 <div className="c-changelog__card-meta">
                                   <span className="c-changelog__card-tag">{char.gender}</span>
                                   <span className="c-changelog__card-tag">{char.realm}</span>
@@ -239,11 +266,24 @@ export default function ChangelogPage() {
                       <div className="c-changelog__section">
                         <h3 className="c-changelog__section-title">隐藏/下线人物</h3>
                         <div className="c-changelog__removed-list">
-                          {item.removed.map((char) => (
-                            <span className="c-changelog__removed-item" key={char.name}>
-                              {char.name}
-                            </span>
-                          ))}
+                          {item.removed.map((char) => {
+                            const prevVersion = getPreviousVersionKey(item.version);
+                            return prevVersion ? (
+                              <Link
+                                key={char.name}
+                                href={characterPathWithModal(prevVersion, char.name)}
+                                scroll={false}
+                                title={`在下线前的 ${VERSION_LABELS[prevVersion]} 版本中查看详情`}
+                                className="c-changelog__removed-item hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition-colors"
+                              >
+                                {char.name}
+                              </Link>
+                            ) : (
+                              <span className="c-changelog__removed-item" key={char.name}>
+                                {char.name}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -253,87 +293,130 @@ export default function ChangelogPage() {
                       <div className="c-changelog__section">
                         <h3 className="c-changelog__section-title">设定与图片更迭</h3>
                         <div className="c-changelog__update-list">
-                          {item.updated.map((char) => (
-                            <div className="c-changelog__update-item" key={char.name}>
-                              <div className="c-changelog__update-media">
-                                {char.imageThumb ? (
-                                  <img
-                                    src={char.imageThumb}
-                                    alt={char.name}
-                                    className="c-changelog__update-img"
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full bg-neutral-900" />
-                                )}
-                              </div>
-                              <div className="c-changelog__update-content">
-                                <div className="c-changelog__update-name">{char.name}</div>
-                                <div className="c-changelog__update-details">
-                                  <div className="c-changelog__update-info">
-                                    {/* Attribute changes */}
-                                    {char.settings &&
-                                      char.settings.map((setting, sIdx) => (
-                                        <div className="c-changelog__setting-change" key={sIdx}>
-                                          <span className="c-changelog__setting-label">
-                                            {setting.field}:
-                                          </span>
-                                          <span className="c-changelog__setting-value">
-                                            {setting.oldValue}
-                                          </span>
-                                          <span className="c-changelog__setting-arrow">➔</span>
-                                          <span className="c-changelog__setting-value">
-                                            {setting.newValue}
-                                          </span>
-                                        </div>
-                                      ))}
+                          {item.updated.map((char) => {
+                            const prevVersion = getPreviousVersionKey(item.version);
+                            const oldVersionLink = prevVersion ? characterPathWithModal(prevVersion, char.name) : undefined;
+                            const newVersionLink = characterPathWithModal(item.version as VersionKey, char.name);
 
-                                    {/* Text description updates */}
-                                    {char.textUpdatedFields && char.textUpdatedFields.length > 0 && (
-                                      <div className="c-changelog__text-updated">
-                                        <span className="c-changelog__setting-label">
-                                          人物设定更新:
-                                        </span>
-                                        <div className="flex flex-wrap gap-1">
-                                          {char.textUpdatedFields.map((field) => (
-                                            <span className="c-changelog__text-tag" key={field}>
-                                              {textFieldsLabels[field] || field}
+                            return (
+                              <div className="c-changelog__update-item" key={char.name}>
+                                <div className="c-changelog__update-media">
+                                  {char.imageThumb ? (
+                                    <Link
+                                      href={newVersionLink}
+                                      scroll={false}
+                                      className="block w-full h-full"
+                                    >
+                                      <img
+                                        src={char.imageThumb}
+                                        alt={char.name}
+                                        className="c-changelog__update-img transition-opacity hover:opacity-85"
+                                        loading="lazy"
+                                      />
+                                    </Link>
+                                  ) : (
+                                    <div className="w-full h-full bg-neutral-900" />
+                                  )}
+                                </div>
+                                <div className="c-changelog__update-content">
+                                  <div className="c-changelog__update-name">
+                                    <Link
+                                      href={newVersionLink}
+                                      scroll={false}
+                                      className="hover:text-primary transition-colors"
+                                    >
+                                      {char.name}
+                                    </Link>
+                                  </div>
+                                  <div className="c-changelog__update-details">
+                                    <div className="c-changelog__update-info">
+                                      {/* Attribute changes */}
+                                      {char.settings &&
+                                        char.settings.map((setting, sIdx) => (
+                                          <div className="c-changelog__setting-change" key={sIdx}>
+                                            <span className="c-changelog__setting-label">
+                                              {setting.field}:
                                             </span>
-                                          ))}
+                                            <span className="c-changelog__setting-value">
+                                              {setting.oldValue}
+                                            </span>
+                                            <span className="c-changelog__setting-arrow">➔</span>
+                                            <span className="c-changelog__setting-value">
+                                              {setting.newValue}
+                                            </span>
+                                          </div>
+                                        ))}
+
+                                      {/* Text description updates */}
+                                      {char.textUpdatedFields && char.textUpdatedFields.length > 0 && (
+                                        <div className="c-changelog__text-updated">
+                                          <span className="c-changelog__setting-label">
+                                            人物设定更新:
+                                          </span>
+                                          <div className="flex flex-wrap gap-1">
+                                            {char.textUpdatedFields.map((field) => (
+                                              <span className="c-changelog__text-tag" key={field}>
+                                                {textFieldsLabels[field] || field}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Image change comparison */}
+                                    {char.image && (
+                                      <div className="c-changelog__img-change">
+                                        <span className="c-changelog__img-label">人物原画更新:</span>
+                                        <div className="c-changelog__img-comparison">
+                                          <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old hover:opacity-100 transition-all">
+                                            {oldVersionLink ? (
+                                              <Link
+                                                href={oldVersionLink}
+                                                scroll={false}
+                                                title={`在 ${prevVersion ? VERSION_LABELS[prevVersion] : ''} 版本中查看`}
+                                                className="block w-full h-full"
+                                              >
+                                                <img
+                                                  src={char.image.old}
+                                                  alt="旧版原画"
+                                                  className="c-changelog__compare-img"
+                                                  loading="lazy"
+                                                />
+                                              </Link>
+                                            ) : (
+                                              <img
+                                                src={char.image.old}
+                                                alt="旧版原画"
+                                                className="c-changelog__compare-img"
+                                                loading="lazy"
+                                              />
+                                            )}
+                                          </div>
+                                          <span className="c-changelog__img-arrow">➔</span>
+                                          <div className="c-changelog__compare-avatar hover:border-[rgba(211,177,99,0.6)] transition-all">
+                                            <Link
+                                              href={newVersionLink}
+                                              scroll={false}
+                                              title={`在 ${VERSION_LABELS[item.version as VersionKey]} 版本中查看`}
+                                              className="block w-full h-full"
+                                            >
+                                              <img
+                                                src={char.image.new}
+                                                alt="新版原画"
+                                                className="c-changelog__compare-img"
+                                                loading="lazy"
+                                              />
+                                            </Link>
+                                          </div>
                                         </div>
                                       </div>
                                     )}
                                   </div>
-
-                                  {/* Image change comparison */}
-                                  {char.image && (
-                                    <div className="c-changelog__img-change">
-                                      <span className="c-changelog__img-label">人物原画更新:</span>
-                                      <div className="c-changelog__img-comparison">
-                                        <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old">
-                                          <img
-                                            src={char.image.old}
-                                            alt="旧版原画"
-                                            className="c-changelog__compare-img"
-                                            loading="lazy"
-                                          />
-                                        </div>
-                                        <span className="c-changelog__img-arrow">➔</span>
-                                        <div className="c-changelog__compare-avatar">
-                                          <img
-                                            src={char.image.new}
-                                            alt="新版原画"
-                                            className="c-changelog__compare-img"
-                                            loading="lazy"
-                                          />
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
