@@ -8,7 +8,7 @@ type PrefetchRouter = {
   prefetch?: unknown;
 };
 
-const MODAL_IMAGE_PRELOAD_ATTRIBUTE = 'data-daoyuan-modal-preload';
+const MODAL_IMAGE_PREFETCH_ATTRIBUTE = 'data-daoyuan-modal-prefetch';
 
 export function prefetchFullRoute(router: PrefetchRouter, href: string) {
   if (typeof router.prefetch !== 'function') return;
@@ -18,20 +18,20 @@ export function prefetchFullRoute(router: PrefetchRouter, href: string) {
   (router.prefetch as FullRoutePrefetch)(href, { kind: 'full' });
 }
 
-export function preloadModalThumbnail(href: string | undefined) {
+export function prefetchModalThumbnail(href: string | undefined) {
   const imageHref = href?.trim();
   if (!imageHref || typeof document === 'undefined') return;
 
-  const existingPreload = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]'))
+  const existingPrefetch = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"][as="image"]'))
     .some((link) => link.getAttribute('href') === imageHref);
-  if (existingPreload) return;
+  if (existingPrefetch) return;
 
   const link = document.createElement('link');
-  link.rel = 'preload';
+  link.rel = 'prefetch';
   link.as = 'image';
-  link.setAttribute('rel', 'preload');
+  link.setAttribute('rel', 'prefetch');
   link.setAttribute('as', 'image');
   link.setAttribute('href', imageHref);
-  link.setAttribute(MODAL_IMAGE_PRELOAD_ATTRIBUTE, 'image');
+  link.setAttribute(MODAL_IMAGE_PREFETCH_ATTRIBUTE, 'image');
   document.head.append(link);
 }

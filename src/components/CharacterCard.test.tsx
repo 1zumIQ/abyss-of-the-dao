@@ -56,7 +56,7 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.image);
   });
 
-  it('prefetches the modal route on intent and visibility without preloading the full portrait', () => {
+  it('prefetches the modal route on intent and visibility without switching to the full portrait', () => {
     let observedElement: Element | undefined;
     let observerCallback: IntersectionObserverCallback | undefined;
     const observeMock = jest.fn((element: Element) => {

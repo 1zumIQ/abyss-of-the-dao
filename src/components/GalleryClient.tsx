@@ -15,7 +15,7 @@ import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
 import { buildGalleryModalBackgroundSearch, resolveScopedModalRoute } from '../navigation/modalRouteTargets';
-import { prefetchFullRoute, preloadModalThumbnail } from '../navigation/prefetch';
+import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
@@ -181,7 +181,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const selectCharacter = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
     const modalRouteScope = getGalleryModalRouteScope();
-    preloadModalThumbnail(character.imageThumb);
+    prefetchModalThumbnail(character.imageThumb);
     patchModalInteractionState({
       variant: 'gallery',
       backgroundSearch: modalRouteScope.backgroundSearch,
@@ -196,7 +196,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
-    preloadModalThumbnail(character.imageThumb);
+    prefetchModalThumbnail(character.imageThumb);
     prefetchFullRoute(router, resolveScopedModalRoute(path, getGalleryModalRouteScope()).href);
   }, [getGalleryModalRouteScope, router, version]);
 
