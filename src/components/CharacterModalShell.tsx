@@ -65,6 +65,8 @@ type ModalImageSize = {
   height: number;
 };
 
+type ModalRouteScope = 'changelog';
+
 type ModalAnimationState =
   | 'is-idle'
   | 'is-exit-left'
@@ -100,6 +102,7 @@ type CharacterModalShellProps = {
   availableVersions?: readonly VersionKey[];
   closeToPath?: import('next').Route;
   initialImageSize?: ModalImageSize;
+  modalRouteScope?: ModalRouteScope;
 };
 
 type MissingCharacterModalShellProps = {
@@ -107,6 +110,7 @@ type MissingCharacterModalShellProps = {
   version: VersionKey;
   availableVersions: readonly VersionKey[];
   closeToPath?: import('next').Route;
+  modalRouteScope?: ModalRouteScope;
 };
 
 function canonicalCharacterForName(characters: CharacterRecord[], name: string): CharacterRecord | undefined {
@@ -367,6 +371,74 @@ function withInheritedCurrentModalVersion(path: string, modalVersion: VersionKey
     : withCurrentModalVersion(path, modalVersion, sequenceVersion);
 }
 
+type ScopedModalRouteTarget = {
+  href: import('next').Route;
+  displayPath?: import('next').Route;
+};
+
+function splitModalRoutePath(path: string): {
+  pathname: string;
+  params: URLSearchParams;
+  hash: string;
+} {
+  const hashIndex = path.indexOf('#');
+  const hash = hashIndex === -1 ? '' : path.slice(hashIndex);
+  const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
+  const queryIndex = pathWithSearch.indexOf('?');
+
+  return {
+    pathname: queryIndex === -1 ? pathWithSearch : pathWithSearch.slice(0, queryIndex),
+    params: queryIndex === -1 ? new URLSearchParams() : new URLSearchParams(pathWithSearch.slice(queryIndex + 1)),
+    hash,
+  };
+}
+
+function pathWithParams(pathname: string, params: URLSearchParams, hash: string): string {
+  const query = params.toString();
+  return `${pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
+function resolveChangelogModalRoute(path: string): ScopedModalRouteTarget {
+  const { pathname, params, hash } = splitModalRoutePath(path);
+  params.delete(MODAL_VERSION_QUERY_KEY);
+  params.delete(MODAL_SEQUENCE_VERSION_QUERY_KEY);
+  const displayPath = pathWithParams(pathname, params, hash) as import('next').Route;
+  const match = /^\/([^/]+)\/characters\/([^/?#]+)$/.exec(pathname);
+
+  if (!match) {
+    return { href: displayPath };
+  }
+
+  const [, routeVersion, routeName] = match;
+  const query = params.toString();
+  return {
+    href: `/changelog/(..)${routeVersion}/characters/${routeName}${query ? `?${query}` : ''}${hash}` as import('next').Route,
+    displayPath,
+  };
+}
+
+function resolveScopedModalRoute(path: string, scope: ModalRouteScope | undefined): ScopedModalRouteTarget {
+  const cleanPath = buildModalRoutePushPath(path);
+  if (scope === 'changelog') {
+    return resolveChangelogModalRoute(cleanPath);
+  }
+  return { href: cleanPath };
+}
+
+function scheduleModalDisplayPath(displayPath: import('next').Route | undefined) {
+  if (typeof window === 'undefined' || !displayPath) return;
+
+  const replacePath = () => {
+    window.history.replaceState(window.history.state, '', displayPath);
+  };
+
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(replacePath);
+  } else {
+    window.setTimeout(replacePath, 0);
+  }
+}
+
 function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
   if (!value) return null;
 
@@ -589,6 +661,7 @@ export function MissingCharacterModalShell({
   version,
   availableVersions,
   closeToPath,
+  modalRouteScope,
 }: MissingCharacterModalShellProps) {
   const router = useRouter();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -616,8 +689,18 @@ export function MissingCharacterModalShell({
     if (!availableVersionSet.has(nextVersion)) return;
 
     clearModalNavigationState();
-    router.replace(buildModalRoutePushPath(withCurrentModalVersion(characterPath(nextVersion, name), nextVersion, version)), MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [availableVersionSet, name, router, version]);
+    const targetPath = modalRouteScope === 'changelog'
+      ? withoutCurrentModalVersion(characterPath(nextVersion, name))
+      : withCurrentModalVersion(characterPath(nextVersion, name), nextVersion, version);
+    const targetRoute = resolveScopedModalRoute(targetPath, modalRouteScope);
+    router.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
+    scheduleModalDisplayPath(targetRoute.displayPath);
+  }, [availableVersionSet, modalRouteScope, name, router, version]);
+
+  useEffect(() => {
+    if (modalRouteScope !== 'changelog') return;
+    scheduleModalDisplayPath(characterPath(version, name) as import('next').Route);
+  }, [modalRouteScope, name, version]);
 
   useEffect(() => {
     writeModalCloseToPath(closeToPath);
@@ -691,6 +774,7 @@ export function CharacterModalShell({
   availableVersions,
   closeToPath,
   initialImageSize,
+  modalRouteScope,
 }: CharacterModalShellProps) {
   const router = useRouter();
   const routerRef = useRef(router);
@@ -861,36 +945,42 @@ export function CharacterModalShell({
       setModalNavigationDepth(depth);
     }
 
-    const cleanPath = buildModalRoutePushPath(path);
+    const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
+    const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
     writePendingModalNavigationState(
       modalNavigationDepthRef.current + 1,
-      buildNextModalNavigationSession(cleanPath),
-      cleanPath,
+      buildNextModalNavigationSession(routeHistoryPath),
+      routeHistoryPath,
     );
-    routerRef.current.push(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [writePendingModalNavigationState]);
+    routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
+    scheduleModalDisplayPath(targetRoute.displayPath);
+  }, [modalRouteScope, writePendingModalNavigationState]);
 
   const replaceModalRoute = useCallback((path: string) => {
-    const cleanPath = buildModalRoutePushPath(path);
+    const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
+    const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
     clearRouteNavigationTimeout();
-    replaceCurrentModalNavigationEntry(cleanPath);
-    routerRef.current.replace(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [clearRouteNavigationTimeout, replaceCurrentModalNavigationEntry]);
+    replaceCurrentModalNavigationEntry(routeHistoryPath);
+    routerRef.current.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
+    scheduleModalDisplayPath(targetRoute.displayPath);
+  }, [clearRouteNavigationTimeout, modalRouteScope, replaceCurrentModalNavigationEntry]);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
     if (animState !== 'is-idle') return;
-    const cleanPath = buildModalRoutePushPath(path);
+    const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
+    const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
 
     clearRouteNavigationTimeout();
-    replaceCurrentModalNavigationEntry(cleanPath);
+    replaceCurrentModalNavigationEntry(routeHistoryPath);
     setAnimState(direction === 'next' ? 'is-exit-left-swipe' : 'is-exit-right-swipe');
     setDragX(direction === 'next' ? -window.innerWidth : window.innerWidth);
 
     routeNavigationTimeoutRef.current = window.setTimeout(() => {
       routeNavigationTimeoutRef.current = null;
-      routerRef.current.replace(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
+      routerRef.current.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
+      scheduleModalDisplayPath(targetRoute.displayPath);
     }, MODAL_ROUTE_SLIDE_TRANSITION_MS);
-  }, [animState, clearRouteNavigationTimeout, replaceCurrentModalNavigationEntry]);
+  }, [animState, clearRouteNavigationTimeout, modalRouteScope, replaceCurrentModalNavigationEntry]);
 
   const closeModal = useCallback(() => {
     clearRouteNavigationTimeout();
@@ -955,14 +1045,20 @@ export function CharacterModalShell({
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(navigationCharacters, name);
     if (!target || target.name === character.name) return;
-    pushLinkedModalRoute(withInheritedCurrentModalVersion(characterPath(version, target.name), version, modalSequenceVersion));
-  }, [character.name, modalSequenceVersion, navigationCharacters, pushLinkedModalRoute, version]);
+    const targetPath = modalRouteScope === 'changelog'
+      ? withoutCurrentModalVersion(characterPath(version, target.name))
+      : withInheritedCurrentModalVersion(characterPath(version, target.name), version, modalSequenceVersion);
+    pushLinkedModalRoute(targetPath);
+  }, [character.name, modalRouteScope, modalSequenceVersion, navigationCharacters, pushLinkedModalRoute, version]);
 
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
     if (nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
-    replaceModalRoute(withCurrentModalVersion(characterPath(nextVersion, characterName), nextVersion, modalSequenceVersion));
-  }, [availableVersionSet, modalSequenceVersion, replaceModalRoute, version]);
+    const targetPath = modalRouteScope === 'changelog'
+      ? withoutCurrentModalVersion(characterPath(nextVersion, characterName))
+      : withCurrentModalVersion(characterPath(nextVersion, characterName), nextVersion, modalSequenceVersion);
+    replaceModalRoute(targetPath);
+  }, [availableVersionSet, modalRouteScope, modalSequenceVersion, replaceModalRoute, version]);
 
   const [query] = useQueryState('q', { defaultValue: '' });
   const genders = useQueryStateSetReadonly('gender', GENDERS);
@@ -1016,14 +1112,17 @@ export function CharacterModalShell({
     for (const target of [previousCharacter, nextCharacter]) {
       if (!target || target.name === character.name) continue;
       routeTargets.add(buildModalRoutePushPath(
-        withoutCurrentModalVersion(characterPath(modalSequenceVersion, target.name)),
+        resolveScopedModalRoute(
+          withoutCurrentModalVersion(characterPath(modalSequenceVersion, target.name)),
+          modalRouteScope,
+        ).href,
       ));
     }
 
     for (const routeTarget of routeTargets) {
       prefetchFullRoute(routerRef.current, routeTarget);
     }
-  }, [canNavigateCharacters, character.name, modalSequenceVersion, nextCharacter, previousCharacter]);
+  }, [canNavigateCharacters, character.name, modalRouteScope, modalSequenceVersion, nextCharacter, previousCharacter]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
@@ -1050,6 +1149,11 @@ export function CharacterModalShell({
     }
     replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(modalSequenceVersion, nextCharacter.name)), 'next');
   }, [modalSequenceVersion, nextCharacter, replaceModalRouteAfterSwipe]);
+
+  useEffect(() => {
+    if (modalRouteScope !== 'changelog') return;
+    scheduleModalDisplayPath(characterPath(version, character.name) as import('next').Route);
+  }, [character.name, modalRouteScope, version]);
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();

@@ -39,4 +39,37 @@ describe('modal route navigation', () => {
     expect(readFileSync(crossVersionModalLoadingPath, 'utf8')).toContain('@modal/(.)[version]/characters/[name]/loading');
     expect(existsSync(rootVersionModalPath)).toBe(false);
   });
+
+  it('keeps changelog character links canonical and query-free', () => {
+    const changelogPagePath = resolve(process.cwd(), 'src/app/changelog/page.tsx');
+    const changelogSource = readFileSync(changelogPagePath, 'utf8');
+    const changelogLinkPath = resolve(process.cwd(), 'src/components/ChangelogCharacterLink.tsx');
+
+    expect(changelogSource).toContain('function characterPathWithModal');
+    expect(existsSync(changelogLinkPath)).toBe(true);
+    expect(changelogSource).toContain('ChangelogCharacterLink');
+    expect(changelogSource).toContain('/changelog/(..)${version}/characters/');
+    expect(changelogSource).toContain('as: canonicalPath');
+    expect(changelogSource).toContain('...characterPathWithModal(');
+    expect(changelogSource).not.toContain('modalVersion=');
+    expect(changelogSource).not.toContain('modalSequenceVersion=');
+  });
+
+  it('mounts a changelog-specific modal slot without request-time search params', () => {
+    const changelogLayoutPath = resolve(process.cwd(), 'src/app/changelog/layout.tsx');
+    const changelogModalDefaultPath = resolve(process.cwd(), 'src/app/changelog/@modal/default.tsx');
+    const changelogModalCatchAllPath = resolve(process.cwd(), 'src/app/changelog/@modal/[...catchAll]/page.tsx');
+    const changelogModalPagePath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/page.tsx');
+    const changelogModalLoadingPath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/loading.tsx');
+
+    expect(readFileSync(changelogLayoutPath, 'utf8')).toContain('modal');
+    expect(existsSync(changelogModalDefaultPath)).toBe(true);
+    expect(existsSync(changelogModalCatchAllPath)).toBe(true);
+    const pageSource = readFileSync(changelogModalPagePath, 'utf8');
+    expect(pageSource).toContain('generateStaticParams');
+    expect(pageSource).toContain('navigationVersion={version}');
+    expect(pageSource).toContain('closeToPath="/changelog"');
+    expect(pageSource).not.toContain('searchParams');
+    expect(readFileSync(changelogModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
+  });
 });

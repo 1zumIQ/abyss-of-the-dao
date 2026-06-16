@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import rawChangelogData from '../../gen/changelog.json';
 import { Badge } from '@/components/ui/badge';
+import { ChangelogCharacterLink } from '@/components/ChangelogCharacterLink';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -69,9 +70,17 @@ function getPreviousVersionKey(version: string): VersionKey | undefined {
   return undefined;
 }
 
-function characterPathWithModal(version: VersionKey, name: string): import('next').Route {
-  const path = characterPath(version, name);
-  return `${path}?modalVersion=${version}&modalSequenceVersion=${version}` as import('next').Route;
+type ChangelogCharacterLink = {
+  href: import('next').Route;
+  as: import('next').Route;
+};
+
+function characterPathWithModal(version: VersionKey, name: string): ChangelogCharacterLink {
+  const canonicalPath = characterPath(version, name) as import('next').Route;
+  return {
+    href: `/changelog/(..)${version}/characters/${encodeURIComponent(name)}` as import('next').Route,
+    as: canonicalPath,
+  };
 }
 
 export default function ChangelogPage() {
@@ -221,8 +230,8 @@ export default function ChangelogPage() {
                             <div className="c-changelog__card" key={char.name}>
                               <div className="c-changelog__card-media">
                                 {char.imageThumb ? (
-                                  <Link
-                                    href={characterPathWithModal(item.version as VersionKey, char.name)}
+                                  <ChangelogCharacterLink
+                                    {...characterPathWithModal(item.version as VersionKey, char.name)}
                                     scroll={false}
                                     className="block w-full h-full"
                                   >
@@ -232,20 +241,20 @@ export default function ChangelogPage() {
                                       className="c-changelog__card-img transition-opacity hover:opacity-85"
                                       loading="lazy"
                                     />
-                                  </Link>
+                                  </ChangelogCharacterLink>
                                 ) : (
                                   <div className="w-full h-full bg-neutral-900" />
                                 )}
                               </div>
                               <div className="c-changelog__card-body">
                                 <div className="c-changelog__card-name">
-                                  <Link
-                                    href={characterPathWithModal(item.version as VersionKey, char.name)}
+                                  <ChangelogCharacterLink
+                                    {...characterPathWithModal(item.version as VersionKey, char.name)}
                                     scroll={false}
                                     className="hover:text-primary transition-colors"
                                   >
                                     {char.name}
-                                  </Link>
+                                  </ChangelogCharacterLink>
                                 </div>
                                 <div className="c-changelog__card-meta">
                                   <span className="c-changelog__card-tag">{char.gender}</span>
@@ -269,15 +278,15 @@ export default function ChangelogPage() {
                           {item.removed.map((char) => {
                             const prevVersion = getPreviousVersionKey(item.version);
                             return prevVersion ? (
-                              <Link
+                              <ChangelogCharacterLink
                                 key={char.name}
-                                href={characterPathWithModal(prevVersion, char.name)}
+                                {...characterPathWithModal(prevVersion, char.name)}
                                 scroll={false}
                                 title={`在下线前的 ${VERSION_LABELS[prevVersion]} 版本中查看详情`}
                                 className="c-changelog__removed-item hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition-colors"
                               >
                                 {char.name}
-                              </Link>
+                              </ChangelogCharacterLink>
                             ) : (
                               <span className="c-changelog__removed-item" key={char.name}>
                                 {char.name}
@@ -302,8 +311,8 @@ export default function ChangelogPage() {
                               <div className="c-changelog__update-item" key={char.name}>
                                 <div className="c-changelog__update-media">
                                   {char.imageThumb ? (
-                                    <Link
-                                      href={newVersionLink}
+                                    <ChangelogCharacterLink
+                                      {...newVersionLink}
                                       scroll={false}
                                       className="block w-full h-full"
                                     >
@@ -313,20 +322,20 @@ export default function ChangelogPage() {
                                         className="c-changelog__update-img transition-opacity hover:opacity-85"
                                         loading="lazy"
                                       />
-                                    </Link>
+                                    </ChangelogCharacterLink>
                                   ) : (
                                     <div className="w-full h-full bg-neutral-900" />
                                   )}
                                 </div>
                                 <div className="c-changelog__update-content">
                                   <div className="c-changelog__update-name">
-                                    <Link
-                                      href={newVersionLink}
+                                    <ChangelogCharacterLink
+                                      {...newVersionLink}
                                       scroll={false}
                                       className="hover:text-primary transition-colors"
                                     >
                                       {char.name}
-                                    </Link>
+                                    </ChangelogCharacterLink>
                                   </div>
                                   <div className="c-changelog__update-details">
                                     <div className="c-changelog__update-info">
@@ -371,8 +380,8 @@ export default function ChangelogPage() {
                                         <div className="c-changelog__img-comparison">
                                           <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old hover:opacity-100 transition-all">
                                             {oldVersionLink ? (
-                                              <Link
-                                                href={oldVersionLink}
+                                              <ChangelogCharacterLink
+                                                {...oldVersionLink}
                                                 scroll={false}
                                                 title={`在 ${prevVersion ? VERSION_LABELS[prevVersion] : ''} 版本中查看`}
                                                 className="block w-full h-full"
@@ -383,7 +392,7 @@ export default function ChangelogPage() {
                                                   className="c-changelog__compare-img"
                                                   loading="lazy"
                                                 />
-                                              </Link>
+                                              </ChangelogCharacterLink>
                                             ) : (
                                               <img
                                                 src={char.image.old}
@@ -395,8 +404,8 @@ export default function ChangelogPage() {
                                           </div>
                                           <span className="c-changelog__img-arrow">➔</span>
                                           <div className="c-changelog__compare-avatar hover:border-[rgba(211,177,99,0.6)] transition-all">
-                                            <Link
-                                              href={newVersionLink}
+                                            <ChangelogCharacterLink
+                                              {...newVersionLink}
                                               scroll={false}
                                               title={`在 ${VERSION_LABELS[item.version as VersionKey]} 版本中查看`}
                                               className="block w-full h-full"
@@ -407,7 +416,7 @@ export default function ChangelogPage() {
                                                 className="c-changelog__compare-img"
                                                 loading="lazy"
                                               />
-                                            </Link>
+                                            </ChangelogCharacterLink>
                                           </div>
                                         </div>
                                       </div>

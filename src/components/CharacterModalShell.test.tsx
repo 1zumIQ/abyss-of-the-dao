@@ -258,6 +258,7 @@ function renderShellElement({
   availableVersions,
   shareLanding,
   closeToPath,
+  modalRouteScope,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -267,6 +268,7 @@ function renderShellElement({
   availableVersions?: VersionKey[];
   shareLanding?: ShareLandingPayload;
   closeToPath?: import('next').Route;
+  modalRouteScope?: 'changelog';
 } = {}) {
   return (
     <NuqsAdapter>
@@ -279,6 +281,7 @@ function renderShellElement({
           shareLanding={shareLanding}
           availableVersions={availableVersions}
           closeToPath={closeToPath}
+          modalRouteScope={modalRouteScope}
         />
       </UserPreferencesProvider>
     </NuqsAdapter>
@@ -757,6 +760,24 @@ describe('CharacterModalShell', () => {
     expect(readModalNavigationSessionPath()).toBeNull();
   });
 
+  it('routes changelog-scoped previous and next navigation through the changelog modal path without modal query', async () => {
+    const user = userEvent.setup();
+    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({ character: lin, navigationCharacters: [lin, qiao], modalRouteScope: 'changelog' });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
+
+    expect(replaceMock).toHaveBeenLastCalledWith('/changelog/(..)v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
+    await waitFor(() => {
+      expect(replaceStateSpy).toHaveBeenLastCalledWith(expect.anything(), '', currentQiaoPath());
+    });
+
+    replaceStateSpy.mockRestore();
+  });
+
   it('prefetches the previous and next modal routes for in-modal navigation', async () => {
     renderShell({ character: lin, navigationCharacters: [huo, lin, qiao] });
     await waitForPreferenceHydration();
@@ -1118,6 +1139,27 @@ describe('CharacterModalShell', () => {
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: '4.9' })).not.toBeInTheDocument();
     });
+  });
+
+  it('routes changelog-scoped version changes through the changelog modal path without modal query', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({
+      character: lin,
+      navigationCharacters: [lin, qiao],
+      version: 'v51',
+      availableVersions: ['v49', 'v51'],
+      modalRouteScope: 'changelog',
+    });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '4.9' }));
+
+    expect(replaceMock).toHaveBeenLastCalledWith('/changelog/(..)v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
+    expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalSequenceVersion');
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it('keeps previous and next navigation on the modal sequence version after a local version change', async () => {
