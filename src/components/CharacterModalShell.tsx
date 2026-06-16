@@ -833,6 +833,26 @@ export function CharacterModalShell({
     writeModalNavigationState(pendingDepth, pendingSession, pendingPath);
   }, []);
 
+  const replaceCurrentModalNavigationEntry = useCallback((nextPath: string) => {
+    const currentPath = getCurrentModalRoutePath();
+    const { depth, session } = readModalNavigationState();
+    const normalizedDepth = normalizeModalNavigationDepth(depth);
+    const canPreserveLinkedHistory = normalizedDepth > 0
+      && session?.currentPath === currentPath
+      && session.pathStack.length === normalizedDepth + 1
+      && session.pathStack.at(-1) === currentPath;
+
+    if (!canPreserveLinkedHistory) {
+      updateModalNavigationState(0);
+      return;
+    }
+
+    updateModalNavigationState(normalizedDepth, {
+      currentPath: nextPath,
+      pathStack: [...session.pathStack.slice(0, -1), nextPath],
+    });
+  }, [updateModalNavigationState]);
+
   const pushLinkedModalRoute = useCallback((path: string) => {
     if (readModalNavigationPendingPath()) {
       if (!isModalNavigationPendingStale()) return;
@@ -853,20 +873,16 @@ export function CharacterModalShell({
   const replaceModalRoute = useCallback((path: string) => {
     const cleanPath = buildModalRoutePushPath(path);
     clearRouteNavigationTimeout();
-    modalNavigationDepthRef.current = 0;
-    clearModalNavigationState();
-    setModalNavigationDepth(0);
+    replaceCurrentModalNavigationEntry(cleanPath);
     routerRef.current.replace(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [clearRouteNavigationTimeout]);
+  }, [clearRouteNavigationTimeout, replaceCurrentModalNavigationEntry]);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
     if (animState !== 'is-idle') return;
     const cleanPath = buildModalRoutePushPath(path);
 
     clearRouteNavigationTimeout();
-    modalNavigationDepthRef.current = 0;
-    clearModalNavigationState();
-    setModalNavigationDepth(0);
+    replaceCurrentModalNavigationEntry(cleanPath);
     setAnimState(direction === 'next' ? 'is-exit-left-swipe' : 'is-exit-right-swipe');
     setDragX(direction === 'next' ? -window.innerWidth : window.innerWidth);
 
@@ -874,7 +890,7 @@ export function CharacterModalShell({
       routeNavigationTimeoutRef.current = null;
       routerRef.current.replace(cleanPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
     }, MODAL_ROUTE_SLIDE_TRANSITION_MS);
-  }, [animState, clearRouteNavigationTimeout]);
+  }, [animState, clearRouteNavigationTimeout, replaceCurrentModalNavigationEntry]);
 
   const closeModal = useCallback(() => {
     clearRouteNavigationTimeout();
