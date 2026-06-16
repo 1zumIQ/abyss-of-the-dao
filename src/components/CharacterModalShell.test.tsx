@@ -87,12 +87,32 @@ function currentLinPath() {
   return '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
 }
 
+function currentLinModalPath() {
+  return '/(.)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+}
+
 function currentQiaoPath() {
   return '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
 }
 
+function currentQiaoModalPath() {
+  return '/(.)v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+}
+
 function currentHuoPath() {
   return '/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
+}
+
+function currentHuoModalPath() {
+  return '/(.)v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
+}
+
+function versionedLinModalPath(version: VersionKey) {
+  return `/(.)${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
+}
+
+function versionedQiaoModalPath(version: VersionKey) {
+  return `/(.)${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
 }
 
 function getPreloadedImageHref(href: string): HTMLLinkElement | null {
@@ -791,7 +811,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
-    expect(replaceMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -805,7 +825,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '上一个角色' })[0]);
-    expect(replaceMock).toHaveBeenLastCalledWith(currentLinPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(currentLinModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('share');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -838,10 +858,10 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(prefetchMock).toHaveBeenCalledWith(currentHuoPath(), { kind: 'full' });
-      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoPath(), { kind: 'full' });
+      expect(prefetchMock).toHaveBeenCalledWith(currentHuoModalPath(), { kind: 'full' });
+      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full' });
     });
-    expect(prefetchMock).not.toHaveBeenCalledWith(currentLinPath(), expect.anything());
+    expect(prefetchMock).not.toHaveBeenCalledWith(currentLinModalPath(), expect.anything());
     expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();
     expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
     expect(getPreloadedImageHref('huo-full.png')).toBeNull();
@@ -881,7 +901,7 @@ describe('CharacterModalShell', () => {
 
     const nextButtons = screen.getAllByRole('button', { name: '下一个角色' });
     await user.click(nextButtons[0]);
-    expect(replaceMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
   });
 
   it('focuses the close button after render', async () => {
@@ -1196,7 +1216,7 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenCalledWith(versionedLinModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -1249,7 +1269,7 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(replaceMock).toHaveBeenCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenCalledWith(versionedLinModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
     expect(screen.getByTestId('modal-interaction-snapshot')).not.toHaveTextContent('shareLanding');
   });
 
@@ -1308,7 +1328,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
-    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(versionedLinModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
 
     replaceMock.mockClear();
     rendered.unmount();
@@ -1318,9 +1338,9 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
 
-    expect(replaceMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion=v49');
-    expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(replaceMock).not.toHaveBeenCalledWith(versionedQiaoModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
   });
@@ -1340,7 +1360,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
-    expect(replaceMock).toHaveBeenLastCalledWith('/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith(versionedLinModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
 
     replaceMock.mockClear();
     window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
@@ -1356,7 +1376,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
-    expect(pushMock).toHaveBeenCalledWith('/v49/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(versionedQiaoModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
   });
@@ -1378,7 +1398,7 @@ describe('CharacterModalShell', () => {
 
     expect(missingVersionOption).toHaveAttribute('data-disabled');
     await user.click(missingVersionOption);
-    expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB');
+    expect(replaceMock).not.toHaveBeenCalledWith('/(.)v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('swipes left on mobile to replace the route with the next character without modal return depth', async () => {
@@ -1393,7 +1413,7 @@ describe('CharacterModalShell', () => {
     fireEvent.touchEnd(dialog);
 
     await waitFor(() => {
-      expect(replaceMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+      expect(replaceMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     });
     expect(pushMock).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
@@ -1416,13 +1436,13 @@ describe('CharacterModalShell', () => {
       fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
-      expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+      expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
 
       act(() => {
         jest.advanceTimersByTime(240);
       });
 
-      expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+      expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     } finally {
       jest.useRealTimers();
       restoreHistoryLength();
@@ -1446,7 +1466,7 @@ describe('CharacterModalShell', () => {
         jest.advanceTimersByTime(240);
       });
 
-      expect(replaceMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+      expect(replaceMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
 
       window.history.replaceState({}, '', currentQiaoPath());
       view.rerender(renderShellElement({ character: qiao, navigationCharacters: [lin, qiao] }));
@@ -1470,7 +1490,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await user.click(screen.getByRole('button', { name: '乔梦玉' }));
-      expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+      expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -1509,7 +1529,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await user.click(screen.getByRole('button', { name: '乔梦玉' }));
-    expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
 
@@ -1585,7 +1605,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await user.click(screen.getByRole('button', { name: '乔梦玉' }));
-      expect(pushMock).toHaveBeenLastCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+      expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toEqual(expect.any(String));
@@ -1615,7 +1635,7 @@ describe('CharacterModalShell', () => {
     fireEvent.click(link);
 
     expect(pushMock).toHaveBeenCalledTimes(1);
-    expect(pushMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -1632,7 +1652,7 @@ describe('CharacterModalShell', () => {
     fireEvent.click(screen.getByRole('button', { name: '乔梦玉' }));
 
     expect(pushMock).toHaveBeenCalledTimes(1);
-    expect(pushMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -1656,7 +1676,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
 
-    expect(pushMock).toHaveBeenCalledWith(currentQiaoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
   });
@@ -1832,7 +1852,7 @@ describe('CharacterModalShell', () => {
     pushMock.mockClear();
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
 
-    expect(replaceMock).toHaveBeenCalledWith(currentHuoPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenCalledWith(currentHuoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(readModalNavigationSessionPath()).toBe(currentHuoPath());
