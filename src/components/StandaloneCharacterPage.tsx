@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { characterImageFor, type CharacterRecord } from '../domain/character';
-import { versionPath } from '../domain/characterRoute';
+import { characterPath, versionPath } from '../domain/characterRoute';
 import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
 import { ShareButton } from './ShareButton';
 import {
@@ -37,6 +37,22 @@ export function StandaloneCharacterPage({
   const characterNames = navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]);
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
   const identityLabel = character.identity || character.position || character.affiliation || '未载身份';
+
+  const imageAspect = character.imageSize?.width && character.imageSize?.height
+    ? character.imageSize.width / character.imageSize.height
+    : 2 / 3;
+
+  const mediaStyle = {
+    '--character-image-aspect': imageAspect.toString(),
+  } as React.CSSProperties;
+
+  const currentIndex = navigationCharacters.findIndex(
+    (item) => item.name === character.name || item.id === character.id
+  );
+  const prevChar = currentIndex > 0 ? navigationCharacters[currentIndex - 1] : null;
+  const nextChar = currentIndex >= 0 && currentIndex < navigationCharacters.length - 1
+    ? navigationCharacters[currentIndex + 1]
+    : null;
 
 
   return (
@@ -102,7 +118,7 @@ export function StandaloneCharacterPage({
         <div className="c-character-detail__stage">
           <article className="c-character-detail__shell">
             <aside className="c-character-detail__portrait-panel" aria-label={`${character.name} 立绘`}>
-              <div className="c-character-detail__portrait-frame">
+              <div className="c-character-detail__portrait-frame" style={charImage ? mediaStyle : undefined}>
                 {charImage ? (
                   <>
                     <div className="c-character-detail__portrait-glow" style={{ backgroundImage: `url(${charImage})` }} />
@@ -150,6 +166,39 @@ export function StandaloneCharacterPage({
                 onNavigate={() => { }}
                 linkCharacters={false}
               />
+
+              {(prevChar || nextChar) && (
+                <div className="c-character-detail__bottom-nav" role="navigation" aria-label="人物导航">
+                  {prevChar ? (
+                    <Link
+                      href={characterPath(version, prevChar.name)}
+                      className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
+                    >
+                      <span className="c-character-detail__bottom-nav-label">上一位</span>
+                      <span className="c-character-detail__bottom-nav-name">{prevChar.name}</span>
+                    </Link>
+                  ) : (
+                    <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
+                      <span className="c-character-detail__bottom-nav-label">上一位</span>
+                      <span className="c-character-detail__bottom-nav-name">无</span>
+                    </div>
+                  )}
+                  {nextChar ? (
+                    <Link
+                      href={characterPath(version, nextChar.name)}
+                      className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
+                    >
+                      <span className="c-character-detail__bottom-nav-label">下一位</span>
+                      <span className="c-character-detail__bottom-nav-name">{nextChar.name}</span>
+                    </Link>
+                  ) : (
+                    <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
+                      <span className="c-character-detail__bottom-nav-label">下一位</span>
+                      <span className="c-character-detail__bottom-nav-name">无</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
           </article>
         </div>

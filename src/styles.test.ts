@@ -206,7 +206,7 @@ describe('styles', () => {
     expect(readRule('.c-character-detail__reader-panel')).toContain('min-height: min(46rem, calc(100dvh - 5rem));');
     expect(readRuleAfter(mobileMarker, '.c-character-detail')).toContain('padding: 0.875rem 0 2rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__shell')).toContain('grid-template-columns: minmax(0, 1fr);');
-    expect(readRuleAfter(mobileMarker, '.c-character-detail__portrait-panel')).toContain('position: static;');
+    expect(readRuleAfter(mobileMarker, '.c-character-detail__portrait-panel')).toContain('position: relative;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__reader-panel')).toContain('min-height: auto;');
     expect(detailRules).not.toMatch(/\b\d*\.?\d+px\b/);
   });
@@ -350,7 +350,7 @@ describe('styles', () => {
     expect(readRule('.c-character-detail__shell')).toContain('gap: 1rem;');
 
     const standaloneMediaRule = readRule('.c-character-detail__portrait-frame');
-    expect(standaloneMediaRule).toContain('aspect-ratio: 2 / 3;');
+    expect(standaloneMediaRule).toContain('aspect-ratio: var(--character-image-aspect, 2 / 3);');
     expect(standaloneMediaRule).not.toMatch(/\b\d*\.?\d+px\b/);
 
     const mobileMarker = '@media (max-width: 45rem)';
