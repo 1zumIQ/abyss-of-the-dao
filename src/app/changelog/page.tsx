@@ -1,0 +1,347 @@
+/* eslint-disable @next/next/no-img-element -- Portraits use direct R2 CDN URLs and need standard loading. */
+import Link from 'next/link';
+import rawChangelogData from '../../gen/changelog.json';
+import { Badge } from '@/components/ui/badge';
+import {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import {
+  NavigationMenu,
+  NavigationMenuList,
+  NavigationMenuItem,
+  NavigationMenuLink,
+} from '@/components/ui/navigation-menu';
+import { DEFAULT_VERSION_KEY } from '../../config/versions';
+import { versionPath } from '../../domain/characterRoute';
+
+interface ChangelogItem {
+  version: string;
+  label: string;
+  added: Array<{
+    name: string;
+    gender: string;
+    realm: string;
+    realmTier: string;
+    affiliation: string;
+    image: string;
+    imageThumb: string;
+  }>;
+  removed: Array<{
+    name: string;
+  }>;
+  updated: Array<{
+    name: string;
+    image?: {
+      old: string;
+      new: string;
+    };
+    settings: Array<{
+      field: string;
+      oldValue: string;
+      newValue: string;
+    }>;
+    textUpdatedFields: string[];
+    gender: string;
+    realm: string;
+    realmTier: string;
+    affiliation: string;
+    imageThumb: string;
+  }>;
+}
+
+const changelogData = rawChangelogData as ChangelogItem[];
+
+export const metadata = {
+  title: '《道渊》版本更新日志',
+  description: '《道渊》人物小全的版本更新记录，包含各版本人物新增、设定修改及头像更迭。',
+};
+
+export default function ChangelogPage() {
+  const textFieldsLabels: Record<string, string> = {
+    description: '基本描述',
+    identity: '身份设定',
+    position: '所处位置',
+    appearance: '容貌外表',
+    personality: '性格特点',
+    ability: '功法能力',
+    deeds: '生平事迹',
+  };
+
+  return (
+    <>
+      {/* Top navigation matching character detail page */}
+      <header className="c-header">
+        <div className="c-header__row c-header__row--nav">
+          <div className="c-header__container">
+            <span className="c-header__title">《道渊》WIKI</span>
+            <NavigationMenu>
+              <NavigationMenuList className="gap-2">
+                <NavigationMenuItem>
+                  <NavigationMenuLink asChild>
+                    <Link
+                      href={versionPath(DEFAULT_VERSION_KEY)}
+                      className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    >
+                      主页
+                    </Link>
+                  </NavigationMenuLink>
+                </NavigationMenuItem>
+                <NavigationMenuItem>
+                  <NavigationMenuLink asChild>
+                    <Link
+                      href={versionPath(DEFAULT_VERSION_KEY)}
+                      className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    >
+                      人物列表
+                    </Link>
+                  </NavigationMenuLink>
+                </NavigationMenuItem>
+                <NavigationMenuItem>
+                  <span className="px-3 py-1.5 text-sm font-medium text-muted-foreground cursor-not-allowed">
+                    设定集
+                  </span>
+                </NavigationMenuItem>
+                <NavigationMenuItem>
+                  <NavigationMenuLink asChild>
+                    <Link
+                      href="/changelog"
+                      className="px-3 py-1.5 text-sm font-medium transition-colors"
+                      style={{ color: 'var(--gold-bright)' }}
+                    >
+                      Changelog
+                    </Link>
+                  </NavigationMenuLink>
+                </NavigationMenuItem>
+              </NavigationMenuList>
+            </NavigationMenu>
+          </div>
+        </div>
+        <div className="c-header__row c-header__row--breadcrumbs">
+          <div className="c-header__container">
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <BreadcrumbLink className="cursor-default hover:text-muted-foreground">
+                    WIKI
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>更新日志</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+          </div>
+        </div>
+      </header>
+
+      {/* Main layout matching character detail page container */}
+      <main className="l-app-shell c-character-detail c-changelog-page" aria-label="更新日志">
+        <div className="c-character-detail__stage">
+          <div className="c-character-detail__reader-panel" style={{ minHeight: 'auto' }}>
+            <div className="c-character-detail__hero">
+              <div className="c-character-detail__title-stack">
+                <div className="c-character-detail__meta-badges" aria-label="页面属性">
+                  <Badge variant="secondary">WIKI TOOL</Badge>
+                  <Badge variant="outline">Changelog</Badge>
+                </div>
+                <div className="c-character-detail__title-row">
+                  <h1 id="changelog-title">版本更新日志</h1>
+                </div>
+                <p>
+                  自动追踪与记录《道渊》多版本人物设定的演更，包含角色的新增、下线、境界或宗门变更、以及原画/头像的更迭。
+                </p>
+              </div>
+            </div>
+
+            <div
+              className="c-character-detail__separator"
+              role="separator"
+              aria-orientation="horizontal"
+            >
+              <div className="c-character-detail__separator-line" />
+              <span className="c-character-detail__separator-icon">✦</span>
+              <div className="c-character-detail__separator-line" />
+            </div>
+
+            {/* Timeline content */}
+            <div className="c-changelog__timeline" style={{ borderLeftColor: 'rgba(228, 200, 120, 0.15)' }}>
+              {changelogData.map((item) => {
+                const addedCount = item.added.length;
+                const removedCount = item.removed.length;
+                const updatedCount = item.updated.length;
+
+                return (
+                  <div className="c-changelog__item" key={item.version}>
+                    <div className="c-changelog__header">
+                      <h2 className="c-changelog__version">{item.label} 版本</h2>
+                      <div className="c-changelog__stats">
+                        {addedCount > 0 && (
+                          <span className="c-changelog__badge c-changelog__badge--added">
+                            新增 {addedCount}
+                          </span>
+                        )}
+                        {removedCount > 0 && (
+                          <span className="c-changelog__badge c-changelog__badge--removed">
+                            下线 {removedCount}
+                          </span>
+                        )}
+                        {updatedCount > 0 && (
+                          <span className="c-changelog__badge c-changelog__badge--updated">
+                            更新 {updatedCount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Added characters */}
+                    {addedCount > 0 && (
+                      <div className="c-changelog__section">
+                        <h3 className="c-changelog__section-title">新增人物</h3>
+                        <div className="c-changelog__grid">
+                          {item.added.map((char) => (
+                            <div className="c-changelog__card" key={char.name}>
+                              <div className="c-changelog__card-media">
+                                {char.imageThumb ? (
+                                  <img
+                                    src={char.imageThumb}
+                                    alt={char.name}
+                                    className="c-changelog__card-img"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-neutral-900" />
+                                )}
+                              </div>
+                              <div className="c-changelog__card-body">
+                                <div className="c-changelog__card-name">{char.name}</div>
+                                <div className="c-changelog__card-meta">
+                                  <span className="c-changelog__card-tag">{char.gender}</span>
+                                  <span className="c-changelog__card-tag">{char.realm}</span>
+                                </div>
+                                <div className="c-changelog__card-meta">
+                                  <span className="c-changelog__card-tag">{char.affiliation}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Removed characters */}
+                    {removedCount > 0 && (
+                      <div className="c-changelog__section">
+                        <h3 className="c-changelog__section-title">隐藏/下线人物</h3>
+                        <div className="c-changelog__removed-list">
+                          {item.removed.map((char) => (
+                            <span className="c-changelog__removed-item" key={char.name}>
+                              {char.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Updated characters */}
+                    {updatedCount > 0 && (
+                      <div className="c-changelog__section">
+                        <h3 className="c-changelog__section-title">设定与图片更迭</h3>
+                        <div className="c-changelog__update-list">
+                          {item.updated.map((char) => (
+                            <div className="c-changelog__update-item" key={char.name}>
+                              <div className="c-changelog__update-media">
+                                {char.imageThumb ? (
+                                  <img
+                                    src={char.imageThumb}
+                                    alt={char.name}
+                                    className="c-changelog__update-img"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-neutral-900" />
+                                )}
+                              </div>
+                              <div className="c-changelog__update-content">
+                                <div className="c-changelog__update-name">{char.name}</div>
+                                <div className="c-changelog__update-details">
+                                  {/* Attribute changes */}
+                                  {char.settings &&
+                                    char.settings.map((setting, sIdx) => (
+                                      <div className="c-changelog__setting-change" key={sIdx}>
+                                        <span className="c-changelog__setting-label">
+                                          {setting.field}:
+                                        </span>
+                                        <span className="c-changelog__setting-value">
+                                          {setting.oldValue}
+                                        </span>
+                                        <span className="c-changelog__setting-arrow">➔</span>
+                                        <span className="c-changelog__setting-value">
+                                          {setting.newValue}
+                                        </span>
+                                      </div>
+                                    ))}
+
+                                  {/* Text description updates */}
+                                  {char.textUpdatedFields && char.textUpdatedFields.length > 0 && (
+                                    <div className="c-changelog__text-updated">
+                                      <span className="c-changelog__setting-label">
+                                        人物设定更新:
+                                      </span>
+                                      <div className="flex flex-wrap gap-1">
+                                        {char.textUpdatedFields.map((field) => (
+                                          <span className="c-changelog__text-tag" key={field}>
+                                            {textFieldsLabels[field] || field}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Image change comparison */}
+                                  {char.image && (
+                                    <div className="c-changelog__img-change">
+                                      <span className="c-changelog__img-label">人物原画更新:</span>
+                                      <div className="c-changelog__img-comparison">
+                                        <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old">
+                                          <img
+                                            src={char.image.old}
+                                            alt="旧版原画"
+                                            className="c-changelog__compare-img"
+                                            loading="lazy"
+                                          />
+                                        </div>
+                                        <span className="c-changelog__img-arrow">➔</span>
+                                        <div className="c-changelog__compare-avatar">
+                                          <img
+                                            src={char.image.new}
+                                            alt="新版原画"
+                                            className="c-changelog__compare-img"
+                                            loading="lazy"
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}

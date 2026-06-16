@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { History } from 'lucide-react';
 import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean, debounce } from 'nuqs';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
@@ -161,7 +163,12 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
-          <VersionControl version={version} onVersionChange={changeVersion} />
+          <Link href="/changelog" className="c-page-header__changelog-link" title="更新日志" aria-label="更新日志">
+            <History className="h-4.5 w-4.5" />
+          </Link>
+          <div className="c-page-header__version-select-wrapper">
+            <VersionControl version={version} onVersionChange={changeVersion} />
+          </div>
         </div>
       </header>
 

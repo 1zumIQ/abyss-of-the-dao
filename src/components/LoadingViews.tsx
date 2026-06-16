@@ -98,7 +98,10 @@ export function GalleryLoadingState() {
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
-          <VersionControlLoading />
+          <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
+          <div className="c-page-header__version-select-wrapper">
+            <VersionControlLoading />
+          </div>
         </div>
       </header>
 

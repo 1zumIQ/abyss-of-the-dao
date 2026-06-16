@@ -83,9 +83,11 @@ export function StandaloneCharacterPage({
                   </span>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
-                  <span className="px-3 py-1.5 text-sm font-medium text-muted-foreground cursor-not-allowed">
-                    Changelog
-                  </span>
+                  <NavigationMenuLink asChild>
+                    <Link href="/changelog" className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
+                      Changelog
+                    </Link>
+                  </NavigationMenuLink>
                 </NavigationMenuItem>
               </NavigationMenuList>
             </NavigationMenu>
