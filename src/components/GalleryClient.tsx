@@ -14,7 +14,7 @@ import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
-import { prefetchFullRoute } from '../navigation/prefetch';
+import { prefetchFullRoute, preloadModalThumbnail } from '../navigation/prefetch';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
@@ -129,7 +129,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
 
   const modalNavigationEntries = useMemo(() => (
-    filtered.map((character) => ({ version, name: character.name }))
+    filtered.map((character) => ({ version, name: character.name, imageThumb: character.imageThumb }))
   ), [filtered, version]);
 
   useEffect(() => {
@@ -157,6 +157,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
+    preloadModalThumbnail(character.imageThumb);
     patchModalInteractionState({
       variant: 'gallery',
       closeToPath: undefined,
@@ -169,6 +170,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
+    preloadModalThumbnail(character.imageThumb);
     prefetchFullRoute(router, path);
   }, [router, version]);
 

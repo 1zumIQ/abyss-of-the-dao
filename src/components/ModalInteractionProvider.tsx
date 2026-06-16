@@ -9,6 +9,7 @@ export type ModalInteractionVariant = 'gallery' | 'changelog';
 export type ModalRouteNavigationEntry = {
   version: VersionKey;
   name: string;
+  imageThumb?: string;
 };
 
 export type ModalInteractionState = {

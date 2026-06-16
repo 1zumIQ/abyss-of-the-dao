@@ -95,6 +95,10 @@ function currentHuoPath() {
   return '/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
 }
 
+function getPreloadedImageHref(href: string): HTMLLinkElement | null {
+  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
+}
+
 function setModalNavigationSession(depth: number, currentPath: string) {
   window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
   window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, currentPath);
@@ -276,6 +280,7 @@ function renderShellElement({
   const navigationEntries = navigationCharacters.map((item) => ({
     version: sequenceVersion,
     name: item.name,
+    imageThumb: item.imageThumb,
   }));
 
   return (
@@ -384,6 +389,7 @@ describe('CharacterModalShell', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
+    document.head.querySelectorAll('link[data-daoyuan-modal-preload="image"]').forEach((node) => node.remove());
     document.documentElement.style.overflow = '';
     document.body.style.pointerEvents = '';
     document.body.style.overflow = '';
@@ -824,8 +830,11 @@ describe('CharacterModalShell', () => {
     replaceStateSpy.mockRestore();
   });
 
-  it('prefetches the previous and next modal routes for in-modal navigation', async () => {
-    renderShell({ character: lin, navigationCharacters: [huo, lin, qiao] });
+  it('prefetches the previous and next modal routes and thumbnails without preloading full portraits', async () => {
+    const huoPreview = { ...huo, image: 'huo-full.png', imageThumb: 'huo-thumb.png' } satisfies CharacterRecord;
+    const qiaoPreview = { ...qiao, image: 'qiao-full.png', imageThumb: 'qiao-thumb.png' } satisfies CharacterRecord;
+
+    renderShell({ character: lin, navigationCharacters: [huoPreview, lin, qiaoPreview] });
     await waitForPreferenceHydration();
 
     await waitFor(() => {
@@ -833,6 +842,10 @@ describe('CharacterModalShell', () => {
       expect(prefetchMock).toHaveBeenCalledWith(currentQiaoPath(), { kind: 'full' });
     });
     expect(prefetchMock).not.toHaveBeenCalledWith(currentLinPath(), expect.anything());
+    expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();
+    expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
+    expect(getPreloadedImageHref('huo-full.png')).toBeNull();
+    expect(getPreloadedImageHref('qiao-full.png')).toBeNull();
   });
 
   it('cleans all query parameters from modal route paths', () => {
