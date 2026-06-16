@@ -55,6 +55,7 @@ const mockData: CharacterData = {
       deeds: '误入上古穷奇巢穴',
       rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**性格**：天然呆', '**能力**：空明幻体', '- 功法/能力：空明幻体'].join('\n'),
       image: 'fresh-lin.png',
+      imageThumb: 'fresh-lin.thumb.png',
     },
     {
       id: 2,
@@ -152,7 +153,12 @@ function makeMockCharacter(index: number): CharacterRecord {
     deeds: '',
     rawText: index === 47 ? '唯一检索关键词' : `${affiliation} ${world}`,
     image: `mock-${index}.png`,
+    imageThumb: `mock-${index}.thumb.png`,
   };
+}
+
+function getPreloadedImageHref(href: string): HTMLLinkElement | null {
+  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
 }
 
 function makeLargeMockData(count: number): CharacterData {
@@ -173,6 +179,7 @@ describe('App', () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
+    document.head.querySelectorAll('link[data-daoyuan-modal-preload="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -227,7 +234,7 @@ describe('App', () => {
     });
   });
 
-  it('prefetches card modal routes with full route data on intent', async () => {
+  it('prefetches card modal routes and thumbnail previews on intent without preloading the full portrait', async () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
@@ -236,6 +243,8 @@ describe('App', () => {
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
+    expect(getPreloadedImageHref('fresh-lin.thumb.png')).not.toBeNull();
+    expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {

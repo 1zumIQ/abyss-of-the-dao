@@ -13,7 +13,7 @@ import { useModalInteraction } from './ModalInteractionProvider';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
-import { prefetchFullRoute } from '../navigation/prefetch';
+import { prefetchFullRoute, preloadModalThumbnail } from '../navigation/prefetch';
 import { isShareEntryPath, writeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -1025,6 +1025,7 @@ export function CharacterModalShell({
     const routeTargets = new Set<import('next').Route>();
     for (const target of [previousCharacter, nextCharacter]) {
       if (!target || (target.name === character.name && target.version === version)) continue;
+      preloadModalThumbnail(target.imageThumb);
       routeTargets.add(buildModalRoutePushPath(
         resolveScopedModalRoute(
           characterPath(target.version, target.name),
