@@ -4014,6 +4014,14 @@ img {
   padding: 0.1875rem 0.5rem;
   border-radius: 0.0625rem;
   text-decoration: line-through;
+  transition: all 0.25s ease;
+}
+
+.c-changelog__removed-item:hover {
+  text-decoration: line-through;
+  border-color: rgba(239, 68, 68, 0.4);
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #f87171;
 }
 
 .c-changelog__update-list {
@@ -4172,10 +4180,22 @@ img {
   overflow: hidden;
   background-color: #000;
   border: 0.0625rem solid rgba(211, 177, 99, 0.25);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
 }
 
 .c-changelog__compare-avatar--old {
   opacity: 0.6;
+}
+
+.c-changelog__compare-avatar--old:hover {
+  opacity: 1;
+}
+
+.c-changelog__compare-avatar:hover {
+  transform: translateY(-0.0625rem) scale(1.03);
+  border-color: rgba(211, 177, 99, 0.6);
+  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.4);
 }
 
 .c-changelog__compare-img {
@@ -4188,6 +4208,17 @@ img {
 .c-changelog__img-arrow {
   color: var(--gold-bright);
   font-size: 0.875rem;
+}
+
+.c-changelog__card-name a,
+.c-changelog__update-name a {
+  transition: color 0.2s ease;
+  text-decoration: none;
+}
+
+.c-changelog__card-name a:hover,
+.c-changelog__update-name a:hover {
+  color: var(--gold-light);
 }
 
 /* Mobile Media Queries */
