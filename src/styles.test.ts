@@ -358,4 +358,13 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-detail__shell')).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(readRulesWithSelectorPrefix('.c-character-detail').join('\n')).not.toContain('px');
   });
+
+  it('defines scroll behavior and scroll padding offset for the HTML element matching sticky header heights', () => {
+    expect(readRule('html')).toContain('scroll-padding-top: 5.75rem;');
+    expect(readRule('html')).toContain('scroll-behavior: smooth;');
+
+    const mobileMarker = '@media (max-width: 48rem)';
+    expect(readRuleAfter(mobileMarker, 'html')).toContain('scroll-padding-top: 5rem;');
+  });
 });
+
