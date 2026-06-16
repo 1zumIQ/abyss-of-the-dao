@@ -3788,7 +3788,17 @@ img {
 .c-changelog__timeline {
   position: relative;
   padding-left: 2rem;
-  border-left: 0.125rem solid rgba(194, 163, 91, 0.15);
+  padding-top: 3.5rem;
+}
+
+.c-changelog__timeline::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.125rem;
+  width: 0.125rem;
+  background: linear-gradient(to bottom, rgba(228, 200, 120, 0.15) 0, rgba(228, 200, 120, 0.15) 4.3125rem, var(--gold-bright) 4.3125rem, var(--gold-bright) 100%);
 }
 
 .c-changelog__timeline::before {
@@ -3798,8 +3808,9 @@ img {
   left: -0.3125rem;
   width: 0.5rem;
   height: 0.5rem;
-  background-color: var(--gold-bright);
-  box-shadow: 0 0 0.5rem var(--gold-bright);
+  background-color: rgba(13, 16, 12, 0.95);
+  border: 0.125rem solid rgba(228, 200, 120, 0.25);
+  box-shadow: 0 0 0.25rem rgba(194, 163, 91, 0.15);
   transform: rotate(45deg);
 }
 
@@ -4190,6 +4201,10 @@ img {
 @media (max-width: 45rem) {
   .c-changelog__timeline {
     padding-left: 1.25rem;
+    padding-top: 3.5rem;
+  }
+  .c-changelog__timeline::after {
+    background: linear-gradient(to bottom, rgba(228, 200, 120, 0.15) 0, rgba(228, 200, 120, 0.15) 4.25rem, var(--gold-bright) 4.25rem, var(--gold-bright) 100%);
   }
   .c-changelog__item::before {
     left: -1.625rem;
