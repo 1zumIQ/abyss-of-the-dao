@@ -30,6 +30,11 @@
     "imageThumbSize": {
       "width": 512,
       "height": 768
+    },
+    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8D%97%E5%AE%AB%E5%A9%89.og.768772.jpg",
+    "imageOgSize": {
+      "width": 512,
+      "height": 768
     }
   }
 }

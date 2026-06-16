@@ -53,10 +53,11 @@ describe('R2 image asset naming', () => {
 });
 
 describe('gallery thumbnail transforms', () => {
-  it('creates lossless full portraits and proportionally scaled thumbnails', async () => {
+  it('creates lossless full portraits, thumbnails, and OG JPEG portraits', async () => {
     const source = await makePng(120, 120);
     const variants = await transformImageVariants(source, {
       thumb: { width: 40, height: 60 },
+      og: { width: 40 },
     });
 
     expect(variants.portrait.info).toMatchObject({
@@ -68,6 +69,11 @@ describe('gallery thumbnail transforms', () => {
       format: 'webp',
       width: 60,
       height: 60,
+    });
+    expect(variants.og.info).toMatchObject({
+      format: 'jpeg',
+      width: 40,
+      height: 40,
     });
   });
 });
@@ -97,10 +103,63 @@ describe('incremental R2 image sync', () => {
     expect(record.sourceHash).toBe(sourceHash);
     expect(record.variants.portrait.key).toMatch(/^characters\/images\/林若悠\.portrait\.[a-f0-9]{6}\.webp$/);
     expect(record.variants.thumb.key).toMatch(/^characters\/images\/林若悠\.thumb\.[a-f0-9]{6}\.webp$/);
+    const ogVariant = record.variants.og;
+    expect(ogVariant).toBeDefined();
+    if (!ogVariant) throw new Error('Expected OG variant to be present');
+    expect(ogVariant.key).toMatch(/^characters\/images\/林若悠\.og\.[a-f0-9]{6}\.jpg$/);
     expect(record.variants.thumb.width / record.variants.thumb.height).toBeCloseTo(2 / 3, 5);
-    expect(uploads).toHaveLength(2);
-    expect(uploads.every((upload) => upload.contentType === 'image/webp')).toBe(true);
+    expect(ogVariant.width).toBe(512);
+    expect(ogVariant.url).toMatch(/\.og\.[a-f0-9]{6}\.jpg$/);
+    expect(uploads).toHaveLength(3);
+    expect(uploads.map((upload) => upload.contentType).sort()).toEqual(['image/jpeg', 'image/webp', 'image/webp']);
     expect(uploads.every((upload) => upload.cacheControl === 'public, max-age=31536000, immutable')).toBe(true);
+  });
+
+  it('uploads only a missing OG variant for older WebP-only manifest entries', async () => {
+    const source = await makePng(16, 24);
+    const initial = await syncImageAssets({
+      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      manifest: createImageAssetManifest(),
+      fetchImage: async () => source,
+      uploadObject: async () => undefined,
+    });
+    const existing = initial.entries['https://example.test/lin.png'];
+    const webpOnlyVariants = {
+      portrait: existing.variants.portrait,
+      thumb: existing.variants.thumb,
+    };
+    const uploads: Array<{ key: string; bytes: Buffer; contentType: string; cacheControl: string }> = [];
+
+    const next = await syncImageAssets({
+      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      manifest: {
+        ...initial,
+        entries: {
+          'https://example.test/lin.png': {
+            ...existing,
+            variants: webpOnlyVariants,
+          },
+        },
+      },
+      fetchImage: async () => source,
+      uploadObject: async (upload) => {
+        uploads.push(upload);
+      },
+    });
+
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toMatchObject({
+      contentType: 'image/jpeg',
+      key: expect.stringMatching(/^characters\/images\/林若悠\.og\.[a-f0-9]{6}\.jpg$/),
+    });
+    expect(next.entries['https://example.test/lin.png'].variants.portrait).toEqual(existing.variants.portrait);
+    expect(next.entries['https://example.test/lin.png'].variants.thumb).toEqual(existing.variants.thumb);
+    const nextOgVariant = next.entries['https://example.test/lin.png'].variants.og;
+    expect(nextOgVariant).toBeDefined();
+    if (!nextOgVariant) throw new Error('Expected OG variant to be backfilled');
+    expect(nextOgVariant.key).toMatch(
+      /^characters\/images\/林若悠\.og\.[a-f0-9]{6}\.jpg$/,
+    );
   });
 
   it('skips unchanged entries unless forced', async () => {

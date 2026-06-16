@@ -33,6 +33,20 @@ describe('OG route', () => {
     expect(collectImageSources(rendered[0])).toContain('data:image/png;base64,test');
   });
 
+  it('uses the generated JPEG OG portrait instead of the WebP gallery portrait', async () => {
+    const rendered: unknown[] = [];
+    const handler = createTestHandler(rendered);
+
+    const response = await handler.GET(new Request('https://example.test/api/og?name=小D&version=v51'));
+    const imageSources = collectImageSources(rendered[0]);
+
+    expect(response.status).toBe(200);
+    expect(imageSources).toEqual(expect.arrayContaining([
+      expect.stringMatching(/\/characters\/images\/%E5%B0%8FD\.og\.[a-f0-9]{6}\.jpg$/),
+    ]));
+    expect(imageSources.some((src) => src.includes('/characters/images/') && src.endsWith('.webp'))).toBe(false);
+  });
+
   it('passes configured CJK fonts to ImageResponse', async () => {
     const options: ImageResponseOptions[] = [];
     const handler = createTestHandler([], undefined, 'data:image/png;base64,test', options);

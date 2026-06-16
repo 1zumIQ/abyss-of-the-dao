@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- ImageResponse JSX renders raw img elements, not next/image components. */
 import React from 'react';
 import type { CharacterRecord } from '../domain/character';
-import { characterImageFor, displayRealmLabel } from '../domain/character';
+import { characterOgImageFor, displayRealmLabel } from '../domain/character';
 import {
   DEFAULT_SHARE_MESSAGE,
   DEFAULT_SHARE_REV,
@@ -673,7 +673,7 @@ export function createOgHandler(options: OgHandlerOptions) {
           return new Response('Character not found', { status: 404 });
         }
 
-        const imageUrl = characterImageFor(character, version);
+        const imageUrl = characterOgImageFor(character);
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
         const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
         const fonts = await loadFonts();

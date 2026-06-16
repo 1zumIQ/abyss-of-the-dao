@@ -109,6 +109,8 @@ export interface CharacterRecord {
   rawText: string;
   image: string;
   imageSize?: CharacterImageSize;
+  imageOg?: string;
+  imageOgSize?: CharacterImageSize;
   imageThumb?: string;
   imageThumbSize?: CharacterImageSize;
 }
@@ -184,6 +186,14 @@ export function realmSortWeight(realm: RealmTier): number {
 
 export function characterImageFor(character: Pick<CharacterRecord, 'image'>, _version: VersionKey): string {
   return character.image;
+}
+
+export function characterOgImageFor(character: Pick<CharacterRecord, 'image' | 'imageOg'>): string {
+  const ogImage = character.imageOg?.trim();
+  if (ogImage) return ogImage;
+
+  const image = character.image.trim();
+  return /\.webp(?:[?#].*)?$/i.test(image) ? '' : image;
 }
 
 export { CONCRETE_VERSION_KEYS };

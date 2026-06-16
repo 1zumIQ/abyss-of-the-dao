@@ -1,12 +1,13 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-06-15T09:11:31.895Z",
+  "generatedAt": "2026-06-15T14:18:21.025Z",
   "variantConfigFingerprint": "b1734e2897fbd0de",
   "entries": {
     "https://free-img.400040.xyz/4/2026/04/25/69ebba752d5d1.png": {
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebba752d5d1.png",
       "sourceHash": "fdb28eed4a1721c146b029214dd15906c0b0fed60e7d844286a4ae556c4b5dc9",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -39,6 +40,15 @@
           "width": 512,
           "height": 769,
           "bytes": 124054
+        },
+        "og": {
+          "key": "characters/images/灵玥.og.1e215a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%81%B5%E7%8E%A5.og.1e215a.jpg",
+          "hash": "1e215a",
+          "outputHash": "1e215a179dee188a6a520eb47e57c436746eef3ecaaf12f3d1e1b8932f659885",
+          "width": 512,
+          "height": 769,
+          "bytes": 107592
         }
       }
     },
@@ -46,6 +56,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebbc209c0f5.jpg",
       "sourceHash": "4438792b0e01aed3b7ad89e76b4cad640fa44377b32e2c9c600eddb50a2fee76",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -78,6 +89,15 @@
           "width": 512,
           "height": 768,
           "bytes": 134162
+        },
+        "og": {
+          "key": "characters/images/温小暖.og.2c9216.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B8%A9%E5%B0%8F%E6%9A%96.og.2c9216.jpg",
+          "hash": "2c9216",
+          "outputHash": "2c92163c040e6e5e4da40e264c9296c982a7a422e8c126aa9d09b80538393f84",
+          "width": 512,
+          "height": 768,
+          "bytes": 116439
         }
       }
     },
@@ -85,6 +105,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebbcb198c9f.png",
       "sourceHash": "ebb1a0fa64ddd0c29aa5830885dd98288d7af8c74b7cedca5873326edc9778fb",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -117,6 +138,15 @@
           "width": 512,
           "height": 768,
           "bytes": 97012
+        },
+        "og": {
+          "key": "characters/images/苏灿灿.og.4e9f5a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.og.4e9f5a.jpg",
+          "hash": "4e9f5a",
+          "outputHash": "4e9f5a5c4623f737bc6e9d8559eb8b9e047212dce5cfc4b81a8f38ffe025be63",
+          "width": 512,
+          "height": 768,
+          "bytes": 88823
         }
       }
     },
@@ -124,6 +154,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebbf6726ea3.png",
       "sourceHash": "ba296881bba0befead0b0e2ea1356bc2e3b31db1d033b106fb523e71308f0770",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -156,6 +187,15 @@
           "width": 512,
           "height": 769,
           "bytes": 110778
+        },
+        "og": {
+          "key": "characters/images/瑶汐.og.6ad3c3.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%91%B6%E6%B1%90.og.6ad3c3.jpg",
+          "hash": "6ad3c3",
+          "outputHash": "6ad3c38fa373533699cfa98075f60f245e7c01d6f1b19aea68ef1f8c630e9502",
+          "width": 512,
+          "height": 769,
+          "bytes": 105316
         }
       }
     },
@@ -163,6 +203,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebbf6728614.png",
       "sourceHash": "2cb851aadb700333c2bd68a04ab2cdf82e8c83c6778d5bd069be47cc7f708949",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -195,6 +236,15 @@
           "width": 512,
           "height": 768,
           "bytes": 79880
+        },
+        "og": {
+          "key": "characters/images/林雪.og.e04c72.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E9%9B%AA.og.e04c72.jpg",
+          "hash": "e04c72",
+          "outputHash": "e04c720996686fff7e3a8cad4ef1176ccb0e21d943c7a3917e95cce17317e2b1",
+          "width": 512,
+          "height": 768,
+          "bytes": 75271
         }
       }
     },
@@ -202,6 +252,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebbf6ae4ed0.png",
       "sourceHash": "ca961ca5e58495974c84be4b6248fb222009aa98215f54b352398e2767dfb9f0",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -234,6 +285,15 @@
           "width": 512,
           "height": 768,
           "bytes": 107724
+        },
+        "og": {
+          "key": "characters/images/苏沐雪.og.7e98fc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B2%90%E9%9B%AA.og.7e98fc.jpg",
+          "hash": "7e98fc",
+          "outputHash": "7e98fcd67add05bfc38392d1a532401713ba04826e79e329e1dc42f1df403479",
+          "width": 512,
+          "height": 768,
+          "bytes": 92572
         }
       }
     },
@@ -241,6 +301,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec1f8b00a3f.png",
       "sourceHash": "85d7b0c91ee7d6eec0a195293da5bb07167ba7ab8e030b932ea4d46086d2ab50",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -273,6 +334,15 @@
           "width": 512,
           "height": 768,
           "bytes": 134926
+        },
+        "og": {
+          "key": "characters/images/白薇.og.646d89.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E8%96%87.og.646d89.jpg",
+          "hash": "646d89",
+          "outputHash": "646d893f722e46e3e8989d781f702d59650411355e83c267aa165d70babf9d58",
+          "width": 512,
+          "height": 768,
+          "bytes": 115464
         }
       }
     },
@@ -280,6 +350,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec1fc67ce4e.png",
       "sourceHash": "122d468b423651560b5af54c15cf7f3385c32a41143e91e57ca6b9edcb7fe784",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -312,6 +383,15 @@
           "width": 512,
           "height": 769,
           "bytes": 86270
+        },
+        "og": {
+          "key": "characters/images/苏清雪.og.49dd53.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.49dd53.jpg",
+          "hash": "49dd53",
+          "outputHash": "49dd53049d5b0bd9e3680204ac7f39a292d21b1ccaf7c88752d7fb1c2ccb1fde",
+          "width": 512,
+          "height": 769,
+          "bytes": 86314
         }
       }
     },
@@ -319,6 +399,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec2002f175a.png",
       "sourceHash": "7831f39d329c62ffddc23dbcc85f22daa61354d511b4021eee189d4e2f526617",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -351,6 +432,15 @@
           "width": 512,
           "height": 768,
           "bytes": 104026
+        },
+        "og": {
+          "key": "characters/images/叶冰.og.1ecc46.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E5%86%B0.og.1ecc46.jpg",
+          "hash": "1ecc46",
+          "outputHash": "1ecc4650e971331f03c2448b2d4ba36b880fb3c89753e88c0cadf264c7f31ece",
+          "width": 512,
+          "height": 768,
+          "bytes": 89674
         }
       }
     },
@@ -358,6 +448,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec203083844.png",
       "sourceHash": "43e760de686e7c97a1d5280077dd1e3077775c7740c5d1110ca97822a876942e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -390,6 +481,15 @@
           "width": 512,
           "height": 768,
           "bytes": 135860
+        },
+        "og": {
+          "key": "characters/images/玄虚.og.d79ec1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.og.d79ec1.jpg",
+          "hash": "d79ec1",
+          "outputHash": "d79ec10a0a486144a4521513df03318fa06df5fd83df502ffec722a8794668e6",
+          "width": 512,
+          "height": 768,
+          "bytes": 112419
         }
       }
     },
@@ -397,6 +497,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec2056498fc.png",
       "sourceHash": "b7d083a380c6fb04596e3a1c8b5b74ebe09d76e032a4fa120c7e4c6fc30062cd",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -429,6 +530,15 @@
           "width": 512,
           "height": 768,
           "bytes": 94178
+        },
+        "og": {
+          "key": "characters/images/云舒窈.og.1c87f8.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BA%91%E8%88%92%E7%AA%88.og.1c87f8.jpg",
+          "hash": "1c87f8",
+          "outputHash": "1c87f87c2022338691319e968652a65e21208f8e0e50fa144b3d2b1c4873973b",
+          "width": 512,
+          "height": 768,
+          "bytes": 82247
         }
       }
     },
@@ -436,6 +546,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec207590e70.png",
       "sourceHash": "459532473d860de870226d317c91f5dfbb112e5d8d09f83ae2f806ea165a8b98",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -468,6 +579,15 @@
           "width": 512,
           "height": 768,
           "bytes": 113660
+        },
+        "og": {
+          "key": "characters/images/慧空.og.0075c2.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.og.0075c2.jpg",
+          "hash": "0075c2",
+          "outputHash": "0075c28cdabfa7c0fb43dc661c68d3f3ad80b0ae05c199d1a469a4ab1d06a4e9",
+          "width": 512,
+          "height": 768,
+          "bytes": 93251
         }
       }
     },
@@ -475,6 +595,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec209e775a1.png",
       "sourceHash": "b9120bf3972e9c6615d72470c55a163190faa142cffd205ad170bdf2690fb20a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -507,6 +628,15 @@
           "width": 512,
           "height": 768,
           "bytes": 96226
+        },
+        "og": {
+          "key": "characters/images/般若.og.8fa7e8.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%88%AC%E8%8B%A5.og.8fa7e8.jpg",
+          "hash": "8fa7e8",
+          "outputHash": "8fa7e8df5be38f33f71f2ed6ad7dc12d66944742365b5f22ab63ea87be937392",
+          "width": 512,
+          "height": 768,
+          "bytes": 94459
         }
       }
     },
@@ -514,6 +644,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec20c0e5e4f.png",
       "sourceHash": "b4f589341e8ace44613e6bf0456d5a98e32a1f542f418627c0185e76c14d580a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -546,6 +677,15 @@
           "width": 512,
           "height": 768,
           "bytes": 101590
+        },
+        "og": {
+          "key": "characters/images/广慧.og.415e4f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.og.415e4f.jpg",
+          "hash": "415e4f",
+          "outputHash": "415e4f2d9cb2ca9453b5e74ce3a2a5f861d0ceff1a871bc9955eaf327637277e",
+          "width": 512,
+          "height": 768,
+          "bytes": 87056
         }
       }
     },
@@ -553,6 +693,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec20dbb6bcc.png",
       "sourceHash": "b0c44b9fc1232cf2f50f9d2253e05b0be8c995ef99b4aaea03354f93ea070b5f",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -585,6 +726,15 @@
           "width": 512,
           "height": 768,
           "bytes": 96524
+        },
+        "og": {
+          "key": "characters/images/紫薇.og.2927c1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%B4%AB%E8%96%87.og.2927c1.jpg",
+          "hash": "2927c1",
+          "outputHash": "2927c1d544baf8f76c20bf6fa6023a5b933fe7a9a4076de070de4ac9ada3a211",
+          "width": 512,
+          "height": 768,
+          "bytes": 94300
         }
       }
     },
@@ -592,6 +742,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec2109303d4.png",
       "sourceHash": "efe8c93c96ec222e8bb22ee4e3ab5a84928e20a851c70df78da913a177574c30",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -624,6 +775,15 @@
           "width": 512,
           "height": 768,
           "bytes": 86920
+        },
+        "og": {
+          "key": "characters/images/大衍.og.47777d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A4%A7%E8%A1%8D.og.47777d.jpg",
+          "hash": "47777d",
+          "outputHash": "47777da1533261f3543feece7967ac4d49516c0250a37cc205fa75692762444f",
+          "width": 512,
+          "height": 768,
+          "bytes": 79899
         }
       }
     },
@@ -631,6 +791,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec2122ae66d.png",
       "sourceHash": "7de3f2f73f330aeff759dbbcb2092b1af57e515ddd7cdff424f71d3b112f7466",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -663,6 +824,15 @@
           "width": 512,
           "height": 768,
           "bytes": 123324
+        },
+        "og": {
+          "key": "characters/images/炎帝.og.856c3c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.og.856c3c.jpg",
+          "hash": "856c3c",
+          "outputHash": "856c3cdc68b0956dabac79802c11502303b8fb48e559ccc6010ebba1da25adf6",
+          "width": 512,
+          "height": 768,
+          "bytes": 106442
         }
       }
     },
@@ -670,6 +840,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec213d38411.png",
       "sourceHash": "847ad156fb668305732f6ca2505489d536bcacaca0f7241efb4a5eba668dc52f",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -702,6 +873,15 @@
           "width": 576,
           "height": 768,
           "bytes": 222154
+        },
+        "og": {
+          "key": "characters/images/曦和.og.f7128d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9B%A6%E5%92%8C.og.f7128d.jpg",
+          "hash": "f7128d",
+          "outputHash": "f7128dde557bf6989873ff165d34511afc05d1382011246aea8d553a100a48d3",
+          "width": 512,
+          "height": 683,
+          "bytes": 146101
         }
       }
     },
@@ -709,6 +889,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec2158f146d.png",
       "sourceHash": "9a23a5010430dd73fe6d7f5411d7532e06e7af8da61f9f253ec6945b74344972",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -741,6 +922,15 @@
           "width": 512,
           "height": 768,
           "bytes": 106994
+        },
+        "og": {
+          "key": "characters/images/烈阳.og.091ece.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%83%88%E9%98%B3.og.091ece.jpg",
+          "hash": "091ece",
+          "outputHash": "091eced5096543ae39dd6bd71e8a6f544d546958f396f1eff85b1a158f1978c3",
+          "width": 512,
+          "height": 768,
+          "bytes": 89652
         }
       }
     },
@@ -748,6 +938,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec217a05aa4.png",
       "sourceHash": "f1861fd4df815d5e134f23eed41c310752eb5d7c2e011d9f01027ee3392d126c",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -776,6 +967,15 @@
           "width": 512,
           "height": 768,
           "bytes": 94384
+        },
+        "og": {
+          "key": "characters/images/许千寻.og.e56900.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%AE%B8%E5%8D%83%E5%AF%BB.og.e56900.jpg",
+          "hash": "e56900",
+          "outputHash": "e5690052fc27047b0811ae1860b1fd9312d1640c5393a7a99af97bc384fd76d0",
+          "width": 512,
+          "height": 768,
+          "bytes": 86826
         }
       }
     },
@@ -783,6 +983,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec219feb2e8.png",
       "sourceHash": "bd78fac3270222d77241da959f5359d1f2a19da098d1305b40dfc42906a1e29a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -815,6 +1016,15 @@
           "width": 512,
           "height": 768,
           "bytes": 91834
+        },
+        "og": {
+          "key": "characters/images/嫣雨烟.og.1923e7.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AB%A3%E9%9B%A8%E7%83%9F.og.1923e7.jpg",
+          "hash": "1923e7",
+          "outputHash": "1923e7f3f7143e401eae7477ad09f4f56b7742fa70d67889c4cf65bafe75486d",
+          "width": 512,
+          "height": 768,
+          "bytes": 82862
         }
       }
     },
@@ -822,6 +1032,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec21d896bf6.png",
       "sourceHash": "8a25edc8f2f7a558311b2c427e5759aeb5a313b868ba9dcbc296ecb28eada7c7",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -854,6 +1065,15 @@
           "width": 512,
           "height": 770,
           "bytes": 95124
+        },
+        "og": {
+          "key": "characters/images/唐弎.og.0c7a84.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%94%90%E5%BC%8E.og.0c7a84.jpg",
+          "hash": "0c7a84",
+          "outputHash": "0c7a846353a5ee8eb371c2728c47003f0283aa4478d73a5f4cf8313cb99a39bd",
+          "width": 512,
+          "height": 770,
+          "bytes": 83525
         }
       }
     },
@@ -861,6 +1081,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec21f19bd37.png",
       "sourceHash": "90d1004ac216434363c0d7c1636d883062a328ef62d3168982f8db038049e275",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -893,6 +1114,15 @@
           "width": 512,
           "height": 768,
           "bytes": 102748
+        },
+        "og": {
+          "key": "characters/images/玄清.og.f3e575.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E6%B8%85.og.f3e575.jpg",
+          "hash": "f3e575",
+          "outputHash": "f3e575ae9cfdf9587f197ccd7214eed8584a05c502150453f82d1e5fb7f07a93",
+          "width": 512,
+          "height": 768,
+          "bytes": 89495
         }
       }
     },
@@ -900,6 +1130,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec221297e22.png",
       "sourceHash": "299456aa84aecdaa8baa614fcfbdd99ce1deb4a696739d637ae9c2d51d2452a9",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -932,6 +1163,15 @@
           "width": 576,
           "height": 768,
           "bytes": 152686
+        },
+        "og": {
+          "key": "characters/images/绯月.og.3e294a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BB%AF%E6%9C%88.og.3e294a.jpg",
+          "hash": "3e294a",
+          "outputHash": "3e294a102d590ed71f836f7776306af697ce15933f7f0976ff2e4fbfe8a56c5c",
+          "width": 512,
+          "height": 683,
+          "bytes": 107943
         }
       }
     },
@@ -939,6 +1179,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec22365e9b3.png",
       "sourceHash": "3a94322d9e2fd371ccf5a9c13aa00f3a9c71ea58bfadc54138a4b0b3f34268fc",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -971,6 +1212,15 @@
           "width": 702,
           "height": 768,
           "bytes": 126290
+        },
+        "og": {
+          "key": "characters/images/秦心.og.d94759.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E5%BF%83.og.d94759.jpg",
+          "hash": "d94759",
+          "outputHash": "d947596c305f64aef52427b4e2e97a92828d5df5027e22268260a59efdd1b5f6",
+          "width": 512,
+          "height": 560,
+          "bytes": 61068
         }
       }
     },
@@ -978,6 +1228,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ec22549a190.png",
       "sourceHash": "27a9ab33e3c06580a03f0c140958759fa3e31ea8e427fb440282701baff34ecd",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1010,6 +1261,15 @@
           "width": 512,
           "height": 768,
           "bytes": 93180
+        },
+        "og": {
+          "key": "characters/images/构军.og.8f5724.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%84%E5%86%9B.og.8f5724.jpg",
+          "hash": "8f5724",
+          "outputHash": "8f5724947fea1ad2c1b223c1905a71de64422f51efb1c0bdc1e49b207b8ebc22",
+          "width": 512,
+          "height": 768,
+          "bytes": 80974
         }
       }
     },
@@ -1017,6 +1277,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/30/69f3047ced213.png",
       "sourceHash": "825fa83dfe1327d3f43054aadad75df04034915fb9d6bdcdad85514a4d2fe31b",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1049,6 +1310,15 @@
           "width": 768,
           "height": 768,
           "bytes": 205016
+        },
+        "og": {
+          "key": "characters/images/红莲.og.a3144a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E8%8E%B2.og.a3144a.jpg",
+          "hash": "a3144a",
+          "outputHash": "a3144ac97fc8b632e2d90f3cf329efa526b43f2de05971782057ff06e77bed1d",
+          "width": 512,
+          "height": 512,
+          "bytes": 87739
         }
       }
     },
@@ -1056,6 +1326,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/05/69f9fb318af62.png",
       "sourceHash": "4ccfd7366544e0f5f936455a905b03e361796cc0218e6c7a8c09ef5bfbfe2701",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1088,6 +1359,15 @@
           "width": 512,
           "height": 768,
           "bytes": 106024
+        },
+        "og": {
+          "key": "characters/images/慕清弦.og.a12518.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E6%B8%85%E5%BC%A6.og.a12518.jpg",
+          "hash": "a12518",
+          "outputHash": "a125189f33fa4807049393ecfc8c567b7583ce949d744c8c759a78c815a7ff01",
+          "width": 512,
+          "height": 768,
+          "bytes": 91050
         }
       }
     },
@@ -1095,6 +1375,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04143e92cce.png",
       "sourceHash": "f762a28243cba591bd6f43c3e138114a44ce6c8086dc4d9e662692f1c63fde06",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1127,6 +1408,15 @@
           "width": 768,
           "height": 768,
           "bytes": 143328
+        },
+        "og": {
+          "key": "characters/images/秦浅月.og.10e6fb.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%B5%85%E6%9C%88.og.10e6fb.jpg",
+          "hash": "10e6fb",
+          "outputHash": "10e6fb8ff226f2d3dabce46b27ed681d3ee6b341d2cb8ed5260b6458c7c9bd93",
+          "width": 512,
+          "height": 512,
+          "bytes": 55446
         }
       }
     },
@@ -1134,6 +1424,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04147a9102f.png",
       "sourceHash": "ae81d107b09cc0d4b58d2093384a3532ae8b168ff94200c055742979309e8aef",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1166,6 +1457,15 @@
           "width": 512,
           "height": 768,
           "bytes": 117562
+        },
+        "og": {
+          "key": "characters/images/幽梦.og.8895dc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BD%E6%A2%A6.og.8895dc.jpg",
+          "hash": "8895dc",
+          "outputHash": "8895dc95876edc5e0121ec0c52e80ced6f3a138ef13512a1708d54c70f366c24",
+          "width": 512,
+          "height": 768,
+          "bytes": 97735
         }
       }
     },
@@ -1173,6 +1473,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0414e30c529.png",
       "sourceHash": "069ed38f5f85e5af9b9c5cce7fe1c6601b6dad7145894440be97dd7a89cec51d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1205,6 +1506,15 @@
           "width": 576,
           "height": 768,
           "bytes": 132786
+        },
+        "og": {
+          "key": "characters/images/噬魂.og.e65fee.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.og.e65fee.jpg",
+          "hash": "e65fee",
+          "outputHash": "e65feea5685379cfe9e85d9e721bc58e0cbffcd254d7b2008928164ad11b9096",
+          "width": 512,
+          "height": 683,
+          "bytes": 90401
         }
       }
     },
@@ -1212,6 +1522,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0416cb109b4.png",
       "sourceHash": "57ab07c6583f553a7546ad59b165a4d519ae52a44655f07495ae5c530b51d94a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1236,6 +1547,15 @@
           "width": 512,
           "height": 768,
           "bytes": 94916
+        },
+        "og": {
+          "key": "characters/images/红绡.og.993ae5.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E7%BB%A1.og.993ae5.jpg",
+          "hash": "993ae5",
+          "outputHash": "993ae55aa322ca10ea2f65622134beb414e9f983533e1eb826514c7c98be690a",
+          "width": 512,
+          "height": 768,
+          "bytes": 90795
         }
       }
     },
@@ -1243,6 +1563,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0416f8adcb1.png",
       "sourceHash": "d1eae16be7532fd270369715acf8a447317748796b1fe05e373e4bcff86525ee",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1275,6 +1596,15 @@
           "width": 702,
           "height": 768,
           "bytes": 98238
+        },
+        "og": {
+          "key": "characters/images/林欣.og.4a1b2f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.og.4a1b2f.jpg",
+          "hash": "4a1b2f",
+          "outputHash": "4a1b2fd7c4888a8b4ef0432f53fa16e725cc409261b0dac7376dd1340a77962b",
+          "width": 512,
+          "height": 560,
+          "bytes": 58094
         }
       }
     },
@@ -1282,6 +1612,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0417447355a.png",
       "sourceHash": "1c81bb54c4e2bd85f54fd39328edd51652f3dbb7049eb68bf1b2c3c0c7a8412f",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1306,6 +1637,15 @@
           "width": 512,
           "height": 769,
           "bytes": 86314
+        },
+        "og": {
+          "key": "characters/images/幽悦.og.285213.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BD%E6%82%A6.og.285213.jpg",
+          "hash": "285213",
+          "outputHash": "285213e2691cea1e58ba52cdf05332a860a62683244dd9be2bc3e5cb9dab71bf",
+          "width": 512,
+          "height": 769,
+          "bytes": 75965
         }
       }
     },
@@ -1313,6 +1653,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04176cb7abe.png",
       "sourceHash": "a458db390094715a06c49e734f49daf3a4921aaf772b0f25e720d7b0f65f38f6",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1345,6 +1686,15 @@
           "width": 512,
           "height": 769,
           "bytes": 116958
+        },
+        "og": {
+          "key": "characters/images/凌月.og.daf179.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.og.daf179.jpg",
+          "hash": "daf179",
+          "outputHash": "daf1796c58847d8b65a35efae73a706f0e1772e69102c94bbe0a8557cd955fdd",
+          "width": 512,
+          "height": 769,
+          "bytes": 102162
         }
       }
     },
@@ -1352,6 +1702,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0417967825c.png",
       "sourceHash": "5bea0d14cef3e8ae19d5a2c71554d7689e359c39c3cecefa5b90c4425048e605",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1384,6 +1735,15 @@
           "width": 645,
           "height": 768,
           "bytes": 94180
+        },
+        "og": {
+          "key": "characters/images/阴罗.og.d83795.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B4%E7%BD%97.og.d83795.jpg",
+          "hash": "d83795",
+          "outputHash": "d837954ab586118f8f60e42c77e48a434871171bdf984dfb190d74edae0b906c",
+          "width": 512,
+          "height": 610,
+          "bytes": 58834
         }
       }
     },
@@ -1391,6 +1751,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0417c0228a3.png",
       "sourceHash": "9ab44a71921994d8d4d437a8cdaf116fb65da08b955c97f2a626ce337e4cdad8",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1423,6 +1784,15 @@
           "width": 512,
           "height": 768,
           "bytes": 101910
+        },
+        "og": {
+          "key": "characters/images/晚絮.og.53c157.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%9A%E7%B5%AE.og.53c157.jpg",
+          "hash": "53c157",
+          "outputHash": "53c157c3483935bc8caca25b313fe2b980b285ea542712bccef2823cda8b871a",
+          "width": 512,
+          "height": 768,
+          "bytes": 87534
         }
       }
     },
@@ -1430,6 +1800,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0417e105034.png",
       "sourceHash": "87a1843fd4c094c3e6d5b6ff331381703b49f4355698f5e0c1b5ea4da7898fbc",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1462,6 +1833,15 @@
           "width": 768,
           "height": 768,
           "bytes": 213682
+        },
+        "og": {
+          "key": "characters/images/姬昊天.og.46ef3b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.46ef3b.jpg",
+          "hash": "46ef3b",
+          "outputHash": "46ef3bad47f709c044793895c95191dfd358186468c4cbbdd21684ad89ba1771",
+          "width": 512,
+          "height": 512,
+          "bytes": 83211
         }
       }
     },
@@ -1469,6 +1849,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041803c7b88.png",
       "sourceHash": "d8887924d50be2deaada540ae7f56206f165d301bea3147abff762a94274cfb8",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1501,6 +1882,15 @@
           "width": 512,
           "height": 768,
           "bytes": 168090
+        },
+        "og": {
+          "key": "characters/images/冰凤.og.854e64.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%86%B0%E5%87%A4.og.854e64.jpg",
+          "hash": "854e64",
+          "outputHash": "854e64f7346e64ac831f72a40bf23746331ef977ec7dcabbdb119906e88e523b",
+          "width": 512,
+          "height": 768,
+          "bytes": 143352
         }
       }
     },
@@ -1508,6 +1898,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04183dd9a71.png",
       "sourceHash": "981b118dddbb4c8b5d2f632aeb3004fad448f57a2d67d7c2703a8254eaf5658f",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1540,6 +1931,15 @@
           "width": 702,
           "height": 768,
           "bytes": 137874
+        },
+        "og": {
+          "key": "characters/images/姬紫月.og.ae9797.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.ae9797.jpg",
+          "hash": "ae9797",
+          "outputHash": "ae9797599d804d2a798f6b31fa1e3554076174498a43b8ca223eddc74b1f80be",
+          "width": 512,
+          "height": 560,
+          "bytes": 71824
         }
       }
     },
@@ -1547,6 +1947,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0418688ab5e.png",
       "sourceHash": "a677cdbf95b09bf8d187e655d48b9391de7356e3058e534493037e0aa7f2e903",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1579,6 +1980,15 @@
           "width": 512,
           "height": 768,
           "bytes": 108478
+        },
+        "og": {
+          "key": "characters/images/李牧.og.9d716e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.og.9d716e.jpg",
+          "hash": "9d716e",
+          "outputHash": "9d716e8bc9cdad199444e1fcc59f85551bea31ec2667a10c3aa0d09314674140",
+          "width": 512,
+          "height": 768,
+          "bytes": 91247
         }
       }
     },
@@ -1586,6 +1996,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041892ce17f.png",
       "sourceHash": "3bd240d20e3afa8be696a0023d0b8a57845cd6f8b5dcd1293b8ffb1d180990d6",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1618,6 +2029,15 @@
           "width": 702,
           "height": 768,
           "bytes": 133184
+        },
+        "og": {
+          "key": "characters/images/萧衍.og.6de5d2.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%A7%E8%A1%8D.og.6de5d2.jpg",
+          "hash": "6de5d2",
+          "outputHash": "6de5d2f114bdb712da70cd1dfa02eb07e0b0abd9a1cee5858230a0f58a36cc6e",
+          "width": 512,
+          "height": 560,
+          "bytes": 63878
         }
       }
     },
@@ -1625,6 +2045,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0418c3c73ec.png",
       "sourceHash": "df3913cd1bb653c5e5efdcef396f1fbbf885ff8189e373460fef0639e9bfaf01",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1657,6 +2078,15 @@
           "width": 512,
           "height": 768,
           "bytes": 138852
+        },
+        "og": {
+          "key": "characters/images/萧婉儿.og.7f42d7.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%A7%E5%A9%89%E5%84%BF.og.7f42d7.jpg",
+          "hash": "7f42d7",
+          "outputHash": "7f42d7af150d0588c1bac95ca1835361fe2e109d015e960a08211629f9b74fd7",
+          "width": 512,
+          "height": 768,
+          "bytes": 111232
         }
       }
     },
@@ -1664,6 +2094,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041947ae6db.png",
       "sourceHash": "a6330a27fa5a5665cc2f020a9707f935a95d3c549f75359f937f5d361cf905f2",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1696,6 +2127,15 @@
           "width": 615,
           "height": 768,
           "bytes": 96108
+        },
+        "og": {
+          "key": "characters/images/石昊.og.1a0242.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.og.1a0242.jpg",
+          "hash": "1a0242",
+          "outputHash": "1a02428d5b875f83cfba2a27a253357ef5133cc15599403901a3827cc2c1f4e8",
+          "width": 512,
+          "height": 640,
+          "bytes": 67117
         }
       }
     },
@@ -1703,6 +2143,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04197b477e8.png",
       "sourceHash": "5a6216ab2161c1ca1ad36dac3bce3bacc172b6c1a00d7c4d41c35cd6293add74",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1735,6 +2176,15 @@
           "width": 512,
           "height": 768,
           "bytes": 109288
+        },
+        "og": {
+          "key": "characters/images/苏琉璃.og.a49890.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%90%89%E7%92%83.og.a49890.jpg",
+          "hash": "a49890",
+          "outputHash": "a49890bc00020f5e27bf47c1300cabd8a30709acb73c7ea15e50295fdda5c331",
+          "width": 512,
+          "height": 768,
+          "bytes": 100279
         }
       }
     },
@@ -1742,6 +2192,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0419a1613fb.png",
       "sourceHash": "558f44d0d27fd0fe9639717cb563cbeceaa937574da34f6265368b2f0ec51bfe",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1774,6 +2225,15 @@
           "width": 768,
           "height": 768,
           "bytes": 194670
+        },
+        "og": {
+          "key": "characters/images/袁琪.og.c57d50.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%A2%81%E7%90%AA.og.c57d50.jpg",
+          "hash": "c57d50",
+          "outputHash": "c57d5041dbe8467ce6f32fca0e63a3921e355d828a81af1db3d24d6e9deac83c",
+          "width": 512,
+          "height": 512,
+          "bytes": 76457
         }
       }
     },
@@ -1781,6 +2241,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0419cb62c7c.png",
       "sourceHash": "fc1bbe4ee978902dfb7605f75d7fc23fc04df86f6eeb09a3b0fca2d8f20cb3cb",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1813,6 +2274,15 @@
           "width": 690,
           "height": 768,
           "bytes": 264370
+        },
+        "og": {
+          "key": "characters/images/孔灵月.og.208a8a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AD%94%E7%81%B5%E6%9C%88.og.208a8a.jpg",
+          "hash": "208a8a",
+          "outputHash": "208a8aba6409966c4afad1a46ef6467974554bdf34ad48b1490c05f91df59693",
+          "width": 512,
+          "height": 570,
+          "bytes": 120969
         }
       }
     },
@@ -1820,6 +2290,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0419ecd93d2.png",
       "sourceHash": "6efb1423690872345a3089b0c8c9d5e928402ddacbaea185e0f0e4ec074e0a6d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1852,6 +2323,15 @@
           "width": 512,
           "height": 768,
           "bytes": 122292
+        },
+        "og": {
+          "key": "characters/images/蛛心儿.og.acd3ed.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%9B%9B%E5%BF%83%E5%84%BF.og.acd3ed.jpg",
+          "hash": "acd3ed",
+          "outputHash": "acd3ed5c9b4c585806f8076d38dedbf9913d55e5e6413adeb5c5ef511748d017",
+          "width": 512,
+          "height": 768,
+          "bytes": 111433
         }
       }
     },
@@ -1859,6 +2339,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041a09944ab.png",
       "sourceHash": "73c96ceac9ce1c31bb1efb810b1ffb9b0ce53fe3b101d65d410fd17534c08f6e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1891,6 +2372,15 @@
           "width": 512,
           "height": 768,
           "bytes": 126538
+        },
+        "og": {
+          "key": "characters/images/敖凌霜.og.6fc19f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%95%96%E5%87%8C%E9%9C%9C.og.6fc19f.jpg",
+          "hash": "6fc19f",
+          "outputHash": "6fc19f45f996f740695e10018dcc45444fb1270d253a670e256048174fefb948",
+          "width": 512,
+          "height": 768,
+          "bytes": 107090
         }
       }
     },
@@ -1898,6 +2388,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041a258d8b3.png",
       "sourceHash": "8d3812764d8f64bac4e58f973391e6ca5a49f6aa5a0f6f65cf43d559b47176d3",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1930,6 +2421,15 @@
           "width": 512,
           "height": 768,
           "bytes": 115028
+        },
+        "og": {
+          "key": "characters/images/银黎.og.2a71e4.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%93%B6%E9%BB%8E.og.2a71e4.jpg",
+          "hash": "2a71e4",
+          "outputHash": "2a71e4cd318328208072f63e74d3adfda81375498f8708b491516a44e567ed53",
+          "width": 512,
+          "height": 768,
+          "bytes": 99443
         }
       }
     },
@@ -1937,6 +2437,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041a625e783.png",
       "sourceHash": "ed9704daefe2b42fa416ab74197c7545b202ac10edbbce7713046afdfdc99500",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -1969,6 +2470,15 @@
           "width": 512,
           "height": 768,
           "bytes": 116372
+        },
+        "og": {
+          "key": "characters/images/宋文.og.2983af.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%8B%E6%96%87.og.2983af.jpg",
+          "hash": "2983af",
+          "outputHash": "2983aff6955a0e1bfdef3d2f578666c7af58e5b29b6e40f19a22626b9e4cde7b",
+          "width": 512,
+          "height": 768,
+          "bytes": 90678
         }
       }
     },
@@ -1976,6 +2486,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041b399091c.png",
       "sourceHash": "933c1f4d9a3c3cb0dcbe882fb834d4e728bf48ebc1a4b28a16c792bc8c36e20b",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2008,6 +2519,15 @@
           "width": 512,
           "height": 768,
           "bytes": 115070
+        },
+        "og": {
+          "key": "characters/images/古月方源.og.549a80.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%A4%E6%9C%88%E6%96%B9%E6%BA%90.og.549a80.jpg",
+          "hash": "549a80",
+          "outputHash": "549a80a89c069ea1fc757b973ab84a437af72cd73482b7d93823b778416e6f6c",
+          "width": 512,
+          "height": 768,
+          "bytes": 90011
         }
       }
     },
@@ -2015,6 +2535,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041c2621ad0.png",
       "sourceHash": "c6f9491d4b3d40ae21b22ba15d0b44a6a401176f7af81cf75621a6ae11e35093",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2047,6 +2568,15 @@
           "width": 576,
           "height": 768,
           "bytes": 134550
+        },
+        "og": {
+          "key": "characters/images/天妤.og.711578.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A4%A9%E5%A6%A4.og.711578.jpg",
+          "hash": "711578",
+          "outputHash": "7115785b2f84e2a4ed9b0538f2941b872bedfb76df68d842a5404316e856ff1f",
+          "width": 512,
+          "height": 683,
+          "bytes": 89365
         }
       }
     },
@@ -2054,6 +2584,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041c4d36194.png",
       "sourceHash": "e2e93d8bbc6350f681dea20222ec0c64047ed2d6f4efd953f625b490d667e5c0",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2086,6 +2617,15 @@
           "width": 512,
           "height": 768,
           "bytes": 69788
+        },
+        "og": {
+          "key": "characters/images/侯小妹.og.6eeedb.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BE%AF%E5%B0%8F%E5%A6%B9.og.6eeedb.jpg",
+          "hash": "6eeedb",
+          "outputHash": "6eeedbaa5a300185461670c9b8b03e0a911f3e00741aa25b06bd2c13986c7ee7",
+          "width": 512,
+          "height": 768,
+          "bytes": 65924
         }
       }
     },
@@ -2093,6 +2633,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041c8a97bd4.png",
       "sourceHash": "2454cb25a7228ecdafb67ba40412ef83ecf19607166a138e060aba7ca04068bd",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2125,6 +2666,15 @@
           "width": 512,
           "height": 768,
           "bytes": 107140
+        },
+        "og": {
+          "key": "characters/images/白小纯.og.b4381c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.b4381c.jpg",
+          "hash": "b4381c",
+          "outputHash": "b4381c0e0d667efecbaf2f679b4444ca4429fc7e02364f7eef5a74dcd17487af",
+          "width": 512,
+          "height": 768,
+          "bytes": 93834
         }
       }
     },
@@ -2132,6 +2682,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041cb836926.png",
       "sourceHash": "e6709b8888fe4a652f0954463b47c32ec8a0f3d74259da07d0fe0ec31cb2bb2e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2164,6 +2715,15 @@
           "width": 576,
           "height": 768,
           "bytes": 147444
+        },
+        "og": {
+          "key": "characters/images/龙傲飞.og.5d7e12.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BE%99%E5%82%B2%E9%A3%9E.og.5d7e12.jpg",
+          "hash": "5d7e12",
+          "outputHash": "5d7e124a68eb9d246c0e94b745c98cebe12a79667982c85e4aa7aa763e30e46a",
+          "width": 512,
+          "height": 683,
+          "bytes": 99725
         }
       }
     },
@@ -2171,6 +2731,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041d1bda8a7.png",
       "sourceHash": "928c1e17887247cbd91403f282698cacb8dc5abd6cd60cf678921a75ca7acfad",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2203,6 +2764,15 @@
           "width": 702,
           "height": 768,
           "bytes": 133474
+        },
+        "og": {
+          "key": "characters/images/温月清.og.b7ed23.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B8%A9%E6%9C%88%E6%B8%85.og.b7ed23.jpg",
+          "hash": "b7ed23",
+          "outputHash": "b7ed23583932c3924d727e5dfadacd86813bea4a0e93eddfcef04cc37eaabe04",
+          "width": 512,
+          "height": 560,
+          "bytes": 74583
         }
       }
     },
@@ -2210,6 +2780,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041d3d29124.png",
       "sourceHash": "708471f78ab57eeca171adb34832713b0134bf3e01a5848cdf146bf9d4dc68b5",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2242,6 +2813,15 @@
           "width": 512,
           "height": 768,
           "bytes": 101266
+        },
+        "og": {
+          "key": "characters/images/红蝶.og.c7beb2.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E8%9D%B6.og.c7beb2.jpg",
+          "hash": "c7beb2",
+          "outputHash": "c7beb293c1e06e4b449ac23c498c0396a5a36005b259b89fd5a86f1c82d13984",
+          "width": 512,
+          "height": 768,
+          "bytes": 100786
         }
       }
     },
@@ -2249,6 +2829,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041d60bb106.png",
       "sourceHash": "89c80e931c31af67ecb2a4d153746d11cfb430bfa71cfedf8202e7e0e88b169e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2281,6 +2862,15 @@
           "width": 615,
           "height": 768,
           "bytes": 130766
+        },
+        "og": {
+          "key": "characters/images/王林.og.55a0fc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%8B%E6%9E%97.og.55a0fc.jpg",
+          "hash": "55a0fc",
+          "outputHash": "55a0fccfcac90c0618445551bc1b2d2b49035c873251a5f8e9d3ca38f9f3cf9c",
+          "width": 512,
+          "height": 640,
+          "bytes": 82161
         }
       }
     },
@@ -2288,6 +2878,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041d91e96dd.png",
       "sourceHash": "2441f2b8bd91e06170c74a6e5a64ada6a029d21a1420d50b4cca149935723956",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2320,6 +2911,15 @@
           "width": 768,
           "height": 768,
           "bytes": 127256
+        },
+        "og": {
+          "key": "characters/images/苏辰.og.ff44c7.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E8%BE%B0.og.ff44c7.jpg",
+          "hash": "ff44c7",
+          "outputHash": "ff44c75c04d33b71626495f9d8827e4668c42b59400f92d12fa1fb462250479c",
+          "width": 512,
+          "height": 512,
+          "bytes": 60895
         }
       }
     },
@@ -2327,6 +2927,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041db20d918.png",
       "sourceHash": "67fc0c68b7e71b99142b3af027ed44d6b458da823e9fb88d7c2989dd7344d5b9",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2359,6 +2960,15 @@
           "width": 512,
           "height": 768,
           "bytes": 91426
+        },
+        "og": {
+          "key": "characters/images/南宫婉.og.768772.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8D%97%E5%AE%AB%E5%A9%89.og.768772.jpg",
+          "hash": "768772",
+          "outputHash": "768772c9fc40ea272142ddb58693003059aeb382d60c0cb1a37c45f71e770aec",
+          "width": 512,
+          "height": 768,
+          "bytes": 81117
         }
       }
     },
@@ -2366,6 +2976,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041de4d467b.png",
       "sourceHash": "159d852cdaec91ec312ac9546dd32b4a67e76d2d0a668496db6d59afd300bf9e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2398,6 +3009,15 @@
           "width": 512,
           "height": 768,
           "bytes": 88182
+        },
+        "og": {
+          "key": "characters/images/银月.og.5a935e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%93%B6%E6%9C%88.og.5a935e.jpg",
+          "hash": "5a935e",
+          "outputHash": "5a935e9d4283ba542922b657ca48d9d6c401ee62098474045702a2e9bbfe93e0",
+          "width": 512,
+          "height": 768,
+          "bytes": 80335
         }
       }
     },
@@ -2405,6 +3025,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041e25dbd91.png",
       "sourceHash": "3e6e35500a10440e84903d03e184090b5b5afdf8b2329e62b5bf0b6948de6d4d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2437,6 +3058,15 @@
           "width": 644,
           "height": 768,
           "bytes": 97886
+        },
+        "og": {
+          "key": "characters/images/韩立.og.efa49e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.efa49e.jpg",
+          "hash": "efa49e",
+          "outputHash": "efa49e7f4c23b7116dce9ef7d5ee393289a29184c56dfedcf379d8b3680c405a",
+          "width": 512,
+          "height": 611,
+          "bytes": 60291
         }
       }
     },
@@ -2444,6 +3074,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041e637a440.png",
       "sourceHash": "cd362a96d7ff83d00ba046e2cb9f80d83f19f11421b303a6bc99f0a79fa95412",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2476,6 +3107,15 @@
           "width": 512,
           "height": 768,
           "bytes": 94248
+        },
+        "og": {
+          "key": "characters/images/林妙音.og.3fbf2b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E5%A6%99%E9%9F%B3.og.3fbf2b.jpg",
+          "hash": "3fbf2b",
+          "outputHash": "3fbf2b7b36efad13a0a3a5310b9070b639c75829b59dfe6927b0b74c82d8371b",
+          "width": 512,
+          "height": 768,
+          "bytes": 85028
         }
       }
     },
@@ -2483,6 +3123,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041e8981a37.png",
       "sourceHash": "431c6c86d7e1fa529818e4461eb680640e1215a2c5e365cb99d62893454e818e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2515,6 +3156,15 @@
           "width": 512,
           "height": 768,
           "bytes": 82448
+        },
+        "og": {
+          "key": "characters/images/韩月灵.og.d07cfa.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E6%9C%88%E7%81%B5.og.d07cfa.jpg",
+          "hash": "d07cfa",
+          "outputHash": "d07cfa0291af3f998ab8501c730a36372ab2d80d19c1f8027d488bc14b4d02cd",
+          "width": 512,
+          "height": 768,
+          "bytes": 77264
         }
       }
     },
@@ -2522,6 +3172,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041e9f065ad.png",
       "sourceHash": "8b6e7dfd5b30a643cfa6849cb09b32feb50095d1babfb21c6b9a07facebb92d4",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2554,6 +3205,15 @@
           "width": 615,
           "height": 768,
           "bytes": 106494
+        },
+        "og": {
+          "key": "characters/images/叶清.og.e84978.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.og.e84978.jpg",
+          "hash": "e84978",
+          "outputHash": "e84978a1531ab2c89ec0c095356fb21c5b109f427240baa4ff4f2358154b931b",
+          "width": 512,
+          "height": 640,
+          "bytes": 69326
         }
       }
     },
@@ -2561,6 +3221,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041eb69bd6e.png",
       "sourceHash": "c1a1b2f51745a122fb63b2706ad3421cb945ec04ba70160275ba69728e663e69",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2593,6 +3254,15 @@
           "width": 512,
           "height": 769,
           "bytes": 156294
+        },
+        "og": {
+          "key": "characters/images/江楚楚.og.a6b2f4.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B1%9F%E6%A5%9A%E6%A5%9A.og.a6b2f4.jpg",
+          "hash": "a6b2f4",
+          "outputHash": "a6b2f4496860d20f7cec6b51d64e110758f3edcd1e5567673a9f53c95af5daf7",
+          "width": 512,
+          "height": 769,
+          "bytes": 128357
         }
       }
     },
@@ -2600,6 +3270,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041f0be4844.png",
       "sourceHash": "9e3843683294ad5fe5ba23668ecc8c88c957b0c33e25c3baecc1b5196c6d67ca",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2632,6 +3303,15 @@
           "width": 702,
           "height": 768,
           "bytes": 111260
+        },
+        "og": {
+          "key": "characters/images/秦无夜.og.c3ab2d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.c3ab2d.jpg",
+          "hash": "c3ab2d",
+          "outputHash": "c3ab2dd5d9d4406f28174039695b6a090f31ecec6e6dab31af4ebe6d140d9ebf",
+          "width": 512,
+          "height": 560,
+          "bytes": 55731
         }
       }
     },
@@ -2639,6 +3319,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041f395a25d.png",
       "sourceHash": "1282e7f90cd48af952c16a02568f22e22035999c34bf18ac19ba93108a24138e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2671,6 +3352,15 @@
           "width": 512,
           "height": 768,
           "bytes": 101168
+        },
+        "og": {
+          "key": "characters/images/陆雪琪.og.191610.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%99%86%E9%9B%AA%E7%90%AA.og.191610.jpg",
+          "hash": "191610",
+          "outputHash": "1916103099789585aaeb8a0e1b82344928966ee1044be3593d0b1bb43137940b",
+          "width": 512,
+          "height": 768,
+          "bytes": 89965
         }
       }
     },
@@ -2678,6 +3368,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041f643ef4e.png",
       "sourceHash": "93eed9791495be36573f185b42b74cf8731c5c69d1f6473e5207b4b4c855f099",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2710,6 +3401,15 @@
           "width": 512,
           "height": 768,
           "bytes": 119828
+        },
+        "og": {
+          "key": "characters/images/苏千媚.og.32b85b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.32b85b.jpg",
+          "hash": "32b85b",
+          "outputHash": "32b85b4d4e4f8cb021568a5601ad0add10f126266c2ca9899ed08e4aeef3d6cc",
+          "width": 512,
+          "height": 768,
+          "bytes": 108831
         }
       }
     },
@@ -2717,6 +3417,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041f8d009c1.png",
       "sourceHash": "fac7615a6ac3bf6a2e65511ac7bae3628ecb3171620a1513dc1e46302c310236",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2749,6 +3450,15 @@
           "width": 768,
           "height": 768,
           "bytes": 171512
+        },
+        "og": {
+          "key": "characters/images/苏媚.og.d9f565.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%AA%9A.og.d9f565.jpg",
+          "hash": "d9f565",
+          "outputHash": "d9f565d6056b9645127e2813a9dba5f5e38e08616a4fb69641cf6a4dc255e927",
+          "width": 512,
+          "height": 512,
+          "bytes": 65576
         }
       }
     },
@@ -2756,6 +3466,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041fa9eb250.png",
       "sourceHash": "c77cf122bc7c7994015025712b12f7c32d435f8db670a9653438024244547f94",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2788,6 +3499,15 @@
           "width": 512,
           "height": 768,
           "bytes": 115290
+        },
+        "og": {
+          "key": "characters/images/商心慈.og.8b5828.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%95%86%E5%BF%83%E6%85%88.og.8b5828.jpg",
+          "hash": "8b5828",
+          "outputHash": "8b582896fcc636564b9d0cae8ca6fcedeed53ea1a94504e39227acc4dc3ebb1c",
+          "width": 512,
+          "height": 768,
+          "bytes": 94216
         }
       }
     },
@@ -2795,6 +3515,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041fca5427f.png",
       "sourceHash": "a869cfb456af98e15ebc2259fa1b006cd9a0a1a34219ac61238c5f39c94a055e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2827,6 +3548,15 @@
           "width": 512,
           "height": 769,
           "bytes": 116424
+        },
+        "og": {
+          "key": "characters/images/玖柒.og.dd057b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%96%E6%9F%92.og.dd057b.jpg",
+          "hash": "dd057b",
+          "outputHash": "dd057b8824be591f42cfdbe7de76de974aae1c34e483916d5614db11131bcf00",
+          "width": 512,
+          "height": 769,
+          "bytes": 99303
         }
       }
     },
@@ -2834,6 +3564,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a041fe883708.png",
       "sourceHash": "e491f7b65aaeafb26bf20993fc31739ed9497a5c485046b0b17f8e6a83f445b3",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2858,6 +3589,15 @@
           "width": 512,
           "height": 768,
           "bytes": 89506
+        },
+        "og": {
+          "key": "characters/images/宫银叶.og.e9b5dc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%AB%E9%93%B6%E5%8F%B6.og.e9b5dc.jpg",
+          "hash": "e9b5dc",
+          "outputHash": "e9b5dc2a97d8252a8cddb3b25d6e1a15dbb437d514ac65b375d24904e911e1ee",
+          "width": 512,
+          "height": 768,
+          "bytes": 82252
         }
       }
     },
@@ -2865,6 +3605,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a0420105c13d.png",
       "sourceHash": "b86c9133e854f73078c62710b2361b13df238f28954c3903a399fcb6df6cce9c",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2889,6 +3630,15 @@
           "width": 512,
           "height": 768,
           "bytes": 77454
+        },
+        "og": {
+          "key": "characters/images/公孙清.og.7ddcd7.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%AC%E5%AD%99%E6%B8%85.og.7ddcd7.jpg",
+          "hash": "7ddcd7",
+          "outputHash": "7ddcd70c67c8fb92e7d1c238260ae2d6164b57b4dc13b996d8a6a0a708d00249",
+          "width": 512,
+          "height": 768,
+          "bytes": 71773
         }
       }
     },
@@ -2896,6 +3646,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04202dbc59f.png",
       "sourceHash": "3afb63d744e1ff095ea8c967ab7fe9c89280346f276149ec2632fcf6f244509d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2928,6 +3679,15 @@
           "width": 512,
           "height": 768,
           "bytes": 77144
+        },
+        "og": {
+          "key": "characters/images/凤灵儿.og.190fca.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%A4%E7%81%B5%E5%84%BF.og.190fca.jpg",
+          "hash": "190fca",
+          "outputHash": "190fcace691c01c2c923334b518d1349a3b95fd757ffd9d97fda45880bcad6f8",
+          "width": 512,
+          "height": 768,
+          "bytes": 73719
         }
       }
     },
@@ -2935,6 +3695,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/13/6a04204c9a7b3.png",
       "sourceHash": "90e473ab9b5b4c52ed82d9609122795d3f50d9e106da38c2b5c62bb1593548c9",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2967,6 +3728,15 @@
           "width": 512,
           "height": 768,
           "bytes": 104660
+        },
+        "og": {
+          "key": "characters/images/南可熙.og.e1e451.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8D%97%E5%8F%AF%E7%86%99.og.e1e451.jpg",
+          "hash": "e1e451",
+          "outputHash": "e1e451fa3c5bb3ec9af9b7e10604a8a8e16f0ba34e5589bb84fac6af3be147b2",
+          "width": 512,
+          "height": 768,
+          "bytes": 92537
         }
       }
     },
@@ -2974,6 +3744,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd360335f8.png",
       "sourceHash": "2d636e183e3253d51a2ae2f4c31140dc62d394866134f43d9d91d55998505a84",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -2998,6 +3769,15 @@
           "width": 512,
           "height": 768,
           "bytes": 97522
+        },
+        "og": {
+          "key": "characters/images/乔梦玉.og.703f26.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B9%94%E6%A2%A6%E7%8E%89.og.703f26.jpg",
+          "hash": "703f26",
+          "outputHash": "703f26e438212877cb18179c769f47135fef73ad50bbc4dba85d3411edd954c0",
+          "width": 512,
+          "height": 768,
+          "bytes": 83523
         }
       }
     },
@@ -3005,6 +3785,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd383e986f.png",
       "sourceHash": "f65dbbe436c48387c862d1a5129bb9df272b5b4bd5f65c28209d094277220458",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3029,6 +3810,15 @@
           "width": 512,
           "height": 768,
           "bytes": 104412
+        },
+        "og": {
+          "key": "characters/images/阳宇.og.f7f73b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B3%E5%AE%87.og.f7f73b.jpg",
+          "hash": "f7f73b",
+          "outputHash": "f7f73b0181e0a8bfe3cfb4b118d75044eab246fb62e41d4ba8b279e8699e13da",
+          "width": 512,
+          "height": 768,
+          "bytes": 91332
         }
       }
     },
@@ -3036,6 +3826,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd3970d256.png",
       "sourceHash": "29978d65bf9efd1e384f2811e409eead9cb2a181e088801222146b06b3e00c27",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3060,6 +3851,15 @@
           "width": 512,
           "height": 768,
           "bytes": 93020
+        },
+        "og": {
+          "key": "characters/images/玄璃.og.da8bfd.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E7%92%83.og.da8bfd.jpg",
+          "hash": "da8bfd",
+          "outputHash": "da8bfdec756d511c0cb21ef8ccd93928ecdac182b110c5799f78971db5b7a1bb",
+          "width": 512,
+          "height": 768,
+          "bytes": 82981
         }
       }
     },
@@ -3067,6 +3867,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd3ab72957.png",
       "sourceHash": "699ea044bca353647cf2eddd9e0a3d6602e1154cf88a432f8a55e414a14e9eea",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3091,6 +3892,15 @@
           "width": 512,
           "height": 768,
           "bytes": 104698
+        },
+        "og": {
+          "key": "characters/images/林寒绾.og.01e370.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E5%AF%92%E7%BB%BE.og.01e370.jpg",
+          "hash": "01e370",
+          "outputHash": "01e370d2a772362ef6f9a3e9e6d1e681ec2eafe51210c838b6725991c081004a",
+          "width": 512,
+          "height": 768,
+          "bytes": 91692
         }
       }
     },
@@ -3098,6 +3908,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd3c0c1c28.png",
       "sourceHash": "6899a2ec71ea3adff128c636b910476fd15836727f2b6510e201255000d8cc8b",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3122,6 +3933,15 @@
           "width": 512,
           "height": 768,
           "bytes": 92300
+        },
+        "og": {
+          "key": "characters/images/元容.og.2959b5.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.og.2959b5.jpg",
+          "hash": "2959b5",
+          "outputHash": "2959b5f8ab827ce3781834bc816d809c2e5f625cdcb282072ec8bb5108dfa483",
+          "width": 512,
+          "height": 768,
+          "bytes": 84240
         }
       }
     },
@@ -3129,6 +3949,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd4d517e95.png",
       "sourceHash": "5d23821cfd44a56fee72099aff42ed06591e4cf4f98953073eaaeead00f52df5",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3161,6 +3982,15 @@
           "width": 768,
           "height": 768,
           "bytes": 172764
+        },
+        "og": {
+          "key": "characters/images/慕欣心.og.2e8a82.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E6%AC%A3%E5%BF%83.og.2e8a82.jpg",
+          "hash": "2e8a82",
+          "outputHash": "2e8a8294e49e99100099a3370841b43b5fd74231ab26d10e694a77beef215eb8",
+          "width": 512,
+          "height": 512,
+          "bytes": 65956
         }
       }
     },
@@ -3168,6 +3998,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd50bdf761.png",
       "sourceHash": "2de58f5925630ce1ccaf7fbcfa7b69ac4360b7e8517e4c7a279f0b8bbbb8acdd",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3200,6 +4031,15 @@
           "width": 768,
           "height": 768,
           "bytes": 104728
+        },
+        "og": {
+          "key": "characters/images/柳依依.og.583bba.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E4%BE%9D%E4%BE%9D.og.583bba.jpg",
+          "hash": "583bba",
+          "outputHash": "583bbac299adeaf0296e07f43c2c7b0d45c5b1bf18a13e9133bb82d7e735809f",
+          "width": 512,
+          "height": 512,
+          "bytes": 56047
         }
       }
     },
@@ -3207,6 +4047,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd5467e937.png",
       "sourceHash": "b7c3c8028c29f38f5bfc02daf5e08f5003c46c811ddbffab663d1aa6f0882d88",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3231,6 +4072,15 @@
           "width": 768,
           "height": 768,
           "bytes": 129570
+        },
+        "og": {
+          "key": "characters/images/云糯糯.og.4b099b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BA%91%E7%B3%AF%E7%B3%AF.og.4b099b.jpg",
+          "hash": "4b099b",
+          "outputHash": "4b099b8b60b4f8ad8f834c8e6382909c3ed78a8734ff979ab0abe1d770307f8e",
+          "width": 512,
+          "height": 512,
+          "bytes": 58413
         }
       }
     },
@@ -3238,6 +4088,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd56c7612e.png",
       "sourceHash": "e1a0e362cc442f89fb2b5597afd1b1f6e018a6ad58f805ec20c1157a22e60640",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3262,6 +4113,15 @@
           "width": 768,
           "height": 768,
           "bytes": 131472
+        },
+        "og": {
+          "key": "characters/images/林若悠.og.d39307.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.og.d39307.jpg",
+          "hash": "d39307",
+          "outputHash": "d39307b67b284f612d8c7cb6105593e0cc260760b83a4731c8439a9b93d73b2c",
+          "width": 512,
+          "height": 512,
+          "bytes": 61276
         }
       }
     },
@@ -3269,6 +4129,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd5a27d8a2.png",
       "sourceHash": "f52862078f2bf5b8bc8b0d1a6fc938ea967e26abf811386fdabd39f9526f878a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3301,6 +4162,15 @@
           "width": 512,
           "height": 768,
           "bytes": 97946
+        },
+        "og": {
+          "key": "characters/images/顾幽梵.og.936b3f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E5%B9%BD%E6%A2%B5.og.936b3f.jpg",
+          "hash": "936b3f",
+          "outputHash": "936b3f491e833d3a3f9e8707d8b1fe1a765ad4836a1a151e097d45689a0a23a4",
+          "width": 512,
+          "height": 768,
+          "bytes": 81728
         }
       }
     },
@@ -3308,6 +4178,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd5da36eac.png",
       "sourceHash": "e172752aef9f92c43f5853f87d66d4dbb2f0c1cf21b0d107b571028f418b41ea",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3340,6 +4211,15 @@
           "width": 512,
           "height": 768,
           "bytes": 96398
+        },
+        "og": {
+          "key": "characters/images/慕容落羽.og.4ad86c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.og.4ad86c.jpg",
+          "hash": "4ad86c",
+          "outputHash": "4ad86c4b4370e017bcee65cfe89670a8359c413811e717ccc8b42e7fccbdb40c",
+          "width": 512,
+          "height": 768,
+          "bytes": 87687
         }
       }
     },
@@ -3347,6 +4227,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd5fcc8afa.png",
       "sourceHash": "fc403305adb7781683d177ada5244affadf3c99dccc27117da2841bd2705c852",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3371,6 +4252,15 @@
           "width": 512,
           "height": 768,
           "bytes": 110138
+        },
+        "og": {
+          "key": "characters/images/慕容初袖.og.7aee20.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.7aee20.jpg",
+          "hash": "7aee20",
+          "outputHash": "7aee20809ab80ee75ba52202d492fb74b081a5458bf35e7841cdf31b1295af46",
+          "width": 512,
+          "height": 768,
+          "bytes": 92889
         }
       }
     },
@@ -3378,6 +4268,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd6228b29a.png",
       "sourceHash": "1974f9fb42374e6091ba98c74ad14fd8b19b21eb85c96956392ae66af27c1891",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3410,6 +4301,15 @@
           "width": 512,
           "height": 768,
           "bytes": 101118
+        },
+        "og": {
+          "key": "characters/images/秦汐雅.og.b3183a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%B1%90%E9%9B%85.og.b3183a.jpg",
+          "hash": "b3183a",
+          "outputHash": "b3183ac14a1da529666199115c4d56bd44caa436c793755a4d2b001d367b8ad2",
+          "width": 512,
+          "height": 768,
+          "bytes": 89139
         }
       }
     },
@@ -3417,6 +4317,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd6468bf2e.png",
       "sourceHash": "b6f3a1894928f6dc2a7b58feab0d180852b4b3e012564fe5c17559d0415d6787",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3449,6 +4350,15 @@
           "width": 512,
           "height": 768,
           "bytes": 114660
+        },
+        "og": {
+          "key": "characters/images/风梧音.og.3560df.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A3%8E%E6%A2%A7%E9%9F%B3.og.3560df.jpg",
+          "hash": "3560df",
+          "outputHash": "3560df350870e371c000624812a2872ce3c3d0b5d91ed060725856ed1574943b",
+          "width": 512,
+          "height": 768,
+          "bytes": 99354
         }
       }
     },
@@ -3456,6 +4366,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd67f4f51d.png",
       "sourceHash": "b79f95facf1e7d7e1da68b53a0d92493de490f0156e0cba4aa626d96cd1dca73",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3480,6 +4391,15 @@
           "width": 615,
           "height": 768,
           "bytes": 92828
+        },
+        "og": {
+          "key": "characters/images/顾长枫.og.e5ecdd.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E9%95%BF%E6%9E%AB.og.e5ecdd.jpg",
+          "hash": "e5ecdd",
+          "outputHash": "e5ecdd51a1ca6a505b2e7e7af45a8a712c952f3446143acd701236bce26645af",
+          "width": 512,
+          "height": 640,
+          "bytes": 64208
         }
       }
     },
@@ -3487,6 +4407,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd70442357.png",
       "sourceHash": "2d48997a8ac3f19f27cf341dab3ebc5187910052a03ddf4d65d12018796c9219",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3519,6 +4440,15 @@
           "width": 512,
           "height": 769,
           "bytes": 112968
+        },
+        "og": {
+          "key": "characters/images/楚星绾.og.1130d1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%A5%9A%E6%98%9F%E7%BB%BE.og.1130d1.jpg",
+          "hash": "1130d1",
+          "outputHash": "1130d1dea9d3faee04d662014d6b29f48fe1f86936c659950f3c59a2378c5973",
+          "width": 512,
+          "height": 769,
+          "bytes": 97326
         }
       }
     },
@@ -3526,6 +4456,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd752758ba.png",
       "sourceHash": "cc87de5e3b5ae86b11ee7a6d907fd46c5fe00be54d47e3c69541765e9ed51bf0",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3558,6 +4489,15 @@
           "width": 1152,
           "height": 768,
           "bytes": 188942
+        },
+        "og": {
+          "key": "characters/images/苏清禾.og.b5b971.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.og.b5b971.jpg",
+          "hash": "b5b971",
+          "outputHash": "b5b9711eb5747c83b101695caf0c125c41e49911074727efe43d027df7876bbb",
+          "width": 512,
+          "height": 341,
+          "bytes": 39358
         }
       }
     },
@@ -3565,6 +4505,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd78391cb2.png",
       "sourceHash": "573b6179bb6413bb865cc93178d4e69adff3fb12c472492965b3f1e5e976bff3",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3589,6 +4530,15 @@
           "width": 512,
           "height": 768,
           "bytes": 103870
+        },
+        "og": {
+          "key": "characters/images/璃杏.og.d5bbe5.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%92%83%E6%9D%8F.og.d5bbe5.jpg",
+          "hash": "d5bbe5",
+          "outputHash": "d5bbe5dcfd6aac2178be9d2e5a38a9d1099b9353115aa05741f1c02e2ea60da7",
+          "width": 512,
+          "height": 768,
+          "bytes": 94260
         }
       }
     },
@@ -3596,6 +4546,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd83dcf1ce.png",
       "sourceHash": "6b7b912a1d5860805fcea89ad510968eb2a074c724106f38f2ec96bc7a4b0d22",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3620,6 +4571,15 @@
           "width": 512,
           "height": 768,
           "bytes": 127840
+        },
+        "og": {
+          "key": "characters/images/青木璇.og.4d366c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9D%92%E6%9C%A8%E7%92%87.og.4d366c.jpg",
+          "hash": "4d366c",
+          "outputHash": "4d366c7e3ac16a9a121351505442cb54767b5a799fdd1fa99e95123aaa047261",
+          "width": 512,
+          "height": 768,
+          "bytes": 108014
         }
       }
     },
@@ -3627,6 +4587,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bd943bc5e2.png",
       "sourceHash": "a149e09ec2900fff223cf186057a206c3434a4da0e41b2d0cf5a39b84029b2bc",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3659,6 +4620,15 @@
           "width": 512,
           "height": 768,
           "bytes": 104528
+        },
+        "og": {
+          "key": "characters/images/上官玥.og.0316a0.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B8%8A%E5%AE%98%E7%8E%A5.og.0316a0.jpg",
+          "hash": "0316a0",
+          "outputHash": "0316a01a2c4a3b3269d6a5253d0ffe965b2e7276ac9ace83e8b319ba018d13a7",
+          "width": 512,
+          "height": 768,
+          "bytes": 90448
         }
       }
     },
@@ -3666,6 +4636,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bda27c720f.png",
       "sourceHash": "83ab4632da20f35a04344a1c6e807c538209f18770ac0dcf93c058bbe0d2e564",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3698,6 +4669,15 @@
           "width": 512,
           "height": 768,
           "bytes": 80486
+        },
+        "og": {
+          "key": "characters/images/萧玉寒.og.2b62a2.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%A7%E7%8E%89%E5%AF%92.og.2b62a2.jpg",
+          "hash": "2b62a2",
+          "outputHash": "2b62a2084490c8290d48f24f59f74095c08bc877b0360d0138cfe9fc1f067ae6",
+          "width": 512,
+          "height": 768,
+          "bytes": 75347
         }
       }
     },
@@ -3705,6 +4685,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bdc8167192.png",
       "sourceHash": "0f49f99047e40bc5ac2e8bc93db9841677bde2caf19aa825f395dd68839e05f7",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3737,6 +4718,15 @@
           "width": 512,
           "height": 768,
           "bytes": 106574
+        },
+        "og": {
+          "key": "characters/images/苏绾影.og.85693c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.85693c.jpg",
+          "hash": "85693c",
+          "outputHash": "85693cd5d18ab3730126ad51121389bfd8ade909e52f4e6fe57a27e2704478d0",
+          "width": 512,
+          "height": 768,
+          "bytes": 90629
         }
       }
     },
@@ -3744,6 +4734,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bde9a4f13f.png",
       "sourceHash": "1eb3437e5bc42fa8b19c75cf4de29ea6b929138261eb7343601f18e4263cb69e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3768,6 +4759,15 @@
           "width": 512,
           "height": 768,
           "bytes": 85158
+        },
+        "og": {
+          "key": "characters/images/苏珞刹.og.c6f106.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%8F%9E%E5%88%B9.og.c6f106.jpg",
+          "hash": "c6f106",
+          "outputHash": "c6f10628aed17ed3ef1712a95cbcb5f8517399e3c009497d2c247f517966f9a1",
+          "width": 512,
+          "height": 768,
+          "bytes": 78638
         }
       }
     },
@@ -3775,6 +4775,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bdfa916b95.png",
       "sourceHash": "aa32694346bc7201692505180243be77d80bfabf054f6f33e7c44e10dd64fa1a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3807,6 +4808,15 @@
           "width": 512,
           "height": 768,
           "bytes": 97296
+        },
+        "og": {
+          "key": "characters/images/汐怡.og.d7f6b2.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B1%90%E6%80%A1.og.d7f6b2.jpg",
+          "hash": "d7f6b2",
+          "outputHash": "d7f6b2e2fb6b0c308909541bf7e59071874b0a0f27bae9a918aacd0d9267339d",
+          "width": 512,
+          "height": 768,
+          "bytes": 85463
         }
       }
     },
@@ -3814,6 +4824,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0be066d7ff0.png",
       "sourceHash": "24750a7c12e40d5f6479de2d0fbebd4ed1bc7d594a1e61bc4e63666f1dd3a83c",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3846,6 +4857,15 @@
           "width": 512,
           "height": 768,
           "bytes": 123200
+        },
+        "og": {
+          "key": "characters/images/霖仙怡.og.f230e3.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9C%96%E4%BB%99%E6%80%A1.og.f230e3.jpg",
+          "hash": "f230e3",
+          "outputHash": "f230e39c50fb2b521c403bff9937e1e6edc49d9b9163f9a191f1932daf0358f6",
+          "width": 512,
+          "height": 768,
+          "bytes": 110136
         }
       }
     },
@@ -3853,6 +4873,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0be10d2f546.png",
       "sourceHash": "0647e13d13e390c772682c736da35ad320e4705061f7939ce4c7b73e3e7a4bbd",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3877,6 +4898,15 @@
           "width": 512,
           "height": 768,
           "bytes": 84806
+        },
+        "og": {
+          "key": "characters/images/冥霜儿.og.b44e91.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%86%A5%E9%9C%9C%E5%84%BF.og.b44e91.jpg",
+          "hash": "b44e91",
+          "outputHash": "b44e915d992fb938a037a8a3a61db6d38de9d4b8b3c22eee71a5f32c1ea8cf6a",
+          "width": 512,
+          "height": 768,
+          "bytes": 77121
         }
       }
     },
@@ -3884,6 +4914,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0be2cf0602e.png",
       "sourceHash": "5da23a880a34e111da2f88ee81a83dc2d7406f91cdf96ac98d3508def5217eb1",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3916,6 +4947,15 @@
           "width": 576,
           "height": 768,
           "bytes": 118800
+        },
+        "og": {
+          "key": "characters/images/钰仙儿.og.f1e0cb.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%92%B0%E4%BB%99%E5%84%BF.og.f1e0cb.jpg",
+          "hash": "f1e0cb",
+          "outputHash": "f1e0cb279e4f274d9ba6485e1f3741b573e08312af0836861620fd54351700c0",
+          "width": 512,
+          "height": 683,
+          "bytes": 82386
         }
       }
     },
@@ -3923,6 +4963,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0bfdab0950b.png",
       "sourceHash": "d32b4fe22bb65fcc0642d47ff2bfb828529f55243ef1f1c69bbbb259d45baea0",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3947,6 +4988,15 @@
           "width": 574,
           "height": 768,
           "bytes": 191332
+        },
+        "og": {
+          "key": "characters/images/星宿.og.b24f25.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%98%9F%E5%AE%BF.og.b24f25.jpg",
+          "hash": "b24f25",
+          "outputHash": "b24f251394ed56dab91cdeec6327fc01f59c624e3ffdcba3adb4fea5195f4f60",
+          "width": 512,
+          "height": 685,
+          "bytes": 131124
         }
       }
     },
@@ -3954,6 +5004,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c06419fa4b.png",
       "sourceHash": "d53973ca138749db2a712682483c4da2c33f66f94485b4615f0b69796684885e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -3986,6 +5037,15 @@
           "width": 512,
           "height": 769,
           "bytes": 152926
+        },
+        "og": {
+          "key": "characters/images/青渝.og.9125d5.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9D%92%E6%B8%9D.og.9125d5.jpg",
+          "hash": "9125d5",
+          "outputHash": "9125d5008b7c33ce19c6ec8d4b409ad62bdc601342dea76a17329dc160bda1be",
+          "width": 512,
+          "height": 769,
+          "bytes": 134389
         }
       }
     },
@@ -3993,6 +5053,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c066a7ba7a.png",
       "sourceHash": "cea49708bb900482364ecf7618a55401d72a06997fda8d96384dce48e86184c1",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4025,6 +5086,15 @@
           "width": 512,
           "height": 768,
           "bytes": 87412
+        },
+        "og": {
+          "key": "characters/images/希夷.og.db114f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B8%8C%E5%A4%B7.og.db114f.jpg",
+          "hash": "db114f",
+          "outputHash": "db114ffe0ed0916301c9f2a2f3a7d20b3836c3f9ad4845ba7306f0d92323ff83",
+          "width": 512,
+          "height": 768,
+          "bytes": 79654
         }
       }
     },
@@ -4032,6 +5102,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c0ec43c08d.png",
       "sourceHash": "b7d57aa511892b4654c8d8e0cbc84fce55672cc58620ceef29aa2d47120a742e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4064,6 +5135,15 @@
           "width": 512,
           "height": 769,
           "bytes": 150058
+        },
+        "og": {
+          "key": "characters/images/齐天麟.og.c35efa.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.og.c35efa.jpg",
+          "hash": "c35efa",
+          "outputHash": "c35efab68d95d92d4c4feb430d01c6da14528e336e190a232aa3d215308ba463",
+          "width": 512,
+          "height": 769,
+          "bytes": 126354
         }
       }
     },
@@ -4071,6 +5151,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c1431ab96d.png",
       "sourceHash": "0369ed3ed83a4643f90ddcc67b8c54402c04b9c0c723bd5c181537a814f9e88f",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4103,6 +5184,15 @@
           "width": 512,
           "height": 769,
           "bytes": 170292
+        },
+        "og": {
+          "key": "characters/images/凌天辰.og.25f63c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.og.25f63c.jpg",
+          "hash": "25f63c",
+          "outputHash": "25f63cee900b27c5dc3210d2663f968cba7ead67c35ef333170697c35701b5ea",
+          "width": 512,
+          "height": 769,
+          "bytes": 139744
         }
       }
     },
@@ -4110,6 +5200,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c1fb9923cd.png",
       "sourceHash": "5c0e96454e03989fbaa865caed2fad036e1819ea06353554bb85ef2f8dd4d556",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4142,6 +5233,15 @@
           "width": 512,
           "height": 768,
           "bytes": 185100
+        },
+        "og": {
+          "key": "characters/images/凌紫嫣.og.215991.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E7%B4%AB%E5%AB%A3.og.215991.jpg",
+          "hash": "215991",
+          "outputHash": "21599160d7a5aa788a78643ee6312116d94e63f6aa046c93859b15830cf535dd",
+          "width": 512,
+          "height": 768,
+          "bytes": 156913
         }
       }
     },
@@ -4149,6 +5249,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c1fdb3b5d1.png",
       "sourceHash": "8b2279dda68655483ea358dca3f6c49010c7a8ec20b45222d2b069ded204051c",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4181,6 +5282,15 @@
           "width": 575,
           "height": 768,
           "bytes": 141610
+        },
+        "og": {
+          "key": "characters/images/叶婷.og.ea9004.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E5%A9%B7.og.ea9004.jpg",
+          "hash": "ea9004",
+          "outputHash": "ea90041fb21e94d5fd0bb7ffa98072fac70f33a238d947ea48c7548e2a716908",
+          "width": 512,
+          "height": 684,
+          "bytes": 99954
         }
       }
     },
@@ -4188,6 +5298,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c226a12d15.png",
       "sourceHash": "e3d78d870aaf9c2dd1621e1e73ac090bf108f6f68bccb888f659f5e3bc6915db",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4220,6 +5331,15 @@
           "width": 512,
           "height": 769,
           "bytes": 101962
+        },
+        "og": {
+          "key": "characters/images/辟易川.og.9f9804.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%BE%9F%E6%98%93%E5%B7%9D.og.9f9804.jpg",
+          "hash": "9f9804",
+          "outputHash": "9f98048d02b55cb558a737f32eec34b099bb101de93ebe420818c48a53c286ca",
+          "width": 512,
+          "height": 769,
+          "bytes": 91298
         }
       }
     },
@@ -4227,6 +5347,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c229554114.png",
       "sourceHash": "2f4663eb5d1202d8558ecf7fa5bbf6d6fc418cec9c1c594faa8480ea824ef073",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4259,6 +5380,15 @@
           "width": 512,
           "height": 769,
           "bytes": 125940
+        },
+        "og": {
+          "key": "characters/images/阴丽华.og.433891.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B4%E4%B8%BD%E5%8D%8E.og.433891.jpg",
+          "hash": "433891",
+          "outputHash": "4338917a274a3dc4dd6e994f9c6592a0cfd868d9db7cd2a811c5f26bff181c6f",
+          "width": 512,
+          "height": 769,
+          "bytes": 105685
         }
       }
     },
@@ -4266,6 +5396,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c22bcd892b.png",
       "sourceHash": "163846076b0be052e8fcc3278a1179680827c9e5ccaae2731c224120cbb9af57",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4298,6 +5429,15 @@
           "width": 512,
           "height": 769,
           "bytes": 92676
+        },
+        "og": {
+          "key": "characters/images/李未晞.og.c4c1f6.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E6%9C%AA%E6%99%9E.og.c4c1f6.jpg",
+          "hash": "c4c1f6",
+          "outputHash": "c4c1f69b9f5fa4c5af68848c4d3928d0e99da9029e1138a78f579efeb86a3e38",
+          "width": 512,
+          "height": 769,
+          "bytes": 86192
         }
       }
     },
@@ -4305,6 +5445,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c22ed5fa30.png",
       "sourceHash": "e92de475744e83e9944212d70a02efad151da79c98cf731e7f40f168855e3bc4",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4337,6 +5478,15 @@
           "width": 512,
           "height": 769,
           "bytes": 86222
+        },
+        "og": {
+          "key": "characters/images/九歌.og.b00995.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B9%9D%E6%AD%8C.og.b00995.jpg",
+          "hash": "b00995",
+          "outputHash": "b00995658d52113a76197ac83b43c4462b9e3bc83abae29b932c3d8cfee1671f",
+          "width": 512,
+          "height": 769,
+          "bytes": 79674
         }
       }
     },
@@ -4344,6 +5494,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c23795c9d5.png",
       "sourceHash": "56079c02370b489b3abb5a2c36a5a3e4c988752d472b8cea46661ad67ad5f987",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4368,6 +5519,15 @@
           "width": 768,
           "height": 768,
           "bytes": 102266
+        },
+        "og": {
+          "key": "characters/images/柳青螭.og.5ecd10.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E9%9D%92%E8%9E%AD.og.5ecd10.jpg",
+          "hash": "5ecd10",
+          "outputHash": "5ecd10b57fde93796f080436bf4b0aabe6e7ffae3953e6e9448ec92ecc983784",
+          "width": 512,
+          "height": 512,
+          "bytes": 53527
         }
       }
     },
@@ -4375,6 +5535,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c239da5acf.png",
       "sourceHash": "bc023c96dbc452af5aaee4328cc387e0ea75ba1167825019767cda43abe3589d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4407,6 +5568,15 @@
           "width": 512,
           "height": 768,
           "bytes": 87264
+        },
+        "og": {
+          "key": "characters/images/侯景.og.13964f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BE%AF%E6%99%AF.og.13964f.jpg",
+          "hash": "13964f",
+          "outputHash": "13964ff9c2537a96295ab4d41cb2b8afbb5557cca4a846b785f7b8d7683451d4",
+          "width": 512,
+          "height": 768,
+          "bytes": 80109
         }
       }
     },
@@ -4414,6 +5584,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/19/6a0c23c8e522d.png",
       "sourceHash": "8663a6229a16d4b1095641330fd33d19c8181a4dedbba84ca677d7e2a78734aa",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4446,6 +5617,15 @@
           "width": 512,
           "height": 768,
           "bytes": 78884
+        },
+        "og": {
+          "key": "characters/images/朱离.og.e2319d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9C%B1%E7%A6%BB.og.e2319d.jpg",
+          "hash": "e2319d",
+          "outputHash": "e2319d755ea9b5b2ff51f788668e4bddae4e3faf85d7c87980cbbb7895a46cfd",
+          "width": 512,
+          "height": 768,
+          "bytes": 75807
         }
       }
     },
@@ -4453,6 +5633,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d320411d0f.png",
       "sourceHash": "a41e24a1eaa6e3ae81b6d33016ca0ecf4c8cb36f66dce77667d163e647cec704",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4485,6 +5666,15 @@
           "width": 512,
           "height": 768,
           "bytes": 102292
+        },
+        "og": {
+          "key": "characters/images/白玖璃.og.280a25.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E7%8E%96%E7%92%83.og.280a25.jpg",
+          "hash": "280a25",
+          "outputHash": "280a2597dae6c00a949580c950aeeb28c94c2e971641ee5e23629d9315b9f9a4",
+          "width": 512,
+          "height": 768,
+          "bytes": 88992
         }
       }
     },
@@ -4492,6 +5682,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d32271c875.png",
       "sourceHash": "988c575ca457d05e5eb82f3a7217366cad0eee5b73617b8ba6eec850a9b118c1",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4524,6 +5715,15 @@
           "width": 537,
           "height": 768,
           "bytes": 161404
+        },
+        "og": {
+          "key": "characters/images/小D.og.5b193a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B0%8FD.og.5b193a.jpg",
+          "hash": "5b193a",
+          "outputHash": "5b193ad685070b1e4fb7016b5fd55f3dadb50700b3bd26783d6a5f040b31da55",
+          "width": 512,
+          "height": 732,
+          "bytes": 129256
         }
       }
     },
@@ -4531,6 +5731,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d32498cf66.png",
       "sourceHash": "a1022f9b8d20b1e56bcf2077302d638d09eab1eda48728eb0b8bc3d759509e02",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4563,6 +5764,15 @@
           "width": 512,
           "height": 768,
           "bytes": 117958
+        },
+        "og": {
+          "key": "characters/images/叶倾心.og.563c53.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E5%80%BE%E5%BF%83.og.563c53.jpg",
+          "hash": "563c53",
+          "outputHash": "563c5303b4a22d6aa518485744832f6d20421049b1b36c4ccf380984117f94ae",
+          "width": 512,
+          "height": 768,
+          "bytes": 99639
         }
       }
     },
@@ -4570,6 +5780,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d344824fe3.png",
       "sourceHash": "653eb2c3c28940f426fae3c77060f481aed94b215964ed56310436e9ad997043",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4602,6 +5813,15 @@
           "width": 512,
           "height": 769,
           "bytes": 113218
+        },
+        "og": {
+          "key": "characters/images/舞弦琴.og.99f831.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%88%9E%E5%BC%A6%E7%90%B4.og.99f831.jpg",
+          "hash": "99f831",
+          "outputHash": "99f8310439293dfc8c2bec88aeb5f308702c00dff96c8f44e33336f67054d1c3",
+          "width": 512,
+          "height": 769,
+          "bytes": 98169
         }
       }
     },
@@ -4609,6 +5829,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d34eed1224.png",
       "sourceHash": "c88e635a6bea58e05d10f501f5c84ef7b43a13857017dee832d1a946d62cb6d6",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4641,6 +5862,15 @@
           "width": 512,
           "height": 768,
           "bytes": 96804
+        },
+        "og": {
+          "key": "characters/images/欧阳灵.og.54038d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%AC%A7%E9%98%B3%E7%81%B5.og.54038d.jpg",
+          "hash": "54038d",
+          "outputHash": "54038d66af854c295a463cb456b6a22aa0bc5383f64779bb9335e6f53cf4ec05",
+          "width": 512,
+          "height": 768,
+          "bytes": 86103
         }
       }
     },
@@ -4648,6 +5878,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d372502ecc.png",
       "sourceHash": "16d1b438f435f51e548ddc1700879fa09684b9e13ac8aff89a49e37542de6305",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4680,6 +5911,15 @@
           "width": 512,
           "height": 768,
           "bytes": 85116
+        },
+        "og": {
+          "key": "characters/images/凌阮阮.og.d91b94.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E9%98%AE%E9%98%AE.og.d91b94.jpg",
+          "hash": "d91b94",
+          "outputHash": "d91b94fa3571cdacab62888c17c752ddab82c9e4b23fdc2918cddc38dc82ce96",
+          "width": 512,
+          "height": 768,
+          "bytes": 75954
         }
       }
     },
@@ -4687,6 +5927,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d3758b8f24.png",
       "sourceHash": "05fd6d1510fe057456062644bf3a1dddc08550c3c939f3458ec95fbde8cbb5c7",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4719,6 +5960,15 @@
           "width": 512,
           "height": 768,
           "bytes": 103648
+        },
+        "og": {
+          "key": "characters/images/桃夭夭.og.ae794c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%A1%83%E5%A4%AD%E5%A4%AD.og.ae794c.jpg",
+          "hash": "ae794c",
+          "outputHash": "ae794c09d2baa6cf3613924cf3d9cc3b7fc1e7abf87e414571f742b1585a61db",
+          "width": 512,
+          "height": 768,
+          "bytes": 85548
         }
       }
     },
@@ -4726,6 +5976,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d37e2a17e2.png",
       "sourceHash": "7cd79ba35c9493d47fcc0f61455e455124f95542605a44d72e3b9d9acd55e5d1",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4758,6 +6009,15 @@
           "width": 615,
           "height": 768,
           "bytes": 92068
+        },
+        "og": {
+          "key": "characters/images/晏青.og.569ffe.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.og.569ffe.jpg",
+          "hash": "569ffe",
+          "outputHash": "569ffec0e6f0c1d755c1e53319e6fe8f3863217f041ac1145e0e76d9e00e9855",
+          "width": 512,
+          "height": 640,
+          "bytes": 64542
         }
       }
     },
@@ -4765,6 +6025,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d383aed23b.png",
       "sourceHash": "b3004fc1e521997e622eea4294f9a7114debb3fbf3ffc3a47f85bc8f3db3fef1",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4797,6 +6058,15 @@
           "width": 512,
           "height": 768,
           "bytes": 83278
+        },
+        "og": {
+          "key": "characters/images/杜月菲.og.3a00ed.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%9C%E6%9C%88%E8%8F%B2.og.3a00ed.jpg",
+          "hash": "3a00ed",
+          "outputHash": "3a00edd72529d3ddbb8cdaffc323a9051fef1fa295857824635e26c989e454cd",
+          "width": 512,
+          "height": 768,
+          "bytes": 72573
         }
       }
     },
@@ -4804,6 +6074,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d38a34b4ee.png",
       "sourceHash": "1fca2e03db2948da4460c5ec4e17f32cb3ece1e188227737d78924721b8d7fce",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4836,6 +6107,15 @@
           "width": 543,
           "height": 768,
           "bytes": 72672
+        },
+        "og": {
+          "key": "characters/images/楚玉璃.og.ccfdba.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%A5%9A%E7%8E%89%E7%92%83.og.ccfdba.jpg",
+          "hash": "ccfdba",
+          "outputHash": "ccfdba3c97b4237f3e6b36b4a76944a1d03c8743d7614c889c7adf2f39a88120",
+          "width": 512,
+          "height": 724,
+          "bytes": 64759
         }
       }
     },
@@ -4843,6 +6123,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d392aafe65.png",
       "sourceHash": "f42dcc14ca41eef38af97087ce6db0544f063b241204e33e3a05ee5da13203a3",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4875,6 +6156,15 @@
           "width": 512,
           "height": 768,
           "bytes": 114890
+        },
+        "og": {
+          "key": "characters/images/长孙镜华.og.122477.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%95%BF%E5%AD%99%E9%95%9C%E5%8D%8E.og.122477.jpg",
+          "hash": "122477",
+          "outputHash": "1224778de572433a111ca805cf579cd58fe21623da3c2f9ff5423afa7e866344",
+          "width": 512,
+          "height": 768,
+          "bytes": 94181
         }
       }
     },
@@ -4882,6 +6172,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d3a8ca682c.png",
       "sourceHash": "2df520590e887f4a12538f6eab299c1035a2359b74a8f785f2e80d132df54a70",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4914,6 +6205,15 @@
           "width": 615,
           "height": 768,
           "bytes": 80436
+        },
+        "og": {
+          "key": "characters/images/慕容无尘.og.68a3a2.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E6%97%A0%E5%B0%98.og.68a3a2.jpg",
+          "hash": "68a3a2",
+          "outputHash": "68a3a204c4de36031e7ea9e683f408407f3ac8255b72ddf922ad4c0ec1865455",
+          "width": 512,
+          "height": 640,
+          "bytes": 55786
         }
       }
     },
@@ -4921,6 +6221,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d3ac968bf1.png",
       "sourceHash": "a40bc629b10daba75eed56c031e6e16453acfac331c5d5c23374ab005e8a25de",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4953,6 +6254,15 @@
           "width": 542,
           "height": 768,
           "bytes": 109770
+        },
+        "og": {
+          "key": "characters/images/黑姬结灯.og.fd39a6.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.og.fd39a6.jpg",
+          "hash": "fd39a6",
+          "outputHash": "fd39a61ec2985a49cacb2d2a7b49c14c3c5eeb70a5efb08dd302a58d345d66d8",
+          "width": 512,
+          "height": 725,
+          "bytes": 82382
         }
       }
     },
@@ -4960,6 +6270,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d3e1729a28.png",
       "sourceHash": "3b111de5adf08301d37908ad82a09def5dc7f3750626e28c0cd07c8c5eeaccfa",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -4992,6 +6303,15 @@
           "width": 615,
           "height": 768,
           "bytes": 137296
+        },
+        "og": {
+          "key": "characters/images/白祈昼.og.06b4e6.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E7%A5%88%E6%98%BC.og.06b4e6.jpg",
+          "hash": "06b4e6",
+          "outputHash": "06b4e6d2f0f4eecdd48633034a87d96c6cbeb33a9a5b093c3d38b6bf0a959350",
+          "width": 512,
+          "height": 640,
+          "bytes": 84334
         }
       }
     },
@@ -4999,6 +6319,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d7aa83d0ed.png",
       "sourceHash": "2048810188b22018334b4db8ec2e49b5e8ad5ba7d509da5ea681562856088e39",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -5031,6 +6352,15 @@
           "width": 512,
           "height": 769,
           "bytes": 140686
+        },
+        "og": {
+          "key": "characters/images/萌梦.og.5c21d9.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%8C%E6%A2%A6.og.5c21d9.jpg",
+          "hash": "5c21d9",
+          "outputHash": "5c21d952ec830e36cad278b9907d0580051db87bf7ecf57e90869a91b9ffef05",
+          "width": 512,
+          "height": 769,
+          "bytes": 118164
         }
       }
     },
@@ -5038,6 +6368,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d906620b53.png",
       "sourceHash": "28ad879832821d229ae935f178a57fac113bd62c4ca8a5d19576e077c598f9cd",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -5070,6 +6401,15 @@
           "width": 543,
           "height": 768,
           "bytes": 157012
+        },
+        "og": {
+          "key": "characters/images/青练.og.cdd727.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9D%92%E7%BB%83.og.cdd727.jpg",
+          "hash": "cdd727",
+          "outputHash": "cdd7277e365c877df4a62ce4fe21561ad4e8fbf70ce683f6f57c3c4bd2aead65",
+          "width": 512,
+          "height": 725,
+          "bytes": 125196
         }
       }
     },
@@ -5077,6 +6417,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/20/6a0d9079a270b.png",
       "sourceHash": "1b7b466df5447d3833c31c6522a0e78dfe5f01ec1f5e05fd0cb95ee0b4b8e447",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v49",
@@ -5121,6 +6462,15 @@
           "width": 512,
           "height": 768,
           "bytes": 138454
+        },
+        "og": {
+          "key": "characters/images/绛鳞王.og.d29637.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BB%9B%E9%B3%9E%E7%8E%8B.og.d29637.jpg",
+          "hash": "d29637",
+          "outputHash": "d2963794b835665cc99a0956a12d6d6b7ef5edbb81f02f2d3cbf5d7cef15e302",
+          "width": 512,
+          "height": 768,
+          "bytes": 108588
         }
       }
     },
@@ -5128,6 +6478,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png",
       "sourceHash": "eeb99fb1a6e5deb46ff41b289cf38787ecf043a9ed438050ee45523893dbe9a5",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5156,6 +6507,15 @@
           "width": 512,
           "height": 768,
           "bytes": 118756
+        },
+        "og": {
+          "key": "characters/images/璃宫花火.og.0d2f0c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB.og.0d2f0c.jpg",
+          "hash": "0d2f0c",
+          "outputHash": "0d2f0ccae3ec29fa71bb31b30ce6b4b5b586f6e1a48d06f88a9f468c251ba6da",
+          "width": 512,
+          "height": 768,
+          "bytes": 101272
         }
       }
     },
@@ -5163,6 +6523,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/01/6a1c5de8a2615.png",
       "sourceHash": "b9ce8a0a0d6e8460f5b973b0d81dc340acd1164f0f1646aaf5177b04edc9a317",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5191,6 +6552,15 @@
           "width": 576,
           "height": 768,
           "bytes": 81600
+        },
+        "og": {
+          "key": "characters/images/小翠.og.bf6b8f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B0%8F%E7%BF%A0.og.bf6b8f.jpg",
+          "hash": "bf6b8f",
+          "outputHash": "bf6b8f3fe5c950984d464b9673a983b2d29114b5a9163e9b26b18fd850efc72e",
+          "width": 512,
+          "height": 683,
+          "bytes": 61898
         }
       }
     },
@@ -5198,6 +6568,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/01/6a1cf19bbae5e.png",
       "sourceHash": "25b864e6c6156b29981ae8e8967459debf8d4102a0ab62b0c7c2b6f9eb1a2340",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5226,6 +6597,15 @@
           "width": 512,
           "height": 768,
           "bytes": 83854
+        },
+        "og": {
+          "key": "characters/images/万璇玑.og.603b43.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B8%87%E7%92%87%E7%8E%91.og.603b43.jpg",
+          "hash": "603b43",
+          "outputHash": "603b4359e2e9918c6654bb38485fbbf0711ef9ffbc2f0da916afef0a6e723c8c",
+          "width": 512,
+          "height": 768,
+          "bytes": 77722
         }
       }
     },
@@ -5233,6 +6613,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/04/6a210f67bc6da.png",
       "sourceHash": "df18726591cd99acc001b0c0b4d2afbf85eae0c5a3f757c44fd6de50e09bf9c2",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5261,6 +6642,15 @@
           "width": 575,
           "height": 768,
           "bytes": 209940
+        },
+        "og": {
+          "key": "characters/images/星宿.og.28236d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%98%9F%E5%AE%BF.og.28236d.jpg",
+          "hash": "28236d",
+          "outputHash": "28236dc2eeaff93149132cf7f657a85b2ae0545dc901cb2e1825da82e3ac34fe",
+          "width": 512,
+          "height": 684,
+          "bytes": 133007
         }
       }
     },
@@ -5268,6 +6658,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/04/6a21118a598c8.png",
       "sourceHash": "cf2eb06c836038968a85ac070f94ab121f825020ddf09667cd028736b6e1d340",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5296,6 +6687,15 @@
           "width": 512,
           "height": 768,
           "bytes": 102390
+        },
+        "og": {
+          "key": "characters/images/金玉满.og.b631de.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%87%91%E7%8E%89%E6%BB%A1.og.b631de.jpg",
+          "hash": "b631de",
+          "outputHash": "b631dea715349d3c4b02a9b986dc8d2342d322a3e14d43cef9af3e1bd82fbd5a",
+          "width": 512,
+          "height": 768,
+          "bytes": 96080
         }
       }
     },
@@ -5303,6 +6703,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249687d9f15.png",
       "sourceHash": "f775bea533ecb3f976c4bc12c7c511e510d8dcba91490c4772f0900086c58159",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5331,6 +6732,15 @@
           "width": 615,
           "height": 768,
           "bytes": 93530
+        },
+        "og": {
+          "key": "characters/images/万金柝.og.9c801a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B8%87%E9%87%91%E6%9F%9D.og.9c801a.jpg",
+          "hash": "9c801a",
+          "outputHash": "9c801a2312375eb2de4da3a26955d6b25b03ff1b20a9fe4babdd010117fde138",
+          "width": 512,
+          "height": 640,
+          "bytes": 61473
         }
       }
     },
@@ -5338,6 +6748,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a2496e980506.png",
       "sourceHash": "8e44abb3cac565ac035c977af4d7eade55695a3ebf42cc10145970b6078327d7",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5366,6 +6777,15 @@
           "width": 512,
           "height": 769,
           "bytes": 141764
+        },
+        "og": {
+          "key": "characters/images/红绡.og.550d28.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E7%BB%A1.og.550d28.jpg",
+          "hash": "550d28",
+          "outputHash": "550d285c66396b46e16f8ecb15696654f64a818614f03598dcc49aebe8f61c95",
+          "width": 512,
+          "height": 769,
+          "bytes": 119631
         }
       }
     },
@@ -5373,6 +6793,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a2497102d445.png",
       "sourceHash": "fced766b201681f92dc19de395a4cf28505a157656d6e54ba93cd391fb6892c6",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5401,6 +6822,15 @@
           "width": 512,
           "height": 768,
           "bytes": 51602
+        },
+        "og": {
+          "key": "characters/images/宫银叶.og.c55143.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%AB%E9%93%B6%E5%8F%B6.og.c55143.jpg",
+          "hash": "c55143",
+          "outputHash": "c55143a4a1efdd6c4c864156785104f6215a6edc0cfc600bd240988d46fede68",
+          "width": 512,
+          "height": 768,
+          "bytes": 60812
         }
       }
     },
@@ -5408,6 +6838,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24973ddee21.png",
       "sourceHash": "8a8f271859b58b679a696deab3481621d186d3f750e0596046610060a7601f6b",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5444,6 +6875,15 @@
           "width": 512,
           "height": 768,
           "bytes": 109158
+        },
+        "og": {
+          "key": "characters/images/小显示.og.8c2bfc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B0%8F%E6%98%BE%E7%A4%BA.og.8c2bfc.jpg",
+          "hash": "8c2bfc",
+          "outputHash": "8c2bfcbe392fdd85c26d678a779d07ce0c3c04d5dff6824072c36afef4d47ef6",
+          "width": 512,
+          "height": 768,
+          "bytes": 100026
         }
       }
     },
@@ -5451,6 +6891,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249785b7cbe.webp",
       "sourceHash": "2c64f27515e8950f125e8695a33f0e4c3e65d6f3e21a155209f1d8d67601f22e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5479,6 +6920,15 @@
           "width": 768,
           "height": 768,
           "bytes": 127024
+        },
+        "og": {
+          "key": "characters/images/柳青螭.og.396097.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E9%9D%92%E8%9E%AD.og.396097.jpg",
+          "hash": "396097",
+          "outputHash": "396097dd32307f2ce9acb0f0dec3fbd7388bc8fec4160b22a4c9655dacac8732",
+          "width": 512,
+          "height": 512,
+          "bytes": 58096
         }
       }
     },
@@ -5486,6 +6936,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a2497ffe2232.webp",
       "sourceHash": "e6e33fb6a79e7148132764e92cf9d3ab62b3e520161ead7e62fdab0c8a7e0b02",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5514,6 +6965,15 @@
           "width": 768,
           "height": 768,
           "bytes": 95562
+        },
+        "og": {
+          "key": "characters/images/柳舞蝶.og.7541c5.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E8%88%9E%E8%9D%B6.og.7541c5.jpg",
+          "hash": "7541c5",
+          "outputHash": "7541c5c638a04da8aad4d68661cad6a11a6c90d91e1c82507c798ade71156f56",
+          "width": 512,
+          "height": 512,
+          "bytes": 49887
         }
       }
     },
@@ -5521,6 +6981,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24983c2cfae.png",
       "sourceHash": "f699c582d0f7090dd59f6e7bd92b016a26c4243f4bbfeab9c1850774464daa68",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5549,6 +7010,15 @@
           "width": 512,
           "height": 768,
           "bytes": 130082
+        },
+        "og": {
+          "key": "characters/images/紫澪.og.0b835d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%B4%AB%E6%BE%AA.og.0b835d.jpg",
+          "hash": "0b835d",
+          "outputHash": "0b835d2d0feec61f094ca7e9036b2d5a225ff997f4fb915b6ff701133227e1b8",
+          "width": 512,
+          "height": 768,
+          "bytes": 112593
         }
       }
     },
@@ -5556,6 +7026,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24987e731ee.png",
       "sourceHash": "229cec176da099c57147168efc5f13f15fbd513e65253d2d15b2481b9c09deb2",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5584,6 +7055,15 @@
           "width": 512,
           "height": 768,
           "bytes": 99492
+        },
+        "og": {
+          "key": "characters/images/叶焚渊.og.1b842b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E7%84%9A%E6%B8%8A.og.1b842b.jpg",
+          "hash": "1b842b",
+          "outputHash": "1b842b9c71255818cdd323cbe27b5f06bce4e0ca8a071b3d5e0839b4b0696673",
+          "width": 512,
+          "height": 768,
+          "bytes": 87772
         }
       }
     },
@@ -5591,6 +7071,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249a7335036.png",
       "sourceHash": "b5d21d1b8d00d760aa57451ea114fd74de3d2e7bec3cfb4b4a4cfa2221985e73",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5619,6 +7100,15 @@
           "width": 512,
           "height": 769,
           "bytes": 153146
+        },
+        "og": {
+          "key": "characters/images/乔梦玉.og.efce1e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B9%94%E6%A2%A6%E7%8E%89.og.efce1e.jpg",
+          "hash": "efce1e",
+          "outputHash": "efce1e87bbc3bc1db1aa0b730c6d1f74cfde414a3450e2fa112505bb37defc27",
+          "width": 512,
+          "height": 769,
+          "bytes": 136915
         }
       }
     },
@@ -5626,6 +7116,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249a8b59da6.png",
       "sourceHash": "5a6e999a9aecd9552fb231fcbc2e1d3b769e2b52552b3153fbb0cc7fabdb3e05",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5654,6 +7145,15 @@
           "width": 512,
           "height": 768,
           "bytes": 158498
+        },
+        "og": {
+          "key": "characters/images/阳宇.og.253e99.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B3%E5%AE%87.og.253e99.jpg",
+          "hash": "253e99",
+          "outputHash": "253e99511f1da3afe1d2d5095d33132d18515303ccace9fe6d91a06ebb2b0a48",
+          "width": 512,
+          "height": 768,
+          "bytes": 131184
         }
       }
     },
@@ -5661,6 +7161,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249b8b4c166.png",
       "sourceHash": "2335ab9d283dac3373d5690e3bd6e1e0076fd8c39aa397bf96811df4921fb3bb",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5689,6 +7190,15 @@
           "width": 512,
           "height": 769,
           "bytes": 138424
+        },
+        "og": {
+          "key": "characters/images/林寒绾.og.99a987.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E5%AF%92%E7%BB%BE.og.99a987.jpg",
+          "hash": "99a987",
+          "outputHash": "99a9874a6ad0b3ad8b0c47016f310b3516758ee343c2603e7192df28d1fc31c4",
+          "width": 512,
+          "height": 769,
+          "bytes": 116923
         }
       }
     },
@@ -5696,6 +7206,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249ba3e3222.png",
       "sourceHash": "415f38d280ab94487e9bc3d928ee2c38e9de1579c74f6cef54023fbeffcf6e6f",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5724,6 +7235,15 @@
           "width": 512,
           "height": 768,
           "bytes": 83612
+        },
+        "og": {
+          "key": "characters/images/玄璃.og.37f06e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E7%92%83.og.37f06e.jpg",
+          "hash": "37f06e",
+          "outputHash": "37f06ecf66e26b93dd8085e5386db99dbc52da4753d3341581e83cee0e0e10b8",
+          "width": 512,
+          "height": 768,
+          "bytes": 80754
         }
       }
     },
@@ -5731,6 +7251,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249c050921f.png",
       "sourceHash": "e8ed44401ebb736e712b85af940f9d299fcf08a162dc53ae718323ce74953454",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5759,6 +7280,15 @@
           "width": 512,
           "height": 768,
           "bytes": 114520
+        },
+        "og": {
+          "key": "characters/images/元容.og.454649.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.og.454649.jpg",
+          "hash": "454649",
+          "outputHash": "454649966bf59c1ca5e671b7030d7e9d841bc6ff3acf389c8a3df297a82410b8",
+          "width": 512,
+          "height": 768,
+          "bytes": 104309
         }
       }
     },
@@ -5766,6 +7296,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249c4671c78.png",
       "sourceHash": "e48129fcfff1fa45e9a0c6d522d13fefcebb1da289e763557098f0da8aa0285d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5794,6 +7325,15 @@
           "width": 512,
           "height": 768,
           "bytes": 134958
+        },
+        "og": {
+          "key": "characters/images/云糯糯.og.eaf285.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BA%91%E7%B3%AF%E7%B3%AF.og.eaf285.jpg",
+          "hash": "eaf285",
+          "outputHash": "eaf28520c9bb453869b573b1aefef5af66a9ed21631d1de891d8aaef930c965f",
+          "width": 512,
+          "height": 768,
+          "bytes": 119562
         }
       }
     },
@@ -5801,6 +7341,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249d4d6d571.png",
       "sourceHash": "5c83fd431e012531d0e1ca0e42615652a8903e1ec63b42ddb3db2218835aab12",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5829,6 +7370,15 @@
           "width": 512,
           "height": 768,
           "bytes": 145696
+        },
+        "og": {
+          "key": "characters/images/慕容初袖.og.9c6f3b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.9c6f3b.jpg",
+          "hash": "9c6f3b",
+          "outputHash": "9c6f3ba9b00d2029fecacd287f27b8680e222c8d554a98bc84020f99c54cc5db",
+          "width": 512,
+          "height": 768,
+          "bytes": 124876
         }
       }
     },
@@ -5836,6 +7386,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249db19cfbb.png",
       "sourceHash": "82ed91e1cc0c606ac5bb75f6bb38ccde6c40a8eaee4b2db7f0098d61974d886e",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5864,6 +7415,15 @@
           "width": 512,
           "height": 768,
           "bytes": 144252
+        },
+        "og": {
+          "key": "characters/images/顾长枫.og.d5f46f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E9%95%BF%E6%9E%AB.og.d5f46f.jpg",
+          "hash": "d5f46f",
+          "outputHash": "d5f46fd517d2433b8ff64c1236660017860108c9ce3a9f3aeb40669cf97f1a21",
+          "width": 512,
+          "height": 768,
+          "bytes": 124216
         }
       }
     },
@@ -5871,6 +7431,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249ea3ddeda.png",
       "sourceHash": "c66e20195a17f769933a19c3031838d46373b0624778571ca997ec2b83b01c0d",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5899,6 +7460,15 @@
           "width": 512,
           "height": 768,
           "bytes": 109966
+        },
+        "og": {
+          "key": "characters/images/璃杏.og.39a421.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%92%83%E6%9D%8F.og.39a421.jpg",
+          "hash": "39a421",
+          "outputHash": "39a421b8e1966727fb0addb65e72420a690bafdd778973717faac303c6e8425e",
+          "width": 512,
+          "height": 768,
+          "bytes": 102023
         }
       }
     },
@@ -5906,6 +7476,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249efcee3e9.png",
       "sourceHash": "cd089b08427ca29d63b8d88144a3b3433428916bdb09d5843abf4cd72d6c7eef",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5934,6 +7505,15 @@
           "width": 576,
           "height": 768,
           "bytes": 170676
+        },
+        "og": {
+          "key": "characters/images/青木璇.og.b1eb6c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9D%92%E6%9C%A8%E7%92%87.og.b1eb6c.jpg",
+          "hash": "b1eb6c",
+          "outputHash": "b1eb6c21936ee563b75f11e12937fde5f312b85725136c67b3f2d46825d4238f",
+          "width": 512,
+          "height": 683,
+          "bytes": 117204
         }
       }
     },
@@ -5941,6 +7521,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249f94a8b9b.png",
       "sourceHash": "102b15b01a556b801b9784f6d35a794e46c4bcf48017ee6417d8e35e69f1771a",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -5969,6 +7550,15 @@
           "width": 512,
           "height": 769,
           "bytes": 161064
+        },
+        "og": {
+          "key": "characters/images/幽悦.og.d1647c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BD%E6%82%A6.og.d1647c.jpg",
+          "hash": "d1647c",
+          "outputHash": "d1647c144277ec3a819c1269756c02ed28810ecddbb5097f526e95b50701489e",
+          "width": 512,
+          "height": 769,
+          "bytes": 143560
         }
       }
     },
@@ -5976,6 +7566,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a249fca25c0a.png",
       "sourceHash": "8f66dac1fc8e9a9f841e751588197c7878cd7f971ede3ff6952593cf95f37108",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -6004,6 +7595,15 @@
           "width": 512,
           "height": 768,
           "bytes": 151088
+        },
+        "og": {
+          "key": "characters/images/林若悠.og.c8eadc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.og.c8eadc.jpg",
+          "hash": "c8eadc",
+          "outputHash": "c8eadca8a812e61d25cbd0a43c78fdd9cc2c9f1b499e514f9c13037526691144",
+          "width": 512,
+          "height": 768,
+          "bytes": 129073
         }
       }
     },
@@ -6011,6 +7611,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24a010b9e66.png",
       "sourceHash": "83d940476d0e73f6a256c604785b732492c8c1aba3f981b2f55ae1cdf4bbd888",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -6039,6 +7640,15 @@
           "width": 512,
           "height": 768,
           "bytes": 148164
+        },
+        "og": {
+          "key": "characters/images/冥霜儿.og.9784ce.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%86%A5%E9%9C%9C%E5%84%BF.og.9784ce.jpg",
+          "hash": "9784ce",
+          "outputHash": "9784ced146c8b3ba29e583b8df953b9627b2a0a466f43a0951752479776fbdc9",
+          "width": 512,
+          "height": 768,
+          "bytes": 125342
         }
       }
     },
@@ -6046,6 +7656,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24a036e015a.png",
       "sourceHash": "3b99b19af197cebe46632c6111f407637ca16b973ba72e87be0b3ba915bf3c46",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -6074,6 +7685,15 @@
           "width": 512,
           "height": 769,
           "bytes": 106780
+        },
+        "og": {
+          "key": "characters/images/苏珞刹.og.bd41ba.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%8F%9E%E5%88%B9.og.bd41ba.jpg",
+          "hash": "bd41ba",
+          "outputHash": "bd41ba09fc54f47312c55acc2e158c5fcab06a0186bd78e49c20449b97b4b671",
+          "width": 512,
+          "height": 769,
+          "bytes": 98063
         }
       }
     },
@@ -6081,6 +7701,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24fcfd43387.png",
       "sourceHash": "b745aad5cbc3f261358143eb40b020995365f06fae8f050cdb389ba824788ba1",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -6109,6 +7730,15 @@
           "width": 512,
           "height": 768,
           "bytes": 95096
+        },
+        "og": {
+          "key": "characters/images/海伊.og.0a11e1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B5%B7%E4%BC%8A.og.0a11e1.jpg",
+          "hash": "0a11e1",
+          "outputHash": "0a11e15ffbee24cce8bb97c1877f307831aade0f10545ad72a1641dac4370aa1",
+          "width": 512,
+          "height": 768,
+          "bytes": 82619
         }
       }
     },
@@ -6116,6 +7746,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a24fefb7c8e8.png",
       "sourceHash": "bae9b78877c770e386d4cc91207eaa2c006b8764d7982414c615d3df4f9e7401",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -6144,6 +7775,15 @@
           "width": 512,
           "height": 768,
           "bytes": 110088
+        },
+        "og": {
+          "key": "characters/images/白疏影.og.f2c415.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E7%96%8F%E5%BD%B1.og.f2c415.jpg",
+          "hash": "f2c415",
+          "outputHash": "f2c415e4d6e205390a00097ccdc8fa40bb6c6b43ff143f13570f631b051fb92c",
+          "width": 512,
+          "height": 768,
+          "bytes": 91992
         }
       }
     },
@@ -6151,6 +7791,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/07/6a2500200a15f.png",
       "sourceHash": "7c58749702dd1c116c7fc99cafc2665eccad40aed7693f2da2409a919a344c88",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v50",
@@ -6179,6 +7820,15 @@
           "width": 512,
           "height": 769,
           "bytes": 101440
+        },
+        "og": {
+          "key": "characters/images/公孙清.og.651193.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%AC%E5%AD%99%E6%B8%85.og.651193.jpg",
+          "hash": "651193",
+          "outputHash": "651193a9c226d75e14fab0dcaad4d50398d446c9049ccf935c9fd2cd1993a8aa",
+          "width": 512,
+          "height": 769,
+          "bytes": 88987
         }
       }
     },
@@ -6186,6 +7836,7 @@
       "sourceUrl": "https://free-img.400040.xyz/4/2026/06/10/6a28ceb9ac6ff.png",
       "sourceHash": "54d3a90752eed9b0400ca0c44feb20adde1b74d27d646ab17d8f60e1d7cfd6e9",
       "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
       "usages": [
         {
           "version": "v51",
@@ -6210,6 +7861,15 @@
           "width": 512,
           "height": 768,
           "bytes": 134652
+        },
+        "og": {
+          "key": "characters/images/许千寻.og.feece0.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%AE%B8%E5%8D%83%E5%AF%BB.og.feece0.jpg",
+          "hash": "feece0",
+          "outputHash": "feece040fbb6e795966653b038101cea34cf231b52c3de7665959a15ce61b46f",
+          "width": 512,
+          "height": 768,
+          "bytes": 108160
         }
       }
     }
