@@ -1850,24 +1850,47 @@ img {
   overflow-wrap: anywhere;
 }
 
-.c-markdown-body ul,
-.c-markdown-body ol {
+.c-markdown-body ul {
   display: grid;
   gap: 0.3125rem;
-  padding-left: 0;
+  padding-left: 1.25rem;
   list-style: none;
 }
 
-.c-markdown-body li {
-  padding-left: 1em;
-  text-indent: -1em;
+.c-markdown-body ol {
+  display: grid;
+  gap: 0.3125rem;
+  padding-left: 1.5rem;
+  list-style: none;
+  counter-reset: general-ol-counter;
 }
 
-.c-markdown-body li::before {
+.c-markdown-body ul li {
+  padding-left: 1.25rem;
+  text-indent: -1.25rem;
+}
+
+.c-markdown-body ol li {
+  padding-left: 1.5rem;
+  text-indent: -1.5rem;
+  counter-increment: general-ol-counter;
+}
+
+.c-markdown-body ul li::before {
   content: "•";
   color: var(--gold-bright);
   margin-right: 0.5em;
   font-weight: 700;
+}
+
+.c-markdown-body ol li::before {
+  content: counter(general-ol-counter) ".";
+  color: var(--gold-bright);
+  margin-right: 0.5rem;
+  font-weight: 700;
+  display: inline-block;
+  text-align: right;
+  width: 1rem;
 }
 
 .c-markdown-body strong {
@@ -1914,9 +1937,7 @@ img {
   top: 0;
   z-index: var(--z-sticky);
   width: 100%;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  background: rgba(13, 16, 12, 0.85);
+  background: var(--bg);
   border-bottom: 0.0625rem solid var(--line);
 }
 
@@ -2104,7 +2125,7 @@ img {
 .c-character-detail__portrait-frame {
   position: relative;
   overflow: hidden;
-  aspect-ratio: 2 / 3;
+  aspect-ratio: var(--character-image-aspect, 2 / 3);
   border: 0.0625rem solid rgba(211, 177, 99, 0.25);
   border-radius: 0.125rem;
   background: #080b07;
@@ -2155,6 +2176,7 @@ img {
   position: absolute;
   inset: 0.1875rem;
   pointer-events: none;
+  z-index: 2;
   background-image:
     linear-gradient(to right, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
     linear-gradient(to bottom, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
@@ -2419,16 +2441,16 @@ img {
 }
 
 /* List items */
-.c-character-detail__reader-panel .c-markdown-body ul,
-.c-character-detail__reader-panel .c-markdown-body ol {
+/* List items */
+.c-character-detail__reader-panel .c-markdown-body ul {
   display: grid;
   gap: 0.625rem;
-  padding-left: 0.25rem;
+  padding-left: 1.25rem;
   margin: 0.5rem 0;
   list-style: none !important;
 }
 
-.c-character-detail__reader-panel .c-markdown-body li {
+.c-character-detail__reader-panel .c-markdown-body ul li {
   padding-left: 1.25rem;
   text-indent: -1.25rem;
   margin-bottom: 0.25rem;
@@ -2437,7 +2459,7 @@ img {
   line-height: 1.8;
 }
 
-.c-character-detail__reader-panel .c-markdown-body li::before {
+.c-character-detail__reader-panel .c-markdown-body ul li::before {
   content: "✦";
   color: rgba(228, 200, 120, 0.7);
   margin-right: 0.625rem;
@@ -2445,6 +2467,37 @@ img {
   vertical-align: middle;
   display: inline-block;
   transform: translateY(-0.0625rem);
+}
+
+.c-character-detail__reader-panel .c-markdown-body ol {
+  display: grid;
+  gap: 0.625rem;
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+  list-style: none !important;
+  counter-reset: reader-ol-counter;
+}
+
+.c-character-detail__reader-panel .c-markdown-body ol li {
+  padding-left: 1.5rem;
+  text-indent: -1.5rem;
+  margin-bottom: 0.25rem;
+  color: #e2d7be;
+  font-size: 0.94rem;
+  line-height: 1.8;
+  counter-increment: reader-ol-counter;
+}
+
+.c-character-detail__reader-panel .c-markdown-body ol li::before {
+  content: counter(reader-ol-counter) ".";
+  color: rgba(228, 200, 120, 0.7);
+  margin-right: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: var(--font-serif);
+  display: inline-block;
+  text-align: right;
+  width: 1rem;
 }
 
 @media (max-width: 93.75rem) {
@@ -3494,6 +3547,67 @@ img {
   z-index: var(--z-modal-fg);
 }
 
+.c-character-detail__bottom-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 0.0625rem dashed var(--line);
+}
+
+.c-character-detail__bottom-nav-btn {
+  display: flex;
+  flex-direction: column;
+  padding: 0.875rem 1.25rem;
+  border-radius: 0.1875rem;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  background: rgba(200, 164, 90, 0.02);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  text-decoration: none;
+}
+
+.c-character-detail__bottom-nav-btn--prev {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.c-character-detail__bottom-nav-btn--next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.c-character-detail__bottom-nav-btn:hover:not(.c-character-detail__bottom-nav-btn--disabled) {
+  background: rgba(200, 164, 90, 0.06);
+  border-color: rgba(211, 177, 99, 0.35);
+  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+  transform: translateY(-0.0625rem);
+}
+
+.c-character-detail__bottom-nav-btn--disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.c-character-detail__bottom-nav-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.25rem;
+}
+
+.c-character-detail__bottom-nav-name {
+  font-size: 1.0625rem;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+
+.c-character-detail__bottom-nav-btn:hover:not(.c-character-detail__bottom-nav-btn--disabled) .c-character-detail__bottom-nav-name {
+  color: #fff;
+}
+
 @media (max-width: 45rem) {
   .c-character-detail {
     --detail-gap: 0.875rem;
@@ -3515,15 +3629,30 @@ img {
   }
 
   .c-character-detail__portrait-panel {
-    position: static;
+    position: relative;
+    top: auto;
+    z-index: 0;
+    overflow: hidden;
     padding: 0.625rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-shadow:
+      inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.08),
+      0 0.5rem 1.5rem rgba(0, 0, 0, 0.45),
+      0 0 0.75rem rgba(13, 16, 12, 0.3);
   }
 
   .c-character-detail__portrait-frame {
     max-height: 58dvh;
+    min-height: 0;
+    width: auto;
+    max-width: 100%;
   }
 
   .c-character-detail__reader-panel {
+    position: relative;
+    z-index: 1;
     min-height: auto;
     padding: 0.9375rem;
   }
@@ -3549,5 +3678,15 @@ img {
   .c-character-detail__reader-panel .c-markdown-body {
     font-size: 0.94rem;
     line-height: 1.85;
+  }
+
+  .c-character-detail__bottom-nav {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    gap: 0.75rem;
+  }
+
+  .c-character-detail__bottom-nav-name {
+    font-size: 0.95rem;
   }
 }
