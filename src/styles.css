@@ -1447,6 +1447,7 @@ img {
 .c-character-modal__media .c-character-modal__media-image--thumb.is-hidden {
   opacity: 0;
   pointer-events: none;
+  transition: opacity 0s ease 180ms;
 }
 
 .c-character-modal__media .c-character-modal__media-image--large {
