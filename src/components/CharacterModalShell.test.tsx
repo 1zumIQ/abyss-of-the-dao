@@ -88,7 +88,7 @@ function currentLinPath() {
 }
 
 function currentLinModalPath() {
-  return '/(.)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+  return '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
 }
 
 function currentQiaoPath() {
@@ -96,7 +96,7 @@ function currentQiaoPath() {
 }
 
 function currentQiaoModalPath() {
-  return '/(.)v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+  return '/v51/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
 }
 
 function currentHuoPath() {
@@ -104,15 +104,19 @@ function currentHuoPath() {
 }
 
 function currentHuoModalPath() {
-  return '/(.)v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
+  return '/v51/modal/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
 }
 
 function versionedLinModalPath(version: VersionKey) {
-  return `/(.)${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
+  return version === 'v51'
+    ? currentLinModalPath()
+    : `/v51/modal/${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
 }
 
 function versionedQiaoModalPath(version: VersionKey) {
-  return `/(.)${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
+  return version === 'v51'
+    ? currentQiaoModalPath()
+    : `/v51/modal/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
 }
 
 function getPreloadedImageHref(href: string): HTMLLinkElement | null {
@@ -285,6 +289,7 @@ function renderShellElement({
   shareLanding,
   closeToPath,
   modalRouteScope,
+  backgroundSearch,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -295,6 +300,7 @@ function renderShellElement({
   shareLanding?: ShareLandingPayload;
   closeToPath?: import('next').Route;
   modalRouteScope?: 'changelog';
+  backgroundSearch?: string;
 } = {}) {
   const sequenceVersion = navigationVersion ?? version;
   const navigationEntries = navigationCharacters.map((item) => ({
@@ -309,6 +315,7 @@ function renderShellElement({
         <ModalInteractionProvider
           initialState={{
             variant: modalRouteScope === 'changelog' ? 'changelog' : 'gallery',
+            backgroundSearch,
             closeToPath,
             navigationVersion,
             navigationEntries,
@@ -834,7 +841,6 @@ describe('CharacterModalShell', () => {
 
   it('routes changelog-scoped previous and next navigation through the changelog modal path without modal query', async () => {
     const user = userEvent.setup();
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
     window.history.replaceState({}, '', currentLinPath());
     renderShell({ character: lin, navigationCharacters: [lin, qiao], modalRouteScope: 'changelog' });
     await waitForPreferenceHydration();
@@ -843,11 +849,6 @@ describe('CharacterModalShell', () => {
 
     expect(replaceMock).toHaveBeenLastCalledWith('/changelog/(..)v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
-    await waitFor(() => {
-      expect(replaceStateSpy).toHaveBeenLastCalledWith(expect.anything(), '', currentQiaoPath());
-    });
-
-    replaceStateSpy.mockRestore();
   });
 
   it('prefetches the previous and next modal routes and thumbnails without preloading full portraits', async () => {
@@ -1229,6 +1230,22 @@ describe('CharacterModalShell', () => {
     });
   });
 
+  it('keeps gallery background filters on hidden version-change routes', async () => {
+    const user = userEvent.setup();
+    renderShell({
+      backgroundSearch: '?q=%E6%9E%97&gender=%E5%A5%B3&share=x&fragment=y',
+    });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('combobox', { name: '详情版本' }));
+    await user.click(await screen.findByRole('option', { name: '4.9' }));
+
+    expect(replaceMock).toHaveBeenCalledWith(
+      `${versionedLinModalPath('v49')}?q=%E6%9E%97&gender=%E5%A5%B3`,
+      MODAL_NAVIGATION_OPTIONS,
+    );
+  });
+
   it('clears provider share context when changing versions inside the modal', async () => {
     const user = userEvent.setup();
     render(
@@ -1355,6 +1372,7 @@ describe('CharacterModalShell', () => {
       },
       navigationCharacters: [lin, qiao],
       version: 'v51',
+      navigationVersion: 'v51',
     });
     await waitForPreferenceHydration();
 
@@ -1398,7 +1416,7 @@ describe('CharacterModalShell', () => {
 
     expect(missingVersionOption).toHaveAttribute('data-disabled');
     await user.click(missingVersionOption);
-    expect(replaceMock).not.toHaveBeenCalledWith('/(.)v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).not.toHaveBeenCalledWith('/v50/modal/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('swipes left on mobile to replace the route with the next character without modal return depth', async () => {

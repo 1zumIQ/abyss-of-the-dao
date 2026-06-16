@@ -209,7 +209,6 @@ describe('App', () => {
 
   it('uses canonical detail hrefs and opens cards through route navigation', async () => {
     const user = userEvent.setup();
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
@@ -219,31 +218,63 @@ describe('App', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/(.)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
-    await waitFor(() => {
-      expect(replaceStateSpy).toHaveBeenLastCalledWith(expect.anything(), '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    });
+    expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(window.location.pathname).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(window.location.pathname).toBe('/v51');
+  });
 
-    replaceStateSpy.mockRestore();
+  it('keeps gallery search params on hidden modal navigation while links stay canonical', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?q=%E7%8E%89');
+    renderGallery();
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+
+    expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    await user.click(openLink);
+
+    expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+  });
+
+  it('preserves modal background search after the visible URL becomes canonical', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?q=%E7%8E%89&gender=%E5%A5%B3');
+    renderGallery({ showModalInteractionSnapshot: true });
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+
+    await user.click(openLink);
+
+    await waitFor(() => {
+      const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
+        backgroundSearch?: string;
+      };
+      expect(state.backgroundSearch).toBe('?q=%E7%8E%89&gender=%E5%A5%B3');
+    });
+
+    window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    await user.click(within(linCard).getByRole('button', { name: '收藏 林若悠' }));
+
+    await waitFor(() => {
+      const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
+        backgroundSearch?: string;
+      };
+      expect(state.backgroundSearch).toBe('?q=%E7%8E%89&gender=%E5%A5%B3');
+    });
   });
 
   it('opens a pending share modal target after returning to the gallery background', async () => {
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
     writeShareModalPendingTarget('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
 
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/(.)v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+      expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     });
-    await waitFor(() => {
-      expect(replaceStateSpy).toHaveBeenLastCalledWith(expect.anything(), '', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
-    });
-
-    replaceStateSpy.mockRestore();
   });
 
   it('prefetches card modal routes and thumbnail previews on intent without preloading the full portrait', async () => {
@@ -254,7 +285,7 @@ describe('App', () => {
 
     fireEvent.mouseEnter(openLink);
 
-    expect(prefetchMock).toHaveBeenCalledWith('/(.)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
+    expect(prefetchMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
     expect(getPreloadedImageHref('fresh-lin.thumb.png')).not.toBeNull();
     expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
   });

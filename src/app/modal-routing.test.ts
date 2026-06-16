@@ -12,21 +12,32 @@ describe('modal route navigation', () => {
     expect(galleryClientSource).toContain('router.push(');
   });
 
-  it('keeps ordinary gallery character modals in the root slot only', () => {
+  it('keeps ordinary gallery character modals scoped to the background version slot', () => {
     const rootModalDefaultPath = resolve(process.cwd(), 'src/app/@modal/default.tsx');
     const rootModalCatchAllPath = resolve(process.cwd(), 'src/app/@modal/[...catchAll]/page.tsx');
     const rootModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/page.tsx');
     const rootModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx');
     const versionLayoutPath = resolve(process.cwd(), 'src/app/[version]/layout.tsx');
-    const versionModalRootPath = resolve(process.cwd(), 'src/app/[version]/@modal');
+    const versionModalDefaultPath = resolve(process.cwd(), 'src/app/[version]/@modal/default.tsx');
+    const versionModalCatchAllPath = resolve(process.cwd(), 'src/app/[version]/@modal/[...catchAll]/page.tsx');
+    const versionModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/characters/[name]/page.tsx');
+    const versionModalLoadingPath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/characters/[name]/loading.tsx');
+    const sameVersionInterceptPath = resolve(process.cwd(), 'src/app/[version]/@modal/(.)characters/[name]/page.tsx');
+    const crossVersionInterceptPath = resolve(process.cwd(), 'src/app/[version]/@modal/(..)[version]/characters/[name]/page.tsx');
 
     expect(existsSync(rootModalDefaultPath)).toBe(true);
     expect(existsSync(rootModalCatchAllPath)).toBe(true);
     expect(readFileSync(rootModalPagePath, 'utf8')).toContain('CharacterModalShell');
     expect(readFileSync(rootModalPagePath, 'utf8')).toContain('generateStaticParams');
     expect(readFileSync(rootModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
-    expect(readFileSync(versionLayoutPath, 'utf8')).not.toContain('modal');
-    expect(existsSync(versionModalRootPath)).toBe(false);
+    expect(readFileSync(versionLayoutPath, 'utf8')).toContain('modal');
+    expect(existsSync(versionModalDefaultPath)).toBe(true);
+    expect(existsSync(versionModalCatchAllPath)).toBe(true);
+    expect(readFileSync(versionModalPagePath, 'utf8')).toContain('generateCharacterStaticParams');
+    expect(readFileSync(versionModalPagePath, 'utf8')).toContain('generateStaticParams');
+    expect(readFileSync(versionModalLoadingPath, 'utf8')).toContain('@modal/(.)[version]/characters/[name]/loading');
+    expect(existsSync(sameVersionInterceptPath)).toBe(false);
+    expect(existsSync(crossVersionInterceptPath)).toBe(false);
   });
 
   it('keeps changelog character links canonical and query-free', () => {

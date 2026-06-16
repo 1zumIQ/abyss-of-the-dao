@@ -490,7 +490,15 @@ export function MissingCharacterModalShell({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
-  const modalRouteScope = modalInteraction.variant === 'changelog' ? 'changelog' : undefined;
+  const modalRouteScope = useMemo(() => (
+    modalInteraction.variant === 'changelog'
+      ? 'changelog'
+      : {
+        kind: 'gallery',
+        backgroundVersion: modalInteraction.navigationVersion ?? version,
+        backgroundSearch: modalInteraction.backgroundSearch,
+      } as const
+  ), [modalInteraction.backgroundSearch, modalInteraction.navigationVersion, modalInteraction.variant, version]);
   const closeToPath = modalInteraction.closeToPath;
   const backgroundPath = versionPath(version);
   const clearShareLanding = useCallback(() => {
@@ -528,13 +536,12 @@ export function MissingCharacterModalShell({
     }
     const targetRoute = resolveScopedModalRoute(targetPath, modalRouteScope);
     router.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
   }, [availableVersionSet, clearShareLanding, closeToPath, modalRouteScope, name, router, version]);
 
   useEffect(() => {
-    if (modalRouteScope !== 'changelog') return;
+    if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
     scheduleModalDisplayPath(characterPath(version, name) as import('next').Route);
-  }, [modalRouteScope, name, version]);
+  }, [name, version]);
 
   useEffect(() => {
     writeModalCloseToPath(closeToPath);
@@ -631,10 +638,18 @@ export function CharacterModalShell({
   const modalNavigationDepthRef = useRef(modalNavigationDepth);
   const { favoriteNames, toggleFavorite } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
-  const modalRouteScope = modalInteraction.variant === 'changelog' ? 'changelog' : undefined;
   const closeToPath = modalInteraction.closeToPath;
   const shareLanding = modalInteraction.shareLanding;
   const modalSequenceVersion = modalInteraction.navigationVersion ?? version;
+  const modalRouteScope = useMemo(() => (
+    modalInteraction.variant === 'changelog'
+      ? 'changelog'
+      : {
+        kind: 'gallery',
+        backgroundVersion: modalSequenceVersion,
+        backgroundSearch: modalInteraction.backgroundSearch,
+      } as const
+  ), [modalInteraction.backgroundSearch, modalInteraction.variant, modalSequenceVersion]);
   const backgroundPath = versionPath(modalSequenceVersion);
   const backgroundPathRef = useRef(backgroundPath);
   const availableVersionSet = useMemo(() => (
@@ -807,7 +822,6 @@ export function CharacterModalShell({
       routeHistoryPath,
     );
     routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
   }, [detourShareEntryModalNavigation, modalRouteScope, writePendingModalNavigationState]);
 
   const replaceModalRoute = useCallback((path: string) => {
@@ -818,7 +832,6 @@ export function CharacterModalShell({
     clearRouteNavigationTimeout();
     replaceCurrentModalNavigationEntry(routeHistoryPath);
     routerRef.current.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
   }, [clearRouteNavigationTimeout, detourShareEntryModalNavigation, modalRouteScope, replaceCurrentModalNavigationEntry]);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
@@ -836,7 +849,6 @@ export function CharacterModalShell({
     routeNavigationTimeoutRef.current = window.setTimeout(() => {
       routeNavigationTimeoutRef.current = null;
       routerRef.current.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-      scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
     }, MODAL_ROUTE_SLIDE_TRANSITION_MS);
   }, [animState, clearRouteNavigationTimeout, detourShareEntryModalNavigation, modalRouteScope, replaceCurrentModalNavigationEntry]);
 
@@ -997,9 +1009,9 @@ export function CharacterModalShell({
   }, [clearShareLanding, nextCharacter, replaceModalRouteAfterSwipe]);
 
   useEffect(() => {
-    if (modalRouteScope !== 'changelog') return;
+    if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
     scheduleModalDisplayPath(characterPath(version, character.name) as import('next').Route);
-  }, [character.name, modalRouteScope, version]);
+  }, [character.name, version]);
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();
