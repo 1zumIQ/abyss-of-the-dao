@@ -170,7 +170,7 @@ export default function ChangelogPage() {
             </div>
 
             {/* Timeline content */}
-            <div className="c-changelog__timeline" style={{ borderLeftColor: 'rgba(228, 200, 120, 0.15)' }}>
+            <div className="c-changelog__timeline">
               {changelogData.map((item) => {
                 const addedCount = item.added.length;
                 const removedCount = item.removed.length;
