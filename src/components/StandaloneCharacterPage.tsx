@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
+import { characterImageFor, type CharacterRecord } from '../domain/character';
 import { versionPath } from '../domain/characterRoute';
 import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
 import { ShareButton } from './ShareButton';
@@ -37,7 +37,7 @@ export function StandaloneCharacterPage({
   const characterNames = navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]);
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
   const identityLabel = character.identity || character.position || character.affiliation || '未载身份';
-  const realmLabel = displayRealmLabel(character.realm, character.realmTier);
+
 
   return (
     <>
@@ -111,10 +111,6 @@ export function StandaloneCharacterPage({
                 ) : (
                   <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>
                 )}
-              </div>
-              <div className="c-character-detail__portrait-caption">
-                <span>{identityLabel}</span>
-                <strong>{realmLabel}</strong>
               </div>
             </aside>
 
