@@ -14,6 +14,7 @@ export type ModalRouteNavigationEntry = {
 
 export type ModalInteractionState = {
   variant: ModalInteractionVariant;
+  backgroundSearch?: string;
   closeToPath?: import('next').Route;
   navigationEntries: readonly ModalRouteNavigationEntry[];
   navigationVersion?: VersionKey;

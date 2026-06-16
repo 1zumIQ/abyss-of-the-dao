@@ -14,7 +14,7 @@ import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
-import { resolveScopedModalRoute, scheduleModalDisplayPath } from '../navigation/modalRouteTargets';
+import { buildGalleryModalBackgroundSearch, resolveScopedModalRoute } from '../navigation/modalRouteTargets';
 import { prefetchFullRoute, preloadModalThumbnail } from '../navigation/prefetch';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
@@ -58,6 +58,18 @@ function useQueryStateSet<T extends string>(
   );
 
   return [setValue, setSet] as const;
+}
+
+function readGalleryBackgroundSearch(version: VersionKey, fallback?: string): string | undefined {
+  if (typeof window === 'undefined') return fallback;
+
+  const currentPath = window.location.pathname;
+  const galleryPath = versionPath(version);
+  const canReadCurrentSearch = currentPath === galleryPath || currentPath.startsWith(`${galleryPath}/modal/`);
+
+  return canReadCurrentSearch
+    ? buildGalleryModalBackgroundSearch(window.location.search)
+    : fallback;
 }
 
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
@@ -132,10 +144,18 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const modalNavigationEntries = useMemo(() => (
     filtered.map((character) => ({ version, name: character.name, imageThumb: character.imageThumb }))
   ), [filtered, version]);
+  const getGalleryModalRouteScope = useCallback(() => ({
+    kind: 'gallery',
+    backgroundVersion: version,
+    backgroundSearch: readGalleryBackgroundSearch(version),
+  } as const), [version]);
 
   useEffect(() => {
     patchModalInteractionState((previous) => ({
       variant: 'gallery',
+      backgroundSearch: previous.shareLanding
+        ? previous.backgroundSearch
+        : readGalleryBackgroundSearch(version, previous.backgroundSearch),
       navigationVersion: previous.shareLanding ? previous.navigationVersion : version,
       navigationEntries: previous.shareLanding ? previous.navigationEntries : modalNavigationEntries,
       closeToPath: previous.variant === 'gallery' ? previous.closeToPath : undefined,
@@ -148,36 +168,37 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
     patchModalInteractionState({
       variant: 'gallery',
+      backgroundSearch: readGalleryBackgroundSearch(version),
       closeToPath: undefined,
       navigationVersion: version,
       navigationEntries: modalNavigationEntries,
       shareLanding: undefined,
     });
-    const targetRoute = resolveScopedModalRoute(pendingTarget, undefined);
+    const targetRoute = resolveScopedModalRoute(pendingTarget, getGalleryModalRouteScope());
     router.push(targetRoute.href, { scroll: false });
-    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
-  }, [modalNavigationEntries, patchModalInteractionState, router, version]);
+  }, [getGalleryModalRouteScope, modalNavigationEntries, patchModalInteractionState, router, version]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
+    const modalRouteScope = getGalleryModalRouteScope();
     preloadModalThumbnail(character.imageThumb);
     patchModalInteractionState({
       variant: 'gallery',
+      backgroundSearch: modalRouteScope.backgroundSearch,
       closeToPath: undefined,
       navigationVersion: version,
       navigationEntries: modalNavigationEntries,
       shareLanding: undefined,
     });
-    const targetRoute = resolveScopedModalRoute(path, undefined);
+    const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
     router.push(targetRoute.href, { scroll: false });
-    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
-  }, [modalNavigationEntries, patchModalInteractionState, router, version]);
+  }, [getGalleryModalRouteScope, modalNavigationEntries, patchModalInteractionState, router, version]);
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
     preloadModalThumbnail(character.imageThumb);
-    prefetchFullRoute(router, resolveScopedModalRoute(path, undefined).href);
-  }, [router, version]);
+    prefetchFullRoute(router, resolveScopedModalRoute(path, getGalleryModalRouteScope()).href);
+  }, [getGalleryModalRouteScope, router, version]);
 
   const resetFilters = useCallback(() => {
     setQuery('');

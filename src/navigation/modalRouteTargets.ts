@@ -1,4 +1,8 @@
-export type ModalRouteScope = 'changelog';
+export type ModalRouteScope = 'changelog' | {
+  kind: 'gallery';
+  backgroundVersion: string;
+  backgroundSearch?: string;
+};
 
 export type ScopedModalRouteTarget = {
   href: import('next').Route;
@@ -16,6 +20,32 @@ export function cleanModalRoutePath(path: string): string {
 
 export function buildModalRoutePushPath(path: string): import('next').Route {
   return cleanModalRoutePath(path) as import('next').Route;
+}
+
+const GALLERY_BACKGROUND_QUERY_KEYS = new Set([
+  'q',
+  'gender',
+  'world',
+  'realm',
+  'affiliation',
+  'favorites',
+]);
+
+export function buildGalleryModalBackgroundSearch(
+  search: string | URLSearchParams | undefined,
+): string | undefined {
+  if (!search) return undefined;
+  const source = typeof search === 'string' ? new URLSearchParams(search) : search;
+  const params = new URLSearchParams();
+
+  for (const [key, value] of source.entries()) {
+    if (GALLERY_BACKGROUND_QUERY_KEYS.has(key)) {
+      params.append(key, value);
+    }
+  }
+
+  const query = params.toString();
+  return query ? `?${query}` : undefined;
 }
 
 function splitModalRoutePath(path: string): {
@@ -40,7 +70,7 @@ function pathWithParams(pathname: string, params: URLSearchParams, hash: string)
   return `${pathname}${query ? `?${query}` : ''}${hash}`;
 }
 
-function resolveRootModalRoute(path: string): ScopedModalRouteTarget {
+function resolveGalleryModalRoute(path: string, scope: Extract<ModalRouteScope, { kind: 'gallery' }>): ScopedModalRouteTarget {
   const { pathname, params, hash } = splitModalRoutePath(path);
   const displayPath = pathWithParams(pathname, params, hash) as import('next').Route;
   const match = /^\/([^/]+)\/characters\/([^/?#]+)$/.exec(pathname);
@@ -50,9 +80,9 @@ function resolveRootModalRoute(path: string): ScopedModalRouteTarget {
   }
 
   const [, routeVersion, routeName] = match;
-  const query = params.toString();
+  const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
   return {
-    href: `/(.)${routeVersion}/characters/${routeName}${query ? `?${query}` : ''}${hash}` as import('next').Route,
+    href: `/${scope.backgroundVersion}/modal/${routeVersion}/characters/${routeName}${backgroundSearch}${hash}` as import('next').Route,
     displayPath,
   };
 }
@@ -82,7 +112,10 @@ export function resolveScopedModalRoute(
   if (scope === 'changelog') {
     return resolveChangelogModalRoute(cleanPath);
   }
-  return resolveRootModalRoute(cleanPath);
+  if (scope?.kind === 'gallery') {
+    return resolveGalleryModalRoute(cleanPath, scope);
+  }
+  return { href: cleanPath };
 }
 
 function currentCleanModalPath(): string {
@@ -97,23 +130,36 @@ export function scheduleModalDisplayPath(
 
   const scheduledFromPath = currentCleanModalPath();
   const expectedActivePath = activePath ? cleanModalRoutePath(activePath) : undefined;
-  const replacePath = () => {
-    const currentPath = currentCleanModalPath();
-    if (
-      currentPath !== scheduledFromPath &&
-      currentPath !== displayPath &&
-      currentPath !== expectedActivePath
-    ) {
+  const scheduleNext = (callback: () => void) => {
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(callback);
       return;
     }
 
-    window.history.replaceState(window.history.state, '', displayPath);
+    window.setTimeout(callback, 16);
+  };
+  const replacePath = (attempt = 0) => {
+    const currentPath = currentCleanModalPath();
+
+    if (currentPath === displayPath || currentPath === expectedActivePath) {
+      window.history.replaceState(window.history.state, '', displayPath);
+      return;
+    }
+
+    if (expectedActivePath && currentPath === scheduledFromPath && attempt < 30) {
+      scheduleNext(() => replacePath(attempt + 1));
+      return;
+    }
+
+    if (!expectedActivePath && currentPath === scheduledFromPath) {
+      window.history.replaceState(window.history.state, '', displayPath);
+      return;
+    }
+
+    if (expectedActivePath && currentPath === scheduledFromPath) {
+      window.history.replaceState(window.history.state, '', displayPath);
+    }
   };
 
-  if (typeof window.requestAnimationFrame === 'function') {
-    window.requestAnimationFrame(replacePath);
-    return;
-  }
-
-  window.setTimeout(replacePath, 0);
+  scheduleNext(() => replacePath());
 }
