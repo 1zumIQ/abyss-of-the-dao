@@ -270,38 +270,40 @@ export default function ChangelogPage() {
                               <div className="c-changelog__update-content">
                                 <div className="c-changelog__update-name">{char.name}</div>
                                 <div className="c-changelog__update-details">
-                                  {/* Attribute changes */}
-                                  {char.settings &&
-                                    char.settings.map((setting, sIdx) => (
-                                      <div className="c-changelog__setting-change" key={sIdx}>
-                                        <span className="c-changelog__setting-label">
-                                          {setting.field}:
-                                        </span>
-                                        <span className="c-changelog__setting-value">
-                                          {setting.oldValue}
-                                        </span>
-                                        <span className="c-changelog__setting-arrow">➔</span>
-                                        <span className="c-changelog__setting-value">
-                                          {setting.newValue}
-                                        </span>
-                                      </div>
-                                    ))}
-
-                                  {/* Text description updates */}
-                                  {char.textUpdatedFields && char.textUpdatedFields.length > 0 && (
-                                    <div className="c-changelog__text-updated">
-                                      <span className="c-changelog__setting-label">
-                                        人物设定更新:
-                                      </span>
-                                      <div className="flex flex-wrap gap-1">
-                                        {char.textUpdatedFields.map((field) => (
-                                          <span className="c-changelog__text-tag" key={field}>
-                                            {textFieldsLabels[field] || field}
+                                  <div className="c-changelog__update-info">
+                                    {/* Attribute changes */}
+                                    {char.settings &&
+                                      char.settings.map((setting, sIdx) => (
+                                        <div className="c-changelog__setting-change" key={sIdx}>
+                                          <span className="c-changelog__setting-label">
+                                            {setting.field}:
                                           </span>
-                                        ))}
+                                          <span className="c-changelog__setting-value">
+                                            {setting.oldValue}
+                                          </span>
+                                          <span className="c-changelog__setting-arrow">➔</span>
+                                          <span className="c-changelog__setting-value">
+                                            {setting.newValue}
+                                          </span>
+                                        </div>
+                                      ))}
+
+                                    {/* Text description updates */}
+                                    {char.textUpdatedFields && char.textUpdatedFields.length > 0 && (
+                                      <div className="c-changelog__text-updated">
+                                        <span className="c-changelog__setting-label">
+                                          人物设定更新:
+                                        </span>
+                                        <div className="flex flex-wrap gap-1">
+                                          {char.textUpdatedFields.map((field) => (
+                                            <span className="c-changelog__text-tag" key={field}>
+                                              {textFieldsLabels[field] || field}
+                                            </span>
+                                          ))}
+                                        </div>
                                       </div>
-                                    </div>
-                                  )}
+                                    )}
+                                  </div>
 
                                   {/* Image change comparison */}
                                   {char.image && (
