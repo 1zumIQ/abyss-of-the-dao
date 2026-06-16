@@ -6,6 +6,7 @@ import { imageSize as readImageSize } from 'image-size';
 import {
   CONCRETE_VERSION_KEYS,
   type ConcreteVersionKey,
+  VERSION_LABELS,
 } from '../src/config/versions';
 import type { CharacterData, CharacterImageSize } from '../src/domain/character';
 import {
@@ -444,6 +445,155 @@ function logDataSummary(version: ConcreteVersionKey, data: CharacterData, overla
   console.log(`[dataset:${version}] wrote ${path.relative(root, getDatasetIndexOutputPathForVersion(version))}`);
 }
 
+interface ChangelogAddedItem {
+  name: string;
+  gender: string;
+  realm: string;
+  realmTier: string;
+  affiliation: string;
+  image: string;
+  imageThumb: string;
+}
+
+interface ChangelogRemovedItem {
+  name: string;
+}
+
+interface ChangelogSettingChange {
+  field: string;
+  oldValue: string;
+  newValue: string;
+}
+
+interface ChangelogUpdatedItem {
+  name: string;
+  image?: {
+    old: string;
+    new: string;
+  };
+  settings: ChangelogSettingChange[];
+  textUpdatedFields: string[];
+  gender: string;
+  realm: string;
+  realmTier: string;
+  affiliation: string;
+  imageThumb: string;
+}
+
+interface ChangelogVersionEntry {
+  version: ConcreteVersionKey;
+  label: string;
+  added: ChangelogAddedItem[];
+  removed: ChangelogRemovedItem[];
+  updated: ChangelogUpdatedItem[];
+}
+
+function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
+  const changelog: ChangelogVersionEntry[] = [];
+
+  for (let i = 0; i < CONCRETE_VERSION_KEYS.length; i++) {
+    const version = CONCRETE_VERSION_KEYS[i];
+    const label = VERSION_LABELS[version];
+    const currentChars = datasets[version].characters;
+
+    if (i === 0) {
+      // Base version: all characters are considered "added" in the initial release
+      changelog.push({
+        version,
+        label,
+        added: currentChars.map((c) => ({
+          name: c.name,
+          gender: c.gender,
+          realm: c.realm,
+          realmTier: c.realmTier,
+          affiliation: c.affiliation,
+          image: c.image,
+          imageThumb: c.imageThumb || '',
+        })),
+        removed: [],
+        updated: [],
+      });
+      continue;
+    }
+
+    const prevVersion = CONCRETE_VERSION_KEYS[i - 1];
+    const prevChars = datasets[prevVersion].characters;
+
+    const currentMap = new Map(currentChars.map((c) => [c.name, c]));
+    const prevMap = new Map(prevChars.map((c) => [c.name, c]));
+
+    const added = currentChars
+      .filter((c) => !prevMap.has(c.name))
+      .map((c) => ({
+        name: c.name,
+        gender: c.gender,
+        realm: c.realm,
+        realmTier: c.realmTier,
+        affiliation: c.affiliation,
+        image: c.image,
+        imageThumb: c.imageThumb || '',
+      }));
+
+    const removed = prevChars
+      .filter((c) => !currentMap.has(c.name))
+      .map((c) => ({
+        name: c.name,
+      }));
+
+    const updated: ChangelogUpdatedItem[] = [];
+
+    for (const c of currentChars) {
+      const prevChar = prevMap.get(c.name);
+      if (!prevChar) continue;
+
+      const hasImageChange = prevChar.image !== c.image && c.image !== '';
+      const settings: ChangelogSettingChange[] = [];
+      if (prevChar.realm !== c.realm) {
+        settings.push({ field: '境界', oldValue: prevChar.realm, newValue: c.realm });
+      }
+      if (prevChar.affiliation !== c.affiliation) {
+        settings.push({ field: '宗门/势力', oldValue: prevChar.affiliation, newValue: c.affiliation });
+      }
+      if (prevChar.gender !== c.gender) {
+        settings.push({ field: '性别', oldValue: prevChar.gender, newValue: c.gender });
+      }
+
+      const textFields = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
+      const textUpdatedFields = textFields.filter((f) => (prevChar[f] || '') !== (c[f] || ''));
+
+      if (hasImageChange || settings.length > 0 || textUpdatedFields.length > 0) {
+        updated.push({
+          name: c.name,
+          image: hasImageChange ? { old: prevChar.image, new: c.image } : undefined,
+          settings,
+          textUpdatedFields,
+          gender: c.gender,
+          realm: c.realm,
+          realmTier: c.realmTier,
+          affiliation: c.affiliation,
+          imageThumb: c.imageThumb || '',
+        });
+      }
+    }
+
+    changelog.push({
+      version,
+      label,
+      added,
+      removed,
+      updated,
+    });
+  }
+
+  // Write in reverse order so latest version is first
+  changelog.reverse();
+
+  const outputPath = path.join(outputRoot, 'src', 'gen', 'changelog.json');
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, JSON.stringify(changelog, null, 2) + '\n', 'utf8');
+  console.log(`[changelog] wrote ${path.relative(root, outputPath)}`);
+}
+
 async function main() {
   const sources = Object.fromEntries(
     CONCRETE_VERSION_KEYS.map((version) => [version, readJson(sourceJsonPaths[version])]),
@@ -483,6 +633,7 @@ async function main() {
   }
 
   writeDatasetManifest(datasets);
+  writeChangelog(datasets);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
