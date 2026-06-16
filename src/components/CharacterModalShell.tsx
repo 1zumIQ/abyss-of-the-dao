@@ -54,6 +54,11 @@ type ModalNavigationSession = {
   pathStack: string[];
 };
 
+export type ModalRouteNavigationEntry = {
+  version: VersionKey;
+  name: string;
+};
+
 type ModalMediaStyle = CSSProperties & {
   '--modal-media-aspect': string;
   '--modal-image-aspect': string;
@@ -98,6 +103,7 @@ type CharacterModalShellProps = {
   version: VersionKey;
   navigationVersion?: VersionKey;
   navigationCharacters: CharacterRecord[];
+  routeNavigationEntries?: readonly ModalRouteNavigationEntry[];
   shareLanding?: ShareLandingPayload;
   availableVersions?: readonly VersionKey[];
   closeToPath?: import('next').Route;
@@ -770,6 +776,7 @@ export function CharacterModalShell({
   version,
   navigationVersion,
   navigationCharacters,
+  routeNavigationEntries: routeNavigationEntriesProp,
   shareLanding,
   availableVersions,
   closeToPath,
@@ -1082,38 +1089,49 @@ export function CharacterModalShell({
     });
   }, [modalSequenceCharacters, query, genders, worlds, realms, affiliations, favoritesOnly, favoriteNames]);
 
+  const routeNavigationEntries = useMemo<readonly ModalRouteNavigationEntry[]>(() => {
+    if (routeNavigationEntriesProp) return routeNavigationEntriesProp;
+    return orderedCharacters.map((item) => ({
+      version: modalSequenceVersion,
+      name: item.name,
+    }));
+  }, [modalSequenceVersion, orderedCharacters, routeNavigationEntriesProp]);
+  const routeNavigationCurrentVersion = routeNavigationEntriesProp ? version : modalSequenceVersion;
+
   const currentNavigationIndex = useMemo(
-    () => orderedCharacters.findIndex((item) => item.name === character.name),
-    [character.name, orderedCharacters],
+    () => routeNavigationEntries.findIndex((item) => (
+      item.name === character.name && item.version === routeNavigationCurrentVersion
+    )),
+    [character.name, routeNavigationCurrentVersion, routeNavigationEntries],
   );
 
-  const canNavigateCharacters = orderedCharacters.length > 1;
+  const canNavigateCharacters = routeNavigationEntries.length > 1;
 
   const previousCharacter = useMemo(() => {
-    if (orderedCharacters.length === 0) return undefined;
+    if (routeNavigationEntries.length === 0) return undefined;
     if (currentNavigationIndex === -1) {
-      return orderedCharacters[orderedCharacters.length - 1];
+      return routeNavigationEntries[routeNavigationEntries.length - 1];
     }
-    return orderedCharacters[(currentNavigationIndex - 1 + orderedCharacters.length) % orderedCharacters.length];
-  }, [orderedCharacters, currentNavigationIndex]);
+    return routeNavigationEntries[(currentNavigationIndex - 1 + routeNavigationEntries.length) % routeNavigationEntries.length];
+  }, [routeNavigationEntries, currentNavigationIndex]);
 
   const nextCharacter = useMemo(() => {
-    if (orderedCharacters.length === 0) return undefined;
+    if (routeNavigationEntries.length === 0) return undefined;
     if (currentNavigationIndex === -1) {
-      return orderedCharacters[0];
+      return routeNavigationEntries[0];
     }
-    return orderedCharacters[(currentNavigationIndex + 1) % orderedCharacters.length];
-  }, [orderedCharacters, currentNavigationIndex]);
+    return routeNavigationEntries[(currentNavigationIndex + 1) % routeNavigationEntries.length];
+  }, [routeNavigationEntries, currentNavigationIndex]);
 
   useEffect(() => {
     if (!canNavigateCharacters) return;
 
     const routeTargets = new Set<import('next').Route>();
     for (const target of [previousCharacter, nextCharacter]) {
-      if (!target || target.name === character.name) continue;
+      if (!target || (target.name === character.name && target.version === routeNavigationCurrentVersion)) continue;
       routeTargets.add(buildModalRoutePushPath(
         resolveScopedModalRoute(
-          withoutCurrentModalVersion(characterPath(modalSequenceVersion, target.name)),
+          withoutCurrentModalVersion(characterPath(target.version, target.name)),
           modalRouteScope,
         ).href,
       ));
@@ -1122,33 +1140,33 @@ export function CharacterModalShell({
     for (const routeTarget of routeTargets) {
       prefetchFullRoute(routerRef.current, routeTarget);
     }
-  }, [canNavigateCharacters, character.name, modalRouteScope, modalSequenceVersion, nextCharacter, previousCharacter]);
+  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, routeNavigationCurrentVersion]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
-    replaceModalRoute(withoutCurrentModalVersion(characterPath(modalSequenceVersion, previousCharacter.name)));
-  }, [modalSequenceVersion, previousCharacter, replaceModalRoute]);
+    replaceModalRoute(withoutCurrentModalVersion(characterPath(previousCharacter.version, previousCharacter.name)));
+  }, [previousCharacter, replaceModalRoute]);
 
   const navigateToNextCharacter = useCallback(() => {
     if (!nextCharacter) return;
-    replaceModalRoute(withoutCurrentModalVersion(characterPath(modalSequenceVersion, nextCharacter.name)));
-  }, [modalSequenceVersion, nextCharacter, replaceModalRoute]);
+    replaceModalRoute(withoutCurrentModalVersion(characterPath(nextCharacter.version, nextCharacter.name)));
+  }, [nextCharacter, replaceModalRoute]);
 
   const swipeToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) {
       setDragX(0);
       return;
     }
-    replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(modalSequenceVersion, previousCharacter.name)), 'previous');
-  }, [modalSequenceVersion, previousCharacter, replaceModalRouteAfterSwipe]);
+    replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(previousCharacter.version, previousCharacter.name)), 'previous');
+  }, [previousCharacter, replaceModalRouteAfterSwipe]);
 
   const swipeToNextCharacter = useCallback(() => {
     if (!nextCharacter) {
       setDragX(0);
       return;
     }
-    replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(modalSequenceVersion, nextCharacter.name)), 'next');
-  }, [modalSequenceVersion, nextCharacter, replaceModalRouteAfterSwipe]);
+    replaceModalRouteAfterSwipe(withoutCurrentModalVersion(characterPath(nextCharacter.version, nextCharacter.name)), 'next');
+  }, [nextCharacter, replaceModalRouteAfterSwipe]);
 
   useEffect(() => {
     if (modalRouteScope !== 'changelog') return;
