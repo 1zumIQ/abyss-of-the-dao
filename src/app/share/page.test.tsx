@@ -1,17 +1,19 @@
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '../../server/share-landing';
 
 const mockResolveCachedDirectShareLanding = jest.fn();
+const pushMock = jest.fn();
 const notFoundMock = jest.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 });
 
 jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: pushMock, replace: jest.fn(), back: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -28,7 +30,9 @@ function renderSharePage(node: React.ReactNode) {
   return render(
     <NuqsAdapter>
       <UserPreferencesProvider initialVersion="v51">
-        {node}
+        <ModalInteractionProvider>
+          {node}
+        </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>,
   );
@@ -54,6 +58,7 @@ const readyResult = {
 describe('/share page', () => {
   beforeEach(() => {
     mockResolveCachedDirectShareLanding.mockReset();
+    pushMock.mockClear();
     notFoundMock.mockClear();
     window.history.replaceState({}, '', '/share');
     window.localStorage.clear();
@@ -92,6 +97,19 @@ describe('/share page', () => {
       },
     });
     expect(mockResolveCachedDirectShareLanding).toHaveBeenCalledWith('name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB');
+  });
+
+  it('renders ready direct shares as the background gallery without client navigation', async () => {
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
+
+    renderSharePage(await SharePage({
+      searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2', message: 'A+B' }),
+    }));
+
+    await screen.findByText('《道渊》人物小全');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/share');
   });
 
   it('renders the default gallery with an expired-share toast and no modal trigger work', async () => {

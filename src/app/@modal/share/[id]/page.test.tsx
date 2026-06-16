@@ -1,13 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '../../../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../../../components/UserPreferencesProvider';
 import ShareIdModalPage from './page';
-import type { ShareLandingResult } from '../../../../server/share-landing';
+import type { ReadyShareLanding, ShareLandingResult } from '../../../../server/share-landing';
 
 const mockResolveCachedShortShareLanding = jest.fn();
+const pushMock = jest.fn();
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: pushMock, replace: jest.fn(), back: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -37,11 +39,24 @@ const readyResult = {
     message: '这段很关键',
     fragment: '功法/能力：空明幻体',
   },
-} as ShareLandingResult;
+} as ReadyShareLanding;
+
+function renderShareModal(node: React.ReactNode) {
+  return render(
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion="v51">
+        <ModalInteractionProvider>
+          {node}
+        </ModalInteractionProvider>
+      </UserPreferencesProvider>
+    </NuqsAdapter>,
+  );
+}
 
 describe('/@modal/share/[id] page', () => {
   beforeEach(() => {
     mockResolveCachedShortShareLanding.mockReset();
+    pushMock.mockClear();
     window.history.replaceState({}, '', '/share/frag123xyz');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -50,18 +65,13 @@ describe('/@modal/share/[id] page', () => {
   it('renders the stored short-share modal without expanding the share payload into the URL', async () => {
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ShareIdModalPage({
-            params: Promise.resolve({ id: 'frag123xyz' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    renderShareModal(await ShareIdModalPage({
+      params: Promise.resolve({ id: 'frag123xyz' }),
+    }));
 
     expect(mockResolveCachedShortShareLanding).toHaveBeenCalledWith('frag123xyz');
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
     expect(window.location.href).toContain('/share/frag123xyz');
     expect(window.location.href).not.toContain('fragment=');
     expect(window.location.href).not.toContain('message=');
@@ -72,15 +82,9 @@ describe('/@modal/share/[id] page', () => {
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
     try {
-      render(
-        <NuqsAdapter>
-          <UserPreferencesProvider initialVersion="v51">
-            {await ShareIdModalPage({
-              params: Promise.resolve({ id: 'frag123xyz' }),
-            })}
-          </UserPreferencesProvider>
-        </NuqsAdapter>,
-      );
+      renderShareModal(await ShareIdModalPage({
+        params: Promise.resolve({ id: 'frag123xyz' }),
+      }));
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');
@@ -102,15 +106,9 @@ describe('/@modal/share/[id] page', () => {
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 
-    const { container } = render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          {await ShareIdModalPage({
-            params: Promise.resolve({ id: 'expired1' }),
-          })}
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    const { container } = renderShareModal(await ShareIdModalPage({
+      params: Promise.resolve({ id: 'expired1' }),
+    }));
 
     expect(container).toBeEmptyDOMElement();
   });

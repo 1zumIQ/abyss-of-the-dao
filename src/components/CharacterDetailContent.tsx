@@ -41,6 +41,7 @@ const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const CHARACTER_LINK_PROTOCOL = 'character://';
 const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
+const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
 function getMobileModalMaxWidthPx(): number {
   if (typeof window === 'undefined') return MOBILE_MODAL_MAX_WIDTH_REM * 16;
@@ -722,7 +723,8 @@ export function MarkdownSection({
 export interface CharacterDetailContentProps {
   character: CharacterRecord;
   version: VersionKey;
-  navigationCharacters: CharacterRecord[];
+  linkableCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
+  navigationCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
   favorite: boolean;
   onToggleFavorite?: (name: string) => void;
   onVersionChange?: (version: VersionKey, characterName: string) => void;
@@ -758,6 +760,7 @@ const noopNavigate: NonNullable<CharacterDetailContentProps['onNavigate']> = () 
 export function CharacterDetailContent({
   character,
   version,
+  linkableCharacters,
   navigationCharacters,
   favorite,
   onToggleFavorite = noopToggleFavorite,
@@ -786,23 +789,26 @@ export function CharacterDetailContent({
   mobileActionMenu,
   isLargeImageLoaded = true,
 }: CharacterDetailContentProps) {
+  const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
   const allMatchableNames = useMemo(() => {
     const names: string[] = [];
-    for (const item of navigationCharacters) {
+    for (const item of effectiveLinkableCharacters) {
       names.push(item.name);
       for (const alias of item.aliases) {
         if (alias) names.push(alias);
       }
     }
     return names;
-  }, [navigationCharacters]);
+  }, [effectiveLinkableCharacters]);
 
   const currentExcludeNames = useMemo(
     () => new Set([character.name, ...character.aliases.filter(Boolean)]),
     [character],
   );
   const charImage = characterImageFor(character, version);
-  const activeShareLanding = shareLanding?.name === character.name ? shareLanding : undefined;
+  const activeShareLanding = shareLanding?.name === character.name && shareLanding.version === version
+    ? shareLanding
+    : undefined;
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = charImage && !imageFailed ? (

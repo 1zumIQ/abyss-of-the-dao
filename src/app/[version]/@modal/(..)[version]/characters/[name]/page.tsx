@@ -1,1 +1,1 @@
-export { default } from '../../../../../@modal/(.)[version]/characters/[name]/page';
+export { default, generateStaticParams } from '../../../../../@modal/(.)[version]/characters/[name]/page';

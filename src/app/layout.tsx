@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
@@ -40,8 +41,10 @@ export default function RootLayout({
       <body>
         <NuqsAdapter>
           <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
-            {children}
-            {modal}
+            <ModalInteractionProvider>
+              {children}
+              {modal}
+            </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>
       </body>

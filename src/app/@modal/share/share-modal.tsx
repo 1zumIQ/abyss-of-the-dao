@@ -1,34 +1,48 @@
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../components/CharacterModalShell';
-import { getModalCharacterRouteData, getVersionDataset } from '../../../server/character-data';
+import { getModalCharacterRouteData } from '../../../server/character-data';
 import type { ReadyShareLanding } from '../../../server/share-landing';
+import { ShareLandingInteractionInitializer } from '../../share/share-landing-interaction';
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {
   const routeData = await getModalCharacterRouteData(result.version, result.character.name);
   if (!routeData) return null;
 
+  const navigationEntries = routeData.kind === 'found'
+    ? routeData.charactersForNavigation.map((item) => ({
+      version: result.version,
+      name: item.name,
+    }))
+    : [];
+  const interactionState = {
+    closeToPath: result.modalClosePath,
+    navigationVersion: result.version,
+    navigationEntries,
+    shareLanding: result.shareLanding,
+  };
+
   if (routeData.kind === 'missing-in-version') {
     return (
-      <MissingCharacterModalShell
-        name={routeData.canonicalName}
-        version={result.version}
-        availableVersions={routeData.versionsWithCharacter}
-        closeToPath={result.modalClosePath}
-      />
+      <>
+        <ShareLandingInteractionInitializer state={interactionState} />
+        <MissingCharacterModalShell
+          name={routeData.canonicalName}
+          version={result.version}
+          availableVersions={routeData.versionsWithCharacter}
+        />
+      </>
     );
   }
 
-  const dataset = await getVersionDataset(result.version);
-
   return (
-    <CharacterModalShell
-      character={routeData.character}
-      version={result.version}
-      navigationVersion={result.version}
-      navigationCharacters={dataset.characters}
-      shareLanding={result.shareLanding}
-      availableVersions={routeData.versionsWithCharacter}
-      closeToPath={result.modalClosePath}
-      initialImageSize={routeData.character.imageSize}
-    />
+    <>
+      <ShareLandingInteractionInitializer state={interactionState} />
+      <CharacterModalShell
+        character={routeData.character}
+        version={result.version}
+        linkableCharacters={routeData.charactersForNavigation}
+        availableVersions={routeData.versionsWithCharacter}
+        initialImageSize={routeData.character.imageSize}
+      />
+    </>
   );
 }

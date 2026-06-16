@@ -15,6 +15,8 @@ import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
 import { prefetchFullRoute } from '../navigation/prefetch';
+import { useModalInteraction } from './ModalInteractionProvider';
+import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -61,6 +63,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromHome = searchParams.get('fromHome');
+  const { patchModalInteractionState } = useModalInteraction();
   const { favoriteNames, toggleFavorite, defaultVersion, isVersionHydrated, setDefaultVersion } = useUserPreferences();
   const [query, setQuery] = useQueryState('q', {
     defaultValue: '',
@@ -125,16 +128,48 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     });
   }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
 
+  const modalNavigationEntries = useMemo(() => (
+    filtered.map((character) => ({ version, name: character.name }))
+  ), [filtered, version]);
+
+  useEffect(() => {
+    patchModalInteractionState((previous) => ({
+      variant: 'gallery',
+      navigationVersion: previous.shareLanding ? previous.navigationVersion : version,
+      navigationEntries: previous.shareLanding ? previous.navigationEntries : modalNavigationEntries,
+      closeToPath: previous.variant === 'gallery' ? previous.closeToPath : undefined,
+    }));
+  }, [modalNavigationEntries, patchModalInteractionState, version]);
+
+  useEffect(() => {
+    const pendingTarget = consumeShareModalPendingTarget();
+    if (!pendingTarget) return;
+
+    patchModalInteractionState({
+      variant: 'gallery',
+      closeToPath: undefined,
+      navigationVersion: version,
+      navigationEntries: modalNavigationEntries,
+      shareLanding: undefined,
+    });
+    router.push(pendingTarget as import('next').Route, { scroll: false });
+  }, [modalNavigationEntries, patchModalInteractionState, router, version]);
+
   const selectCharacter = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
-    const search = window.location.search;
-    router.push(`${path}${search}` as typeof path, { scroll: false });
-  }, [router, version]);
+    patchModalInteractionState({
+      variant: 'gallery',
+      closeToPath: undefined,
+      navigationVersion: version,
+      navigationEntries: modalNavigationEntries,
+      shareLanding: undefined,
+    });
+    router.push(path, { scroll: false });
+  }, [modalNavigationEntries, patchModalInteractionState, router, version]);
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
-    const search = window.location.search;
-    prefetchFullRoute(router, `${path}${search}` as typeof path);
+    prefetchFullRoute(router, path);
   }, [router, version]);
 
   const resetFilters = useCallback(() => {
