@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../../components/CharacterModalShell';
 import { normalizeVersionKey } from '../../../../../../config/versions';
 import { characterPath, isCanonicalRouteName } from '../../../../../../domain/characterRoute';
+import { getChangelogCharacterNavigationEntries } from '../../../../../../server/changelog-navigation';
 import { getAllCharacterRouteParams, getModalCharacterRouteData, getVersionDataset } from '../../../../../../server/character-data';
 
 type ChangelogModalCharacterPageParams = {
@@ -42,6 +43,7 @@ export default async function ChangelogModalCharacterPage({ params }: ChangelogM
   }
 
   const dataset = await getVersionDataset(version);
+  const routeNavigationEntries = await getChangelogCharacterNavigationEntries();
 
   return (
     <CharacterModalShell
@@ -49,6 +51,7 @@ export default async function ChangelogModalCharacterPage({ params }: ChangelogM
       version={version}
       navigationVersion={version}
       navigationCharacters={dataset.characters}
+      routeNavigationEntries={routeNavigationEntries}
       availableVersions={routeData.versionsWithCharacter}
       closeToPath="/changelog"
       initialImageSize={routeData.character.imageSize}

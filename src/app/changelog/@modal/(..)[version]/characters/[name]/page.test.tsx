@@ -92,6 +92,27 @@ describe('changelog intercepted character modal route', () => {
     expect(options).toEqual({ scroll: false });
   });
 
+  it('uses the changelog page character list order for previous and next navigation', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51/characters/%E8%AE%B8%E5%8D%83%E5%AF%BB');
+
+    render(
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ChangelogModalCharacterPage({
+            params: Promise.resolve({ version: 'v51', name: '许千寻' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: '下一个角色' }));
+
+    const [target, options] = replaceMock.mock.calls.at(-1) ?? [];
+    expect(target).toBe('/changelog/(..)v50/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB');
+    expect(options).toEqual({ scroll: false });
+  });
+
   it('redirects alias modal URLs to clean canonical character paths', async () => {
     await expect(ChangelogModalCharacterPage({
       params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),

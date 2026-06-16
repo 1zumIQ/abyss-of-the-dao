@@ -58,12 +58,15 @@ describe('modal route navigation', () => {
   it('mounts a changelog-specific modal slot without request-time search params', () => {
     const changelogLayoutPath = resolve(process.cwd(), 'src/app/changelog/layout.tsx');
     const changelogModalDefaultPath = resolve(process.cwd(), 'src/app/changelog/@modal/default.tsx');
+    const changelogModalIndexPath = resolve(process.cwd(), 'src/app/changelog/@modal/page.tsx');
     const changelogModalCatchAllPath = resolve(process.cwd(), 'src/app/changelog/@modal/[...catchAll]/page.tsx');
     const changelogModalPagePath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/page.tsx');
     const changelogModalLoadingPath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/loading.tsx');
 
     expect(readFileSync(changelogLayoutPath, 'utf8')).toContain('modal');
     expect(existsSync(changelogModalDefaultPath)).toBe(true);
+    expect(existsSync(changelogModalIndexPath)).toBe(true);
+    expect(readFileSync(changelogModalIndexPath, 'utf8')).toContain('return null');
     expect(existsSync(changelogModalCatchAllPath)).toBe(true);
     const pageSource = readFileSync(changelogModalPagePath, 'utf8');
     expect(pageSource).toContain('generateStaticParams');
