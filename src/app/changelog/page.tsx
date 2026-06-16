@@ -191,17 +191,39 @@ export default function ChangelogPage() {
               <div className="c-character-detail__separator-line" />
             </div>
 
-            {/* Timeline content */}
-            <div className="c-changelog__timeline">
-              {changelogData.map((item) => {
-                const addedCount = item.added.length;
-                const removedCount = item.removed.length;
-                const updatedCount = item.updated.length;
+            {/* Timeline layout wrapper */}
+            <div className="c-changelog__layout">
+              {/* Sticky Sidebar directory */}
+              <aside className="c-changelog__sidebar">
+                <div className="c-changelog__sidebar-inner">
+                  <span className="c-changelog__sidebar-title">版本目录</span>
+                  <nav className="c-changelog__nav-list">
+                    {changelogData.map((item) => (
+                      <a
+                        key={item.version}
+                        href={`#version-${item.version}`}
+                        className="c-changelog__nav-link"
+                      >
+                        <span className="c-changelog__nav-dot" />
+                        <span className="c-changelog__nav-text">{item.label} 版本</span>
+                      </a>
+                    ))}
+                  </nav>
+                </div>
+              </aside>
 
-                return (
-                  <div className="c-changelog__item" key={item.version}>
-                    <div className="c-changelog__header">
-                      <h2 className="c-changelog__version">{item.label} 版本</h2>
+              {/* Main timeline content column */}
+              <div className="c-changelog__content">
+                <div className="c-changelog__timeline">
+                  {changelogData.map((item) => {
+                    const addedCount = item.added.length;
+                    const removedCount = item.removed.length;
+                    const updatedCount = item.updated.length;
+
+                    return (
+                      <div className="c-changelog__item" id={`version-${item.version}`} key={item.version}>
+                        <div className="c-changelog__header">
+                          <h2 className="c-changelog__version">{item.label} 版本</h2>
                       <div className="c-changelog__stats">
                         {addedCount > 0 && (
                           <span className="c-changelog__badge c-changelog__badge--added">
@@ -435,7 +457,9 @@ export default function ChangelogPage() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
+    </div>
+  </main>
     </>
   );
 }
