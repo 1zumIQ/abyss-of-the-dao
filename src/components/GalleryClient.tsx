@@ -14,6 +14,7 @@ import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey, VERSION_KEYS } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
+import { resolveScopedModalRoute, scheduleModalDisplayPath } from '../navigation/modalRouteTargets';
 import { prefetchFullRoute, preloadModalThumbnail } from '../navigation/prefetch';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
@@ -152,7 +153,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
       navigationEntries: modalNavigationEntries,
       shareLanding: undefined,
     });
-    router.push(pendingTarget as import('next').Route, { scroll: false });
+    const targetRoute = resolveScopedModalRoute(pendingTarget, undefined);
+    router.push(targetRoute.href, { scroll: false });
+    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
   }, [modalNavigationEntries, patchModalInteractionState, router, version]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
@@ -165,13 +168,15 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
       navigationEntries: modalNavigationEntries,
       shareLanding: undefined,
     });
-    router.push(path, { scroll: false });
+    const targetRoute = resolveScopedModalRoute(path, undefined);
+    router.push(targetRoute.href, { scroll: false });
+    scheduleModalDisplayPath(targetRoute.displayPath, targetRoute.href);
   }, [modalNavigationEntries, patchModalInteractionState, router, version]);
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
     preloadModalThumbnail(character.imageThumb);
-    prefetchFullRoute(router, path);
+    prefetchFullRoute(router, resolveScopedModalRoute(path, undefined).href);
   }, [router, version]);
 
   const resetFilters = useCallback(() => {
