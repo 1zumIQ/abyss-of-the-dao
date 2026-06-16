@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import sharp, { type ResizeOptions, type Sharp, type WebpOptions } from 'sharp';
+import sharp, { type JpegOptions, type ResizeOptions, type Sharp, type WebpOptions } from 'sharp';
 import cliProgress from 'cli-progress';
 import pc from 'picocolors';
 import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
@@ -18,6 +18,7 @@ const DEFAULT_BUCKET = 'daoyuan';
 const DEFAULT_CDN_BASE_URL = 'https://cdn.daoyuan.mayuworld.com';
 const CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const DEFAULT_THUMB_SIZE = { width: 512, height: 768 };
+const DEFAULT_OG_WIDTH = 512;
 const VARIANT_CONFIG = {
   portrait: {
     format: 'webp',
@@ -35,9 +36,15 @@ const VARIANT_CONFIG = {
     effort: 6,
     smartSubsample: true,
   },
+  og: {
+    format: 'jpeg',
+    width: DEFAULT_OG_WIDTH,
+    quality: 88,
+    mozjpeg: true,
+  },
 } as const;
 
-export type ImageAssetVariant = 'portrait' | 'thumb';
+export type ImageAssetVariant = 'portrait' | 'thumb' | 'og';
 
 export interface SourceImageEntry {
   version: ConcreteVersionKey;
@@ -64,8 +71,12 @@ export interface ImageAssetManifestEntry {
   sourceUrl: string;
   sourceHash: string;
   variantConfigFingerprint: string;
+  ogVariantConfigFingerprint?: string;
   usages: ImageAssetUsage[];
-  variants: Record<ImageAssetVariant, ImageAssetVariantRecord>;
+  variants: Partial<Record<ImageAssetVariant, ImageAssetVariantRecord>> & {
+    portrait: ImageAssetVariantRecord;
+    thumb: ImageAssetVariantRecord;
+  };
 }
 
 export interface ImageAssetManifest {
@@ -78,7 +89,7 @@ export interface ImageAssetManifest {
 export interface ImageAssetUpload {
   key: string;
   bytes: Buffer;
-  contentType: 'image/webp';
+  contentType: 'image/webp' | 'image/jpeg';
   cacheControl: typeof CACHE_CONTROL;
 }
 
@@ -95,12 +106,17 @@ export interface ImageVariantOutput {
 export interface ImageVariantOutputs {
   portrait: ImageVariantOutput;
   thumb: ImageVariantOutput;
+  og: ImageVariantOutput;
 }
 
 export interface TransformImageVariantOptions {
   thumb?: {
     width?: number;
     height?: number;
+    kernel?: ResizeOptions['kernel'];
+  };
+  og?: {
+    width?: number;
     kernel?: ResizeOptions['kernel'];
   };
 }
@@ -150,7 +166,17 @@ function stableJson(value: unknown): string {
 }
 
 export function createVariantConfigFingerprint(): string {
-  return createHash('sha256').update(stableJson(VARIANT_CONFIG)).digest('hex').slice(0, 16);
+  return createHash('sha256')
+    .update(stableJson({
+      portrait: VARIANT_CONFIG.portrait,
+      thumb: VARIANT_CONFIG.thumb,
+    }))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function createOgVariantConfigFingerprint(): string {
+  return createHash('sha256').update(stableJson(VARIANT_CONFIG.og)).digest('hex').slice(0, 16);
 }
 
 export function createImageAssetManifest(now: Date = new Date(0)): ImageAssetManifest {
@@ -171,7 +197,7 @@ export function buildImageAssetKey({
   name: string;
   variant: ImageAssetVariant;
   hash: string;
-  ext: 'webp';
+  ext: 'webp' | 'jpg';
 }): string {
   return `characters/images/${name}.${variant}.${hash}.${ext}`;
 }
@@ -190,6 +216,19 @@ export function selectHashPrefix(fullHash: string, isTaken: (prefix: string) => 
 
 async function toWebpBuffer(image: Sharp, options: WebpOptions): Promise<ImageVariantOutput> {
   const { data, info } = await image.webp(options).toBuffer({ resolveWithObject: true });
+  return {
+    bytes: data,
+    info: {
+      format: info.format,
+      width: info.width,
+      height: info.height,
+      size: info.size,
+    },
+  };
+}
+
+async function toJpegBuffer(image: Sharp, options: JpegOptions): Promise<ImageVariantOutput> {
+  const { data, info } = await image.jpeg(options).toBuffer({ resolveWithObject: true });
   return {
     bytes: data,
     info: {
@@ -228,8 +267,21 @@ export async function transformImageVariants(
       smartSubsample: VARIANT_CONFIG.thumb.smartSubsample,
     },
   );
+  const og = await toJpegBuffer(
+    sharp(source)
+      .resize({
+        width: options.og?.width ?? VARIANT_CONFIG.og.width,
+        fit: 'inside',
+        withoutEnlargement: false,
+        kernel: options.og?.kernel,
+      }),
+    {
+      quality: VARIANT_CONFIG.og.quality,
+      mozjpeg: VARIANT_CONFIG.og.mozjpeg,
+    },
+  );
 
-  return { portrait, thumb };
+  return { portrait, thumb, og };
 }
 
 function hasReusableManifestEntry(
@@ -237,13 +289,16 @@ function hasReusableManifestEntry(
   existing: ImageAssetManifestEntry | undefined,
   variantConfigFingerprint: string,
 ): existing is ImageAssetManifestEntry {
+  const ogVariantConfigFingerprint = createOgVariantConfigFingerprint();
   return Boolean(
     existing
     && existing.sourceUrl === sourceUrl
     && existing.sourceHash
     && existing.variantConfigFingerprint === variantConfigFingerprint
+    && existing.ogVariantConfigFingerprint === ogVariantConfigFingerprint
     && existing.variants.portrait?.url
-    && existing.variants.thumb?.url,
+    && existing.variants.thumb?.url
+    && existing.variants.og?.url,
   );
 }
 
@@ -251,8 +306,9 @@ function usedVariantKeys(manifest: ImageAssetManifest, currentEntryKey: string):
   const used = new Set<string>();
   for (const [entryKey, entry] of Object.entries(manifest.entries)) {
     if (entryKey === currentEntryKey) continue;
-    used.add(entry.variants.portrait.key);
-    used.add(entry.variants.thumb.key);
+    for (const variant of Object.values(entry.variants)) {
+      if (variant) used.add(variant.key);
+    }
   }
   return used;
 }
@@ -404,6 +460,7 @@ export async function syncImageAssets({
   silent = process.env.NODE_ENV === 'test',
 }: SyncImageAssetsOptions): Promise<ImageAssetManifest> {
   const variantConfigFingerprint = createVariantConfigFingerprint();
+  const ogVariantConfigFingerprint = createOgVariantConfigFingerprint();
   const nextManifest: ImageAssetManifest = {
     schemaVersion: 2,
     generatedAt: now().toISOString(),
@@ -503,25 +560,39 @@ export async function syncImageAssets({
       // 3. Transformation & Upload
       const variants = await transformImageVariants(source);
       const usedKeys = usedVariantKeys(manifest, uniqueEntry.sourceUrl);
-      const variantRecords = {} as Record<ImageAssetVariant, ImageAssetVariantRecord>;
+      const variantRecords = { ...existing?.variants } as Record<ImageAssetVariant, ImageAssetVariantRecord>;
       let totalSize = 0;
 
-      for (const variant of ['portrait', 'thumb'] as const) {
+      for (const variant of ['portrait', 'thumb', 'og'] as const) {
+        if (
+          !force
+          && existing?.sourceHash === sourceHash
+          && (
+            variant === 'og'
+              ? existing.ogVariantConfigFingerprint === ogVariantConfigFingerprint
+              : existing.variantConfigFingerprint === variantConfigFingerprint
+          )
+          && existing.variants[variant]?.url
+        ) {
+          continue;
+        }
+
         const output = variants[variant];
         const outputHash = hashBuffer(output.bytes);
+        const ext = variant === 'og' ? 'jpg' : 'webp';
         const hash = selectHashPrefix(outputHash, (prefix) => (
           isVariantKeyCollision(buildImageAssetKey({
             name: uniqueEntry.representativeName,
             variant,
             hash: prefix,
-            ext: 'webp',
+            ext,
           }), existing?.variants[variant], outputHash, usedKeys)
         ));
         const key = buildImageAssetKey({
           name: uniqueEntry.representativeName,
           variant,
           hash,
-          ext: 'webp',
+          ext,
         });
         usedKeys.add(key);
 
@@ -540,7 +611,7 @@ export async function syncImageAssets({
           await uploadObject({
             key,
             bytes: output.bytes,
-            contentType: 'image/webp',
+            contentType: variant === 'og' ? 'image/jpeg' : 'image/webp',
             cacheControl: CACHE_CONTROL,
           });
         }
@@ -550,6 +621,7 @@ export async function syncImageAssets({
         sourceUrl: uniqueEntry.sourceUrl,
         sourceHash,
         variantConfigFingerprint,
+        ogVariantConfigFingerprint,
         usages: uniqueEntry.usages,
         variants: variantRecords,
       };

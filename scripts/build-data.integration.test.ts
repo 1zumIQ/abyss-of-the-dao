@@ -220,8 +220,10 @@ describe('real data build', () => {
           name: string;
           aliases: string[];
           image: string;
+          imageOg?: string;
           imageThumb?: string;
           imageSize?: { width: number; height: number };
+          imageOgSize?: { width: number; height: number };
           imageThumbSize?: { width: number; height: number };
         };
       };
@@ -239,7 +241,12 @@ describe('real data build', () => {
           name: '林若悠',
           aliases: ['玉灵宫圣女', '空明幻体'],
           image: expect.stringContaining('https://'),
+          imageOg: expect.stringMatching(/\.og\.[a-f0-9]{6}\.jpg$/),
           imageSize: {
+            width: expect.any(Number),
+            height: expect.any(Number),
+          },
+          imageOgSize: {
             width: expect.any(Number),
             height: expect.any(Number),
           },

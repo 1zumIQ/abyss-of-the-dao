@@ -91,7 +91,7 @@ describe('versioned build paths', () => {
 });
 
 describe('image asset manifest integration', () => {
-  it('applies R2 portrait and thumbnail assets without adding per-version image maps', () => {
+  it('applies R2 portrait, thumbnail, and OG assets without adding per-version image maps', () => {
     const data: CharacterData = {
       schemaVersion: 2,
       sourceVersion: 'v51',
@@ -150,6 +150,14 @@ describe('image asset manifest integration', () => {
               height: 768,
               bytes: 567,
             },
+            og: {
+              key: 'characters/images/林若悠.og.789abc.jpg',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.og.789abc.jpg',
+              hash: '789abc',
+              width: 512,
+              height: 768,
+              bytes: 456,
+            },
           },
         },
       },
@@ -158,8 +166,10 @@ describe('image asset manifest integration', () => {
     expect(next.characters[0]).toMatchObject({
       image: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
       imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
+      imageOg: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.og.789abc.jpg',
       imageSize: { width: 1024, height: 1536 },
       imageThumbSize: { width: 512, height: 768 },
+      imageOgSize: { width: 512, height: 768 },
     });
     expect(next.characters[0]).not.toHaveProperty('images');
   });
@@ -222,6 +232,14 @@ describe('image asset manifest integration', () => {
               width: 512,
               height: 768,
               bytes: 567,
+            },
+            og: {
+              key: 'characters/images/林若悠.og.789abc.jpg',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.og.789abc.jpg',
+              hash: '789abc',
+              width: 512,
+              height: 768,
+              bytes: 456,
             },
           },
         },

@@ -336,6 +336,13 @@ export function applyImageAssetManifest(data: CharacterData, manifest: ImageAsse
           width: asset.variants.thumb.width,
           height: asset.variants.thumb.height,
         },
+        ...(asset.variants.og ? {
+          imageOg: asset.variants.og.url,
+          imageOgSize: {
+            width: asset.variants.og.width,
+            height: asset.variants.og.height,
+          },
+        } : {}),
       };
     }),
   };
