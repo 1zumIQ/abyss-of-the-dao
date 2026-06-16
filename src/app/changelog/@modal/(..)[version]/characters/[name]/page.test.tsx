@@ -1,0 +1,106 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { UserPreferencesProvider } from '../../../../../../components/UserPreferencesProvider';
+import ChangelogModalCharacterPage, { generateStaticParams } from './page';
+
+const replaceMock = jest.fn();
+const pushMock = jest.fn();
+const backMock = jest.fn();
+
+const redirectMock = jest.fn((path: string) => {
+  throw new Error(`NEXT_REDIRECT:${path}`);
+});
+
+const notFoundMock = jest.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+jest.mock('next/navigation', () => ({
+  redirect: (path: string) => redirectMock(path),
+  notFound: () => notFoundMock(),
+  useRouter: () => ({
+    push: pushMock,
+    replace: replaceMock,
+    back: backMock,
+    prefetch: jest.fn(),
+  }),
+  usePathname: jest.fn(() => window.location.pathname),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+describe('changelog intercepted character modal route', () => {
+  beforeEach(() => {
+    replaceMock.mockClear();
+    pushMock.mockClear();
+    backMock.mockClear();
+    redirectMock.mockClear();
+    notFoundMock.mockClear();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+  });
+
+  it('generates static params for canonical character routes', async () => {
+    const params = await generateStaticParams();
+
+    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+  });
+
+  it('renders a changelog modal for a canonical character and closes back to changelog', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ChangelogModalCharacterPage({
+            params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
+    );
+
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上一个角色' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '下一个角色' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+    expect(replaceMock).toHaveBeenCalledWith('/changelog');
+  });
+
+  it('navigates to the next character through the changelog modal route without modal query', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          {await ChangelogModalCharacterPage({
+            params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+          })}
+        </UserPreferencesProvider>
+      </NuqsAdapter>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: '下一个角色' }));
+
+    const [target, options] = replaceMock.mock.calls.at(-1) ?? [];
+    expect(target).toMatch(/^\/changelog\/\(\.\.\)v51\/characters\/[^?]+$/);
+    expect(target).not.toContain('modalVersion');
+    expect(target).not.toContain('modalSequenceVersion');
+    expect(options).toEqual({ scroll: false });
+  });
+
+  it('redirects alias modal URLs to clean canonical character paths', async () => {
+    await expect(ChangelogModalCharacterPage({
+      params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),
+    })).rejects.toThrow('NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+  });
+
+  it('returns not found for invalid versions', async () => {
+    await expect(ChangelogModalCharacterPage({
+      params: Promise.resolve({ version: 'latest', name: '林若悠' }),
+    })).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+});
