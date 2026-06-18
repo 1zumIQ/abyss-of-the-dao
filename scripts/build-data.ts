@@ -451,7 +451,6 @@ interface ChangelogAddedItem {
   realm: string;
   realmTier: string;
   affiliation: string;
-  image: string;
   imageThumb: string;
 }
 
@@ -468,8 +467,8 @@ interface ChangelogSettingChange {
 interface ChangelogUpdatedItem {
   name: string;
   image?: {
-    old: string;
-    new: string;
+    oldThumb: string;
+    newThumb: string;
   };
   settings: ChangelogSettingChange[];
   textUpdatedFields: string[];
@@ -488,7 +487,7 @@ interface ChangelogVersionEntry {
   updated: ChangelogUpdatedItem[];
 }
 
-function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
+export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterData>): ChangelogVersionEntry[] {
   const changelog: ChangelogVersionEntry[] = [];
 
   for (let i = 0; i < CONCRETE_VERSION_KEYS.length; i++) {
@@ -507,7 +506,6 @@ function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
           realm: c.realm,
           realmTier: c.realmTier,
           affiliation: c.affiliation,
-          image: c.image,
           imageThumb: c.imageThumb || '',
         })),
         removed: [],
@@ -530,7 +528,6 @@ function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
         realm: c.realm,
         realmTier: c.realmTier,
         affiliation: c.affiliation,
-        image: c.image,
         imageThumb: c.imageThumb || '',
       }));
 
@@ -564,7 +561,12 @@ function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
       if (hasImageChange || settings.length > 0 || textUpdatedFields.length > 0) {
         updated.push({
           name: c.name,
-          image: hasImageChange ? { old: prevChar.image, new: c.image } : undefined,
+          image: hasImageChange
+            ? {
+                oldThumb: prevChar.imageThumb || '',
+                newThumb: c.imageThumb || '',
+              }
+            : undefined,
           settings,
           textUpdatedFields,
           gender: c.gender,
@@ -587,6 +589,12 @@ function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
 
   // Write in reverse order so latest version is first
   changelog.reverse();
+
+  return changelog;
+}
+
+function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
+  const changelog = buildChangelog(datasets);
 
   const outputPath = path.join(outputRoot, 'src', 'gen', 'changelog.json');
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });

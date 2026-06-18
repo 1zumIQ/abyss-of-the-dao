@@ -4,6 +4,7 @@ import { CONCRETE_VERSION_KEYS } from '../src/config/versions';
 import type { CharacterData } from '../src/domain/character';
 import {
   applyImageAssetManifest,
+  buildChangelog,
   getDatasetCharacterOutputPathForVersion,
   getDatasetIndexOutputPathForVersion,
   getDatasetManifestOutputPath,
@@ -252,5 +253,81 @@ describe('image asset manifest integration', () => {
     expect(next.characters[0].imageSize).toBeUndefined();
     expect(next.characters[0]).not.toHaveProperty('imageThumb');
     expect(next.characters[0]).not.toHaveProperty('imageThumbSize');
+  });
+});
+
+describe('changelog generation', () => {
+  function character(
+    id: number,
+    image: string,
+    imageThumb: string,
+  ): CharacterData['characters'][number] {
+    return {
+      id,
+      name: '林若悠',
+      aliases: [],
+      enabled: true,
+      sourceComment: '林若悠',
+      affiliation: '玉灵宫',
+      affiliations: ['玉灵宫'],
+      gender: '女',
+      world: '玄天界',
+      realm: '元婴期',
+      realmTier: '元婴期',
+      rawText: '林若悠',
+      image,
+      imageThumb,
+    };
+  }
+
+  function dataset(version: CharacterData['sourceVersion'], characterImage: string, characterImageThumb: string): CharacterData {
+    return {
+      schemaVersion: 2,
+      sourceVersion: version,
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      stats: {
+        sourceEntries: 1,
+        characterCount: 1,
+        imageCount: 1,
+        excludedEntries: 0,
+        namelessCount: 0,
+        missingGenderCount: 0,
+        missingRealmCount: 0,
+        missingImageCount: 0,
+      },
+      characters: [character(1, characterImage, characterImageThumb)],
+    };
+  }
+
+  it('only includes thumbnail URLs for portrait change comparisons', () => {
+    const changelog = buildChangelog({
+      v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
+      v50: dataset('v50', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
+      v51: dataset('v51', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
+    });
+
+    const v50Entry = changelog.find((entry) => entry.version === 'v50');
+
+    expect(v50Entry?.updated[0]?.image).toEqual({
+      oldThumb: 'lin-v49.thumb.webp',
+      newThumb: 'lin-v50.thumb.webp',
+    });
+  });
+
+  it('omits portrait URLs from added changelog entries', () => {
+    const changelog = buildChangelog({
+      v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
+      v50: dataset('v50', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
+      v51: dataset('v51', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
+    });
+
+    const v49Entry = changelog.find((entry) => entry.version === 'v49');
+
+    expect(v49Entry?.added[0]).toEqual(expect.not.objectContaining({
+      image: expect.stringContaining('portrait'),
+    }));
+    expect(v49Entry?.added[0]).toMatchObject({
+      imageThumb: 'lin-v49.thumb.webp',
+    });
   });
 });
