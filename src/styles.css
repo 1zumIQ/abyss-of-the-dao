@@ -3995,6 +3995,37 @@ img {
   gap: 1rem;
 }
 
+.c-changelog__virtual-grid,
+.c-changelog__update-list--virtual {
+  --changelog-virtual-gap: 1rem;
+  --changelog-added-card-min: 13.75rem;
+  --changelog-added-row-height: 6rem;
+  --changelog-update-card-min: 24rem;
+  --changelog-update-row-height: 10.5rem;
+  width: 100%;
+}
+
+.c-changelog__virtual-spacer {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+}
+
+.c-changelog__virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  transform: translateY(var(--changelog-virtual-row-start));
+  will-change: transform;
+}
+
+.c-changelog__virtual-row-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--changelog-virtual-columns, 1), minmax(0, 1fr));
+  gap: var(--changelog-virtual-gap);
+}
+
 .c-changelog__card {
   display: flex;
   align-items: center;
@@ -4116,6 +4147,10 @@ img {
   gap: 1rem;
 }
 
+.c-changelog__update-list--virtual {
+  display: block;
+}
+
 .c-changelog__update-item {
   display: flex;
   gap: 1rem;
@@ -4129,6 +4164,13 @@ img {
   flex: 1 1 calc(50% - 0.5rem);
   max-width: calc(50% - 0.5rem);
   min-width: 24rem;
+}
+
+.c-changelog__update-item--virtual {
+  flex: initial;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
 }
 
 .c-changelog__update-item::before {

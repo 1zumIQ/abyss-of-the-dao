@@ -42,15 +42,18 @@ describe('modal route navigation', () => {
 
   it('keeps changelog character links canonical and query-free', () => {
     const changelogPagePath = resolve(process.cwd(), 'src/app/changelog/page.tsx');
-    const changelogSource = readFileSync(changelogPagePath, 'utf8');
+    const changelogTimelinePath = resolve(process.cwd(), 'src/components/ChangelogTimeline.tsx');
+    const changelogPageSource = readFileSync(changelogPagePath, 'utf8');
+    const changelogSource = readFileSync(changelogTimelinePath, 'utf8');
     const changelogLinkPath = resolve(process.cwd(), 'src/components/ChangelogCharacterLink.tsx');
 
+    expect(changelogPageSource).toContain('ChangelogTimeline');
     expect(changelogSource).toContain('function characterPathWithModal');
     expect(existsSync(changelogLinkPath)).toBe(true);
     expect(changelogSource).toContain('ChangelogCharacterLink');
     expect(changelogSource).toContain('/changelog/(..)${version}/characters/');
     expect(changelogSource).toContain('as: canonicalPath');
-    expect(changelogSource).toContain('...characterPathWithModal(');
+    expect(changelogSource).toContain('characterPathWithModal(');
     expect(changelogSource).not.toContain('modalVersion=');
     expect(changelogSource).not.toContain('modalSequenceVersion=');
   });

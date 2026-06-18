@@ -4,6 +4,7 @@ import { describe, expect, it } from '@jest/globals';
 
 const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
 const postcssConfigPath = resolve(process.cwd(), 'postcss.config.mjs');
+const rootLayoutSource = readFileSync(resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
 
 function readRule(selector: string): string {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -362,9 +363,9 @@ describe('styles', () => {
   it('defines scroll behavior and scroll padding offset for the HTML element matching sticky header heights', () => {
     expect(readRule('html')).toContain('scroll-padding-top: 5.75rem;');
     expect(readRule('html')).toContain('scroll-behavior: smooth;');
+    expect(rootLayoutSource).toContain('data-scroll-behavior="smooth"');
 
     const mobileMarker = '@media (max-width: 48rem)';
     expect(readRuleAfter(mobileMarker, 'html')).toContain('scroll-padding-top: 5rem;');
   });
 });
-
