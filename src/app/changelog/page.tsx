@@ -29,7 +29,6 @@ interface ChangelogItem {
     realm: string;
     realmTier: string;
     affiliation: string;
-    image: string;
     imageThumb: string;
   }>;
   removed: Array<{
@@ -38,8 +37,8 @@ interface ChangelogItem {
   updated: Array<{
     name: string;
     image?: {
-      old: string;
-      new: string;
+      oldThumb: string;
+      newThumb: string;
     };
     settings: Array<{
       field: string;
@@ -328,6 +327,8 @@ export default function ChangelogPage() {
                             const prevVersion = getPreviousVersionKey(item.version);
                             const oldVersionLink = prevVersion ? characterPathWithModal(prevVersion, char.name) : undefined;
                             const newVersionLink = characterPathWithModal(item.version as VersionKey, char.name);
+                            const oldComparisonImage = char.image?.oldThumb;
+                            const newComparisonImage = char.image?.newThumb;
 
                             return (
                               <div className="c-changelog__update-item" key={char.name}>
@@ -396,7 +397,7 @@ export default function ChangelogPage() {
                                     </div>
 
                                     {/* Image change comparison */}
-                                    {char.image && (
+                                    {char.image && oldComparisonImage && newComparisonImage && (
                                       <div className="c-changelog__img-change">
                                         <span className="c-changelog__img-label">人物原画更新:</span>
                                         <div className="c-changelog__img-comparison">
@@ -409,7 +410,7 @@ export default function ChangelogPage() {
                                                 className="block w-full h-full"
                                               >
                                                 <img
-                                                  src={char.image.old}
+                                                  src={oldComparisonImage}
                                                   alt="旧版原画"
                                                   className="c-changelog__compare-img"
                                                   loading="lazy"
@@ -417,7 +418,7 @@ export default function ChangelogPage() {
                                               </ChangelogCharacterLink>
                                             ) : (
                                               <img
-                                                src={char.image.old}
+                                                src={oldComparisonImage}
                                                 alt="旧版原画"
                                                 className="c-changelog__compare-img"
                                                 loading="lazy"
@@ -433,7 +434,7 @@ export default function ChangelogPage() {
                                               className="block w-full h-full"
                                             >
                                               <img
-                                                src={char.image.new}
+                                                src={newComparisonImage}
                                                 alt="新版原画"
                                                 className="c-changelog__compare-img"
                                                 loading="lazy"
