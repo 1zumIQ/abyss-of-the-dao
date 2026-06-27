@@ -207,6 +207,15 @@ describe('App', () => {
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
   });
 
+  it('does not prefetch route data during passive gallery render', async () => {
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await flushAsyncWork();
+
+    expect(prefetchMock).not.toHaveBeenCalled();
+  });
+
   it('uses canonical detail hrefs and opens cards through route navigation', async () => {
     const user = userEvent.setup();
     renderGallery();
@@ -282,6 +291,8 @@ describe('App', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+
+    expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(openLink);
 

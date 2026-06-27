@@ -12,7 +12,7 @@ import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { filterCharacters } from '../domain/filterCharacters';
-import { type VersionKey, VERSION_KEYS } from '../config/versions';
+import { type VersionKey } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
 import { buildGalleryModalBackgroundSearch, resolveScopedModalRoute } from '../navigation/modalRouteTargets';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
@@ -111,16 +111,6 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
       }
     }
   }, [fromHome, defaultVersion, version, router]);
-
-  useEffect(() => {
-    if (typeof router.prefetch === 'function') {
-      for (const v of VERSION_KEYS) {
-        if (v !== version) {
-          router.prefetch(versionPath(v));
-        }
-      }
-    }
-  }, [router, version]);
 
   useEffect(() => {
     if (!shareToastMessage) return;

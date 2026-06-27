@@ -83,7 +83,6 @@ function genderSymbol(gender: Gender): string {
 }
 
 function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
-  const openLinkRef = useRef<HTMLAnchorElement>(null);
   const prefetchedRef = useRef(false);
   const imageCandidates = [character.imageThumb, characterImageFor(character, version)]
     .filter((candidate): candidate is string => Boolean(candidate))
@@ -104,30 +103,14 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
     prefetchedRef.current = false;
   }, [imageSetKey]);
 
-  useEffect(() => {
-    const link = openLinkRef.current;
-    if (!link || !onPrefetch || typeof IntersectionObserver === 'undefined') return undefined;
-
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        prefetchRoute();
-        observer.disconnect();
-      }
-    }, { rootMargin: '25% 0px' });
-
-    observer.observe(link);
-    return () => observer.disconnect();
-  }, [onPrefetch, prefetchRoute]);
-
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
       <a
-        ref={openLinkRef}
         href={characterPath(version, character.name)}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
         onMouseEnter={prefetchRoute}
-        onTouchStart={prefetchRoute}
+        onFocus={prefetchRoute}
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
