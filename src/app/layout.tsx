@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: '《道渊》人物小全',
   description: '《道渊》多版本人物设定、图片、筛选与分享工具。',
   icons: {
-    icon: '/favicon.png',
+    icon: '/favicon.ico',
     apple: '/apple-touch-icon.png',
   },
 };
