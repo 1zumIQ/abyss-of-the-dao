@@ -128,6 +128,26 @@
    - `src/gen/datasets/**`
    - 对应测试更新
 
+   ## 发布轨道
+
+   本仓库保留多套发布轨道：
+
+   | 分支 | 平台 | 用途 |
+   | :--- | :--- | :--- |
+   | `dev` | Vercel | Preview，保持历史预览页面。 |
+   | `main` | Vercel | Production，只有生产发布时推送。 |
+   | `netlify-main` | Netlify | Netlify production，通过 Netlify 的 GitHub Connect 自动触发构建部署。 |
+
+   发布时选择一条平台轨道。`netlify-main` 分支使用 Upstash Redis 作为分享短链存储，OG 字体从 Cloudflare R2 CDN 加载。
+
+   Netlify 部署环境变量：
+
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+   - `NEXT_PUBLIC_SITE_URL`（Netlify 分配或自定义域名）
+   - `NEXT_PUBLIC_ASSET_CDN_BASE_URL`（通常 `https://cdn.daoyuan.mayuworld.com`）
+   - `OG_FONT_CDN_BASE_URL`（字体 CDN，通常 `https://cdn.daoyuan.mayuworld.com`）
+
    `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production。日常新版本先推 `dev` 看 preview，确认后再合入或推向 `main` 发布生产。
 
 ## 常用命令

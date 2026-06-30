@@ -18,12 +18,35 @@ import {
 import { findDatasetCharacterByName } from './dataset';
 import { getQueryParam, getRequestOrigin } from './request-url';
 import { upstashShareStore, type ShareStore } from './share-store';
-const FONT_URLS = {
-  400: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-400-normal.woff',
-  700: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-700-normal.woff',
-  900: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-900-normal.woff',
-};
 
+const DEFAULT_OG_FONT_CDN_BASE_URL = 'https://cdn.daoyuan.mayuworld.com';
+const OG_FONT_FILES = {
+  400: 'noto-sans-sc-chinese-simplified-400-normal.woff',
+  700: 'noto-sans-sc-chinese-simplified-700-normal.woff',
+  900: 'noto-sans-sc-chinese-simplified-900-normal.woff',
+} as const;
+const OG_FONT_ASSET_VERSION = 'fontsource-5.2.9';
+
+type OgFontEnv = {
+  OG_FONT_CDN_BASE_URL?: string | undefined;
+  NEXT_PUBLIC_ASSET_CDN_BASE_URL?: string | undefined;
+  [key: string]: string | undefined;
+};
+type OgFontUrls = Record<400 | 700 | 900, string>;
+
+export function getOgFontUrls(env: OgFontEnv = process.env): OgFontUrls {
+  const baseUrl = (
+    env.OG_FONT_CDN_BASE_URL
+    || env.NEXT_PUBLIC_ASSET_CDN_BASE_URL
+    || DEFAULT_OG_FONT_CDN_BASE_URL
+  ).replace(/\/+$/, '');
+
+  return {
+    400: `${baseUrl}/fonts/${OG_FONT_FILES[400]}?v=${OG_FONT_ASSET_VERSION}`,
+    700: `${baseUrl}/fonts/${OG_FONT_FILES[700]}?v=${OG_FONT_ASSET_VERSION}`,
+    900: `${baseUrl}/fonts/${OG_FONT_FILES[900]}?v=${OG_FONT_ASSET_VERSION}`,
+  };
+}
 
 type ImageResponseFont = {
   name: string;
@@ -128,8 +151,9 @@ async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
   }
 
   ogFontsPromise = (async () => {
+    const fontUrls = getOgFontUrls();
     return Promise.all(
-      Object.entries(FONT_URLS).map(async ([weightStr, url]) => {
+      Object.entries(fontUrls).map(async ([weightStr, url]) => {
         const weight = parseInt(weightStr, 10) as 400 | 700 | 900;
         const response = await fetch(url);
         if (!response.ok) {

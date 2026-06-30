@@ -74,6 +74,10 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
 - The `dev` branch is the Vercel Preview deployment branch. Push to `dev` when the intended target is the preview Vercel page.
 - The `main` branch is the Vercel Production deployment branch. Pushing to `main` deploys the production Vercel page, so only push `main` when a production release is intended.
 
+# Netlify Deployment Branch
+
+- The `netlify-main` branch is the Netlify production deployment branch. It uses Upstash Redis for share storage and Cloudflare R2 CDN for OG font loading. Push to `netlify-main` when the intended target is the Netlify deployment.
+
 # Local Development Server
 
 - Prefer `vercel dev` on port `3000` for local preview and browser verification.

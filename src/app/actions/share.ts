@@ -47,15 +47,7 @@ export async function createShareAction(payload: CreateSharePayload) {
   const forwardedHost = headersList.get('x-forwarded-host')?.split(',')[0]?.trim();
   const host = forwardedHost || headersList.get('host') || 'localhost:3000';
 
-  let origin = `${proto}://${host}`;
-  if (host === 'vercel.com' || host === 'www.vercel.com') {
-    const vercelUrl = process.env.VERCEL_ENV === 'production'
-      ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
-      : process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
-    if (vercelUrl) {
-      origin = `https://${vercelUrl}`;
-    }
-  }
+  const origin = `${proto}://${host}`;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const id = createShareId();

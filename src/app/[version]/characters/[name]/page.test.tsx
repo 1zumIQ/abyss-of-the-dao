@@ -47,11 +47,11 @@ describe('character detail route', () => {
     expect(source).not.toContain('includeAliases: true');
   });
 
-  it('keeps analytics and speed instrumentation on hard detail pages', () => {
+  it('does not include Vercel-specific analytics on netlify-main', () => {
     const source = readFileSync(join(root, 'src/app/[version]/characters/[name]/page.tsx'), 'utf8');
 
-    expect(source).toContain('<SpeedInsights />');
-    expect(source).toContain('<Analytics />');
+    expect(source).not.toContain('<SpeedInsights />');
+    expect(source).not.toContain('<Analytics />');
   });
 
   it('renders a canonical character route as a standalone detail page', async () => {
