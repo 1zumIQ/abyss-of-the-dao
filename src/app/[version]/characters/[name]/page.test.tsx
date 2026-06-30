@@ -126,6 +126,7 @@ describe('character detail route', () => {
   });
 
   it('prefers branch preview URLs for metadata in preview deployments', () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', '');
     stubEnv('VERCEL_ENV', 'preview');
     stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
     stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
@@ -135,6 +136,7 @@ describe('character detail route', () => {
   });
 
   it('falls back to deployment URLs for preview metadata', () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', '');
     stubEnv('VERCEL_ENV', 'preview');
     stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
     stubEnv('VERCEL_BRANCH_URL', '');
@@ -144,6 +146,7 @@ describe('character detail route', () => {
   });
 
   it('prefers production URLs for metadata in production deployments', () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', '');
     stubEnv('VERCEL_ENV', 'production');
     stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
     stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');

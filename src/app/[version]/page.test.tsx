@@ -5,7 +5,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import RootPage from '../page';
-import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './page';
+import VersionPage, { generateStaticParams, VersionGallery } from './page';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -72,13 +72,15 @@ describe('version app routes', () => {
     );
   });
 
-  it('generates static params for concrete versions only', () => {
+  it('generates static params for concrete versions without forcing fallback false', () => {
     expect(generateStaticParams()).toEqual([
       { version: 'v49' },
       { version: 'v50' },
       { version: 'v51' },
     ]);
-    expect(dynamicParams).toBe(false);
+
+    const source = readFileSync(resolve(process.cwd(), 'src/app/[version]/page.tsx'), 'utf8');
+    expect(source).not.toContain('dynamicParams = false');
   });
 
   it('renders the version gallery from server data', async () => {

@@ -5,8 +5,6 @@ import { GalleryClient } from '../../components/GalleryClient';
 import { GalleryLoadingState } from '../../components/LoadingViews';
 import { getVersionDataset } from '../../server/character-data';
 
-export const dynamicParams = false;
-
 export function generateStaticParams() {
   return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
 }
