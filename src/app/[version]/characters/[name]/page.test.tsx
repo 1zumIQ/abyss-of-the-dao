@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { stubEnv, unstubAllEnvs } from '#test/helpers';
@@ -105,6 +105,14 @@ describe('character detail route', () => {
 
   it('uses the metadata base helper for root metadata', () => {
     expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
+  });
+
+  it('uses the generated ico favicon asset in root metadata', () => {
+    expect(metadata.icons).toMatchObject({
+      icon: '/favicon.ico',
+      apple: '/apple-touch-icon.png',
+    });
+    expect(existsSync(join(root, 'public/favicon.ico'))).toBe(true);
   });
 
   it('falls back to the stable production origin for metadata', () => {
