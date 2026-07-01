@@ -2162,6 +2162,10 @@ img {
   counter-increment: general-ol-counter;
 }
 
+.c-markdown-body li p {
+  display: inline;
+}
+
 .c-markdown-body ul li::before {
   content: "•";
   color: var(--gold-bright);
@@ -2843,14 +2847,14 @@ img {
 .c-character-detail__reader-panel .c-markdown-body ul {
   display: grid;
   gap: 0.625rem;
-  padding-left: 0;
+  padding-left: 1.25rem;
   margin: 0.5rem 0;
   list-style: none !important;
 }
 
 .c-character-detail__reader-panel .c-markdown-body ul li {
-  padding-left: 1.25rem;
-  text-indent: -1.25rem;
+  padding-left: 0.9375rem;
+  text-indent: -0.9375rem;
   margin-bottom: 0.25rem;
   color: #e2d7be;
   font-size: 0.94rem;
@@ -2860,7 +2864,7 @@ img {
 .c-character-detail__reader-panel .c-markdown-body ul li::before {
   content: "✦";
   color: rgba(228, 200, 120, 0.7);
-  margin-right: 0.625rem;
+  margin-right: 0.25rem;
   font-size: 0.6875rem;
   vertical-align: middle;
   display: inline-block;
@@ -2870,7 +2874,7 @@ img {
 .c-character-detail__reader-panel .c-markdown-body ol {
   display: grid;
   gap: 0.625rem;
-  padding-left: 0;
+  padding-left: 1.5rem;
   margin: 0.5rem 0;
   list-style: none !important;
   counter-reset: reader-ol-counter;
