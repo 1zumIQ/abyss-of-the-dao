@@ -56,7 +56,9 @@ const mockData: CharacterData = {
       deeds: '误入上古穷奇巢穴',
       rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**性格**：天然呆', '**能力**：空明幻体', '- 功法/能力：空明幻体'].join('\n'),
       image: 'fresh-lin.png',
+      imageSize: { width: 900, height: 1200 },
       imageThumb: 'fresh-lin.thumb.png',
+      imageThumbSize: { width: 450, height: 600 },
     },
     {
       id: 2,
@@ -231,7 +233,11 @@ describe('App', () => {
     await user.click(openLink);
 
     expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toHaveStyle({
+      '--modal-media-aspect': '0.75',
+      '--modal-image-aspect': '0.75',
+      '--modal-image-height-ratio': '1.333',
+    });
     expect(window.location.pathname).toBe('/v51');
   });
 

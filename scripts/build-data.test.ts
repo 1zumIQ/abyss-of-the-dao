@@ -299,6 +299,17 @@ describe('changelog generation', () => {
     };
   }
 
+  function datasetWithThumbSize(
+    version: CharacterData['sourceVersion'],
+    characterImage: string,
+    characterImageThumb: string,
+    imageThumbSize: { width: number; height: number },
+  ): CharacterData {
+    const next = dataset(version, characterImage, characterImageThumb);
+    next.characters[0].imageThumbSize = imageThumbSize;
+    return next;
+  }
+
   it('only includes thumbnail URLs for portrait change comparisons', () => {
     const changelog = buildChangelog({
       v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
@@ -311,6 +322,32 @@ describe('changelog generation', () => {
     expect(v50Entry?.updated[0]?.image).toEqual({
       oldThumb: 'lin-v49.thumb.webp',
       newThumb: 'lin-v50.thumb.webp',
+    });
+  });
+
+  it('includes thumbnail sizes for changelog optimistic modal shells', () => {
+    const changelog = buildChangelog({
+      v49: datasetWithThumbSize('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp', { width: 400, height: 600 }),
+      v50: datasetWithThumbSize('v50', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
+      v51: datasetWithThumbSize('v51', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
+    });
+
+    const v49Entry = changelog.find((entry) => entry.version === 'v49');
+    const v50Entry = changelog.find((entry) => entry.version === 'v50');
+
+    expect(v49Entry?.added[0]).toMatchObject({
+      imageThumb: 'lin-v49.thumb.webp',
+      imageThumbSize: { width: 400, height: 600 },
+    });
+    expect(v50Entry?.updated[0]).toMatchObject({
+      imageThumb: 'lin-v50.thumb.webp',
+      imageThumbSize: { width: 512, height: 768 },
+      image: {
+        oldThumb: 'lin-v49.thumb.webp',
+        oldThumbSize: { width: 400, height: 600 },
+        newThumb: 'lin-v50.thumb.webp',
+        newThumbSize: { width: 512, height: 768 },
+      },
     });
   });
 

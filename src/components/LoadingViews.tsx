@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- Opening modal previews use direct CDN thumbnails. */
 import { X } from 'lucide-react';
+import { getModalMediaStyle, type ModalImageSize } from './modalMedia';
 
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
@@ -73,24 +74,27 @@ function GalleryFilterLoading() {
 function GalleryCardLoading({ index }: { index: number }) {
   return (
     <article className="c-character-card c-character-card--loading" aria-hidden="true">
-      <LoadingSkeleton className="c-character-card__image-skeleton" />
-      <div className="c-character-card__body">
-        <div className="c-character-card__heading">
-          <div className="c-character-card__title-line">
-            <LoadingSkeleton className="c-loading-skeleton--card-title" />
-            <LoadingSkeleton className="c-loading-skeleton--gender" />
+      <div className="c-character-card__open-btn">
+        <LoadingSkeleton className="c-character-card__image-skeleton" />
+        <div className="c-character-card__body">
+          <div className="c-character-card__heading">
+            <div className="c-character-card__title-line">
+              <LoadingSkeleton className="c-loading-skeleton--card-title" />
+              <LoadingSkeleton className="c-loading-skeleton--gender" />
+            </div>
+            <LoadingSkeleton className="c-loading-skeleton--affiliation" />
           </div>
-          <LoadingSkeleton className="c-loading-skeleton--affiliation" />
-        </div>
-        <div className="c-gallery-loading__summary-lines">
-          <LoadingSkeleton className="c-loading-skeleton--line" />
-          <LoadingSkeleton className={index % 3 === 0 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
-        </div>
-        <div className="c-character-card__badges">
-          <LoadingSkeleton className="c-loading-skeleton--badge" />
-          <LoadingSkeleton className="c-loading-skeleton--badge c-loading-skeleton--badge-short" />
+          <div className="c-gallery-loading__summary-lines">
+            <LoadingSkeleton className="c-loading-skeleton--line" />
+            <LoadingSkeleton className={index % 3 === 0 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
+          </div>
+          <div className="c-character-card__badges">
+            <LoadingSkeleton className="c-loading-skeleton--badge" />
+            <LoadingSkeleton className="c-loading-skeleton--badge c-loading-skeleton--badge-short" />
+          </div>
         </div>
       </div>
+      <LoadingSkeleton className="c-loading-skeleton--favorite-button" />
     </article>
   );
 }
@@ -131,18 +135,23 @@ export function GalleryLoadingState() {
 
 export function CharacterModalLoadingState({
   imageThumb,
+  imageSize,
   label = '人物详情',
   onCancel,
 }: {
   imageThumb?: string;
+  imageSize?: ModalImageSize;
   label?: string;
   onCancel?: () => void;
 } = {}) {
+  const mediaStyle = getModalMediaStyle(imageSize);
+
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={onCancel}>
       <div className="l-modal-wrapper" onMouseDown={onCancel ? (event) => event.stopPropagation() : undefined}>
         <section
           className="c-character-modal c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
+          style={mediaStyle}
           role="dialog"
           aria-modal="true"
           aria-label={label}
@@ -165,7 +174,7 @@ export function CharacterModalLoadingState({
             )}
           </div>
 
-          <div className="c-character-modal__media c-character-modal__media--loading" aria-hidden="true">
+          <div className="c-character-modal__media c-character-modal__media--loading" style={mediaStyle} aria-hidden="true">
             {imageThumb ? (
               <>
                 <div

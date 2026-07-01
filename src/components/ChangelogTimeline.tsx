@@ -19,6 +19,7 @@ import {
   type VersionKey,
 } from '../config/versions';
 import { characterPath } from '../domain/characterRoute';
+import type { CharacterImageSize } from '../domain/character';
 
 export interface ChangelogItem {
   version: string;
@@ -30,6 +31,7 @@ export interface ChangelogItem {
     realmTier: string;
     affiliation: string;
     imageThumb: string;
+    imageThumbSize?: CharacterImageSize;
   }>;
   removed: Array<{
     name: string;
@@ -38,7 +40,9 @@ export interface ChangelogItem {
     name: string;
     image?: {
       oldThumb: string;
+      oldThumbSize?: CharacterImageSize;
       newThumb: string;
+      newThumbSize?: CharacterImageSize;
     };
     settings: Array<{
       field: string;
@@ -51,6 +55,7 @@ export interface ChangelogItem {
     realmTier: string;
     affiliation: string;
     imageThumb: string;
+    imageThumbSize?: CharacterImageSize;
   }>;
 }
 
@@ -318,6 +323,7 @@ function AddedCharacterCard({
             {...route}
             scroll={false}
             imageThumb={character.imageThumb}
+            imageThumbSize={character.imageThumbSize}
             label={`正在打开 ${character.name} 详情`}
             className="block w-full h-full"
           >
@@ -338,6 +344,7 @@ function AddedCharacterCard({
             {...route}
             scroll={false}
             imageThumb={character.imageThumb}
+            imageThumbSize={character.imageThumbSize}
             label={`正在打开 ${character.name} 详情`}
             className="hover:text-primary transition-colors"
           >
@@ -450,6 +457,7 @@ function UpdatedCharacterCard({
             {...newVersionLink}
             scroll={false}
             imageThumb={character.imageThumb}
+            imageThumbSize={character.imageThumbSize}
             label={`正在打开 ${character.name} 详情`}
             className="block w-full h-full"
           >
@@ -470,6 +478,7 @@ function UpdatedCharacterCard({
             {...newVersionLink}
             scroll={false}
             imageThumb={character.imageThumb}
+            imageThumbSize={character.imageThumbSize}
             label={`正在打开 ${character.name} 详情`}
             className="hover:text-primary transition-colors"
           >
@@ -519,6 +528,7 @@ function UpdatedCharacterCard({
                       {...oldVersionLink}
                       scroll={false}
                       imageThumb={oldComparisonImage}
+                      imageThumbSize={character.image?.oldThumbSize}
                       label={`正在打开 ${character.name} 详情`}
                       title={`在 ${previousVersion ? VERSION_LABELS[previousVersion] : ''} 版本中查看`}
                       className="block w-full h-full"
@@ -545,6 +555,7 @@ function UpdatedCharacterCard({
                     {...newVersionLink}
                     scroll={false}
                     imageThumb={newComparisonImage}
+                    imageThumbSize={character.image?.newThumbSize ?? character.imageThumbSize}
                     label={`正在打开 ${character.name} 详情`}
                     title={`在 ${VERSION_LABELS[version]} 版本中查看`}
                     className="block w-full h-full"

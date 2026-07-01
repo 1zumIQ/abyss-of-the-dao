@@ -452,6 +452,7 @@ interface ChangelogAddedItem {
   realmTier: string;
   affiliation: string;
   imageThumb: string;
+  imageThumbSize?: CharacterImageSize;
 }
 
 interface ChangelogRemovedItem {
@@ -468,7 +469,9 @@ interface ChangelogUpdatedItem {
   name: string;
   image?: {
     oldThumb: string;
+    oldThumbSize?: CharacterImageSize;
     newThumb: string;
+    newThumbSize?: CharacterImageSize;
   };
   settings: ChangelogSettingChange[];
   textUpdatedFields: string[];
@@ -477,6 +480,7 @@ interface ChangelogUpdatedItem {
   realmTier: string;
   affiliation: string;
   imageThumb: string;
+  imageThumbSize?: CharacterImageSize;
 }
 
 interface ChangelogVersionEntry {
@@ -507,6 +511,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           realmTier: c.realmTier,
           affiliation: c.affiliation,
           imageThumb: c.imageThumb || '',
+          ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
         })),
         removed: [],
         updated: [],
@@ -529,6 +534,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
         realmTier: c.realmTier,
         affiliation: c.affiliation,
         imageThumb: c.imageThumb || '',
+        ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
       }));
 
     const removed = prevChars
@@ -564,7 +570,9 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           image: hasImageChange
             ? {
                 oldThumb: prevChar.imageThumb || '',
+                ...(prevChar.imageThumbSize ? { oldThumbSize: prevChar.imageThumbSize } : {}),
                 newThumb: c.imageThumb || '',
+                ...(c.imageThumbSize ? { newThumbSize: c.imageThumbSize } : {}),
               }
             : undefined,
           settings,
@@ -574,6 +582,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           realmTier: c.realmTier,
           affiliation: c.affiliation,
           imageThumb: c.imageThumb || '',
+          ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
         });
       }
     }

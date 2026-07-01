@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/loading';
+import { CharacterModalLoadingState } from '../components/LoadingViews';
 
 describe('route loading states', () => {
   it('keeps route skeleton implementations out of the client-shared state view module', () => {
@@ -32,6 +33,32 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__absolute-controls')).not.toBeNull();
   });
 
+  it('applies image-size-derived modal variables to optimistic loading shells', () => {
+    const { container } = render(
+      <CharacterModalLoadingState
+        imageThumb="https://cdn.example.com/lin.thumb.webp"
+        imageSize={{ width: 900, height: 1200 }}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: '人物详情' });
+    const media = container.querySelector<HTMLElement>('.c-character-modal__media');
+
+    expect(dialog).toHaveStyle({
+      '--modal-media-aspect': '0.75',
+      '--modal-image-aspect': '0.75',
+      '--modal-image-height-ratio': '1.333',
+    });
+    expect(media).toHaveStyle({
+      '--modal-media-aspect': '0.75',
+      '--modal-image-aspect': '0.75',
+      '--modal-image-height-ratio': '1.333',
+    });
+    expect(container.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/lin.thumb.webp',
+    );
+  });
+
   it('renders the gallery loading state with the same page shell as the home gallery', () => {
     const { container } = render(<VersionLoading />);
 
@@ -40,6 +67,8 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-filter-panel')).not.toBeNull();
     expect(container.querySelector('.l-character-grid')).not.toBeNull();
     expect(container.querySelectorAll('.c-character-card--loading')).toHaveLength(8);
+    expect(container.querySelectorAll('.c-character-card--loading .c-character-card__open-btn')).toHaveLength(8);
+    expect(container.querySelectorAll('.c-loading-skeleton--favorite-button')).toHaveLength(8);
     expect(container.querySelector('.c-state-view')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('正在读取人物数据');
   });
