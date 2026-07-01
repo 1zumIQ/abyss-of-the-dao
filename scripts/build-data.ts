@@ -383,7 +383,7 @@ function writeLoreDataset(version: ConcreteVersionKey, data: LoreData) {
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
-    entries: data.entries.map(({ id, category, title }) => ({ id, category, title })),
+    entries: data.entries.map(({ id, category, title, keys }) => ({ id, category, title, keys })),
   });
 
   for (const entry of data.entries) {
@@ -424,7 +424,7 @@ function writeDatasetManifest(
     '  sourceVersion: ConcreteVersionKey;',
     '  generatedAt: string;',
     "  stats: LoreData['stats'];",
-    '  entries: Array<{ id: number; category: LoreCategory; title: string }>;',
+    '  entries: Array<{ id: number; category: LoreCategory; title: string; keys: string[] }>;',
     '};',
     '',
     'export type DatasetLoreFile = {',
