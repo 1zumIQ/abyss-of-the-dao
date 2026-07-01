@@ -101,7 +101,22 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
     };
 
     cancelledRef.current = null;
-    patchModalInteractionState(input.context);
+    const openingImagePatch = {
+      openingImageThumb: input.imageThumb,
+      openingImageSize: input.imageSize,
+    };
+    if (typeof input.context === 'function') {
+      const contextFn = input.context;
+      patchModalInteractionState((previous) => ({
+        ...contextFn(previous),
+        ...openingImagePatch,
+      }));
+    } else {
+      patchModalInteractionState({
+        ...input.context,
+        ...openingImagePatch,
+      });
+    }
     prefetchModalThumbnail(input.imageThumb);
     prefetchFullRoute(router, input.targetRoute.href);
     setOpeningState(nextOpening);

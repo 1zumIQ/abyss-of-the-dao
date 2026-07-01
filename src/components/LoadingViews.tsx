@@ -9,6 +9,7 @@ import {
   lockModalPageScrollWithReplayGuard,
   type DeferredModalCleanup,
 } from './modalPageScrollLock';
+import { useModalInteractionContext } from './ModalInteractionProvider';
 
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
@@ -156,8 +157,8 @@ export function GalleryLoadingState() {
 }
 
 export function CharacterModalLoadingState({
-  imageThumb,
-  imageSize,
+  imageThumb: imageThumbProp,
+  imageSize: imageSizeProp,
   label = '人物详情',
   onCancel,
 }: {
@@ -166,6 +167,9 @@ export function CharacterModalLoadingState({
   label?: string;
   onCancel?: () => void;
 } = {}) {
+  const modalInteraction = useModalInteractionContext();
+  const imageThumb = imageThumbProp ?? modalInteraction?.openingImageThumb;
+  const imageSize = imageSizeProp ?? modalInteraction?.openingImageSize;
   const mediaStyle = getModalMediaStyle(imageSize);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
@@ -204,7 +208,15 @@ export function CharacterModalLoadingState({
             )}
           </div>
 
-          <div className="c-character-modal__media c-character-modal__media--loading" style={mediaStyle} aria-hidden="true">
+          <div
+            className={[
+              'c-character-modal__media',
+              'c-character-modal__media--loading',
+              imageThumb ? 'c-character-modal__media--opening' : '',
+            ].filter(Boolean).join(' ')}
+            style={mediaStyle}
+            aria-hidden="true"
+          >
             {imageThumb ? (
               <>
                 <div

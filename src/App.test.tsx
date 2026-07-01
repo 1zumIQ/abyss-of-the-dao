@@ -163,8 +163,8 @@ function makeMockCharacter(index: number): CharacterRecord {
   };
 }
 
-function getPrefetchedImageHref(href: string): HTMLLinkElement | null {
-  return document.head.querySelector<HTMLLinkElement>(`link[rel="prefetch"][as="image"][href="${href}"]`);
+function getPreloadedImageHref(href: string): HTMLLinkElement | null {
+  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
 }
 
 function makeLargeMockData(count: number): CharacterData {
@@ -266,6 +266,9 @@ describe('App', () => {
     await user.click(within(linCard).getByRole('link', { name: '查看 林若悠 详情' }));
 
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
+    const openingMedia = document.querySelector<HTMLElement>('.c-character-modal__media--opening');
+    expect(openingMedia).not.toBeNull();
+    expect(openingMedia?.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute('src', 'fresh-lin.thumb.png');
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
 
@@ -313,19 +316,20 @@ describe('App', () => {
     expect(screen.getByRole('dialog', { name: '正在打开 乔梦玉 详情' })).toBeInTheDocument();
   });
 
-  it('prefetches card modal routes and thumbnail previews on intent without prefetching the full portrait', async () => {
+  it('prefetches card modal routes and reuses visible thumbnails without duplicate image preload', async () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
+    expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.thumb.png');
 
     expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
-    expect(getPrefetchedImageHref('fresh-lin.thumb.png')).not.toBeNull();
-    expect(getPrefetchedImageHref('fresh-lin.png')).toBeNull();
+    expect(getPreloadedImageHref('fresh-lin.thumb.png')).toBeNull();
+    expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {

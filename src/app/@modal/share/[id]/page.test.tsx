@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../../../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../../../components/UserPreferencesProvider';
 import ShareIdModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '../../../../server/share-landing';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../../../../domain/preferences';
 
 const mockResolveCachedShortShareLanding = jest.fn();
 const pushMock = jest.fn();
@@ -53,6 +54,13 @@ function renderShareModal(node: React.ReactNode) {
   );
 }
 
+async function waitForPreferenceHydration() {
+  await waitFor(() => {
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+  });
+}
+
 describe('/@modal/share/[id] page', () => {
   beforeEach(() => {
     mockResolveCachedShortShareLanding.mockReset();
@@ -68,6 +76,7 @@ describe('/@modal/share/[id] page', () => {
     renderShareModal(await ShareIdModalPage({
       params: Promise.resolve({ id: 'frag123xyz' }),
     }));
+    await waitForPreferenceHydration();
 
     expect(mockResolveCachedShortShareLanding).toHaveBeenCalledWith('frag123xyz');
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
@@ -85,6 +94,7 @@ describe('/@modal/share/[id] page', () => {
       renderShareModal(await ShareIdModalPage({
         params: Promise.resolve({ id: 'frag123xyz' }),
       }));
+      await waitForPreferenceHydration();
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');
@@ -109,6 +119,7 @@ describe('/@modal/share/[id] page', () => {
     const { container } = renderShareModal(await ShareIdModalPage({
       params: Promise.resolve({ id: 'expired1' }),
     }));
+    await waitForPreferenceHydration();
 
     expect(container).toBeEmptyDOMElement();
   });

@@ -25,16 +25,24 @@ function comparableResourceUrl(href: string): string {
   }
 }
 
-function isLoadedImageInDocument(imageHref: string): boolean {
+function isImageAlreadyInDocument(imageHref: string): boolean {
   const targetHref = comparableResourceUrl(imageHref);
 
   return Array.from(document.images).some((image) => (
-    image.complete
-    && image.naturalWidth > 0
-    && [image.currentSrc, image.src, image.getAttribute('src') ?? '']
+    [image.currentSrc, image.src, image.getAttribute('src') ?? '']
       .filter(Boolean)
       .some((candidate) => comparableResourceUrl(candidate) === targetHref)
   ));
+}
+
+function isImageHintAlreadyInHead(imageHref: string): boolean {
+  const targetHref = comparableResourceUrl(imageHref);
+
+  return Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[as="image"]'))
+    .some((link) => (
+      (link.rel === 'preload' || link.rel === 'prefetch')
+      && comparableResourceUrl(link.getAttribute('href') ?? '') === targetHref
+    ));
 }
 
 export function resetPrefetchedRoutes() {
@@ -54,16 +62,13 @@ export function prefetchFullRoute(router: PrefetchRouter, href: string) {
 export function prefetchModalThumbnail(href: string | undefined) {
   const imageHref = href?.trim();
   if (!imageHref || typeof document === 'undefined') return;
-  if (isLoadedImageInDocument(imageHref)) return;
-
-  const existingPrefetch = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"][as="image"]'))
-    .some((link) => comparableResourceUrl(link.getAttribute('href') ?? '') === comparableResourceUrl(imageHref));
-  if (existingPrefetch) return;
+  if (isImageAlreadyInDocument(imageHref)) return;
+  if (isImageHintAlreadyInHead(imageHref)) return;
 
   const link = document.createElement('link');
-  link.rel = 'prefetch';
+  link.rel = 'preload';
   link.as = 'image';
-  link.setAttribute('rel', 'prefetch');
+  link.setAttribute('rel', 'preload');
   link.setAttribute('as', 'image');
   link.setAttribute('href', imageHref);
   link.setAttribute(MODAL_IMAGE_PREFETCH_ATTRIBUTE, 'image');

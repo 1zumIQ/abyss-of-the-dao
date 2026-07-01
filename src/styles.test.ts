@@ -184,12 +184,15 @@ describe('styles', () => {
   it('keeps modal route loading on the real modal frame', () => {
     const loadingModalRule = readRule('.c-character-modal--loading');
     const loadingMediaRule = readRule('.c-character-modal__media--loading');
+    const openingPortraitRule = readRule('.c-character-modal__media--opening .c-loading-skeleton--modal-portrait');
     const loadingMarkdownRule = readRule('.c-character-modal__markdown-section--loading');
 
     expect(loadingModalRule).toContain('pointer-events: none;');
     expect(loadingModalRule).not.toContain('height: auto;');
     expect(loadingModalRule).not.toContain('width: min(38rem');
     expect(loadingMediaRule).toContain('background: var(--panel-soft);');
+    expect(openingPortraitRule).toContain('background: transparent;');
+    expect(openingPortraitRule).toContain('pointer-events: none;');
     expect(loadingMarkdownRule).toContain('display: grid;');
     expect(readRulesWithSelectorPrefix('.c-character-modal--loading').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
