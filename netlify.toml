@@ -4,3 +4,303 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# ---------------------------------------------------------------------------
+# Edge-level scanner / malicious-probe blocking.
+# These forced redirects are evaluated at Netlify's CDN edge BEFORE the request
+# reaches the Next.js SSR function, so blocked paths consume ZERO function
+# invocations. Patterns are compiled from common open-source scanner blocklists
+# (secret dotfiles, VCS metadata, cloud creds, PHP/CMS probes, config dumps,
+# backups, editor/OS junk files).
+# `force = true` ensures these win over the Next.js runtime's generated rules.
+# `status = 410` (Gone) discourages bots from re-probing.
+# ---------------------------------------------------------------------------
+
+# Environment / secret files: .env, .env.local, env.production, backend/.env ...
+[[redirects]]
+  from = "/*.env"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.env*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/env"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/env.*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*/.env"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*/.env*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+
+# VCS metadata: .git, .svn, .hg, .bzr
+[[redirects]]
+  from = "/.git/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.gitignore"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.gitconfig"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.svn/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.hg/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.bzr/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+
+# Cloud / service credentials
+[[redirects]]
+  from = "/.aws/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.ssh/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.npmrc"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.docker/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.kube/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+
+# OS / editor junk files
+[[redirects]]
+  from = "/.DS_Store"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*/.DS_Store"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/Thumbs.db"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.vscode/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.idea/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+
+# Config / secret dumps
+[[redirects]]
+  from = "/config.json"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/config.php"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/config.yml"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/config.yaml"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/secrets.json"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/credentials"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/js/config.js"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/app.config"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/appsettings.json"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.htaccess"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.htpasswd"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/web.config"
+  to = "/blocked.html"
+  status = 410
+  force = true
+
+# Backup / archive / dump files commonly probed
+[[redirects]]
+  from = "/*.sql"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.bak"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.old"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.backup"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.swp"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.tar.gz"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.zip"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/dump.sql"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/backup.sql"
+  to = "/blocked.html"
+  status = 410
+  force = true
+
+# PHP / CMS / admin probes (irrelevant to a Next.js site)
+[[redirects]]
+  from = "/wp-admin/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/wp-login.php"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/wp-content/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/wp-includes/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/xmlrpc.php"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/phpinfo.php"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/phpmyadmin/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/*.php"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/vendor/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/.vscode/sftp.json"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/server-status"
+  to = "/blocked.html"
+  status = 410
+  force = true
+[[redirects]]
+  from = "/actuator/*"
+  to = "/blocked.html"
+  status = 410
+  force = true
