@@ -800,6 +800,15 @@ describe('classifyLoreEntry', () => {
     expect(classifyLoreEntry({ comment: '炼丹体系' })).toBe('炼丹炼器');
     expect(classifyLoreEntry({ comment: '玄天界宗门体系' })).toBe('宗门体系');
     expect(classifyLoreEntry({ comment: '灵根' })).toBe('境界体系');
+    expect(classifyLoreEntry({ comment: '道心值设定' })).toBe('数值体系');
+    expect(classifyLoreEntry({ comment: '具体数值' })).toBe('数值体系');
+    expect(classifyLoreEntry({ comment: 'DC点数判定' })).toBe('数值体系');
+    expect(classifyLoreEntry({ comment: 'NPC人物修行' })).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '黑暗森林' })).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '机遇' })).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '回忆' })).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '恋爱' })).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '死亡' })).toBe('叙事机制');
   });
 
   it('classifies world-entity (lore) entries', () => {
@@ -810,6 +819,7 @@ describe('classifyLoreEntry', () => {
     expect(classifyLoreEntry({ comment: '详细灵宠:啼魂兽' })).toBe('灵宠');
     expect(classifyLoreEntry({ comment: '详细:血遁术' })).toBe('功法神通');
     expect(classifyLoreEntry({ comment: '秘境详情：蓬莱仙岛' })).toBe('秘境');
+    expect(classifyLoreEntry({ comment: '妖族' })).toBe('种族');
   });
 
   it('routes 妖族 sects filed under 势力详情 to 妖族势力', () => {
@@ -825,7 +835,6 @@ describe('classifyLoreEntry', () => {
   it('excludes engine / gameplay directives', () => {
     expect(classifyLoreEntry({ comment: '状态栏' })).toBeNull();
     expect(classifyLoreEntry({ comment: '变量列表' })).toBeNull();
-    expect(classifyLoreEntry({ comment: 'DC点数判定' })).toBeNull();
     expect(classifyLoreEntry({ comment: '修炼突破判定' })).toBeNull();
     expect(classifyLoreEntry({ comment: '合理性审查' })).toBeNull();
     expect(classifyLoreEntry({ comment: '功法生成' })).toBeNull();
@@ -857,6 +866,9 @@ describe('buildLoreData', () => {
           { id: 1, comment: '势力详情：广寒宫', keys: ['广寒宫'], content: '广寒宫简介...' },
           { id: 2, comment: '状态栏', content: 'engine directive' },
           { id: 4, comment: '人物详情：张三', content: '姓名：张三' },
+          { id: 5, comment: 'DC点数判定', content: '境界鸿沟...' },
+          { id: 6, comment: '妖族', content: '种族详情：妖族...' },
+          { id: 7, comment: '死亡', content: '无豁免死亡机制...' },
         ],
       },
     },
@@ -867,13 +879,16 @@ describe('buildLoreData', () => {
 
     expect(data.schemaVersion).toBe(1);
     expect(data.sourceVersion).toBe('v51');
-    expect(data.stats.sourceEntries).toBe(4);
-    expect(data.stats.loreCount).toBe(2);
-    expect(data.entries.map((entry) => entry.id)).toEqual([1, 3]);
-    expect(data.entries.map((entry) => entry.category)).toEqual(['势力', '境界体系']);
+    expect(data.stats.sourceEntries).toBe(7);
+    expect(data.stats.loreCount).toBe(5);
+    expect(data.entries.map((entry) => entry.id)).toEqual([1, 3, 5, 6, 7]);
+    expect(data.entries.map((entry) => entry.category)).toEqual(['势力', '境界体系', '数值体系', '种族', '叙事机制']);
     expect(data.entries[0].title).toBe('广寒宫');
     expect(data.entries[0].keys).toEqual(['广寒宫']);
     expect(data.stats.byCategory['势力']).toBe(1);
     expect(data.stats.byCategory['境界体系']).toBe(1);
+    expect(data.stats.byCategory['数值体系']).toBe(1);
+    expect(data.stats.byCategory['种族']).toBe(1);
+    expect(data.stats.byCategory['叙事机制']).toBe(1);
   });
 });
