@@ -10,6 +10,7 @@ import {
 } from './data-cleaner';
 import { loadExtractionConfig } from './extraction-config';
 import { scopeOverlayImagesToVersion } from './build-data';
+import { AFFILIATIONS } from '../src/domain/character';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/《道渊》4.9版本.json');
@@ -186,8 +187,18 @@ describe('real data build', () => {
     });
     expect(data52.characters.find((item) => item.name === '魏喑')).toMatchObject({
       affiliation: '人道盟',
-      affiliations: ['人道盟'],
+      affiliations: ['散修'],
     });
+    expect(data52.characters.find((item) => item.name === '代安池')).toMatchObject({
+      affiliation: '豪猫族',
+      affiliations: ['散修'],
+    });
+    const allowedAffiliations = new Set<string>(AFFILIATIONS);
+    expect(
+      data52.characters
+        .filter((item) => !(item.affiliations ?? [item.affiliation]).some((affiliation) => allowedAffiliations.has(affiliation)))
+        .map((item) => ({ name: item.name, affiliation: item.affiliation, affiliations: item.affiliations })),
+    ).toEqual([]);
     for (const data of [data49, data50, data51]) {
       expect(data.characters.find((item) => item.name === '柳青螭')).toMatchObject({
         realm: '八阶大圆满',
