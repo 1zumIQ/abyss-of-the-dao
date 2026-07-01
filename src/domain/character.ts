@@ -80,6 +80,7 @@ export interface CharacterImages {
   v49: string;
   v50: string;
   v51: string;
+  v52: string;
 }
 
 export interface CharacterImageSize {

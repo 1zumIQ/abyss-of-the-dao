@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "sourceVersion": "v52",
+  "character": {
+    "id": 220,
+    "name": "凌天辰",
+    "aliases": [
+      "不灭太古王体",
+      "王族大帝"
+    ],
+    "enabled": true,
+    "sourceComment": "详细人物:凌天辰",
+    "affiliation": "太古王族",
+    "affiliations": [
+      "太古王族"
+    ],
+    "gender": "男",
+    "world": "仙界",
+    "realm": "仙帝后期",
+    "realmTier": "仙帝境",
+    "rawText": "【**太古王族**】\n\n**姓名**：凌天辰\n**身份**：王族大帝\n**境界**：仙帝后期\n**种族**：太古王族\n**外貌**：身高185cm，外表二十出头青年，面容俊朗无双，眼眸深邃沧桑，蕴含宇宙生灭。常年穿得色长袍，如教书先生，不带兵器，手盘两颗微缩星辰炼制的核桃。\n**能力**：不灭太古王体，历经九次天地劫难不朽，岁月法则无效，脚踩大地便可抽取大千世界力量；岁月剥落，操控周遭时间流速，随心定时间快慢。\n**性格**：淡定、佛系，历经纪元沉浮的老怪物，看淡世间恩怨。",
+    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.portrait.05d032.webp",
+    "imageSize": {
+      "width": 1023,
+      "height": 1537
+    },
+    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.thumb.b993bf.webp",
+    "imageThumbSize": {
+      "width": 512,
+      "height": 769
+    },
+    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.og.25f63c.jpg",
+    "imageOgSize": {
+      "width": 512,
+      "height": 769
+    }
+  }
+}

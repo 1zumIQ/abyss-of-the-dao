@@ -225,15 +225,16 @@ describe('argument parsing in sync script', () => {
   it('correctly parses --all', () => {
     const result = parseArgs(['--all']);
     expect(result.all).toBe(true);
-    expect(result.versions).toEqual(['v49', 'v50', 'v51']);
+    expect(result.versions).toEqual(['v49', 'v50', 'v51', 'v52']);
     expect(result.help).toBe(false);
   });
 
   it('correctly parses --version and --versions', () => {
     expect(parseArgs(['--version', 'v51']).versions).toEqual(['v51']);
-    expect(parseArgs(['--versions', 'v50,v51']).versions).toEqual(['v50', 'v51']);
+    expect(parseArgs(['--versions', 'v51,v52']).versions).toEqual(['v51', 'v52']);
     expect(parseArgs(['--version=v49']).versions).toEqual(['v49']);
     expect(parseArgs(['--versions=v49,v50']).versions).toEqual(['v49', 'v50']);
+    expect(parseArgs(['--version=v52']).versions).toEqual(['v52']);
   });
 
   it('correctly parses help flags', () => {

@@ -50,7 +50,7 @@ describe('version app routes', () => {
   });
 
   it('redirects the root route to the default concrete version', async () => {
-    await expectRootRedirect(undefined, '/v51?fromHome=true');
+    await expectRootRedirect(undefined, '/v52?fromHome=true');
   });
 
   it('redirects to the preferred version from cookie when present', async () => {
@@ -61,14 +61,14 @@ describe('version app routes', () => {
   it('redirects root share queries to the default gallery version', async () => {
     await expectRootRedirect(
       { searchParams: Promise.resolve({ name: '林若悠', version: 'v49', message: 'A+B' }) },
-      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fromHome=true',
+      '/v52?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fromHome=true',
     );
   });
 
   it('falls back to the default version when root query version is invalid', async () => {
     await expectRootRedirect(
       { searchParams: Promise.resolve({ name: '林若悠', version: 'latest' }) },
-      '/v51?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest&fromHome=true',
+      '/v52?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest&fromHome=true',
     );
   });
 
@@ -77,6 +77,7 @@ describe('version app routes', () => {
       { version: 'v49' },
       { version: 'v50' },
       { version: 'v51' },
+      { version: 'v52' },
     ]);
     expect(dynamicParams).toBe(false);
   });

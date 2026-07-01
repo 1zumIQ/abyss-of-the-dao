@@ -697,6 +697,7 @@ function sourcePathForVersion(version: ConcreteVersionKey): string {
     v49: '《道渊》4.9版本.json',
     v50: '《道渊》5.0版本.json',
     v51: '《道渊》5.1版本.json',
+    v52: '《道渊》5.2版本.json',
   } as const satisfies Record<ConcreteVersionKey, string>;
   return path.join(root, 'data', filenames[version]);
 }

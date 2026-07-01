@@ -227,8 +227,23 @@ export function extractImageMapFromDeclaration(source: string, declarationName: 
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-      .map(([name, url]) => [normalizeInlineText(name), url.trim()]),
+      .map(([name, url]) => normalizeImageMapEntry(name, url)),
   );
+}
+
+function normalizeImageMapEntry(name: string, url: string): [string, string] {
+  let normalizedName = normalizeInlineText(name);
+  let normalizedUrl = url.trim();
+  const protocolSuffix = normalizedName.match(/:(https?)$/i);
+
+  if (protocolSuffix && normalizedUrl.startsWith('//')) {
+    normalizedName = normalizedName.slice(0, -protocolSuffix[0].length);
+    normalizedUrl = `${protocolSuffix[1].toLowerCase()}:${normalizedUrl}`;
+  } else if (normalizedUrl.startsWith('//')) {
+    normalizedUrl = `https:${normalizedUrl}`;
+  }
+
+  return [normalizedName, normalizedUrl];
 }
 
 function sliceBalancedObject(source: string, objectStart: number): string {

@@ -33,6 +33,7 @@ const sourceJsonPaths = {
   v49: path.join(root, 'data/《道渊》4.9版本.json'),
   v50: path.join(root, 'data/《道渊》5.0版本.json'),
   v51: path.join(root, 'data/《道渊》5.1版本.json'),
+  v52: path.join(root, 'data/《道渊》5.2版本.json'),
 } as const satisfies Record<ConcreteVersionKey, string>;
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 const imageAssetManifestPath = path.join(root, 'data/image-assets.json');
@@ -74,6 +75,7 @@ export function imageMapsForVersion(
     v49: version === 'v49' ? mvuImages.v49 : {},
     v50: version === 'v50' ? mvuImages.v50 : {},
     v51: version === 'v51' ? mvuImages.v51 : {},
+    v52: version === 'v52' ? mvuImages.v52 : {},
   };
 }
 
