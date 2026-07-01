@@ -130,6 +130,19 @@ function getCurrentModalRoutePath(): string {
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}`);
 }
 
+function cleanOptionalModalRoutePath(path: string | null | undefined): string | undefined {
+  return path ? cleanModalRoutePath(path) : undefined;
+}
+
+function buildActiveModalRoutePathSet(...paths: Array<string | null | undefined>): Set<string> {
+  return new Set(paths.map(cleanOptionalModalRoutePath).filter((path): path is string => Boolean(path)));
+}
+
+function modalRoutePathSetHas(paths: ReadonlySet<string>, path: string | null | undefined): boolean {
+  const cleanPath = cleanOptionalModalRoutePath(path);
+  return Boolean(cleanPath && paths.has(cleanPath));
+}
+
 function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
   if (!value) return null;
 
@@ -420,7 +433,11 @@ export function MissingCharacterModalShell({
     }
 
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, router]);
+    patchModalInteractionState({
+      openingImageThumb: undefined,
+      openingImageSize: undefined,
+    });
+  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, patchModalInteractionState, router]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;
@@ -599,7 +616,11 @@ export function CharacterModalShell({
     }
 
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, router]);
+    patchModalInteractionState({
+      openingImageThumb: undefined,
+      openingImageSize: undefined,
+    });
+  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, patchModalInteractionState, router]);
 
   if (characterStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterStateKey);
@@ -922,10 +943,15 @@ export function CharacterModalShell({
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();
+    const activeRoutePaths = buildActiveModalRoutePathSet(
+      currentPath,
+      modalRouteTarget.href,
+      modalRouteTarget.displayPath,
+    );
     const { depth, session } = readModalNavigationState();
     const pendingPath = readModalNavigationPendingPath();
-    const canAcceptPendingNavigation = session?.currentPath === currentPath
-      && pendingPath === currentPath
+    const canAcceptPendingNavigation = modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
+      && modalRoutePathSetHas(activeRoutePaths, pendingPath)
       && !isModalNavigationPendingStale();
 
     if (canAcceptPendingNavigation) {
@@ -961,9 +987,10 @@ export function CharacterModalShell({
     }
 
     const canReuseCommittedNavigation = depth > 0
-      && session?.currentPath === currentPath
+      && session !== null
+      && modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
       && session.pathStack.length === depth + 1
-      && session.pathStack.at(-1) === currentPath;
+      && modalRoutePathSetHas(activeRoutePaths, session.pathStack.at(-1));
 
     if (!pendingPath && canReuseCommittedNavigation) {
       let cancelled = false;
@@ -981,7 +1008,7 @@ export function CharacterModalShell({
     modalNavigationDepthRef.current = 0;
     writeModalNavigationState(0);
     return undefined;
-  }, []);
+  }, [modalRouteTarget.displayPath, modalRouteTarget.href]);
 
   const computeAnchor = useCallback(() => {
     const summary = summaryRef.current;

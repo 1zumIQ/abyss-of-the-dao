@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { VersionKey } from '../config/versions';
 import type { ShareLandingPayload } from '../domain/share';
+import type { ModalImageSize } from './modalMedia';
 
 export type ModalInteractionVariant = 'gallery' | 'changelog';
 
@@ -19,6 +20,10 @@ export type ModalInteractionState = {
   navigationEntries: readonly ModalRouteNavigationEntry[];
   navigationVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
+  /** Thumbnail URL for the currently-opening modal, used by loading.tsx shells. */
+  openingImageThumb?: string;
+  /** Thumbnail dimensions for the currently-opening modal, used by loading.tsx shells. */
+  openingImageSize?: ModalImageSize;
 };
 
 type ModalInteractionContextValue = {
@@ -38,6 +43,15 @@ const defaultModalInteractionState: ModalInteractionState = {
 
 const ModalInteractionContext = createContext<ModalInteractionContextValue | null>(null);
 
+function hasModalInteractionPatchChanges(
+  previous: ModalInteractionState,
+  patch: Partial<ModalInteractionState>,
+): boolean {
+  return Object.entries(patch).some(([key, value]) => (
+    !Object.is(previous[key as keyof ModalInteractionState], value)
+  ));
+}
+
 export function ModalInteractionProvider({
   children,
   initialState,
@@ -52,10 +66,14 @@ export function ModalInteractionProvider({
   });
 
   const patchModalInteractionState = useCallback<ModalInteractionContextValue['patchModalInteractionState']>((patch) => {
-    setState((previous) => ({
-      ...previous,
-      ...(typeof patch === 'function' ? patch(previous) : patch),
-    }));
+    setState((previous) => {
+      const resolvedPatch = typeof patch === 'function' ? patch(previous) : patch;
+      if (!hasModalInteractionPatchChanges(previous, resolvedPatch)) return previous;
+      return {
+        ...previous,
+        ...resolvedPatch,
+      };
+    });
   }, []);
 
   const value = useMemo<ModalInteractionContextValue>(() => ({
@@ -77,4 +95,14 @@ export function useModalInteraction() {
     throw new Error('useModalInteraction must be used within ModalInteractionProvider');
   }
   return value;
+}
+
+/**
+ * Safe accessor that returns the current ModalInteractionState or null when
+ * outside the provider tree. Used by loading-state components that may render
+ * before the provider is mounted.
+ */
+export function useModalInteractionContext(): ModalInteractionState | null {
+  const value = useContext(ModalInteractionContext);
+  return value?.state ?? null;
 }

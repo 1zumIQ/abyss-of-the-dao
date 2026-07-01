@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../../components/UserPreferencesProvider';
 import ShareModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '../../../server/share-landing';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../../../domain/preferences';
 
 const replaceMock = jest.fn();
 const backMock = jest.fn();
@@ -55,6 +56,13 @@ function renderShareModal(node: React.ReactNode) {
   );
 }
 
+async function waitForPreferenceHydration() {
+  await waitFor(() => {
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+  });
+}
+
 describe('/@modal/share page', () => {
   beforeEach(() => {
     replaceMock.mockClear();
@@ -73,6 +81,7 @@ describe('/@modal/share page', () => {
     renderShareModal(await ShareModalPage({
       searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
     }));
+    await waitForPreferenceHydration();
 
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
@@ -96,6 +105,7 @@ describe('/@modal/share page', () => {
     const { container } = renderShareModal(await ShareModalPage({
       searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
     }));
+    await waitForPreferenceHydration();
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -108,6 +118,7 @@ describe('/@modal/share page', () => {
       renderShareModal(await ShareModalPage({
         searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
       }));
+      await waitForPreferenceHydration();
 
       const dialog = await screen.findByRole('dialog', { name: '林若悠' });
       expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');

@@ -64,6 +64,7 @@ describe('route loading states', () => {
       '--modal-image-aspect': '0.75',
       '--modal-image-height-ratio': '1.333',
     });
+    expect(media).toHaveClass('c-character-modal__media--opening');
     expect(container.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
       'https://cdn.example.com/lin.thumb.webp',

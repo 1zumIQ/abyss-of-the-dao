@@ -1468,6 +1468,12 @@ img {
   box-shadow: inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.08);
 }
 
+.c-character-modal__media--opening .c-loading-skeleton--modal-portrait {
+  z-index: calc(var(--z-local-fg) + 1);
+  background: transparent;
+  pointer-events: none;
+}
+
 .c-loading-skeleton--modal-title {
   width: min(14rem, 48vw);
   height: 1.55rem;

@@ -46,7 +46,15 @@ describe('prefetchModalThumbnail', () => {
     document.body.replaceChildren();
   });
 
-  it('prefetches thumbnail when the same image is present but not loaded yet', () => {
+  it('preloads thumbnail before the same image is present in the document', () => {
+    const imageHref = 'https://cdn.daoyuan.mayuworld.com/characters/images/lin.thumb.webp';
+
+    prefetchModalThumbnail(imageHref);
+
+    expect(document.head.querySelector(`link[rel="preload"][as="image"][href="${imageHref}"]`)).not.toBeNull();
+  });
+
+  it('skips thumbnail preload when the same image is already in the document but not loaded yet', () => {
     const imageHref = 'https://cdn.daoyuan.mayuworld.com/characters/images/lin.thumb.webp';
     const image = document.createElement('img');
     image.src = imageHref;
@@ -54,10 +62,10 @@ describe('prefetchModalThumbnail', () => {
 
     prefetchModalThumbnail(imageHref);
 
-    expect(document.head.querySelector(`link[rel="prefetch"][as="image"][href="${imageHref}"]`)).not.toBeNull();
+    expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
 
-  it('skips thumbnail prefetch when the same image is already loaded in the document', () => {
+  it('skips thumbnail preload when the same image is already loaded in the document', () => {
     const imageHref = 'https://cdn.daoyuan.mayuworld.com/characters/images/lin.thumb.webp';
     const image = document.createElement('img');
     image.src = imageHref;
@@ -69,6 +77,6 @@ describe('prefetchModalThumbnail', () => {
 
     prefetchModalThumbnail(imageHref);
 
-    expect(document.head.querySelector('link[rel="prefetch"][as="image"]')).toBeNull();
+    expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
 });

@@ -120,8 +120,8 @@ function versionedQiaoModalPath(version: VersionKey) {
     : `/v51/modal/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
 }
 
-function getPrefetchedImageHref(href: string): HTMLLinkElement | null {
-  return document.head.querySelector<HTMLLinkElement>(`link[rel="prefetch"][as="image"][href="${href}"]`);
+function getPreloadedImageHref(href: string): HTMLLinkElement | null {
+  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
 }
 
 function setModalNavigationSession(depth: number, currentPath: string) {
@@ -853,7 +853,7 @@ describe('CharacterModalShell', () => {
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
   });
 
-  it('prefetches the previous and next modal routes and thumbnails without prefetching full portraits', async () => {
+  it('prefetches the previous and next modal routes and preloads thumbnails without preloading full portraits', async () => {
     const huoPreview = { ...huo, image: 'huo-full.png', imageThumb: 'huo-thumb.png' } satisfies CharacterRecord;
     const qiaoPreview = { ...qiao, image: 'qiao-full.png', imageThumb: 'qiao-thumb.png' } satisfies CharacterRecord;
 
@@ -865,10 +865,10 @@ describe('CharacterModalShell', () => {
       expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full' });
     });
     expect(prefetchMock).not.toHaveBeenCalledWith(currentLinModalPath(), expect.anything());
-    expect(getPrefetchedImageHref('huo-thumb.png')).not.toBeNull();
-    expect(getPrefetchedImageHref('qiao-thumb.png')).not.toBeNull();
-    expect(getPrefetchedImageHref('huo-full.png')).toBeNull();
-    expect(getPrefetchedImageHref('qiao-full.png')).toBeNull();
+    expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();
+    expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
+    expect(getPreloadedImageHref('huo-full.png')).toBeNull();
+    expect(getPreloadedImageHref('qiao-full.png')).toBeNull();
   });
 
   it('cleans all query parameters from modal route paths', () => {
@@ -1540,6 +1540,31 @@ describe('CharacterModalShell', () => {
       goSpy.mockRestore();
       restoreHistoryLength();
     }
+  });
+
+  it('preserves linked modal navigation depth when remounting on the hidden modal route', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', currentLinPath());
+
+    const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+
+    firstRender.unmount();
+    window.history.replaceState({}, '', currentQiaoModalPath());
+    renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+    });
   });
 
   it('preserves accepted linked pending depth when StrictMode reruns the route modal effect', async () => {
