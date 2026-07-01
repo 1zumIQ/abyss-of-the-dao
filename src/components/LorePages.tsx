@@ -399,14 +399,6 @@ export function LoreEntryPage({
 
       <dl className="c-info-grid c-lore-info-grid">
         <div>
-          <dt>分类</dt>
-          <dd>{entry.category}</dd>
-        </div>
-        <div>
-          <dt>版本</dt>
-          <dd>{VERSION_LABELS[version]}</dd>
-        </div>
-        <div>
           <dt>词条 ID</dt>
           <dd>#{entry.id}</dd>
         </div>
