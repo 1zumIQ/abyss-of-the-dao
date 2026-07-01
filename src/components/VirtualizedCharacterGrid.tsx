@@ -13,6 +13,10 @@ interface VirtualizedCharacterGridProps {
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
   onPrefetch?: (character: CharacterRecord) => void;
+  getRouteTarget?: (character: CharacterRecord) => {
+    href: import('next').Route;
+    displayPath?: import('next').Route;
+  };
 }
 
 type GridMetrics = {
@@ -123,6 +127,7 @@ export function VirtualizedCharacterGrid({
   onToggleFavorite,
   onOpen,
   onPrefetch,
+  getRouteTarget,
 }: VirtualizedCharacterGridProps) {
   const gridRef = useRef<HTMLElement | null>(null);
   const hydrated = useHydrated();
@@ -193,6 +198,7 @@ export function VirtualizedCharacterGrid({
             onToggleFavorite={onToggleFavorite}
             onOpen={onOpen}
             onPrefetch={onPrefetch}
+            routeTarget={getRouteTarget?.(character)}
             imageLoading={index < metrics.columns ? 'eager' : 'lazy'}
           />
         ))}
@@ -229,6 +235,7 @@ export function VirtualizedCharacterGrid({
                     onToggleFavorite={onToggleFavorite}
                     onOpen={onOpen}
                     onPrefetch={onPrefetch}
+                    routeTarget={getRouteTarget?.(character)}
                     imageLoading={virtualRow.index === 0 ? 'eager' : 'lazy'}
                   />
                 ))}

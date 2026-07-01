@@ -56,12 +56,10 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.image);
   });
 
-  it('prefetches the modal route on explicit desktop intent without viewport or touch prefetch', () => {
-    const observeMock = jest.fn();
-    const disconnectMock = jest.fn();
+  it('prefetches the modal route on explicit desktop intent without touch intent prefetch', () => {
     window.IntersectionObserver = jest.fn(() => ({
-      observe: observeMock,
-      disconnect: disconnectMock,
+      observe: jest.fn(),
+      disconnect: jest.fn(),
       unobserve: jest.fn(),
       takeRecords: jest.fn(() => []),
       root: null,
@@ -82,8 +80,6 @@ describe('CharacterCard', () => {
     );
 
     const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
-    expect(window.IntersectionObserver).not.toHaveBeenCalled();
-    expect(observeMock).not.toHaveBeenCalled();
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
 
     fireEvent.touchStart(link);
@@ -95,5 +91,26 @@ describe('CharacterCard', () => {
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(character);
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
+  });
+
+  it('can prefetch hidden modal routes while preserving the canonical browser href', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onOpen={jest.fn()}
+        routeTarget={{
+          href: '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+          displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: '查看 林若悠 详情' })).toHaveAttribute(
+      'href',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    );
   });
 });

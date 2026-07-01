@@ -17,6 +17,7 @@ import { useUserPreferences } from './UserPreferencesProvider';
 import { buildGalleryModalBackgroundSearch, resolveScopedModalRoute } from '../navigation/modalRouteTargets';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { useModalInteraction } from './ModalInteractionProvider';
+import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
 interface GalleryClientProps {
@@ -72,11 +73,23 @@ function readGalleryBackgroundSearch(version: VersionKey, fallback?: string): st
     : fallback;
 }
 
+function characterNameFromPath(path: string): string | undefined {
+  const match = /^\/[^/?#]+\/characters\/([^/?#]+)/.exec(path);
+  if (!match) return undefined;
+
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromHome = searchParams.get('fromHome');
   const { patchModalInteractionState } = useModalInteraction();
+  const { openRouteModal } = useRouteModalCoordinator();
   const { favoriteNames, toggleFavorite, defaultVersion, isVersionHydrated, setDefaultVersion } = useUserPreferences();
   const [query, setQuery] = useQueryState('q', {
     defaultValue: '',
@@ -156,39 +169,60 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     const pendingTarget = consumeShareModalPendingTarget();
     if (!pendingTarget) return;
 
-    patchModalInteractionState({
-      variant: 'gallery',
-      backgroundSearch: readGalleryBackgroundSearch(version),
-      closeToPath: undefined,
-      navigationVersion: version,
-      navigationEntries: modalNavigationEntries,
-      shareLanding: undefined,
+    const modalRouteScope = getGalleryModalRouteScope();
+    const targetRoute = resolveScopedModalRoute(pendingTarget, modalRouteScope);
+    const targetName = characterNameFromPath(pendingTarget);
+    const targetCharacter = targetName
+      ? data.characters.find((character) => character.name === targetName || character.aliases.includes(targetName))
+      : undefined;
+
+    openRouteModal({
+      source: 'share',
+      targetRoute,
+      backgroundPath: `${versionPath(version)}${modalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
+      context: {
+        variant: 'gallery',
+        backgroundSearch: modalRouteScope.backgroundSearch,
+        closeToPath: undefined,
+        navigationVersion: version,
+        navigationEntries: modalNavigationEntries,
+        shareLanding: undefined,
+      },
+      imageThumb: targetCharacter?.imageThumb,
+      label: targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情',
     });
-    const targetRoute = resolveScopedModalRoute(pendingTarget, getGalleryModalRouteScope());
-    router.push(targetRoute.href, { scroll: false });
-  }, [getGalleryModalRouteScope, modalNavigationEntries, patchModalInteractionState, router, version]);
+  }, [data.characters, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
     const path = characterPath(version, character.name);
     const modalRouteScope = getGalleryModalRouteScope();
-    prefetchModalThumbnail(character.imageThumb);
-    patchModalInteractionState({
-      variant: 'gallery',
-      backgroundSearch: modalRouteScope.backgroundSearch,
-      closeToPath: undefined,
-      navigationVersion: version,
-      navigationEntries: modalNavigationEntries,
-      shareLanding: undefined,
-    });
     const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
-    router.push(targetRoute.href, { scroll: false });
-  }, [getGalleryModalRouteScope, modalNavigationEntries, patchModalInteractionState, router, version]);
+    openRouteModal({
+      source: 'gallery',
+      targetRoute,
+      backgroundPath: `${versionPath(version)}${modalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
+      context: {
+        variant: 'gallery',
+        backgroundSearch: modalRouteScope.backgroundSearch,
+        closeToPath: undefined,
+        navigationVersion: version,
+        navigationEntries: modalNavigationEntries,
+        shareLanding: undefined,
+      },
+      imageThumb: character.imageThumb,
+      label: `正在打开 ${character.name} 详情`,
+    });
+  }, [getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
+
+  const buildCharacterRouteTarget = useCallback((character: CharacterRecord) => {
+    const path = characterPath(version, character.name);
+    return resolveScopedModalRoute(path, getGalleryModalRouteScope());
+  }, [getGalleryModalRouteScope, version]);
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
-    const path = characterPath(version, character.name);
     prefetchModalThumbnail(character.imageThumb);
-    prefetchFullRoute(router, resolveScopedModalRoute(path, getGalleryModalRouteScope()).href);
-  }, [getGalleryModalRouteScope, router, version]);
+    prefetchFullRoute(router, buildCharacterRouteTarget(character).href);
+  }, [buildCharacterRouteTarget, router]);
 
   const resetFilters = useCallback(() => {
     setQuery('');
@@ -257,6 +291,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
               onPrefetch={prefetchCharacterRoute}
+              getRouteTarget={buildCharacterRouteTarget}
             />
           )}
         </div>
