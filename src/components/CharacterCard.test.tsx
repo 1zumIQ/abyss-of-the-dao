@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CharacterCard } from './CharacterCard';
 import type { CharacterRecord } from '../domain/character';
 
@@ -56,16 +56,25 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.image);
   });
 
-  it('prefetches the modal route on explicit desktop intent without touch intent prefetch', () => {
-    window.IntersectionObserver = jest.fn(() => ({
-      observe: jest.fn(),
-      disconnect: jest.fn(),
-      unobserve: jest.fn(),
-      takeRecords: jest.fn(() => []),
-      root: null,
-      rootMargin: '0px',
-      thresholds: [],
-    }));
+  it('prefetches the modal route on intent and visibility without switching to the full portrait', () => {
+    let observedElement: Element | undefined;
+    let observerCallback: IntersectionObserverCallback | undefined;
+    const observeMock = jest.fn((element: Element) => {
+      observedElement = element;
+    });
+    const disconnectMock = jest.fn();
+    window.IntersectionObserver = jest.fn((callback) => {
+      observerCallback = callback;
+      return {
+        observe: observeMock,
+        disconnect: disconnectMock,
+        unobserve: jest.fn(),
+        takeRecords: jest.fn(() => []),
+        root: null,
+        rootMargin: '0px',
+        thresholds: [],
+      };
+    });
     const prefetchMock = jest.fn();
 
     render(
@@ -80,13 +89,15 @@ describe('CharacterCard', () => {
     );
 
     const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    expect(window.IntersectionObserver).toHaveBeenCalled();
+    expect(observeMock).toHaveBeenCalledWith(link);
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
 
-    fireEvent.touchStart(link);
-    expect(prefetchMock).not.toHaveBeenCalled();
-
     fireEvent.mouseEnter(link);
-    fireEvent.focus(link);
+    fireEvent.touchStart(link);
+    act(() => {
+      observerCallback?.([{ isIntersecting: true, target: observedElement } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
 
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(character);
