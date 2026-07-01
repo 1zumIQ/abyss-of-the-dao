@@ -2,8 +2,12 @@ import { normalizeVersionKey, type VersionKey } from '../config/versions';
 import {
   datasetCharacterLoaders,
   datasetIndexLoaders,
+  datasetLoreIndexLoaders,
+  datasetLoreLoaders,
   type DatasetCharacterFile,
   type DatasetIndex,
+  type DatasetLoreFile,
+  type DatasetLoreIndex,
 } from '../gen/datasets/manifest';
 import type { CharacterRecord } from '../domain/character';
 
@@ -74,5 +78,50 @@ function isDatasetIndexEntry(value: unknown): value is DatasetIndex['characters'
     typeof entry.name === 'string' &&
     Array.isArray(entry.aliases) &&
     entry.aliases.every((alias) => typeof alias === 'string')
+  );
+}
+
+export async function loadLoreIndex(version: VersionKey): Promise<DatasetLoreIndex> {
+  const value = await datasetLoreIndexLoaders[version]();
+  if (!isLoreIndex(value, version)) {
+    throw new Error(`Invalid lore index for ${version}`);
+  }
+  return value;
+}
+
+export async function loadLoreEntry(version: VersionKey, id: number): Promise<DatasetLoreFile> {
+  const loader = datasetLoreLoaders[version][id];
+  if (!loader) {
+    throw new Error(`Missing lore entry ${id} for ${version}`);
+  }
+
+  const value = await loader();
+  if (value.schemaVersion !== 1 || value.sourceVersion !== version || value.entry?.id !== id) {
+    throw new Error(`Invalid lore entry ${id} for ${version}`);
+  }
+  return value;
+}
+
+function isLoreIndex(value: unknown, version: VersionKey): value is DatasetLoreIndex {
+  if (!value || typeof value !== 'object') return false;
+  const index = value as Partial<DatasetLoreIndex>;
+  return (
+    index.schemaVersion === 1 &&
+    index.sourceVersion === version &&
+    typeof index.generatedAt === 'string' &&
+    Boolean(index.stats) &&
+    typeof index.stats?.loreCount === 'number' &&
+    Array.isArray(index.entries) &&
+    index.entries.every(isLoreIndexEntry)
+  );
+}
+
+function isLoreIndexEntry(value: unknown): value is DatasetLoreIndex['entries'][number] {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<DatasetLoreIndex['entries'][number]>;
+  return (
+    Number.isSafeInteger(entry.id) &&
+    typeof entry.category === 'string' &&
+    typeof entry.title === 'string'
   );
 }

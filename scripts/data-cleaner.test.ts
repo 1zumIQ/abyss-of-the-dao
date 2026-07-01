@@ -1,7 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   buildCharacterData,
+  buildLoreData,
+  classifyLoreEntry,
   cleanupAffiliation,
+  deriveLoreTitle,
   extractAffiliationMap,
   extractKnownFactions,
   extractImageMapFromDeclaration,
@@ -787,5 +790,90 @@ describe('cleanupAffiliation', () => {
 
   it('returns empty for empty input', () => {
     expect(cleanupAffiliation('', factions)).toBe('');
+  });
+});
+
+describe('classifyLoreEntry', () => {
+  it('classifies mechanics/system entries', () => {
+    expect(classifyLoreEntry({ comment: '境界' })).toBe('境界体系');
+    expect(classifyLoreEntry({ comment: '玄天界灵石体系' })).toBe('经济体系');
+    expect(classifyLoreEntry({ comment: '炼丹体系' })).toBe('炼丹炼器');
+    expect(classifyLoreEntry({ comment: '玄天界宗门体系' })).toBe('宗门体系');
+    expect(classifyLoreEntry({ comment: '灵根' })).toBe('境界体系');
+  });
+
+  it('classifies world-entity (lore) entries', () => {
+    expect(classifyLoreEntry({ comment: '势力详情：广寒宫' })).toBe('势力');
+    expect(classifyLoreEntry({ comment: '地点详情：中央神州' })).toBe('地点');
+    expect(classifyLoreEntry({ comment: '妖族势力：九尾天狐族' })).toBe('妖族势力');
+    expect(classifyLoreEntry({ comment: '详细物品:青竹蜂云剑' })).toBe('物品');
+    expect(classifyLoreEntry({ comment: '详细灵宠:啼魂兽' })).toBe('灵宠');
+    expect(classifyLoreEntry({ comment: '详细:血遁术' })).toBe('功法神通');
+    expect(classifyLoreEntry({ comment: '秘境详情：蓬莱仙岛' })).toBe('秘境');
+  });
+
+  it('routes 妖族 sects filed under 势力详情 to 妖族势力', () => {
+    expect(classifyLoreEntry({ comment: '势力详情:五色孔雀族' })).toBe('妖族势力');
+    expect(classifyLoreEntry({ comment: '势力详情:柳蛇族' })).toBe('妖族势力');
+  });
+
+  it('excludes character entries', () => {
+    expect(classifyLoreEntry({ comment: '人物详情：某某' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '苏千媚' })).toBeNull();
+  });
+
+  it('excludes engine / gameplay directives', () => {
+    expect(classifyLoreEntry({ comment: '状态栏' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '变量列表' })).toBeNull();
+    expect(classifyLoreEntry({ comment: 'DC点数判定' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '修炼突破判定' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '合理性审查' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '功法生成' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '' })).toBeNull();
+  });
+});
+
+describe('deriveLoreTitle', () => {
+  it('strips detail prefixes', () => {
+    expect(deriveLoreTitle('势力详情：广寒宫')).toBe('广寒宫');
+    expect(deriveLoreTitle('地点详情：中央神州')).toBe('中央神州');
+    expect(deriveLoreTitle('详细物品:青竹蜂云剑')).toBe('青竹蜂云剑');
+    expect(deriveLoreTitle('详细:血遁术')).toBe('血遁术');
+    expect(deriveLoreTitle('妖族势力：九尾天狐族')).toBe('九尾天狐族');
+  });
+
+  it('keeps plain titles unchanged', () => {
+    expect(deriveLoreTitle('境界')).toBe('境界');
+    expect(deriveLoreTitle('玄天界宗门体系')).toBe('玄天界宗门体系');
+  });
+});
+
+describe('buildLoreData', () => {
+  const source = {
+    data: {
+      character_book: {
+        entries: [
+          { id: 3, comment: '境界', content: '# 境界序列\n炼气期...' },
+          { id: 1, comment: '势力详情：广寒宫', keys: ['广寒宫'], content: '广寒宫简介...' },
+          { id: 2, comment: '状态栏', content: 'engine directive' },
+          { id: 4, comment: '人物详情：张三', content: '姓名：张三' },
+        ],
+      },
+    },
+  };
+
+  it('extracts only lore entries sorted by id with stats', () => {
+    const data = buildLoreData(source, new Date('2024-01-01T00:00:00Z'), 'v51');
+
+    expect(data.schemaVersion).toBe(1);
+    expect(data.sourceVersion).toBe('v51');
+    expect(data.stats.sourceEntries).toBe(4);
+    expect(data.stats.loreCount).toBe(2);
+    expect(data.entries.map((entry) => entry.id)).toEqual([1, 3]);
+    expect(data.entries.map((entry) => entry.category)).toEqual(['势力', '境界体系']);
+    expect(data.entries[0].title).toBe('广寒宫');
+    expect(data.entries[0].keys).toEqual(['广寒宫']);
+    expect(data.stats.byCategory['势力']).toBe(1);
+    expect(data.stats.byCategory['境界体系']).toBe(1);
   });
 });
