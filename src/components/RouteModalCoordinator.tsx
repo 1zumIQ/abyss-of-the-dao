@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { ModalInteractionState } from './ModalInteractionProvider';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { CharacterModalLoadingState } from './LoadingViews';
+import type { ModalImageSize } from './modalMedia';
 import { cleanModalRoutePath, type ScopedModalRouteTarget } from '../navigation/modalRouteTargets';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 
@@ -17,6 +18,7 @@ type OpeningRouteModal = {
   displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
   imageThumb?: string;
+  imageSize?: ModalImageSize;
   label: string;
 };
 
@@ -29,6 +31,7 @@ type OpenRouteModalInput = {
   context: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>);
   navigate?: RouteModalNavigationMode;
   imageThumb?: string;
+  imageSize?: ModalImageSize;
   label?: string;
 };
 
@@ -93,6 +96,7 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
       imageThumb: input.imageThumb,
+      imageSize: input.imageSize,
       label: input.label ?? '正在打开人物详情',
     };
 
@@ -158,6 +162,7 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
         <CharacterModalLoadingState
           label={opening.label}
           imageThumb={opening.imageThumb}
+          imageSize={opening.imageSize}
           onCancel={cancelRouteModalOpen}
         />
       ) : null}

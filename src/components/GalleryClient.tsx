@@ -84,6 +84,10 @@ function characterNameFromPath(path: string): string | undefined {
   }
 }
 
+function modalOpeningImageSize(character: CharacterRecord | undefined) {
+  return character?.imageSize ?? character?.imageThumbSize;
+}
+
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -189,6 +193,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
         shareLanding: undefined,
       },
       imageThumb: targetCharacter?.imageThumb,
+      imageSize: modalOpeningImageSize(targetCharacter),
       label: targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情',
     });
   }, [data.characters, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
@@ -210,6 +215,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
         shareLanding: undefined,
       },
       imageThumb: character.imageThumb,
+      imageSize: modalOpeningImageSize(character),
       label: `正在打开 ${character.name} 详情`,
     });
   }, [getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);

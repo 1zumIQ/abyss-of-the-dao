@@ -15,6 +15,15 @@ import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
 import {
+  clampModalMediaAspect,
+  formatModalMediaAspect,
+  getInitialModalImageAspect,
+  getInitialModalMediaAspect,
+  getModalImageAspect,
+  type ModalImageSize,
+  type ModalMediaStyle,
+} from './modalMedia';
+import {
   buildModalRoutePushPath,
   cleanModalRoutePath,
   resolveScopedModalRoute,
@@ -32,9 +41,6 @@ const MODAL_CLOSE_TO_PATH_STORAGE_KEY = 'daoyuan_modal_close_to_path';
 const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
 const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
-const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
-const MIN_MODAL_MEDIA_ASPECT = 0.62;
-const MAX_MODAL_MEDIA_ASPECT = 0.78;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
@@ -45,17 +51,6 @@ type ModalNavigationSession = {
 };
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
-
-type ModalMediaStyle = CSSProperties & {
-  '--modal-media-aspect': string;
-  '--modal-image-aspect': string;
-  '--modal-image-height-ratio': string;
-};
-
-type ModalImageSize = {
-  width: number;
-  height: number;
-};
 
 type ModalAnimationState =
   | 'is-idle'
@@ -104,40 +99,6 @@ function canonicalCharacterForName(characters: readonly LinkableCharacter[], nam
 function normalizeModalNavigationDepth(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
   return Math.trunc(value);
-}
-
-function clampModalMediaAspect(width: number, height: number): number {
-  if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
-  return Math.min(MAX_MODAL_MEDIA_ASPECT, Math.max(MIN_MODAL_MEDIA_ASPECT, width / height));
-}
-
-function getModalImageAspect(width: number, height: number): number {
-  if (width <= 0 || height <= 0) return DEFAULT_MODAL_MEDIA_ASPECT;
-  return width / height;
-}
-
-function isValidModalImageSize(size: ModalImageSize | undefined): size is ModalImageSize {
-  return Boolean(
-    size &&
-    Number.isFinite(size.width) &&
-    Number.isFinite(size.height) &&
-    size.width > 0 &&
-    size.height > 0,
-  );
-}
-
-function getInitialModalMediaAspect(size: ModalImageSize | undefined): number {
-  if (!isValidModalImageSize(size)) return DEFAULT_MODAL_MEDIA_ASPECT;
-  return clampModalMediaAspect(size.width, size.height);
-}
-
-function getInitialModalImageAspect(size: ModalImageSize | undefined): number {
-  if (!isValidModalImageSize(size)) return DEFAULT_MODAL_MEDIA_ASPECT;
-  return getModalImageAspect(size.width, size.height);
-}
-
-function formatModalMediaAspect(aspect: number): string {
-  return aspect.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 function getMobileModalMaxWidthPx(): number {
