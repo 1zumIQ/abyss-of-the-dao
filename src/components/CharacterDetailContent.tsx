@@ -18,6 +18,7 @@ import { visit, SKIP } from 'unist-util-visit';
 import { FavoriteButton } from './FavoriteButton';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
+import type { ModalTermLink } from '../navigation/modalTermLinks';
 
 function unwrapDefault<T>(value: unknown): T {
   let current = value;
@@ -412,6 +413,8 @@ export interface MarkdownSectionProps {
   characterNames: string[];
   excludeNames: ReadonlySet<string> | readonly string[];
   onNavigate?: (name: string) => void;
+  onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
+  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
   linkCharacters?: boolean;
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
@@ -423,17 +426,14 @@ export interface MarkdownSectionProps {
   sharedMessage?: string;
 }
 
-export type MarkdownTermLink = {
-  terms: readonly string[];
-  href: string;
-};
+export type MarkdownTermLink = ModalTermLink;
 
-function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, string> {
-  const map = new Map<string, string>();
+function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, MarkdownTermLink> {
+  const map = new Map<string, MarkdownTermLink>();
   for (const link of links ?? []) {
     for (const term of link.terms) {
       if (term && !map.has(term)) {
-        map.set(term, link.href);
+        map.set(term, link);
       }
     }
   }
@@ -623,14 +623,16 @@ export function MarkdownSection({
   characterLinks,
   loreLinks,
   excludeLoreTerms = [],
+  onNavigateCharacterLink,
+  onNavigateLoreLink,
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
-  const characterHrefByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
-  const loreHrefByTerm = useMemo(() => linkMapFromTerms(loreLinks), [loreLinks]);
+  const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
+  const loreLinkByTerm = useMemo(() => linkMapFromTerms(loreLinks), [loreLinks]);
   const characterTermNames = useMemo(
-    () => (characterHrefByTerm.size > 0 ? Array.from(characterHrefByTerm.keys()) : characterNames),
-    [characterHrefByTerm, characterNames],
+    () => (characterLinkByTerm.size > 0 ? Array.from(characterLinkByTerm.keys()) : characterNames),
+    [characterLinkByTerm, characterNames],
   );
   const characterExcludeNames = useMemo(
     () => (excludeNames instanceof Set ? excludeNames : new Set(excludeNames)),
@@ -638,18 +640,18 @@ export function MarkdownSection({
   );
   const loreExcludeNames = useMemo(() => new Set(excludeLoreTerms), [excludeLoreTerms]);
   const namePattern = useMemo(() => buildNamePattern(characterTermNames), [characterTermNames]);
-  const loreNamePattern = useMemo(() => buildNamePattern(Array.from(loreHrefByTerm.keys())), [loreHrefByTerm]);
+  const loreNamePattern = useMemo(() => buildNamePattern(Array.from(loreLinkByTerm.keys())), [loreLinkByTerm]);
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
     if (shareHighlightCandidates.length > 0) {
       plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
-    if (loreNamePattern) {
-      plugins.push(remarkTermLinks(loreNamePattern, loreExcludeNames, LORE_LINK_PROTOCOL));
-    }
     if (linkCharacters && namePattern) {
       plugins.push(remarkTermLinks(namePattern, characterExcludeNames, CHARACTER_LINK_PROTOCOL));
+    }
+    if (loreNamePattern) {
+      plugins.push(remarkTermLinks(loreNamePattern, loreExcludeNames, LORE_LINK_PROTOCOL));
     }
     return plugins;
   }, [characterExcludeNames, linkCharacters, loreExcludeNames, loreNamePattern, namePattern, shareHighlightCandidates]);
@@ -676,10 +678,24 @@ export function MarkdownSection({
         }
         if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
           const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
-          const characterHref = characterHrefByTerm.get(name);
-          if (characterHref) {
+          const characterLink = characterLinkByTerm.get(name);
+          if (characterLink) {
+            if (onNavigateCharacterLink) {
+              return (
+                <a
+                  href={characterLink.href}
+                  className="c-character-link"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigateCharacterLink(characterLink, name);
+                  }}
+                >
+                  {children}
+                </a>
+              );
+            }
             return (
-              <Link href={characterHref as import('next').Route} className="c-character-link">
+              <Link href={characterLink.href as import('next').Route} className="c-character-link">
                 {children}
               </Link>
             );
@@ -706,10 +722,24 @@ export function MarkdownSection({
         }
         if (href?.startsWith(LORE_LINK_PROTOCOL)) {
           const term = decodeURIComponent(href.slice(LORE_LINK_PROTOCOL.length));
-          const loreHref = loreHrefByTerm.get(term);
-          if (loreHref) {
+          const loreLink = loreLinkByTerm.get(term);
+          if (loreLink) {
+            if (onNavigateLoreLink) {
+              return (
+                <a
+                  href={loreLink.href}
+                  className="c-lore-link"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigateLoreLink(loreLink, term);
+                  }}
+                >
+                  {children}
+                </a>
+              );
+            }
             return (
-              <Link href={loreHref as import('next').Route} className="c-character-link c-lore-link">
+              <Link href={loreLink.href as import('next').Route} className="c-lore-link">
                 {children}
               </Link>
             );
@@ -718,7 +748,7 @@ export function MarkdownSection({
         return <a href={href}>{children}</a>;
       },
     }),
-    [characterHrefByTerm, loreHrefByTerm, onNavigate, sharedMessage, sharedMessageDismissSignal],
+    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal],
   );
 
   const updateFragmentSelection = useCallback(() => {
@@ -789,6 +819,8 @@ export interface CharacterDetailContentProps {
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   availableVersions?: readonly VersionKey[];
   onNavigate?: (name: string) => void;
+  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  loreLinks?: readonly MarkdownTermLink[];
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
@@ -826,6 +858,8 @@ export function CharacterDetailContent({
   onVersionChange = noopVersionChange,
   availableVersions,
   onNavigate = noopNavigate,
+  onNavigateLoreLink,
+  loreLinks,
   shareLanding,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
@@ -964,7 +998,9 @@ export function CharacterDetailContent({
           characterNames={allMatchableNames}
           excludeNames={currentExcludeNames}
           onNavigate={onNavigate}
+          onNavigateLoreLink={onNavigateLoreLink}
           linkCharacters={linkCharacters}
+          loreLinks={loreLinks}
           onFragmentSelectionChange={onFragmentSelectionChange}
           isFragmentShareOpen={isFragmentShareOpen}
           sharedMessageDismissSignal={sharedMessageDismissSignal}

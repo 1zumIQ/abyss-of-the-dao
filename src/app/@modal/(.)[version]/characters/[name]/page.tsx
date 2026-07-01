@@ -44,6 +44,7 @@ export default async function ModalCharacterPage({ params }: ModalCharacterPageP
       character={routeData.character}
       version={version}
       linkableCharacters={routeData.charactersForNavigation}
+      loreEntriesForLinks={routeData.loreEntriesForLinks}
       availableVersions={routeData.versionsWithCharacter}
       initialImageSize={routeData.character.imageSize}
     />

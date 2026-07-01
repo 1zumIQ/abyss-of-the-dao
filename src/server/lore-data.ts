@@ -163,6 +163,26 @@ export async function getAllLoreEntryRouteParams(): Promise<LoreEntryRouteParams
   return params;
 }
 
+export async function getAllKnownLoreCharacterLinks(): Promise<LoreCharacterLink[]> {
+  const byName = new Map<string, Set<string>>();
+
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const index = await loadDatasetIndex(version);
+    for (const character of index.characters) {
+      const aliases = byName.get(character.name) ?? new Set<string>();
+      for (const alias of character.aliases) {
+        if (alias) aliases.add(alias);
+      }
+      byName.set(character.name, aliases);
+    }
+  }
+
+  return Array.from(byName, ([name, aliases]) => ({
+    name,
+    aliases: Array.from(aliases),
+  }));
+}
+
 function groupLoreEntries(entries: LoreIndexEntry[]): LoreCategoryGroup[] {
   return LORE_CATEGORIES
     .map((category) => {

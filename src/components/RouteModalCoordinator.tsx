@@ -4,9 +4,9 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { useRouter } from 'next/navigation';
 import type { ModalInteractionState } from './ModalInteractionProvider';
 import { useModalInteraction } from './ModalInteractionProvider';
-import { CharacterModalLoadingState } from './LoadingViews';
+import { CharacterModalLoadingState, LoreModalLoadingState } from './LoadingViews';
 import type { ModalImageSize } from './modalMedia';
-import { cleanModalRoutePath, type ScopedModalRouteTarget } from '../navigation/modalRouteTargets';
+import { cleanModalRoutePath, type RouteModalTarget, type ScopedModalRouteTarget } from '../navigation/modalRouteTargets';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
@@ -14,6 +14,7 @@ type RouteModalNavigationMode = 'push' | 'replace';
 
 type OpeningRouteModal = {
   key: string;
+  targetKind: RouteModalTarget['kind'];
   href: import('next').Route;
   displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
@@ -30,6 +31,7 @@ type OpenRouteModalInput = {
   backgroundPath: import('next').Route;
   context: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>);
   navigate?: RouteModalNavigationMode;
+  targetKind?: RouteModalTarget['kind'];
   imageThumb?: string;
   imageSize?: ModalImageSize;
   label?: string;
@@ -75,6 +77,10 @@ function currentCleanPath(): string | undefined {
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
 }
 
+function routeModalOpeningLabel(kind: RouteModalTarget['kind']): string {
+  return kind === 'lore' ? '正在打开设定词条' : '正在打开人物详情';
+}
+
 export function RouteModalCoordinatorProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { patchModalInteractionState } = useModalInteraction();
@@ -92,12 +98,13 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
     const key = `${input.source}:${++sequenceRef.current}:${input.targetRoute.href}`;
     const nextOpening: OpeningRouteModal = {
       key,
+      targetKind: input.targetKind ?? 'character',
       href: input.targetRoute.href,
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
       imageThumb: input.imageThumb,
       imageSize: input.imageSize,
-      label: input.label ?? '正在打开人物详情',
+      label: input.label ?? routeModalOpeningLabel(input.targetKind ?? 'character'),
     };
 
     cancelledRef.current = null;
@@ -173,7 +180,12 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
   return (
     <RouteModalCoordinatorContext.Provider value={value}>
       {children}
-      {opening ? (
+      {opening?.targetKind === 'lore' ? (
+        <LoreModalLoadingState
+          label={opening.label}
+          onCancel={cancelRouteModalOpen}
+        />
+      ) : opening ? (
         <CharacterModalLoadingState
           label={opening.label}
           imageThumb={opening.imageThumb}
