@@ -51,6 +51,25 @@ describe('Sitemap & Robots routing files', () => {
         priority: 0.6,
       });
 
+      expect(result).toContainEqual({
+        url: 'https://test-daoyuan.vercel.app/v51/lore',
+        lastModified: expect.any(Date),
+        changeFrequency: 'weekly',
+        priority: 0.7,
+      });
+      expect(result).toContainEqual({
+        url: 'https://test-daoyuan.vercel.app/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',
+        lastModified: expect.any(Date),
+        changeFrequency: 'monthly',
+        priority: 0.55,
+      });
+      expect(result).toContainEqual({
+        url: 'https://test-daoyuan.vercel.app/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        lastModified: expect.any(Date),
+        changeFrequency: 'monthly',
+        priority: 0.5,
+      });
+
       // Assert total count makes sense (should have homepage, 3 versions, and lots of characters)
       expect(result.length).toBeGreaterThan(100);
     });

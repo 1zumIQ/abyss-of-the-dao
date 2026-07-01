@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { VersionGallery } from '../[version]/page';
+import { VersionGallery } from '../[version]/(gallery)/page';
 import type { ShareLandingResult } from '../../server/share-landing';
 
 export function metadataFromShareLanding(result: Exclude<ShareLandingResult, { kind: 'invalid' }>): Metadata {
@@ -38,7 +38,6 @@ export async function ShareLandingBackground({ result }: { result: Exclude<Share
         version: result.backgroundVersion,
         initialShareToastMessage,
       })}
-
     </>
   );
 }

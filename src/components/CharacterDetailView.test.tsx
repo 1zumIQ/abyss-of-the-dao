@@ -54,5 +54,9 @@ describe('CharacterDetailView', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '乔梦玉' })).toHaveAttribute(
+      'href',
+      '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
+    );
   });
 });

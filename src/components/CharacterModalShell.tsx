@@ -34,26 +34,35 @@ import {
   resolveScopedModalRoute,
   scheduleModalDisplayPath,
 } from '../navigation/modalRouteTargets';
+import {
+  buildActiveModalRoutePathSet,
+  buildNextModalNavigationSession,
+  buildPreviousModalNavigationSession,
+  clearModalCloseToPath,
+  clearModalNavigationPendingPath,
+  clearModalNavigationState,
+  getCurrentModalRoutePath,
+  isModalNavigationPendingStale,
+  modalRoutePathSetHas,
+  MODAL_ROUTE_NAVIGATION_OPTIONS,
+  normalizeModalNavigationDepth,
+  readModalCloseToPath,
+  readModalNavigationPendingPath,
+  readModalNavigationState,
+  reconcileStaleModalNavigationPendingState,
+  writeModalCloseToPath,
+  writeModalNavigationState,
+  type ModalNavigationSession,
+} from '../navigation/modalHistory';
+import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { isShareEntryPath, writeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
-const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
-const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
-const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
-const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
-const MODAL_CLOSE_TO_PATH_STORAGE_KEY = 'daoyuan_modal_close_to_path';
-const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
-const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
-
-type ModalNavigationSession = {
-  currentPath: string;
-  pathStack: string[];
-};
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
@@ -72,6 +81,7 @@ type CharacterModalShellProps = {
   character: CharacterRecord;
   version: VersionKey;
   linkableCharacters: readonly LinkableCharacter[];
+  loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
   initialImageSize?: ModalImageSize;
 };
@@ -84,11 +94,6 @@ type MissingCharacterModalShellProps = {
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
-}
-
-function normalizeModalNavigationDepth(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return 0;
-  return Math.trunc(value);
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -124,224 +129,6 @@ function focusWithoutPageScroll(element: HTMLElement | null) {
 }
 
 export { cleanModalRoutePath };
-
-function getCurrentModalRoutePath(): string {
-  if (typeof window === 'undefined') return '';
-  return cleanModalRoutePath(`${window.location.pathname}${window.location.search}`);
-}
-
-function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
-  if (!value) return null;
-
-  try {
-    const parsed = JSON.parse(value) as { currentPath?: unknown; pathStack?: unknown };
-    if (typeof parsed.currentPath === 'string') {
-      const parsedStack = Array.isArray(parsed.pathStack)
-        ? parsed.pathStack.filter((item): item is string => typeof item === 'string')
-        : [];
-      const pathStack = parsedStack.length > 0 ? parsedStack : [parsed.currentPath];
-      return {
-        currentPath: parsed.currentPath,
-        pathStack,
-      };
-    }
-  } catch {
-    // Older session entries stored the current path as a plain string.
-  }
-
-  return {
-    currentPath: value,
-    pathStack: [value],
-  };
-}
-
-function readModalNavigationState(): { depth: number; session: ModalNavigationSession | null } {
-  if (typeof window === 'undefined') return { depth: 0, session: null };
-
-  try {
-    const storedDepth = window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
-    const storedSession = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
-    return {
-      depth: normalizeModalNavigationDepth(Number.parseInt(storedDepth ?? '', 10)),
-      session: parseModalNavigationSession(storedSession),
-    };
-  } catch {
-    return { depth: 0, session: null };
-  }
-}
-
-function readModalNavigationPendingPath(): string | null {
-  if (typeof window === 'undefined') return null;
-
-  try {
-    return window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function readModalNavigationPendingAt(): number | null {
-  if (typeof window === 'undefined') return null;
-
-  try {
-    const value = window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
-    if (!value) return null;
-    const timestamp = Number.parseInt(value, 10);
-    return Number.isFinite(timestamp) ? timestamp : null;
-  } catch {
-    return null;
-  }
-}
-
-function isModalNavigationPendingStale(): boolean {
-  const pendingAt = readModalNavigationPendingAt();
-  if (pendingAt === null) return true;
-  return Date.now() - pendingAt > MODAL_NAVIGATION_PENDING_STALE_MS;
-}
-
-function writeModalNavigationPendingPath(pendingPath: string) {
-  if (typeof window === 'undefined') return;
-
-  try {
-    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, pendingPath);
-    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, String(Date.now()));
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
-}
-
-function clearModalNavigationPendingPath() {
-  if (typeof window === 'undefined') return;
-
-  try {
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
-}
-
-function clearModalNavigationState() {
-  if (typeof window === 'undefined') return;
-
-  try {
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
-    window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
-}
-
-function writeModalNavigationState(depth: number, session?: ModalNavigationSession, pendingPath?: string) {
-  if (typeof window === 'undefined') return;
-
-  try {
-    const normalizedDepth = normalizeModalNavigationDepth(depth);
-    if (session && (normalizedDepth > 0 || typeof pendingPath === 'string')) {
-      window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(normalizedDepth));
-      window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify(session));
-      if (typeof pendingPath === 'string') {
-        writeModalNavigationPendingPath(pendingPath);
-      } else {
-        clearModalNavigationPendingPath();
-      }
-      return;
-    }
-    clearModalNavigationState();
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
-}
-
-function readModalCloseToPath(): import('next').Route | undefined {
-  if (typeof window === 'undefined') return undefined;
-
-  try {
-    const value = window.sessionStorage.getItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
-    return value?.startsWith('/') ? (value as import('next').Route) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeModalCloseToPath(path: import('next').Route | undefined) {
-  if (typeof window === 'undefined' || !path) return;
-
-  try {
-    window.sessionStorage.setItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY, path);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
-}
-
-function clearModalCloseToPath() {
-  if (typeof window === 'undefined') return;
-
-  try {
-    window.sessionStorage.removeItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
-}
-
-function reconcileStaleModalNavigationPendingState(): number {
-  const currentPath = getCurrentModalRoutePath();
-  const { session } = readModalNavigationState();
-  const currentPathIndex = session?.pathStack.lastIndexOf(currentPath) ?? -1;
-
-  if (!session || currentPathIndex === -1) {
-    clearModalNavigationState();
-    return 0;
-  }
-
-  const pathStack = session.pathStack.slice(0, currentPathIndex + 1);
-  const depth = normalizeModalNavigationDepth(currentPathIndex);
-  const reconciledSession = {
-    currentPath,
-    pathStack: pathStack.length > 0 ? pathStack : [currentPath],
-  };
-
-  if (depth > 0) {
-    writeModalNavigationState(depth, reconciledSession);
-    return depth;
-  }
-
-  clearModalNavigationState();
-  return 0;
-}
-
-function buildNextModalNavigationSession(nextPath: string): ModalNavigationSession {
-  const currentPath = getCurrentModalRoutePath();
-  const { session } = readModalNavigationState();
-  const pathStack = session?.currentPath === currentPath && session.pathStack.length > 0
-    ? session.pathStack
-    : [currentPath];
-
-  return {
-    currentPath: nextPath,
-    pathStack: [...pathStack, nextPath],
-  };
-}
-
-function buildPreviousModalNavigationSession(): ModalNavigationSession {
-  const currentPath = getCurrentModalRoutePath();
-  const { session } = readModalNavigationState();
-  const pathStack = session?.pathStack.length ? [...session.pathStack] : [currentPath];
-
-  if (pathStack.length > 1) {
-    pathStack.pop();
-  }
-
-  const previousPath = pathStack.length > 1 || session?.currentPath === currentPath
-    ? (pathStack.at(-1) ?? currentPath)
-    : currentPath;
-  return {
-    currentPath: previousPath,
-    pathStack: pathStack.length > 0 ? pathStack : [previousPath],
-  };
-}
 
 function isHiddenFromModalFocus(element: HTMLElement): boolean {
   return Boolean(element.closest('[aria-hidden="true"], [inert]'));
@@ -420,7 +207,11 @@ export function MissingCharacterModalShell({
     }
 
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, router]);
+    patchModalInteractionState({
+      openingImageThumb: undefined,
+      openingImageSize: undefined,
+    });
+  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, patchModalInteractionState, router]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;
@@ -499,6 +290,7 @@ export function CharacterModalShell({
   character,
   version,
   linkableCharacters,
+  loreEntriesForLinks = [],
   availableVersions,
   initialImageSize,
 }: CharacterModalShellProps) {
@@ -544,6 +336,10 @@ export function CharacterModalShell({
   const modalRouteTarget = useMemo(() => (
     resolveScopedModalRoute(characterPath(version, character.name), modalRouteScope)
   ), [character.name, modalRouteScope, version]);
+  const loreLinks = useMemo(
+    () => buildLoreModalTermLinks(version, loreEntriesForLinks),
+    [loreEntriesForLinks, version],
+  );
   const isOpeningCancelled = isRouteModalOpeningCancelled(
     modalRouteTarget.href,
     modalRouteTarget.displayPath,
@@ -599,7 +395,11 @@ export function CharacterModalShell({
     }
 
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, router]);
+    patchModalInteractionState({
+      openingImageThumb: undefined,
+      openingImageSize: undefined,
+    });
+  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, patchModalInteractionState, router]);
 
   if (characterStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterStateKey);
@@ -826,6 +626,11 @@ export function CharacterModalShell({
     pushLinkedModalRoute(characterPath(version, target.name));
   }, [character.name, clearShareLanding, linkableCharacters, pushLinkedModalRoute, version]);
 
+  const navigateToLoreLink = useCallback((link: ModalTermLink) => {
+    clearShareLanding();
+    pushLinkedModalRoute(link.href);
+  }, [clearShareLanding, pushLinkedModalRoute]);
+
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
     if (nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
@@ -846,7 +651,7 @@ export function CharacterModalShell({
     [character.name, routeNavigationEntries, version],
   );
 
-  const canNavigateCharacters = routeNavigationEntries.length > 1;
+  const canNavigateCharacters = routeNavigationEntries.length > 1 && modalNavigationDepth === 0;
 
   const previousCharacter = useMemo(() => {
     if (routeNavigationEntries.length === 0) return undefined;
@@ -922,10 +727,15 @@ export function CharacterModalShell({
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();
+    const activeRoutePaths = buildActiveModalRoutePathSet(
+      currentPath,
+      modalRouteTarget.href,
+      modalRouteTarget.displayPath,
+    );
     const { depth, session } = readModalNavigationState();
     const pendingPath = readModalNavigationPendingPath();
-    const canAcceptPendingNavigation = session?.currentPath === currentPath
-      && pendingPath === currentPath
+    const canAcceptPendingNavigation = modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
+      && modalRoutePathSetHas(activeRoutePaths, pendingPath)
       && !isModalNavigationPendingStale();
 
     if (canAcceptPendingNavigation) {
@@ -961,9 +771,10 @@ export function CharacterModalShell({
     }
 
     const canReuseCommittedNavigation = depth > 0
-      && session?.currentPath === currentPath
+      && session !== null
+      && modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
       && session.pathStack.length === depth + 1
-      && session.pathStack.at(-1) === currentPath;
+      && modalRoutePathSetHas(activeRoutePaths, session.pathStack.at(-1));
 
     if (!pendingPath && canReuseCommittedNavigation) {
       let cancelled = false;
@@ -981,7 +792,7 @@ export function CharacterModalShell({
     modalNavigationDepthRef.current = 0;
     writeModalNavigationState(0);
     return undefined;
-  }, []);
+  }, [modalRouteTarget.displayPath, modalRouteTarget.href]);
 
   const computeAnchor = useCallback(() => {
     const summary = summaryRef.current;
@@ -1154,7 +965,9 @@ export function CharacterModalShell({
       if (absX > 10 || absY > 10) {
         if (absX > absY) {
           gestureType.current = 'horizontal';
-          setIsDraggingCard(true);
+          if (canNavigateCharacters) {
+            setIsDraggingCard(true);
+          }
         } else {
           gestureType.current = 'vertical';
         }
@@ -1162,8 +975,10 @@ export function CharacterModalShell({
     }
 
     if (gestureType.current === 'horizontal') {
-      setDragX(diffX);
-      if (event.cancelable) event.preventDefault();
+      if (canNavigateCharacters) {
+        setDragX(diffX);
+        if (event.cancelable) event.preventDefault();
+      }
       return;
     }
 
@@ -1182,7 +997,7 @@ export function CharacterModalShell({
         }
       }
     }
-  }, [expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
+  }, [canNavigateCharacters, expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
 
   const handleMobileTouchEnd = useCallback((_event: TouchEvent) => {
     const wasHorizontal = gestureType.current === 'horizontal';
@@ -1195,6 +1010,10 @@ export function CharacterModalShell({
     }
 
     if (wasHorizontal) {
+      if (!canNavigateCharacters) {
+        setDragX(0);
+        return;
+      }
       const threshold = 120;
       if (dragX < -threshold) {
         swipeToNextCharacter();
@@ -1211,7 +1030,7 @@ export function CharacterModalShell({
     }
 
     setDragX(0);
-  }, [dragX, isCollapsing, isExpanding, swipeToNextCharacter, swipeToPreviousCharacter]);
+  }, [canNavigateCharacters, dragX, isCollapsing, isExpanding, swipeToNextCharacter, swipeToPreviousCharacter]);
 
   const handleMobileWheel = useCallback((event: WheelEvent) => {
     if (!isMobileModalViewport()) return;
@@ -1639,6 +1458,8 @@ export function CharacterModalShell({
             onVersionChange={changeVersion}
             availableVersions={availableVersions}
             onNavigate={navigateToCharacter}
+            onNavigateLoreLink={navigateToLoreLink}
+            loreLinks={loreLinks}
             shareLanding={shareLanding}
             onFragmentSelectionChange={setSelectedShareFragment}
             isFragmentShareOpen={isShareDialogOpen}

@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
 import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
@@ -17,6 +18,7 @@ import { visit, SKIP } from 'unist-util-visit';
 import { FavoriteButton } from './FavoriteButton';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
+import type { ModalTermLink } from '../navigation/modalTermLinks';
 
 function unwrapDefault<T>(value: unknown): T {
   let current = value;
@@ -40,6 +42,7 @@ const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
 
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const CHARACTER_LINK_PROTOCOL = 'character://';
+const LORE_LINK_PROTOCOL = 'lore://';
 const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -58,17 +61,17 @@ function buildNamePattern(names: string[]): RegExp | null {
   return new RegExp(`(${escaped.join('|')})`, 'g');
 }
 
-/** Allow character: protocol links through, sanitize everything else. */
+/** Allow internal pseudo-protocol links through, sanitize everything else. */
 function characterUrlTransform(url: string): string {
-  return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
+  return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(LORE_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
 }
 
 /**
- * Remark plugin: converts character names found in text nodes into links
- * with a `character:` protocol so they can be intercepted by a custom
+ * Remark plugin: converts known terms found in text nodes into links
+ * with a pseudo-protocol so they can be intercepted by a custom
  * react-markdown link component.
  */
-function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>): Plugin<[], Root, Root> {
+function remarkTermLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>, protocol: string): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     visit(tree, 'text', (node: Text, index, parent) => {
       if (!parent || index == null) return;
@@ -81,7 +84,7 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
 
       while ((match = namePattern.exec(text)) !== null) {
         const name = match[1];
-        // Don't link the current character's own name or aliases
+        // Don't link the current subject's own terms.
         if (excludeNames.has(name)) continue;
         const start = match.index;
         if (start > lastIndex) {
@@ -89,7 +92,7 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
         }
         parts.push({
           type: 'link',
-          url: `${CHARACTER_LINK_PROTOCOL}${name}`,
+          url: `${protocol}${encodeURIComponent(name)}`,
           children: [{ type: 'text', value: name }],
         });
         lastIndex = start + name.length;
@@ -408,14 +411,33 @@ export function InfoGrid({ character }: { character: CharacterRecord }) {
 export interface MarkdownSectionProps {
   value: string;
   characterNames: string[];
-  excludeNames: ReadonlySet<string>;
-  onNavigate: (name: string) => void;
+  excludeNames: ReadonlySet<string> | readonly string[];
+  onNavigate?: (name: string) => void;
+  onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
+  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
   linkCharacters?: boolean;
+  characterLinks?: readonly MarkdownTermLink[];
+  loreLinks?: readonly MarkdownTermLink[];
+  excludeLoreTerms?: readonly string[];
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
   sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
+}
+
+export type MarkdownTermLink = ModalTermLink;
+
+function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, MarkdownTermLink> {
+  const map = new Map<string, MarkdownTermLink>();
+  for (const link of links ?? []) {
+    for (const term of link.terms) {
+      if (term && !map.has(term)) {
+        map.set(term, link);
+      }
+    }
+  }
+  return map;
 }
 
 function SharedFragmentHighlight({
@@ -549,13 +571,41 @@ function SharedFragmentHighlight({
 /**
  * Strip leading whitespace from each line so that YAML-style indented content
  * (e.g. `    - list item`) is parsed as proper Markdown instead of code blocks.
+ * We calculate the common minimum indentation of all non-empty lines and strip only that,
+ * preserving the relative indentation of nested list items.
  */
 function normalizeMarkdown(text: string): string {
-  let normalized = text.replace(/^[ \t]+/gm, '');
+  if (!text) return text;
+
+  // Replace non-breaking spaces and ideographic spaces with regular spaces
+  // This ensures markdown parsers correctly identify list items like `1. Item`
+  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
+
+  const lines = normalized.split('\n');
+
+  // Find the minimum indentation of non-empty lines
+  let minIndent = Infinity;
+  for (const line of lines) {
+    if (line.trim().length === 0) continue;
+    const match = line.match(/^([ \t]*)/);
+    if (match) {
+      const indentLength = match[1].length;
+      if (indentLength < minIndent) {
+        minIndent = indentLength;
+      }
+    }
+  }
+
+  if (minIndent > 0 && minIndent !== Infinity) {
+    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
+    normalized = normalized.replace(indentRegex, '');
+  }
+
   // Insert space after closing ** if followed immediately by Chinese or alphanumeric character
   normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
   return normalized;
 }
+
 
 function canUseDesktopFragmentShare(): boolean {
   if (typeof window === 'undefined') return false;
@@ -591,17 +641,34 @@ export function MarkdownSection({
   value,
   characterNames,
   excludeNames,
-  onNavigate,
+  onNavigate = noopNavigate,
   linkCharacters = true,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedMessageDismissSignal,
   sharedFragment,
   sharedMessage,
+  characterLinks,
+  loreLinks,
+  excludeLoreTerms = [],
+  onNavigateCharacterLink,
+  onNavigateLoreLink,
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
-  const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
+  const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
+  const loreLinkByTerm = useMemo(() => linkMapFromTerms(loreLinks), [loreLinks]);
+  const characterTermNames = useMemo(
+    () => (characterLinkByTerm.size > 0 ? Array.from(characterLinkByTerm.keys()) : characterNames),
+    [characterLinkByTerm, characterNames],
+  );
+  const characterExcludeNames = useMemo(
+    () => (excludeNames instanceof Set ? excludeNames : new Set(excludeNames)),
+    [excludeNames],
+  );
+  const loreExcludeNames = useMemo(() => new Set(excludeLoreTerms), [excludeLoreTerms]);
+  const namePattern = useMemo(() => buildNamePattern(characterTermNames), [characterTermNames]);
+  const loreNamePattern = useMemo(() => buildNamePattern(Array.from(loreLinkByTerm.keys())), [loreLinkByTerm]);
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
@@ -609,10 +676,13 @@ export function MarkdownSection({
       plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
     if (linkCharacters && namePattern) {
-      plugins.push(remarkCharacterLinks(namePattern, excludeNames));
+      plugins.push(remarkTermLinks(namePattern, characterExcludeNames, CHARACTER_LINK_PROTOCOL));
+    }
+    if (loreNamePattern) {
+      plugins.push(remarkTermLinks(loreNamePattern, loreExcludeNames, LORE_LINK_PROTOCOL));
     }
     return plugins;
-  }, [linkCharacters, namePattern, excludeNames, shareHighlightCandidates]);
+  }, [characterExcludeNames, linkCharacters, loreExcludeNames, loreNamePattern, namePattern, shareHighlightCandidates]);
 
   const components = useMemo<Components>(
     () => ({
@@ -636,6 +706,28 @@ export function MarkdownSection({
         }
         if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
           const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
+          const characterLink = characterLinkByTerm.get(name);
+          if (characterLink) {
+            if (onNavigateCharacterLink) {
+              return (
+                <a
+                  href={characterLink.href}
+                  className="c-character-link"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigateCharacterLink(characterLink, name);
+                  }}
+                >
+                  {children}
+                </a>
+              );
+            }
+            return (
+              <Link href={characterLink.href as import('next').Route} className="c-character-link">
+                {children}
+              </Link>
+            );
+          }
           return (
             <a
               className="c-character-link"
@@ -656,10 +748,35 @@ export function MarkdownSection({
             </a>
           );
         }
+        if (href?.startsWith(LORE_LINK_PROTOCOL)) {
+          const term = decodeURIComponent(href.slice(LORE_LINK_PROTOCOL.length));
+          const loreLink = loreLinkByTerm.get(term);
+          if (loreLink) {
+            if (onNavigateLoreLink) {
+              return (
+                <a
+                  href={loreLink.href}
+                  className="c-lore-link"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigateLoreLink(loreLink, term);
+                  }}
+                >
+                  {children}
+                </a>
+              );
+            }
+            return (
+              <Link href={loreLink.href as import('next').Route} className="c-lore-link">
+                {children}
+              </Link>
+            );
+          }
+        }
         return <a href={href}>{children}</a>;
       },
     }),
-    [onNavigate, sharedMessage, sharedMessageDismissSignal],
+    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal],
   );
 
   const updateFragmentSelection = useCallback(() => {
@@ -730,6 +847,8 @@ export interface CharacterDetailContentProps {
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   availableVersions?: readonly VersionKey[];
   onNavigate?: (name: string) => void;
+  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  loreLinks?: readonly MarkdownTermLink[];
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
@@ -767,6 +886,8 @@ export function CharacterDetailContent({
   onVersionChange = noopVersionChange,
   availableVersions,
   onNavigate = noopNavigate,
+  onNavigateLoreLink,
+  loreLinks,
   shareLanding,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
@@ -905,7 +1026,9 @@ export function CharacterDetailContent({
           characterNames={allMatchableNames}
           excludeNames={currentExcludeNames}
           onNavigate={onNavigate}
+          onNavigateLoreLink={onNavigateLoreLink}
           linkCharacters={linkCharacters}
+          loreLinks={loreLinks}
           onFragmentSelectionChange={onFragmentSelectionChange}
           isFragmentShareOpen={isFragmentShareOpen}
           sharedMessageDismissSignal={sharedMessageDismissSignal}

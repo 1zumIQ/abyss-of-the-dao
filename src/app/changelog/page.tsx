@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/navigation-menu';
 import { DEFAULT_VERSION_KEY } from '../../config/versions';
 import { versionPath } from '../../domain/characterRoute';
+import { loreIndexPath } from '../../domain/loreRoute';
 
 const changelogData = rawChangelogData as ChangelogItem[];
 
@@ -57,9 +58,14 @@ export default function ChangelogPage() {
                   </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
-                  <span className="px-3 py-1.5 text-sm font-medium text-muted-foreground cursor-not-allowed">
-                    设定集
-                  </span>
+                  <NavigationMenuLink asChild>
+                    <Link
+                      href={loreIndexPath(DEFAULT_VERSION_KEY)}
+                      className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    >
+                      设定集
+                    </Link>
+                  </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild>

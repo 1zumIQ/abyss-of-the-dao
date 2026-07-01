@@ -1,9 +1,9 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../../config/versions';
-import { GalleryClient } from '../../components/GalleryClient';
-import { GalleryLoadingState } from '../../components/LoadingViews';
-import { getVersionDataset } from '../../server/character-data';
+import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../../../config/versions';
+import { GalleryClient } from '../../../components/GalleryClient';
+import { GalleryLoadingState } from '../../../components/LoadingViews';
+import { getVersionDataset } from '../../../server/character-data';
 
 export function generateStaticParams() {
   return CONCRETE_VERSION_KEYS.map((version) => ({ version }));

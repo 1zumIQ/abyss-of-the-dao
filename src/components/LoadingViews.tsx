@@ -9,6 +9,7 @@ import {
   lockModalPageScrollWithReplayGuard,
   type DeferredModalCleanup,
 } from './modalPageScrollLock';
+import { useModalInteractionContext } from './ModalInteractionProvider';
 
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
@@ -114,40 +115,50 @@ function GalleryCardLoading({ index }: { index: number }) {
 export function GalleryLoadingState() {
   return (
     <main className="l-app-shell c-gallery-loading" aria-busy="true">
-      <header className="c-page-header">
-        <div className="c-page-header__copy">
-          <h1>《道渊》人物小全</h1>
-        </div>
-        <div className="c-page-header__version-control">
-          <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
-          <div className="c-page-header__version-select-wrapper">
-            <VersionControlLoading />
+      <div className="c-gallery-loading__page" aria-hidden="true">
+        <header className="c-page-header">
+          <div className="c-page-header__copy">
+            <h1>《道渊》人物小全</h1>
           </div>
-        </div>
-      </header>
+          <div className="c-page-header__version-control">
+            <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
+            <div className="c-page-header__version-select-wrapper">
+              <VersionControlLoading />
+            </div>
+          </div>
+        </header>
 
-      <div className="l-content-layout">
-        <GalleryFilterLoading />
+        <div className="l-content-layout">
+          <GalleryFilterLoading />
 
-        <div className="l-results-panel">
-          <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
-            {galleryLoadingCards.map((index) => (
-              <GalleryCardLoading key={index} index={index} />
-            ))}
-          </section>
+          <div className="l-results-panel">
+            <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
+              {galleryLoadingCards.map((index) => (
+                <GalleryCardLoading key={index} index={index} />
+              ))}
+            </section>
+          </div>
         </div>
       </div>
 
-      <div role="status" className="sr-only">
-        正在读取人物数据
+      <div className="c-gallery-loading__stage" role="status" aria-live="polite">
+        <div className="c-gallery-loading__focus">
+          <div className="c-gallery-loading__sigil" aria-hidden="true">
+            <span className="c-gallery-loading__sigil-ring" />
+            <span className="c-gallery-loading__sigil-ring c-gallery-loading__sigil-ring--inner" />
+            <span className="c-gallery-loading__sigil-core" />
+          </div>
+          <p className="c-gallery-loading__message">正在铺开人物谱卷</p>
+          <p className="c-gallery-loading__hint">道渊卷页将至</p>
+        </div>
       </div>
     </main>
   );
 }
 
 export function CharacterModalLoadingState({
-  imageThumb,
-  imageSize,
+  imageThumb: imageThumbProp,
+  imageSize: imageSizeProp,
   label = '人物详情',
   onCancel,
 }: {
@@ -156,6 +167,9 @@ export function CharacterModalLoadingState({
   label?: string;
   onCancel?: () => void;
 } = {}) {
+  const modalInteraction = useModalInteractionContext();
+  const imageThumb = imageThumbProp ?? modalInteraction?.openingImageThumb;
+  const imageSize = imageSizeProp ?? modalInteraction?.openingImageSize;
   const mediaStyle = getModalMediaStyle(imageSize);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
@@ -194,7 +208,15 @@ export function CharacterModalLoadingState({
             )}
           </div>
 
-          <div className="c-character-modal__media c-character-modal__media--loading" style={mediaStyle} aria-hidden="true">
+          <div
+            className={[
+              'c-character-modal__media',
+              'c-character-modal__media--loading',
+              imageThumb ? 'c-character-modal__media--opening' : '',
+            ].filter(Boolean).join(' ')}
+            style={mediaStyle}
+            aria-hidden="true"
+          >
             {imageThumb ? (
               <>
                 <div
@@ -264,6 +286,91 @@ export function CharacterModalLoadingState({
 
       <div role="status" className="sr-only">
         正在读取人物详情
+      </div>
+    </div>
+  );
+}
+
+export function LoreModalLoadingState({
+  label = '正在打开设定词条',
+  onCancel,
+}: {
+  label?: string;
+  onCancel?: () => void;
+} = {}) {
+  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
+
+  useEffect(() => {
+    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
+    return () => {
+      deferModalCleanup(cleanupRef, restorePageScroll);
+    };
+  }, []);
+
+  return (
+    <div className="l-modal-backdrop" role="presentation" onMouseDown={onCancel}>
+      <div className="l-modal-wrapper" onMouseDown={onCancel ? (event) => event.stopPropagation() : undefined}>
+        <section
+          className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
+          role="dialog"
+          aria-modal="true"
+          aria-label={label}
+          aria-busy="true"
+        >
+          <div className="c-character-modal__absolute-controls" aria-hidden={onCancel ? undefined : 'true'}>
+            {onCancel ? (
+              <button
+                type="button"
+                className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
+                aria-label="取消打开词条"
+                onClick={onCancel}
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            ) : (
+              <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+            )}
+          </div>
+
+          <div className="c-character-modal__content c-lore-modal__content">
+            <div className="c-character-modal__summary c-lore-modal__summary">
+              <div className="c-character-modal__header">
+                <div className="c-character-modal__title-stack">
+                  <div className="c-character-modal__title-row">
+                    <LoadingSkeleton className="c-loading-skeleton--modal-title" />
+                    <LoadingSkeleton className="c-loading-skeleton--version-tag" />
+                    <LoadingSkeleton className="c-loading-skeleton--badge" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="c-info-grid c-info-grid--loading c-lore-info-grid" aria-hidden="true">
+                <div>
+                  <LoadingSkeleton className="c-loading-skeleton--info-label" />
+                  <LoadingSkeleton className="c-loading-skeleton--info-value" />
+                </div>
+                <div className="c-info-grid__alias">
+                  <LoadingSkeleton className="c-loading-skeleton--info-label" />
+                  <LoadingSkeleton className="c-loading-skeleton--info-value c-loading-skeleton--info-value-long" />
+                </div>
+              </div>
+            </div>
+
+            <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
+              {modalLoadingSections.map((index) => (
+                <div className="c-markdown-body c-markdown-body--loading" key={index}>
+                  <LoadingSkeleton className="c-loading-skeleton--markdown-heading" />
+                  <LoadingSkeleton className="c-loading-skeleton--line" />
+                  <LoadingSkeleton className={index === 1 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
+                </div>
+              ))}
+            </section>
+          </div>
+        </section>
+      </div>
+
+      <div role="status" className="sr-only">
+        正在读取设定词条
       </div>
     </div>
   );

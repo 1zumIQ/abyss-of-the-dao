@@ -151,6 +151,13 @@ describe('styles', () => {
   });
 
   it('keeps gallery loading aligned with the real shell using responsive units', () => {
+    expect(readRule('.c-gallery-loading')).toContain('min-height: 100dvh;');
+    expect(readRule('.c-gallery-loading__page')).toContain('opacity: 0.42;');
+    expect(readRule('.c-gallery-loading__stage')).toContain('position: fixed;');
+    expect(readRule('.c-gallery-loading__stage')).toContain('place-items: center;');
+    expect(readRule('.c-gallery-loading__focus')).toContain('justify-items: center;');
+    expect(readRule('.c-gallery-loading__sigil-ring')).toContain('animation: c-gallery-loading-spin 1.8s linear infinite;');
+    expect(readRule('.c-gallery-loading__sigil-core')).toContain('animation: c-gallery-loading-pulse 1.6s ease-in-out infinite;');
     expect(readRule('.c-loading-skeleton')).toContain('overflow: hidden;');
     expect(readRule('.c-gallery-loading .c-filter-panel')).toContain('pointer-events: none;');
     expect(readRule('.c-character-card__image-skeleton')).toContain('aspect-ratio: 2 / 3;');
@@ -159,6 +166,7 @@ describe('styles', () => {
 
     const loadingRules = readRulesWithSelectorPrefix('.c-loading-skeleton').join('\n');
     expect(loadingRules).not.toMatch(/\b\d*\.?\d+px\b/);
+    expect(readRulesWithSelectorPrefix('.c-gallery-loading').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
   it('decouples desktop modal media height from text content height', () => {
@@ -176,12 +184,15 @@ describe('styles', () => {
   it('keeps modal route loading on the real modal frame', () => {
     const loadingModalRule = readRule('.c-character-modal--loading');
     const loadingMediaRule = readRule('.c-character-modal__media--loading');
+    const openingPortraitRule = readRule('.c-character-modal__media--opening .c-loading-skeleton--modal-portrait');
     const loadingMarkdownRule = readRule('.c-character-modal__markdown-section--loading');
 
     expect(loadingModalRule).toContain('pointer-events: none;');
     expect(loadingModalRule).not.toContain('height: auto;');
     expect(loadingModalRule).not.toContain('width: min(38rem');
     expect(loadingMediaRule).toContain('background: var(--panel-soft);');
+    expect(openingPortraitRule).toContain('background: transparent;');
+    expect(openingPortraitRule).toContain('pointer-events: none;');
     expect(loadingMarkdownRule).toContain('display: grid;');
     expect(readRulesWithSelectorPrefix('.c-character-modal--loading').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
@@ -238,6 +249,11 @@ describe('styles', () => {
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('position: relative;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('top: auto;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('right: auto;');
+    expect(readRule('.c-character-modal__absolute-controls')).toContain('top: 1.125rem;');
+    expect(readRule('.c-character-modal__absolute-controls')).toContain('right: 1.125rem;');
+    expect(readRule('.c-character-modal__back-btn')).toContain('top: 1.125rem;');
+    expect(readRule('.c-character-modal__back-btn')).toContain('left: 1.125rem;');
+    expect(readRule('.c-character-modal__back-btn')).toContain('z-index: var(--z-modal-absolute);');
     expect(readRule('.c-character-modal__state')).toContain('min-height: 12rem;');
     expect(readRule('.c-character-modal__content')).toContain('position: relative;');
 
@@ -266,6 +282,10 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer[data-open="true"]')).toContain('transform: translateY(0) scale(1);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: 1.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-icon-size: 1rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('top: 0.625rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('right: 0.625rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__back-btn')).toContain('top: 0.625rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__back-btn')).toContain('left: 0.625rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('gap: 0.125rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('height: 1.5rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('padding: 0.0625rem 0.25rem;');

@@ -1,0 +1,63 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { normalizeVersionKey, VERSION_LABELS } from '../../../../config/versions';
+import { LoreCategoryPage } from '../../../../components/LorePages';
+import { markdownPlainTextSummary } from '../../../../domain/markdownSummary';
+import { loreCategoryPath } from '../../../../domain/loreRoute';
+import { getAllLoreCategoryRouteParams, getLoreCategoryRouteData } from '../../../../server/lore-data';
+
+type LoreCategoryPageParams = {
+  version: string;
+  category: string;
+};
+
+export const dynamicParams = false;
+
+export async function generateStaticParams() {
+  return getAllLoreCategoryRouteParams();
+}
+
+export async function generateMetadata({ params }: { params: Promise<LoreCategoryPageParams> }): Promise<Metadata> {
+  const { version: rawVersion, category: rawCategory } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) return {};
+
+  const data = await getLoreCategoryRouteData(version, rawCategory);
+  if (!data) return {};
+
+  const url = loreCategoryPath(version, data.category);
+  const description = data.categoryEntries[0]
+    ? markdownPlainTextSummary(data.categoryEntries[0].rawText, 120)
+    : `${VERSION_LABELS[version]} 版本 ${data.category} 设定词条目录。`;
+
+  return {
+    title: `${data.category} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
+    description,
+    alternates: {
+      canonical: url,
+    },
+    openGraph: {
+      title: `${data.category} - 《道渊》设定集`,
+      description,
+      url,
+    },
+  };
+}
+
+export default async function LoreCategoryRoutePage({ params }: { params: Promise<LoreCategoryPageParams> }) {
+  const { version: rawVersion, category: rawCategory } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+
+  const data = await getLoreCategoryRouteData(version, rawCategory);
+  if (!data) notFound();
+
+  return (
+    <LoreCategoryPage
+      version={version}
+      groups={data.groups}
+      category={data.category}
+      entries={data.categoryEntries}
+    />
+  );
+}

@@ -1,20 +1,28 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
-import VersionLoading from './[version]/loading';
+import VersionLoading from './[version]/(gallery)/loading';
 import { CharacterModalLoadingState } from '../components/LoadingViews';
 
 describe('route loading states', () => {
   it('keeps route skeleton implementations out of the client-shared state view module', () => {
     const stateViewsSource = readFileSync(resolve(process.cwd(), 'src/components/StateViews.tsx'), 'utf8');
-    const versionLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/loading.tsx'), 'utf8');
+    const galleryLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/(gallery)/loading.tsx'), 'utf8');
     const modalLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx'), 'utf8');
 
     expect(stateViewsSource).not.toContain('CharacterModalLoadingState');
     expect(stateViewsSource).not.toContain('GalleryLoadingState');
-    expect(versionLoadingSource).toContain('../../components/LoadingViews');
+    expect(galleryLoadingSource).toContain('../../../components/LoadingViews');
     expect(modalLoadingSource).toContain('../../../../../components/LoadingViews');
+  });
+
+  it('keeps gallery loading scoped away from standalone character detail routes', () => {
+    const parentVersionLoadingPath = resolve(process.cwd(), 'src/app/[version]/loading.tsx');
+    const characterLoadingPath = resolve(process.cwd(), 'src/app/[version]/characters/[name]/loading.tsx');
+
+    expect(existsSync(parentVersionLoadingPath)).toBe(false);
+    expect(existsSync(characterLoadingPath)).toBe(false);
   });
 
   it('keeps the intercepted modal loading shell aligned with the real modal layout', () => {
@@ -56,6 +64,7 @@ describe('route loading states', () => {
       '--modal-image-aspect': '0.75',
       '--modal-image-height-ratio': '1.333',
     });
+    expect(media).toHaveClass('c-character-modal__media--opening');
     expect(container.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
       'https://cdn.example.com/lin.thumb.webp',
@@ -66,6 +75,11 @@ describe('route loading states', () => {
     const { container } = render(<VersionLoading />);
 
     expect(container.querySelector('.l-app-shell')).not.toBeNull();
+    expect(container.querySelector('.c-gallery-loading__page')).not.toBeNull();
+    expect(container.querySelector('.c-gallery-loading__stage')).not.toBeNull();
+    expect(container.querySelector('.c-gallery-loading__sigil')).not.toBeNull();
+    expect(container.querySelectorAll('.c-gallery-loading__sigil-ring')).toHaveLength(2);
+    expect(container.querySelector('.c-gallery-loading__sigil-core')).not.toBeNull();
     expect(container.querySelector('.c-page-header')).not.toBeNull();
     expect(container.querySelector('.c-filter-panel')).not.toBeNull();
     expect(container.querySelector('.l-character-grid')).not.toBeNull();
@@ -73,6 +87,6 @@ describe('route loading states', () => {
     expect(container.querySelectorAll('.c-character-card--loading .c-character-card__open-btn')).toHaveLength(8);
     expect(container.querySelectorAll('.c-loading-skeleton--favorite-button')).toHaveLength(8);
     expect(container.querySelector('.c-state-view')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('正在读取人物数据');
+    expect(screen.getByRole('status')).toHaveTextContent('正在铺开人物谱卷');
   });
 });

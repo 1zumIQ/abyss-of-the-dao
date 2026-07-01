@@ -1,4 +1,12 @@
-import { buildGalleryModalBackgroundSearch, cleanModalRoutePath, resolveScopedModalRoute } from './modalRouteTargets';
+import {
+  buildGalleryModalBackgroundSearch,
+  cleanModalRoutePath,
+  resolveScopedModalRoute,
+  resolveScopedModalTarget,
+  routeModalTargetKey,
+  routeModalTargetLabel,
+  routeModalTargetPath,
+} from './modalRouteTargets';
 
 describe('modal route targets', () => {
   it('resolves ordinary gallery character paths through the root intercepted modal route', () => {
@@ -30,6 +38,57 @@ describe('modal route targets', () => {
     expect(resolveScopedModalRoute('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?modalVersion=v49', 'changelog')).toEqual({
       href: '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
+  });
+
+  it('builds typed character modal targets without changing existing route shapes', () => {
+    const target = {
+      kind: 'character' as const,
+      version: 'v51' as const,
+      name: '林若悠',
+    };
+
+    expect(routeModalTargetPath(target)).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(routeModalTargetKey(target)).toBe('character:v51:%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(routeModalTargetLabel(target)).toBe('正在打开人物详情');
+    expect(resolveScopedModalTarget(target, {
+      kind: 'gallery',
+      backgroundVersion: 'v49',
+      backgroundSearch: '?q=%E6%9E%97&share=x',
+    })).toEqual({
+      href: '/v49/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
+  });
+
+  it('builds typed lore modal targets and resolves gallery scoped hrefs', () => {
+    const target = {
+      kind: 'lore' as const,
+      version: 'v51' as const,
+      entry: {
+        id: 10,
+        category: '境界体系' as const,
+        title: '境界',
+      },
+    };
+
+    expect(routeModalTargetPath(target)).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(routeModalTargetKey(target)).toBe('lore:v51:10');
+    expect(routeModalTargetLabel(target)).toBe('正在打开设定词条');
+    expect(resolveScopedModalTarget(target, {
+      kind: 'gallery',
+      backgroundVersion: 'v49',
+      backgroundSearch: '?q=%E6%9E%97&share=x',
+    })).toEqual({
+      href: '/v49/modal/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C?q=%E6%9E%97',
+      displayPath: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+    });
+  });
+
+  it('resolves changelog lore paths through the changelog scoped modal route', () => {
+    expect(resolveScopedModalRoute('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C?modalVersion=v49', 'changelog')).toEqual({
+      href: '/changelog/(..)v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+      displayPath: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
     });
   });
 

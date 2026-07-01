@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { History } from 'lucide-react';
+import { BookOpen, History } from 'lucide-react';
 import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean, debounce } from 'nuqs';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
@@ -11,6 +11,7 @@ import { GalleryLoadingState } from './LoadingViews';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
+import { loreIndexPath } from '../domain/loreRoute';
 import { filterCharacters } from '../domain/filterCharacters';
 import { type VersionKey } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
@@ -82,6 +83,25 @@ function characterNameFromPath(path: string): string | undefined {
   } catch {
     return match[1];
   }
+}
+
+function loreTitleFromPath(path: string): string | undefined {
+  const match = /^\/[^/?#]+\/lore\/[^/?#]+\/([^/?#]+)/.exec(path);
+  if (!match) return undefined;
+
+  const rawSlug = (() => {
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  })();
+  const separatorIndex = rawSlug.indexOf('-');
+  return separatorIndex > 0 ? rawSlug.slice(separatorIndex + 1) : rawSlug;
+}
+
+function modalTargetKindFromPath(path: string): 'character' | 'lore' {
+  return /^\/[^/?#]+\/lore\/[^/?#]+\/[^/?#]+/.test(path) ? 'lore' : 'character';
 }
 
 function modalOpeningImageSize(character: CharacterRecord | undefined) {
@@ -175,7 +195,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
     const modalRouteScope = getGalleryModalRouteScope();
     const targetRoute = resolveScopedModalRoute(pendingTarget, modalRouteScope);
+    const targetKind = modalTargetKindFromPath(pendingTarget);
     const targetName = characterNameFromPath(pendingTarget);
+    const targetLoreTitle = targetKind === 'lore' ? loreTitleFromPath(pendingTarget) : undefined;
     const targetCharacter = targetName
       ? data.characters.find((character) => character.name === targetName || character.aliases.includes(targetName))
       : undefined;
@@ -183,6 +205,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     openRouteModal({
       source: 'share',
       targetRoute,
+      targetKind,
       backgroundPath: `${versionPath(version)}${modalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
       context: {
         variant: 'gallery',
@@ -192,9 +215,11 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
         navigationEntries: modalNavigationEntries,
         shareLanding: undefined,
       },
-      imageThumb: targetCharacter?.imageThumb,
-      imageSize: modalOpeningImageSize(targetCharacter),
-      label: targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情',
+      imageThumb: targetKind === 'character' ? targetCharacter?.imageThumb : undefined,
+      imageSize: targetKind === 'character' ? modalOpeningImageSize(targetCharacter) : undefined,
+      label: targetKind === 'lore'
+        ? (targetLoreTitle ? `正在打开 ${targetLoreTitle}` : '正在打开设定词条')
+        : (targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情'),
     });
   }, [data.characters, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
 
@@ -256,7 +281,10 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
-          <Link href="/changelog" className="c-page-header__changelog-link" title="更新日志" aria-label="更新日志">
+          <Link href={loreIndexPath(version)} className="c-page-header__utility-link" title="设定集" aria-label="设定集">
+            <BookOpen className="h-4.5 w-4.5" />
+          </Link>
+          <Link href="/changelog" className="c-page-header__utility-link" title="更新日志" aria-label="更新日志">
             <History className="h-4.5 w-4.5" />
           </Link>
           <div className="c-page-header__version-select-wrapper">

@@ -62,6 +62,10 @@ describe('character detail route', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '顾长枫' })).toHaveAttribute(
+      'href',
+      '/v51/characters/%E9%A1%BE%E9%95%BF%E6%9E%AB',
+    );
   });
 
   it('redirects aliases to canonical character URLs', async () => {
