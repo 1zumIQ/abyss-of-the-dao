@@ -10,6 +10,7 @@ import type { CharacterData, CharacterRecord } from './domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
 import type { VersionKey } from './config/versions';
 import { writeShareModalPendingTarget } from './navigation/shareModalNavigation';
+import { resetPrefetchedRoutes } from './navigation/prefetch';
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -184,6 +185,7 @@ describe('App', () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
+    resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
