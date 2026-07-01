@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
 import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
@@ -40,6 +41,7 @@ const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
 
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const CHARACTER_LINK_PROTOCOL = 'character://';
+const LORE_LINK_PROTOCOL = 'lore://';
 const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -58,17 +60,17 @@ function buildNamePattern(names: string[]): RegExp | null {
   return new RegExp(`(${escaped.join('|')})`, 'g');
 }
 
-/** Allow character: protocol links through, sanitize everything else. */
+/** Allow internal pseudo-protocol links through, sanitize everything else. */
 function characterUrlTransform(url: string): string {
-  return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
+  return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(LORE_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
 }
 
 /**
- * Remark plugin: converts character names found in text nodes into links
- * with a `character:` protocol so they can be intercepted by a custom
+ * Remark plugin: converts known terms found in text nodes into links
+ * with a pseudo-protocol so they can be intercepted by a custom
  * react-markdown link component.
  */
-function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>): Plugin<[], Root, Root> {
+function remarkTermLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>, protocol: string): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     visit(tree, 'text', (node: Text, index, parent) => {
       if (!parent || index == null) return;
@@ -81,7 +83,7 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
 
       while ((match = namePattern.exec(text)) !== null) {
         const name = match[1];
-        // Don't link the current character's own name or aliases
+        // Don't link the current subject's own terms.
         if (excludeNames.has(name)) continue;
         const start = match.index;
         if (start > lastIndex) {
@@ -89,7 +91,7 @@ function remarkCharacterLinks(namePattern: RegExp, excludeNames: ReadonlySet<str
         }
         parts.push({
           type: 'link',
-          url: `${CHARACTER_LINK_PROTOCOL}${name}`,
+          url: `${protocol}${encodeURIComponent(name)}`,
           children: [{ type: 'text', value: name }],
         });
         lastIndex = start + name.length;
@@ -408,14 +410,34 @@ export function InfoGrid({ character }: { character: CharacterRecord }) {
 export interface MarkdownSectionProps {
   value: string;
   characterNames: string[];
-  excludeNames: ReadonlySet<string>;
-  onNavigate: (name: string) => void;
+  excludeNames: ReadonlySet<string> | readonly string[];
+  onNavigate?: (name: string) => void;
   linkCharacters?: boolean;
+  characterLinks?: readonly MarkdownTermLink[];
+  loreLinks?: readonly MarkdownTermLink[];
+  excludeLoreTerms?: readonly string[];
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
   sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
+}
+
+export type MarkdownTermLink = {
+  terms: readonly string[];
+  href: string;
+};
+
+function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const link of links ?? []) {
+    for (const term of link.terms) {
+      if (term && !map.has(term)) {
+        map.set(term, link.href);
+      }
+    }
+  }
+  return map;
 }
 
 function SharedFragmentHighlight({
@@ -591,28 +613,46 @@ export function MarkdownSection({
   value,
   characterNames,
   excludeNames,
-  onNavigate,
+  onNavigate = noopNavigate,
   linkCharacters = true,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedMessageDismissSignal,
   sharedFragment,
   sharedMessage,
+  characterLinks,
+  loreLinks,
+  excludeLoreTerms = [],
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
-  const namePattern = useMemo(() => buildNamePattern(characterNames), [characterNames]);
+  const characterHrefByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
+  const loreHrefByTerm = useMemo(() => linkMapFromTerms(loreLinks), [loreLinks]);
+  const characterTermNames = useMemo(
+    () => (characterHrefByTerm.size > 0 ? Array.from(characterHrefByTerm.keys()) : characterNames),
+    [characterHrefByTerm, characterNames],
+  );
+  const characterExcludeNames = useMemo(
+    () => (excludeNames instanceof Set ? excludeNames : new Set(excludeNames)),
+    [excludeNames],
+  );
+  const loreExcludeNames = useMemo(() => new Set(excludeLoreTerms), [excludeLoreTerms]);
+  const namePattern = useMemo(() => buildNamePattern(characterTermNames), [characterTermNames]);
+  const loreNamePattern = useMemo(() => buildNamePattern(Array.from(loreHrefByTerm.keys())), [loreHrefByTerm]);
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
     if (shareHighlightCandidates.length > 0) {
       plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
+    if (loreNamePattern) {
+      plugins.push(remarkTermLinks(loreNamePattern, loreExcludeNames, LORE_LINK_PROTOCOL));
+    }
     if (linkCharacters && namePattern) {
-      plugins.push(remarkCharacterLinks(namePattern, excludeNames));
+      plugins.push(remarkTermLinks(namePattern, characterExcludeNames, CHARACTER_LINK_PROTOCOL));
     }
     return plugins;
-  }, [linkCharacters, namePattern, excludeNames, shareHighlightCandidates]);
+  }, [characterExcludeNames, linkCharacters, loreExcludeNames, loreNamePattern, namePattern, shareHighlightCandidates]);
 
   const components = useMemo<Components>(
     () => ({
@@ -636,6 +676,14 @@ export function MarkdownSection({
         }
         if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
           const name = decodeURIComponent(href.slice(CHARACTER_LINK_PROTOCOL.length));
+          const characterHref = characterHrefByTerm.get(name);
+          if (characterHref) {
+            return (
+              <Link href={characterHref as import('next').Route} className="c-character-link">
+                {children}
+              </Link>
+            );
+          }
           return (
             <a
               className="c-character-link"
@@ -656,10 +704,21 @@ export function MarkdownSection({
             </a>
           );
         }
+        if (href?.startsWith(LORE_LINK_PROTOCOL)) {
+          const term = decodeURIComponent(href.slice(LORE_LINK_PROTOCOL.length));
+          const loreHref = loreHrefByTerm.get(term);
+          if (loreHref) {
+            return (
+              <Link href={loreHref as import('next').Route} className="c-character-link c-lore-link">
+                {children}
+              </Link>
+            );
+          }
+        }
         return <a href={href}>{children}</a>;
       },
     }),
-    [onNavigate, sharedMessage, sharedMessageDismissSignal],
+    [characterHrefByTerm, loreHrefByTerm, onNavigate, sharedMessage, sharedMessageDismissSignal],
   );
 
   const updateFragmentSelection = useCallback(() => {

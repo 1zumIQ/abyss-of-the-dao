@@ -1,7 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { LORE_CATEGORIES } from '../domain/lore';
+import { loreCategoryPath, loreEntryPath, loreIndexPath } from '../domain/loreRoute';
 import { getAllCharacterRouteParams } from '../server/character-data';
-import { loadDatasetIndex } from '../server/dataset';
+import { loadDatasetIndex, loadLoreIndex } from '../server/dataset';
 import { resolveMetadataBaseUrl } from '../config/site';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -44,7 +46,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
-  // 4. Add dynamic character pages
+  // 4. Add lore index, category, and entry pages
+  for (const { version } of versionInfo) {
+    const loreIndex = await loadLoreIndex(version);
+    const loreGeneratedAt = new Date(loreIndex.generatedAt);
+
+    entries.push({
+      url: `${baseUrl}${loreIndexPath(version)}`,
+      lastModified: loreGeneratedAt,
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    });
+
+    for (const category of LORE_CATEGORIES) {
+      if (loreIndex.stats.byCategory[category] <= 0) continue;
+      entries.push({
+        url: `${baseUrl}${loreCategoryPath(version, category)}`,
+        lastModified: loreGeneratedAt,
+        changeFrequency: 'monthly',
+        priority: 0.55,
+      });
+    }
+
+    for (const entry of loreIndex.entries) {
+      entries.push({
+        url: `${baseUrl}${loreEntryPath(version, entry)}`,
+        lastModified: loreGeneratedAt,
+        changeFrequency: 'monthly',
+        priority: 0.5,
+      });
+    }
+  }
+
+  // 5. Add dynamic character pages
   const characterParams = await getAllCharacterRouteParams();
   for (const p of characterParams) {
     const versionDt = versionInfo.find((v) => v.version === p.version);
