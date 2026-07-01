@@ -271,6 +271,41 @@ describe('real data build', () => {
       });
       expect(manifest).toContain("v51: () => import('./v51/index.json')");
       expect(manifest).toContain(`${linEntry?.id}: () => import('./v51/characters/${linEntry?.id}.json')`);
+
+      const loreIndex = JSON.parse(
+        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v51/lore/index.json'), 'utf8'),
+      ) as {
+        schemaVersion: number;
+        sourceVersion: string;
+        stats: { loreCount: number; byCategory: Record<string, number> };
+        entries: Array<{ id: number; category: string; title: string }>;
+      };
+      expect(output).toContain(
+        `[lore:v51] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v51/lore/index.json'))}`,
+      );
+      expect(loreIndex.schemaVersion).toBe(1);
+      expect(loreIndex.sourceVersion).toBe('v51');
+      expect(loreIndex.stats.loreCount).toBe(loreIndex.entries.length);
+      expect(loreIndex.stats.loreCount).toBeGreaterThan(0);
+
+      const realmEntry = loreIndex.entries.find((item) => item.title === '境界');
+      expect(realmEntry?.category).toBe('境界体系');
+
+      const loreFile = JSON.parse(
+        fs.readFileSync(path.join(testOutputRoot, `src/gen/datasets/v51/lore/${realmEntry?.id}.json`), 'utf8'),
+      ) as {
+        schemaVersion: number;
+        sourceVersion: string;
+        entry: { id: number; category: string; title: string; rawText: string };
+      };
+      expect(loreFile).toMatchObject({
+        schemaVersion: 1,
+        sourceVersion: 'v51',
+        entry: { id: realmEntry?.id, category: '境界体系', title: '境界' },
+      });
+      expect(loreFile.entry.rawText.length).toBeGreaterThan(0);
+      expect(manifest).toContain("v51: () => import('./v51/lore/index.json')");
+      expect(manifest).toContain(`${realmEntry?.id}: () => import('./v51/lore/${realmEntry?.id}.json')`);
     } finally {
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }

@@ -1,0 +1,550 @@
+{
+  "schemaVersion": 1,
+  "sourceVersion": "v49",
+  "generatedAt": "2026-06-16T01:42:29.000Z",
+  "stats": {
+    "sourceEntries": 270,
+    "loreCount": 105,
+    "byCategory": {
+      "境界体系": 25,
+      "宗门体系": 3,
+      "经济体系": 2,
+      "炼丹炼器": 3,
+      "势力": 21,
+      "妖族势力": 5,
+      "地点": 22,
+      "秘境": 2,
+      "物品": 5,
+      "灵宠": 1,
+      "功法神通": 12,
+      "世界规则": 4
+    }
+  },
+  "entries": [
+    {
+      "id": 5,
+      "category": "宗门体系",
+      "title": "仙界关键人物"
+    },
+    {
+      "id": 10,
+      "category": "境界体系",
+      "title": "境界"
+    },
+    {
+      "id": 12,
+      "category": "世界规则",
+      "title": "礼仪"
+    },
+    {
+      "id": 14,
+      "category": "境界体系",
+      "title": "神识"
+    },
+    {
+      "id": 15,
+      "category": "炼丹炼器",
+      "title": "器物"
+    },
+    {
+      "id": 18,
+      "category": "境界体系",
+      "title": "灵根"
+    },
+    {
+      "id": 19,
+      "category": "经济体系",
+      "title": "灵石"
+    },
+    {
+      "id": 23,
+      "category": "地点",
+      "title": "玄天界介绍"
+    },
+    {
+      "id": 24,
+      "category": "宗门体系",
+      "title": "玄天界主要势力与组织"
+    },
+    {
+      "id": 25,
+      "category": "世界规则",
+      "title": "玄天界核心规则"
+    },
+    {
+      "id": 26,
+      "category": "秘境",
+      "title": "玄天界周期性秘境"
+    },
+    {
+      "id": 27,
+      "category": "地点",
+      "title": "中央神州"
+    },
+    {
+      "id": 28,
+      "category": "势力",
+      "title": "广寒宫"
+    },
+    {
+      "id": 29,
+      "category": "势力",
+      "title": "天机阁"
+    },
+    {
+      "id": 30,
+      "category": "势力",
+      "title": "太阳神宫"
+    },
+    {
+      "id": 31,
+      "category": "势力",
+      "title": "蜀山剑门"
+    },
+    {
+      "id": 32,
+      "category": "势力",
+      "title": "血神宫"
+    },
+    {
+      "id": 33,
+      "category": "势力",
+      "title": "万魂殿"
+    },
+    {
+      "id": 34,
+      "category": "势力",
+      "title": "合欢宗"
+    },
+    {
+      "id": 35,
+      "category": "势力",
+      "title": "尸魔宗"
+    },
+    {
+      "id": 36,
+      "category": "宗门体系",
+      "title": "玄天界关键人物"
+    },
+    {
+      "id": 67,
+      "category": "世界规则",
+      "title": "仙界天骄大比"
+    },
+    {
+      "id": 73,
+      "category": "功法神通",
+      "title": "遁术"
+    },
+    {
+      "id": 74,
+      "category": "经济体系",
+      "title": "突破丹药"
+    },
+    {
+      "id": 75,
+      "category": "境界体系",
+      "title": "识海、神魂、精血"
+    },
+    {
+      "id": 76,
+      "category": "世界规则",
+      "title": "玄天界前期保护机制"
+    },
+    {
+      "id": 77,
+      "category": "势力",
+      "title": "大周仙朝"
+    },
+    {
+      "id": 78,
+      "category": "势力",
+      "title": "南梁古国"
+    },
+    {
+      "id": 79,
+      "category": "境界体系",
+      "title": "心魔劫"
+    },
+    {
+      "id": 89,
+      "category": "地点",
+      "title": "东极青木域"
+    },
+    {
+      "id": 90,
+      "category": "妖族势力",
+      "title": "九尾天狐族"
+    },
+    {
+      "id": 91,
+      "category": "妖族势力",
+      "title": "神猿族"
+    },
+    {
+      "id": 92,
+      "category": "妖族势力",
+      "title": "蛟龙一族"
+    },
+    {
+      "id": 98,
+      "category": "境界体系",
+      "title": "炼气期"
+    },
+    {
+      "id": 99,
+      "category": "境界体系",
+      "title": "筑基期"
+    },
+    {
+      "id": 100,
+      "category": "境界体系",
+      "title": "金丹期"
+    },
+    {
+      "id": 101,
+      "category": "境界体系",
+      "title": "元婴期"
+    },
+    {
+      "id": 102,
+      "category": "境界体系",
+      "title": "化神期"
+    },
+    {
+      "id": 103,
+      "category": "境界体系",
+      "title": "炼虚期"
+    },
+    {
+      "id": 104,
+      "category": "境界体系",
+      "title": "合体期"
+    },
+    {
+      "id": 105,
+      "category": "境界体系",
+      "title": "大乘期"
+    },
+    {
+      "id": 107,
+      "category": "境界体系",
+      "title": "渡劫期"
+    },
+    {
+      "id": 108,
+      "category": "境界体系",
+      "title": "雷劫"
+    },
+    {
+      "id": 111,
+      "category": "境界体系",
+      "title": "灵压"
+    },
+    {
+      "id": 114,
+      "category": "地点",
+      "title": "南离火洲"
+    },
+    {
+      "id": 115,
+      "category": "地点",
+      "title": "北冥雪原"
+    },
+    {
+      "id": 123,
+      "category": "境界体系",
+      "title": "真仙境"
+    },
+    {
+      "id": 124,
+      "category": "境界体系",
+      "title": "金仙境"
+    },
+    {
+      "id": 125,
+      "category": "境界体系",
+      "title": "玄仙境"
+    },
+    {
+      "id": 126,
+      "category": "境界体系",
+      "title": "仙帝境"
+    },
+    {
+      "id": 127,
+      "category": "境界体系",
+      "title": "超脱境"
+    },
+    {
+      "id": 128,
+      "category": "地点",
+      "title": "仙界介绍"
+    },
+    {
+      "id": 129,
+      "category": "地点",
+      "title": "仙界核心区域"
+    },
+    {
+      "id": 130,
+      "category": "地点",
+      "title": "钧天仙域"
+    },
+    {
+      "id": 131,
+      "category": "地点",
+      "title": "青华仙域"
+    },
+    {
+      "id": 132,
+      "category": "地点",
+      "title": "炎极仙域"
+    },
+    {
+      "id": 133,
+      "category": "地点",
+      "title": "太白仙域"
+    },
+    {
+      "id": 134,
+      "category": "地点",
+      "title": "玄冥仙域"
+    },
+    {
+      "id": 136,
+      "category": "势力",
+      "title": "云上瑶池"
+    },
+    {
+      "id": 137,
+      "category": "地点",
+      "title": "仙界特殊区域"
+    },
+    {
+      "id": 138,
+      "category": "境界体系",
+      "title": "仙界飞升"
+    },
+    {
+      "id": 142,
+      "category": "物品",
+      "title": "小绿瓶"
+    },
+    {
+      "id": 143,
+      "category": "物品",
+      "title": "青竹蜂云剑"
+    },
+    {
+      "id": 144,
+      "category": "功法神通",
+      "title": "噬金虫群设定"
+    },
+    {
+      "id": 145,
+      "category": "物品",
+      "title": "风雷翅"
+    },
+    {
+      "id": 146,
+      "category": "灵宠",
+      "title": "啼魂兽"
+    },
+    {
+      "id": 147,
+      "category": "物品",
+      "title": "虚天鼎"
+    },
+    {
+      "id": 148,
+      "category": "物品",
+      "title": "辟邪神雷"
+    },
+    {
+      "id": 156,
+      "category": "功法神通",
+      "title": "血海地印"
+    },
+    {
+      "id": 157,
+      "category": "功法神通",
+      "title": "尸王转生决"
+    },
+    {
+      "id": 158,
+      "category": "功法神通",
+      "title": "九大天雷秘术"
+    },
+    {
+      "id": 159,
+      "category": "功法神通",
+      "title": "万毒混元身"
+    },
+    {
+      "id": 160,
+      "category": "功法神通",
+      "title": "疑神刺"
+    },
+    {
+      "id": 161,
+      "category": "功法神通",
+      "title": "血遁术"
+    },
+    {
+      "id": 162,
+      "category": "功法神通",
+      "title": "替死傀儡术"
+    },
+    {
+      "id": 163,
+      "category": "功法神通",
+      "title": "噬元噬魂诀"
+    },
+    {
+      "id": 164,
+      "category": "功法神通",
+      "title": "血祭术"
+    },
+    {
+      "id": 165,
+      "category": "功法神通",
+      "title": "幽冥爪"
+    },
+    {
+      "id": 175,
+      "category": "秘境",
+      "title": "蓬莱仙岛"
+    },
+    {
+      "id": 177,
+      "category": "地点",
+      "title": "幽林血沼"
+    },
+    {
+      "id": 178,
+      "category": "地点",
+      "title": "庚金剑冢"
+    },
+    {
+      "id": 179,
+      "category": "地点",
+      "title": "琉璃净月宫"
+    },
+    {
+      "id": 180,
+      "category": "地点",
+      "title": "五行碎层"
+    },
+    {
+      "id": 181,
+      "category": "地点",
+      "title": "无垠沙海镜像"
+    },
+    {
+      "id": 182,
+      "category": "地点",
+      "title": "陨圣乱墟"
+    },
+    {
+      "id": 183,
+      "category": "地点",
+      "title": "黄泉冥河引"
+    },
+    {
+      "id": 184,
+      "category": "地点",
+      "title": "天渊起源地"
+    },
+    {
+      "id": 185,
+      "category": "境界体系",
+      "title": "种族实力对应"
+    },
+    {
+      "id": 188,
+      "category": "势力",
+      "title": "昆仑道门"
+    },
+    {
+      "id": 189,
+      "category": "势力",
+      "title": "万法宗"
+    },
+    {
+      "id": 225,
+      "category": "境界体系",
+      "title": "法则劫"
+    },
+    {
+      "id": 234,
+      "category": "境界体系",
+      "title": "半步超脱"
+    },
+    {
+      "id": 238,
+      "category": "势力",
+      "title": "星道宗"
+    },
+    {
+      "id": 239,
+      "category": "炼丹炼器",
+      "title": "炼丹体系"
+    },
+    {
+      "id": 240,
+      "category": "势力",
+      "title": "大雷音寺"
+    },
+    {
+      "id": 241,
+      "category": "炼丹炼器",
+      "title": "炼器体系"
+    },
+    {
+      "id": 242,
+      "category": "妖族势力",
+      "title": "五色孔雀族"
+    },
+    {
+      "id": 243,
+      "category": "地点",
+      "title": "西漠佛国"
+    },
+    {
+      "id": 244,
+      "category": "妖族势力",
+      "title": "柳蛇族"
+    },
+    {
+      "id": 245,
+      "category": "势力",
+      "title": "湮丹宗"
+    },
+    {
+      "id": 246,
+      "category": "势力",
+      "title": "灵墟宗"
+    },
+    {
+      "id": 247,
+      "category": "势力",
+      "title": "青玉宗"
+    },
+    {
+      "id": 248,
+      "category": "势力",
+      "title": "符韵门"
+    },
+    {
+      "id": 249,
+      "category": "势力",
+      "title": "阵天宗"
+    },
+    {
+      "id": 250,
+      "category": "势力",
+      "title": "斩仙盟"
+    }
+  ]
+}

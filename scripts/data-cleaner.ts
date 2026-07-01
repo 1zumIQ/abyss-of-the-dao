@@ -18,6 +18,12 @@ import {
   type ConcreteVersionKey,
   type VersionKey,
 } from '../src/config/versions';
+import {
+  LORE_CATEGORIES,
+  type LoreCategory,
+  type LoreData,
+  type LoreRecord,
+} from '../src/domain/lore';
 
 interface RawEntry {
   id?: number;
@@ -301,6 +307,95 @@ export function buildCharacterData(
       missingImageCount: characters.filter((character) => !character.image).length,
     },
     characters,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Lore / mechanics extraction from world-book entries
+//
+// Lore entries have no field grammar like characters, so they are classified by
+// comment via a positive allowlist (first match wins) and kept as raw markdown.
+// Any entry not matched by a rule below stays excluded (safe failure mode):
+// engine / gameplay directives (状态栏, 变量, 生成规则, 判定, 审查, …) are never
+// emitted. Character entries are short-circuited before classification.
+// ---------------------------------------------------------------------------
+
+const LORE_CATEGORY_RULES: Array<[LoreCategory, RegExp]> = [
+  ['宗门体系', /^(玄天界宗门体系|玄天界主要势力与组织|玄天界关键人物|仙界关键人物)$/],
+  ['经济体系', /^(玄天界灵石体系|灵石|突破丹药)$/],
+  ['炼丹炼器', /^(炼丹体系|炼器体系|器物)$/],
+  ['秘境', /^(秘境详情|玄天界周期性秘境)/],
+  ['妖族势力', /^妖族势力[:：]|^势力详情[:：](五色孔雀族|柳蛇族)/],
+  ['势力', /^(势力详情|势力详细|详细势力|仙界势力详情)[:：]|^势力详情[:：]?斩仙盟/],
+  ['地点', /^(地点详情|地点|仙界地点详情)[:：]|^(玄天界介绍|仙界介绍|仙界核心区域|仙界特殊区域)$/],
+  ['物品', /^详细物品[:：]/],
+  ['灵宠', /^详细灵宠[:：]/],
+  ['功法神通', /^详细[:：](?!物品|灵宠|势力)|^遁术$/],
+  ['境界体系', /^(境界|炼气期|筑基期|金丹期|元婴期|化神期|炼虚期|合体期|大乘期|渡劫期|真仙境|金仙境|玄仙境|仙帝境|半步超脱|超脱境|灵根|灵压|神识|识海、神魂、精血|心魔劫|雷劫|法则劫|仙界飞升|种族实力对应)$/],
+  ['世界规则', /^(玄天界核心规则|玄天界前期保护机制|仙界天骄大比|礼仪)$/],
+];
+
+export function classifyLoreEntry(entry: Pick<RawEntry, 'comment'>): LoreCategory | null {
+  if (isCharacterEntry(entry)) return null;
+
+  const comment = normalizeInlineText(entry.comment ?? '');
+  if (!comment) return null;
+
+  return LORE_CATEGORY_RULES.find(([, pattern]) => pattern.test(comment))?.[0] ?? null;
+}
+
+export function deriveLoreTitle(comment: string): string {
+  const normalized = normalizeInlineText(comment);
+  const stripped = normalized
+    .replace(/^(仙界|玄天界|妖族)?(势力详情|势力详细|详细势力|地点详情|秘境详情|详细物品|详细灵宠|详细|势力|地点)[:：]\s*/, '')
+    .replace(/^详细[:：]\s*/, '')
+    .trim();
+  return stripped || normalized;
+}
+
+export function buildLoreData(
+  source: unknown,
+  now = new Date(),
+  sourceVersion: VersionKey = 'v50',
+): LoreData {
+  const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
+
+  const loreEntries = entries
+    .map((entry) => {
+      const category = classifyLoreEntry(entry);
+      if (!category) return null;
+
+      const record: LoreRecord = {
+        id: entry.id ?? -1,
+        category,
+        title: deriveLoreTitle(entry.comment ?? ''),
+        keys: (entry.keys ?? []).map(normalizeInlineText).filter(Boolean),
+        enabled: entry.enabled !== false,
+        sourceComment: normalizeInlineText(entry.comment ?? ''),
+        rawText: normalizeText(entry.content ?? ''),
+      };
+      return record;
+    })
+    .filter((record): record is LoreRecord => record !== null)
+    .sort((a, b) => a.id - b.id);
+
+  const byCategory = Object.fromEntries(
+    LORE_CATEGORIES.map((category) => [category, 0]),
+  ) as Record<LoreCategory, number>;
+  for (const entry of loreEntries) {
+    byCategory[entry.category] += 1;
+  }
+
+  return {
+    schemaVersion: 1,
+    sourceVersion,
+    generatedAt: now.toISOString(),
+    stats: {
+      sourceEntries: entries.length,
+      loreCount: loreEntries.length,
+      byCategory,
+    },
+    entries: loreEntries,
   };
 }
 
