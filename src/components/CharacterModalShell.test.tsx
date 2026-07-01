@@ -11,6 +11,7 @@ import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } 
 import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
+import { resetPrefetchedRoutes } from '../navigation/prefetch';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -416,6 +417,7 @@ describe('CharacterModalShell', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
+    resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     document.documentElement.style.overflow = '';
     document.body.style.pointerEvents = '';
