@@ -27,7 +27,7 @@ const ogRuntimeFiles = [
 
 const serverOnlyFiles = [
   'src/server/character-data.ts',
-  'src/app/[version]/page.tsx',
+  'src/app/[version]/(gallery)/page.tsx',
   'src/app/[version]/characters/[name]/page.tsx',
 ];
 const serverOnlyGuardFiles = [
@@ -83,7 +83,7 @@ describe('runtime boundary safety', () => {
   it('does not add app dataset API routes for client data loading', () => {
     const appFiles = readFileSync(join(root, 'src/app/page.tsx'), 'utf8');
     expect(appFiles).not.toContain('/api/datasets');
-    expect(readFileSync(join(root, 'src/app/[version]/page.tsx'), 'utf8')).not.toContain(
+    expect(readFileSync(join(root, 'src/app/[version]/(gallery)/page.tsx'), 'utf8')).not.toContain(
       '/api/datasets',
     );
     expect(readFileSync(join(root, 'src/components/GalleryClient.tsx'), 'utf8')).not.toContain(

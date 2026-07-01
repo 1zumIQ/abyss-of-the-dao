@@ -2,10 +2,10 @@ import { Suspense } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { notFound } from 'next/navigation';
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../../config/versions';
-import { GalleryClient } from '../../components/GalleryClient';
-import { GalleryLoadingState } from '../../components/LoadingViews';
-import { getVersionDataset } from '../../server/character-data';
+import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../../../config/versions';
+import { GalleryClient } from '../../../components/GalleryClient';
+import { GalleryLoadingState } from '../../../components/LoadingViews';
+import { getVersionDataset } from '../../../server/character-data';
 
 export const dynamicParams = false;
 

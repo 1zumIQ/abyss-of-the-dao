@@ -5,7 +5,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import RootPage from '../page';
-import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './page';
+import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './(gallery)/page';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -98,11 +98,11 @@ describe('version app routes', () => {
   });
 
   it('keeps version pages on a streaming gallery boundary', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/app/[version]/page.tsx'), 'utf8');
+    const source = readFileSync(resolve(process.cwd(), 'src/app/[version]/(gallery)/page.tsx'), 'utf8');
     const pageBody = source.slice(source.indexOf('export default async function VersionPage'));
 
     expect(source).toContain("import { Suspense } from 'react';");
-    expect(source).toContain("import { GalleryLoadingState } from '../../components/LoadingViews';");
+    expect(source).toContain("import { GalleryLoadingState } from '../../../components/LoadingViews';");
     expect(source).toContain('export async function VersionGallery');
     expect(pageBody).toContain('<Suspense fallback={<GalleryLoadingState />}>');
     expect(pageBody).toContain('<VersionGallery version={version} />');
