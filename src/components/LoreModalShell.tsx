@@ -442,14 +442,13 @@ export function LoreModalShell({
             <div className="c-character-modal__summary c-lore-modal__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
-                  <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label="词条属性">
-                    <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                    <Badge variant="outline">{entry.category}</Badge>
-                  </div>
-                  <div className="c-character-modal__title-row">
+                  <div className="c-character-modal__title-row c-lore-modal__title-row">
                     <h2 className="c-lore-modal__title">{entry.title}</h2>
+                    <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label="词条属性">
+                      <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+                      <Badge variant="outline">{entry.category}</Badge>
+                    </div>
                   </div>
-                  <p className="c-lore-modal__subtitle">《道渊》设定词条</p>
                 </div>
               </div>
               <LoreInfoGrid entry={entry} />
