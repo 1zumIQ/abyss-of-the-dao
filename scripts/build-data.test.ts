@@ -32,6 +32,7 @@ describe('versioned build paths', () => {
       '《道渊》4.9版本.json',
       '《道渊》5.0版本.json',
       '《道渊》5.1版本.json',
+      '《道渊》5.2版本.json',
     ]);
   });
 
@@ -50,6 +51,7 @@ describe('versioned build paths', () => {
       v49: { 林若悠: 'json.png' },
       v50: { 林若悠: 'v50.png' },
       v51: { 林若悠: 'v51.png' },
+      v52: { 林若悠: 'v52.png' },
     };
 
     expect(imageMapsForVersion('v49', mvuImages)).toEqual({
@@ -58,6 +60,7 @@ describe('versioned build paths', () => {
       },
       v50: {},
       v51: {},
+      v52: {},
     });
     expect(imageMapsForVersion('v50', mvuImages)).toEqual({
       v49: {},
@@ -65,6 +68,15 @@ describe('versioned build paths', () => {
         林若悠: 'v50.png',
       },
       v51: {},
+      v52: {},
+    });
+    expect(imageMapsForVersion('v52', mvuImages)).toEqual({
+      v49: {},
+      v50: {},
+      v51: {},
+      v52: {
+        林若悠: 'v52.png',
+      },
     });
   });
 
@@ -76,6 +88,7 @@ describe('versioned build paths', () => {
             images: {
               v49: 'old.png',
               v50: '',
+              v52: 'newest.png',
             },
           },
         },
@@ -315,6 +328,7 @@ describe('changelog generation', () => {
       v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
       v50: dataset('v50', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
       v51: dataset('v51', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
+      v52: dataset('v52', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
     });
 
     const v50Entry = changelog.find((entry) => entry.version === 'v50');
@@ -330,6 +344,7 @@ describe('changelog generation', () => {
       v49: datasetWithThumbSize('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp', { width: 400, height: 600 }),
       v50: datasetWithThumbSize('v50', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
       v51: datasetWithThumbSize('v51', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
+      v52: datasetWithThumbSize('v52', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
     });
 
     const v49Entry = changelog.find((entry) => entry.version === 'v49');
@@ -356,6 +371,7 @@ describe('changelog generation', () => {
       v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
       v50: dataset('v50', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
       v51: dataset('v51', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
+      v52: dataset('v52', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
     });
 
     const v49Entry = changelog.find((entry) => entry.version === 'v49');
