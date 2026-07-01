@@ -5,14 +5,20 @@ describe('modal route navigation', () => {
   it('keeps character card navigation on client route push for intercepted modal routes', () => {
     const characterCardSource = readFileSync(resolve(process.cwd(), 'src/components/CharacterCard.tsx'), 'utf8');
     const galleryClientSource = readFileSync(resolve(process.cwd(), 'src/components/GalleryClient.tsx'), 'utf8');
+    const routeModalCoordinatorSource = readFileSync(resolve(process.cwd(), 'src/components/RouteModalCoordinator.tsx'), 'utf8');
 
     expect(characterCardSource).toContain('onOpen');
+    expect(characterCardSource).toContain('routeTarget');
+    expect(characterCardSource).toContain('<Link');
     expect(characterCardSource).toContain('event.preventDefault();');
     expect(galleryClientSource).toContain('characterPath(');
-    expect(galleryClientSource).toContain('router.push(');
+    expect(galleryClientSource).toContain('openRouteModal({');
+    expect(routeModalCoordinatorSource).toContain('router.push(input.targetRoute.href');
+    expect(routeModalCoordinatorSource).toContain('CharacterModalLoadingState');
   });
 
   it('keeps ordinary gallery character modals scoped to the background version slot', () => {
+    const rootLayoutPath = resolve(process.cwd(), 'src/app/layout.tsx');
     const rootModalDefaultPath = resolve(process.cwd(), 'src/app/@modal/default.tsx');
     const rootModalCatchAllPath = resolve(process.cwd(), 'src/app/@modal/[...catchAll]/page.tsx');
     const rootModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/page.tsx');
@@ -25,6 +31,7 @@ describe('modal route navigation', () => {
     const sameVersionInterceptPath = resolve(process.cwd(), 'src/app/[version]/@modal/(.)characters/[name]/page.tsx');
     const crossVersionInterceptPath = resolve(process.cwd(), 'src/app/[version]/@modal/(..)[version]/characters/[name]/page.tsx');
 
+    expect(readFileSync(rootLayoutPath, 'utf8')).toContain('RouteModalCoordinatorProvider');
     expect(existsSync(rootModalDefaultPath)).toBe(true);
     expect(existsSync(rootModalCatchAllPath)).toBe(true);
     expect(readFileSync(rootModalPagePath, 'utf8')).toContain('CharacterModalShell');
@@ -67,6 +74,7 @@ describe('modal route navigation', () => {
     const changelogModalLoadingPath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/loading.tsx');
 
     expect(readFileSync(changelogLayoutPath, 'utf8')).toContain('modal');
+    expect(readFileSync(changelogLayoutPath, 'utf8')).toContain('RouteModalCoordinatorProvider');
     expect(existsSync(changelogModalDefaultPath)).toBe(true);
     expect(existsSync(changelogModalIndexPath)).toBe(true);
     expect(readFileSync(changelogModalIndexPath, 'utf8')).toContain('return null');

@@ -1,4 +1,5 @@
 import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
+import { RouteModalCoordinatorProvider } from '../../components/RouteModalCoordinator';
 import { getChangelogCharacterNavigationEntries } from '../../server/changelog-navigation';
 
 export default async function ChangelogLayout({
@@ -18,8 +19,10 @@ export default async function ChangelogLayout({
         navigationEntries,
       }}
     >
-      {children}
-      {modal}
+      <RouteModalCoordinatorProvider>
+        {children}
+        {modal}
+      </RouteModalCoordinatorProvider>
     </ModalInteractionProvider>
   );
 }

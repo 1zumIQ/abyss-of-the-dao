@@ -11,6 +11,7 @@ import { CharacterDetailContent } from './CharacterDetailContent';
 import { FavoriteButton } from './FavoriteButton';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { ModalVersionSelect } from './ModalVersionSelect';
+import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
 import {
@@ -487,6 +488,7 @@ export function MissingCharacterModalShell({
 }: MissingCharacterModalShellProps) {
   const router = useRouter();
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
+  const { completeRouteModalOpen, isRouteModalOpeningCancelled } = useRouteModalCoordinator();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
@@ -501,6 +503,13 @@ export function MissingCharacterModalShell({
   ), [modalInteraction.backgroundSearch, modalInteraction.navigationVersion, modalInteraction.variant, version]);
   const closeToPath = modalInteraction.closeToPath;
   const backgroundPath = versionPath(version);
+  const modalRouteTarget = useMemo(() => (
+    resolveScopedModalRoute(characterPath(version, name), modalRouteScope)
+  ), [modalRouteScope, name, version]);
+  const isOpeningCancelled = isRouteModalOpeningCancelled(
+    modalRouteTarget.href,
+    modalRouteTarget.displayPath,
+  );
   const clearShareLanding = useCallback(() => {
     if (!modalInteraction.shareLanding) return;
     patchModalInteractionState({ shareLanding: undefined });
@@ -539,11 +548,23 @@ export function MissingCharacterModalShell({
   }, [availableVersionSet, clearShareLanding, closeToPath, modalRouteScope, name, router, version]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
-    scheduleModalDisplayPath(characterPath(version, name) as import('next').Route);
-  }, [name, version]);
+    if (isOpeningCancelled) {
+      router.replace(backgroundPath);
+      return;
+    }
+
+    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
+  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, router]);
 
   useEffect(() => {
+    if (isOpeningCancelled) return;
+    if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
+    scheduleModalDisplayPath(characterPath(version, name) as import('next').Route);
+  }, [isOpeningCancelled, name, version]);
+
+  useEffect(() => {
+    if (isOpeningCancelled) return undefined;
+
     writeModalCloseToPath(closeToPath);
 
     const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
@@ -562,7 +583,9 @@ export function MissingCharacterModalShell({
       document.removeEventListener('keydown', handleKeyDown);
       deferModalCleanup(cleanupRef, restorePageScroll);
     };
-  }, [closeModal, closeToPath]);
+  }, [closeModal, closeToPath, isOpeningCancelled]);
+
+  if (isOpeningCancelled) return null;
 
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
@@ -615,6 +638,7 @@ export function CharacterModalShell({
 }: CharacterModalShellProps) {
   const router = useRouter();
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
+  const { completeRouteModalOpen, isRouteModalOpeningCancelled } = useRouteModalCoordinator();
   const routerRef = useRef(router);
   const focusScopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -651,6 +675,13 @@ export function CharacterModalShell({
       } as const
   ), [modalInteraction.backgroundSearch, modalInteraction.variant, modalSequenceVersion]);
   const backgroundPath = versionPath(modalSequenceVersion);
+  const modalRouteTarget = useMemo(() => (
+    resolveScopedModalRoute(characterPath(version, character.name), modalRouteScope)
+  ), [character.name, modalRouteScope, version]);
+  const isOpeningCancelled = isRouteModalOpeningCancelled(
+    modalRouteTarget.href,
+    modalRouteTarget.displayPath,
+  );
   const backgroundPathRef = useRef(backgroundPath);
   const availableVersionSet = useMemo(() => (
     availableVersions ? new Set(availableVersions) : null
@@ -694,6 +725,15 @@ export function CharacterModalShell({
     routerRef.current = router;
     backgroundPathRef.current = backgroundPath;
   }, [backgroundPath, router]);
+
+  useEffect(() => {
+    if (isOpeningCancelled) {
+      router.replace(backgroundPath);
+      return;
+    }
+
+    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
+  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, router]);
 
   if (characterStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterStateKey);
@@ -1009,9 +1049,10 @@ export function CharacterModalShell({
   }, [clearShareLanding, nextCharacter, replaceModalRouteAfterSwipe]);
 
   useEffect(() => {
+    if (isOpeningCancelled) return;
     if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
     scheduleModalDisplayPath(characterPath(version, character.name) as import('next').Route);
-  }, [character.name, version]);
+  }, [character.name, isOpeningCancelled, version]);
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();
@@ -1503,6 +1544,8 @@ export function CharacterModalShell({
   }, [isPreviewOpen]);
 
   useEffect(() => {
+    if (isOpeningCancelled) return undefined;
+
     writeModalCloseToPath(closeToPath);
 
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1565,7 +1608,7 @@ export function CharacterModalShell({
       const priorFocus = priorFocusRef.current;
       deferModalCleanup(cleanupRef, restorePageScroll, () => focusWithoutPageScroll(priorFocus));
     };
-  }, [closeModal, closePreview, closeToPath]);
+  }, [closeModal, closePreview, closeToPath, isOpeningCancelled]);
 
   const desktopNavigationHidden = isMobileViewport;
   const shareFragment = selectedShareFragment?.trim();
@@ -1657,6 +1700,8 @@ export function CharacterModalShell({
     if (target.closest('.c-character-modal__action-drawer')) return;
     setIsActionDrawerOpen(false);
   };
+
+  if (isOpeningCancelled) return null;
 
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
