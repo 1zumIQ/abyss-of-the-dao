@@ -20,6 +20,9 @@ import {
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 import {
+  loadExtractionConfig,
+} from './extraction-config';
+import {
   readImageAssetManifest,
   type ImageAssetManifest,
 } from './sync-r2-images';
@@ -33,6 +36,7 @@ const sourceJsonPaths = {
 } as const satisfies Record<ConcreteVersionKey, string>;
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 const imageAssetManifestPath = path.join(root, 'data/image-assets.json');
+const extractionSettingPath = path.join(root, 'data/extraction-setting.json');
 const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
 const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
 type ImageMap = Record<string, string>;
@@ -705,6 +709,7 @@ async function main() {
     ...CONCRETE_VERSION_KEYS.map((version) => sourceJsonPaths[version]),
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
     ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
+    ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
   const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
@@ -712,11 +717,12 @@ async function main() {
   removePublicDataArtifacts();
 
   for (const version of CONCRETE_VERSION_KEYS) {
+    const extractionConfig = loadExtractionConfig(version, extractionSettingPath);
     const imageMaps = imageMapsForVersion(version, mvuImages);
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
-    const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements);
+    const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements, extractionConfig);
     datasets[version] = applyImageAssetManifest(data, imageAssetManifest);
-    loreDatasets[version] = buildLoreData(sources[version], generatedAt, version);
+    loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);
   }
 
   const resolvedImageSizes = await resolveImageSizeMap(datasets);

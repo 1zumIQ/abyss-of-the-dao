@@ -8,6 +8,7 @@ import {
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
 } from './data-cleaner';
+import { loadExtractionConfig } from './extraction-config';
 import { scopeOverlayImagesToVersion } from './build-data';
 
 const root = process.cwd();
@@ -15,6 +16,7 @@ const source49JsonPath = path.join(root, 'data/《道渊》4.9版本.json');
 const sourceJsonPath = path.join(root, 'data/《道渊》5.1版本.json');
 const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
+const extractionSettingPath = path.join(root, 'data/extraction-setting.json');
 
 type RegexScript = {
   scriptName?: unknown;
@@ -68,6 +70,7 @@ describe('real data build', () => {
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v49'), 'v49'),
       'v49',
       manualOverlays.textReplacements,
+      loadExtractionConfig('v49', extractionSettingPath),
     );
     const data50 = buildCharacterData(
       source50,
@@ -76,6 +79,7 @@ describe('real data build', () => {
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v50'), 'v50'),
       'v50',
       manualOverlays.textReplacements,
+      loadExtractionConfig('v50', extractionSettingPath),
     );
     const data51 = buildCharacterData(
       source51,
@@ -84,6 +88,7 @@ describe('real data build', () => {
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v51'), 'v51'),
       'v51',
       manualOverlays.textReplacements,
+      loadExtractionConfig('v51', extractionSettingPath),
     );
 
     expect(data49.sourceVersion).toBe('v49');
