@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { characterImageFor, type CharacterRecord } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
+import { loreIndexPath } from '../domain/loreRoute';
 import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
 import { ShareButton } from './ShareButton';
 import {
@@ -35,6 +36,10 @@ export function StandaloneCharacterPage({
 }) {
   const charImage = characterImageFor(character, version);
   const characterNames = navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]);
+  const characterLinks = navigationCharacters.map((item) => ({
+    terms: [item.name, ...item.aliases.filter(Boolean)],
+    href: characterPath(version, item.name),
+  }));
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
   const identityLabel = character.identity || character.position || character.affiliation || '未载身份';
 
@@ -78,9 +83,11 @@ export function StandaloneCharacterPage({
                   </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
-                  <span className="px-3 py-1.5 text-sm font-medium text-muted-foreground cursor-not-allowed">
-                    设定集
-                  </span>
+                  <NavigationMenuLink asChild>
+                    <Link href={loreIndexPath(version)} className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
+                      设定集
+                    </Link>
+                  </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild>
@@ -165,8 +172,7 @@ export function StandaloneCharacterPage({
                 value={character.rawText}
                 characterNames={characterNames}
                 excludeNames={excludedNames}
-                onNavigate={() => { }}
-                linkCharacters={false}
+                characterLinks={characterLinks}
               />
 
               {(prevChar || nextChar) && (
@@ -208,4 +214,3 @@ export function StandaloneCharacterPage({
     </>
   );
 }
-

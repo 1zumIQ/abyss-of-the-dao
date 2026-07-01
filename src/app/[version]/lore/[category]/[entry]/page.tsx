@@ -1,0 +1,65 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { normalizeVersionKey, VERSION_LABELS } from '../../../../../config/versions';
+import { LoreEntryPage } from '../../../../../components/LorePages';
+import { markdownPlainTextSummary } from '../../../../../domain/markdownSummary';
+import { loreEntryPath } from '../../../../../domain/loreRoute';
+import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../server/lore-data';
+
+type LoreEntryPageParams = {
+  version: string;
+  category: string;
+  entry: string;
+};
+
+export const dynamicParams = false;
+
+export async function generateStaticParams() {
+  return getAllLoreEntryRouteParams();
+}
+
+export async function generateMetadata({ params }: { params: Promise<LoreEntryPageParams> }): Promise<Metadata> {
+  const { version: rawVersion, category: rawCategory, entry: rawEntry } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) return {};
+
+  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  if (!data) return {};
+
+  const url = loreEntryPath(version, data.entry);
+  const description = markdownPlainTextSummary(data.entry.rawText, 120);
+
+  return {
+    title: `${data.entry.title} - ${data.entry.category} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
+    description,
+    alternates: {
+      canonical: url,
+    },
+    openGraph: {
+      title: `${data.entry.title} - 《道渊》设定集`,
+      description,
+      url,
+    },
+  };
+}
+
+export default async function LoreEntryRoutePage({ params }: { params: Promise<LoreEntryPageParams> }) {
+  const { version: rawVersion, category: rawCategory, entry: rawEntry } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+
+  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  if (!data) notFound();
+
+  return (
+    <LoreEntryPage
+      version={version}
+      groups={data.groups}
+      entries={data.entries}
+      characterLinks={data.characterLinks}
+      entry={data.entry}
+      previousEntry={data.previousEntry}
+      nextEntry={data.nextEntry}
+    />
+  );
+}
