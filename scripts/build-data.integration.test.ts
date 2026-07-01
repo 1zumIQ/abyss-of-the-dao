@@ -186,14 +186,16 @@ describe('real data build', () => {
       realmTier: '炼虚期',
     });
     expect(data52.characters.find((item) => item.name === '魏喑')).toMatchObject({
-      affiliation: '人道盟',
+      affiliation: '人道盟、散修',
       affiliations: ['散修'],
     });
     expect(data52.characters.find((item) => item.name === '代安池')).toMatchObject({
-      affiliation: '豪猫族',
+      affiliation: '豪猫族、散修',
       affiliations: ['散修'],
     });
     const allowedAffiliations = new Set<string>(AFFILIATIONS);
+    expect(allowedAffiliations.has('人道盟')).toBe(false);
+    expect(allowedAffiliations.has('豪猫族')).toBe(false);
     expect(
       data52.characters
         .filter((item) => !(item.affiliations ?? [item.affiliation]).some((affiliation) => allowedAffiliations.has(affiliation)))
