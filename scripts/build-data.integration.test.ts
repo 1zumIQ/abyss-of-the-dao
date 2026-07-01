@@ -180,6 +180,14 @@ describe('real data build', () => {
       realm: '六阶后期妖尊',
       realmTier: '炼虚期',
     });
+    expect(data52.characters.find((item) => item.name === '姜梦')).toMatchObject({
+      realm: '炼虚后期',
+      realmTier: '炼虚期',
+    });
+    expect(data52.characters.find((item) => item.name === '魏喑')).toMatchObject({
+      affiliation: '人道盟',
+      affiliations: ['人道盟'],
+    });
     for (const data of [data49, data50, data51]) {
       expect(data.characters.find((item) => item.name === '柳青螭')).toMatchObject({
         realm: '八阶大圆满',
