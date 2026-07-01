@@ -5,10 +5,11 @@ import { Badge } from '@/components/ui/badge';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreCategory, LoreRecord } from '../domain/lore';
 import { markdownPlainTextSummary } from '../domain/markdownSummary';
-import { characterPath, versionPath } from '../domain/characterRoute';
+import { versionPath } from '../domain/characterRoute';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '../domain/loreRoute';
 import type { LoreCategoryGroup, LoreCharacterLink, LoreIndexEntry } from '../server/lore-data';
-import { MarkdownSection, type MarkdownTermLink } from './CharacterDetailContent';
+import { MarkdownSection } from './CharacterDetailContent';
+import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -54,20 +55,6 @@ type LoreEntryPageProps = {
   previousEntry: LoreIndexEntry | null;
   nextEntry: LoreIndexEntry | null;
 };
-
-function buildLoreMarkdownLinks(version: VersionKey, entries: readonly LoreIndexEntry[]): MarkdownTermLink[] {
-  return entries.map((entry) => ({
-    terms: [entry.title, ...entry.keys].filter(Boolean),
-    href: loreEntryPath(version, entry),
-  }));
-}
-
-function buildCharacterMarkdownLinks(version: VersionKey, characters: readonly LoreCharacterLink[]): MarkdownTermLink[] {
-  return characters.map((character) => ({
-    terms: [character.name, ...character.aliases].filter(Boolean),
-    href: characterPath(version, character.name),
-  }));
-}
 
 function WikiHeader({
   version,
@@ -369,8 +356,8 @@ export function LoreEntryPage({
   previousEntry,
   nextEntry,
 }: LoreEntryPageProps) {
-  const loreLinks = buildLoreMarkdownLinks(version, entries);
-  const characterMarkdownLinks = buildCharacterMarkdownLinks(version, characterLinks);
+  const loreLinks = buildLoreModalTermLinks(version, entries);
+  const characterMarkdownLinks = buildCharacterModalTermLinks(version, characterLinks);
 
   return (
     <LorePageShell

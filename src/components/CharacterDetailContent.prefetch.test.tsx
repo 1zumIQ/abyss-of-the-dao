@@ -44,6 +44,53 @@ describe('MarkdownSection detail route prefetching', () => {
 
     expect(screen.getByRole('link', { name: '乔梦玉' })).not.toHaveAttribute('data-prefetch');
   });
+
+  it('prioritizes character links over lore links when the same term matches both', () => {
+    render(
+      <MarkdownSection
+        value="相关：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/characters/%E5%A2%83%E7%95%8C',
+          },
+        ]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '境界' });
+    expect(link).toHaveAttribute('href', '/v51/characters/%E5%A2%83%E7%95%8C');
+    expect(link).toHaveClass('c-character-link');
+    expect(link).not.toHaveClass('c-lore-link');
+  });
+
+  it('renders lore links with the lore link treatment', () => {
+    render(
+      <MarkdownSection
+        value="设定：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '境界' });
+    expect(link).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(link).toHaveClass('c-lore-link');
+  });
 });
 
 const baseCharacter = {

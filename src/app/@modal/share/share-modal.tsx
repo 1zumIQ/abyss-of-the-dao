@@ -40,6 +40,7 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
         character={routeData.character}
         version={result.version}
         linkableCharacters={routeData.charactersForNavigation}
+        loreEntriesForLinks={routeData.loreEntriesForLinks}
         availableVersions={routeData.versionsWithCharacter}
         initialImageSize={routeData.character.imageSize}
       />

@@ -3,7 +3,8 @@ import 'server-only';
 import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../config/versions';
 import type { CharacterData, CharacterRecord } from '../domain/character';
 import { decodeCharacterRouteName, type CharacterRouteParams } from '../domain/characterRoute';
-import { loadDatasetCharacter, loadDatasetIndex } from './dataset';
+import type { LoreCategory } from '../domain/lore';
+import { loadDatasetCharacter, loadDatasetIndex, loadLoreIndex } from './dataset';
 
 export type CharacterRouteResolution = {
   character: CharacterRecord;
@@ -24,7 +25,7 @@ export type CharacterDetailRouteData = CharacterRouteResolution & {
 };
 
 export type ModalCharacterRouteData =
-  | ({ kind: 'found' } & CharacterDetailRouteData)
+  | ({ kind: 'found'; loreEntriesForLinks: CharacterModalLoreLinkEntry[] } & CharacterDetailRouteData)
   | {
     kind: 'missing-in-version';
     version: VersionKey;
@@ -35,6 +36,13 @@ export type ModalCharacterRouteData =
 
 type CharacterRouteParamOptions = {
   includeAliases?: boolean;
+};
+
+export type CharacterModalLoreLinkEntry = {
+  id: number;
+  category: LoreCategory;
+  title: string;
+  keys: string[];
 };
 
 export async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
@@ -111,6 +119,7 @@ export async function getModalCharacterRouteData(
   if (detailRouteData) {
     return {
       kind: 'found',
+      loreEntriesForLinks: await getCharacterModalLoreLinkEntries(version),
       ...detailRouteData,
     };
   }
@@ -171,6 +180,16 @@ export async function getAllCharacterRouteParams(options: CharacterRouteParamOpt
 async function getCharacterVersionKeys(nameValue: string): Promise<VersionKey[]> {
   const availability = await getCharacterVersionAvailability(nameValue);
   return availability?.versions ?? [];
+}
+
+async function getCharacterModalLoreLinkEntries(version: VersionKey): Promise<CharacterModalLoreLinkEntry[]> {
+  const loreIndex = await loadLoreIndex(version);
+  return loreIndex.entries.map((entry) => ({
+    id: entry.id,
+    category: entry.category,
+    title: entry.title,
+    keys: [...entry.keys],
+  }));
 }
 
 async function getCharacterVersionAvailability(nameValue: string): Promise<{

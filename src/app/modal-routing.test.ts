@@ -89,4 +89,24 @@ describe('modal route navigation', () => {
     expect(pageSource).not.toContain('searchParams');
     expect(readFileSync(changelogModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
   });
+
+  it('mounts lore entry modal routes in root, gallery, and changelog modal slots', () => {
+    const rootLoreModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/lore/[category]/[entry]/page.tsx');
+    const rootLoreModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/lore/[category]/[entry]/loading.tsx');
+    const versionLoreModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/page.tsx');
+    const versionLoreModalLoadingPath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/loading.tsx');
+    const changelogLoreModalPagePath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/lore/[category]/[entry]/page.tsx');
+    const changelogLoreModalLoadingPath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/lore/[category]/[entry]/loading.tsx');
+
+    expect(readFileSync(rootLoreModalPagePath, 'utf8')).toContain('LoreModalShell');
+    expect(readFileSync(rootLoreModalPagePath, 'utf8')).toContain('getAllLoreEntryRouteParams');
+    expect(readFileSync(rootLoreModalPagePath, 'utf8')).not.toContain('searchParams');
+    expect(readFileSync(rootLoreModalLoadingPath, 'utf8')).toContain('LoreModalLoadingState');
+    expect(readFileSync(versionLoreModalPagePath, 'utf8')).toContain('generateLoreStaticParams');
+    expect(readFileSync(versionLoreModalPagePath, 'utf8')).toContain('generateStaticParams');
+    expect(readFileSync(versionLoreModalLoadingPath, 'utf8')).toContain('@modal/(.)[version]/lore/[category]/[entry]/loading');
+    expect(readFileSync(changelogLoreModalPagePath, 'utf8')).toContain('@modal/(.)[version]/lore/[category]/[entry]/page');
+    expect(readFileSync(changelogLoreModalPagePath, 'utf8')).not.toContain('searchParams');
+    expect(readFileSync(changelogLoreModalLoadingPath, 'utf8')).toContain('LoreModalLoadingState');
+  });
 });
