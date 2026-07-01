@@ -277,11 +277,20 @@
       "gender": "女"
     },
     "魏喑": {
-      "affiliation": "人道盟"
+      "affiliation": "人道盟",
+      "affiliations": [
+        "散修"
+      ]
     },
     "姜梦": {
       "gender": "女",
       "realm": "炼虚后期"
+    },
+    "代安池": {
+      "affiliation": "豪猫族",
+      "affiliations": [
+        "散修"
+      ]
     },
     "璃宫花火": {
       "images": {

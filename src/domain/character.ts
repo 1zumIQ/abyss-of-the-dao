@@ -58,7 +58,7 @@ export const UNKNOWN_REALM_TIERS = ['未知'] as const satisfies readonly RealmT
 
 export const XUANTIAN_AFFILIATIONS = [
   '广寒宫', '蜀山剑门', '昆仑道门', '大雷音寺',
-  '天机阁', '太阳神宫', '万法宗', '星道宗', '大周仙朝',
+  '天机阁', '太阳神宫', '万法宗', '星道宗', '桃花宗', '大周仙朝',
   '血神宫', '万魂殿', '合欢宗', '尸魔宗',
   '万宝楼', '黑金阁',
   '柳蛇族', '九尾天狐族', '五色孔雀族', '蛟龙一族', '神猿族', '万蛛谷',
