@@ -180,7 +180,6 @@ export function StandaloneCharacterPage({
                   {prevChar ? (
                     <Link
                       href={characterPath(version, prevChar.name)}
-                      prefetch={true}
                       className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
                     >
                       <span className="c-character-detail__bottom-nav-label">上一位</span>
@@ -195,7 +194,6 @@ export function StandaloneCharacterPage({
                   {nextChar ? (
                     <Link
                       href={characterPath(version, nextChar.name)}
-                      prefetch={true}
                       className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
                     >
                       <span className="c-character-detail__bottom-nav-label">下一位</span>

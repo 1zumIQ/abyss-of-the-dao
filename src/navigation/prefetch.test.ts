@@ -1,4 +1,4 @@
-import { prefetchFullRoute, resetPrefetchedRoutes } from './prefetch';
+import { prefetchFullRoute, prefetchModalThumbnail, resetPrefetchedRoutes } from './prefetch';
 
 describe('prefetchFullRoute', () => {
   beforeEach(() => {
@@ -37,5 +37,23 @@ describe('prefetchFullRoute', () => {
 
   it('is a no-op when the router cannot prefetch', () => {
     expect(() => prefetchFullRoute({}, '/v51/modal/v51/characters/林若悠')).not.toThrow();
+  });
+});
+
+describe('prefetchModalThumbnail', () => {
+  beforeEach(() => {
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
+  it('skips thumbnail prefetch when the same image is already loaded in the document', () => {
+    const imageHref = 'https://cdn.daoyuan.mayuworld.com/characters/images/lin.thumb.webp';
+    const image = document.createElement('img');
+    image.src = imageHref;
+    document.body.append(image);
+
+    prefetchModalThumbnail(imageHref);
+
+    expect(document.head.querySelector('link[rel="prefetch"][as="image"]')).toBeNull();
   });
 });
