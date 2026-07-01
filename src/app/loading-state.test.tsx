@@ -74,6 +74,11 @@ describe('route loading states', () => {
     const { container } = render(<VersionLoading />);
 
     expect(container.querySelector('.l-app-shell')).not.toBeNull();
+    expect(container.querySelector('.c-gallery-loading__page')).not.toBeNull();
+    expect(container.querySelector('.c-gallery-loading__stage')).not.toBeNull();
+    expect(container.querySelector('.c-gallery-loading__sigil')).not.toBeNull();
+    expect(container.querySelectorAll('.c-gallery-loading__sigil-ring')).toHaveLength(2);
+    expect(container.querySelector('.c-gallery-loading__sigil-core')).not.toBeNull();
     expect(container.querySelector('.c-page-header')).not.toBeNull();
     expect(container.querySelector('.c-filter-panel')).not.toBeNull();
     expect(container.querySelector('.l-character-grid')).not.toBeNull();
@@ -81,6 +86,6 @@ describe('route loading states', () => {
     expect(container.querySelectorAll('.c-character-card--loading .c-character-card__open-btn')).toHaveLength(8);
     expect(container.querySelectorAll('.c-loading-skeleton--favorite-button')).toHaveLength(8);
     expect(container.querySelector('.c-state-view')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('正在读取人物数据');
+    expect(screen.getByRole('status')).toHaveTextContent('正在铺开人物谱卷');
   });
 });

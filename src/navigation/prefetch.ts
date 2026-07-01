@@ -25,11 +25,13 @@ function comparableResourceUrl(href: string): string {
   }
 }
 
-function isImageAlreadyInDocument(imageHref: string): boolean {
+function isLoadedImageInDocument(imageHref: string): boolean {
   const targetHref = comparableResourceUrl(imageHref);
 
   return Array.from(document.images).some((image) => (
-    [image.currentSrc, image.src, image.getAttribute('src') ?? '']
+    image.complete
+    && image.naturalWidth > 0
+    && [image.currentSrc, image.src, image.getAttribute('src') ?? '']
       .filter(Boolean)
       .some((candidate) => comparableResourceUrl(candidate) === targetHref)
   ));
@@ -52,7 +54,7 @@ export function prefetchFullRoute(router: PrefetchRouter, href: string) {
 export function prefetchModalThumbnail(href: string | undefined) {
   const imageHref = href?.trim();
   if (!imageHref || typeof document === 'undefined') return;
-  if (isImageAlreadyInDocument(imageHref)) return;
+  if (isLoadedImageInDocument(imageHref)) return;
 
   const existingPrefetch = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"][as="image"]'))
     .some((link) => comparableResourceUrl(link.getAttribute('href') ?? '') === comparableResourceUrl(imageHref));
