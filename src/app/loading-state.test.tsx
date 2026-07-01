@@ -1,20 +1,28 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
-import VersionLoading from './[version]/loading';
+import VersionLoading from './[version]/(gallery)/loading';
 import { CharacterModalLoadingState } from '../components/LoadingViews';
 
 describe('route loading states', () => {
   it('keeps route skeleton implementations out of the client-shared state view module', () => {
     const stateViewsSource = readFileSync(resolve(process.cwd(), 'src/components/StateViews.tsx'), 'utf8');
-    const versionLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/loading.tsx'), 'utf8');
+    const galleryLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/(gallery)/loading.tsx'), 'utf8');
     const modalLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx'), 'utf8');
 
     expect(stateViewsSource).not.toContain('CharacterModalLoadingState');
     expect(stateViewsSource).not.toContain('GalleryLoadingState');
-    expect(versionLoadingSource).toContain('../../components/LoadingViews');
+    expect(galleryLoadingSource).toContain('../../../components/LoadingViews');
     expect(modalLoadingSource).toContain('../../../../../components/LoadingViews');
+  });
+
+  it('keeps gallery loading scoped away from standalone character detail routes', () => {
+    const parentVersionLoadingPath = resolve(process.cwd(), 'src/app/[version]/loading.tsx');
+    const characterLoadingPath = resolve(process.cwd(), 'src/app/[version]/characters/[name]/loading.tsx');
+
+    expect(existsSync(parentVersionLoadingPath)).toBe(false);
+    expect(existsSync(characterLoadingPath)).toBe(false);
   });
 
   it('keeps the intercepted modal loading shell aligned with the real modal layout', () => {
