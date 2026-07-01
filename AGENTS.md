@@ -77,10 +77,11 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
 # Netlify Deployment Branch
 
 - The `netlify-main` branch is the Netlify production deployment branch. It uses Upstash Redis for share storage and Cloudflare R2 CDN for OG font loading. Push to `netlify-main` when the intended target is the Netlify deployment.
+- use `netlify dev --internal-disable-edge-functions` to test the Netlify deployment locally.
 
 # Local Development Server
 
-- Prefer `vercel dev` on port `3000` for local preview and browser verification.
+- Prefer `netlify dev --internal-disable-edge-functions` or `vercel dev` on port `3000` for local preview and browser verification.
 - Before starting a development server, check whether port `3000` is already serving the project. If it is, reuse the existing server.
 - Start a new `vercel dev` server on port `3000` only when nothing is already running there.
 
