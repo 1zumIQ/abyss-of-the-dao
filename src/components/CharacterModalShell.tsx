@@ -651,7 +651,7 @@ export function CharacterModalShell({
     [character.name, routeNavigationEntries, version],
   );
 
-  const canNavigateCharacters = routeNavigationEntries.length > 1;
+  const canNavigateCharacters = routeNavigationEntries.length > 1 && modalNavigationDepth === 0;
 
   const previousCharacter = useMemo(() => {
     if (routeNavigationEntries.length === 0) return undefined;
@@ -965,7 +965,9 @@ export function CharacterModalShell({
       if (absX > 10 || absY > 10) {
         if (absX > absY) {
           gestureType.current = 'horizontal';
-          setIsDraggingCard(true);
+          if (canNavigateCharacters) {
+            setIsDraggingCard(true);
+          }
         } else {
           gestureType.current = 'vertical';
         }
@@ -973,8 +975,10 @@ export function CharacterModalShell({
     }
 
     if (gestureType.current === 'horizontal') {
-      setDragX(diffX);
-      if (event.cancelable) event.preventDefault();
+      if (canNavigateCharacters) {
+        setDragX(diffX);
+        if (event.cancelable) event.preventDefault();
+      }
       return;
     }
 
@@ -993,7 +997,7 @@ export function CharacterModalShell({
         }
       }
     }
-  }, [expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
+  }, [canNavigateCharacters, expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
 
   const handleMobileTouchEnd = useCallback((_event: TouchEvent) => {
     const wasHorizontal = gestureType.current === 'horizontal';
@@ -1006,6 +1010,10 @@ export function CharacterModalShell({
     }
 
     if (wasHorizontal) {
+      if (!canNavigateCharacters) {
+        setDragX(0);
+        return;
+      }
       const threshold = 120;
       if (dragX < -threshold) {
         swipeToNextCharacter();
@@ -1022,7 +1030,7 @@ export function CharacterModalShell({
     }
 
     setDragX(0);
-  }, [dragX, isCollapsing, isExpanding, swipeToNextCharacter, swipeToPreviousCharacter]);
+  }, [canNavigateCharacters, dragX, isCollapsing, isExpanding, swipeToNextCharacter, swipeToPreviousCharacter]);
 
   const handleMobileWheel = useCallback((event: WheelEvent) => {
     if (!isMobileModalViewport()) return;
