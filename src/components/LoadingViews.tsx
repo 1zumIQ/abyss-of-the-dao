@@ -1,8 +1,14 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- Opening modal previews use direct CDN thumbnails. */
-import { X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ChevronUp, X } from 'lucide-react';
 import { getModalMediaStyle, type ModalImageSize } from './modalMedia';
+import {
+  deferModalCleanup,
+  lockModalPageScrollWithReplayGuard,
+  type DeferredModalCleanup,
+} from './modalPageScrollLock';
 
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
@@ -11,6 +17,12 @@ const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
 
 function LoadingSkeleton({ className = '' }: { className?: string }) {
   return <span className={['c-loading-skeleton', className].filter(Boolean).join(' ')} aria-hidden="true" />;
+}
+
+function modalLoadingInfoCardClassName(index: number) {
+  if (index === 0) return 'c-info-grid__alias';
+  if (index === 4) return 'c-info-grid__gender';
+  return undefined;
 }
 
 function VersionControlLoading() {
@@ -145,6 +157,14 @@ export function CharacterModalLoadingState({
   onCancel?: () => void;
 } = {}) {
   const mediaStyle = getModalMediaStyle(imageSize);
+  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
+
+  useEffect(() => {
+    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
+    return () => {
+      deferModalCleanup(cleanupRef, restorePageScroll);
+    };
+  }, []);
 
   return (
     <div className="l-modal-backdrop" role="presentation" onMouseDown={onCancel}>
@@ -211,7 +231,7 @@ export function CharacterModalLoadingState({
 
               <div className="c-info-grid c-info-grid--loading" aria-hidden="true">
                 {modalLoadingInfoCards.map((index) => (
-                  <div key={index}>
+                  <div key={index} className={modalLoadingInfoCardClassName(index)}>
                     <LoadingSkeleton className="c-loading-skeleton--info-label" />
                     <LoadingSkeleton className={index === 4 ? 'c-loading-skeleton--info-value c-loading-skeleton--info-value-long' : 'c-loading-skeleton--info-value'} />
                   </div>
@@ -234,6 +254,13 @@ export function CharacterModalLoadingState({
         <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev" disabled aria-label="上一个角色" aria-hidden="true" tabIndex={-1} />
         <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next" disabled aria-label="下一个角色" aria-hidden="true" tabIndex={-1} />
       </div>
+
+      <span
+        className="c-character-modal__mobile-scroll-arrow-container c-character-modal__mobile-scroll-arrow-container--loading"
+        aria-hidden="true"
+      >
+        <ChevronUp aria-hidden="true" className="c-character-modal__mobile-scroll-arrow" />
+      </span>
 
       <div role="status" className="sr-only">
         正在读取人物详情
