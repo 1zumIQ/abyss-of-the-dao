@@ -19,11 +19,16 @@ import {
   type VersionKey,
 } from '../src/config/versions';
 import {
-  LORE_CATEGORIES,
   type LoreCategory,
   type LoreData,
   type LoreRecord,
 } from '../src/domain/lore';
+import {
+  classifyEntry,
+  deriveLoreTitleFromConfig,
+  loreCategoryFromBucket,
+  type CompiledExtractionConfig,
+} from './extraction-config';
 
 interface RawEntry {
   id?: number;
@@ -77,9 +82,6 @@ type ParsedFieldName =
   | '世界'
   | '境界';
 
-const includeCommentPattern = /(人物详情|详细人物|人物详细|详情人物|仙界人物详情|妖族人物|详细人物设定)/;
-const excludeCommentPattern = /(地点|势力|物品|灵宠|秘境|功法|境界|体系|规则|状态栏|战斗|时间|变量|内容控制|地图)/;
-const specialCharacterCommentPattern = /(苏千媚|长孙镜华|孔灵月)/;
 const nonNameWords = /(身法|步|体|诀|经|法|剑|手镯|护身|钓竿|大帝|宗主|圣女|长老|掌教|阁主|夫人|大兄|少主|公主|王|帝)$/;
 const fieldAliases = new Map<string, ParsedFieldName | undefined>([
   ['姓名', '姓名'],
@@ -263,10 +265,8 @@ function sliceBalancedObject(source: string, objectStart: number): string {
   throw new Error('Unterminated object literal');
 }
 
-export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>): boolean {
-  const comment = entry.comment ?? '';
-  if (specialCharacterCommentPattern.test(comment)) return true;
-  return includeCommentPattern.test(comment) && !excludeCommentPattern.test(comment);
+export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>, config: CompiledExtractionConfig): boolean {
+  return classifyEntry(entry.comment ?? '', config) === 'character';
 }
 
 export function buildCharacterData(
@@ -276,6 +276,7 @@ export function buildCharacterData(
   overlays: CharacterOverlayMap = {},
   sourceVersion: VersionKey = 'v50',
   textReplacements: TextReplacementMap = {},
+  config: CompiledExtractionConfig,
 ): CharacterData {
   const entries = (((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[]).map((entry) =>
     applyEntryTextReplacements(entry, textReplacements),
@@ -284,7 +285,7 @@ export function buildCharacterData(
   const affiliationMap = extractAffiliationMap(entries);
   const genderMap = extractGenderMap(entries);
   const knownFactions = extractKnownFactions(entries);
-  const characterEntries = entries.filter(isCharacterEntry);
+  const characterEntries = entries.filter((entry) => isCharacterEntry(entry, config));
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, genderMap, concreteVersion))
     .map((character) => applyCharacterOverlay(character, overlays, concreteVersion))
@@ -320,58 +321,32 @@ export function buildCharacterData(
 // emitted. Character entries are short-circuited before classification.
 // ---------------------------------------------------------------------------
 
-const LORE_CATEGORY_RULES: Array<[LoreCategory, RegExp]> = [
-  ['宗门体系', /^(玄天界宗门体系|玄天界主要势力与组织|玄天界关键人物|仙界关键人物)$/],
-  ['经济体系', /^(玄天界灵石体系|灵石|突破丹药)$/],
-  ['数值体系', /^(具体数值|DC点数判定|道心值设定)$/],
-  ['炼丹炼器', /^(炼丹体系|炼器体系|器物)$/],
-  ['种族', /^妖族$/],
-  ['秘境', /^(秘境详情|玄天界周期性秘境)/],
-  ['妖族势力', /^妖族势力[:：]|^势力详情[:：](五色孔雀族|柳蛇族)/],
-  ['势力', /^(势力详情|势力详细|详细势力|仙界势力详情)[:：]|^势力详情[:：]?斩仙盟/],
-  ['地点', /^(地点详情|地点|仙界地点详情)[:：]|^(玄天界介绍|仙界介绍|仙界核心区域|仙界特殊区域)$/],
-  ['物品', /^详细物品[:：]/],
-  ['灵宠', /^详细灵宠[:：]/],
-  ['功法神通', /^详细[:：](?!物品|灵宠|势力)|^遁术$/],
-  ['境界体系', /^(境界|炼气期|筑基期|金丹期|元婴期|化神期|炼虚期|合体期|大乘期|渡劫期|真仙境|金仙境|玄仙境|仙帝境|半步超脱|超脱境|灵根|灵压|神识|识海、神魂、精血|心魔劫|雷劫|法则劫|仙界飞升|种族实力对应)$/],
-  ['世界规则', /^(玄天界核心规则|玄天界前期保护机制|仙界天骄大比|礼仪)$/],
-  ['叙事机制', /^(黑暗森林|NPC人物修行|机遇|回忆|恋爱|死亡)$/],
-];
-
-export function classifyLoreEntry(entry: Pick<RawEntry, 'comment'>): LoreCategory | null {
-  if (isCharacterEntry(entry)) return null;
-
-  const comment = normalizeInlineText(entry.comment ?? '');
-  if (!comment) return null;
-
-  return LORE_CATEGORY_RULES.find(([, pattern]) => pattern.test(comment))?.[0] ?? null;
+export function classifyLoreEntry(entry: Pick<RawEntry, 'comment'>, config: CompiledExtractionConfig): LoreCategory | null {
+  const bucket = classifyEntry(entry.comment ?? '', config);
+  return loreCategoryFromBucket(bucket);
 }
 
-export function deriveLoreTitle(comment: string): string {
-  const normalized = normalizeInlineText(comment);
-  const stripped = normalized
-    .replace(/^(仙界|玄天界|妖族)?(势力详情|势力详细|详细势力|地点详情|秘境详情|详细物品|详细灵宠|详细|势力|地点)[:：]\s*/, '')
-    .replace(/^详细[:：]\s*/, '')
-    .trim();
-  return stripped || normalized;
+export function deriveLoreTitle(comment: string, config: CompiledExtractionConfig): string {
+  return deriveLoreTitleFromConfig(comment, config);
 }
 
 export function buildLoreData(
   source: unknown,
   now = new Date(),
   sourceVersion: VersionKey = 'v50',
+  config: CompiledExtractionConfig,
 ): LoreData {
   const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
 
   const loreEntries = entries
     .map((entry) => {
-      const category = classifyLoreEntry(entry);
+      const category = classifyLoreEntry(entry, config);
       if (!category) return null;
 
       const record: LoreRecord = {
         id: entry.id ?? -1,
         category,
-        title: deriveLoreTitle(entry.comment ?? ''),
+        title: deriveLoreTitle(entry.comment ?? '', config),
         keys: (entry.keys ?? []).map(normalizeInlineText).filter(Boolean),
         enabled: entry.enabled !== false,
         sourceComment: normalizeInlineText(entry.comment ?? ''),
@@ -383,7 +358,7 @@ export function buildLoreData(
     .sort((a, b) => a.id - b.id);
 
   const byCategory = Object.fromEntries(
-    LORE_CATEGORIES.map((category) => [category, 0]),
+    config.categories.lore.map((category) => [category, 0]),
   ) as Record<LoreCategory, number>;
   for (const entry of loreEntries) {
     byCategory[entry.category] += 1;
