@@ -571,13 +571,41 @@ function SharedFragmentHighlight({
 /**
  * Strip leading whitespace from each line so that YAML-style indented content
  * (e.g. `    - list item`) is parsed as proper Markdown instead of code blocks.
+ * We calculate the common minimum indentation of all non-empty lines and strip only that,
+ * preserving the relative indentation of nested list items.
  */
 function normalizeMarkdown(text: string): string {
-  let normalized = text.replace(/^[ \t]+/gm, '');
+  if (!text) return text;
+
+  // Replace non-breaking spaces and ideographic spaces with regular spaces
+  // This ensures markdown parsers correctly identify list items like `1. Item`
+  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
+
+  const lines = normalized.split('\n');
+
+  // Find the minimum indentation of non-empty lines
+  let minIndent = Infinity;
+  for (const line of lines) {
+    if (line.trim().length === 0) continue;
+    const match = line.match(/^([ \t]*)/);
+    if (match) {
+      const indentLength = match[1].length;
+      if (indentLength < minIndent) {
+        minIndent = indentLength;
+      }
+    }
+  }
+
+  if (minIndent > 0 && minIndent !== Infinity) {
+    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
+    normalized = normalized.replace(indentRegex, '');
+  }
+
   // Insert space after closing ** if followed immediately by Chinese or alphanumeric character
   normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
   return normalized;
 }
+
 
 function canUseDesktopFragmentShare(): boolean {
   if (typeof window === 'undefined') return false;
