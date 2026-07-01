@@ -1,0 +1,41 @@
+import { prefetchFullRoute, resetPrefetchedRoutes } from './prefetch';
+
+describe('prefetchFullRoute', () => {
+  beforeEach(() => {
+    resetPrefetchedRoutes();
+  });
+
+  it('issues a single full-route prefetch for a given href', () => {
+    const prefetch = jest.fn();
+
+    prefetchFullRoute({ prefetch }, '/v51/modal/v51/characters/林若悠');
+
+    expect(prefetch).toHaveBeenCalledTimes(1);
+    expect(prefetch).toHaveBeenCalledWith('/v51/modal/v51/characters/林若悠', { kind: 'full' });
+  });
+
+  it('deduplicates repeated prefetches for the same href across remounts', () => {
+    const prefetch = jest.fn();
+    const router = { prefetch };
+
+    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
+
+    expect(prefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('still prefetches distinct hrefs', () => {
+    const prefetch = jest.fn();
+    const router = { prefetch };
+
+    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/v51/modal/v51/characters/苏明月');
+
+    expect(prefetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('is a no-op when the router cannot prefetch', () => {
+    expect(() => prefetchFullRoute({}, '/v51/modal/v51/characters/林若悠')).not.toThrow();
+  });
+});
