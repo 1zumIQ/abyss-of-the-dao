@@ -114,32 +114,42 @@ function GalleryCardLoading({ index }: { index: number }) {
 export function GalleryLoadingState() {
   return (
     <main className="l-app-shell c-gallery-loading" aria-busy="true">
-      <header className="c-page-header">
-        <div className="c-page-header__copy">
-          <h1>《道渊》人物小全</h1>
-        </div>
-        <div className="c-page-header__version-control">
-          <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
-          <div className="c-page-header__version-select-wrapper">
-            <VersionControlLoading />
+      <div className="c-gallery-loading__page" aria-hidden="true">
+        <header className="c-page-header">
+          <div className="c-page-header__copy">
+            <h1>《道渊》人物小全</h1>
           </div>
-        </div>
-      </header>
+          <div className="c-page-header__version-control">
+            <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
+            <div className="c-page-header__version-select-wrapper">
+              <VersionControlLoading />
+            </div>
+          </div>
+        </header>
 
-      <div className="l-content-layout">
-        <GalleryFilterLoading />
+        <div className="l-content-layout">
+          <GalleryFilterLoading />
 
-        <div className="l-results-panel">
-          <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
-            {galleryLoadingCards.map((index) => (
-              <GalleryCardLoading key={index} index={index} />
-            ))}
-          </section>
+          <div className="l-results-panel">
+            <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
+              {galleryLoadingCards.map((index) => (
+                <GalleryCardLoading key={index} index={index} />
+              ))}
+            </section>
+          </div>
         </div>
       </div>
 
-      <div role="status" className="sr-only">
-        正在读取人物数据
+      <div className="c-gallery-loading__stage" role="status" aria-live="polite">
+        <div className="c-gallery-loading__focus">
+          <div className="c-gallery-loading__sigil" aria-hidden="true">
+            <span className="c-gallery-loading__sigil-ring" />
+            <span className="c-gallery-loading__sigil-ring c-gallery-loading__sigil-ring--inner" />
+            <span className="c-gallery-loading__sigil-core" />
+          </div>
+          <p className="c-gallery-loading__message">正在铺开人物谱卷</p>
+          <p className="c-gallery-loading__hint">道渊卷页将至</p>
+        </div>
       </div>
     </main>
   );

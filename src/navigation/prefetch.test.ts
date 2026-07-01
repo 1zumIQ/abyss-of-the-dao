@@ -46,10 +46,25 @@ describe('prefetchModalThumbnail', () => {
     document.body.replaceChildren();
   });
 
+  it('prefetches thumbnail when the same image is present but not loaded yet', () => {
+    const imageHref = 'https://cdn.daoyuan.mayuworld.com/characters/images/lin.thumb.webp';
+    const image = document.createElement('img');
+    image.src = imageHref;
+    document.body.append(image);
+
+    prefetchModalThumbnail(imageHref);
+
+    expect(document.head.querySelector(`link[rel="prefetch"][as="image"][href="${imageHref}"]`)).not.toBeNull();
+  });
+
   it('skips thumbnail prefetch when the same image is already loaded in the document', () => {
     const imageHref = 'https://cdn.daoyuan.mayuworld.com/characters/images/lin.thumb.webp';
     const image = document.createElement('img');
     image.src = imageHref;
+    Object.defineProperties(image, {
+      complete: { configurable: true, value: true },
+      naturalWidth: { configurable: true, value: 450 },
+    });
     document.body.append(image);
 
     prefetchModalThumbnail(imageHref);
