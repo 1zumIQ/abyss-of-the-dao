@@ -1,3 +1,8 @@
+'use client';
+
+/* eslint-disable @next/next/no-img-element -- Opening modal previews use direct CDN thumbnails. */
+import { X } from 'lucide-react';
+
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -124,24 +129,58 @@ export function GalleryLoadingState() {
   );
 }
 
-export function CharacterModalLoadingState() {
+export function CharacterModalLoadingState({
+  imageThumb,
+  label = '人物详情',
+  onCancel,
+}: {
+  imageThumb?: string;
+  label?: string;
+  onCancel?: () => void;
+} = {}) {
   return (
-    <div className="l-modal-backdrop" role="presentation">
-      <div className="l-modal-wrapper">
+    <div className="l-modal-backdrop" role="presentation" onMouseDown={onCancel}>
+      <div className="l-modal-wrapper" onMouseDown={onCancel ? (event) => event.stopPropagation() : undefined}>
         <section
           className="c-character-modal c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
           role="dialog"
           aria-modal="true"
-          aria-label="人物详情"
+          aria-label={label}
           aria-busy="true"
         >
-          <div className="c-character-modal__absolute-controls" aria-hidden="true">
+          <div className="c-character-modal__absolute-controls" aria-hidden={onCancel ? undefined : 'true'}>
             <LoadingSkeleton className="c-loading-skeleton--icon-button c-desktop-only" />
             <LoadingSkeleton className="c-loading-skeleton--icon-button c-desktop-only" />
-            <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+            {onCancel ? (
+              <button
+                type="button"
+                className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
+                aria-label="取消打开详情"
+                onClick={onCancel}
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            ) : (
+              <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+            )}
           </div>
 
           <div className="c-character-modal__media c-character-modal__media--loading" aria-hidden="true">
+            {imageThumb ? (
+              <>
+                <div
+                  className="c-character-modal__media-blur-bg"
+                  style={{ backgroundImage: `url("${imageThumb}")` }}
+                />
+                <img
+                  src={imageThumb}
+                  alt=""
+                  className="c-character-modal__media-image--thumb c-character-modal__media-image--opening"
+                  loading="eager"
+                  decoding="async"
+                />
+              </>
+            ) : null}
             <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
           </div>
 

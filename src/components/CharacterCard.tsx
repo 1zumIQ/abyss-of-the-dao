@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Data-driven portraits need native load failure handling. */
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { characterImageFor, displayRealmLabel } from '../domain/character';
 import { characterPath } from '../domain/characterRoute';
@@ -14,6 +15,10 @@ interface CharacterCardProps {
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
   onPrefetch?: (character: CharacterRecord) => void;
+  routeTarget?: {
+    href: import('next').Route;
+    displayPath?: import('next').Route;
+  };
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
 }
@@ -82,7 +87,7 @@ function genderSymbol(gender: Gender): string {
   return genderSymbols[gender];
 }
 
-function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
+function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, routeTarget, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
   const prefetchedRef = useRef(false);
   const imageCandidates = [character.imageThumb, characterImageFor(character, version)]
     .filter((candidate): candidate is string => Boolean(candidate))
@@ -103,10 +108,15 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
     prefetchedRef.current = false;
   }, [imageSetKey]);
 
+  const canonicalHref = characterPath(version, character.name);
+  const href = routeTarget?.href ?? canonicalHref;
+  const displayHref = routeTarget?.displayPath ?? canonicalHref;
+
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
-      <a
-        href={characterPath(version, character.name)}
+      <Link
+        href={href}
+        as={displayHref}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
         onMouseEnter={prefetchRoute}
@@ -137,7 +147,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
             <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>
         </div>
-      </a>
+      </Link>
       <FavoriteButton
         characterName={character.name}
         favorite={favorite}

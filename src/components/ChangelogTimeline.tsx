@@ -317,6 +317,8 @@ function AddedCharacterCard({
           <ChangelogCharacterLink
             {...route}
             scroll={false}
+            imageThumb={character.imageThumb}
+            label={`正在打开 ${character.name} 详情`}
             className="block w-full h-full"
           >
             <img
@@ -335,6 +337,8 @@ function AddedCharacterCard({
           <ChangelogCharacterLink
             {...route}
             scroll={false}
+            imageThumb={character.imageThumb}
+            label={`正在打开 ${character.name} 详情`}
             className="hover:text-primary transition-colors"
           >
             {character.name}
@@ -445,6 +449,8 @@ function UpdatedCharacterCard({
           <ChangelogCharacterLink
             {...newVersionLink}
             scroll={false}
+            imageThumb={character.imageThumb}
+            label={`正在打开 ${character.name} 详情`}
             className="block w-full h-full"
           >
             <img
@@ -463,6 +469,8 @@ function UpdatedCharacterCard({
           <ChangelogCharacterLink
             {...newVersionLink}
             scroll={false}
+            imageThumb={character.imageThumb}
+            label={`正在打开 ${character.name} 详情`}
             className="hover:text-primary transition-colors"
           >
             {character.name}
@@ -510,6 +518,8 @@ function UpdatedCharacterCard({
                     <ChangelogCharacterLink
                       {...oldVersionLink}
                       scroll={false}
+                      imageThumb={oldComparisonImage}
+                      label={`正在打开 ${character.name} 详情`}
                       title={`在 ${previousVersion ? VERSION_LABELS[previousVersion] : ''} 版本中查看`}
                       className="block w-full h-full"
                     >
@@ -534,6 +544,8 @@ function UpdatedCharacterCard({
                   <ChangelogCharacterLink
                     {...newVersionLink}
                     scroll={false}
+                    imageThumb={newComparisonImage}
+                    label={`正在打开 ${character.name} 详情`}
                     title={`在 ${VERSION_LABELS[version]} 版本中查看`}
                     className="block w-full h-full"
                   >
@@ -646,6 +658,7 @@ function RemovedCharacterList({
             key={character.name}
             {...characterPathWithModal(previousVersion, character.name)}
             scroll={false}
+            label={`正在打开 ${character.name} 详情`}
             title={`在下线前的 ${VERSION_LABELS[previousVersion]} 版本中查看详情`}
             className="c-changelog__removed-item hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition-colors"
           >

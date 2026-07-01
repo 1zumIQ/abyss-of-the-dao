@@ -24,3 +24,6 @@ next-env.d.ts
 # OpenNext
 .open-next/
 .wrangler/
+
+# Local Netlify folder
+.netlify

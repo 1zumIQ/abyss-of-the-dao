@@ -4,6 +4,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { GalleryClient } from './components/GalleryClient';
 import { ModalInteractionProvider, useModalInteraction } from './components/ModalInteractionProvider';
+import { RouteModalCoordinatorProvider } from './components/RouteModalCoordinator';
 import { UserPreferencesProvider } from './components/UserPreferencesProvider';
 import type { CharacterData, CharacterRecord } from './domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
@@ -101,12 +102,14 @@ function renderGallery(options: {
     <NuqsAdapter>
       <UserPreferencesProvider initialVersion={initialVersion}>
         <ModalInteractionProvider>
-          <GalleryClient
-            initialData={options.initialData ?? mockData}
-            initialVersion={initialVersion}
-            initialShareToastMessage={options.initialShareToastMessage}
-          />
-          {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
+          <RouteModalCoordinatorProvider>
+            <GalleryClient
+              initialData={options.initialData ?? mockData}
+              initialVersion={initialVersion}
+              initialShareToastMessage={options.initialShareToastMessage}
+            />
+            {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
+          </RouteModalCoordinatorProvider>
         </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>,
@@ -228,7 +231,7 @@ describe('App', () => {
     await user.click(openLink);
 
     expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/v51');
   });
 
@@ -245,6 +248,21 @@ describe('App', () => {
     await user.click(openLink);
 
     expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+  });
+
+  it('cancels the optimistic opening modal without adding background history noise', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    const linCard = await screen.findByTestId('character-card-林若悠');
+    await user.click(within(linCard).getByRole('link', { name: '查看 林若悠 详情' }));
+
+    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '取消打开详情' }));
+
+    expect(screen.queryByRole('dialog', { name: '正在打开 林若悠 详情' })).not.toBeInTheDocument();
+    expect(replaceMock).not.toHaveBeenCalledWith('/v51', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('preserves modal background search after the visible URL becomes canonical', async () => {
@@ -284,6 +302,7 @@ describe('App', () => {
     await waitFor(() => {
       expect(pushMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     });
+    expect(screen.getByRole('dialog', { name: '正在打开 乔梦玉 详情' })).toBeInTheDocument();
   });
 
   it('prefetches card modal routes and thumbnail previews on intent without prefetching the full portrait', async () => {
