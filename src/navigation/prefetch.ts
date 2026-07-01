@@ -15,6 +15,26 @@ const MODAL_IMAGE_PREFETCH_ATTRIBUTE = 'data-daoyuan-modal-prefetch';
 // set guarantees each route is full-prefetched at most once per page session.
 const prefetchedRoutes = new Set<string>();
 
+function comparableResourceUrl(href: string): string {
+  if (typeof document === 'undefined') return href;
+
+  try {
+    return new URL(href, document.baseURI).href;
+  } catch {
+    return href;
+  }
+}
+
+function isImageAlreadyInDocument(imageHref: string): boolean {
+  const targetHref = comparableResourceUrl(imageHref);
+
+  return Array.from(document.images).some((image) => (
+    [image.currentSrc, image.src, image.getAttribute('src') ?? '']
+      .filter(Boolean)
+      .some((candidate) => comparableResourceUrl(candidate) === targetHref)
+  ));
+}
+
 export function resetPrefetchedRoutes() {
   prefetchedRoutes.clear();
 }
@@ -32,9 +52,10 @@ export function prefetchFullRoute(router: PrefetchRouter, href: string) {
 export function prefetchModalThumbnail(href: string | undefined) {
   const imageHref = href?.trim();
   if (!imageHref || typeof document === 'undefined') return;
+  if (isImageAlreadyInDocument(imageHref)) return;
 
   const existingPrefetch = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"][as="image"]'))
-    .some((link) => link.getAttribute('href') === imageHref);
+    .some((link) => comparableResourceUrl(link.getAttribute('href') ?? '') === comparableResourceUrl(imageHref));
   if (existingPrefetch) return;
 
   const link = document.createElement('link');

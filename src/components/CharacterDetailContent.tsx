@@ -679,7 +679,7 @@ export function MarkdownSection({
           const characterHref = characterHrefByTerm.get(name);
           if (characterHref) {
             return (
-              <Link href={characterHref as import('next').Route} prefetch={true} className="c-character-link">
+              <Link href={characterHref as import('next').Route} className="c-character-link">
                 {children}
               </Link>
             );
