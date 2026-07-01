@@ -30,7 +30,10 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__content')).not.toBeNull();
     expect(container.querySelector('.c-character-modal__summary')).not.toBeNull();
     expect(container.querySelector('.c-info-grid')).not.toBeNull();
+    expect(container.querySelector('.c-info-grid > .c-info-grid__alias')).not.toBeNull();
+    expect(container.querySelector('.c-info-grid > .c-info-grid__gender')).not.toBeNull();
     expect(container.querySelector('.c-character-modal__absolute-controls')).not.toBeNull();
+    expect(container.querySelector('.c-character-modal__mobile-scroll-arrow-container--loading')).not.toBeNull();
   });
 
   it('applies image-size-derived modal variables to optimistic loading shells', () => {
