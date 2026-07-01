@@ -124,8 +124,17 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  --font-sans: "Noto Sans SC",
+  "PingFang SC",
+  "Microsoft YaHei",
+  system-ui,
+  sans-serif;
+  --font-serif: "Noto Serif SC",
+  "Songti SC",
+  "STSong",
+  "Noto Serif CJK SC",
+  "SimSun",
+  serif;
 
   /* Z-Index Stacking Context Layers */
   --z-filter-panel: 5;
@@ -235,6 +244,7 @@ html {
 
 
 @supports (scrollbar-gutter: stable) {
+
   html:has([data-scroll-locked]),
   html[data-scroll-locked],
   html[data-scroll-locked][data-scroll-locked],
@@ -1604,13 +1614,6 @@ img {
   overflow-wrap: anywhere;
 }
 
-.c-lore-modal__subtitle {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.92rem;
-  line-height: 1.5;
-}
-
 .c-lore-modal__separator {
   flex: 0 0 auto;
   width: 100%;
@@ -2126,16 +2129,26 @@ img {
 .c-markdown-body ul {
   display: grid;
   gap: 0.3125rem;
-  padding-left: 1.25rem;
+  padding-left: 0;
   list-style: none;
 }
 
 .c-markdown-body ol {
   display: grid;
   gap: 0.3125rem;
-  padding-left: 1.5rem;
+  padding-left: 0;
   list-style: none;
   counter-reset: general-ol-counter;
+}
+
+.c-markdown-body ul ul,
+.c-markdown-body ol ul {
+  padding-left: 1.25rem;
+}
+
+.c-markdown-body ul ol,
+.c-markdown-body ol ol {
+  padding-left: 1.5rem;
 }
 
 .c-markdown-body ul li {
@@ -2383,7 +2396,7 @@ img {
     display: none;
   }
 
-  .c-header [data-slot="navigation-menu-list"] > :not(:last-child) {
+  .c-header [data-slot="navigation-menu-list"]> :not(:last-child) {
     margin-inline: 0 !important;
   }
 
@@ -2827,11 +2840,10 @@ img {
 }
 
 /* List items */
-/* List items */
 .c-character-detail__reader-panel .c-markdown-body ul {
   display: grid;
   gap: 0.625rem;
-  padding-left: 1.25rem;
+  padding-left: 0;
   margin: 0.5rem 0;
   list-style: none !important;
 }
@@ -2858,10 +2870,20 @@ img {
 .c-character-detail__reader-panel .c-markdown-body ol {
   display: grid;
   gap: 0.625rem;
-  padding-left: 1.5rem;
+  padding-left: 0;
   margin: 0.5rem 0;
   list-style: none !important;
   counter-reset: reader-ol-counter;
+}
+
+.c-character-detail__reader-panel .c-markdown-body ul ul,
+.c-character-detail__reader-panel .c-markdown-body ol ul {
+  padding-left: 1.25rem;
+}
+
+.c-character-detail__reader-panel .c-markdown-body ul ol,
+.c-character-detail__reader-panel .c-markdown-body ol ol {
+  padding-left: 1.5rem;
 }
 
 .c-character-detail__reader-panel .c-markdown-body ol li {
@@ -5030,9 +5052,11 @@ img {
     grid-template-columns: 1fr;
     gap: 0;
   }
+
   .c-changelog__sidebar {
     display: none;
   }
+
   .c-changelog__update-item {
     flex: 1 1 100%;
     max-width: 100%;
@@ -5045,30 +5069,37 @@ img {
     padding-left: 1.25rem;
     padding-top: 3.5rem;
   }
+
   .c-changelog__timeline::after {
     background: linear-gradient(to bottom, rgba(228, 200, 120, 0.15) 0, rgba(228, 200, 120, 0.15) 4.25rem, var(--gold-bright) 4.25rem, var(--gold-bright) 100%);
   }
+
   .c-changelog__item::before {
     left: -1.625rem;
     width: 0.5rem;
     height: 0.5rem;
   }
+
   .c-changelog__header {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.25rem;
   }
+
   .c-changelog__stats {
     margin-left: 0;
     margin-top: 0.5rem;
   }
+
   .c-changelog__grid {
     grid-template-columns: 1fr;
   }
+
   .c-changelog__update-item {
     padding: 0.75rem;
     gap: 0.75rem;
   }
+
   .c-changelog__update-details {
     flex-direction: row;
     flex-wrap: wrap;
@@ -5076,13 +5107,16 @@ img {
     align-items: flex-start;
     gap: 0.75rem 1.5rem;
   }
+
   .c-changelog__img-change {
     margin-top: 0;
   }
+
   .c-changelog__update-media {
     width: 3rem;
     height: 3.85rem;
   }
+
   .c-changelog__compare-avatar {
     width: 2rem;
     height: 2.6rem;
@@ -5095,9 +5129,11 @@ img {
     align-items: stretch;
     gap: 0.75rem;
   }
+
   .c-changelog__img-change {
     width: 100%;
   }
+
   .c-changelog__img-comparison {
     justify-content: flex-start;
   }
