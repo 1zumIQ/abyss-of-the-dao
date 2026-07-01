@@ -14,6 +14,58 @@ import {
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
 } from './data-cleaner';
+import { resolveExtractionConfig, type CompiledExtractionConfig } from './extraction-config';
+
+const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
+  {
+    $schema: 1,
+    $all: {
+      categories: {
+        character: { label: '人物' },
+        excluded: { label: '系统指令' },
+        lore: [
+          '境界体系', '宗门体系', '经济体系', '数值体系', '炼丹炼器',
+          '种族', '势力', '妖族势力', '地点', '秘境', '物品', '灵宠',
+          '功法神通', '世界规则', '叙事机制',
+        ],
+      },
+      classification: [
+        { bucket: 'character', match: { any: ['(苏千媚|长孙镜华|孔灵月)'] } },
+        {
+          bucket: 'character',
+          match: {
+            any: ['(人物详情|详细人物|人物详细|详情人物|仙界人物详情|妖族人物|详细人物设定)'],
+            none: ['(地点|势力|物品|灵宠|秘境|功法|境界|体系|规则|状态栏|战斗|时间|变量|内容控制|地图)'],
+          },
+        },
+        { bucket: 'lore:宗门体系', match: { any: ['^(玄天界宗门体系|玄天界主要势力与组织|玄天界关键人物|仙界关键人物)$'] } },
+        { bucket: 'lore:经济体系', match: { any: ['^(玄天界灵石体系|灵石|突破丹药)$'] } },
+        { bucket: 'lore:数值体系', match: { any: ['^(具体数值|DC点数判定|道心值设定)$'] } },
+        { bucket: 'lore:炼丹炼器', match: { any: ['^(炼丹体系|炼器体系|器物)$'] } },
+        { bucket: 'lore:种族', match: { any: ['^妖族$'] } },
+        { bucket: 'lore:秘境', match: { any: ['^(秘境详情|玄天界周期性秘境)'] } },
+        { bucket: 'lore:妖族势力', match: { any: ['^妖族势力[:：]|^势力详情[:：](五色孔雀族|柳蛇族)'] } },
+        { bucket: 'lore:势力', match: { any: ['^(势力详情|势力详细|详细势力|仙界势力详情)[:：]|^势力详情[:：]?斩仙盟'] } },
+        { bucket: 'lore:地点', match: { any: ['^(地点详情|地点|仙界地点详情)[:：]|^(玄天界介绍|仙界介绍|仙界核心区域|仙界特殊区域)$'] } },
+        { bucket: 'lore:物品', match: { any: ['^详细物品[:：]'] } },
+        { bucket: 'lore:灵宠', match: { any: ['^详细灵宠[:：]'] } },
+        { bucket: 'lore:功法神通', match: { any: ['^详细[:：](?!物品|灵宠|势力)|^遁术$'] } },
+        { bucket: 'lore:境界体系', match: { any: ['^(境界|炼气期|筑基期|金丹期|元婴期|化神期|炼虚期|合体期|大乘期|渡劫期|真仙境|金仙境|玄仙境|仙帝境|半步超脱|超脱境|灵根|灵压|神识|识海、神魂、精血|心魔劫|雷劫|法则劫|仙界飞升|种族实力对应)$'] } },
+        { bucket: 'lore:世界规则', match: { any: ['^(玄天界核心规则|玄天界前期保护机制|仙界天骄大比|礼仪)$'] } },
+        { bucket: 'lore:叙事机制', match: { any: ['^(黑暗森林|NPC人物修行|机遇|回忆|恋爱|死亡)$'] } },
+      ],
+      titleDerivation: {
+        lore: [
+          '^(仙界|玄天界|妖族)?(势力详情|势力详细|详细势力|地点详情|秘境详情|详细物品|详细灵宠|详细|势力|地点)[:：]\\s*',
+          '^详细[:：]\\s*',
+        ],
+      },
+      characterExtraction: {},
+    },
+  } as unknown,
+  'v51',
+  'test-config',
+);
 
 const imageMaps = (
   v49: Record<string, string> = {},
@@ -33,18 +85,18 @@ describe('extractImageMapFromDeclaration', () => {
 
 describe('isCharacterEntry', () => {
   it('keeps character entries and excludes non-character lore', () => {
-    expect(isCharacterEntry({ comment: '详细人物:林若悠' })).toBe(true);
-    expect(isCharacterEntry({ comment: '妖族人物：敖凌霜' })).toBe(true);
-    expect(isCharacterEntry({ comment: '地点详情：中央神州' })).toBe(false);
-    expect(isCharacterEntry({ comment: '势力详情：广寒宫' })).toBe(false);
-    expect(isCharacterEntry({ comment: '详细物品:小绿瓶' })).toBe(false);
-    expect(isCharacterEntry({ comment: '详细灵宠:啼魂兽' })).toBe(false);
+    expect(isCharacterEntry({ comment: '详细人物:林若悠' }, defaultTestConfig)).toBe(true);
+    expect(isCharacterEntry({ comment: '妖族人物：敖凌霜' }, defaultTestConfig)).toBe(true);
+    expect(isCharacterEntry({ comment: '地点详情：中央神州' }, defaultTestConfig)).toBe(false);
+    expect(isCharacterEntry({ comment: '势力详情：广寒宫' }, defaultTestConfig)).toBe(false);
+    expect(isCharacterEntry({ comment: '详细物品:小绿瓶' }, defaultTestConfig)).toBe(false);
+    expect(isCharacterEntry({ comment: '详细灵宠:啼魂兽' }, defaultTestConfig)).toBe(false);
   });
 
   it('keeps the current source comments for special character entries', () => {
-    expect(isCharacterEntry({ comment: '苏千媚' })).toBe(true);
-    expect(isCharacterEntry({ comment: '长孙镜华' })).toBe(true);
-    expect(isCharacterEntry({ comment: '妖族势力：孔灵月' })).toBe(true);
+    expect(isCharacterEntry({ comment: '苏千媚' }, defaultTestConfig)).toBe(true);
+    expect(isCharacterEntry({ comment: '长孙镜华' }, defaultTestConfig)).toBe(true);
+    expect(isCharacterEntry({ comment: '妖族势力：孔灵月' }, defaultTestConfig)).toBe(true);
   });
 });
 
@@ -354,6 +406,10 @@ describe('buildCharacterData', () => {
       source,
       imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }),
       new Date('2026-06-08T00:00:00.000Z'),
+      {},
+      'v50',
+      {},
+      defaultTestConfig,
     );
 
     expect(result.schemaVersion).toBe(2);
@@ -391,6 +447,8 @@ describe('buildCharacterData', () => {
       new Date('2026-06-08T00:00:00.000Z'),
       {},
       'v50',
+      {},
+      defaultTestConfig,
     );
 
     expect(result.sourceVersion).toBe('v50');
@@ -426,7 +484,7 @@ describe('buildCharacterData', () => {
         world: '玄天界',
         realm: '合体期',
       },
-    });
+    }, 'v50', {}, defaultTestConfig);
 
     expect(result.stats.missingGenderCount).toBe(0);
     expect(result.stats.missingRealmCount).toBe(0);
@@ -463,7 +521,7 @@ describe('buildCharacterData', () => {
         gender: '女',
         images: { v49: 'hou.png' },
       },
-    });
+    }, 'v50', {}, defaultTestConfig);
 
     expect(result.characters[0]).toMatchObject({
       name: '侯小妹',
@@ -507,6 +565,7 @@ describe('buildCharacterData', () => {
       },
       'v49',
       { 候小妹: '侯小妹' },
+      defaultTestConfig,
     );
 
     expect(JSON.stringify(result.characters)).not.toContain('候小妹');
@@ -559,7 +618,7 @@ describe('buildCharacterData', () => {
       },
     };
 
-    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'));
+    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'), {}, 'v50', {}, defaultTestConfig);
 
     expect(result.characters.map((character) => character.name)).toEqual(['孔灵月', '苏千媚', '长孙镜华']);
     expect(result.characters.map((character) => character.realmTier)).toEqual(['大乘期', '大乘期', '元婴期']);
@@ -795,65 +854,65 @@ describe('cleanupAffiliation', () => {
 
 describe('classifyLoreEntry', () => {
   it('classifies mechanics/system entries', () => {
-    expect(classifyLoreEntry({ comment: '境界' })).toBe('境界体系');
-    expect(classifyLoreEntry({ comment: '玄天界灵石体系' })).toBe('经济体系');
-    expect(classifyLoreEntry({ comment: '炼丹体系' })).toBe('炼丹炼器');
-    expect(classifyLoreEntry({ comment: '玄天界宗门体系' })).toBe('宗门体系');
-    expect(classifyLoreEntry({ comment: '灵根' })).toBe('境界体系');
-    expect(classifyLoreEntry({ comment: '道心值设定' })).toBe('数值体系');
-    expect(classifyLoreEntry({ comment: '具体数值' })).toBe('数值体系');
-    expect(classifyLoreEntry({ comment: 'DC点数判定' })).toBe('数值体系');
-    expect(classifyLoreEntry({ comment: 'NPC人物修行' })).toBe('叙事机制');
-    expect(classifyLoreEntry({ comment: '黑暗森林' })).toBe('叙事机制');
-    expect(classifyLoreEntry({ comment: '机遇' })).toBe('叙事机制');
-    expect(classifyLoreEntry({ comment: '回忆' })).toBe('叙事机制');
-    expect(classifyLoreEntry({ comment: '恋爱' })).toBe('叙事机制');
-    expect(classifyLoreEntry({ comment: '死亡' })).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '境界' }, defaultTestConfig)).toBe('境界体系');
+    expect(classifyLoreEntry({ comment: '玄天界灵石体系' }, defaultTestConfig)).toBe('经济体系');
+    expect(classifyLoreEntry({ comment: '炼丹体系' }, defaultTestConfig)).toBe('炼丹炼器');
+    expect(classifyLoreEntry({ comment: '玄天界宗门体系' }, defaultTestConfig)).toBe('宗门体系');
+    expect(classifyLoreEntry({ comment: '灵根' }, defaultTestConfig)).toBe('境界体系');
+    expect(classifyLoreEntry({ comment: '道心值设定' }, defaultTestConfig)).toBe('数值体系');
+    expect(classifyLoreEntry({ comment: '具体数值' }, defaultTestConfig)).toBe('数值体系');
+    expect(classifyLoreEntry({ comment: 'DC点数判定' }, defaultTestConfig)).toBe('数值体系');
+    expect(classifyLoreEntry({ comment: 'NPC人物修行' }, defaultTestConfig)).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '黑暗森林' }, defaultTestConfig)).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '机遇' }, defaultTestConfig)).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '回忆' }, defaultTestConfig)).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '恋爱' }, defaultTestConfig)).toBe('叙事机制');
+    expect(classifyLoreEntry({ comment: '死亡' }, defaultTestConfig)).toBe('叙事机制');
   });
 
   it('classifies world-entity (lore) entries', () => {
-    expect(classifyLoreEntry({ comment: '势力详情：广寒宫' })).toBe('势力');
-    expect(classifyLoreEntry({ comment: '地点详情：中央神州' })).toBe('地点');
-    expect(classifyLoreEntry({ comment: '妖族势力：九尾天狐族' })).toBe('妖族势力');
-    expect(classifyLoreEntry({ comment: '详细物品:青竹蜂云剑' })).toBe('物品');
-    expect(classifyLoreEntry({ comment: '详细灵宠:啼魂兽' })).toBe('灵宠');
-    expect(classifyLoreEntry({ comment: '详细:血遁术' })).toBe('功法神通');
-    expect(classifyLoreEntry({ comment: '秘境详情：蓬莱仙岛' })).toBe('秘境');
-    expect(classifyLoreEntry({ comment: '妖族' })).toBe('种族');
+    expect(classifyLoreEntry({ comment: '势力详情：广寒宫' }, defaultTestConfig)).toBe('势力');
+    expect(classifyLoreEntry({ comment: '地点详情：中央神州' }, defaultTestConfig)).toBe('地点');
+    expect(classifyLoreEntry({ comment: '妖族势力：九尾天狐族' }, defaultTestConfig)).toBe('妖族势力');
+    expect(classifyLoreEntry({ comment: '详细物品:青竹蜂云剑' }, defaultTestConfig)).toBe('物品');
+    expect(classifyLoreEntry({ comment: '详细灵宠:啼魂兽' }, defaultTestConfig)).toBe('灵宠');
+    expect(classifyLoreEntry({ comment: '详细:血遁术' }, defaultTestConfig)).toBe('功法神通');
+    expect(classifyLoreEntry({ comment: '秘境详情：蓬莱仙岛' }, defaultTestConfig)).toBe('秘境');
+    expect(classifyLoreEntry({ comment: '妖族' }, defaultTestConfig)).toBe('种族');
   });
 
   it('routes 妖族 sects filed under 势力详情 to 妖族势力', () => {
-    expect(classifyLoreEntry({ comment: '势力详情:五色孔雀族' })).toBe('妖族势力');
-    expect(classifyLoreEntry({ comment: '势力详情:柳蛇族' })).toBe('妖族势力');
+    expect(classifyLoreEntry({ comment: '势力详情:五色孔雀族' }, defaultTestConfig)).toBe('妖族势力');
+    expect(classifyLoreEntry({ comment: '势力详情:柳蛇族' }, defaultTestConfig)).toBe('妖族势力');
   });
 
   it('excludes character entries', () => {
-    expect(classifyLoreEntry({ comment: '人物详情：某某' })).toBeNull();
-    expect(classifyLoreEntry({ comment: '苏千媚' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '人物详情：某某' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '苏千媚' }, defaultTestConfig)).toBeNull();
   });
 
   it('excludes engine / gameplay directives', () => {
-    expect(classifyLoreEntry({ comment: '状态栏' })).toBeNull();
-    expect(classifyLoreEntry({ comment: '变量列表' })).toBeNull();
-    expect(classifyLoreEntry({ comment: '修炼突破判定' })).toBeNull();
-    expect(classifyLoreEntry({ comment: '合理性审查' })).toBeNull();
-    expect(classifyLoreEntry({ comment: '功法生成' })).toBeNull();
-    expect(classifyLoreEntry({ comment: '' })).toBeNull();
+    expect(classifyLoreEntry({ comment: '状态栏' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '变量列表' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '修炼突破判定' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '合理性审查' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '功法生成' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '' }, defaultTestConfig)).toBeNull();
   });
 });
 
 describe('deriveLoreTitle', () => {
   it('strips detail prefixes', () => {
-    expect(deriveLoreTitle('势力详情：广寒宫')).toBe('广寒宫');
-    expect(deriveLoreTitle('地点详情：中央神州')).toBe('中央神州');
-    expect(deriveLoreTitle('详细物品:青竹蜂云剑')).toBe('青竹蜂云剑');
-    expect(deriveLoreTitle('详细:血遁术')).toBe('血遁术');
-    expect(deriveLoreTitle('妖族势力：九尾天狐族')).toBe('九尾天狐族');
+    expect(deriveLoreTitle('势力详情：广寒宫', defaultTestConfig)).toBe('广寒宫');
+    expect(deriveLoreTitle('地点详情：中央神州', defaultTestConfig)).toBe('中央神州');
+    expect(deriveLoreTitle('详细物品:青竹蜂云剑', defaultTestConfig)).toBe('青竹蜂云剑');
+    expect(deriveLoreTitle('详细:血遁术', defaultTestConfig)).toBe('血遁术');
+    expect(deriveLoreTitle('妖族势力：九尾天狐族', defaultTestConfig)).toBe('九尾天狐族');
   });
 
   it('keeps plain titles unchanged', () => {
-    expect(deriveLoreTitle('境界')).toBe('境界');
-    expect(deriveLoreTitle('玄天界宗门体系')).toBe('玄天界宗门体系');
+    expect(deriveLoreTitle('境界', defaultTestConfig)).toBe('境界');
+    expect(deriveLoreTitle('玄天界宗门体系', defaultTestConfig)).toBe('玄天界宗门体系');
   });
 });
 
@@ -875,7 +934,7 @@ describe('buildLoreData', () => {
   };
 
   it('extracts only lore entries sorted by id with stats', () => {
-    const data = buildLoreData(source, new Date('2024-01-01T00:00:00Z'), 'v51');
+    const data = buildLoreData(source, new Date('2024-01-01T00:00:00Z'), 'v51', defaultTestConfig);
 
     expect(data.schemaVersion).toBe(1);
     expect(data.sourceVersion).toBe('v51');
