@@ -489,6 +489,19 @@ describe('App', () => {
     expect(screen.queryByTestId('character-card-乔梦玉')).not.toBeInTheDocument();
   });
 
+  it('scrolls the gallery back to the top from the toolbar shortcut', async () => {
+    const user = userEvent.setup();
+    const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '返回顶部' }));
+
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+  });
+
   it('switches page versions by updating the default version preference and pushing the version route', async () => {
     const user = userEvent.setup();
     renderGallery();

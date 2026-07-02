@@ -51,6 +51,7 @@ function GalleryFilterLoading() {
           </div>
 
           <div className="c-filter-panel__toolbar-actions">
+            <LoadingSkeleton className="c-loading-skeleton--icon-button" />
             <LoadingSkeleton className="c-loading-skeleton--control" />
             <LoadingSkeleton className="c-loading-skeleton--icon-button" />
           </div>
