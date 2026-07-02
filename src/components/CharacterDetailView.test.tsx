@@ -49,7 +49,6 @@ describe('CharacterDetailView', () => {
     expect(screen.getAllByText('玉灵宫圣女').length).toBeGreaterThan(0);
     expect(screen.getAllByText('玄仙初期').length).toBeGreaterThan(0);
     expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '人物列表' })).toHaveAttribute('href', '/v51');
     expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();

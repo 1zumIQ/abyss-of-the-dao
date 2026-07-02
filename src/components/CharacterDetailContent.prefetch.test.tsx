@@ -1,11 +1,19 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from './CharacterDetailContent';
+import { LoreDirectory } from './LoreDirectory';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
+import { WikiRouteHeader } from './WikiRouteHeader';
 import type { CharacterRecord } from '../domain/character';
 import type { LoreCategoryGroup, LoreIndexEntry } from '../server/lore-data';
 import type { LoreRecord } from '../domain/lore';
+
+const mockUsePathname = jest.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => mockUsePathname(),
+}));
 
 jest.mock('next/link', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -176,6 +184,24 @@ const baseCharacter = {
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage detail route navigation', () => {
+  it('prefetches fixed header links only after user intent', () => {
+    mockUsePathname.mockReturnValue('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    render(<WikiRouteHeader version="v51" section="character" />);
+
+    for (const linkName of ['主页', '人物列表', '设定集', 'Changelog', '角色']) {
+      const link = screen.getByRole('link', { name: linkName });
+      expect(link).toHaveAttribute('data-next-link', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
+
+    const changelogLink = screen.getByRole('link', { name: 'Changelog' });
+    fireEvent.mouseEnter(changelogLink);
+    expect(changelogLink).toHaveAttribute('data-prefetch', 'null');
+
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+  });
+
   it('uses document navigation for neighboring character detail links', () => {
     const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
     const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月', image: 'su.png' } satisfies CharacterRecord;
@@ -244,18 +270,28 @@ const loreEntry = {
 } satisfies LoreRecord;
 
 describe('LoreEntryPage detail route prefetching', () => {
-  it('uses document navigation for directory and neighboring lore entry links', () => {
-    render(
-      <LoreEntryPage
-        version="v51"
-        groups={loreGroups}
-        entries={loreEntries}
-        characterLinks={[baseCharacter]}
-        entry={loreEntry}
-        previousEntry={loreEntries[0]}
-        nextEntry={loreEntries[1]}
-      />,
-    );
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+  });
+
+  it('prefetches fixed directory overview links only after user intent', () => {
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const overviewLink = within(directory).getByRole('link', { name: '设定集总览' });
+    const categoryLink = within(directory).getByRole('link', { name: '境界体系 2' });
+
+    expect(overviewLink).toHaveAttribute('data-next-link', 'true');
+    expect(overviewLink).toHaveAttribute('data-prefetch', 'false');
+    expect(categoryLink).toHaveAttribute('data-next-link', 'true');
+    expect(categoryLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(categoryLink);
+    expect(categoryLink).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('uses document navigation for dense directory entry links', () => {
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
     const directoryEntryLink = within(directory).getByRole('link', { name: '炼气期' });
@@ -264,6 +300,19 @@ describe('LoreEntryPage detail route prefetching', () => {
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
     );
     expect(directoryEntryLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for neighboring lore entry links', () => {
+    render(
+      <LoreEntryPage
+        version="v51"
+        entries={loreEntries}
+        characterLinks={[baseCharacter]}
+        entry={loreEntry}
+        previousEntry={loreEntries[0]}
+        nextEntry={loreEntries[1]}
+      />,
+    );
 
     const bottomNav = screen.getByRole('navigation', { name: '词条导航' });
     expect(within(bottomNav).getByRole('link', { name: '上一条 境界' })).not.toHaveAttribute('data-next-link');
@@ -274,7 +323,6 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <LoreEntryPage
         version="v51"
-        groups={loreGroups}
         entries={loreEntries}
         characterLinks={[baseCharacter]}
         entry={loreEntry}
@@ -321,6 +369,10 @@ describe('Lore catalog page detail route navigation', () => {
   it('uses document navigation for lore entry samples from the lore index', () => {
     render(<LoreIndexPage version="v51" groups={loreGroups} />);
 
+    const categoryLink = screen.getByRole('link', { name: '境界体系' });
+    expect(categoryLink).toHaveAttribute('data-next-link', 'true');
+    expect(categoryLink).toHaveAttribute('data-prefetch', 'false');
+
     const sampleList = document.querySelector('.c-lore-category-card__samples');
     if (!sampleList) throw new Error('Expected lore category samples');
 
@@ -336,7 +388,6 @@ describe('Lore catalog page detail route navigation', () => {
     render(
       <LoreCategoryPage
         version="v51"
-        groups={loreGroups}
         category="境界体系"
         entries={categoryEntries}
       />,

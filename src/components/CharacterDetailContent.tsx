@@ -3,7 +3,6 @@
 /* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
 import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +25,7 @@ import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
+import { IntentPrefetchLink } from './IntentPrefetchLink';
 import type { ModalTermLink } from '../navigation/modalTermLinks';
 
 function unwrapDefault<T>(value: unknown): T {
@@ -437,32 +437,6 @@ export interface MarkdownSectionProps {
 
 export type MarkdownTermLink = ModalTermLink;
 
-function IntentPrefetchDetailLink({
-  href,
-  className,
-  children,
-}: {
-  href: string;
-  className: string;
-  children: ReactNode;
-}) {
-  const [shouldPrefetch, setShouldPrefetch] = useState(false);
-  const enablePrefetch = useCallback(() => setShouldPrefetch(true), []);
-
-  return (
-    <Link
-      href={href as import('next').Route}
-      className={className}
-      prefetch={shouldPrefetch ? null : false}
-      onMouseEnter={enablePrefetch}
-      onFocus={enablePrefetch}
-      onTouchStart={enablePrefetch}
-    >
-      {children}
-    </Link>
-  );
-}
-
 function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, MarkdownTermLink> {
   const map = new Map<string, MarkdownTermLink>();
   for (const link of links ?? []) {
@@ -766,9 +740,9 @@ export function MarkdownSection({
               );
             }
             return (
-              <IntentPrefetchDetailLink href={characterLink.href} className="c-character-link">
+              <IntentPrefetchLink href={characterLink.href as import('next').Route} className="c-character-link">
                 {children}
-              </IntentPrefetchDetailLink>
+              </IntentPrefetchLink>
             );
           }
           return (
@@ -817,9 +791,9 @@ export function MarkdownSection({
               );
             }
             return (
-              <IntentPrefetchDetailLink href={loreLink.href} className="c-lore-link">
+              <IntentPrefetchLink href={loreLink.href as import('next').Route} className="c-lore-link">
                 {children}
-              </IntentPrefetchDetailLink>
+              </IntentPrefetchLink>
             );
           }
         }
