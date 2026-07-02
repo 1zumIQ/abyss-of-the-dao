@@ -58,7 +58,7 @@ export type PortraitVariant = 'male' | 'female';
 
 Gallery toolbar 在 `toolbar-favorites-only` 左边增加一个单按钮 toggle：
 
-- 图标固定为 `⚧`。
+- 图标随状态在 `♂`（默认男版）与 `♀`（女版）间切换：未按下显示 `♂`，按下显示 `♀`。切换时采用交叉旋转淡变动效（旧 glyph `rotate(120deg) scale(0.5) opacity:0`，新 glyph `rotate(0) scale(1) opacity:1`，`cubic-bezier(0.16,1,0.3,1)` ~300ms），同时颜色从暖金 `--gold-bright` 反差到冷玉 `--jade`，以暖↔冷色反差体现 switch 语义；无边框、无背景色。`prefers-reduced-motion` 下关闭旋转，仅保留 opacity 淡变。
 - 未按下表示全局默认优先男版图。
 - 按下并高亮表示全局默认优先 female 变体。
 - 使用 `aria-pressed` 表达状态，`aria-label` / `title` 表达当前默认图偏好。
@@ -363,7 +363,7 @@ UI：
   - 保存 female/male 时同步 localStorage 和 cookie。
   - 非法 stored portrait 回退 male。
 - `src/components/GalleryClient.test.tsx`
-  - toolbar `⚧` 按钮在 favorites-only 左边。
+  - toolbar `♂/♀` 切换按钮在 favorites-only 左边，默认显示 `♂`，激活后显示 `♀`。
   - 按钮切换全局 portrait 默认偏好，但不改变 active filter count、不参与 reset filters。
   - 当前版本没有 female portrait 时按钮禁用但保留偏好。
   - 全局 female 默认让支持角色的 Gallery 卡片使用 female thumb，并让不支持角色回退默认图。

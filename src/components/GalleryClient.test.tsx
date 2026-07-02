@@ -48,7 +48,7 @@ jest.mock('./FilterPanel', () => ({
         disabled={!hasPortraitVariants}
         onClick={() => onDefaultPortraitVariantChange(defaultPortraitVariant === 'female' ? 'male' : 'female')}
       >
-        ⚧
+        ♂
       </button>
       <button id="toolbar-favorites-only" type="button">收藏</button>
       <button type="button" onClick={onResetFilters}>reset filters</button>

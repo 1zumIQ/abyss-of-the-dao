@@ -32,7 +32,7 @@ describe('FilterPanel', () => {
     const portraitToggle = screen.getByRole('button', { name: '立绘默认显示男版' });
     const favoritesToggle = document.getElementById('toolbar-favorites-only');
 
-    expect(portraitToggle).toHaveTextContent('⚧');
+    expect(portraitToggle).toHaveTextContent('♂');
     expect(favoritesToggle).not.toBeNull();
     expect(
       portraitToggle.compareDocumentPosition(favoritesToggle!) & Node.DOCUMENT_POSITION_FOLLOWING,
