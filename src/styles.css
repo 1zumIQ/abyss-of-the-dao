@@ -1060,7 +1060,7 @@ img {
 .c-character-gender-symbol__portrait-mark {
   position: absolute;
   bottom: -2%;
-  left: 62%;
+  left: 70%;
   z-index: 0;
   color: var(--jade);
   font-size: 0.52rem;
@@ -2330,7 +2330,7 @@ img {
   margin: 0.25rem 0 0 0;
 }
 
-.c-markdown-body ul > li {
+.c-markdown-body ul>li {
   position: relative;
   margin-bottom: 0.25rem;
   color: #e2d7be;
@@ -2338,7 +2338,7 @@ img {
   line-height: 1.8;
 }
 
-.c-markdown-body ol > li {
+.c-markdown-body ol>li {
   position: relative;
   margin-bottom: 0.25rem;
   color: #e2d7be;
@@ -2348,21 +2348,23 @@ img {
 }
 
 /* Bullet markers positioned absolutely to avoid text-indent bugs with nested content */
-.c-markdown-body ul > li::before {
+.c-markdown-body ul>li::before {
   content: "✦";
   position: absolute;
   left: -0.9375rem;
-  top: 0.5rem; /* Vertically centered: (1.8 * 0.94 - 0.6875) / 2 = 0.502rem */
+  top: 0.5rem;
+  /* Vertically centered: (1.8 * 0.94 - 0.6875) / 2 = 0.502rem */
   color: var(--gold-bright);
   font-size: 0.6875rem;
   line-height: 1;
 }
 
-.c-markdown-body ol > li::before {
+.c-markdown-body ol>li::before {
   content: counter(general-ol-counter) ".";
   position: absolute;
   left: -1.5rem;
-  top: 0.4rem; /* Vertically centered: (1.8 * 0.94 - 0.875) / 2 = 0.408rem */
+  top: 0.4rem;
+  /* Vertically centered: (1.8 * 0.94 - 0.875) / 2 = 0.408rem */
   width: 1.25rem;
   text-align: right;
   color: var(--gold-bright);
