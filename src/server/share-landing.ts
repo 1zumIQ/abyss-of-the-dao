@@ -110,6 +110,7 @@ function buildDirectShareOgImagePath(name: string, version: VersionKey, payload:
   params.set('name', name);
   params.set('version', version);
   if (payload.rev) params.set('rev', String(payload.rev));
+  if (payload.portrait) params.set('portrait', payload.portrait);
   if (payload.message) params.set('message', payload.message);
   if (payload.fragment) params.set('fragment', payload.fragment);
   return `/api/og?${params.toString()}`;
@@ -175,6 +176,7 @@ export async function resolveDirectShareLanding(searchParams: URLSearchParams): 
   const message = normalizeShareMessage(normalizeDirectShareText(searchParams.get('message')));
   const fragment = normalizeShareFragment(normalizeDirectShareText(searchParams.get('fragment')));
   const rev = fragment ? 2 : normalizeShareRev(searchParams.get('rev'));
+  const portrait = searchParams.get('portrait');
   const character = await findDatasetCharacterByName(version, name);
   if (!character) return { kind: 'invalid', reason: 'character-not-found' };
 
@@ -182,6 +184,7 @@ export async function resolveDirectShareLanding(searchParams: URLSearchParams): 
     name: character.name,
     version,
     ...(rev ? { rev } : {}),
+    ...(portrait ? { portrait } : {}),
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),
   });

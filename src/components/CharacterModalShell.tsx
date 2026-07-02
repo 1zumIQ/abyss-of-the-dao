@@ -5,7 +5,13 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } 
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import { characterImageFor, type CharacterRecord } from '../domain/character';
+import {
+  characterPortraitAssetFor,
+  hasFemalePortraitVariant,
+  normalizePortraitVariant,
+  type CharacterRecord,
+  type PortraitVariant,
+} from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { FavoriteButton } from './FavoriteButton';
@@ -64,6 +70,13 @@ const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 
+type PortraitUrlState = {
+  activeVariant: PortraitVariant;
+  explicitVariant?: PortraitVariant;
+  currentUrlPortrait?: string;
+  normalizedUrlPortrait?: PortraitVariant;
+};
+
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
 type ModalAnimationState =
@@ -94,6 +107,64 @@ type MissingCharacterModalShellProps = {
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
+}
+
+function resolvePortraitStateFromLocation(
+  character: CharacterRecord,
+  fallbackPortrait: PortraitVariant | undefined,
+): PortraitUrlState {
+  if (typeof window === 'undefined') {
+    return {
+      activeVariant: fallbackPortrait ?? 'male',
+      explicitVariant: fallbackPortrait,
+    };
+  }
+
+  const currentUrlPortrait = new URLSearchParams(window.location.search).get('portrait') ?? undefined;
+  const requested = normalizePortraitVariant(currentUrlPortrait) ?? fallbackPortrait;
+  if (hasFemalePortraitVariant(character)) {
+    return {
+      activeVariant: requested ?? 'male',
+      explicitVariant: requested,
+      currentUrlPortrait,
+      normalizedUrlPortrait: normalizePortraitVariant(currentUrlPortrait),
+    };
+  }
+
+  if (character.gender === '男') {
+    const normalizedUrlPortrait = requested === 'female' ? 'male' : requested;
+    return {
+      activeVariant: 'male',
+      explicitVariant: normalizedUrlPortrait,
+      currentUrlPortrait,
+      normalizedUrlPortrait,
+    };
+  }
+
+  return {
+    activeVariant: 'male',
+    currentUrlPortrait,
+    normalizedUrlPortrait: undefined,
+  };
+}
+
+function replacePortraitSearchParam(portrait: PortraitVariant | undefined) {
+  if (typeof window === 'undefined') return;
+  const nextUrl = new URL(window.location.href);
+  if (portrait) {
+    nextUrl.searchParams.set('portrait', portrait);
+  } else {
+    nextUrl.searchParams.delete('portrait');
+  }
+  window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+}
+
+function characterPathWithPortrait(version: VersionKey, name: string, portrait: PortraitVariant | undefined): import('next').Route {
+  const path = characterPath(version, name);
+  if (!portrait) return path as import('next').Route;
+  const params = new URLSearchParams();
+  params.set('portrait', portrait);
+  return `${path}?${params.toString()}` as import('next').Route;
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -322,6 +393,13 @@ export function CharacterModalShell({
   const favorite = favoriteNames.has(character.name);
   const closeToPath = modalInteraction.closeToPath;
   const shareLanding = modalInteraction.shareLanding;
+  const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
+  const [portraitState, setPortraitState] = useState<PortraitUrlState>(() => (
+    resolvePortraitStateFromLocation(character, shareLandingPortrait)
+  ));
+  const portraitAsset = characterPortraitAssetFor(character, portraitState.activeVariant);
+  const image = portraitAsset.image;
+  const sharePortraitVariant = portraitState.explicitVariant;
   const modalSequenceVersion = modalInteraction.navigationVersion ?? version;
   const modalRouteScope = useMemo(() => (
     modalInteraction.variant === 'changelog'
@@ -333,9 +411,12 @@ export function CharacterModalShell({
       } as const
   ), [modalInteraction.backgroundSearch, modalInteraction.variant, modalSequenceVersion]);
   const backgroundPath = versionPath(modalSequenceVersion);
+  const characterRoutePath = useMemo(() => (
+    characterPathWithPortrait(version, character.name, sharePortraitVariant)
+  ), [character.name, sharePortraitVariant, version]);
   const modalRouteTarget = useMemo(() => (
-    resolveScopedModalRoute(characterPath(version, character.name), modalRouteScope)
-  ), [character.name, modalRouteScope, version]);
+    resolveScopedModalRoute(characterRoutePath, modalRouteScope)
+  ), [characterRoutePath, modalRouteScope]);
   const loreLinks = useMemo(
     () => buildLoreModalTermLinks(version, loreEntriesForLinks),
     [loreEntriesForLinks, version],
@@ -348,11 +429,10 @@ export function CharacterModalShell({
   const availableVersionSet = useMemo(() => (
     availableVersions ? new Set(availableVersions) : null
   ), [availableVersions]);
-  const image = characterImageFor(character, version);
   const characterStateKey = `${version}:${character.id}:${character.name}:${image ?? ''}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterStateKey);
   const [imageFailed, setImageFailed] = useState(false);
-  const initialSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
+  const initialSize = initialImageSize ?? portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
   const [mediaAspect, setMediaAspect] = useState(() => getInitialModalMediaAspect(initialSize));
   const [imageAspect, setImageAspect] = useState(() => getInitialModalImageAspect(initialSize));
   const [isLargeImageLoaded, setIsLargeImageLoaded] = useState(false);
@@ -389,6 +469,22 @@ export function CharacterModalShell({
   }, [backgroundPath, router]);
 
   useEffect(() => {
+    let cancelled = false;
+    const nextState = resolvePortraitStateFromLocation(character, shareLandingPortrait);
+    if (nextState.currentUrlPortrait !== nextState.normalizedUrlPortrait) {
+      replacePortraitSearchParam(nextState.normalizedUrlPortrait);
+    }
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setPortraitState(nextState);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [character, shareLandingPortrait]);
+
+  useEffect(() => {
     if (isOpeningCancelled) {
       router.replace(backgroundPath);
       return;
@@ -405,7 +501,7 @@ export function CharacterModalShell({
     setPreviousCharacterStateKey(characterStateKey);
     setImageFailed(false);
     setIsLargeImageLoaded(false);
-    const nextSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
+    const nextSize = initialImageSize ?? portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
     setMediaAspect(getInitialModalMediaAspect(nextSize));
     setImageAspect(getInitialModalImageAspect(nextSize));
     setIsCollapsed(false);
@@ -475,6 +571,16 @@ export function CharacterModalShell({
     if (!shareLanding) return;
     patchModalInteractionState({ shareLanding: undefined });
   }, [patchModalInteractionState, shareLanding]);
+
+  const changePortraitVariant = useCallback((variant: PortraitVariant) => {
+    setPortraitState({
+      activeVariant: variant,
+      explicitVariant: variant,
+      currentUrlPortrait: variant,
+      normalizedUrlPortrait: variant,
+    });
+    replacePortraitSearchParam(variant);
+  }, []);
 
   const detourShareEntryModalNavigation = useCallback((path: string) => {
     if (typeof window === 'undefined') return false;
@@ -623,8 +729,8 @@ export function CharacterModalShell({
     const target = canonicalCharacterForName(linkableCharacters, name);
     if (!target || target.name === character.name) return;
     clearShareLanding();
-    pushLinkedModalRoute(characterPath(version, target.name));
-  }, [character.name, clearShareLanding, linkableCharacters, pushLinkedModalRoute, version]);
+    pushLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
+  }, [character.name, clearShareLanding, linkableCharacters, pushLinkedModalRoute, sharePortraitVariant, version]);
 
   const navigateToLoreLink = useCallback((link: ModalTermLink) => {
     clearShareLanding();
@@ -635,8 +741,8 @@ export function CharacterModalShell({
     if (nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
     clearShareLanding();
-    replaceModalRoute(characterPath(nextVersion, characterName));
-  }, [availableVersionSet, clearShareLanding, replaceModalRoute, version]);
+    replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
+  }, [availableVersionSet, clearShareLanding, replaceModalRoute, sharePortraitVariant, version]);
 
   const routeNavigationEntries = modalInteraction.navigationEntries;
 
@@ -678,7 +784,7 @@ export function CharacterModalShell({
       prefetchModalThumbnail(target.imageThumb);
       routeTargets.add(buildModalRoutePushPath(
         resolveScopedModalRoute(
-          characterPath(target.version, target.name),
+          characterPathWithPortrait(target.version, target.name, sharePortraitVariant),
           modalRouteScope,
         ).href,
       ));
@@ -687,19 +793,19 @@ export function CharacterModalShell({
     for (const routeTarget of routeTargets) {
       prefetchFullRoute(routerRef.current, routeTarget);
     }
-  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, version]);
+  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, sharePortraitVariant, version]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
     clearShareLanding();
-    replaceModalRoute(characterPath(previousCharacter.version, previousCharacter.name));
-  }, [clearShareLanding, previousCharacter, replaceModalRoute]);
+    replaceModalRoute(characterPathWithPortrait(previousCharacter.version, previousCharacter.name, sharePortraitVariant));
+  }, [clearShareLanding, previousCharacter, replaceModalRoute, sharePortraitVariant]);
 
   const navigateToNextCharacter = useCallback(() => {
     if (!nextCharacter) return;
     clearShareLanding();
-    replaceModalRoute(characterPath(nextCharacter.version, nextCharacter.name));
-  }, [clearShareLanding, nextCharacter, replaceModalRoute]);
+    replaceModalRoute(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant));
+  }, [clearShareLanding, nextCharacter, replaceModalRoute, sharePortraitVariant]);
 
   const swipeToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) {
@@ -707,8 +813,8 @@ export function CharacterModalShell({
       return;
     }
     clearShareLanding();
-    replaceModalRouteAfterSwipe(characterPath(previousCharacter.version, previousCharacter.name), 'previous');
-  }, [clearShareLanding, previousCharacter, replaceModalRouteAfterSwipe]);
+    replaceModalRouteAfterSwipe(characterPathWithPortrait(previousCharacter.version, previousCharacter.name, sharePortraitVariant), 'previous');
+  }, [clearShareLanding, previousCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
   const swipeToNextCharacter = useCallback(() => {
     if (!nextCharacter) {
@@ -716,14 +822,14 @@ export function CharacterModalShell({
       return;
     }
     clearShareLanding();
-    replaceModalRouteAfterSwipe(characterPath(nextCharacter.version, nextCharacter.name), 'next');
-  }, [clearShareLanding, nextCharacter, replaceModalRouteAfterSwipe]);
+    replaceModalRouteAfterSwipe(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant), 'next');
+  }, [clearShareLanding, nextCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;
     if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
-    scheduleModalDisplayPath(characterPath(version, character.name) as import('next').Route);
-  }, [character.name, isOpeningCancelled, version]);
+    scheduleModalDisplayPath(characterRoutePath);
+  }, [characterRoutePath, isOpeningCancelled]);
 
   useEffect(() => {
     const currentPath = getCurrentModalRoutePath();
@@ -1116,7 +1222,7 @@ export function CharacterModalShell({
   function handleImageError() {
     imageDecodeTokenRef.current += 1;
     setImageFailed(true);
-    const fallbackSize = initialImageSize ?? character.imageSize ?? character.imageThumbSize;
+    const fallbackSize = initialImageSize ?? portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
     setMediaAspect(getInitialModalMediaAspect(fallbackSize));
     setImageAspect(getInitialModalImageAspect(fallbackSize));
   }
@@ -1343,6 +1449,7 @@ export function CharacterModalShell({
           characterName={character.name}
           fragment={shareFragment}
           version={version}
+          portrait={sharePortraitVariant}
           triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
           triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
           dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
@@ -1407,6 +1514,7 @@ export function CharacterModalShell({
                 characterName={character.name}
                 fragment={shareFragment}
                 version={version}
+                portrait={sharePortraitVariant}
                 triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
                 triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
                 dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
@@ -1478,6 +1586,9 @@ export function CharacterModalShell({
             onContentScroll={handleMobileScroll}
             summaryRef={summaryRef}
             mobileActionMenu={mobileActionMenu}
+            activePortraitVariant={portraitState.activeVariant}
+            sharePortraitVariant={sharePortraitVariant}
+            onPortraitVariantChange={changePortraitVariant}
           />
         </section>
         <button

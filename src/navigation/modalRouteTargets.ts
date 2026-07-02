@@ -1,4 +1,5 @@
 import type { VersionKey } from '../config/versions';
+import { normalizePortraitVariant } from '../domain/character';
 import type { LoreRecord } from '../domain/lore';
 import { characterPath } from '../domain/characterRoute';
 import { loreEntryPath } from '../domain/loreRoute';
@@ -118,14 +119,21 @@ function pathWithParams(pathname: string, params: URLSearchParams, hash: string)
   return `${pathname}${query ? `?${query}` : ''}${hash}`;
 }
 
+function buildCharacterDisplayParams(params: URLSearchParams): URLSearchParams {
+  const displayParams = new URLSearchParams();
+  const portrait = normalizePortraitVariant(params.get('portrait'));
+  if (portrait) displayParams.set('portrait', portrait);
+  return displayParams;
+}
+
 function resolveGalleryModalRoute(path: string, scope: Extract<ModalRouteScope, { kind: 'gallery' }>): ScopedModalRouteTarget {
   const { pathname, params, hash } = splitModalRoutePath(path);
-  const displayPath = pathWithParams(pathname, params, hash) as import('next').Route;
   const characterMatch = /^\/([^/]+)\/characters\/([^/?#]+)$/.exec(pathname);
 
   if (characterMatch) {
     const [, routeVersion, routeName] = characterMatch;
     const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
+    const displayPath = pathWithParams(pathname, buildCharacterDisplayParams(params), hash) as import('next').Route;
     return {
       href: `/${scope.backgroundVersion}/modal/${routeVersion}/characters/${routeName}${backgroundSearch}${hash}` as import('next').Route,
       displayPath,
@@ -138,52 +146,48 @@ function resolveGalleryModalRoute(path: string, scope: Extract<ModalRouteScope, 
     const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
     return {
       href: `/${scope.backgroundVersion}/modal/${routeVersion}/lore/${routeCategory}/${routeEntry}${backgroundSearch}${hash}` as import('next').Route,
-      displayPath,
+      displayPath: `${pathname}${hash}` as import('next').Route,
     };
   }
 
-  return { href: displayPath };
+  return { href: cleanModalRoutePath(path) as import('next').Route };
 }
 
 function resolveChangelogModalRoute(path: string): ScopedModalRouteTarget {
   const { pathname, params, hash } = splitModalRoutePath(path);
-  const displayPath = pathWithParams(pathname, params, hash) as import('next').Route;
   const characterMatch = /^\/([^/]+)\/characters\/([^/?#]+)$/.exec(pathname);
 
   if (characterMatch) {
     const [, routeVersion, routeName] = characterMatch;
-    const query = params.toString();
     return {
-      href: `/changelog/(..)${routeVersion}/characters/${routeName}${query ? `?${query}` : ''}${hash}` as import('next').Route,
-      displayPath,
+      href: `/changelog/(..)${routeVersion}/characters/${routeName}${hash}` as import('next').Route,
+      displayPath: pathWithParams(pathname, buildCharacterDisplayParams(params), hash) as import('next').Route,
     };
   }
 
   const loreMatch = /^\/([^/]+)\/lore\/([^/?#]+)\/([^/?#]+)$/.exec(pathname);
   if (loreMatch) {
     const [, routeVersion, routeCategory, routeEntry] = loreMatch;
-    const query = params.toString();
     return {
-      href: `/changelog/(..)${routeVersion}/lore/${routeCategory}/${routeEntry}${query ? `?${query}` : ''}${hash}` as import('next').Route,
-      displayPath,
+      href: `/changelog/(..)${routeVersion}/lore/${routeCategory}/${routeEntry}${hash}` as import('next').Route,
+      displayPath: `${pathname}${hash}` as import('next').Route,
     };
   }
 
-  return { href: displayPath };
+  return { href: cleanModalRoutePath(path) as import('next').Route };
 }
 
 export function resolveScopedModalRoute(
   path: string,
   scope: ModalRouteScope | undefined,
 ): ScopedModalRouteTarget {
-  const cleanPath = buildModalRoutePushPath(path);
   if (scope === 'changelog') {
-    return resolveChangelogModalRoute(cleanPath);
+    return resolveChangelogModalRoute(path);
   }
   if (scope?.kind === 'gallery') {
-    return resolveGalleryModalRoute(cleanPath, scope);
+    return resolveGalleryModalRoute(path, scope);
   }
-  return { href: cleanPath };
+  return { href: buildModalRoutePushPath(path) };
 }
 
 function currentCleanModalPath(): string {
@@ -197,6 +201,7 @@ export function scheduleModalDisplayPath(
   if (typeof window === 'undefined' || !displayPath) return;
 
   const scheduledFromPath = currentCleanModalPath();
+  const cleanDisplayPath = cleanModalRoutePath(displayPath);
   const expectedActivePath = activePath ? cleanModalRoutePath(activePath) : undefined;
   const scheduleNext = (callback: () => void) => {
     if (typeof window.requestAnimationFrame === 'function') {
@@ -209,7 +214,7 @@ export function scheduleModalDisplayPath(
   const replacePath = (attempt = 0) => {
     const currentPath = currentCleanModalPath();
 
-    if (currentPath === displayPath || currentPath === expectedActivePath) {
+    if (currentPath === cleanDisplayPath || currentPath === expectedActivePath) {
       window.history.replaceState(window.history.state, '', displayPath);
       return;
     }

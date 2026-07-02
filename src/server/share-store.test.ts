@@ -25,6 +25,7 @@ describe('stored share payload parsing', () => {
       name: '  林若悠  ',
       version: 'V51',
       rev: '2',
+      portrait: 'FEMALE',
       message: `  ${'问'.repeat(SHARE_MESSAGE_MAX_LENGTH + 20)}  `,
       fragment: `  ${'设'.repeat(SHARE_FRAGMENT_MAX_LENGTH + 20)}  `,
       createdAt: '2026-06-08T00:00:00.000Z',
@@ -35,8 +36,26 @@ describe('stored share payload parsing', () => {
       name: '林若悠',
       version: 'v51',
       rev: 2,
+      portrait: 'female',
       message: '问'.repeat(SHARE_MESSAGE_MAX_LENGTH),
       fragment: '设'.repeat(SHARE_FRAGMENT_MAX_LENGTH),
+      createdAt: '2026-06-08T00:00:00.000Z',
+    });
+  });
+
+  it('ignores unsupported portrait hints without rejecting the stored share', () => {
+    expect(
+      parseStoredSharePayload({
+        schemaVersion: 1,
+        name: '韩立',
+        version: 'v52',
+        portrait: 'dragon',
+        createdAt: '2026-06-08T00:00:00.000Z',
+      }),
+    ).toEqual({
+      schemaVersion: 1,
+      name: '韩立',
+      version: 'v52',
       createdAt: '2026-06-08T00:00:00.000Z',
     });
   });

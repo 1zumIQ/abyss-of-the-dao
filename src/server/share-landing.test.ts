@@ -24,6 +24,7 @@ describe('share landing resolution', () => {
         name: '玉灵宫圣女',
         version: 'v49',
         rev: 2,
+        portrait: 'female',
         message: '这段很关键',
         fragment: '功法/能力：空明幻体',
         createdAt: '2026-06-10T00:00:00.000Z',
@@ -45,6 +46,7 @@ describe('share landing resolution', () => {
         name: '林若悠',
         version: 'v49',
         rev: 2,
+        portrait: 'female',
         message: '这段很关键',
         fragment: '功法/能力：空明幻体',
       },
@@ -95,6 +97,7 @@ describe('share landing resolution', () => {
         name: '林若悠',
         version: 'v49',
         rev: '2',
+        portrait: 'female',
         message: 'A+B',
         fragment: '功法/能力：C++ A+B',
       }),
@@ -111,11 +114,13 @@ describe('share landing resolution', () => {
         name: '林若悠',
         version: 'v49',
         rev: 2,
+        portrait: 'female',
         message: 'A+B',
         fragment: '功法/能力：C++ A+B',
       },
     });
     expect(result.kind === 'ready' ? result.ogImagePath : '').toContain('message=A%2BB');
+    expect(result.kind === 'ready' ? result.ogImagePath : '').toContain('portrait=female');
     expect(result.kind === 'ready' ? result.ogImagePath : '').toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
     expect(result.kind === 'ready' ? result.ogImagePath : '').not.toContain('A+B');
   });

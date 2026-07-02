@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 2,
-  "generatedAt": "2026-07-01T16:42:09.346Z",
+  "schemaVersion": 3,
+  "generatedAt": "2026-07-01T18:58:23.200Z",
   "variantConfigFingerprint": "b1734e2897fbd0de",
   "entries": {
     "https://free-img.400040.xyz/4/2026/04/25/69ebba752d5d1.png": {
@@ -11,19 +11,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "灵玥"
+          "name": "灵玥",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "灵玥"
+          "name": "灵玥",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "灵玥"
+          "name": "灵玥",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "灵玥"
+          "name": "灵玥",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -64,19 +68,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "温小暖"
+          "name": "温小暖",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "温小暖"
+          "name": "温小暖",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "温小暖"
+          "name": "温小暖",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "温小暖"
+          "name": "温小暖",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -117,19 +125,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏灿灿"
+          "name": "苏灿灿",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏灿灿"
+          "name": "苏灿灿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏灿灿"
+          "name": "苏灿灿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏灿灿"
+          "name": "苏灿灿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -170,19 +182,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "瑶汐"
+          "name": "瑶汐",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "瑶汐"
+          "name": "瑶汐",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "瑶汐"
+          "name": "瑶汐",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "瑶汐"
+          "name": "瑶汐",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -223,19 +239,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "林雪"
+          "name": "林雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "林雪"
+          "name": "林雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "林雪"
+          "name": "林雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "林雪"
+          "name": "林雪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -276,19 +296,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏沐雪"
+          "name": "苏沐雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏沐雪"
+          "name": "苏沐雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏沐雪"
+          "name": "苏沐雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏沐雪"
+          "name": "苏沐雪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -329,15 +353,18 @@
       "usages": [
         {
           "version": "v49",
-          "name": "白薇"
+          "name": "白薇",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "白薇"
+          "name": "白薇",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "白薇"
+          "name": "白薇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -378,19 +405,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏清雪"
+          "name": "苏清雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏清雪"
+          "name": "苏清雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏清雪"
+          "name": "苏清雪",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏清雪"
+          "name": "苏清雪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -431,19 +462,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "叶冰"
+          "name": "叶冰",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "叶冰"
+          "name": "叶冰",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "叶冰"
+          "name": "叶冰",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "叶冰"
+          "name": "叶冰",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -484,19 +519,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "玄虚"
+          "name": "玄虚",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "玄虚"
+          "name": "玄虚",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "玄虚"
+          "name": "玄虚",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "玄虚"
+          "name": "玄虚",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -537,19 +576,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "云舒窈"
+          "name": "云舒窈",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "云舒窈"
+          "name": "云舒窈",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "云舒窈"
+          "name": "云舒窈",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "云舒窈"
+          "name": "云舒窈",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -590,19 +633,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "慧空"
+          "name": "慧空",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "慧空"
+          "name": "慧空",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "慧空"
+          "name": "慧空",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "慧空"
+          "name": "慧空",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -643,19 +690,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "般若"
+          "name": "般若",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "般若"
+          "name": "般若",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "般若"
+          "name": "般若",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "般若"
+          "name": "般若",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -696,19 +747,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "广慧"
+          "name": "广慧",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "广慧"
+          "name": "广慧",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "广慧"
+          "name": "广慧",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "广慧"
+          "name": "广慧",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -749,19 +804,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "紫薇"
+          "name": "紫薇",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "紫薇"
+          "name": "紫薇",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "紫薇"
+          "name": "紫薇",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "紫薇"
+          "name": "紫薇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -802,19 +861,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "大衍"
+          "name": "大衍",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "大衍"
+          "name": "大衍",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "大衍"
+          "name": "大衍",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "大衍"
+          "name": "大衍",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -855,19 +918,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "炎帝"
+          "name": "炎帝",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "炎帝"
+          "name": "炎帝",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "炎帝"
+          "name": "炎帝",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "炎帝"
+          "name": "炎帝",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -908,19 +975,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "曦和"
+          "name": "曦和",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "曦和"
+          "name": "曦和",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "曦和"
+          "name": "曦和",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "曦和"
+          "name": "曦和",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -961,19 +1032,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "烈阳"
+          "name": "烈阳",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "烈阳"
+          "name": "烈阳",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "烈阳"
+          "name": "烈阳",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "烈阳"
+          "name": "烈阳",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1014,11 +1089,13 @@
       "usages": [
         {
           "version": "v49",
-          "name": "许千寻"
+          "name": "许千寻",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "许千寻"
+          "name": "许千寻",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1059,19 +1136,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "嫣雨烟"
+          "name": "嫣雨烟",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "嫣雨烟"
+          "name": "嫣雨烟",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "嫣雨烟"
+          "name": "嫣雨烟",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "嫣雨烟"
+          "name": "嫣雨烟",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1112,19 +1193,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "唐弎"
+          "name": "唐弎",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "唐弎"
+          "name": "唐弎",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "唐弎"
+          "name": "唐弎",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "唐弎"
+          "name": "唐弎",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1165,19 +1250,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "玄清"
+          "name": "玄清",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "玄清"
+          "name": "玄清",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "玄清"
+          "name": "玄清",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "玄清"
+          "name": "玄清",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1218,19 +1307,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "绯月"
+          "name": "绯月",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "绯月"
+          "name": "绯月",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "绯月"
+          "name": "绯月",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "绯月"
+          "name": "绯月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1271,19 +1364,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "秦心"
+          "name": "秦心",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "秦心"
+          "name": "秦心",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "秦心"
+          "name": "秦心",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "秦心"
+          "name": "秦心",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1324,19 +1421,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "构军"
+          "name": "构军",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "构军"
+          "name": "构军",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "构军"
+          "name": "构军",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "构军"
+          "name": "构军",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1377,19 +1478,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "红莲"
+          "name": "红莲",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "红莲"
+          "name": "红莲",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "红莲"
+          "name": "红莲",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "红莲"
+          "name": "红莲",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1430,19 +1535,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "慕清弦"
+          "name": "慕清弦",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "慕清弦"
+          "name": "慕清弦",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "慕清弦"
+          "name": "慕清弦",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "慕清弦"
+          "name": "慕清弦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1483,19 +1592,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "秦浅月"
+          "name": "秦浅月",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "秦浅月"
+          "name": "秦浅月",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "秦浅月"
+          "name": "秦浅月",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "秦浅月"
+          "name": "秦浅月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1536,15 +1649,18 @@
       "usages": [
         {
           "version": "v49",
-          "name": "幽梦"
+          "name": "幽梦",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "幽梦"
+          "name": "幽梦",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "幽梦"
+          "name": "幽梦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1585,19 +1701,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "噬魂"
+          "name": "噬魂",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "噬魂"
+          "name": "噬魂",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "噬魂"
+          "name": "噬魂",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "噬魂"
+          "name": "噬魂",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1638,7 +1758,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "红绡"
+          "name": "红绡",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1679,19 +1800,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "林欣"
+          "name": "林欣",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "林欣"
+          "name": "林欣",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "林欣"
+          "name": "林欣",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "林欣"
+          "name": "林欣",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1732,7 +1857,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "幽悦"
+          "name": "幽悦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1773,15 +1899,18 @@
       "usages": [
         {
           "version": "v49",
-          "name": "凌月"
+          "name": "凌月",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "凌月"
+          "name": "凌月",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "凌月"
+          "name": "凌月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1822,19 +1951,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "阴罗"
+          "name": "阴罗",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "阴罗"
+          "name": "阴罗",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "阴罗"
+          "name": "阴罗",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "阴罗"
+          "name": "阴罗",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1875,19 +2008,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "晚絮"
+          "name": "晚絮",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "晚絮"
+          "name": "晚絮",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "晚絮"
+          "name": "晚絮",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "晚絮"
+          "name": "晚絮",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1928,19 +2065,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "姬昊天"
+          "name": "姬昊天",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "姬昊天"
+          "name": "姬昊天",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "姬昊天"
+          "name": "姬昊天",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "姬昊天"
+          "name": "姬昊天",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -1981,19 +2122,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "冰凤"
+          "name": "冰凤",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "冰凤"
+          "name": "冰凤",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "冰凤"
+          "name": "冰凤",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "冰凤"
+          "name": "冰凤",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2034,19 +2179,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "姬紫月"
+          "name": "姬紫月",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "姬紫月"
+          "name": "姬紫月",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "姬紫月"
+          "name": "姬紫月",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "姬紫月"
+          "name": "姬紫月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2087,19 +2236,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "李牧"
+          "name": "李牧",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "李牧"
+          "name": "李牧",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "李牧"
+          "name": "李牧",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "李牧"
+          "name": "李牧",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2140,19 +2293,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "萧衍"
+          "name": "萧衍",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "萧衍"
+          "name": "萧衍",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "萧衍"
+          "name": "萧衍",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "萧衍"
+          "name": "萧衍",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2193,19 +2350,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "萧婉儿"
+          "name": "萧婉儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "萧婉儿"
+          "name": "萧婉儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "萧婉儿"
+          "name": "萧婉儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "萧婉儿"
+          "name": "萧婉儿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2246,19 +2407,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "石昊"
+          "name": "石昊",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "石昊"
+          "name": "石昊",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "石昊"
+          "name": "石昊",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "石昊"
+          "name": "石昊",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2299,19 +2464,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏琉璃"
+          "name": "苏琉璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏琉璃"
+          "name": "苏琉璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏琉璃"
+          "name": "苏琉璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏琉璃"
+          "name": "苏琉璃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2352,19 +2521,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "袁琪"
+          "name": "袁琪",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "袁琪"
+          "name": "袁琪",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "袁琪"
+          "name": "袁琪",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "袁琪"
+          "name": "袁琪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2405,19 +2578,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "孔灵月"
+          "name": "孔灵月",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "孔灵月"
+          "name": "孔灵月",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "孔灵月"
+          "name": "孔灵月",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "孔灵月"
+          "name": "孔灵月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2458,19 +2635,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "蛛心儿"
+          "name": "蛛心儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "蛛心儿"
+          "name": "蛛心儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "蛛心儿"
+          "name": "蛛心儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "蛛心儿"
+          "name": "蛛心儿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2511,19 +2692,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "敖凌霜"
+          "name": "敖凌霜",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "敖凌霜"
+          "name": "敖凌霜",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "敖凌霜"
+          "name": "敖凌霜",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "敖凌霜"
+          "name": "敖凌霜",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2564,19 +2749,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "银黎"
+          "name": "银黎",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "银黎"
+          "name": "银黎",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "银黎"
+          "name": "银黎",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "银黎"
+          "name": "银黎",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2617,19 +2806,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "宋文"
+          "name": "宋文",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "宋文"
+          "name": "宋文",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "宋文"
+          "name": "宋文",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "宋文"
+          "name": "宋文",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2670,19 +2863,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "古月方源"
+          "name": "古月方源",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "古月方源"
+          "name": "古月方源",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "古月方源"
+          "name": "古月方源",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "古月方源"
+          "name": "古月方源",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2723,19 +2920,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "天妤"
+          "name": "天妤",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "天妤"
+          "name": "天妤",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "天妤"
+          "name": "天妤",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "天妤"
+          "name": "天妤",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2776,19 +2977,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "侯小妹"
+          "name": "侯小妹",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "侯小妹"
+          "name": "侯小妹",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "侯小妹"
+          "name": "侯小妹",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "侯小妹"
+          "name": "侯小妹",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2829,19 +3034,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "白小纯"
+          "name": "白小纯",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "白小纯"
+          "name": "白小纯",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "白小纯"
+          "name": "白小纯",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "白小纯"
+          "name": "白小纯",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2882,19 +3091,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "龙傲飞"
+          "name": "龙傲飞",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "龙傲飞"
+          "name": "龙傲飞",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "龙傲飞"
+          "name": "龙傲飞",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "龙傲飞"
+          "name": "龙傲飞",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2935,19 +3148,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "温月清"
+          "name": "温月清",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "温月清"
+          "name": "温月清",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "温月清"
+          "name": "温月清",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "温月清"
+          "name": "温月清",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -2988,19 +3205,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "红蝶"
+          "name": "红蝶",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "红蝶"
+          "name": "红蝶",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "红蝶"
+          "name": "红蝶",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "红蝶"
+          "name": "红蝶",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3041,19 +3262,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "王林"
+          "name": "王林",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "王林"
+          "name": "王林",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "王林"
+          "name": "王林",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "王林"
+          "name": "王林",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3094,19 +3319,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏辰"
+          "name": "苏辰",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏辰"
+          "name": "苏辰",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏辰"
+          "name": "苏辰",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏辰"
+          "name": "苏辰",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3147,19 +3376,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "南宫婉"
+          "name": "南宫婉",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "南宫婉"
+          "name": "南宫婉",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "南宫婉"
+          "name": "南宫婉",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "南宫婉"
+          "name": "南宫婉",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3200,19 +3433,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "银月"
+          "name": "银月",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "银月"
+          "name": "银月",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "银月"
+          "name": "银月",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "银月"
+          "name": "银月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3253,19 +3490,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "韩立"
+          "name": "韩立",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "韩立"
+          "name": "韩立",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "韩立"
+          "name": "韩立",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "韩立"
+          "name": "韩立",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3306,19 +3547,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "林妙音"
+          "name": "林妙音",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "林妙音"
+          "name": "林妙音",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "林妙音"
+          "name": "林妙音",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "林妙音"
+          "name": "林妙音",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3359,19 +3604,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "韩月灵"
+          "name": "韩月灵",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "韩月灵"
+          "name": "韩月灵",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "韩月灵"
+          "name": "韩月灵",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "韩月灵"
+          "name": "韩月灵",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3412,19 +3661,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "叶清"
+          "name": "叶清",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "叶清"
+          "name": "叶清",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "叶清"
+          "name": "叶清",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "叶清"
+          "name": "叶清",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3465,19 +3718,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "江楚楚"
+          "name": "江楚楚",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "江楚楚"
+          "name": "江楚楚",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "江楚楚"
+          "name": "江楚楚",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "江楚楚"
+          "name": "江楚楚",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3518,19 +3775,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "秦无夜"
+          "name": "秦无夜",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "秦无夜"
+          "name": "秦无夜",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "秦无夜"
+          "name": "秦无夜",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "秦无夜"
+          "name": "秦无夜",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3571,19 +3832,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "陆雪琪"
+          "name": "陆雪琪",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "陆雪琪"
+          "name": "陆雪琪",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "陆雪琪"
+          "name": "陆雪琪",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "陆雪琪"
+          "name": "陆雪琪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3624,19 +3889,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏千媚"
+          "name": "苏千媚",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏千媚"
+          "name": "苏千媚",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏千媚"
+          "name": "苏千媚",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏千媚"
+          "name": "苏千媚",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3677,19 +3946,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏媚"
+          "name": "苏媚",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏媚"
+          "name": "苏媚",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏媚"
+          "name": "苏媚",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏媚"
+          "name": "苏媚",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3730,19 +4003,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "商心慈"
+          "name": "商心慈",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "商心慈"
+          "name": "商心慈",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "商心慈"
+          "name": "商心慈",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "商心慈"
+          "name": "商心慈",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3783,19 +4060,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "玖柒"
+          "name": "玖柒",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "玖柒"
+          "name": "玖柒",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "玖柒"
+          "name": "玖柒",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "玖柒"
+          "name": "玖柒",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3836,7 +4117,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "宫银叶"
+          "name": "宫银叶",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3877,7 +4159,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "公孙清"
+          "name": "公孙清",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3918,19 +4201,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "凤灵儿"
+          "name": "凤灵儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "凤灵儿"
+          "name": "凤灵儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "凤灵儿"
+          "name": "凤灵儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "凤灵儿"
+          "name": "凤灵儿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -3971,19 +4258,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "南可熙"
+          "name": "南可熙",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "南可熙"
+          "name": "南可熙",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "南可熙"
+          "name": "南可熙",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "南可熙"
+          "name": "南可熙",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4024,7 +4315,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "乔梦玉"
+          "name": "乔梦玉",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4065,7 +4357,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "阳宇"
+          "name": "阳宇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4106,7 +4399,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "玄璃"
+          "name": "玄璃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4147,7 +4441,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "林寒绾"
+          "name": "林寒绾",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4188,7 +4483,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "元容"
+          "name": "元容",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4229,19 +4525,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "慕欣心"
+          "name": "慕欣心",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "慕欣心"
+          "name": "慕欣心",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "慕欣心"
+          "name": "慕欣心",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "慕欣心"
+          "name": "慕欣心",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4282,19 +4582,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "柳依依"
+          "name": "柳依依",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "柳依依"
+          "name": "柳依依",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "柳依依"
+          "name": "柳依依",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "柳依依"
+          "name": "柳依依",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4335,7 +4639,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "云糯糯"
+          "name": "云糯糯",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4376,7 +4681,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "林若悠"
+          "name": "林若悠",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4417,19 +4723,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "顾幽梵"
+          "name": "顾幽梵",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "顾幽梵"
+          "name": "顾幽梵",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "顾幽梵"
+          "name": "顾幽梵",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "顾幽梵"
+          "name": "顾幽梵",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4470,19 +4780,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "慕容落羽"
+          "name": "慕容落羽",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "慕容落羽"
+          "name": "慕容落羽",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "慕容落羽"
+          "name": "慕容落羽",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "慕容落羽"
+          "name": "慕容落羽",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4523,7 +4837,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "慕容初袖"
+          "name": "慕容初袖",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4564,19 +4879,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "秦汐雅"
+          "name": "秦汐雅",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "秦汐雅"
+          "name": "秦汐雅",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "秦汐雅"
+          "name": "秦汐雅",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "秦汐雅"
+          "name": "秦汐雅",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4617,19 +4936,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "风梧音"
+          "name": "风梧音",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "风梧音"
+          "name": "风梧音",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "风梧音"
+          "name": "风梧音",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "风梧音"
+          "name": "风梧音",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4670,7 +4993,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "顾长枫"
+          "name": "顾长枫",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4711,19 +5035,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "楚星绾"
+          "name": "楚星绾",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "楚星绾"
+          "name": "楚星绾",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "楚星绾"
+          "name": "楚星绾",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "楚星绾"
+          "name": "楚星绾",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4764,19 +5092,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏清禾"
+          "name": "苏清禾",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏清禾"
+          "name": "苏清禾",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏清禾"
+          "name": "苏清禾",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏清禾"
+          "name": "苏清禾",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4817,7 +5149,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "璃杏"
+          "name": "璃杏",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4858,7 +5191,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "青木璇"
+          "name": "青木璇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4899,19 +5233,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "上官玥"
+          "name": "上官玥",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "上官玥"
+          "name": "上官玥",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "上官玥"
+          "name": "上官玥",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "上官玥"
+          "name": "上官玥",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -4952,19 +5290,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "萧玉寒"
+          "name": "萧玉寒",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "萧玉寒"
+          "name": "萧玉寒",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "萧玉寒"
+          "name": "萧玉寒",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "萧玉寒"
+          "name": "萧玉寒",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5005,19 +5347,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏绾影"
+          "name": "苏绾影",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "苏绾影"
+          "name": "苏绾影",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏绾影"
+          "name": "苏绾影",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏绾影"
+          "name": "苏绾影",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5058,7 +5404,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "苏珞刹"
+          "name": "苏珞刹",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5099,19 +5446,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "汐怡"
+          "name": "汐怡",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "汐怡"
+          "name": "汐怡",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "汐怡"
+          "name": "汐怡",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "汐怡"
+          "name": "汐怡",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5152,19 +5503,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "霖仙怡"
+          "name": "霖仙怡",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "霖仙怡"
+          "name": "霖仙怡",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "霖仙怡"
+          "name": "霖仙怡",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "霖仙怡"
+          "name": "霖仙怡",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5205,7 +5560,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "冥霜儿"
+          "name": "冥霜儿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5246,19 +5602,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "钰仙儿"
+          "name": "钰仙儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "钰仙儿"
+          "name": "钰仙儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "钰仙儿"
+          "name": "钰仙儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "钰仙儿"
+          "name": "钰仙儿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5299,7 +5659,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "星宿"
+          "name": "星宿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5340,19 +5701,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "青渝"
+          "name": "青渝",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "青渝"
+          "name": "青渝",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "青渝"
+          "name": "青渝",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "青渝"
+          "name": "青渝",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5393,19 +5758,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "希夷"
+          "name": "希夷",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "希夷"
+          "name": "希夷",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "希夷"
+          "name": "希夷",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "希夷"
+          "name": "希夷",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5446,19 +5815,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "齐天麟"
+          "name": "齐天麟",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "齐天麟"
+          "name": "齐天麟",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "齐天麟"
+          "name": "齐天麟",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "齐天麟"
+          "name": "齐天麟",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5499,19 +5872,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "凌天辰"
+          "name": "凌天辰",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "凌天辰"
+          "name": "凌天辰",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "凌天辰"
+          "name": "凌天辰",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "凌天辰"
+          "name": "凌天辰",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5552,19 +5929,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "凌紫嫣"
+          "name": "凌紫嫣",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "凌紫嫣"
+          "name": "凌紫嫣",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "凌紫嫣"
+          "name": "凌紫嫣",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "凌紫嫣"
+          "name": "凌紫嫣",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5605,19 +5986,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "叶婷"
+          "name": "叶婷",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "叶婷"
+          "name": "叶婷",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "叶婷"
+          "name": "叶婷",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "叶婷"
+          "name": "叶婷",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5658,19 +6043,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "辟易川"
+          "name": "辟易川",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "辟易川"
+          "name": "辟易川",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "辟易川"
+          "name": "辟易川",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "辟易川"
+          "name": "辟易川",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5711,19 +6100,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "阴丽华"
+          "name": "阴丽华",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "阴丽华"
+          "name": "阴丽华",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "阴丽华"
+          "name": "阴丽华",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "阴丽华"
+          "name": "阴丽华",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5764,19 +6157,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "李未晞"
+          "name": "李未晞",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "李未晞"
+          "name": "李未晞",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "李未晞"
+          "name": "李未晞",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "李未晞"
+          "name": "李未晞",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5817,19 +6214,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "九歌"
+          "name": "九歌",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "九歌"
+          "name": "九歌",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "九歌"
+          "name": "九歌",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "九歌"
+          "name": "九歌",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5870,7 +6271,8 @@
       "usages": [
         {
           "version": "v49",
-          "name": "柳青螭"
+          "name": "柳青螭",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5911,19 +6313,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "侯景"
+          "name": "侯景",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "侯景"
+          "name": "侯景",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "侯景"
+          "name": "侯景",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "侯景"
+          "name": "侯景",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -5964,19 +6370,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "朱离"
+          "name": "朱离",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "朱离"
+          "name": "朱离",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "朱离"
+          "name": "朱离",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "朱离"
+          "name": "朱离",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6017,19 +6427,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "白玖璃"
+          "name": "白玖璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "白玖璃"
+          "name": "白玖璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "白玖璃"
+          "name": "白玖璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "白玖璃"
+          "name": "白玖璃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6070,19 +6484,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "小D"
+          "name": "小D",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "小D"
+          "name": "小D",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "小D"
+          "name": "小D",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "小D"
+          "name": "小D",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6123,19 +6541,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "叶倾心"
+          "name": "叶倾心",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "叶倾心"
+          "name": "叶倾心",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "叶倾心"
+          "name": "叶倾心",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "叶倾心"
+          "name": "叶倾心",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6176,19 +6598,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "舞弦琴"
+          "name": "舞弦琴",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "舞弦琴"
+          "name": "舞弦琴",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "舞弦琴"
+          "name": "舞弦琴",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "舞弦琴"
+          "name": "舞弦琴",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6229,19 +6655,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "欧阳灵"
+          "name": "欧阳灵",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "欧阳灵"
+          "name": "欧阳灵",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "欧阳灵"
+          "name": "欧阳灵",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "欧阳灵"
+          "name": "欧阳灵",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6282,19 +6712,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "凌阮阮"
+          "name": "凌阮阮",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "凌阮阮"
+          "name": "凌阮阮",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "凌阮阮"
+          "name": "凌阮阮",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "凌阮阮"
+          "name": "凌阮阮",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6335,19 +6769,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "桃夭夭"
+          "name": "桃夭夭",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "桃夭夭"
+          "name": "桃夭夭",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "桃夭夭"
+          "name": "桃夭夭",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "桃夭夭"
+          "name": "桃夭夭",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6388,19 +6826,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "晏青"
+          "name": "晏青",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "晏青"
+          "name": "晏青",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "晏青"
+          "name": "晏青",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "晏青"
+          "name": "晏青",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6441,19 +6883,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "杜月菲"
+          "name": "杜月菲",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "杜月菲"
+          "name": "杜月菲",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "杜月菲"
+          "name": "杜月菲",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "杜月菲"
+          "name": "杜月菲",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6494,19 +6940,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "楚玉璃"
+          "name": "楚玉璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "楚玉璃"
+          "name": "楚玉璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "楚玉璃"
+          "name": "楚玉璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "楚玉璃"
+          "name": "楚玉璃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6547,19 +6997,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "长孙镜华"
+          "name": "长孙镜华",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "长孙镜华"
+          "name": "长孙镜华",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "长孙镜华"
+          "name": "长孙镜华",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "长孙镜华"
+          "name": "长孙镜华",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6600,19 +7054,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "慕容无尘"
+          "name": "慕容无尘",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "慕容无尘"
+          "name": "慕容无尘",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "慕容无尘"
+          "name": "慕容无尘",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "慕容无尘"
+          "name": "慕容无尘",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6653,19 +7111,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "黑姬结灯"
+          "name": "黑姬结灯",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "黑姬结灯"
+          "name": "黑姬结灯",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "黑姬结灯"
+          "name": "黑姬结灯",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "黑姬结灯"
+          "name": "黑姬结灯",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6706,19 +7168,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "白祈昼"
+          "name": "白祈昼",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "白祈昼"
+          "name": "白祈昼",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "白祈昼"
+          "name": "白祈昼",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "白祈昼"
+          "name": "白祈昼",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6759,19 +7225,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "萌梦"
+          "name": "萌梦",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "萌梦"
+          "name": "萌梦",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "萌梦"
+          "name": "萌梦",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "萌梦"
+          "name": "萌梦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6812,19 +7282,23 @@
       "usages": [
         {
           "version": "v49",
-          "name": "青练"
+          "name": "青练",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "青练"
+          "name": "青练",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "青练"
+          "name": "青练",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "青练"
+          "name": "青练",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6865,35 +7339,43 @@
       "usages": [
         {
           "version": "v49",
-          "name": "绛鳞王"
+          "name": "绛鳞王",
+          "portraitVariant": "male"
         },
         {
           "version": "v49",
-          "name": "青衣"
+          "name": "青衣",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "绛鳞王"
+          "name": "绛鳞王",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "青衣"
+          "name": "青衣",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "绛鳞王"
+          "name": "绛鳞王",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "青衣"
+          "name": "青衣",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "绛鳞王"
+          "name": "绛鳞王",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "青衣"
+          "name": "青衣",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6934,15 +7416,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "璃宫花火"
+          "name": "璃宫花火",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "璃宫花火"
+          "name": "璃宫花火",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "璃宫火花"
+          "name": "璃宫火花",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -6983,15 +7468,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "小翠"
+          "name": "小翠",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "小翠"
+          "name": "小翠",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "小翠"
+          "name": "小翠",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7032,15 +7520,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "万璇玑"
+          "name": "万璇玑",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "万璇玑"
+          "name": "万璇玑",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "万璇玑"
+          "name": "万璇玑",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7081,15 +7572,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "星宿"
+          "name": "星宿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "星宿"
+          "name": "星宿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "星宿"
+          "name": "星宿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7130,15 +7624,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "金玉满"
+          "name": "金玉满",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "金玉满"
+          "name": "金玉满",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "金玉满"
+          "name": "金玉满",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7179,15 +7676,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "万金柝"
+          "name": "万金柝",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "万金柝"
+          "name": "万金柝",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "万金柝"
+          "name": "万金柝",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7228,15 +7728,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "红绡"
+          "name": "红绡",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "红绡"
+          "name": "红绡",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "红绡"
+          "name": "红绡",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7277,15 +7780,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "宫银叶"
+          "name": "宫银叶",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "宫银叶"
+          "name": "宫银叶",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "宫银叶"
+          "name": "宫银叶",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7326,27 +7832,33 @@
       "usages": [
         {
           "version": "v50",
-          "name": "小显示"
+          "name": "小显示",
+          "portraitVariant": "male"
         },
         {
           "version": "v50",
-          "name": "显宝"
+          "name": "显宝",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "小显示"
+          "name": "小显示",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "显宝"
+          "name": "显宝",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "小显示"
+          "name": "小显示",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "显宝"
+          "name": "显宝",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7387,15 +7899,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "柳青螭"
+          "name": "柳青螭",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "柳青螭"
+          "name": "柳青螭",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "柳青螭"
+          "name": "柳青螭",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7436,15 +7951,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "柳舞蝶"
+          "name": "柳舞蝶",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "柳舞蝶"
+          "name": "柳舞蝶",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "柳舞蝶"
+          "name": "柳舞蝶",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7485,15 +8003,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "紫澪"
+          "name": "紫澪",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "紫澪"
+          "name": "紫澪",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "紫澪"
+          "name": "紫澪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7534,15 +8055,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "叶焚渊"
+          "name": "叶焚渊",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "叶焚渊"
+          "name": "叶焚渊",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "叶焚渊"
+          "name": "叶焚渊",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7583,15 +8107,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "乔梦玉"
+          "name": "乔梦玉",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "乔梦玉"
+          "name": "乔梦玉",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "乔梦玉"
+          "name": "乔梦玉",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7632,15 +8159,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "阳宇"
+          "name": "阳宇",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "阳宇"
+          "name": "阳宇",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "阳宇"
+          "name": "阳宇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7681,15 +8211,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "林寒绾"
+          "name": "林寒绾",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "林寒绾"
+          "name": "林寒绾",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "林寒绾"
+          "name": "林寒绾",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7730,15 +8263,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "玄璃"
+          "name": "玄璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "玄璃"
+          "name": "玄璃",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "玄璃"
+          "name": "玄璃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7779,15 +8315,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "元容"
+          "name": "元容",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "元容"
+          "name": "元容",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "元容"
+          "name": "元容",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7828,15 +8367,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "云糯糯"
+          "name": "云糯糯",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "云糯糯"
+          "name": "云糯糯",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "云糯糯"
+          "name": "云糯糯",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7877,15 +8419,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "慕容初袖"
+          "name": "慕容初袖",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "慕容初袖"
+          "name": "慕容初袖",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "慕容初袖"
+          "name": "慕容初袖",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7926,15 +8471,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "顾长枫"
+          "name": "顾长枫",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "顾长枫"
+          "name": "顾长枫",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "顾长枫"
+          "name": "顾长枫",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -7975,15 +8523,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "璃杏"
+          "name": "璃杏",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "璃杏"
+          "name": "璃杏",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "璃杏"
+          "name": "璃杏",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8024,15 +8575,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "青木璇"
+          "name": "青木璇",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "青木璇"
+          "name": "青木璇",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "青木璇"
+          "name": "青木璇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8073,15 +8627,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "幽悦"
+          "name": "幽悦",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "幽悦"
+          "name": "幽悦",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "幽悦"
+          "name": "幽悦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8122,15 +8679,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "林若悠"
+          "name": "林若悠",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "林若悠"
+          "name": "林若悠",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "林若悠"
+          "name": "林若悠",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8171,15 +8731,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "冥霜儿"
+          "name": "冥霜儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "冥霜儿"
+          "name": "冥霜儿",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "冥霜儿"
+          "name": "冥霜儿",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8220,15 +8783,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "苏珞刹"
+          "name": "苏珞刹",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "苏珞刹"
+          "name": "苏珞刹",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "苏珞刹"
+          "name": "苏珞刹",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8269,15 +8835,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "海伊"
+          "name": "海伊",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "海伊"
+          "name": "海伊",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "海伊"
+          "name": "海伊",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8318,11 +8887,13 @@
       "usages": [
         {
           "version": "v50",
-          "name": "白疏影"
+          "name": "白疏影",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "白疏影"
+          "name": "白疏影",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8363,15 +8934,18 @@
       "usages": [
         {
           "version": "v50",
-          "name": "公孙清"
+          "name": "公孙清",
+          "portraitVariant": "male"
         },
         {
           "version": "v51",
-          "name": "公孙清"
+          "name": "公孙清",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "公孙清"
+          "name": "公孙清",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8412,11 +8986,13 @@
       "usages": [
         {
           "version": "v51",
-          "name": "许千寻"
+          "name": "许千寻",
+          "portraitVariant": "male"
         },
         {
           "version": "v52",
-          "name": "许千寻"
+          "name": "许千寻",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8457,7 +9033,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "白薇"
+          "name": "白薇",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8498,7 +9075,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "白疏影"
+          "name": "白疏影",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8531,6 +9109,48 @@
         }
       }
     },
+    "https://i.postimg.cc/3JPTkp75/d5011d43-a4eb-4a31-b5d2-8d9dd189453b.png": {
+      "sourceUrl": "https://i.postimg.cc/3JPTkp75/d5011d43-a4eb-4a31-b5d2-8d9dd189453b.png",
+      "sourceHash": "234be064d98317cea9ad13dfa425bc0a98276941c66c4c8ab6e5cdfc509dabf9",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "侯景",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/侯景.portrait.00e4e2.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BE%AF%E6%99%AF.portrait.00e4e2.webp",
+          "hash": "00e4e2",
+          "outputHash": "00e4e21ee48c7b96d9b0ce40fb8eb199687dbdc9b63331ea6e8e13d782b3fbf1",
+          "width": 533,
+          "height": 800,
+          "bytes": 504972
+        },
+        "thumb": {
+          "key": "characters/images/侯景.thumb.2911d3.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BE%AF%E6%99%AF.thumb.2911d3.webp",
+          "hash": "2911d3",
+          "outputHash": "2911d3c45184914af46537ef0752d17a9700e811eb33daad0561e4a518abd1ff",
+          "width": 512,
+          "height": 768,
+          "bytes": 86854
+        },
+        "og": {
+          "key": "characters/images/侯景.og.8442e8.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BE%AF%E6%99%AF.og.8442e8.jpg",
+          "hash": "8442e8",
+          "outputHash": "8442e80a3d7594cb39e3eaf2b892989bd0597b0a4aa3182a47a4fce7a158a239",
+          "width": 512,
+          "height": 768,
+          "bytes": 83398
+        }
+      }
+    },
     "https://i.postimg.cc/3Npn0jLz/430335e7-176c-4552-ad31-341d214038e0.png": {
       "sourceUrl": "https://i.postimg.cc/3Npn0jLz/430335e7-176c-4552-ad31-341d214038e0.png",
       "sourceHash": "68b76aa0bfe11094076c393cd4feeeb87053e6142fa0ada79d8a99e831c402f4",
@@ -8539,7 +9159,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "百铃"
+          "name": "百铃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8580,7 +9201,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "君姝"
+          "name": "君姝",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8613,6 +9235,48 @@
         }
       }
     },
+    "https://i.postimg.cc/4NncfC4p/4207dac4-1ccb-46b0-8961-5cdbab6733ed.png": {
+      "sourceUrl": "https://i.postimg.cc/4NncfC4p/4207dac4-1ccb-46b0-8961-5cdbab6733ed.png",
+      "sourceHash": "c567c18ce160e11aa0b227f4b7eeee0359696f7cfa16688b205e8a3acc46a85b",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "李牧",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/李牧.portrait.2050bf.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.portrait.2050bf.webp",
+          "hash": "2050bf",
+          "outputHash": "2050bf3f2ce2097b932574c19a8cbdc1558bf85631b8a352efec7b85dfbddd92",
+          "width": 533,
+          "height": 800,
+          "bytes": 537874
+        },
+        "thumb": {
+          "key": "characters/images/李牧.thumb.ede646.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.thumb.ede646.webp",
+          "hash": "ede646",
+          "outputHash": "ede646659b00c5e71992f1f3f7b5c6184c3defda6965ca4d4e51ee2fd776459c",
+          "width": 512,
+          "height": 768,
+          "bytes": 98700
+        },
+        "og": {
+          "key": "characters/images/李牧.og.4f17df.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.og.4f17df.jpg",
+          "hash": "4f17df",
+          "outputHash": "4f17df3f38f5a0df8fda24fa4793470bdd2a892c3566a63df52bda139e0a2190",
+          "width": 512,
+          "height": 768,
+          "bytes": 91788
+        }
+      }
+    },
     "https://i.postimg.cc/4NV3LK7Y/21-1.png": {
       "sourceUrl": "https://i.postimg.cc/4NV3LK7Y/21-1.png",
       "sourceHash": "76bae21162969d015a279a0221f902e47397b9965b97c471e6f713db1c7b66a9",
@@ -8621,7 +9285,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "林素铃"
+          "name": "林素铃",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8662,7 +9327,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "魏喑"
+          "name": "魏喑",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8703,7 +9369,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "凌月"
+          "name": "凌月",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8744,7 +9411,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "李溯"
+          "name": "李溯",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8777,6 +9445,48 @@
         }
       }
     },
+    "https://i.postimg.cc/7Zwy14Cs/4045dd78-0c7c-4c67-a374-4adcf6845a5d.png": {
+      "sourceUrl": "https://i.postimg.cc/7Zwy14Cs/4045dd78-0c7c-4c67-a374-4adcf6845a5d.png",
+      "sourceHash": "18458b9063547ecae7925df0312c3eaea9db14f30b9fe75f96412c43f00bb30b",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "萧衍",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/萧衍.portrait.fa9e9d.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%A7%E8%A1%8D.portrait.fa9e9d.webp",
+          "hash": "fa9e9d",
+          "outputHash": "fa9e9d2faeb75e4d450cde57f0d1f9cd287d79f54ffbbb52d6733d278a35a904",
+          "width": 533,
+          "height": 800,
+          "bytes": 524068
+        },
+        "thumb": {
+          "key": "characters/images/萧衍.thumb.5a0263.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%A7%E8%A1%8D.thumb.5a0263.webp",
+          "hash": "5a0263",
+          "outputHash": "5a0263a814b2589ec135b36268685a551453e312fad766929b4a5d37ce36f349",
+          "width": 512,
+          "height": 768,
+          "bytes": 97832
+        },
+        "og": {
+          "key": "characters/images/萧衍.og.6a21f1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%90%A7%E8%A1%8D.og.6a21f1.jpg",
+          "hash": "6a21f1",
+          "outputHash": "6a21f12180859a27c255ed67e38fd9963e8f836529c099ad251770df48cffa26",
+          "width": 512,
+          "height": 768,
+          "bytes": 89379
+        }
+      }
+    },
     "https://i.postimg.cc/8cKPWWjn/3-4.png": {
       "sourceUrl": "https://i.postimg.cc/8cKPWWjn/3-4.png",
       "sourceHash": "787837f267fac18ad3a746c8945e8f027b1dc07026d2b818b518418e4bdeead2",
@@ -8785,7 +9495,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "桃夭诺"
+          "name": "桃夭诺",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8826,7 +9537,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "姬觅弥"
+          "name": "姬觅弥",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8859,6 +9571,90 @@
         }
       }
     },
+    "https://i.postimg.cc/8zGgNGN4/1-18.png": {
+      "sourceUrl": "https://i.postimg.cc/8zGgNGN4/1-18.png",
+      "sourceHash": "1598108790b33656b8b274a6bd2426b83b26fea36d266ffa9b81f522eb8e7311",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "顾长枫",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/顾长枫.portrait.5cef2b.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E9%95%BF%E6%9E%AB.portrait.5cef2b.webp",
+          "hash": "5cef2b",
+          "outputHash": "5cef2ba04a104dcc7ba7527a7aa91cd2f1c9f8d367872b3ebc0118ce9c6074eb",
+          "width": 640,
+          "height": 800,
+          "bytes": 611922
+        },
+        "thumb": {
+          "key": "characters/images/顾长枫.thumb.5d46d3.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E9%95%BF%E6%9E%AB.thumb.5d46d3.webp",
+          "hash": "5d46d3",
+          "outputHash": "5d46d3a1bd9a3a79ded42d04035f8b6cd423aedd5e87760685ad680d8c3a3e80",
+          "width": 614,
+          "height": 768,
+          "bytes": 109734
+        },
+        "og": {
+          "key": "characters/images/顾长枫.og.077285.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E9%95%BF%E6%9E%AB.og.077285.jpg",
+          "hash": "077285",
+          "outputHash": "0772859a08ca312f55bdebe29084f6679c6e994f1e351794e3ddb77e6d95ff6b",
+          "width": 512,
+          "height": 640,
+          "bytes": 76244
+        }
+      }
+    },
+    "https://i.postimg.cc/9Qk0Lzyk/ef78d864-8717-4829-808c-da52dbc7f6b9.png": {
+      "sourceUrl": "https://i.postimg.cc/9Qk0Lzyk/ef78d864-8717-4829-808c-da52dbc7f6b9.png",
+      "sourceHash": "ac6410776511c72b42f884690f27541c01b4f172ccfec5e6f809549e12fa6f36",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "万金柝",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/万金柝.portrait.598c1b.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B8%87%E9%87%91%E6%9F%9D.portrait.598c1b.webp",
+          "hash": "598c1b",
+          "outputHash": "598c1b0eb11b38b4793a178ab07ab09bd08bb921950ac708f4bb67bc2da5d955",
+          "width": 533,
+          "height": 800,
+          "bytes": 546328
+        },
+        "thumb": {
+          "key": "characters/images/万金柝.thumb.951044.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B8%87%E9%87%91%E6%9F%9D.thumb.951044.webp",
+          "hash": "951044",
+          "outputHash": "951044a192e1c287bdc2f9f33539815015b5ebe2d3d11c47146a9565dde21d17",
+          "width": 512,
+          "height": 768,
+          "bytes": 109394
+        },
+        "og": {
+          "key": "characters/images/万金柝.og.5555d1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%B8%87%E9%87%91%E6%9F%9D.og.5555d1.jpg",
+          "hash": "5555d1",
+          "outputHash": "5555d1d1d31032c508804a64f79ab6cd19b7a85237d1d07fee9be8aa8dbbc1e3",
+          "width": 512,
+          "height": 768,
+          "bytes": 101217
+        }
+      }
+    },
     "https://i.postimg.cc/bJxbf6dQ/file-00000000de8071fb9f70479c21e42f1f.png": {
       "sourceUrl": "https://i.postimg.cc/bJxbf6dQ/file-00000000de8071fb9f70479c21e42f1f.png",
       "sourceHash": "090a12c566376e711cf05f27b81656296fb429fc477628fc0735a2c2d05b93c3",
@@ -8867,7 +9663,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "苏清漪"
+          "name": "苏清漪",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8900,6 +9697,132 @@
         }
       }
     },
+    "https://i.postimg.cc/bNYT1Fyg/2aa49696-4bda-4597-8210-05beb8d23eae.png": {
+      "sourceUrl": "https://i.postimg.cc/bNYT1Fyg/2aa49696-4bda-4597-8210-05beb8d23eae.png",
+      "sourceHash": "2467af53c5d2d7ef15b15d04705a897bf41455ab0c5e385e608b34486fc87a40",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "唐弎",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/唐弎.portrait.7ee648.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%94%90%E5%BC%8E.portrait.7ee648.webp",
+          "hash": "7ee648",
+          "outputHash": "7ee6482c7f031af7e8dfd5de886e213734aa46f58605ae8311bbe2d770fba05a",
+          "width": 533,
+          "height": 800,
+          "bytes": 479114
+        },
+        "thumb": {
+          "key": "characters/images/唐弎.thumb.c83b76.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%94%90%E5%BC%8E.thumb.c83b76.webp",
+          "hash": "c83b76",
+          "outputHash": "c83b7669317752bec87388026404c27bd255ce8b7055e4f2a727e1a61c9ec51e",
+          "width": 512,
+          "height": 768,
+          "bytes": 74930
+        },
+        "og": {
+          "key": "characters/images/唐弎.og.a6ba54.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%94%90%E5%BC%8E.og.a6ba54.jpg",
+          "hash": "a6ba54",
+          "outputHash": "a6ba544939b4582d2494c4e7280554a92d171f4e165405753b016dfd907a7515",
+          "width": 512,
+          "height": 768,
+          "bytes": 77703
+        }
+      }
+    },
+    "https://i.postimg.cc/BQGWs3Cb/3831756b-03c4-4b64-8a47-b687de45ff64.png": {
+      "sourceUrl": "https://i.postimg.cc/BQGWs3Cb/3831756b-03c4-4b64-8a47-b687de45ff64.png",
+      "sourceHash": "4ec04061029c0bd9d56b09caa5fc7746bb0d09fa26bdb048fcf3618b13a1c273",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "古月方源",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/古月方源.portrait.674bb3.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%A4%E6%9C%88%E6%96%B9%E6%BA%90.portrait.674bb3.webp",
+          "hash": "674bb3",
+          "outputHash": "674bb34f1465a280e1ea2334c0d3350d6c061875ea62d446a7141b8462a40aeb",
+          "width": 533,
+          "height": 800,
+          "bytes": 486410
+        },
+        "thumb": {
+          "key": "characters/images/古月方源.thumb.2f952f.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%A4%E6%9C%88%E6%96%B9%E6%BA%90.thumb.2f952f.webp",
+          "hash": "2f952f",
+          "outputHash": "2f952fe52b89daa7a1cf1fa0c282b842ed20de9d0edb44e191f44789d873c878",
+          "width": 512,
+          "height": 768,
+          "bytes": 81926
+        },
+        "og": {
+          "key": "characters/images/古月方源.og.1dc88e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%A4%E6%9C%88%E6%96%B9%E6%BA%90.og.1dc88e.jpg",
+          "hash": "1dc88e",
+          "outputHash": "1dc88e7954201f9fe5ded0f8f501f7afc09c347de1afc6bec9ddcd77000e57e2",
+          "width": 512,
+          "height": 768,
+          "bytes": 79228
+        }
+      }
+    },
+    "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png": {
+      "sourceUrl": "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png",
+      "sourceHash": "b2580e8f530196d01649a45b2f82cb09c29f4f10a0adc12eb9358511f925bf3c",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "慧空",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/慧空.portrait.f384fe.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.portrait.f384fe.webp",
+          "hash": "f384fe",
+          "outputHash": "f384fe16acd9adabe792e0c3b9611f6f4566ca43e0a3e9d88b9c9f941e8bac8b",
+          "width": 533,
+          "height": 800,
+          "bytes": 531388
+        },
+        "thumb": {
+          "key": "characters/images/慧空.thumb.c3e5f6.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.thumb.c3e5f6.webp",
+          "hash": "c3e5f6",
+          "outputHash": "c3e5f658db61f42344962df3c6326d3baf2e2a601a892246936d751dfa4c7517",
+          "width": 512,
+          "height": 768,
+          "bytes": 106992
+        },
+        "og": {
+          "key": "characters/images/慧空.og.38b0fd.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.og.38b0fd.jpg",
+          "hash": "38b0fd",
+          "outputHash": "38b0fd60cf0b881e469b79cc8b8ef9b2d6d9638297065f89d6b872d5791422ec",
+          "width": 512,
+          "height": 768,
+          "bytes": 98350
+        }
+      }
+    },
     "https://i.postimg.cc/BZNs7xNk/1782741214-03a5f0675dfde9d311cb3eab35e410f0-1.png": {
       "sourceUrl": "https://i.postimg.cc/BZNs7xNk/1782741214-03a5f0675dfde9d311cb3eab35e410f0-1.png",
       "sourceHash": "7b1fb553d2512b6400573806f8e74edc2663d66d551a6a43616e74df5b5f7796",
@@ -8908,7 +9831,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "白倾颜"
+          "name": "白倾颜",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8941,6 +9865,132 @@
         }
       }
     },
+    "https://i.postimg.cc/d1p9vqPM/98a7a387-0a32-471f-bf07-b9117621a453.png": {
+      "sourceUrl": "https://i.postimg.cc/d1p9vqPM/98a7a387-0a32-471f-bf07-b9117621a453.png",
+      "sourceHash": "acd2c51d2f45c76004e7d125629e60aedcd2877104c3f818e193fb4a86e1e94b",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "阳宇",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/阳宇.portrait.ddcc5b.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B3%E5%AE%87.portrait.ddcc5b.webp",
+          "hash": "ddcc5b",
+          "outputHash": "ddcc5ba4ce2344957ecd2305e5df96034ae918ff94dd6e61509abd5d63ac2cac",
+          "width": 533,
+          "height": 800,
+          "bytes": 560562
+        },
+        "thumb": {
+          "key": "characters/images/阳宇.thumb.a70d22.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B3%E5%AE%87.thumb.a70d22.webp",
+          "hash": "a70d22",
+          "outputHash": "a70d22c521903a960ace463f143e9d07ceb0d4b7d6f7feb3c8e2bb08f39a6b83",
+          "width": 512,
+          "height": 768,
+          "bytes": 116216
+        },
+        "og": {
+          "key": "characters/images/阳宇.og.b3e7a8.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B3%E5%AE%87.og.b3e7a8.jpg",
+          "hash": "b3e7a8",
+          "outputHash": "b3e7a89e2f1a8358958b5efabf37226ccb33abd8d73932cb90c84d27fa232c0f",
+          "width": 512,
+          "height": 768,
+          "bytes": 105002
+        }
+      }
+    },
+    "https://i.postimg.cc/gjh1bS7B/a874b439-4ac2-4214-80f6-b9ca435d64b4.png": {
+      "sourceUrl": "https://i.postimg.cc/gjh1bS7B/a874b439-4ac2-4214-80f6-b9ca435d64b4.png",
+      "sourceHash": "fab825cef5724b0f3a6176ca0f73e9d65e00325fe0d6dc80aa02cef78eebe783",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "凌天辰",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/凌天辰.portrait.d2a754.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.portrait.d2a754.webp",
+          "hash": "d2a754",
+          "outputHash": "d2a75434a5c6bb15f370d16f6c18810e5875c4d097d0838f3dc2ef90c648c5ab",
+          "width": 533,
+          "height": 800,
+          "bytes": 592646
+        },
+        "thumb": {
+          "key": "characters/images/凌天辰.thumb.0ebbc5.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.thumb.0ebbc5.webp",
+          "hash": "0ebbc5",
+          "outputHash": "0ebbc5a2dcc9053b08d6c2a115d2a5c504d8f46d5bb351f6a69cb20a1434c1ab",
+          "width": 512,
+          "height": 768,
+          "bytes": 119502
+        },
+        "og": {
+          "key": "characters/images/凌天辰.og.6cba0e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E5%A4%A9%E8%BE%B0.og.6cba0e.jpg",
+          "hash": "6cba0e",
+          "outputHash": "6cba0e31ccd5a083e48dc195dcb55a48a23c4c6cd4f61f4777c5ababafc37ef2",
+          "width": 512,
+          "height": 768,
+          "bytes": 105045
+        }
+      }
+    },
+    "https://i.postimg.cc/Hndfw4nD/2-10.png": {
+      "sourceUrl": "https://i.postimg.cc/Hndfw4nD/2-10.png",
+      "sourceHash": "1f8b626222084fc4969b272b7d2b081e26f8c5c6a49e7879480b13844ea7ecb4",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "烈阳",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/烈阳.portrait.337efd.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%83%88%E9%98%B3.portrait.337efd.webp",
+          "hash": "337efd",
+          "outputHash": "337efde687a987077625d8000e74a25ed5251c56ef5c8049c1818af1d408fd4c",
+          "width": 533,
+          "height": 800,
+          "bytes": 585684
+        },
+        "thumb": {
+          "key": "characters/images/烈阳.thumb.2e4e2f.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%83%88%E9%98%B3.thumb.2e4e2f.webp",
+          "hash": "2e4e2f",
+          "outputHash": "2e4e2fe74c72da095514859fa7009d48758bcf5f223b45bea890990dae2862a2",
+          "width": 512,
+          "height": 768,
+          "bytes": 118966
+        },
+        "og": {
+          "key": "characters/images/烈阳.og.79b3ec.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%83%88%E9%98%B3.og.79b3ec.jpg",
+          "hash": "79b3ec",
+          "outputHash": "79b3ec25731247b27fee55fb241d366b5b82fc8b1030959775a3797713d4a93b",
+          "width": 512,
+          "height": 768,
+          "bytes": 105125
+        }
+      }
+    },
     "https://i.postimg.cc/hP27bzH5/9-1.png": {
       "sourceUrl": "https://i.postimg.cc/hP27bzH5/9-1.png",
       "sourceHash": "0a76b3f43fd31ae61aaf46bc042951cd152575604e4ebcd0bb3f19a37361eb3e",
@@ -8949,7 +9999,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "颜小落"
+          "name": "颜小落",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -8982,6 +10033,90 @@
         }
       }
     },
+    "https://i.postimg.cc/hvCch3sq/cf50bab3-8c4c-40a3-bfe6-9f62666bfdca.png": {
+      "sourceUrl": "https://i.postimg.cc/hvCch3sq/cf50bab3-8c4c-40a3-bfe6-9f62666bfdca.png",
+      "sourceHash": "52ad84e6f0082156ae52d90f1740c6bf6e76ef9e0ee61c99e0b3871dd9185c6f",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "玄虚",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/玄虚.portrait.41b4cf.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.portrait.41b4cf.webp",
+          "hash": "41b4cf",
+          "outputHash": "41b4cf058cbaa2b6c9d7f7d3a35c9a8b148f98a7f7973ae9b9dc6355e2be22e9",
+          "width": 533,
+          "height": 800,
+          "bytes": 643978
+        },
+        "thumb": {
+          "key": "characters/images/玄虚.thumb.76f3e8.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.thumb.76f3e8.webp",
+          "hash": "76f3e8",
+          "outputHash": "76f3e88d026d1cf1acfdb215ea1e740f86c41517d95b5d5e675a65dd1678ab44",
+          "width": 512,
+          "height": 768,
+          "bytes": 136422
+        },
+        "og": {
+          "key": "characters/images/玄虚.og.8f826f.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.og.8f826f.jpg",
+          "hash": "8f826f",
+          "outputHash": "8f826f91ea4686d383c9043a6996be2ef4207276ca656dc8b764f2098a3c4030",
+          "width": 512,
+          "height": 768,
+          "bytes": 121791
+        }
+      }
+    },
+    "https://i.postimg.cc/j5ZT2Fdr/1d3975d0-dcd9-49f8-8463-0f7d12286555.png": {
+      "sourceUrl": "https://i.postimg.cc/j5ZT2Fdr/1d3975d0-dcd9-49f8-8463-0f7d12286555.png",
+      "sourceHash": "43d99d4d716e58aca83878096bc9eada777a9b34f164b3485bef999971f165fe",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "构军",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/构军.portrait.8f78d9.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%84%E5%86%9B.portrait.8f78d9.webp",
+          "hash": "8f78d9",
+          "outputHash": "8f78d90e82d489ee50eb4a5704caed15616f61d308f0b6516248f39776911f26",
+          "width": 533,
+          "height": 800,
+          "bytes": 537134
+        },
+        "thumb": {
+          "key": "characters/images/构军.thumb.1f9a89.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%84%E5%86%9B.thumb.1f9a89.webp",
+          "hash": "1f9a89",
+          "outputHash": "1f9a8940a0a0c7f947d716345f285b34e96c77d8b1b1981478b30bd607c20b7c",
+          "width": 512,
+          "height": 768,
+          "bytes": 93448
+        },
+        "og": {
+          "key": "characters/images/构军.og.7f1dfb.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%84%E5%86%9B.og.7f1dfb.jpg",
+          "hash": "7f1dfb",
+          "outputHash": "7f1dfb2ff1ed8774ccec1dcdad911824dc50fccfedaa21b9ef867b18ea34ba16",
+          "width": 512,
+          "height": 768,
+          "bytes": 84544
+        }
+      }
+    },
     "https://i.postimg.cc/Jhycvcbd/1782467601-02b30792fbeb573622cd885b790c9cf6-1.png": {
       "sourceUrl": "https://i.postimg.cc/Jhycvcbd/1782467601-02b30792fbeb573622cd885b790c9cf6-1.png",
       "sourceHash": "f36b48321491583464c0f3ae07a9520d3c6e9f6c851d46395871071e29d92248",
@@ -8990,7 +10125,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "苏慕渊"
+          "name": "苏慕渊",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9023,6 +10159,132 @@
         }
       }
     },
+    "https://i.postimg.cc/JzHx6Dfw/file-000000005e5472078e3d1c621b29398d.png": {
+      "sourceUrl": "https://i.postimg.cc/JzHx6Dfw/file-000000005e5472078e3d1c621b29398d.png",
+      "sourceHash": "859ad7b4c8c68256d527efe585436d996eea0387ff028be33c542718e2bc8752",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "宋文",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/宋文.portrait.fddea1.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%8B%E6%96%87.portrait.fddea1.webp",
+          "hash": "fddea1",
+          "outputHash": "fddea15d139c0c835b13cc44bf425692cc830ac66b9613d07d12aaabc2a7f3b9",
+          "width": 533,
+          "height": 800,
+          "bytes": 522902
+        },
+        "thumb": {
+          "key": "characters/images/宋文.thumb.e27998.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%8B%E6%96%87.thumb.e27998.webp",
+          "hash": "e27998",
+          "outputHash": "e2799825cee02fbaaafa0c855a105f28ec25ac8639161a3e6d99bae95a60e9a0",
+          "width": 512,
+          "height": 768,
+          "bytes": 89110
+        },
+        "og": {
+          "key": "characters/images/宋文.og.7b291e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%8B%E6%96%87.og.7b291e.jpg",
+          "hash": "7b291e",
+          "outputHash": "7b291efcd4d9fe1f1e9e27a9d38e7720beab18b41cac2bf78ae8ac708fdb71e9",
+          "width": 512,
+          "height": 768,
+          "bytes": 80354
+        }
+      }
+    },
+    "https://i.postimg.cc/kgQYctry/17.png": {
+      "sourceUrl": "https://i.postimg.cc/kgQYctry/17.png",
+      "sourceHash": "57636906f9ff27c083fca3684290ee2e43dfb4a3f28420f70a9a6502cf1bca24",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "齐天麟",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/齐天麟.portrait.7cbe64.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.portrait.7cbe64.webp",
+          "hash": "7cbe64",
+          "outputHash": "7cbe64dc9ba69ad8116862293c05c35a33badaaf54cb55e578de5d1fed03a5d9",
+          "width": 674,
+          "height": 800,
+          "bytes": 756364
+        },
+        "thumb": {
+          "key": "characters/images/齐天麟.thumb.a2c795.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.thumb.a2c795.webp",
+          "hash": "a2c795",
+          "outputHash": "a2c795855e5ea46b0ac4155c6d4c06553419e0fc7faee9b28cdc3ef1f4d224b5",
+          "width": 647,
+          "height": 768,
+          "bytes": 143910
+        },
+        "og": {
+          "key": "characters/images/齐天麟.og.63f49b.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.og.63f49b.jpg",
+          "hash": "63f49b",
+          "outputHash": "63f49bfd3d8a8d9e6cdf0e17a204879a0a03087bfa5efab54c44f0315b6a8683",
+          "width": 512,
+          "height": 608,
+          "bytes": 85878
+        }
+      }
+    },
+    "https://i.postimg.cc/kgqzLyv1/355e3c51-546d-44df-adad-3088d7aaf27a.png": {
+      "sourceUrl": "https://i.postimg.cc/kgqzLyv1/355e3c51-546d-44df-adad-3088d7aaf27a.png",
+      "sourceHash": "8fedf9e8f1f0c8e670f06541c16e34c9f64b7e82ab3ea56a55ab403bc4baad31",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "慕容无尘",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/慕容无尘.portrait.e39e31.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E6%97%A0%E5%B0%98.portrait.e39e31.webp",
+          "hash": "e39e31",
+          "outputHash": "e39e31e4208b3522869cd5c92e04a9c379d23d602d159cf2f9eab2d5de412e5a",
+          "width": 533,
+          "height": 800,
+          "bytes": 499648
+        },
+        "thumb": {
+          "key": "characters/images/慕容无尘.thumb.1736fc.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E6%97%A0%E5%B0%98.thumb.1736fc.webp",
+          "hash": "1736fc",
+          "outputHash": "1736fc19e1c06e462b932f6112085d4331702ac2f796056fc05d18778ad01695",
+          "width": 512,
+          "height": 768,
+          "bytes": 83286
+        },
+        "og": {
+          "key": "characters/images/慕容无尘.og.c03e55.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E6%97%A0%E5%B0%98.og.c03e55.jpg",
+          "hash": "c03e55",
+          "outputHash": "c03e55335c1621bd2e36f562130acfa0bc9a83cb28e33e753e5d0bdf7074912d",
+          "width": 512,
+          "height": 768,
+          "bytes": 79918
+        }
+      }
+    },
     "https://i.postimg.cc/kgTfkgL8/file-000000005fac71fba349f383259a100a.png": {
       "sourceUrl": "https://i.postimg.cc/kgTfkgL8/file-000000005fac71fba349f383259a100a.png",
       "sourceHash": "82d455b9a451c1ebfd1b47ca783d10a9b1d2bf8505e75f912596712899a2da49",
@@ -9031,7 +10293,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "燕重微"
+          "name": "燕重微",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9064,6 +10327,48 @@
         }
       }
     },
+    "https://i.postimg.cc/KY9FvW8D/20127407-c254-4c54-849d-90a4c80baa99.png": {
+      "sourceUrl": "https://i.postimg.cc/KY9FvW8D/20127407-c254-4c54-849d-90a4c80baa99.png",
+      "sourceHash": "a6bd80858bdc249d2868134efa6cd25ecc17db881819ad11d56c9096e63f77eb",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "韩立",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/韩立.portrait.1c7c48.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.1c7c48.webp",
+          "hash": "1c7c48",
+          "outputHash": "1c7c480f9813db49cb86c48cca47d2fbf0bfc7264ebebea41fbe6b715cdca7f5",
+          "width": 533,
+          "height": 800,
+          "bytes": 533622
+        },
+        "thumb": {
+          "key": "characters/images/韩立.thumb.6bb666.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.6bb666.webp",
+          "hash": "6bb666",
+          "outputHash": "6bb6662c569f847dfea24c2ee7af7ee94143e679404913f62c610902d5c67013",
+          "width": 512,
+          "height": 768,
+          "bytes": 100860
+        },
+        "og": {
+          "key": "characters/images/韩立.og.937110.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.937110.jpg",
+          "hash": "937110",
+          "outputHash": "9371102fc8d604b51854c3a28ffebf4b59d440427691466c40f292e8f81fb518",
+          "width": 512,
+          "height": 768,
+          "bytes": 93397
+        }
+      }
+    },
     "https://i.postimg.cc/L5tjpm6Y/1-10.png": {
       "sourceUrl": "https://i.postimg.cc/L5tjpm6Y/1-10.png",
       "sourceHash": "813eae0cf86ffbf7a3329dd14af2322a4454fae0645a479d3d7260854452ecd9",
@@ -9072,7 +10377,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "幽梦"
+          "name": "幽梦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9105,6 +10411,90 @@
         }
       }
     },
+    "https://i.postimg.cc/LXNqSDry/48e1362c-2ce5-46b2-9052-24da8f5520b7.png": {
+      "sourceUrl": "https://i.postimg.cc/LXNqSDry/48e1362c-2ce5-46b2-9052-24da8f5520b7.png",
+      "sourceHash": "d640df6f34f8fdb37897561b40057719325b88322c9eec47c26dd425a5d7d98c",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "龙傲飞",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/龙傲飞.portrait.99bab8.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BE%99%E5%82%B2%E9%A3%9E.portrait.99bab8.webp",
+          "hash": "99bab8",
+          "outputHash": "99bab807c156de62745a321ebb0c284e73867790bdcca7aa97a5b0a25fd843c6",
+          "width": 533,
+          "height": 800,
+          "bytes": 588790
+        },
+        "thumb": {
+          "key": "characters/images/龙傲飞.thumb.5ef3ab.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BE%99%E5%82%B2%E9%A3%9E.thumb.5ef3ab.webp",
+          "hash": "5ef3ab",
+          "outputHash": "5ef3ab0dd844e9ed1a02bd1bf004a2f57506f53e4a18d6e992dc212a92e6c926",
+          "width": 512,
+          "height": 768,
+          "bytes": 126438
+        },
+        "og": {
+          "key": "characters/images/龙傲飞.og.2a9f0c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BE%99%E5%82%B2%E9%A3%9E.og.2a9f0c.jpg",
+          "hash": "2a9f0c",
+          "outputHash": "2a9f0cf8964c8963eb99d90b434e167e62aca7539052b817c7d145290301866b",
+          "width": 512,
+          "height": 768,
+          "bytes": 109625
+        }
+      }
+    },
+    "https://i.postimg.cc/MKb130Tv/content-13.png": {
+      "sourceUrl": "https://i.postimg.cc/MKb130Tv/content-13.png",
+      "sourceHash": "ac873d27a9e7151d3d90e15646c83d7d816687dd96b2900037bdbd426b1d81d7",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "阴罗",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/阴罗.portrait.f024ae.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B4%E7%BD%97.portrait.f024ae.webp",
+          "hash": "f024ae",
+          "outputHash": "f024ae6b92724f8337da91aa0501caf6c250961d30644b51d57a0ebba2c3d480",
+          "width": 533,
+          "height": 800,
+          "bytes": 503096
+        },
+        "thumb": {
+          "key": "characters/images/阴罗.thumb.0d372d.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B4%E7%BD%97.thumb.0d372d.webp",
+          "hash": "0d372d",
+          "outputHash": "0d372d9f65ba0805c21adb1d3603fcfdc8e01d8085b9356967caea39f8675913",
+          "width": 512,
+          "height": 768,
+          "bytes": 82146
+        },
+        "og": {
+          "key": "characters/images/阴罗.og.234c7e.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%98%B4%E7%BD%97.og.234c7e.jpg",
+          "hash": "234c7e",
+          "outputHash": "234c7e2e7cb5272fee8f931f734c2dd511dbed82043f69daacf877cd283083ed",
+          "width": 512,
+          "height": 768,
+          "bytes": 82493
+        }
+      }
+    },
     "https://i.postimg.cc/mknY2PNG/a44c6c6b-463e-4ae7-bb38-407fdaa1a201.png": {
       "sourceUrl": "https://i.postimg.cc/mknY2PNG/a44c6c6b-463e-4ae7-bb38-407fdaa1a201.png",
       "sourceHash": "55ddb2db826d13a3aa77eecade6d09cf761aa68e7e56a7ba9e215e93af153db3",
@@ -9113,7 +10503,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "代安池"
+          "name": "代安池",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9154,7 +10545,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "樊月汐"
+          "name": "樊月汐",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9195,7 +10587,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "姜梦"
+          "name": "姜梦",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9236,7 +10629,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "云初未来"
+          "name": "云初未来",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9269,6 +10663,48 @@
         }
       }
     },
+    "https://i.postimg.cc/PNGdn85P/9-1.png": {
+      "sourceUrl": "https://i.postimg.cc/PNGdn85P/9-1.png",
+      "sourceHash": "8fc0be7b525f5fba4b8b492aa6c026f20892299ebdbc10ec08a6320a468c381a",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "秦无夜",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/秦无夜.portrait.b9b6f0.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.portrait.b9b6f0.webp",
+          "hash": "b9b6f0",
+          "outputHash": "b9b6f0a4880dd9072cf0d81bafff87b0a74965b3511dd64b7fd5f73b119eb07b",
+          "width": 533,
+          "height": 800,
+          "bytes": 546320
+        },
+        "thumb": {
+          "key": "characters/images/秦无夜.thumb.465393.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.thumb.465393.webp",
+          "hash": "465393",
+          "outputHash": "46539309d71d7f019bebe165e51cc95db7fecfcecd18010a3d66892026a5b92d",
+          "width": 512,
+          "height": 768,
+          "bytes": 91702
+        },
+        "og": {
+          "key": "characters/images/秦无夜.og.c3ba1a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.c3ba1a.jpg",
+          "hash": "c3ba1a",
+          "outputHash": "c3ba1a4abfaa057e51885f086961781ff90beeab9c1c67a3dff86b0012a8e772",
+          "width": 512,
+          "height": 768,
+          "bytes": 86431
+        }
+      }
+    },
     "https://i.postimg.cc/Pqymc3cp/c8741b7d7056417ea5707ea529c55461-2.png": {
       "sourceUrl": "https://i.postimg.cc/Pqymc3cp/c8741b7d7056417ea5707ea529c55461-2.png",
       "sourceHash": "8fcf69b1ad6762a7095ce4e95672190e026c9715aa7ce312769c7c31c6010796",
@@ -9277,7 +10713,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "卡斯蒂利亚·哈布斯堡"
+          "name": "卡斯蒂利亚·哈布斯堡",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9310,6 +10747,468 @@
         }
       }
     },
+    "https://i.postimg.cc/PrFmYXVV/76470027-f091-4130-ab6a-e111f81abb59.png": {
+      "sourceUrl": "https://i.postimg.cc/PrFmYXVV/76470027-f091-4130-ab6a-e111f81abb59.png",
+      "sourceHash": "fa0b02684a45ac7053bac6bfd16a2bf123ab974289686b692d4f4f5ff2093a18",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "白小纯",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/白小纯.portrait.a4efe1.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E5%B0%8F%E7%BA%AF.portrait.a4efe1.webp",
+          "hash": "a4efe1",
+          "outputHash": "a4efe1289d7242ea279bdb754412ebbbf753c08dc413cc9862e7d74fa1fa2d1e",
+          "width": 533,
+          "height": 800,
+          "bytes": 536302
+        },
+        "thumb": {
+          "key": "characters/images/白小纯.thumb.46a3a9.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E5%B0%8F%E7%BA%AF.thumb.46a3a9.webp",
+          "hash": "46a3a9",
+          "outputHash": "46a3a9c4f1228d7ad0b0b330cbfe5329324dcbf8dae755912134838fe67d4e8f",
+          "width": 512,
+          "height": 768,
+          "bytes": 101724
+        },
+        "og": {
+          "key": "characters/images/白小纯.og.aaf0f1.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.aaf0f1.jpg",
+          "hash": "aaf0f1",
+          "outputHash": "aaf0f19dd5abd8ace297c9f73c00756f1ffecbd46ed592e7493735956b01916c",
+          "width": 512,
+          "height": 768,
+          "bytes": 95445
+        }
+      }
+    },
+    "https://i.postimg.cc/pXP0qLZh/90f5f6d8-e93a-4546-a370-d0e0fcea96c8.png": {
+      "sourceUrl": "https://i.postimg.cc/pXP0qLZh/90f5f6d8-e93a-4546-a370-d0e0fcea96c8.png",
+      "sourceHash": "826539b23545f0cbe436bcb5362b5920357b8d9633478590e9d4a9b0ed99a969",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "苏辰",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/苏辰.portrait.8100c6.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E8%BE%B0.portrait.8100c6.webp",
+          "hash": "8100c6",
+          "outputHash": "8100c6f519fe9d55279bf55c61a54bcb53c261c7f6b8cee1aa90ba3d8e70958f",
+          "width": 533,
+          "height": 800,
+          "bytes": 492064
+        },
+        "thumb": {
+          "key": "characters/images/苏辰.thumb.254855.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E8%BE%B0.thumb.254855.webp",
+          "hash": "254855",
+          "outputHash": "254855c39bdc781093c4c965da5cb95a47ba68a4d7e710c4f544c531a0db83ad",
+          "width": 512,
+          "height": 768,
+          "bytes": 84626
+        },
+        "og": {
+          "key": "characters/images/苏辰.og.a3aa4d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E8%BE%B0.og.a3aa4d.jpg",
+          "hash": "a3aa4d",
+          "outputHash": "a3aa4d57a239d3aa95bab2c73a0bd259261917b2ace87430d17d8327dac9b2d7",
+          "width": 512,
+          "height": 768,
+          "bytes": 84814
+        }
+      }
+    },
+    "https://i.postimg.cc/RV33rcXx/1-25.png": {
+      "sourceUrl": "https://i.postimg.cc/RV33rcXx/1-25.png",
+      "sourceHash": "99d4a395ef760c5ea2cd642ca9f2b0901f44e19ef5dae613df4e16c67aaa8370",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "玄清",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/玄清.portrait.c6c9ae.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E6%B8%85.portrait.c6c9ae.webp",
+          "hash": "c6c9ae",
+          "outputHash": "c6c9aedf236108f056a7ce19c050da6d2940db2c1726d229b70db6826c2b1367",
+          "width": 533,
+          "height": 800,
+          "bytes": 543924
+        },
+        "thumb": {
+          "key": "characters/images/玄清.thumb.01c473.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E6%B8%85.thumb.01c473.webp",
+          "hash": "01c473",
+          "outputHash": "01c47361dc6bdc5921615ea24cf55a8b39d50a1ec392002bfe2b264f538ca10f",
+          "width": 512,
+          "height": 768,
+          "bytes": 105742
+        },
+        "og": {
+          "key": "characters/images/玄清.og.03ae9d.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E6%B8%85.og.03ae9d.jpg",
+          "hash": "03ae9d",
+          "outputHash": "03ae9dc32f8b970a0a1851d092ccbe67fe872ebf7177e03a02cd6eb27dcb94fd",
+          "width": 512,
+          "height": 768,
+          "bytes": 98689
+        }
+      }
+    },
+    "https://i.postimg.cc/ryHm9Dc7/2-9.png": {
+      "sourceUrl": "https://i.postimg.cc/ryHm9Dc7/2-9.png",
+      "sourceHash": "e4543e8d4143e3ac95837979632704c50cc81addaf6a28d8b06341a3b92436f1",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "噬魂",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/噬魂.portrait.dbfcd0.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.portrait.dbfcd0.webp",
+          "hash": "dbfcd0",
+          "outputHash": "dbfcd06a2e90c9b1c8f382f1dd5a77610ad8fce1793ac73151738bb7fd192af7",
+          "width": 533,
+          "height": 800,
+          "bytes": 549434
+        },
+        "thumb": {
+          "key": "characters/images/噬魂.thumb.582d44.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.thumb.582d44.webp",
+          "hash": "582d44",
+          "outputHash": "582d4473805e601e252ff75f3c4fbd58054a80a28ac3ff63e201c33ee7516a3d",
+          "width": 512,
+          "height": 768,
+          "bytes": 100838
+        },
+        "og": {
+          "key": "characters/images/噬魂.og.704539.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.og.704539.jpg",
+          "hash": "704539",
+          "outputHash": "704539c8ac92e9965f5fdebcf109fcb0e320037ccf1a6e356ea678a60a65164d",
+          "width": 512,
+          "height": 768,
+          "bytes": 91627
+        }
+      }
+    },
+    "https://i.postimg.cc/sfLFLSMZ/3f4a26ce-7bdf-466d-aac0-eac533ba7d44.png": {
+      "sourceUrl": "https://i.postimg.cc/sfLFLSMZ/3f4a26ce-7bdf-466d-aac0-eac533ba7d44.png",
+      "sourceHash": "5b8b8fa7a1cf336a0ed67496189e4059e83a395641db1605054ca401fee51538",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "王林",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/王林.portrait.bddf59.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%8B%E6%9E%97.portrait.bddf59.webp",
+          "hash": "bddf59",
+          "outputHash": "bddf597a56126b25017ed4554349446e7cc7b42ac7674d102f1383f32844c348",
+          "width": 533,
+          "height": 800,
+          "bytes": 511584
+        },
+        "thumb": {
+          "key": "characters/images/王林.thumb.84379e.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%8B%E6%9E%97.thumb.84379e.webp",
+          "hash": "84379e",
+          "outputHash": "84379e767a490a93b2a5242b7071d96a883e6b30eefd229c261ef628d605052a",
+          "width": 512,
+          "height": 768,
+          "bytes": 88428
+        },
+        "og": {
+          "key": "characters/images/王林.og.72cef9.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%8B%E6%9E%97.og.72cef9.jpg",
+          "hash": "72cef9",
+          "outputHash": "72cef92638134eceb4ff662e6af7325bce4d632435685fc2604f79142a8215ff",
+          "width": 512,
+          "height": 768,
+          "bytes": 84713
+        }
+      }
+    },
+    "https://i.postimg.cc/SNqM9XGw/bd25cca4-d52a-4a99-a8ee-c751c35b2771.png": {
+      "sourceUrl": "https://i.postimg.cc/SNqM9XGw/bd25cca4-d52a-4a99-a8ee-c751c35b2771.png",
+      "sourceHash": "ba36bf6a6a1e6cf692b8768d287311c1a98c473e0e816740d4ffc71644dc0305",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "元容",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/元容.portrait.69ab0b.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.portrait.69ab0b.webp",
+          "hash": "69ab0b",
+          "outputHash": "69ab0bdddb1b0c525b8cd21c09049d0fa43dd6702b5a54b0be0848c75bb0f0dd",
+          "width": 533,
+          "height": 800,
+          "bytes": 540266
+        },
+        "thumb": {
+          "key": "characters/images/元容.thumb.96c5b8.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.thumb.96c5b8.webp",
+          "hash": "96c5b8",
+          "outputHash": "96c5b87f3777697071eabdaf25deca0d80bec6f13fcf949b3bf9c034bfb2a60c",
+          "width": 512,
+          "height": 768,
+          "bytes": 102456
+        },
+        "og": {
+          "key": "characters/images/元容.og.fbcbec.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.og.fbcbec.jpg",
+          "hash": "fbcbec",
+          "outputHash": "fbcbec0f52d120e29020aadc337184bee15a74ee5df790c8ae0f39824ced9141",
+          "width": 512,
+          "height": 768,
+          "bytes": 94991
+        }
+      }
+    },
+    "https://i.postimg.cc/sXDFk4Pn/2bc928d7-82ed-4158-80bd-f37d0884771f.png": {
+      "sourceUrl": "https://i.postimg.cc/sXDFk4Pn/2bc928d7-82ed-4158-80bd-f37d0884771f.png",
+      "sourceHash": "4204a775539ce437d560b47a6c9c3bcaa1ec3388e87d5b1f40267918bbbd4611",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "晏青",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/晏青.portrait.f8e4c0.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.portrait.f8e4c0.webp",
+          "hash": "f8e4c0",
+          "outputHash": "f8e4c082239f6ad9634802d3c17585911df9461d0e10c9869fd0e516e15c1968",
+          "width": 533,
+          "height": 800,
+          "bytes": 527318
+        },
+        "thumb": {
+          "key": "characters/images/晏青.thumb.d25cff.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.thumb.d25cff.webp",
+          "hash": "d25cff",
+          "outputHash": "d25cff04e8aa88db64abc1cb0ccd0a80efd4e178d5b6e799c68e92edd524aabf",
+          "width": 512,
+          "height": 768,
+          "bytes": 97574
+        },
+        "og": {
+          "key": "characters/images/晏青.og.98eaf9.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.og.98eaf9.jpg",
+          "hash": "98eaf9",
+          "outputHash": "98eaf9fafb07ff78b1e1b4b08de1686778753c588cba2e1b7971bc0109612dd2",
+          "width": 512,
+          "height": 768,
+          "bytes": 93023
+        }
+      }
+    },
+    "https://i.postimg.cc/sxkNgYWS/e8079d39-152b-4a10-8f10-d5c85652d5d4.png": {
+      "sourceUrl": "https://i.postimg.cc/sxkNgYWS/e8079d39-152b-4a10-8f10-d5c85652d5d4.png",
+      "sourceHash": "76c64bca7d97b28fa7cf1cba5bd3814ec325a45f83417e9bbcad4680904af51c",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "辟易川",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/辟易川.portrait.f94878.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%BE%9F%E6%98%93%E5%B7%9D.portrait.f94878.webp",
+          "hash": "f94878",
+          "outputHash": "f94878cd159794b4ae62de122d09781dec96f3d0af9713ce067b790d2af84a34",
+          "width": 533,
+          "height": 800,
+          "bytes": 531470
+        },
+        "thumb": {
+          "key": "characters/images/辟易川.thumb.0d25a5.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%BE%9F%E6%98%93%E5%B7%9D.thumb.0d25a5.webp",
+          "hash": "0d25a5",
+          "outputHash": "0d25a51490c496093ea12cec3edf2655e99eb61491ac25d83f393d05a6e28d6e",
+          "width": 512,
+          "height": 768,
+          "bytes": 102942
+        },
+        "og": {
+          "key": "characters/images/辟易川.og.3b77a3.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%BE%9F%E6%98%93%E5%B7%9D.og.3b77a3.jpg",
+          "hash": "3b77a3",
+          "outputHash": "3b77a395bc7f1bcd653739e85a75a002a085ab822da53179d2c189b27fd9de98",
+          "width": 512,
+          "height": 768,
+          "bytes": 96500
+        }
+      }
+    },
+    "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png": {
+      "sourceUrl": "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png",
+      "sourceHash": "a39c5c197c056da6f8b2db0cc0b81b36d73df7dd2eae6e6247c2d65ba72b7918",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "广慧",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/广慧.portrait.a23ec7.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.portrait.a23ec7.webp",
+          "hash": "a23ec7",
+          "outputHash": "a23ec7a01e03ea93dedf514daced0a1ae440540fbfd472d26e8405566f3ab197",
+          "width": 533,
+          "height": 800,
+          "bytes": 593384
+        },
+        "thumb": {
+          "key": "characters/images/广慧.thumb.afb757.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.thumb.afb757.webp",
+          "hash": "afb757",
+          "outputHash": "afb757906dd35e0f212eba0c7457978d20c7b98f413a44f885dae8b219650b99",
+          "width": 512,
+          "height": 768,
+          "bytes": 126136
+        },
+        "og": {
+          "key": "characters/images/广慧.og.0a9d22.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.og.0a9d22.jpg",
+          "hash": "0a9d22",
+          "outputHash": "0a9d2259b63c57f4c87504637f1a582426ffc23ecd627bede7924efee3753a15",
+          "width": 512,
+          "height": 768,
+          "bytes": 110556
+        }
+      }
+    },
+    "https://i.postimg.cc/Vv0DbJBM/3-3.png": {
+      "sourceUrl": "https://i.postimg.cc/Vv0DbJBM/3-3.png",
+      "sourceHash": "ed761dc81e612e70762c596b7a191f4c5fa94acd3aa10ef5eab5e47140a4a5b0",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "顾幽梵",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/顾幽梵.portrait.2528ca.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E5%B9%BD%E6%A2%B5.portrait.2528ca.webp",
+          "hash": "2528ca",
+          "outputHash": "2528cabdfcbd980f1bd3e46e1d6a9e13545fddea9ca8c3b4db4ede401c003a11",
+          "width": 640,
+          "height": 800,
+          "bytes": 666118
+        },
+        "thumb": {
+          "key": "characters/images/顾幽梵.thumb.3489f0.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E5%B9%BD%E6%A2%B5.thumb.3489f0.webp",
+          "hash": "3489f0",
+          "outputHash": "3489f0d525ed392c4d1d027de13728a835dfe616ac50293da7f852bd5e5c03d3",
+          "width": 614,
+          "height": 768,
+          "bytes": 129632
+        },
+        "og": {
+          "key": "characters/images/顾幽梵.og.95bb83.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E5%B9%BD%E6%A2%B5.og.95bb83.jpg",
+          "hash": "95bb83",
+          "outputHash": "95bb83174b5fb22e1615b0098057a052b6baf5182aee9b1c2d64c4051a08f377",
+          "width": 512,
+          "height": 640,
+          "bytes": 86557
+        }
+      }
+    },
+    "https://i.postimg.cc/W3jrThtw/175b2a95-f5d4-4a33-8c86-c4205f5be4e6.png": {
+      "sourceUrl": "https://i.postimg.cc/W3jrThtw/175b2a95-f5d4-4a33-8c86-c4205f5be4e6.png",
+      "sourceHash": "61807a04f4bfb9b4498ccf81f98f214c01b36bc3c9a92b50688ae87dd7f28aac",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "石昊",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/石昊.portrait.510a9d.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.portrait.510a9d.webp",
+          "hash": "510a9d",
+          "outputHash": "510a9d8ea910ab33f49fc05e4e863801942c6c5a547e6e7b4599d7db42ba1e28",
+          "width": 533,
+          "height": 800,
+          "bytes": 486342
+        },
+        "thumb": {
+          "key": "characters/images/石昊.thumb.3f88a6.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.thumb.3f88a6.webp",
+          "hash": "3f88a6",
+          "outputHash": "3f88a6822dcebd3fe3e16baa9b501564e9c743541c5ad857ccbf64f7d4e62fed",
+          "width": 512,
+          "height": 768,
+          "bytes": 89930
+        },
+        "og": {
+          "key": "characters/images/石昊.og.0229a4.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.og.0229a4.jpg",
+          "hash": "0229a4",
+          "outputHash": "0229a4c45665926dd102875348bb16450c559340b3246c8e4e45869dd12bfad5",
+          "width": 512,
+          "height": 768,
+          "bytes": 85340
+        }
+      }
+    },
     "https://i.postimg.cc/Xqts1HPG/mmexport1782276180132.jpg": {
       "sourceUrl": "https://i.postimg.cc/Xqts1HPG/mmexport1782276180132.jpg",
       "sourceHash": "924d8c5e9ab42d6b635ecaf62b515a2bfe3d39600e45f17ea8e3626983dd2089",
@@ -9318,7 +11217,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "李铭"
+          "name": "李铭",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9351,6 +11251,90 @@
         }
       }
     },
+    "https://i.postimg.cc/Y913z5Lh/9029c056-d311-4ffb-8e56-512ec5050cdc.png": {
+      "sourceUrl": "https://i.postimg.cc/Y913z5Lh/9029c056-d311-4ffb-8e56-512ec5050cdc.png",
+      "sourceHash": "a1a12bea588b149bd92a328eb79c1a5d425ada33ef8405134babb8c012d844d5",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "炎帝",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/炎帝.portrait.4178d3.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.portrait.4178d3.webp",
+          "hash": "4178d3",
+          "outputHash": "4178d35554c892a9c9f5e7a6b6a99aeceba3156c32d7576767ca5ed2679593b8",
+          "width": 533,
+          "height": 800,
+          "bytes": 653446
+        },
+        "thumb": {
+          "key": "characters/images/炎帝.thumb.3e76f2.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.thumb.3e76f2.webp",
+          "hash": "3e76f2",
+          "outputHash": "3e76f25a093564c0fb695ada01138f0bcf9deb8b6c630311ec80a295edebd7c1",
+          "width": 512,
+          "height": 768,
+          "bytes": 142396
+        },
+        "og": {
+          "key": "characters/images/炎帝.og.234d5a.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.og.234d5a.jpg",
+          "hash": "234d5a",
+          "outputHash": "234d5a086b58e692f5a6a18af4fe031771762a7de076ddf819a5dc15514a5938",
+          "width": 512,
+          "height": 768,
+          "bytes": 123986
+        }
+      }
+    },
+    "https://i.postimg.cc/YCqsqCGZ/08ad214f-c685-4dd9-b7ec-aaec20167ec1.png": {
+      "sourceUrl": "https://i.postimg.cc/YCqsqCGZ/08ad214f-c685-4dd9-b7ec-aaec20167ec1.png",
+      "sourceHash": "d0da33be97a14c40068ee94438b7b18bef41729d2ea867ad26cbd9c27cbfb5b0",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "姬昊天",
+          "portraitVariant": "female"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/姬昊天.portrait.b5bcb9.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E6%98%8A%E5%A4%A9.portrait.b5bcb9.webp",
+          "hash": "b5bcb9",
+          "outputHash": "b5bcb9bbaaa742592d04e6dcce3212c242d975bb2ea49b852e7dd968558d8287",
+          "width": 533,
+          "height": 800,
+          "bytes": 510802
+        },
+        "thumb": {
+          "key": "characters/images/姬昊天.thumb.72297e.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E6%98%8A%E5%A4%A9.thumb.72297e.webp",
+          "hash": "72297e",
+          "outputHash": "72297e5721c647750e4bff0ba49650a5445386364883d45c5b502e280b690095",
+          "width": 512,
+          "height": 768,
+          "bytes": 93912
+        },
+        "og": {
+          "key": "characters/images/姬昊天.og.19d03c.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.19d03c.jpg",
+          "hash": "19d03c",
+          "outputHash": "19d03c6f33bf8a24e8e91a44d6ca44640152dee4e7e260aba23b5fba90cbeb04",
+          "width": 512,
+          "height": 768,
+          "bytes": 88113
+        }
+      }
+    },
     "https://i.postimg.cc/YqCv92hm/3-3.png": {
       "sourceUrl": "https://i.postimg.cc/YqCv92hm/3-3.png",
       "sourceHash": "a108820dbf00f9f987b9e6a3cfdf4a311819936eadb2d9cfe551dcdb269810ff",
@@ -9359,7 +11343,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "桃幽"
+          "name": "桃幽",
+          "portraitVariant": "male"
         }
       ],
       "variants": {
@@ -9400,7 +11385,8 @@
       "usages": [
         {
           "version": "v52",
-          "name": "顾清清"
+          "name": "顾清清",
+          "portraitVariant": "male"
         }
       ],
       "variants": {

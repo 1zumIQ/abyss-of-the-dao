@@ -1,5 +1,7 @@
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
+import { characterOgImageFor } from '../domain/character';
+import { findDatasetCharacterByName } from './dataset';
 import type { ShareStore } from './share-store';
 
 describe('OG route', () => {
@@ -45,6 +47,42 @@ describe('OG route', () => {
       expect.stringMatching(/\/characters\/images\/%E5%B0%8FD\.og\.[a-f0-9]{6}\.jpg$/),
     ]));
     expect(imageSources.some((src) => src.includes('/characters/images/') && src.endsWith('.webp'))).toBe(false);
+  });
+
+  it('uses female OG portraits for direct portrait=female requests when available', async () => {
+    const rendered: unknown[] = [];
+    const handler = createTestHandler(rendered);
+    const character = await findDatasetCharacterByName('v52', '韩立');
+    if (!character) throw new Error('Expected 韩立 in v52 dataset');
+
+    const response = await handler.GET(new Request('https://example.test/api/og?name=%E9%9F%A9%E7%AB%8B&version=v52&portrait=female'));
+    const expectedImageUrl = new URL(characterOgImageFor(character, 'female'), 'https://example.test').toString();
+
+    expect(response.status).toBe(200);
+    expect(collectImageSources(rendered[0])).toContain(expectedImageUrl);
+  });
+
+  it('uses female OG portraits from stored short-share payloads when available', async () => {
+    const rendered: unknown[] = [];
+    const handler = createTestHandler(rendered, {
+      async get() {
+        return {
+          schemaVersion: 1,
+          name: '韩立',
+          version: 'v52',
+          portrait: 'female',
+          createdAt: '2026-06-10T00:00:00.000Z',
+        };
+      },
+    });
+    const character = await findDatasetCharacterByName('v52', '韩立');
+    if (!character) throw new Error('Expected 韩立 in v52 dataset');
+
+    const response = await handler.GET(new Request('https://example.test/api/og?share=portrait123'));
+    const expectedImageUrl = new URL(characterOgImageFor(character, 'female'), 'https://example.test').toString();
+
+    expect(response.status).toBe(200);
+    expect(collectImageSources(rendered[0])).toContain(expectedImageUrl);
   });
 
   it('passes configured CJK fonts to ImageResponse', async () => {

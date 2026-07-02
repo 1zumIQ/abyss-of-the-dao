@@ -1,5 +1,6 @@
 import 'server-only';
 import { LEGACY_SHARE_VERSION_KEY, type VersionKey } from '../config/versions';
+import { normalizePortraitVariant } from '../domain/character';
 import {
   normalizeDirectShareText,
   normalizeShareFragment,
@@ -39,13 +40,15 @@ function directShareLanding({
   const message = normalizeShareMessage(normalizeDirectShareText(firstSearchParam(searchParams.message)));
   const fragment = normalizeShareFragment(normalizeDirectShareText(firstSearchParam(searchParams.fragment)));
   const rev = fragment ? 2 : normalizeShareRev(firstSearchParam(searchParams.rev));
+  const portrait = normalizePortraitVariant(firstSearchParam(searchParams.portrait));
 
-  if (!message && !fragment && !rev) return undefined;
+  if (!message && !fragment && !rev && !portrait) return undefined;
 
   return normalizeShareLandingPayload({
     name: routeName,
     version: routeVersion,
     ...(rev ? { rev } : {}),
+    ...(portrait ? { portrait } : {}),
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),
   }) ?? undefined;

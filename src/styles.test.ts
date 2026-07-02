@@ -208,6 +208,20 @@ describe('styles', () => {
     expect(actionsRule).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
+  it('keeps portrait variant switch above image preview layers', () => {
+    const switchRule = readRule('.c-portrait-switch');
+    const modalMediaRule = readRule('.c-character-modal__media');
+    const detailPortraitRule = readRule('.c-character-detail__portrait-frame');
+
+    expect(switchRule).toContain('z-index: var(--z-modal-absolute);');
+    expect(switchRule).toContain('background: rgba(8, 11, 7, 0.92);');
+    expect(switchRule).toContain('pointer-events: auto;');
+    expect(readRule('.c-portrait-switch__button')).toContain('color: rgba(248, 237, 203, 0.9);');
+    expect(modalMediaRule).toContain('isolation: isolate;');
+    expect(detailPortraitRule).toContain('isolation: isolate;');
+    expect(switchRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
   it('gives standalone character detail pages a responsive mobile-first shell', () => {
     const mobileMarker = '@media (max-width: 45rem)';
     const detailRules = readRulesWithSelectorPrefix('.c-character-detail').join('\n');
