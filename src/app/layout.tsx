@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from 'next';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../components/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '../components/RouteModalCoordinator';
@@ -50,6 +52,8 @@ export default function RootLayout({
             </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>
+        <SpeedInsights />
+        <Analytics />
       </body>
     </html>
   );

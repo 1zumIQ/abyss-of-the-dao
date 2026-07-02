@@ -16,6 +16,7 @@ const notFoundMock = jest.fn(() => {
 jest.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
+  useParams: jest.fn(() => ({})),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: jest.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -47,11 +48,20 @@ describe('character detail route', () => {
     expect(source).not.toContain('includeAliases: true');
   });
 
-  it('keeps analytics and speed instrumentation on hard detail pages', () => {
-    const source = readFileSync(join(root, 'src/app/[version]/characters/[name]/page.tsx'), 'utf8');
+  it('keeps Vercel observability instrumentation in the root layout only', () => {
+    const rootLayoutSource = readFileSync(join(root, 'src/app/layout.tsx'), 'utf8');
+    const pageSources = [
+      'src/app/[version]/(gallery)/page.tsx',
+      'src/app/share/share-page.tsx',
+      'src/app/[version]/characters/[name]/page.tsx',
+    ].map((path) => readFileSync(join(root, path), 'utf8'));
 
-    expect(source).toContain('<SpeedInsights />');
-    expect(source).toContain('<Analytics />');
+    expect(rootLayoutSource).toContain("from '@vercel/analytics/next'");
+    expect(rootLayoutSource).toContain("from '@vercel/speed-insights/next'");
+    expect(rootLayoutSource).toContain('<SpeedInsights />');
+    expect(rootLayoutSource).toContain('<Analytics />');
+    expect(pageSources.join('\n')).not.toContain('@vercel/analytics');
+    expect(pageSources.join('\n')).not.toContain('@vercel/speed-insights');
   });
 
   it('renders a canonical character route as a standalone detail page', async () => {
