@@ -896,6 +896,11 @@ export interface CharacterDetailContentProps {
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
+  portraitFallbackLayer?: {
+    image: string;
+    blurImage?: string;
+    isReleasing: boolean;
+  } | null;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -938,6 +943,7 @@ export function CharacterDetailContent({
   activePortraitVariant,
   sharePortraitVariant,
   onPortraitVariantChange,
+  portraitFallbackLayer,
 }: CharacterDetailContentProps) {
   const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
   const allMatchableNames = useMemo(() => {
@@ -1004,6 +1010,24 @@ export function CharacterDetailContent({
       ) : null}
 
       <div className="c-character-modal__media" style={mediaStyle}>
+        {portraitFallbackLayer ? (
+          <div
+            className={`c-character-modal__portrait-fallback${portraitFallbackLayer.isReleasing ? ' is-releasing' : ''}`}
+            aria-hidden="true"
+          >
+            {portraitFallbackLayer.blurImage ? (
+              <div
+                className="c-character-modal__portrait-fallback-blur"
+                style={{ backgroundImage: `url(${portraitFallbackLayer.blurImage})` }}
+              />
+            ) : null}
+            <img
+              src={portraitFallbackLayer.image}
+              alt=""
+              className="c-character-modal__portrait-fallback-image"
+            />
+          </div>
+        ) : null}
         {modalImage ? (
           onOpenImagePreview ? (
             <button
