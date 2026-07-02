@@ -376,14 +376,29 @@ function attachImageSizes(
 
 export function applyImageAssetManifest(data: CharacterData, manifest: ImageAssetManifest): CharacterData {
   const assetByUsage = buildManifestUsageIndex(manifest);
+  const assetBySourceUrl = buildManifestSourceUrlIndex(manifest);
 
   return {
     ...data,
     characters: data.characters.map((character) => {
-      const maleAsset = findManifestAssetForCharacter(assetByUsage, data.sourceVersion, character.name, 'male', character.image);
+      const maleAsset = findManifestAssetForCharacter(
+        assetByUsage,
+        assetBySourceUrl,
+        data.sourceVersion,
+        character.name,
+        'male',
+        character.image,
+      );
       const femaleImage = character.portraitVariants?.female?.image;
       const femaleAsset = femaleImage
-        ? findManifestAssetForCharacter(assetByUsage, data.sourceVersion, character.name, 'female', femaleImage)
+        ? findManifestAssetForCharacter(
+          assetByUsage,
+          assetBySourceUrl,
+          data.sourceVersion,
+          character.name,
+          'female',
+          femaleImage,
+        )
         : undefined;
 
       const nextCharacter = maleAsset ? applyManifestAssetToDefaultPortrait(character, maleAsset) : character;
@@ -414,8 +429,18 @@ function buildManifestUsageIndex(manifest: ImageAssetManifest): Map<string, Imag
   return index;
 }
 
+function buildManifestSourceUrlIndex(manifest: ImageAssetManifest): Map<string, ImageAssetManifestEntry> {
+  const index = new Map<string, ImageAssetManifestEntry>();
+  for (const entry of Object.values(manifest.entries)) {
+    const sourceUrl = entry.sourceUrl.trim();
+    if (sourceUrl) index.set(sourceUrl, entry);
+  }
+  return index;
+}
+
 function findManifestAssetForCharacter(
-  index: ReadonlyMap<string, ImageAssetManifestEntry>,
+  usageIndex: ReadonlyMap<string, ImageAssetManifestEntry>,
+  sourceUrlIndex: ReadonlyMap<string, ImageAssetManifestEntry>,
   version: CharacterData['sourceVersion'],
   name: string,
   portraitVariant: PortraitVariant,
@@ -423,8 +448,17 @@ function findManifestAssetForCharacter(
 ): ImageAssetManifestEntry | undefined {
   const currentImage = sourceImage?.trim();
   if (!currentImage) return undefined;
-  const asset = index.get(manifestUsageKey(version as ConcreteVersionKey, name, portraitVariant));
-  return asset?.sourceUrl === currentImage ? asset : undefined;
+  const asset = usageIndex.get(manifestUsageKey(version as ConcreteVersionKey, name, portraitVariant));
+  if (asset?.sourceUrl === currentImage) return asset;
+
+  const sourceAsset = sourceUrlIndex.get(currentImage);
+  if (!sourceAsset) return undefined;
+  return sourceAsset.usages.some((usage) => (
+    usage.version === version
+    && usage.portraitVariant === portraitVariant
+  ))
+    ? sourceAsset
+    : undefined;
 }
 
 function applyManifestAssetToPortrait(

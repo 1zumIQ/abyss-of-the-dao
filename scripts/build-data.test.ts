@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import { CONCRETE_VERSION_KEYS } from '../src/config/versions';
 import type { CharacterData } from '../src/domain/character';
+import type { ImageAssetManifest } from './sync-r2-images';
 import {
   applyImageAssetManifest,
   buildChangelog,
@@ -105,6 +106,92 @@ describe('versioned build paths', () => {
 });
 
 describe('image asset manifest integration', () => {
+  it('reuses source URL manifest assets so stale usage names do not create changelog image changes', () => {
+    const sourceUrl = 'https://free-img.example/ligong-huahuo.png';
+    const portraitUrl = 'https://cdn.daoyuan.mayuworld.com/characters/images/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB.portrait.b73a0f.webp';
+    const thumbUrl = 'https://cdn.daoyuan.mayuworld.com/characters/images/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB.thumb.4b4cdd.webp';
+
+    const makeData = (version: CharacterData['sourceVersion']): CharacterData => ({
+      schemaVersion: 2,
+      sourceVersion: version,
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      stats: {
+        sourceEntries: 1,
+        characterCount: 1,
+        imageCount: 1,
+        excludedEntries: 0,
+        namelessCount: 0,
+        missingGenderCount: 0,
+        missingRealmCount: 0,
+        missingImageCount: 0,
+      },
+      characters: [{
+        id: 271,
+        name: '璃宫花火',
+        aliases: [],
+        enabled: true,
+        sourceComment: '人物详情：璃宫花火',
+        affiliation: '合欢宗',
+        affiliations: ['合欢宗'],
+        gender: '女',
+        world: '玄天界',
+        realm: '合体中期',
+        realmTier: '合体期',
+        rawText: '璃宫花火设定',
+        image: sourceUrl,
+      }],
+    });
+
+    const manifest: ImageAssetManifest = {
+      schemaVersion: 3,
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      variantConfigFingerprint: 'fingerprint',
+      entries: {
+        [sourceUrl]: {
+          sourceUrl,
+          sourceHash: 'sourcehash',
+          variantConfigFingerprint: 'fingerprint',
+          usages: [
+            { version: 'v51', name: '璃宫花火', portraitVariant: 'male' },
+            { version: 'v52', name: '璃宫火花', portraitVariant: 'male' },
+          ],
+          variants: {
+            portrait: {
+              key: 'characters/images/璃宫花火.portrait.b73a0f.webp',
+              url: portraitUrl,
+              hash: 'b73a0f',
+              width: 1024,
+              height: 1536,
+              bytes: 1234,
+            },
+            thumb: {
+              key: 'characters/images/璃宫花火.thumb.4b4cdd.webp',
+              url: thumbUrl,
+              hash: '4b4cdd',
+              width: 512,
+              height: 768,
+              bytes: 567,
+            },
+          },
+        },
+      },
+    };
+
+    const datasets = {
+      v49: applyImageAssetManifest(makeData('v49'), manifest),
+      v50: applyImageAssetManifest(makeData('v50'), manifest),
+      v51: applyImageAssetManifest(makeData('v51'), manifest),
+      v52: applyImageAssetManifest(makeData('v52'), manifest),
+    };
+    const changelog = buildChangelog(datasets);
+
+    expect(datasets.v52.characters[0]).toMatchObject({
+      image: portraitUrl,
+      imageThumb: thumbUrl,
+    });
+    expect(changelog.find((entry) => entry.version === 'v52')?.updated).toEqual([]);
+  });
+
   it('applies R2 portrait, thumbnail, and OG assets without adding per-version image maps', () => {
     const data: CharacterData = {
       schemaVersion: 2,

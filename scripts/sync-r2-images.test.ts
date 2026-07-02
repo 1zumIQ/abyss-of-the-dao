@@ -313,6 +313,19 @@ describe('incremental R2 image sync', () => {
     ]));
     expect(entries.some((entry) => entry.version === 'v51' && entry.portraitVariant === 'female')).toBe(false);
   });
+
+  it('includes version-scoped manual image override usages', () => {
+    const entries = readSourceImageEntries(['v52']);
+
+    expect(entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        version: 'v52',
+        name: '璃宫花火',
+        portraitVariant: 'male',
+        sourceUrl: 'https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png',
+      }),
+    ]));
+  });
 });
 
 describe('argument parsing in sync script', () => {
