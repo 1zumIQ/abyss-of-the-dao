@@ -11,6 +11,8 @@ import pc from 'picocolors';
 import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
 import { normalizePortraitVariant, type PortraitVariant } from '../src/domain/character';
 import {
+  applySourceImageMapOverrides,
+  emptySourceImageOverrides,
   extractImageMapFromDeclaration,
   extractOptionalImageMapFromDeclaration,
   parseVersionedCharacterOverlayMap,
@@ -296,6 +298,7 @@ function hasReusableManifestEntry(
   sourceUrl: string,
   existing: ImageAssetManifestEntry | undefined,
   variantConfigFingerprint: string,
+  representativeName: string,
 ): existing is ImageAssetManifestEntry {
   const ogVariantConfigFingerprint = createOgVariantConfigFingerprint();
   return Boolean(
@@ -306,8 +309,26 @@ function hasReusableManifestEntry(
     && existing.ogVariantConfigFingerprint === ogVariantConfigFingerprint
     && existing.variants.portrait?.url
     && existing.variants.thumb?.url
-    && existing.variants.og?.url,
+    && existing.variants.og?.url
+    && isVariantRecordNamedFor(existing.variants.portrait, representativeName, 'portrait')
+    && isVariantRecordNamedFor(existing.variants.thumb, representativeName, 'thumb')
+    && isVariantRecordNamedFor(existing.variants.og, representativeName, 'og'),
   );
+}
+
+function isVariantRecordNamedFor(
+  variantRecord: ImageAssetVariantRecord | undefined,
+  representativeName: string,
+  variant: ImageAssetVariant,
+): variantRecord is ImageAssetVariantRecord {
+  if (!variantRecord) return false;
+  const ext = variant === 'og' ? 'jpg' : 'webp';
+  return variantRecord.key === buildImageAssetKey({
+    name: representativeName,
+    variant,
+    hash: variantRecord.hash,
+    ext,
+  });
 }
 
 function usedVariantKeys(manifest: ImageAssetManifest, currentEntryKey: string): Set<string> {
@@ -445,6 +466,18 @@ function mergeUsages(left: ImageAssetUsage[], right: ImageAssetUsage[]): ImageAs
   return sortUsages(merged);
 }
 
+function mergeSyncedUsages(
+  existing: ImageAssetUsage[],
+  incoming: ImageAssetUsage[],
+  syncedVersions: ReadonlySet<ConcreteVersionKey>,
+): ImageAssetUsage[] {
+  const preserved = existing.filter((usage) => (
+    !syncedVersions.has(usage.version)
+    || hasUsage(incoming, usage)
+  ));
+  return mergeUsages(preserved, incoming);
+}
+
 export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSourceEntry[] {
   const groups = new Map<string, { usages: ImageAssetUsage[]; names: Set<string> }>();
   for (const entry of entries) {
@@ -508,6 +541,7 @@ export async function syncImageAssets({
   const failures: string[] = [];
 
   const uniqueEntries = groupEntriesBySourceUrl(entries);
+  const syncedVersions = new Set(entries.map((entry) => entry.version));
 
   let uploadedCount = 0;
   let skippedCount = 0;
@@ -547,10 +581,15 @@ export async function syncImageAssets({
     const displayName = `characters/images/${uniqueEntry.representativeName}`;
 
     // 1. Quick manifest check
-    if (!force && !verifyContent && hasReusableManifestEntry(uniqueEntry.sourceUrl, existing, variantConfigFingerprint)) {
+    if (!force && !verifyContent && hasReusableManifestEntry(
+      uniqueEntry.sourceUrl,
+      existing,
+      variantConfigFingerprint,
+      uniqueEntry.representativeName,
+    )) {
       nextManifest.entries[uniqueEntry.sourceUrl] = {
         ...existing,
-        usages: mergeUsages(existing.usages, uniqueEntry.usages),
+        usages: mergeSyncedUsages(existing.usages, uniqueEntry.usages, syncedVersions),
       };
       skippedCount++;
       logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (manifest match)`)}\n`);
@@ -568,12 +607,17 @@ export async function syncImageAssets({
       if (
         !force
         && verifyContent
-        && hasReusableManifestEntry(uniqueEntry.sourceUrl, existing, variantConfigFingerprint)
+        && hasReusableManifestEntry(
+          uniqueEntry.sourceUrl,
+          existing,
+          variantConfigFingerprint,
+          uniqueEntry.representativeName,
+        )
         && existing.sourceHash === sourceHash
       ) {
         nextManifest.entries[uniqueEntry.sourceUrl] = {
           ...existing,
-          usages: mergeUsages(existing.usages, uniqueEntry.usages),
+          usages: mergeSyncedUsages(existing.usages, uniqueEntry.usages, syncedVersions),
         };
         skippedCount++;
         logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (content match)`)}\n`);
@@ -599,6 +643,7 @@ export async function syncImageAssets({
               : existing.variantConfigFingerprint === variantConfigFingerprint
           )
           && existing.variants[variant]?.url
+          && isVariantRecordNamedFor(existing.variants[variant], uniqueEntry.representativeName, variant)
         ) {
           continue;
         }
@@ -648,7 +693,7 @@ export async function syncImageAssets({
         sourceHash,
         variantConfigFingerprint,
         ogVariantConfigFingerprint,
-        usages: uniqueEntry.usages,
+        usages: mergeSyncedUsages(existing?.usages ?? [], uniqueEntry.usages, syncedVersions),
         variants: variantRecords,
       };
 
@@ -733,7 +778,7 @@ function readJson(pathname: string): unknown {
 }
 
 function readOptionalVersionedCharacterOverlay(pathname = path.join(root, 'data', 'character-overrides.json')) {
-  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, textReplacements: {} };
+  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, sourceImages: emptySourceImageOverrides(), textReplacements: {} };
   return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
 }
 
@@ -752,37 +797,51 @@ function getMvuStatusScript(source: unknown): string {
 }
 
 export function readSourceImageEntries(versions: readonly ConcreteVersionKey[] = CONCRETE_VERSION_KEYS): SourceImageEntry[] {
-  const entries: SourceImageEntry[] = [];
+  const entries = new Map<string, SourceImageEntry>();
   const manualOverlays = readOptionalVersionedCharacterOverlay();
+  const setEntry = (entry: SourceImageEntry) => {
+    const sourceUrl = entry.sourceUrl.trim();
+    if (!sourceUrl) return;
+    entries.set(`${entry.version}\u0000${entry.name}\u0000${entry.portraitVariant}`, {
+      ...entry,
+      sourceUrl,
+    });
+  };
 
   for (const version of versions) {
     const source = readJson(sourcePathForVersion(version));
     const script = getMvuStatusScript(source);
-    const imageMap = extractImageMapFromDeclaration(script, 'charPortraits');
+    const imageMap = applySourceImageMapOverrides(
+      extractImageMapFromDeclaration(script, 'charPortraits'),
+      manualOverlays.sourceImages.images[version],
+    );
 
     for (const [name, sourceUrl] of Object.entries(imageMap)) {
-      if (sourceUrl) entries.push({ version, name, portraitVariant: 'male', sourceUrl });
+      setEntry({ version, name, portraitVariant: 'male', sourceUrl });
     }
 
     if (supportsPortraitVariantsForVersion(version)) {
-      const femaleImageMap = extractOptionalImageMapFromDeclaration(script, 'charPortraitsFemale');
+      const femaleImageMap = applySourceImageMapOverrides(
+        extractOptionalImageMapFromDeclaration(script, 'charPortraitsFemale'),
+        manualOverlays.sourceImages.portraitVariants.female?.[version],
+      );
       for (const [name, sourceUrl] of Object.entries(femaleImageMap)) {
-        if (sourceUrl) entries.push({ version, name, portraitVariant: 'female', sourceUrl });
+        setEntry({ version, name, portraitVariant: 'female', sourceUrl });
       }
     }
 
     const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
     for (const [name, overlay] of Object.entries(overlays)) {
       const sourceUrl = overlay.images?.[version]?.trim();
-      if (sourceUrl) entries.push({ version, name, portraitVariant: 'male', sourceUrl });
+      if (sourceUrl) setEntry({ version, name, portraitVariant: 'male', sourceUrl });
 
       if (!supportsPortraitVariantsForVersion(version)) continue;
       const femaleSourceUrl = overlay.portraitVariants?.female?.[version]?.trim();
-      if (femaleSourceUrl) entries.push({ version, name, portraitVariant: 'female', sourceUrl: femaleSourceUrl });
+      if (femaleSourceUrl) setEntry({ version, name, portraitVariant: 'female', sourceUrl: femaleSourceUrl });
     }
   }
 
-  return entries;
+  return Array.from(entries.values());
 }
 
 function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolean {

@@ -8,6 +8,7 @@ import {
   extractAffiliationMap,
   extractKnownFactions,
   extractImageMapFromDeclaration,
+  applySourceImageOverrides,
   isCharacterEntry,
   mergeCharacterOverlayMaps,
   parseCharacterEntry,
@@ -712,6 +713,65 @@ describe('parseVersionedCharacterOverlayMap', () => {
     expect(parsed.textReplacements).toEqual({ 候小妹: '侯小妹' });
     expect(parsed.all).toEqual({
       侯小妹: { gender: '女' },
+    });
+  });
+
+  it('parses source image overrides separately from character overlays', () => {
+    const parsed = parseVersionedCharacterOverlayMap(
+      {
+        $all: {
+          广慧: { gender: '男' },
+        },
+        $sourceImages: {
+          v52: {
+            images: {
+              广慧: 'male-source.png',
+              错误名: null,
+            },
+            portraitVariants: {
+              female: {
+                广慧: 'female-source.png',
+                错误名: null,
+              },
+            },
+          },
+        },
+      },
+      'test overrides',
+    );
+
+    expect(resolveCharacterOverlaysForVersion(mergeCharacterOverlayMaps(), parsed, 'v52')).toEqual({
+      广慧: { gender: '男' },
+    });
+    expect(parsed.sourceImages).toEqual({
+      images: {
+        v52: {
+          广慧: 'male-source.png',
+          错误名: null,
+        },
+      },
+      portraitVariants: {
+        female: {
+          v52: {
+            广慧: 'female-source.png',
+            错误名: null,
+          },
+        },
+      },
+    });
+    expect(applySourceImageOverrides(
+      {
+        v49: {},
+        v50: {},
+        v51: {},
+        v52: {
+          广慧: 'raw-male.png',
+          错误名: 'stale-source.png',
+        },
+      },
+      parsed.sourceImages.images,
+    ).v52).toEqual({
+      广慧: 'male-source.png',
     });
   });
 

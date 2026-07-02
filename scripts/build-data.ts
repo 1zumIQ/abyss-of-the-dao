@@ -11,8 +11,10 @@ import {
 import type { CharacterData, CharacterImageSize, CharacterPortraitAsset, PortraitVariant } from '../src/domain/character';
 import type { LoreData } from '../src/domain/lore';
 import {
+  applySourceImageOverrides,
   buildCharacterData,
   buildLoreData,
+  emptySourceImageOverrides,
   extractImageMapFromDeclaration,
   extractOptionalImageMapFromDeclaration,
   parseVersionedCharacterOverlayMap,
@@ -236,7 +238,7 @@ export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
 }
 
 function readOptionalVersionedCharacterOverlay(pathname: string): VersionedCharacterOverlayMap {
-  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, textReplacements: {} };
+  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, sourceImages: emptySourceImageOverrides(), textReplacements: {} };
   return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
 }
 
@@ -850,6 +852,11 @@ async function main() {
     }),
   ) as ImageMapsByVersion;
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
+  const sourceImages = applySourceImageOverrides(mvuImages, manualOverlays.sourceImages.images);
+  const sourceFemalePortraitImages = applySourceImageOverrides(
+    mvuFemalePortraitImages,
+    manualOverlays.sourceImages.portraitVariants.female,
+  );
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
   const generatedAtSourceFiles = [
     ...CONCRETE_VERSION_KEYS.map((version) => sourceJsonPaths[version]),
@@ -864,8 +871,8 @@ async function main() {
 
   for (const version of CONCRETE_VERSION_KEYS) {
     const extractionConfig = loadExtractionConfig(version, extractionSettingPath);
-    const imageMaps = imageMapsForVersion(version, mvuImages);
-    const portraitVariantImageMaps = portraitVariantImageMapsForVersion(version, { female: mvuFemalePortraitImages });
+    const imageMaps = imageMapsForVersion(version, sourceImages);
+    const portraitVariantImageMaps = portraitVariantImageMapsForVersion(version, { female: sourceFemalePortraitImages });
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
     const data = buildCharacterData(
       sources[version],

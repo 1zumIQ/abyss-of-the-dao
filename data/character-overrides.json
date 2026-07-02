@@ -2,6 +2,20 @@
   "$textReplacements": {
     "候小妹": "侯小妹"
   },
+  "$sourceImages": {
+    "v52": {
+      "images": {
+        "璃宫火花": null,
+        "璃宫花火": "https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png"
+      },
+      "portraitVariants": {
+        "female": {
+          "慧空": "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png",
+          "广慧": "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png"
+        }
+      }
+    }
+  },
   "$all": {
     "侯小妹": {
       "realm": "筑基初期"
@@ -291,11 +305,6 @@
       "affiliations": [
         "散修"
       ]
-    },
-    "璃宫花火": {
-      "images": {
-        "v52": "https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png"
-      }
     }
   }
 }

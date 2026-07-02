@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "generatedAt": "2026-07-01T18:58:23.200Z",
+  "generatedAt": "2026-07-02T15:56:22.567Z",
   "variantConfigFingerprint": "b1734e2897fbd0de",
   "entries": {
     "https://free-img.400040.xyz/4/2026/04/25/69ebba752d5d1.png": {
@@ -7426,7 +7426,7 @@
         },
         {
           "version": "v52",
-          "name": "璃宫火花",
+          "name": "璃宫花火",
           "portraitVariant": "male"
         }
       ],
@@ -9789,14 +9789,14 @@
       "usages": [
         {
           "version": "v52",
-          "name": "慧空",
+          "name": "广慧",
           "portraitVariant": "female"
         }
       ],
       "variants": {
         "portrait": {
-          "key": "characters/images/慧空.portrait.f384fe.webp",
-          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.portrait.f384fe.webp",
+          "key": "characters/images/广慧.portrait.f384fe.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.portrait.f384fe.webp",
           "hash": "f384fe",
           "outputHash": "f384fe16acd9adabe792e0c3b9611f6f4566ca43e0a3e9d88b9c9f941e8bac8b",
           "width": 533,
@@ -9804,8 +9804,8 @@
           "bytes": 531388
         },
         "thumb": {
-          "key": "characters/images/慧空.thumb.c3e5f6.webp",
-          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.thumb.c3e5f6.webp",
+          "key": "characters/images/广慧.thumb.c3e5f6.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.thumb.c3e5f6.webp",
           "hash": "c3e5f6",
           "outputHash": "c3e5f658db61f42344962df3c6326d3baf2e2a601a892246936d751dfa4c7517",
           "width": 512,
@@ -9813,8 +9813,8 @@
           "bytes": 106992
         },
         "og": {
-          "key": "characters/images/慧空.og.38b0fd.jpg",
-          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.og.38b0fd.jpg",
+          "key": "characters/images/广慧.og.38b0fd.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.og.38b0fd.jpg",
           "hash": "38b0fd",
           "outputHash": "38b0fd60cf0b881e469b79cc8b8ef9b2d6d9638297065f89d6b872d5791422ec",
           "width": 512,
@@ -11091,14 +11091,14 @@
       "usages": [
         {
           "version": "v52",
-          "name": "广慧",
+          "name": "慧空",
           "portraitVariant": "female"
         }
       ],
       "variants": {
         "portrait": {
-          "key": "characters/images/广慧.portrait.a23ec7.webp",
-          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.portrait.a23ec7.webp",
+          "key": "characters/images/慧空.portrait.a23ec7.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.portrait.a23ec7.webp",
           "hash": "a23ec7",
           "outputHash": "a23ec7a01e03ea93dedf514daced0a1ae440540fbfd472d26e8405566f3ab197",
           "width": 533,
@@ -11106,8 +11106,8 @@
           "bytes": 593384
         },
         "thumb": {
-          "key": "characters/images/广慧.thumb.afb757.webp",
-          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.thumb.afb757.webp",
+          "key": "characters/images/慧空.thumb.afb757.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.thumb.afb757.webp",
           "hash": "afb757",
           "outputHash": "afb757906dd35e0f212eba0c7457978d20c7b98f413a44f885dae8b219650b99",
           "width": 512,
@@ -11115,8 +11115,8 @@
           "bytes": 126136
         },
         "og": {
-          "key": "characters/images/广慧.og.0a9d22.jpg",
-          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B9%BF%E6%85%A7.og.0a9d22.jpg",
+          "key": "characters/images/慧空.og.0a9d22.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.og.0a9d22.jpg",
           "hash": "0a9d22",
           "outputHash": "0a9d2259b63c57f4c87504637f1a582426ffc23ecd627bede7924efee3753a15",
           "width": 512,
