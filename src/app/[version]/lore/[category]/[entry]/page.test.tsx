@@ -22,7 +22,7 @@ describe('lore entry route', () => {
     });
   });
 
-  it('renders a canonical lore entry page with directory and neighboring entry navigation', async () => {
+  it('renders a canonical lore entry page with neighboring entry navigation', async () => {
     const { container } = render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     expect(screen.getByRole('heading', { name: '境界', level: 1 })).toBeInTheDocument();
@@ -32,9 +32,10 @@ describe('lore entry route', () => {
     ]);
     expect(screen.getByText('词条 ID')).toBeInTheDocument();
     expect(screen.getByText('#10')).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: '灵根' }).some((link) => (
-      link.getAttribute('href') === '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/18-%E7%81%B5%E6%A0%B9'
-    ))).toBe(true);
+    expect(screen.getByRole('link', { name: '下一条 神识' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86',
+    );
   });
 
   it('links lore terms in lore markdown to ordinary detail pages', async () => {

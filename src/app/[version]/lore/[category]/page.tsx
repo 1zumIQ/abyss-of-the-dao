@@ -55,7 +55,6 @@ export default async function LoreCategoryRoutePage({ params }: { params: Promis
   return (
     <LoreCategoryPage
       version={version}
-      groups={data.groups}
       category={data.category}
       entries={data.categoryEntries}
     />

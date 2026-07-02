@@ -54,7 +54,6 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
   return (
     <LoreEntryPage
       version={version}
-      groups={data.groups}
       entries={data.entries}
       characterLinks={data.characterLinks}
       entry={data.entry}

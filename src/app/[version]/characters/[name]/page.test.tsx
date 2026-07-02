@@ -58,7 +58,6 @@ describe('character detail route', () => {
     render(await CharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
 
     expect(await screen.findByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '人物列表' })).toHaveAttribute('href', '/v51');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();

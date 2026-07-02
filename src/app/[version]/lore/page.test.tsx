@@ -26,7 +26,6 @@ describe('lore index route', () => {
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',
     );
-    expect(screen.getByRole('link', { name: '人物列表' })).toHaveAttribute('href', '/v51');
   });
 
   it('returns not found for invalid versions', async () => {

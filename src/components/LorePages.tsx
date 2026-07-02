@@ -1,38 +1,13 @@
-import { Fragment } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreCategory, LoreRecord } from '../domain/lore';
 import { markdownPlainTextSummary } from '../domain/markdownSummary';
-import { versionPath } from '../domain/characterRoute';
-import { loreCategoryPath, loreEntryPath, loreIndexPath } from '../domain/loreRoute';
+import { loreCategoryPath, loreEntryPath } from '../domain/loreRoute';
 import type { LoreCategoryGroup, LoreCharacterLink, LoreIndexEntry } from '../server/lore-data';
 import { MarkdownSection } from './CharacterDetailContent';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
-import {
-  Breadcrumb,
-  BreadcrumbList,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
-import {
-  NavigationMenu,
-  NavigationMenuList,
-  NavigationMenuItem,
-  NavigationMenuLink,
-} from '@/components/ui/navigation-menu';
-
-type LorePageShellProps = {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
-  currentCategory?: LoreCategory;
-  currentEntryId?: number;
-  breadcrumbs: Array<{ label: string; href?: string }>;
-  children: React.ReactNode;
-};
 
 type LoreIndexPageProps = {
   version: VersionKey;
@@ -41,208 +16,18 @@ type LoreIndexPageProps = {
 
 type LoreCategoryPageProps = {
   version: VersionKey;
-  groups: LoreCategoryGroup[];
   category: LoreCategory;
   entries: LoreRecord[];
 };
 
 type LoreEntryPageProps = {
   version: VersionKey;
-  groups: LoreCategoryGroup[];
   entries: LoreIndexEntry[];
   characterLinks: LoreCharacterLink[];
   entry: LoreRecord;
   previousEntry: LoreIndexEntry | null;
   nextEntry: LoreIndexEntry | null;
 };
-
-function WikiHeader({
-  version,
-  breadcrumbs,
-}: {
-  version: VersionKey;
-  breadcrumbs: LorePageShellProps['breadcrumbs'];
-}) {
-  return (
-    <header className="c-header">
-      <div className="c-header__row c-header__row--nav">
-        <div className="c-header__container">
-          <span className="c-header__title">《道渊》WIKI</span>
-          <NavigationMenu>
-            <NavigationMenuList className="gap-2">
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <Link href={versionPath(version)} className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
-                    主页
-                  </Link>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <Link href={versionPath(version)} className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
-                    人物列表
-                  </Link>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <Link href={loreIndexPath(version)} className="px-3 py-1.5 text-sm font-medium transition-colors" style={{ color: 'var(--gold-bright)' }}>
-                    设定集
-                  </Link>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <Link href="/changelog" className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
-                    Changelog
-                  </Link>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            </NavigationMenuList>
-          </NavigationMenu>
-        </div>
-      </div>
-      <div className="c-header__row c-header__row--breadcrumbs">
-        <div className="c-header__container">
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink className="cursor-default hover:text-muted-foreground">WIKI</BreadcrumbLink>
-              </BreadcrumbItem>
-              {breadcrumbs.map((item) => (
-                <Fragment key={`${item.href ?? 'current'}-${item.label}`}>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                  {item.href ? (
-                    <BreadcrumbLink asChild>
-                      <Link href={item.href as import('next').Route}>{item.label}</Link>
-                    </BreadcrumbLink>
-                  ) : (
-                      <BreadcrumbPage>{item.label}</BreadcrumbPage>
-                    )}
-                  </BreadcrumbItem>
-                </Fragment>
-              ))}
-            </BreadcrumbList>
-          </Breadcrumb>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function LoreDirectoryList({
-  version,
-  groups,
-  currentCategory,
-  currentEntryId,
-}: {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
-  currentCategory?: LoreCategory;
-  currentEntryId?: number;
-}) {
-  return (
-    <nav className="c-lore-directory__nav" aria-label="设定目录">
-      <Link
-        href={loreIndexPath(version)}
-        className="c-lore-directory__home-link"
-        aria-current={!currentCategory ? 'page' : undefined}
-      >
-        设定集总览
-      </Link>
-      <div className="c-lore-directory__groups">
-        {groups.map((group) => {
-          const isCurrentCategory = group.category === currentCategory;
-          return (
-            <section key={group.category} className="c-lore-directory__group">
-              <Link
-                href={loreCategoryPath(version, group.category)}
-                className="c-lore-directory__category-link"
-                aria-current={isCurrentCategory && !currentEntryId ? 'page' : undefined}
-              >
-                <span>{group.category}</span>
-                <span className="c-lore-directory__count">{group.count}</span>
-              </Link>
-              <details className="c-lore-directory__entries" open={isCurrentCategory}>
-                <summary>词条</summary>
-                <ol>
-                  {group.entries.map((entry) => (
-                    <li key={entry.id}>
-                      <a
-                        href={loreEntryPath(version, entry)}
-                        className="c-lore-directory__entry-link"
-                        aria-current={entry.id === currentEntryId ? 'page' : undefined}
-                      >
-                        {entry.title}
-                      </a>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            </section>
-          );
-        })}
-      </div>
-    </nav>
-  );
-}
-
-function LoreDirectory(props: {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
-  currentCategory?: LoreCategory;
-  currentEntryId?: number;
-}) {
-  return (
-    <>
-      <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop">
-        <div className="c-lore-directory__heading">
-          <span>设定目录</span>
-          <small>{VERSION_LABELS[props.version]}</small>
-        </div>
-        <LoreDirectoryList {...props} />
-      </aside>
-      <details className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--mobile">
-        <summary className="c-lore-directory__mobile-summary">
-          <span>设定目录</span>
-          <small>{props.currentCategory ?? '全部分类'}</small>
-        </summary>
-        <LoreDirectoryList {...props} />
-      </details>
-    </>
-  );
-}
-
-function LorePageShell({
-  version,
-  groups,
-  currentCategory,
-  currentEntryId,
-  breadcrumbs,
-  children,
-}: LorePageShellProps) {
-  return (
-    <>
-      <WikiHeader version={version} breadcrumbs={breadcrumbs} />
-      <main className="l-app-shell c-character-detail c-lore-page" aria-label="设定集">
-        <div className="c-character-detail__stage">
-          <article className="c-character-detail__shell c-lore-page__shell">
-            <LoreDirectory
-              version={version}
-              groups={groups}
-              currentCategory={currentCategory}
-              currentEntryId={currentEntryId}
-            />
-            <section className="c-character-detail__reader-panel c-lore-page__reader">
-              {children}
-            </section>
-          </article>
-        </div>
-      </main>
-    </>
-  );
-}
 
 function LoreSeparator() {
   return (
@@ -258,11 +43,7 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
   const totalEntries = groups.reduce((sum, group) => sum + group.count, 0);
 
   return (
-    <LorePageShell
-      version={version}
-      groups={groups}
-      breadcrumbs={[{ label: '设定集' }]}
-    >
+    <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label="页面属性">
@@ -281,7 +62,7 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
       <div className="c-lore-category-grid" aria-label="设定分类">
         {groups.map((group) => (
           <article className="c-lore-category-card" key={group.category}>
-            <Link href={loreCategoryPath(version, group.category)} className="c-lore-category-card__title">
+            <Link href={loreCategoryPath(version, group.category)} prefetch={false} className="c-lore-category-card__title">
               {group.category}
             </Link>
             <p>{group.count} 条词条</p>
@@ -295,21 +76,13 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
           </article>
         ))}
       </div>
-    </LorePageShell>
+    </>
   );
 }
 
-export function LoreCategoryPage({ version, groups, category, entries }: LoreCategoryPageProps) {
+export function LoreCategoryPage({ version, category, entries }: LoreCategoryPageProps) {
   return (
-    <LorePageShell
-      version={version}
-      groups={groups}
-      currentCategory={category}
-      breadcrumbs={[
-        { label: '设定集', href: loreIndexPath(version) },
-        { label: category },
-      ]}
-    >
+    <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label="分类属性">
@@ -343,13 +116,12 @@ export function LoreCategoryPage({ version, groups, category, entries }: LoreCat
           </article>
         ))}
       </div>
-    </LorePageShell>
+    </>
   );
 }
 
 export function LoreEntryPage({
   version,
-  groups,
   entries,
   characterLinks,
   entry,
@@ -360,17 +132,7 @@ export function LoreEntryPage({
   const characterMarkdownLinks = buildCharacterModalTermLinks(version, characterLinks);
 
   return (
-    <LorePageShell
-      version={version}
-      groups={groups}
-      currentCategory={entry.category}
-      currentEntryId={entry.id}
-      breadcrumbs={[
-        { label: '设定集', href: loreIndexPath(version) },
-        { label: entry.category, href: loreCategoryPath(version, entry.category) },
-        { label: entry.title },
-      ]}
-    >
+    <>
       <div className="c-character-detail__hero">
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label="词条属性">
@@ -439,6 +201,6 @@ export function LoreEntryPage({
           )}
         </div>
       )}
-    </LorePageShell>
+    </>
   );
 }
