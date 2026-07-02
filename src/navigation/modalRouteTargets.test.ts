@@ -34,10 +34,33 @@ describe('modal route targets', () => {
     });
   });
 
+  it('preserves portrait only in visible character display paths', () => {
+    expect(resolveScopedModalRoute('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female&share=x#portrait', {
+      kind: 'gallery',
+      backgroundVersion: 'v52',
+      backgroundSearch: '?q=%E9%9F%A9&portrait=female',
+    })).toEqual({
+      href: '/v52/modal/v52/characters/%E9%9F%A9%E7%AB%8B?q=%E9%9F%A9#portrait',
+      displayPath: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female#portrait',
+    });
+
+    expect(resolveScopedModalRoute('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=dragon', {
+      kind: 'gallery',
+      backgroundVersion: 'v52',
+    })).toEqual({
+      href: '/v52/modal/v52/characters/%E9%9F%A9%E7%AB%8B',
+      displayPath: '/v52/characters/%E9%9F%A9%E7%AB%8B',
+    });
+  });
+
   it('resolves changelog character paths through the changelog scoped modal route', () => {
     expect(resolveScopedModalRoute('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?modalVersion=v49', 'changelog')).toEqual({
       href: '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
+    expect(resolveScopedModalRoute('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female&modalVersion=v51', 'changelog')).toEqual({
+      href: '/changelog/(..)v52/characters/%E9%9F%A9%E7%AB%8B',
+      displayPath: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
     });
   });
 

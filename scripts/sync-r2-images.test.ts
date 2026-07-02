@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it, jest } from '@jest/globals';
 import {
@@ -6,6 +9,8 @@ import {
   buildImageAssetUrl,
   createImageAssetManifest,
   createVariantConfigFingerprint,
+  readImageAssetManifest,
+  readSourceImageEntries,
   selectHashPrefix,
   syncImageAssets,
   transformImageVariants,
@@ -86,6 +91,7 @@ describe('incremental R2 image sync', () => {
     const entries: SourceImageEntry[] = [{
       version: 'v51',
       name: '林若悠',
+      portraitVariant: 'male',
       sourceUrl: 'https://example.test/lin.png',
     }];
 
@@ -98,9 +104,11 @@ describe('incremental R2 image sync', () => {
       },
     });
 
+    expect(manifest.schemaVersion).toBe(3);
     const record = manifest.entries['https://example.test/lin.png'];
     expect(record.sourceUrl).toBe('https://example.test/lin.png');
     expect(record.sourceHash).toBe(sourceHash);
+    expect(record.usages).toEqual([{ version: 'v51', name: '林若悠', portraitVariant: 'male' }]);
     expect(record.variants.portrait.key).toMatch(/^characters\/images\/林若悠\.portrait\.[a-f0-9]{6}\.webp$/);
     expect(record.variants.thumb.key).toMatch(/^characters\/images\/林若悠\.thumb\.[a-f0-9]{6}\.webp$/);
     const ogVariant = record.variants.og;
@@ -118,7 +126,7 @@ describe('incremental R2 image sync', () => {
   it('uploads only a missing OG variant for older WebP-only manifest entries', async () => {
     const source = await makePng(16, 24);
     const initial = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
       manifest: createImageAssetManifest(),
       fetchImage: async () => source,
       uploadObject: async () => undefined,
@@ -131,7 +139,7 @@ describe('incremental R2 image sync', () => {
     const uploads: Array<{ key: string; bytes: Buffer; contentType: string; cacheControl: string }> = [];
 
     const next = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
       manifest: {
         ...initial,
         entries: {
@@ -165,7 +173,7 @@ describe('incremental R2 image sync', () => {
   it('skips unchanged entries unless forced', async () => {
     const source = await makePng(16, 24);
     const initial = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
       manifest: createImageAssetManifest(),
       fetchImage: async () => source,
       uploadObject: async () => undefined,
@@ -173,7 +181,7 @@ describe('incremental R2 image sync', () => {
     const uploadObject = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     const next = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
       manifest: initial,
       fetchImage: async () => source,
       uploadObject,
@@ -186,7 +194,7 @@ describe('incremental R2 image sync', () => {
   it('extends the key hash when a same character variant collides with a prior output', async () => {
     const source = await makePng(16, 24);
     const initial = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
       manifest: createImageAssetManifest(),
       fetchImage: async () => source,
       uploadObject: async () => undefined,
@@ -209,7 +217,7 @@ describe('incremental R2 image sync', () => {
     };
 
     const next = await syncImageAssets({
-      entries: [{ version: 'v51', name: '林若悠', sourceUrl: 'https://example.test/lin.png' }],
+      entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
       manifest,
       force: true,
       fetchImage: async () => source,
@@ -219,21 +227,108 @@ describe('incremental R2 image sync', () => {
     expect(next.entries['https://example.test/lin.png'].variants.portrait.hash).toHaveLength(10);
     expect(next.entries['https://example.test/lin.png'].variants.thumb.hash).toHaveLength(6);
   });
+
+  it('records male and female usages for the same source URL while uploading once', async () => {
+    const source = await makePng(16, 24);
+    const uploads: Array<{ key: string; bytes: Buffer; contentType: string; cacheControl: string }> = [];
+
+    const manifest = await syncImageAssets({
+      entries: [
+        { version: 'v52', name: '韩立', portraitVariant: 'male', sourceUrl: 'https://example.test/shared.png' },
+        { version: 'v52', name: '韩立', portraitVariant: 'female', sourceUrl: 'https://example.test/shared.png' },
+      ],
+      manifest: createImageAssetManifest(),
+      fetchImage: async () => source,
+      uploadObject: async (upload) => {
+        uploads.push(upload);
+      },
+    });
+
+    const record = manifest.entries['https://example.test/shared.png'];
+    expect(uploads).toHaveLength(3);
+    expect(record.usages).toEqual(expect.arrayContaining([
+      { version: 'v52', name: '韩立', portraitVariant: 'male' },
+      { version: 'v52', name: '韩立', portraitVariant: 'female' },
+    ]));
+    expect(record.variants.portrait.key).toMatch(/^characters\/images\/韩立\.portrait\.[a-f0-9]{6}\.webp$/);
+    expect(record.variants.portrait.key).not.toContain('.female.');
+  });
+
+  it('normalizes v2 manifest usages to explicit male usages when reading from disk', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'daoyuan-r2-manifest-'));
+    const manifestPath = join(dir, 'image-assets.json');
+
+    try {
+      writeFileSync(
+        manifestPath,
+        JSON.stringify({
+          schemaVersion: 2,
+          generatedAt: '2026-06-15T00:00:00.000Z',
+          variantConfigFingerprint: 'fingerprint',
+          entries: {
+            'https://example.test/lin.png': {
+              sourceUrl: 'https://example.test/lin.png',
+              sourceHash: 'sourcehash',
+              variantConfigFingerprint: 'fingerprint',
+              usages: [{ version: 'v51', name: '林若悠' }],
+              variants: {
+                portrait: {
+                  key: 'characters/images/林若悠.portrait.abcdef.webp',
+                  url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.portrait.abcdef.webp',
+                  hash: 'abcdef',
+                  width: 1024,
+                  height: 1536,
+                  bytes: 1234,
+                },
+                thumb: {
+                  key: 'characters/images/林若悠.thumb.123456.webp',
+                  url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E8%8B%A5%E6%82%A0.thumb.123456.webp',
+                  hash: '123456',
+                  width: 512,
+                  height: 768,
+                  bytes: 567,
+                },
+              },
+            },
+          },
+        }),
+      );
+
+      const manifest = readImageAssetManifest(manifestPath);
+
+      expect(manifest.schemaVersion).toBe(3);
+      expect(manifest.entries['https://example.test/lin.png'].usages).toEqual([
+        { version: 'v51', name: '林若悠', portraitVariant: 'male' },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('extracts v52 female portrait entries without carrying them into earlier versions', () => {
+    const entries = readSourceImageEntries(['v51', 'v52']);
+
+    expect(entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ version: 'v52', name: '韩立', portraitVariant: 'female' }),
+    ]));
+    expect(entries.some((entry) => entry.version === 'v51' && entry.portraitVariant === 'female')).toBe(false);
+  });
 });
 
 describe('argument parsing in sync script', () => {
   it('correctly parses --all', () => {
     const result = parseArgs(['--all']);
     expect(result.all).toBe(true);
-    expect(result.versions).toEqual(['v49', 'v50', 'v51']);
+    expect(result.versions).toEqual(['v49', 'v50', 'v51', 'v52']);
     expect(result.help).toBe(false);
   });
 
   it('correctly parses --version and --versions', () => {
     expect(parseArgs(['--version', 'v51']).versions).toEqual(['v51']);
-    expect(parseArgs(['--versions', 'v50,v51']).versions).toEqual(['v50', 'v51']);
+    expect(parseArgs(['--versions', 'v51,v52']).versions).toEqual(['v51', 'v52']);
     expect(parseArgs(['--version=v49']).versions).toEqual(['v49']);
     expect(parseArgs(['--versions=v49,v50']).versions).toEqual(['v49', 'v50']);
+    expect(parseArgs(['--version=v52']).versions).toEqual(['v52']);
   });
 
   it('correctly parses help flags', () => {

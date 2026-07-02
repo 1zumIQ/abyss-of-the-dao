@@ -79,8 +79,10 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('display: flex;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('align-items: center;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('justify-content: space-between;');
+    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__favorites');
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
+    expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__favorites svg');
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
@@ -204,6 +206,50 @@ describe('styles', () => {
     expect(contentRule).toContain('display: contents;');
     expect(actionsRule).toContain('gap: 0.5rem;');
     expect(actionsRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
+  it('keeps portrait variant switch above image preview layers', () => {
+    const switchRule = readRule('.c-portrait-switch');
+    const modalMediaRule = readRule('.c-character-modal__media');
+    const detailPortraitRule = readRule('.c-character-detail__portrait-frame');
+
+    expect(switchRule).toContain('z-index: var(--z-modal-absolute);');
+    expect(switchRule).toContain('border-radius: 999rem;');
+    expect(switchRule).toContain('background: rgba(10, 12, 9, 0.68);');
+    expect(switchRule).toContain('0 0.3125rem 1rem rgba(0, 0, 0, 0.32)');
+    expect(switchRule).toContain('pointer-events: auto;');
+    expect(readRule('.c-portrait-switch__button')).toContain('border-radius: 999rem;');
+    expect(readRule('.c-portrait-switch__button')).toContain('transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);');
+    expect(readRule('.c-portrait-switch__button[aria-pressed="true"]')).toContain('background: linear-gradient(180deg, rgba(250, 239, 205, 0.94), rgba(218, 184, 104, 0.9));');
+    expect(readRule('.c-character-detail__portrait-switch')).toContain('border-radius: 0.1875rem;');
+    expect(readRule('.c-character-detail__portrait-switch')).toContain('background: rgba(8, 11, 7, 0.86);');
+    expect(readRule('.c-character-detail__portrait-switch .c-portrait-switch__button')).toContain('border-radius: 0.125rem;');
+    expect(readRule('.c-character-detail__portrait-switch .c-portrait-switch__button[aria-pressed="true"]')).toContain('linear-gradient(180deg, #f6db8b, #caa24a)');
+    expect(modalMediaRule).toContain('isolation: isolate;');
+    expect(detailPortraitRule).toContain('isolation: isolate;');
+    expect(switchRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
+  it('uses a short portrait-image crossfade separate from mobile anchor transitions', () => {
+    const mobileMarker = '@media (max-width: 45rem)';
+    const fallbackRule = readRule('.c-character-modal__portrait-fallback');
+    const fallbackFadeRule = readRule('.c-character-modal__portrait-fallback.is-releasing');
+    const thumbRule = readRule('.c-character-modal__media .c-character-modal__media-image--thumb');
+    const largeRule = readRule('.c-character-modal__media .c-character-modal__media-image--large');
+    const mobileMediaRule = readRuleAfter(mobileMarker, '.c-character-modal__media');
+    const portraitSwitchMediaRule = readRuleAfter(mobileMarker, '.c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media');
+
+    expect(fallbackRule).toContain('position: absolute;');
+    expect(fallbackRule).toContain('transition: opacity 220ms ease;');
+    expect(fallbackFadeRule).toContain('opacity: 0;');
+    expect(thumbRule).toContain('transition: opacity 200ms ease;');
+    expect(largeRule).toContain('transition: opacity 200ms ease;');
+    expect(mobileMediaRule).toContain('height 0.78s cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(portraitSwitchMediaRule).toContain('height 300ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(portraitSwitchMediaRule).toContain('max-height 300ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal.is-expanding .c-character-modal__media')).toContain('height 0.84s cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(styles).toContain('@media (prefers-reduced-motion: reduce) {\n  .c-character-modal__portrait-fallback {\n    transition: none;\n  }');
+    expect(fallbackRule).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
   it('gives standalone character detail pages a responsive mobile-first shell', () => {

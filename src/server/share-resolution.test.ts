@@ -29,6 +29,22 @@ describe('share route resolution', () => {
     });
   });
 
+  it('builds direct share landing payloads from portrait-only query params', async () => {
+    await expect(resolveShareLandingFromSearchParams({
+      routeName: '韩立',
+      routeVersion: 'v52',
+      searchParams: {
+        portrait: 'female',
+      },
+      store: fakeStore(null),
+    })).resolves.toEqual({
+      name: '韩立',
+      version: 'v52',
+      rev: 1,
+      portrait: 'female',
+    });
+  });
+
   it('preserves literal plus signs in direct share landing payloads', async () => {
     await expect(resolveShareLandingFromSearchParams({
       routeName: '林若悠',
@@ -54,6 +70,7 @@ describe('share route resolution', () => {
       name: '林若悠',
       version: 'v49',
       rev: 2,
+      portrait: 'female',
       message: '这段很关键',
       fragment: '功法/能力：空明幻体',
       createdAt: '2026-06-13T00:00:00.000Z',
@@ -68,6 +85,7 @@ describe('share route resolution', () => {
       name: '林若悠',
       version: 'v49',
       rev: 2,
+      portrait: 'female',
       message: '这段很关键',
       fragment: '功法/能力：空明幻体',
     });

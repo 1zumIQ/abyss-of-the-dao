@@ -8,7 +8,7 @@ describe('share route error states', () => {
     render(<ShareNotFound />);
 
     expect(screen.getByText('分享链接无效')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回默认版本' })).toHaveAttribute('href', '/v51');
+    expect(screen.getByRole('link', { name: '返回默认版本' })).toHaveAttribute('href', '/v52');
   });
 
   it('renders a retry action for transient share landing errors', async () => {

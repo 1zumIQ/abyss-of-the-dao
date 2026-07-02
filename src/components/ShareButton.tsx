@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { VersionKey } from '../config/versions';
+import type { PortraitVariant } from '../domain/character';
 import { createShareAction } from '../app/actions/share';
 
 interface ShareButtonProps {
   characterName: string;
   fragment?: string;
   version: VersionKey;
+  portrait?: PortraitVariant;
   triggerLabel?: string;
   triggerClassName?: string;
   triggerStyle?: CSSProperties;
@@ -22,6 +24,7 @@ export function ShareButton({
   characterName,
   fragment,
   version,
+  portrait,
   triggerLabel = '分享',
   triggerClassName = 'c-icon-button',
   triggerStyle,
@@ -52,6 +55,7 @@ export function ShareButton({
           name: characterName,
           version,
           ...(trimmedFragment ? {} : { rev: 1 }),
+          ...(portrait ? { portrait } : {}),
           ...(trimmedMessage ? { message: trimmedMessage } : {}),
           ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
         });

@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
   "sourceVersion": "v50",
-  "generatedAt": "2026-06-16T01:42:29.000Z",
+  "generatedAt": "2026-07-01T18:20:57.000Z",
   "stats": {
     "sourceEntries": 285,
     "characterCount": 146,
     "imageCount": 148,
+    "femalePortraitVariantCount": 0,
     "excludedEntries": 139,
     "namelessCount": 0,
     "missingGenderCount": 0,

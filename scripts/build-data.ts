@@ -8,12 +8,13 @@ import {
   type ConcreteVersionKey,
   VERSION_LABELS,
 } from '../src/config/versions';
-import type { CharacterData, CharacterImageSize } from '../src/domain/character';
+import type { CharacterData, CharacterImageSize, CharacterPortraitAsset, PortraitVariant } from '../src/domain/character';
 import type { LoreData } from '../src/domain/lore';
 import {
   buildCharacterData,
   buildLoreData,
   extractImageMapFromDeclaration,
+  extractOptionalImageMapFromDeclaration,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
@@ -25,6 +26,7 @@ import {
 import {
   readImageAssetManifest,
   type ImageAssetManifest,
+  type ImageAssetManifestEntry,
 } from './sync-r2-images';
 
 const root = process.cwd();
@@ -33,6 +35,7 @@ const sourceJsonPaths = {
   v49: path.join(root, 'data/《道渊》4.9版本.json'),
   v50: path.join(root, 'data/《道渊》5.0版本.json'),
   v51: path.join(root, 'data/《道渊》5.1版本.json'),
+  v52: path.join(root, 'data/《道渊》5.2版本.json'),
 } as const satisfies Record<ConcreteVersionKey, string>;
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 const imageAssetManifestPath = path.join(root, 'data/image-assets.json');
@@ -41,6 +44,7 @@ const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
 const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
 type ImageMap = Record<string, string>;
 type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
+type PortraitVariantImageMapsByVersion = Partial<Record<'female', ImageMapsByVersion>>;
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
   return sourceJsonPaths[version];
@@ -74,6 +78,30 @@ export function imageMapsForVersion(
     v49: version === 'v49' ? mvuImages.v49 : {},
     v50: version === 'v50' ? mvuImages.v50 : {},
     v51: version === 'v51' ? mvuImages.v51 : {},
+    v52: version === 'v52' ? mvuImages.v52 : {},
+  };
+}
+
+function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolean {
+  return CONCRETE_VERSION_KEYS.indexOf(version) >= CONCRETE_VERSION_KEYS.indexOf('v52');
+}
+
+function emptyImageMapsByVersion(): ImageMapsByVersion {
+  return {
+    v49: {},
+    v50: {},
+    v51: {},
+    v52: {},
+  };
+}
+
+function portraitVariantImageMapsForVersion(
+  version: ConcreteVersionKey,
+  sourceMaps: PortraitVariantImageMapsByVersion,
+): PortraitVariantImageMapsByVersion {
+  if (!supportsPortraitVariantsForVersion(version)) return {};
+  return {
+    female: sourceMaps.female ? imageMapsForVersion(version, sourceMaps.female) : emptyImageMapsByVersion(),
   };
 }
 
@@ -300,8 +328,13 @@ async function resolveImageSizeMap(
 ): Promise<Map<string, CharacterImageSize>> {
   const imageUrls = [...new Set(
     CONCRETE_VERSION_KEYS.flatMap((version) => datasets[version].characters
-      .filter((character) => character.image && !character.imageSize)
-      .map((character) => character.image)
+      .flatMap((character) => {
+        const urls: string[] = [];
+        if (character.image && !character.imageSize) urls.push(character.image);
+        const female = character.portraitVariants?.female;
+        if (female?.image && !female.imageSize) urls.push(female.image);
+        return urls;
+      })
       .filter(Boolean)),
   )];
 
@@ -322,44 +355,117 @@ function attachImageSizes(
 ): CharacterData {
   return {
     ...data,
-    characters: data.characters.map((character) => ({
-      ...character,
-      imageSize: character.image ? (resolvedImageSizes.get(character.image) ?? character.imageSize) : undefined,
-    })),
-  };
-}
-
-export function applyImageAssetManifest(data: CharacterData, manifest: ImageAssetManifest): CharacterData {
-  return {
-    ...data,
     characters: data.characters.map((character) => {
-      const currentImage = character.image.trim();
-      if (!currentImage) return character;
-
-      const asset = manifest.entries[currentImage];
-      if (!asset) return character;
-
+      const female = character.portraitVariants?.female;
       return {
         ...character,
-        image: asset.variants.portrait.url,
-        imageSize: {
-          width: asset.variants.portrait.width,
-          height: asset.variants.portrait.height,
-        },
-        imageThumb: asset.variants.thumb.url,
-        imageThumbSize: {
-          width: asset.variants.thumb.width,
-          height: asset.variants.thumb.height,
-        },
-        ...(asset.variants.og ? {
-          imageOg: asset.variants.og.url,
-          imageOgSize: {
-            width: asset.variants.og.width,
-            height: asset.variants.og.height,
+        imageSize: character.image ? (resolvedImageSizes.get(character.image) ?? character.imageSize) : undefined,
+        ...(female ? {
+          portraitVariants: {
+            ...character.portraitVariants,
+            female: {
+              ...female,
+              imageSize: female.image ? (resolvedImageSizes.get(female.image) ?? female.imageSize) : undefined,
+            },
           },
         } : {}),
       };
     }),
+  };
+}
+
+export function applyImageAssetManifest(data: CharacterData, manifest: ImageAssetManifest): CharacterData {
+  const assetByUsage = buildManifestUsageIndex(manifest);
+
+  return {
+    ...data,
+    characters: data.characters.map((character) => {
+      const maleAsset = findManifestAssetForCharacter(assetByUsage, data.sourceVersion, character.name, 'male', character.image);
+      const femaleImage = character.portraitVariants?.female?.image;
+      const femaleAsset = femaleImage
+        ? findManifestAssetForCharacter(assetByUsage, data.sourceVersion, character.name, 'female', femaleImage)
+        : undefined;
+
+      const nextCharacter = maleAsset ? applyManifestAssetToDefaultPortrait(character, maleAsset) : character;
+      if (!femaleAsset || !nextCharacter.portraitVariants?.female) return nextCharacter;
+
+      return {
+        ...nextCharacter,
+        portraitVariants: {
+          ...nextCharacter.portraitVariants,
+          female: applyManifestAssetToPortrait(nextCharacter.portraitVariants.female, femaleAsset),
+        },
+      };
+    }),
+  };
+}
+
+function manifestUsageKey(version: ConcreteVersionKey, name: string, portraitVariant: PortraitVariant): string {
+  return `${version}\u0000${name}\u0000${portraitVariant}`;
+}
+
+function buildManifestUsageIndex(manifest: ImageAssetManifest): Map<string, ImageAssetManifestEntry> {
+  const index = new Map<string, ImageAssetManifestEntry>();
+  for (const entry of Object.values(manifest.entries)) {
+    for (const usage of entry.usages) {
+      index.set(manifestUsageKey(usage.version, usage.name, usage.portraitVariant), entry);
+    }
+  }
+  return index;
+}
+
+function findManifestAssetForCharacter(
+  index: ReadonlyMap<string, ImageAssetManifestEntry>,
+  version: CharacterData['sourceVersion'],
+  name: string,
+  portraitVariant: PortraitVariant,
+  sourceImage: string | undefined,
+): ImageAssetManifestEntry | undefined {
+  const currentImage = sourceImage?.trim();
+  if (!currentImage) return undefined;
+  const asset = index.get(manifestUsageKey(version as ConcreteVersionKey, name, portraitVariant));
+  return asset?.sourceUrl === currentImage ? asset : undefined;
+}
+
+function applyManifestAssetToPortrait(
+  portrait: CharacterPortraitAsset,
+  asset: ImageAssetManifestEntry,
+): CharacterPortraitAsset {
+  return {
+    ...portrait,
+    image: asset.variants.portrait.url,
+    imageSize: {
+      width: asset.variants.portrait.width,
+      height: asset.variants.portrait.height,
+    },
+    imageThumb: asset.variants.thumb.url,
+    imageThumbSize: {
+      width: asset.variants.thumb.width,
+      height: asset.variants.thumb.height,
+    },
+    ...(asset.variants.og ? {
+      imageOg: asset.variants.og.url,
+      imageOgSize: {
+        width: asset.variants.og.width,
+        height: asset.variants.og.height,
+      },
+    } : {}),
+  };
+}
+
+function applyManifestAssetToDefaultPortrait(
+  character: CharacterData['characters'][number],
+  asset: ImageAssetManifestEntry,
+): CharacterData['characters'][number] {
+  const portrait = applyManifestAssetToPortrait({ image: character.image }, asset);
+  return {
+    ...character,
+    image: portrait.image,
+    imageSize: portrait.imageSize,
+    imageThumb: portrait.imageThumb,
+    imageThumbSize: portrait.imageThumbSize,
+    ...(portrait.imageOg ? { imageOg: portrait.imageOg } : {}),
+    ...(portrait.imageOgSize ? { imageOgSize: portrait.imageOgSize } : {}),
   };
 }
 
@@ -703,6 +809,12 @@ async function main() {
       return [version, extractImageMapFromDeclaration(script, 'charPortraits')];
     }),
   ) as ImageMapsByVersion;
+  const mvuFemalePortraitImages = Object.fromEntries(
+    CONCRETE_VERSION_KEYS.map((version) => {
+      const script = getMvuStatusScript(sources[version]);
+      return [version, extractOptionalImageMapFromDeclaration(script, 'charPortraitsFemale')];
+    }),
+  ) as ImageMapsByVersion;
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
   const generatedAtSourceFiles = [
@@ -719,8 +831,18 @@ async function main() {
   for (const version of CONCRETE_VERSION_KEYS) {
     const extractionConfig = loadExtractionConfig(version, extractionSettingPath);
     const imageMaps = imageMapsForVersion(version, mvuImages);
+    const portraitVariantImageMaps = portraitVariantImageMapsForVersion(version, { female: mvuFemalePortraitImages });
     const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
-    const data = buildCharacterData(sources[version], imageMaps, generatedAt, overlays, version, manualOverlays.textReplacements, extractionConfig);
+    const data = buildCharacterData(
+      sources[version],
+      imageMaps,
+      generatedAt,
+      overlays,
+      version,
+      manualOverlays.textReplacements,
+      extractionConfig,
+      portraitVariantImageMaps,
+    );
     datasets[version] = applyImageAssetManifest(data, imageAssetManifest);
     loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);
   }

@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState, useEffect } from 'react';
-import { ChevronDown, Image as ImageIcon, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { ArrowUpToLine, ChevronDown, Image as ImageIcon, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -106,6 +106,10 @@ export function FilterPanel(props: FilterPanelProps) {
     };
   }, []);
 
+  function handleScrollToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   return (
     <section className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
       <div className="c-filter-panel__toolbar">
@@ -124,6 +128,17 @@ export function FilterPanel(props: FilterPanelProps) {
           </div>
 
           <div className="c-filter-panel__toolbar-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="c-filter-panel__scroll-top"
+              onClick={handleScrollToTop}
+              aria-label="返回顶部"
+              title="返回顶部"
+            >
+              <ArrowUpToLine aria-hidden="true" />
+            </Button>
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
             <Button
               type="button"

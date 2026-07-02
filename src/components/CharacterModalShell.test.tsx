@@ -68,6 +68,38 @@ const huo = {
   image: '',
 } satisfies CharacterRecord;
 
+const han = {
+  ...lin,
+  id: 4,
+  name: '韩立',
+  aliases: [],
+  affiliation: '散修',
+  gender: '男',
+  rawText: '韩立 散修',
+  image: 'han-male.webp',
+  imageThumb: 'han-male-thumb.webp',
+  imageSize: { width: 800, height: 1200 },
+  imageThumbSize: { width: 320, height: 480 },
+  portraitVariants: {
+    female: {
+      image: 'han-female.webp',
+      imageThumb: 'han-female-thumb.webp',
+      imageSize: { width: 900, height: 1200 },
+      imageThumbSize: { width: 360, height: 480 },
+    },
+  },
+} satisfies CharacterRecord;
+
+const hanWithoutFemaleThumb = {
+  ...han,
+  portraitVariants: {
+    female: {
+      image: 'han-female.webp',
+      imageSize: { width: 900, height: 1200 },
+    },
+  },
+} satisfies CharacterRecord;
+
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -238,6 +270,68 @@ function mockCompletedImageDecode(width: number, height: number) {
   return {
     decodeMock,
     resolveDecode: resolveDecode as () => void,
+    restore: () => {
+      if (completeDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'complete');
+      }
+      if (naturalWidthDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', naturalWidthDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalWidth');
+      }
+      if (naturalHeightDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', naturalHeightDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
+      }
+      if (decodeDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'decode', decodeDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
+      }
+    },
+  };
+}
+
+function mockSequentialImageDecode(width: number, height: number, resolvedDecodeCount: number) {
+  const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
+  const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+  const naturalHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight');
+  const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
+  let callCount = 0;
+  let resolvePendingDecode: (() => void) | undefined;
+  const pendingDecode = new Promise<void>((resolve) => {
+    resolvePendingDecode = resolve;
+  });
+  const decodeMock = jest.fn(() => {
+    callCount += 1;
+    return callCount <= resolvedDecodeCount ? Promise.resolve() : pendingDecode;
+  });
+
+  Object.defineProperties(HTMLImageElement.prototype, {
+    complete: {
+      configurable: true,
+      get: () => true,
+    },
+    naturalWidth: {
+      configurable: true,
+      get: () => width,
+    },
+    naturalHeight: {
+      configurable: true,
+      get: () => height,
+    },
+    decode: {
+      configurable: true,
+      value: decodeMock,
+    },
+  });
+
+  return {
+    decodeMock,
+    resolvePendingDecode: resolvePendingDecode as () => void,
     restore: () => {
       if (completeDescriptor) {
         Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
@@ -562,6 +656,98 @@ describe('CharacterModalShell', () => {
         expect(largeImage).toHaveClass('is-loaded');
       });
       expect(thumbImage).toHaveClass('is-hidden');
+    } finally {
+      imageDecode.restore();
+    }
+  });
+
+  it('uses portrait query for modal media, preview, and URL replacement', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
+
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+    });
+    await waitForPreferenceHydration('v52');
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
+
+    await user.click(screen.getByRole('img', { name: '韩立' }));
+    const preview = screen.getByRole('dialog', { name: '韩立 图片预览' });
+    expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+
+    await user.click(screen.getByRole('button', { name: '关闭预览' }));
+    await user.click(screen.getByRole('button', { name: '显示男版立绘' }));
+
+    await waitFor(() => {
+      expect(window.location.search).toBe('?portrait=male');
+    });
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-male.webp');
+  });
+
+  it('keeps the compact mobile details anchor when switching portrait variants', async () => {
+    const user = userEvent.setup();
+    setViewportWidth(390);
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+    });
+    await waitForPreferenceHydration('v52');
+
+    const dialog = screen.getByRole('dialog', { name: '韩立' });
+    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
+    if (!content) throw new Error('Expected mobile modal content');
+
+    fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
+    await waitFor(() => {
+      expect(dialog).toHaveClass('is-collapsed');
+    });
+    content.scrollTop = 28;
+
+    await user.click(screen.getByRole('button', { name: '显示女版立绘' }));
+
+    expect(dialog).toHaveClass('is-collapsed');
+    expect(dialog).not.toHaveClass('is-expanding');
+    expect(content.scrollTop).toBe(28);
+    expect(window.location.search).toBe('?portrait=female');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.75');
+    expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.333');
+  });
+
+  it('keeps the current visible portrait as a fallback while the target portrait catches up', async () => {
+    const user = userEvent.setup();
+    const imageDecode = mockSequentialImageDecode(900, 1200, 1);
+
+    try {
+      renderShell({
+        character: hanWithoutFemaleThumb,
+        navigationCharacters: [hanWithoutFemaleThumb],
+        version: 'v52',
+        initialVersion: 'v52',
+      });
+      await waitForPreferenceHydration('v52');
+
+      await waitFor(() => {
+        expect(imageDecode.decodeMock).toHaveBeenCalled();
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('img', { name: '韩立' })).toHaveClass('is-loaded');
+      });
+
+      await user.click(screen.getByRole('button', { name: '显示女版立绘' }));
+
+      const fallback = document.querySelector<HTMLImageElement>('.c-character-modal__portrait-fallback-image');
+      expect(fallback).toHaveAttribute('src', 'han-male.webp');
+      expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+      expect(screen.getByRole('img', { name: '韩立' })).not.toHaveClass('is-loaded');
     } finally {
       imageDecode.restore();
     }
@@ -1377,9 +1563,12 @@ describe('CharacterModalShell', () => {
       navigationVersion: 'v51',
     }));
 
-    await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
+    const linkedButton = screen.getByRole('button', { name: '阵天宗宗主' });
+    fireEvent.click(linkedButton);
 
-    expect(pushMock).toHaveBeenCalledWith(versionedQiaoModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(versionedQiaoModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
+    });
     expect(replaceMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
   });

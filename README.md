@@ -62,14 +62,14 @@
    R2 key 格式固定为：
 
    ```text
-   characters/{version}/images/{name}.{variant}.{hash}.{ext}
+   characters/images/{name}.{variant}.{hash}.{ext}
    ```
 
    例如：
 
    ```text
-   characters/v52/images/苏千媚.portrait.a13f9c.webp
-   characters/v52/images/苏千媚.thumb.91b72d.webp
+   characters/images/苏千媚.portrait.a13f9c.webp
+   characters/images/苏千媚.thumb.91b72d.webp
    ```
 
    `portrait` 是完整大图，使用无损 WebP，保留原始宽高，不降采样。`thumb` 是画廊卡片预览图，按当前卡片 2:3、居中 `cover` 规则预裁剪，目标是只传输卡片实际会展示的像素。

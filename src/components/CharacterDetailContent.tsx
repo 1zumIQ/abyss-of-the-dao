@@ -6,7 +6,13 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { characterImageFor, displayRealmLabel, type CharacterRecord } from '../domain/character';
+import {
+  characterPortraitAssetFor,
+  displayRealmLabel,
+  hasFemalePortraitVariant,
+  type CharacterRecord,
+  type PortraitVariant,
+} from '../domain/character';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { DEFAULT_SHARE_MESSAGE, getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import * as ReactMarkdownModule from 'react-markdown';
@@ -17,6 +23,7 @@ import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
 import { FavoriteButton } from './FavoriteButton';
 import { ModalVersionSelect } from './ModalVersionSelect';
+import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
 import type { ModalTermLink } from '../navigation/modalTermLinks';
 
@@ -424,6 +431,7 @@ export interface MarkdownSectionProps {
   sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
+  termLinkNavigation?: 'client' | 'document';
 }
 
 export type MarkdownTermLink = ModalTermLink;
@@ -653,6 +661,7 @@ export function MarkdownSection({
   excludeLoreTerms = [],
   onNavigateCharacterLink,
   onNavigateLoreLink,
+  termLinkNavigation = 'client',
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
@@ -722,6 +731,13 @@ export function MarkdownSection({
                 </a>
               );
             }
+            if (termLinkNavigation === 'document') {
+              return (
+                <a href={characterLink.href} className="c-character-link">
+                  {children}
+                </a>
+              );
+            }
             return (
               <Link href={characterLink.href as import('next').Route} className="c-character-link">
                 {children}
@@ -766,6 +782,13 @@ export function MarkdownSection({
                 </a>
               );
             }
+            if (termLinkNavigation === 'document') {
+              return (
+                <a href={loreLink.href} className="c-lore-link">
+                  {children}
+                </a>
+              );
+            }
             return (
               <Link href={loreLink.href as import('next').Route} className="c-lore-link">
                 {children}
@@ -776,7 +799,7 @@ export function MarkdownSection({
         return <a href={href}>{children}</a>;
       },
     }),
-    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal],
+    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal, termLinkNavigation],
   );
 
   const updateFragmentSelection = useCallback(() => {
@@ -870,6 +893,14 @@ export interface CharacterDetailContentProps {
   summaryRef?: Ref<HTMLDivElement>;
   mobileActionMenu?: ReactNode;
   isLargeImageLoaded?: boolean;
+  activePortraitVariant?: PortraitVariant;
+  sharePortraitVariant?: PortraitVariant;
+  onPortraitVariantChange?: (variant: PortraitVariant) => void;
+  portraitFallbackLayer?: {
+    image: string;
+    blurImage?: string;
+    isReleasing: boolean;
+  } | null;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -909,6 +940,10 @@ export function CharacterDetailContent({
   summaryRef,
   mobileActionMenu,
   isLargeImageLoaded = true,
+  activePortraitVariant,
+  sharePortraitVariant,
+  onPortraitVariantChange,
+  portraitFallbackLayer,
 }: CharacterDetailContentProps) {
   const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
   const allMatchableNames = useMemo(() => {
@@ -926,21 +961,24 @@ export function CharacterDetailContent({
     () => new Set([character.name, ...character.aliases.filter(Boolean)]),
     [character],
   );
-  const charImage = characterImageFor(character, version);
   const activeShareLanding = shareLanding?.name === character.name && shareLanding.version === version
     ? shareLanding
     : undefined;
+  const effectivePortraitVariant = activePortraitVariant ?? activeShareLanding?.portrait ?? 'male';
+  const portraitAsset = characterPortraitAssetFor(character, effectivePortraitVariant);
+  const showPortraitToggle = hasFemalePortraitVariant(character);
+  const charImage = portraitAsset.image;
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = charImage && !imageFailed ? (
     <>
       <div
         className="c-character-modal__media-blur-bg"
-        style={{ backgroundImage: `url(${character.imageThumb || charImage})` }}
+        style={{ backgroundImage: `url(${portraitAsset.imageThumb || charImage})` }}
       />
-      {character.imageThumb ? (
+      {portraitAsset.imageThumb ? (
         <img
-          src={character.imageThumb}
+          src={portraitAsset.imageThumb}
           alt=""
           className={`c-character-modal__media-image--thumb ${isLargeImageLoaded ? 'is-hidden' : ''}`}
           aria-hidden="true"
@@ -961,7 +999,7 @@ export function CharacterDetailContent({
     <div className={['c-character-detail-content', className].filter(Boolean).join(' ')}>
       {showDesktopActions ? (
         <div className="c-character-detail-content__actions">
-          <ShareButton characterName={character.name} version={version} />
+          <ShareButton characterName={character.name} version={version} portrait={sharePortraitVariant} />
           <FavoriteButton
             characterName={character.name}
             favorite={favorite}
@@ -972,6 +1010,24 @@ export function CharacterDetailContent({
       ) : null}
 
       <div className="c-character-modal__media" style={mediaStyle}>
+        {portraitFallbackLayer ? (
+          <div
+            className={`c-character-modal__portrait-fallback${portraitFallbackLayer.isReleasing ? ' is-releasing' : ''}`}
+            aria-hidden="true"
+          >
+            {portraitFallbackLayer.blurImage ? (
+              <div
+                className="c-character-modal__portrait-fallback-blur"
+                style={{ backgroundImage: `url(${portraitFallbackLayer.blurImage})` }}
+              />
+            ) : null}
+            <img
+              src={portraitFallbackLayer.image}
+              alt=""
+              className="c-character-modal__portrait-fallback-image"
+            />
+          </div>
+        ) : null}
         {modalImage ? (
           onOpenImagePreview ? (
             <button
@@ -989,6 +1045,13 @@ export function CharacterDetailContent({
         ) : (
           <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>
         )}
+        {showPortraitToggle ? (
+          <PortraitVariantToggle
+            activeVariant={effectivePortraitVariant}
+            onChange={onPortraitVariantChange}
+            className="c-character-modal__portrait-switch"
+          />
+        ) : null}
       </div>
 
       <div

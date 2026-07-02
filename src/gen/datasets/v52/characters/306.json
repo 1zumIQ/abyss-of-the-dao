@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "sourceVersion": "v52",
+  "character": {
+    "id": 306,
+    "name": "顾清清",
+    "aliases": [],
+    "enabled": true,
+    "sourceComment": "人物详情：顾清清",
+    "affiliation": "散修",
+    "affiliations": [
+      "散修"
+    ],
+    "gender": "女",
+    "world": "玄天界",
+    "realm": "炼虚后期",
+    "realmTier": "炼虚期",
+    "rawText": "人物设定:\n  基本信息:\n    姓名: 顾清清\n    称号: 扛鼎疯妇\n    境界: 炼虚后期\n    身份: 散修\n    灵根: 天品火灵根\n\n  外貌特征:\n    体态:\n      - 身高约一米七八\n      - 肩背挺拔，胸前饱满\n      - 腰肢极细，双腿修长\n    面容:\n      - 瓜子脸，五官线条利落\n      - 眉峰上扬，狭长丹凤眼\n    发型:\n      - 乌黑长卷发披至腰间\n      - 用一条赤色发带束起几缕碎发\n    穿着与装备:\n      - 穿黑红二色贴身劲装\n      - 背后负有一柄等身长的玄铁重剑\n\n  功法神通:\n    主修功法: 太燧九劫经残卷\n    核心能力:\n      - 太燧真火: 将真火附着于重剑，击破护体法术与法宝\n      - 薪火: 挥剑次数增加，真火温度与灵力消耗同步上升\n\n  行为习惯:\n    日常行事:\n      - 抵达新城首要行动为进入酒馆，不寻找客栈\n      - 称呼他人为小和尚、小剑修等代称，不直呼其名\n      - 听闻他人提及自身年龄时，使用重剑将其砸入地下三尺\n    战斗与交际:\n      - 双手持剑时为准备攻击状态，背负重剑时为非战斗状态\n      - 结束切磋后主动收起重剑，支付酒资邀请对手饮酒\n      - 面对低阶修士或凡人时控制力道，点到为止\n      - 饮酒后向年轻佛修询问双修之法\n\n  过往事迹:\n    - 练气期与体修在酒后赌斗，单臂举起镇城古鼎\n    - 见阵天宗圣子欺压女散修，出剑斩断其半数经脉\n    - 遭遇三名阵天宗炼虚长老围攻，击碎其中一人本命法宝后脱身",
+    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E6%B8%85%E6%B8%85.portrait.e15e39.webp",
+    "imageSize": {
+      "width": 533,
+      "height": 800
+    },
+    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E6%B8%85%E6%B8%85.thumb.ab6645.webp",
+    "imageThumbSize": {
+      "width": 512,
+      "height": 768
+    },
+    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E6%B8%85%E6%B8%85.og.e6f564.jpg",
+    "imageOgSize": {
+      "width": 512,
+      "height": 768
+    }
+  }
+}

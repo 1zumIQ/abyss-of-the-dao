@@ -29,7 +29,7 @@ describe('ShareButton', () => {
       value: { writeText },
     });
 
-    render(<ShareButton characterName="苏媚" version="v50" />);
+    render(<ShareButton characterName="苏媚" version="v50" portrait="female" />);
 
     await user.click(screen.getByRole('button', { name: '分享' }));
     await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '秘密内容');
@@ -40,6 +40,7 @@ describe('ShareButton', () => {
       name: '苏媚',
       version: 'v50',
       rev: 1,
+      portrait: 'female',
       message: '秘密内容',
     });
     expect(writeText.mock.calls[0][0]).not.toContain('秘密内容');

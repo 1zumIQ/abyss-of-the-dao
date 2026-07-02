@@ -10,11 +10,13 @@ import {
 } from './data-cleaner';
 import { loadExtractionConfig } from './extraction-config';
 import { scopeOverlayImagesToVersion } from './build-data';
+import { AFFILIATIONS } from '../src/domain/character';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/《道渊》4.9版本.json');
-const sourceJsonPath = path.join(root, 'data/《道渊》5.1版本.json');
 const source50JsonPath = path.join(root, 'data/《道渊》5.0版本.json');
+const source51JsonPath = path.join(root, 'data/《道渊》5.1版本.json');
+const source52JsonPath = path.join(root, 'data/《道渊》5.2版本.json');
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/extraction-setting.json');
 
@@ -55,17 +57,19 @@ describe('real data build', () => {
   it('extracts images and only keeps character entries', () => {
     const source49 = JSON.parse(fs.readFileSync(source49JsonPath, 'utf8')) as unknown;
     const source50 = JSON.parse(fs.readFileSync(source50JsonPath, 'utf8')) as unknown;
-    const source51 = JSON.parse(fs.readFileSync(sourceJsonPath, 'utf8')) as unknown;
+    const source51 = JSON.parse(fs.readFileSync(source51JsonPath, 'utf8')) as unknown;
+    const source52 = JSON.parse(fs.readFileSync(source52JsonPath, 'utf8')) as unknown;
     const images49Json = extractImageMapFromDeclaration(getMvuStatusReplaceString(source49), 'charPortraits');
     const images50 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source50), 'charPortraits');
     const images51 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source51), 'charPortraits');
+    const images52 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source52), 'charPortraits');
     const manualOverlays = parseVersionedCharacterOverlayMap(
       JSON.parse(fs.readFileSync(manualOverlayPath, 'utf8')) as unknown,
       'data/character-overrides.json',
     );
     const data49 = buildCharacterData(
       source49,
-      { v49: images49Json, v50: {}, v51: {} },
+      { v49: images49Json, v50: {}, v51: {}, v52: {} },
       new Date('2026-06-08T00:00:00.000Z'),
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v49'), 'v49'),
       'v49',
@@ -74,7 +78,7 @@ describe('real data build', () => {
     );
     const data50 = buildCharacterData(
       source50,
-      { v49: {}, v50: images50, v51: {} },
+      { v49: {}, v50: images50, v51: {}, v52: {} },
       new Date('2026-06-08T00:00:00.000Z'),
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v50'), 'v50'),
       'v50',
@@ -83,31 +87,46 @@ describe('real data build', () => {
     );
     const data51 = buildCharacterData(
       source51,
-      { v49: {}, v50: {}, v51: images51 },
+      { v49: {}, v50: {}, v51: images51, v52: {} },
       new Date('2026-06-08T00:00:00.000Z'),
       scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v51'), 'v51'),
       'v51',
       manualOverlays.textReplacements,
       loadExtractionConfig('v51', extractionSettingPath),
     );
+    const data52 = buildCharacterData(
+      source52,
+      { v49: {}, v50: {}, v51: {}, v52: images52 },
+      new Date('2026-06-08T00:00:00.000Z'),
+      scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v52'), 'v52'),
+      'v52',
+      manualOverlays.textReplacements,
+      loadExtractionConfig('v52', extractionSettingPath),
+    );
 
     expect(data49.sourceVersion).toBe('v49');
     expect(data50.sourceVersion).toBe('v50');
     expect(data51.sourceVersion).toBe('v51');
+    expect(data52.sourceVersion).toBe('v52');
     expect(data49.characters.length).toBeGreaterThanOrEqual(130);
     expect(data50.characters.length).toBeGreaterThanOrEqual(140);
     expect(data51.characters.length).toBeGreaterThanOrEqual(140);
+    expect(data52.characters.length).toBeGreaterThanOrEqual(140);
     expect(data49.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
     expect(data50.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
     expect(data51.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
+    expect(data52.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
     expectSingleImageField(data49);
     expectSingleImageField(data50);
     expectSingleImageField(data51);
+    expectSingleImageField(data52);
     expect(data49.stats.missingGenderCount).toBe(0);
     expect(data50.stats.missingGenderCount).toBe(0);
     expect(data51.stats.missingGenderCount).toBe(0);
+    expect(data52.stats.missingGenderCount).toBe(0);
     expect(data51.stats.missingRealmCount).toBe(0);
-    expect(data51.characters.length).toBeLessThanOrEqual(170);
+    expect(data52.stats.missingRealmCount).toBe(0);
+    expect(data52.characters.length).toBeLessThanOrEqual(180);
     expect(
       data51.characters.some((item) => item.name !== '孔灵月' && /地点|势力|物品|灵宠|秘境/.test(item.sourceComment)),
     ).toBe(false);
@@ -162,6 +181,26 @@ describe('real data build', () => {
       realm: '六阶后期妖尊',
       realmTier: '炼虚期',
     });
+    expect(data52.characters.find((item) => item.name === '姜梦')).toMatchObject({
+      realm: '炼虚后期',
+      realmTier: '炼虚期',
+    });
+    expect(data52.characters.find((item) => item.name === '魏喑')).toMatchObject({
+      affiliation: '人道盟、散修',
+      affiliations: ['散修'],
+    });
+    expect(data52.characters.find((item) => item.name === '代安池')).toMatchObject({
+      affiliation: '豪猫族、散修',
+      affiliations: ['散修'],
+    });
+    const allowedAffiliations = new Set<string>(AFFILIATIONS);
+    expect(allowedAffiliations.has('人道盟')).toBe(false);
+    expect(allowedAffiliations.has('豪猫族')).toBe(false);
+    expect(
+      data52.characters
+        .filter((item) => !(item.affiliations ?? [item.affiliation]).some((affiliation) => allowedAffiliations.has(affiliation)))
+        .map((item) => ({ name: item.name, affiliation: item.affiliation, affiliations: item.affiliations })),
+    ).toEqual([]);
     for (const data of [data49, data50, data51]) {
       expect(data.characters.find((item) => item.name === '柳青螭')).toMatchObject({
         realm: '八阶大圆满',
@@ -183,6 +222,7 @@ describe('real data build', () => {
       });
     }
     expect(data51.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
+    expect(data52.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
   });
 
   it('writes dataset module artifacts and removes stale dataset character files', () => {
@@ -190,7 +230,7 @@ describe('real data build', () => {
     // Ensure clean start
     fs.rmSync(testOutputRoot, { recursive: true, force: true });
 
-    const staleCharacterPath = path.join(testOutputRoot, 'src/gen/datasets/v51/characters/999999.json');
+    const staleCharacterPath = path.join(testOutputRoot, 'src/gen/datasets/v52/characters/999999.json');
     fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
     fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
 
@@ -204,11 +244,11 @@ describe('real data build', () => {
         encoding: 'utf8',
       });
       expect(output).toContain(
-        `[dataset:v51] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v51/index.json'))}`,
+        `[dataset:v52] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v52/index.json'))}`,
       );
 
       const publicDataPath = path.join(testOutputRoot, 'public/data');
-      const datasetIndex = JSON.parse(fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v51/index.json'), 'utf8')) as {
+      const datasetIndex = JSON.parse(fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/index.json'), 'utf8')) as {
         schemaVersion: number;
         sourceVersion: string;
         generatedAt: string;
@@ -216,7 +256,7 @@ describe('real data build', () => {
         characters: Array<{ id: number; name: string; aliases: string[] }>;
       };
       const linCharacterFile = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v51/characters/2.json'), 'utf8'),
+        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/characters/2.json'), 'utf8'),
       ) as {
         schemaVersion: number;
         sourceVersion: string;
@@ -236,12 +276,12 @@ describe('real data build', () => {
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
       expect(datasetIndex.schemaVersion).toBe(1);
-      expect(datasetIndex.sourceVersion).toBe('v51');
+      expect(datasetIndex.sourceVersion).toBe('v52');
       expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
       expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
       expect(linCharacterFile).toMatchObject({
         schemaVersion: 1,
-        sourceVersion: 'v51',
+        sourceVersion: 'v52',
         character: {
           name: '林若悠',
           aliases: ['玉灵宫圣女', '空明幻体'],
@@ -274,11 +314,11 @@ describe('real data build', () => {
         name: '林若悠',
         aliases: ['玉灵宫圣女', '空明幻体'],
       });
-      expect(manifest).toContain("v51: () => import('./v51/index.json')");
-      expect(manifest).toContain(`${linEntry?.id}: () => import('./v51/characters/${linEntry?.id}.json')`);
+      expect(manifest).toContain("v52: () => import('./v52/index.json')");
+      expect(manifest).toContain(`${linEntry?.id}: () => import('./v52/characters/${linEntry?.id}.json')`);
 
       const loreIndex = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v51/lore/index.json'), 'utf8'),
+        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/lore/index.json'), 'utf8'),
       ) as {
         schemaVersion: number;
         sourceVersion: string;
@@ -286,10 +326,10 @@ describe('real data build', () => {
         entries: Array<{ id: number; category: string; title: string; keys: string[] }>;
       };
       expect(output).toContain(
-        `[lore:v51] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v51/lore/index.json'))}`,
+        `[lore:v52] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v52/lore/index.json'))}`,
       );
       expect(loreIndex.schemaVersion).toBe(1);
-      expect(loreIndex.sourceVersion).toBe('v51');
+      expect(loreIndex.sourceVersion).toBe('v52');
       expect(loreIndex.stats.loreCount).toBe(loreIndex.entries.length);
       expect(loreIndex.stats.loreCount).toBeGreaterThan(0);
 
@@ -305,7 +345,7 @@ describe('real data build', () => {
       expect(loreIndex.entries.find((item) => item.title === '死亡')?.category).toBe('叙事机制');
 
       const loreFile = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, `src/gen/datasets/v51/lore/${realmEntry?.id}.json`), 'utf8'),
+        fs.readFileSync(path.join(testOutputRoot, `src/gen/datasets/v52/lore/${realmEntry?.id}.json`), 'utf8'),
       ) as {
         schemaVersion: number;
         sourceVersion: string;
@@ -313,12 +353,12 @@ describe('real data build', () => {
       };
       expect(loreFile).toMatchObject({
         schemaVersion: 1,
-        sourceVersion: 'v51',
+        sourceVersion: 'v52',
         entry: { id: realmEntry?.id, category: '境界体系', title: '境界' },
       });
       expect(loreFile.entry.rawText.length).toBeGreaterThan(0);
-      expect(manifest).toContain("v51: () => import('./v51/lore/index.json')");
-      expect(manifest).toContain(`${realmEntry?.id}: () => import('./v51/lore/${realmEntry?.id}.json')`);
+      expect(manifest).toContain("v52: () => import('./v52/lore/index.json')");
+      expect(manifest).toContain(`${realmEntry?.id}: () => import('./v52/lore/${realmEntry?.id}.json')`);
     } finally {
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }

@@ -169,13 +169,13 @@ function LoreDirectoryList({
                 <ol>
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
-                      <Link
+                      <a
                         href={loreEntryPath(version, entry)}
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
                       >
                         {entry.title}
-                      </Link>
+                      </a>
                     </li>
                   ))}
                 </ol>
@@ -287,9 +287,9 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
             <p>{group.count} 条词条</p>
             <div className="c-lore-category-card__samples" aria-label={`${group.category} 代表词条`}>
               {group.entries.slice(0, 5).map((entry) => (
-                <Link key={entry.id} href={loreEntryPath(version, entry)}>
+                <a key={entry.id} href={loreEntryPath(version, entry)}>
                   {entry.title}
-                </Link>
+                </a>
               ))}
             </div>
           </article>
@@ -329,9 +329,9 @@ export function LoreCategoryPage({ version, groups, category, entries }: LoreCat
         {entries.map((entry) => (
           <article className="c-lore-entry-card" key={entry.id}>
             <div className="c-lore-entry-card__header">
-              <Link href={loreEntryPath(version, entry)} className="c-lore-entry-card__title">
+              <a href={loreEntryPath(version, entry)} className="c-lore-entry-card__title">
                 {entry.title}
-              </Link>
+              </a>
               <span className="c-lore-entry-card__id">#{entry.id}</span>
             </div>
             <p>{markdownPlainTextSummary(entry.rawText)}</p>
@@ -404,18 +404,19 @@ export function LoreEntryPage({
         characterLinks={characterMarkdownLinks}
         loreLinks={loreLinks}
         excludeLoreTerms={[entry.title, ...entry.keys]}
+        termLinkNavigation="document"
       />
 
       {(previousEntry || nextEntry) && (
         <div className="c-character-detail__bottom-nav" role="navigation" aria-label="词条导航">
           {previousEntry ? (
-            <Link
+            <a
               href={loreEntryPath(version, previousEntry)}
               className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
             >
               <span className="c-character-detail__bottom-nav-label">上一条</span>
               <span className="c-character-detail__bottom-nav-name">{previousEntry.title}</span>
-            </Link>
+            </a>
           ) : (
             <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
               <span className="c-character-detail__bottom-nav-label">上一条</span>
@@ -423,13 +424,13 @@ export function LoreEntryPage({
             </div>
           )}
           {nextEntry ? (
-            <Link
+            <a
               href={loreEntryPath(version, nextEntry)}
               className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
             >
               <span className="c-character-detail__bottom-nav-label">下一条</span>
               <span className="c-character-detail__bottom-nav-name">{nextEntry.title}</span>
-            </Link>
+            </a>
           ) : (
             <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
               <span className="c-character-detail__bottom-nav-label">下一条</span>

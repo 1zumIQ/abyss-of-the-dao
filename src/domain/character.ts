@@ -58,7 +58,7 @@ export const UNKNOWN_REALM_TIERS = ['未知'] as const satisfies readonly RealmT
 
 export const XUANTIAN_AFFILIATIONS = [
   '广寒宫', '蜀山剑门', '昆仑道门', '大雷音寺',
-  '天机阁', '太阳神宫', '万法宗', '星道宗', '大周仙朝',
+  '天机阁', '太阳神宫', '万法宗', '星道宗', '桃花宗', '大周仙朝',
   '血神宫', '万魂殿', '合欢宗', '尸魔宗',
   '万宝楼', '黑金阁',
   '柳蛇族', '九尾天狐族', '五色孔雀族', '蛟龙一族', '神猿族', '万蛛谷',
@@ -80,11 +80,27 @@ export interface CharacterImages {
   v49: string;
   v50: string;
   v51: string;
+  v52: string;
 }
 
 export interface CharacterImageSize {
   width: number;
   height: number;
+}
+
+export type PortraitVariant = 'male' | 'female';
+
+export interface CharacterPortraitAsset {
+  image: string;
+  imageSize?: CharacterImageSize;
+  imageOg?: string;
+  imageOgSize?: CharacterImageSize;
+  imageThumb?: string;
+  imageThumbSize?: CharacterImageSize;
+}
+
+export interface CharacterPortraitVariants {
+  female?: CharacterPortraitAsset;
 }
 
 export interface CharacterRecord {
@@ -113,6 +129,7 @@ export interface CharacterRecord {
   imageOgSize?: CharacterImageSize;
   imageThumb?: string;
   imageThumbSize?: CharacterImageSize;
+  portraitVariants?: CharacterPortraitVariants;
 }
 
 export interface CharacterData {
@@ -128,9 +145,13 @@ export interface CharacterData {
     missingGenderCount: number;
     missingRealmCount: number;
     missingImageCount: number;
+    femalePortraitVariantCount?: number;
   };
   characters: CharacterRecord[];
 }
+
+type CharacterPortraitLike = Pick<CharacterRecord, 'image'> &
+  Partial<Pick<CharacterRecord, 'gender' | 'imageSize' | 'imageOg' | 'imageOgSize' | 'imageThumb' | 'imageThumbSize' | 'portraitVariants'>>;
 
 const realmPatterns: Array<[RealmTier, RegExp]> = [
   ['半步超脱境', /半步超脱/],
@@ -184,15 +205,46 @@ export function realmSortWeight(realm: RealmTier): number {
   return index === -1 ? REALM_TIERS.length - 1 : index;
 }
 
-export function characterImageFor(character: Pick<CharacterRecord, 'image'>, _version: VersionKey): string {
-  return character.image;
+export function normalizePortraitVariant(value: unknown): PortraitVariant | undefined {
+  if (typeof value !== 'string') return undefined;
+  const variant = value.trim().toLowerCase();
+  if (variant === 'male' || variant === 'female') return variant;
+  return undefined;
 }
 
-export function characterOgImageFor(character: Pick<CharacterRecord, 'image' | 'imageOg'>): string {
-  const ogImage = character.imageOg?.trim();
+export function hasFemalePortraitVariant(character: Partial<Pick<CharacterRecord, 'gender' | 'portraitVariants'>>): boolean {
+  if (character.gender !== '男') return false;
+  return Boolean(character.portraitVariants?.female?.image?.trim());
+}
+
+export function defaultCharacterPortraitAsset(character: CharacterPortraitLike): CharacterPortraitAsset {
+  return {
+    image: character.image,
+    ...(character.imageSize ? { imageSize: character.imageSize } : {}),
+    ...(character.imageOg ? { imageOg: character.imageOg } : {}),
+    ...(character.imageOgSize ? { imageOgSize: character.imageOgSize } : {}),
+    ...(character.imageThumb ? { imageThumb: character.imageThumb } : {}),
+    ...(character.imageThumbSize ? { imageThumbSize: character.imageThumbSize } : {}),
+  };
+}
+
+export function characterPortraitAssetFor(character: CharacterPortraitLike, variant?: PortraitVariant): CharacterPortraitAsset {
+  if (variant === 'female' && hasFemalePortraitVariant(character)) {
+    return character.portraitVariants!.female!;
+  }
+  return defaultCharacterPortraitAsset(character);
+}
+
+export function characterImageFor(character: CharacterPortraitLike, _version: VersionKey, variant?: PortraitVariant): string {
+  return characterPortraitAssetFor(character, variant).image;
+}
+
+export function characterOgImageFor(character: CharacterPortraitLike, variant?: PortraitVariant): string {
+  const asset = characterPortraitAssetFor(character, variant);
+  const ogImage = asset.imageOg?.trim();
   if (ogImage) return ogImage;
 
-  const image = character.image.trim();
+  const image = asset.image.trim();
   return /\.webp(?:[?#].*)?$/i.test(image) ? '' : image;
 }
 

@@ -32,6 +32,7 @@ describe('versioned build paths', () => {
       '《道渊》4.9版本.json',
       '《道渊》5.0版本.json',
       '《道渊》5.1版本.json',
+      '《道渊》5.2版本.json',
     ]);
   });
 
@@ -50,6 +51,7 @@ describe('versioned build paths', () => {
       v49: { 林若悠: 'json.png' },
       v50: { 林若悠: 'v50.png' },
       v51: { 林若悠: 'v51.png' },
+      v52: { 林若悠: 'v52.png' },
     };
 
     expect(imageMapsForVersion('v49', mvuImages)).toEqual({
@@ -58,6 +60,7 @@ describe('versioned build paths', () => {
       },
       v50: {},
       v51: {},
+      v52: {},
     });
     expect(imageMapsForVersion('v50', mvuImages)).toEqual({
       v49: {},
@@ -65,6 +68,15 @@ describe('versioned build paths', () => {
         林若悠: 'v50.png',
       },
       v51: {},
+      v52: {},
+    });
+    expect(imageMapsForVersion('v52', mvuImages)).toEqual({
+      v49: {},
+      v50: {},
+      v51: {},
+      v52: {
+        林若悠: 'v52.png',
+      },
     });
   });
 
@@ -76,6 +88,7 @@ describe('versioned build paths', () => {
             images: {
               v49: 'old.png',
               v50: '',
+              v52: 'newest.png',
             },
           },
         },
@@ -125,7 +138,7 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -133,7 +146,7 @@ describe('image asset manifest integration', () => {
           sourceUrl: 'https://free-img.example/lin.png',
           sourceHash: 'sourcehash',
           variantConfigFingerprint: 'fingerprint',
-          usages: [{ version: 'v51', name: '林若悠' }],
+          usages: [{ version: 'v51', name: '林若悠', portraitVariant: 'male' }],
           variants: {
             portrait: {
               key: 'characters/images/林若悠.portrait.abcdef.webp',
@@ -175,6 +188,134 @@ describe('image asset manifest integration', () => {
     expect(next.characters[0]).not.toHaveProperty('images');
   });
 
+  it('applies R2 assets to female portrait variants by manifest usage', () => {
+    const data: CharacterData = {
+      schemaVersion: 2,
+      sourceVersion: 'v52',
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      stats: {
+        sourceEntries: 1,
+        characterCount: 1,
+        imageCount: 1,
+        femalePortraitVariantCount: 1,
+        excludedEntries: 0,
+        namelessCount: 0,
+        missingGenderCount: 0,
+        missingRealmCount: 0,
+        missingImageCount: 0,
+      },
+      characters: [{
+        id: 1,
+        name: '韩立',
+        aliases: [],
+        enabled: true,
+        sourceComment: '韩立',
+        affiliation: '散修',
+        affiliations: ['散修'],
+        gender: '男',
+        world: '玄天界',
+        realm: '炼气期',
+        realmTier: '炼气期',
+        rawText: '韩立',
+        image: 'https://free-img.example/han-male.png',
+        portraitVariants: {
+          female: {
+            image: 'https://free-img.example/han-female.png',
+          },
+        },
+      }],
+    };
+
+    const next = applyImageAssetManifest(data, {
+      schemaVersion: 3,
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      variantConfigFingerprint: 'fingerprint',
+      entries: {
+        'https://free-img.example/han-male.png': {
+          sourceUrl: 'https://free-img.example/han-male.png',
+          sourceHash: 'malehash',
+          variantConfigFingerprint: 'fingerprint',
+          usages: [{ version: 'v52', name: '韩立', portraitVariant: 'male' }],
+          variants: {
+            portrait: {
+              key: 'characters/images/韩立.portrait.111111.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.111111.webp',
+              hash: '111111',
+              width: 1024,
+              height: 1536,
+              bytes: 1234,
+            },
+            thumb: {
+              key: 'characters/images/韩立.thumb.222222.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.222222.webp',
+              hash: '222222',
+              width: 512,
+              height: 768,
+              bytes: 567,
+            },
+            og: {
+              key: 'characters/images/韩立.og.333333.jpg',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.333333.jpg',
+              hash: '333333',
+              width: 512,
+              height: 768,
+              bytes: 456,
+            },
+          },
+        },
+        'https://free-img.example/han-female.png': {
+          sourceUrl: 'https://free-img.example/han-female.png',
+          sourceHash: 'femalehash',
+          variantConfigFingerprint: 'fingerprint',
+          usages: [{ version: 'v52', name: '韩立', portraitVariant: 'female' }],
+          variants: {
+            portrait: {
+              key: 'characters/images/韩立.portrait.aaaaaa.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.aaaaaa.webp',
+              hash: 'aaaaaa',
+              width: 900,
+              height: 1350,
+              bytes: 1234,
+            },
+            thumb: {
+              key: 'characters/images/韩立.thumb.bbbbbb.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.bbbbbb.webp',
+              hash: 'bbbbbb',
+              width: 512,
+              height: 768,
+              bytes: 567,
+            },
+            og: {
+              key: 'characters/images/韩立.og.cccccc.jpg',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.cccccc.jpg',
+              hash: 'cccccc',
+              width: 512,
+              height: 768,
+              bytes: 456,
+            },
+          },
+        },
+      },
+    });
+
+    expect(next.stats.imageCount).toBe(1);
+    expect(next.characters[0]).toMatchObject({
+      image: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.111111.webp',
+      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.222222.webp',
+      imageOg: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.333333.jpg',
+      portraitVariants: {
+        female: {
+          image: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.aaaaaa.webp',
+          imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.bbbbbb.webp',
+          imageOg: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.cccccc.jpg',
+          imageSize: { width: 900, height: 1350 },
+          imageThumbSize: { width: 512, height: 768 },
+          imageOgSize: { width: 512, height: 768 },
+        },
+      },
+    });
+  });
+
   it('ignores stale manifest entries when the current source image no longer matches', () => {
     const data: CharacterData = {
       schemaVersion: 2,
@@ -208,7 +349,7 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -216,7 +357,7 @@ describe('image asset manifest integration', () => {
           sourceUrl: 'https://free-img.example/lin-v1.png',
           sourceHash: 'sourcehash',
           variantConfigFingerprint: 'fingerprint',
-          usages: [{ version: 'v51', name: '林若悠' }],
+          usages: [{ version: 'v51', name: '林若悠', portraitVariant: 'male' }],
           variants: {
             portrait: {
               key: 'characters/images/林若悠.portrait.abcdef.webp',
@@ -315,6 +456,7 @@ describe('changelog generation', () => {
       v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
       v50: dataset('v50', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
       v51: dataset('v51', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
+      v52: dataset('v52', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp'),
     });
 
     const v50Entry = changelog.find((entry) => entry.version === 'v50');
@@ -330,6 +472,7 @@ describe('changelog generation', () => {
       v49: datasetWithThumbSize('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp', { width: 400, height: 600 }),
       v50: datasetWithThumbSize('v50', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
       v51: datasetWithThumbSize('v51', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
+      v52: datasetWithThumbSize('v52', 'lin-v50.portrait.webp', 'lin-v50.thumb.webp', { width: 512, height: 768 }),
     });
 
     const v49Entry = changelog.find((entry) => entry.version === 'v49');
@@ -356,6 +499,7 @@ describe('changelog generation', () => {
       v49: dataset('v49', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
       v50: dataset('v50', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
       v51: dataset('v51', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
+      v52: dataset('v52', 'lin-v49.portrait.webp', 'lin-v49.thumb.webp'),
     });
 
     const v49Entry = changelog.find((entry) => entry.version === 'v49');

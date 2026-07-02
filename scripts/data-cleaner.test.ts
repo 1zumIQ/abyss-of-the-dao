@@ -71,7 +71,8 @@ const imageMaps = (
   v49: Record<string, string> = {},
   v50: Record<string, string> = {},
   v51: Record<string, string> = {},
-) => ({ v49, v50, v51 });
+  v52: Record<string, string> = {},
+) => ({ v49, v50, v51, v52 });
 
 describe('extractImageMapFromDeclaration', () => {
   it('extracts a string URL map from a const object literal', () => {
@@ -79,6 +80,13 @@ describe('extractImageMapFromDeclaration', () => {
     expect(extractImageMapFromDeclaration(source, 'charPortraits')).toEqual({
       林若悠: 'new.png',
       乔梦玉: 'qiao.png',
+    });
+  });
+
+  it('normalizes malformed protocol-relative portrait URLs', () => {
+    const source = 'const charPortraits = { "姬昊天:https": "//free-img.example/ji.png" };';
+    expect(extractImageMapFromDeclaration(source, 'charPortraits')).toEqual({
+      姬昊天: 'https://free-img.example/ji.png',
     });
   });
 });
@@ -443,6 +451,7 @@ describe('buildCharacterData', () => {
         v49: { 林若悠: 'old.png' },
         v50: { 林若悠: 'new.png' },
         v51: { 林若悠: 'fresh.png' },
+        v52: {},
       },
       new Date('2026-06-08T00:00:00.000Z'),
       {},
@@ -495,6 +504,52 @@ describe('buildCharacterData', () => {
       world: '玄天界',
       realm: '合体期',
       realmTier: '合体期',
+    });
+  });
+
+  it('applies female portrait variants after overlays repair gender', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 63,
+              comment: '详细人物:构军',
+              enabled: true,
+              keys: ['构军'],
+              content: '姓名：构军\n境界：合体初期',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(
+      source,
+      imageMaps({}, {}, {}, { 构军: 'male.png' }),
+      new Date('2026-06-08T00:00:00.000Z'),
+      {
+        构军: {
+          gender: '男',
+        },
+      },
+      'v52',
+      {},
+      defaultTestConfig,
+      {
+        female: imageMaps({}, {}, {}, { 构军: 'female.png' }),
+      },
+    );
+
+    expect(result.stats.femalePortraitVariantCount).toBe(1);
+    expect(result.characters[0]).toMatchObject({
+      name: '构军',
+      gender: '男',
+      portraitVariants: {
+        female: {
+          image: 'female.png',
+        },
+      },
     });
   });
 
