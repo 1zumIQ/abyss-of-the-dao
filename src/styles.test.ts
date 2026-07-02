@@ -208,6 +208,30 @@ describe('styles', () => {
     expect(actionsRule).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
+  it('keeps the domain migration code textarea constrained for long pasted codes', () => {
+    const codeRule = readRule('.c-domain-migration-import__code');
+
+    expect(codeRule).toContain('field-sizing: fixed;');
+    expect(codeRule).toContain('width: 100%;');
+    expect(codeRule).toContain('max-width: 100%;');
+    expect(codeRule).toContain('min-width: 0;');
+    expect(codeRule).toContain('box-sizing: border-box;');
+    expect(codeRule).toContain('overflow-wrap: anywhere;');
+    expect(codeRule).toContain('word-break: break-all;');
+    expect(codeRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
+  it('makes the copied migration link visually distinct', () => {
+    const linkRule = readRule('.c-domain-migration-banner__manual-link');
+
+    expect(linkRule).toContain('display: inline-flex;');
+    expect(linkRule).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.46);');
+    expect(linkRule).toContain('background: rgba(228, 200, 120, 0.13);');
+    expect(linkRule).toContain('color: var(--gold-bright);');
+    expect(linkRule).toContain('text-decoration: none;');
+    expect(linkRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
   it('keeps portrait variant switch above image preview layers', () => {
     const switchRule = readRule('.c-portrait-switch');
     const modalMediaRule = readRule('.c-character-modal__media');

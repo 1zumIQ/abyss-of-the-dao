@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import {
   UserPreferencesProvider,
@@ -7,14 +8,41 @@ import {
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 
 function Probe() {
-  const { favoriteNames, favoriteList, defaultVersion, toggleFavorite, setDefaultVersion } = useUserPreferences();
+  const { favoriteNames, favoriteList, defaultVersion, isFavoriteListHydrated, toggleFavorite, setDefaultVersion } = useUserPreferences();
   return (
     <div>
       <p data-testid="favorites">{[...favoriteNames].join(',')}</p>
       <p data-testid="favorite-list">{favoriteList.join(',')}</p>
       <p data-testid="version">{defaultVersion}</p>
+      <p data-testid="favorites-hydrated">{String(isFavoriteListHydrated)}</p>
       <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
+    </div>
+  );
+}
+
+function ImportProbe() {
+  const { favoriteList, defaultVersion, isFavoriteListHydrated, isVersionHydrated, mergeImportedPreferences } = useUserPreferences();
+  const [result, setResult] = useState('');
+
+  return (
+    <div>
+      <p data-testid="favorite-list">{favoriteList.join(',')}</p>
+      <p data-testid="version">{defaultVersion}</p>
+      <p data-testid="hydrated">{String(isFavoriteListHydrated && isVersionHydrated)}</p>
+      <p data-testid="import-result">{result}</p>
+      <button
+        type="button"
+        onClick={() => {
+          const nextResult = mergeImportedPreferences({
+            favorites: ['韩立', '林若悠'],
+            defaultVersion: 'v52',
+          });
+          setResult(nextResult.ok ? 'ok' : nextResult.error);
+        }}
+      >
+        import preferences
+      </button>
     </div>
   );
 }
@@ -97,5 +125,54 @@ describe('UserPreferencesProvider', () => {
     await waitFor(() => {
       expect(document.cookie).toContain('default-version=v49');
     });
+  });
+
+  it('merges imported preferences through provider state and persistent storage', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['林若悠', '乔梦玉']));
+    window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
+    const user = userEvent.setup();
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <ImportProbe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('hydrated')).toHaveTextContent('true'));
+    await user.click(screen.getByRole('button', { name: 'import preferences' }));
+
+    expect(screen.getByTestId('import-result')).toHaveTextContent('ok');
+    await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('韩立,林若悠,乔梦玉'));
+    expect(screen.getByTestId('version')).toHaveTextContent('v52');
+    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['韩立', '林若悠', '乔梦玉']);
+    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v52');
+    expect(document.cookie).toContain('default-version=v52');
+  });
+
+  it('does not update provider state when import persistence fails', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['乔梦玉']));
+    window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
+    const user = userEvent.setup();
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <ImportProbe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('hydrated')).toHaveTextContent('true'));
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'import preferences' }));
+
+    expect(screen.getByTestId('import-result')).toHaveTextContent('浏览器没有保存迁移数据');
+    expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
+    expect(screen.getByTestId('version')).toHaveTextContent('v49');
+    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['乔梦玉']);
+    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v49');
+
+    setItemSpy.mockRestore();
   });
 });

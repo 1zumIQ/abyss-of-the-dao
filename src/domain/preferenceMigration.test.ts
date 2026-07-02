@@ -1,0 +1,160 @@
+import { DEFAULT_VERSION_KEY } from '../config/versions';
+import {
+  MIGRATION_MAX_FAVORITES,
+  MIGRATION_MAX_FAVORITE_NAME_LENGTH,
+  buildMigrationCode,
+  buildMigrationImportUrl,
+  createMigrationPayload,
+  decodeMigrationCode,
+  encodeMigrationPayload,
+  hasMeaningfulStoredDefaultVersion,
+  isConfiguredLegacyOrigin,
+  mergeImportedFavoriteLists,
+  parseOriginList,
+  sanitizeReturnToPath,
+  validateMigrationFavorites,
+  type MigrationPayload,
+} from './preferenceMigration';
+
+function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string }): T {
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  return result.value;
+}
+
+function encodeUnknownPayload(value: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  let binary = '';
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+describe('preference migration helpers', () => {
+  it('encodes and decodes schema v1 payloads with Chinese favorite names', () => {
+    const code = expectOk(buildMigrationCode({
+      favorites: ['韩立', '林若悠'],
+      defaultVersion: 'v52',
+      returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    }));
+
+    expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(expectOk(decodeMigrationCode(code))).toEqual({
+      schemaVersion: 1,
+      favorites: ['韩立', '林若悠'],
+      defaultVersion: 'v52',
+      returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    });
+  });
+
+  it('rejects malformed base64url, malformed JSON, and unknown schema versions', () => {
+    expect(decodeMigrationCode('not valid+code')).toMatchObject({ ok: false });
+
+    const malformedJson = btoa('not-json').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    expect(decodeMigrationCode(malformedJson)).toMatchObject({ ok: false });
+
+    const unsupportedPayload = {
+      schemaVersion: 2,
+      favorites: [],
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    };
+    const unsupportedCode = encodeUnknownPayload(unsupportedPayload);
+
+    expect(decodeMigrationCode(unsupportedCode)).toMatchObject({
+      ok: false,
+      error: '迁移码版本不受支持。',
+    });
+  });
+
+  it('enforces favorite count and favorite name length limits', () => {
+    expect(validateMigrationFavorites(Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `角色${index}`))).toMatchObject({ ok: false });
+    expect(validateMigrationFavorites(['a'.repeat(MIGRATION_MAX_FAVORITE_NAME_LENGTH + 1)])).toMatchObject({ ok: false });
+  });
+
+  it('rejects oversized encoded payloads', () => {
+    const payload: MigrationPayload = {
+      schemaVersion: 1,
+      favorites: Array.from({ length: MIGRATION_MAX_FAVORITES }, (_, index) => `角色${String(index).padStart(2, '0')}${'很长'.repeat(8)}`),
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    };
+
+    expect(encodeMigrationPayload(payload)).toMatchObject({ ok: false });
+  });
+
+  it('validates safe return paths and falls back for unsafe values', () => {
+    expect(sanitizeReturnToPath('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female')).toBe('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
+    expect(sanitizeReturnToPath('//evil.example/path')).toBe(`/${DEFAULT_VERSION_KEY}`);
+    expect(sanitizeReturnToPath('https://evil.example/v52')).toBe(`/${DEFAULT_VERSION_KEY}`);
+    expect(sanitizeReturnToPath('/v52#secret')).toBe(`/${DEFAULT_VERSION_KEY}`);
+  });
+
+  it('merges imported favorites idempotently with imported order first', () => {
+    expect(mergeImportedFavoriteLists(['韩立', '林若悠'], ['林若悠', '乔梦玉'])).toEqual(['韩立', '林若悠', '乔梦玉']);
+    expect(mergeImportedFavoriteLists(['韩立'], ['韩立'])).toEqual(['韩立']);
+  });
+
+  it('filters corrupt export favorites but rejects corrupt import favorites', () => {
+    expect(expectOk(createMigrationPayload({
+      favorites: ['韩立', 1, null, '林若悠'],
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    })).favorites).toEqual(['韩立', '林若悠']);
+
+    const validCode = expectOk(encodeMigrationPayload({
+      schemaVersion: 1,
+      favorites: ['韩立'] as string[],
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    }));
+    const decoded = expectOk(decodeMigrationCode(validCode));
+    expect(decoded.favorites).toEqual(['韩立']);
+
+    const corruptCode = encodeUnknownPayload({
+      schemaVersion: 1,
+      favorites: ['韩立', 1],
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    });
+
+    expect(decodeMigrationCode(corruptCode)).toMatchObject({ ok: false });
+  });
+
+  it('ignores invalid imported default versions instead of failing the import', () => {
+    const invalidVersionPayload = {
+      schemaVersion: 1,
+      favorites: ['韩立'],
+      defaultVersion: 'latest',
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    };
+    const code = encodeUnknownPayload(invalidVersionPayload);
+
+    expect(expectOk(decodeMigrationCode(code))).toEqual({
+      schemaVersion: 1,
+      favorites: ['韩立'],
+      returnTo: '/v52',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    });
+  });
+
+  it('detects meaningful stored default versions', () => {
+    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify('v49'))).toBe(true);
+    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify(DEFAULT_VERSION_KEY))).toBe(false);
+    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify('latest'))).toBe(false);
+  });
+
+  it('parses configured origins and builds import URLs', () => {
+    expect(parseOriginList('https://old.example/path, bad, https://old.example')).toEqual(['https://old.example']);
+    expect(isConfiguredLegacyOrigin('https://old.example/anything', 'https://old.example')).toBe(true);
+    expect(isConfiguredLegacyOrigin('https://new.example', 'https://old.example')).toBe(false);
+    expect(expectOk(buildMigrationImportUrl('https://new.example/base', 'abc'))).toBe('https://new.example/migrate#import=abc');
+    expect(buildMigrationImportUrl('', 'abc')).toMatchObject({ ok: false });
+  });
+});
