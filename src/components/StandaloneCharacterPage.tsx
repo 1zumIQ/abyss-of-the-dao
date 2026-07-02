@@ -18,6 +18,7 @@ import { loreIndexPath } from '../domain/loreRoute';
 import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
+import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -192,9 +193,10 @@ export function StandaloneCharacterPage({
                   </div>
                   <div className="c-character-detail__title-row">
                     <h1 id="character-detail-title">{character.name}</h1>
-                    <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
-                      {{ 男: '♂', 女: '♀', 未知: '?' }[character.gender] ?? '?'}
-                    </span>
+                    <CharacterGenderSymbol
+                      gender={character.gender}
+                      supportsFemalePortrait={supportsPortraitToggle}
+                    />
                   </div>
                   <p>{identityLabel}</p>
                 </div>

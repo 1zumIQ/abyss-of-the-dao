@@ -2,11 +2,12 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
-import { characterImageFor, displayRealmLabel } from '../domain/character';
+import { characterImageFor, displayRealmLabel, hasFemalePortraitVariant } from '../domain/character';
 import { characterPath } from '../domain/characterRoute';
-import type { CharacterRecord, Gender } from '../domain/character';
+import type { CharacterRecord } from '../domain/character';
 import type { VersionKey } from '../config/versions';
 import { FavoriteButton } from './FavoriteButton';
+import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 
 interface CharacterCardProps {
   character: CharacterRecord;
@@ -26,11 +27,6 @@ interface CharacterCardProps {
 const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
 const summaryLabels = new Set(['身份', '职位', '职业', '称号', '地位', '外貌', '外观', '外貌描述', '性格', '性格特质', '特点', '特征', '能力', '核心能力', '现状']);
 const metadataLabels = new Set(['姓名', '名称', '名字', '别名', '年龄', '性别', '种族', '灵根', '境界', '修为', '宗门', '宗门/势力', '所属宗门', '所属势力', '世界', '贞洁']);
-const genderSymbols: Record<Gender, string> = {
-  男: '♂',
-  女: '♀',
-  未知: '?',
-};
 
 function cleanSummaryText(value: string | undefined): string {
   return (value ?? '')
@@ -81,10 +77,6 @@ function cardSummary(character: CharacterRecord): string {
   }
 
   return summaryFromRawText(character.rawText, character.affiliation);
-}
-
-function genderSymbol(gender: Gender): string {
-  return genderSymbols[gender];
 }
 
 function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, routeTarget, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
@@ -152,9 +144,10 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
           <div className="c-character-card__heading">
             <div className="c-character-card__title-line">
               <h2>{character.name}</h2>
-              <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
-                {genderSymbol(character.gender)}
-              </span>
+              <CharacterGenderSymbol
+                gender={character.gender}
+                supportsFemalePortrait={hasFemalePortraitVariant(character)}
+              />
             </div>
             <span className="c-character-card__affiliation" title={affiliation}>
               {affiliation}

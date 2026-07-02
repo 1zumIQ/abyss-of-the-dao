@@ -40,6 +40,37 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 
+  it('marks male characters that support female portraits', () => {
+    const maleWithFemalePortrait = {
+      ...character,
+      name: '韩立',
+      aliases: [],
+      gender: '男',
+      image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.portrait.abcdef.webp',
+      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.thumb.123456.webp',
+      portraitVariants: {
+        female: {
+          image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.portrait.fedcba.webp',
+        },
+      },
+    } satisfies CharacterRecord;
+
+    render(
+      <CharacterCard
+        character={maleWithFemalePortrait}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onOpen={jest.fn()}
+      />,
+    );
+
+    const symbol = screen.getByLabelText('性别：男，可切换女性画像');
+    expect(symbol).toHaveTextContent('♂');
+    expect(symbol).toHaveTextContent('♀');
+    expect(symbol).toHaveClass('c-character-gender-symbol--portrait-variant');
+  });
+
   it('falls back to the full portrait when the thumbnail fails', () => {
     render(
       <CharacterCard

@@ -22,6 +22,7 @@ import type { Plugin, PluggableList } from 'unified';
 import type { Root, Text, PhrasingContent } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
 import { FavoriteButton } from './FavoriteButton';
+import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
@@ -1091,9 +1092,10 @@ export function CharacterDetailContent({
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row">
                 <h2>{character.name}</h2>
-                <span className="c-character-card__gender-symbol" aria-label={`性别：${character.gender}`} title={`性别：${character.gender}`}>
-                  {{ 男: '♂', 女: '♀', 未知: '?' }[character.gender] ?? '?'}
-                </span>
+                <CharacterGenderSymbol
+                  gender={character.gender}
+                  supportsFemalePortrait={showPortraitToggle}
+                />
                 {showVersionSelect ? (
                   <ModalVersionSelect
                     version={version}
