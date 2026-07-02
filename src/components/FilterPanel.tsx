@@ -332,7 +332,10 @@ function PortraitDefaultToggle({
       title={label}
       disabled={disabled}
     >
-      <span aria-hidden="true">⚧</span>
+      <span className="c-filter-panel__portrait-default-flip" aria-hidden="true">
+        <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--male">♂</span>
+        <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--female">♀</span>
+      </span>
     </Button>
   );
 }
