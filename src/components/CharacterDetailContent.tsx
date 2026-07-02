@@ -436,6 +436,32 @@ export interface MarkdownSectionProps {
 
 export type MarkdownTermLink = ModalTermLink;
 
+function IntentPrefetchDetailLink({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const [shouldPrefetch, setShouldPrefetch] = useState(false);
+  const enablePrefetch = useCallback(() => setShouldPrefetch(true), []);
+
+  return (
+    <Link
+      href={href as import('next').Route}
+      className={className}
+      prefetch={shouldPrefetch ? null : false}
+      onMouseEnter={enablePrefetch}
+      onFocus={enablePrefetch}
+      onTouchStart={enablePrefetch}
+    >
+      {children}
+    </Link>
+  );
+}
+
 function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, MarkdownTermLink> {
   const map = new Map<string, MarkdownTermLink>();
   for (const link of links ?? []) {
@@ -739,9 +765,9 @@ export function MarkdownSection({
               );
             }
             return (
-              <Link href={characterLink.href as import('next').Route} className="c-character-link">
+              <IntentPrefetchDetailLink href={characterLink.href} className="c-character-link">
                 {children}
-              </Link>
+              </IntentPrefetchDetailLink>
             );
           }
           return (
@@ -790,9 +816,9 @@ export function MarkdownSection({
               );
             }
             return (
-              <Link href={loreLink.href as import('next').Route} className="c-lore-link">
+              <IntentPrefetchDetailLink href={loreLink.href} className="c-lore-link">
                 {children}
-              </Link>
+              </IntentPrefetchDetailLink>
             );
           }
         }

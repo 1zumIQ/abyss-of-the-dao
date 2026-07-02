@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from './CharacterDetailContent';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
@@ -31,7 +31,7 @@ jest.mock('next/link', () => {
 });
 
 describe('MarkdownSection detail route prefetching', () => {
-  it('keeps generated character detail links on the default prefetch strategy', () => {
+  it('prefetches generated character detail links only after user intent', () => {
     render(
       <MarkdownSection
         value="相关人物：乔梦玉"
@@ -46,8 +46,38 @@ describe('MarkdownSection detail route prefetching', () => {
       />,
     );
 
-    expect(screen.getByRole('link', { name: '乔梦玉' })).not.toHaveAttribute('data-prefetch');
-    expect(screen.getByRole('link', { name: '乔梦玉' })).toHaveAttribute('data-next-link', 'true');
+    const link = screen.getByRole('link', { name: '乔梦玉' });
+
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(link).toHaveAttribute('data-next-link', 'true');
+
+    fireEvent.mouseEnter(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('prefetches generated lore detail links only after user intent', () => {
+    render(
+      <MarkdownSection
+        value="设定：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '境界' });
+
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'null');
   });
 
   it('prioritizes character links over lore links when the same term matches both', () => {
