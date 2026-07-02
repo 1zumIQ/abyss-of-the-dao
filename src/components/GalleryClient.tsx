@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { BookOpen, History } from 'lucide-react';
 import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean, debounce } from 'nuqs';
 import { FilterPanel, VersionControl } from './FilterPanel';
@@ -62,16 +62,32 @@ function useQueryStateSet<T extends string>(
   return [setValue, setSet] as const;
 }
 
-function readGalleryBackgroundSearch(version: VersionKey, fallback?: string): string | undefined {
-  if (typeof window === 'undefined') return fallback;
-
-  const currentPath = window.location.pathname;
+function canReadGallerySearchFromPath(currentPath: string, version: VersionKey): boolean {
   const galleryPath = versionPath(version);
-  const canReadCurrentSearch = currentPath === galleryPath || currentPath.startsWith(`${galleryPath}/modal/`);
+  return currentPath === galleryPath || currentPath.startsWith(`${galleryPath}/modal/`);
+}
 
-  return canReadCurrentSearch
-    ? buildGalleryModalBackgroundSearch(window.location.search)
-    : fallback;
+function readPreservedSearchString(params: URLSearchParams | null, key: string): string | undefined {
+  if (!params?.has(key)) return undefined;
+  return params.get(key) ?? '';
+}
+
+function readPreservedSearchSet<T extends string>(
+  params: URLSearchParams | null,
+  key: string,
+  allowedValues: readonly T[],
+): Set<T> | undefined {
+  if (!params?.has(key)) return undefined;
+
+  const allowed = new Set<string>(allowedValues);
+  return new Set(params.getAll(key)
+    .flatMap((value) => value.split(','))
+    .filter((value): value is T => allowed.has(value)));
+}
+
+function readPreservedSearchBoolean(params: URLSearchParams | null, key: string): boolean | undefined {
+  if (!params?.has(key)) return undefined;
+  return params.get(key) === 'true';
 }
 
 function characterNameFromPath(path: string): string | undefined {
@@ -110,9 +126,11 @@ function modalOpeningImageSize(character: CharacterRecord | undefined) {
 
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const currentSearch = searchParams.toString();
   const fromHome = searchParams.get('fromHome');
-  const { patchModalInteractionState } = useModalInteraction();
+  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const { openRouteModal } = useRouteModalCoordinator();
   const { favoriteNames, toggleFavorite, defaultVersion, isVersionHydrated, setDefaultVersion } = useUserPreferences();
   const [query, setQuery] = useQueryState('q', {
@@ -132,6 +150,32 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const [shareToastMessage, setShareToastMessage] = useState(initialShareToastMessage ?? '');
   const version = initialVersion;
   const data = initialData;
+  const canReadCurrentGallerySearch = canReadGallerySearchFromPath(pathname, version);
+  const galleryBackgroundSearch = useMemo(() => (
+    canReadCurrentGallerySearch
+      ? buildGalleryModalBackgroundSearch(currentSearch ? `?${currentSearch}` : undefined)
+      : modalInteraction.backgroundSearch
+  ), [canReadCurrentGallerySearch, currentSearch, modalInteraction.backgroundSearch]);
+  const preservedBackgroundSearchParams = useMemo(() => {
+    if (modalInteraction.variant !== 'gallery') return null;
+    if (canReadCurrentGallerySearch) return null;
+    if (!galleryBackgroundSearch) return null;
+    return new URLSearchParams(galleryBackgroundSearch);
+  }, [canReadCurrentGallerySearch, galleryBackgroundSearch, modalInteraction.variant]);
+  const preservedFilters = useMemo(() => ({
+    query: readPreservedSearchString(preservedBackgroundSearchParams, 'q'),
+    genders: readPreservedSearchSet(preservedBackgroundSearchParams, 'gender', GENDERS),
+    worlds: readPreservedSearchSet(preservedBackgroundSearchParams, 'world', WORLDS),
+    realms: readPreservedSearchSet(preservedBackgroundSearchParams, 'realm', REALM_TIERS),
+    affiliations: readPreservedSearchSet(preservedBackgroundSearchParams, 'affiliation', AFFILIATIONS),
+    favoritesOnly: readPreservedSearchBoolean(preservedBackgroundSearchParams, 'favorites'),
+  }), [preservedBackgroundSearchParams]);
+  const effectiveQuery = preservedFilters.query ?? query;
+  const effectiveGenders = preservedFilters.genders ?? genders;
+  const effectiveWorlds = preservedFilters.worlds ?? worlds;
+  const effectiveRealms = preservedFilters.realms ?? realms;
+  const effectiveAffiliations = preservedFilters.affiliations ?? affiliations;
+  const effectiveFavoritesOnly = preservedFilters.favoritesOnly ?? favoritesOnly;
 
   useEffect(() => {
     if (fromHome === 'true') {
@@ -158,15 +202,15 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
   const filtered = useMemo(() => {
     return filterCharacters(data.characters, {
-      query,
-      genders,
-      worlds,
-      realms,
-      affiliations,
-      favoritesOnly,
+      query: effectiveQuery,
+      genders: effectiveGenders,
+      worlds: effectiveWorlds,
+      realms: effectiveRealms,
+      affiliations: effectiveAffiliations,
+      favoritesOnly: effectiveFavoritesOnly,
       favoriteNames,
     });
-  }, [data, favoriteNames, favoritesOnly, genders, query, realms, affiliations, worlds]);
+  }, [data, effectiveAffiliations, effectiveFavoritesOnly, effectiveGenders, effectiveQuery, effectiveRealms, effectiveWorlds, favoriteNames]);
 
   const modalNavigationEntries = useMemo(() => (
     filtered.map((character) => ({ version, name: character.name, imageThumb: character.imageThumb }))
@@ -174,20 +218,20 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const getGalleryModalRouteScope = useCallback(() => ({
     kind: 'gallery',
     backgroundVersion: version,
-    backgroundSearch: readGalleryBackgroundSearch(version),
-  } as const), [version]);
+    backgroundSearch: galleryBackgroundSearch,
+  } as const), [galleryBackgroundSearch, version]);
 
   useEffect(() => {
     patchModalInteractionState((previous) => ({
       variant: 'gallery',
       backgroundSearch: previous.shareLanding
         ? previous.backgroundSearch
-        : readGalleryBackgroundSearch(version, previous.backgroundSearch),
+        : galleryBackgroundSearch,
       navigationVersion: previous.shareLanding ? previous.navigationVersion : version,
       navigationEntries: previous.shareLanding ? previous.navigationEntries : modalNavigationEntries,
       closeToPath: previous.variant === 'gallery' ? previous.closeToPath : undefined,
     }));
-  }, [modalNavigationEntries, patchModalInteractionState, version]);
+  }, [galleryBackgroundSearch, modalNavigationEntries, patchModalInteractionState, version]);
 
   useEffect(() => {
     const pendingTarget = consumeShareModalPendingTarget();
@@ -295,17 +339,17 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
 
       <div className="l-content-layout">
         <FilterPanel
-          query={query}
+          query={effectiveQuery}
           onQueryChange={setQuery}
-          genders={genders}
+          genders={effectiveGenders}
           onGendersChange={setGenders}
-          worlds={worlds}
+          worlds={effectiveWorlds}
           onWorldsChange={setWorlds}
-          realms={realms}
+          realms={effectiveRealms}
           onRealmsChange={setRealms}
-          affiliations={affiliations}
+          affiliations={effectiveAffiliations}
           onAffiliationsChange={setAffiliations}
-          favoritesOnly={favoritesOnly}
+          favoritesOnly={effectiveFavoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
           version={version}
           onVersionChange={changeVersion}
