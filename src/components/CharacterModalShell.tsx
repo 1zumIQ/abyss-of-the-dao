@@ -408,6 +408,9 @@ export function CharacterModalShell({
     resolvePortraitStateFromLocation(character, shareLandingPortrait)
   ));
   const portraitAsset = characterPortraitAssetFor(character, portraitState.activeVariant);
+  const femalePortraitThumb = hasFemalePortraitVariant(character)
+    ? characterPortraitAssetFor(character, 'female').imageThumb
+    : undefined;
   const image = portraitAsset.image;
   const sharePortraitVariant = portraitState.explicitVariant;
   const modalSequenceVersion = modalInteraction.navigationVersion ?? version;
@@ -484,6 +487,10 @@ export function CharacterModalShell({
     routerRef.current = router;
     backgroundPathRef.current = backgroundPath;
   }, [backgroundPath, router]);
+
+  useEffect(() => {
+    prefetchModalThumbnail(femalePortraitThumb);
+  }, [femalePortraitThumb]);
 
   useEffect(() => {
     let cancelled = false;

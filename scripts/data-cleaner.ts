@@ -47,16 +47,24 @@ interface RawSource {
   };
 }
 
-type ImageMap = Record<string, string>;
-type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
-type PortraitVariantImageMapsByVersion = Partial<Record<'female', ImageMapsByVersion>>;
+export type ImageMap = Record<string, string>;
+export type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
+export type PortraitVariantImageMapsByVersion = Partial<Record<'female', ImageMapsByVersion>>;
+export type SourceImageOverrideMap = Record<string, string | null>;
+export type SourceImageOverrideMapsByVersion = Record<ConcreteVersionKey, SourceImageOverrideMap>;
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
 
+export interface SourceImageOverrides {
+  images: Partial<SourceImageOverrideMapsByVersion>;
+  portraitVariants: Partial<Record<'female', Partial<SourceImageOverrideMapsByVersion>>>;
+}
+
 export interface VersionedCharacterOverlayMap {
   all: CharacterOverlayMap;
   versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>>;
+  sourceImages: SourceImageOverrides;
   textReplacements: TextReplacementMap;
 }
 
@@ -444,7 +452,15 @@ export function parseCharacterOverlayMap(value: unknown, label = 'character over
 }
 
 const TEXT_REPLACEMENTS_BUCKET = '$textReplacements';
-const overlayBucketKeys = new Set(['$all', TEXT_REPLACEMENTS_BUCKET, ...CONCRETE_VERSION_KEYS]);
+const SOURCE_IMAGES_BUCKET = '$sourceImages';
+const overlayBucketKeys = new Set(['$all', TEXT_REPLACEMENTS_BUCKET, SOURCE_IMAGES_BUCKET, ...CONCRETE_VERSION_KEYS]);
+
+export function emptySourceImageOverrides(): SourceImageOverrides {
+  return {
+    images: {},
+    portraitVariants: {},
+  };
+}
 
 export function parseVersionedCharacterOverlayMap(value: unknown, label = 'character overlay'): VersionedCharacterOverlayMap {
   if (!isPlainObject(value)) {
@@ -461,6 +477,7 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
     return {
       all: parseCharacterOverlayMap(value, label),
       versions: {},
+      sourceImages: emptySourceImageOverrides(),
       textReplacements: {},
     };
   }
@@ -468,6 +485,7 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
   const looseAll: Record<string, unknown> = {};
   const versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>> = {};
   let all: CharacterOverlayMap = {};
+  let sourceImages = emptySourceImageOverrides();
   let textReplacements: TextReplacementMap = {};
 
   for (const [key, bucket] of entries) {
@@ -478,6 +496,14 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
 
     if (key === TEXT_REPLACEMENTS_BUCKET) {
       textReplacements = parseTextReplacementMap(bucket, `${label}.${TEXT_REPLACEMENTS_BUCKET}`);
+      continue;
+    }
+
+    if (key === SOURCE_IMAGES_BUCKET) {
+      sourceImages = mergeSourceImageOverrides(
+        sourceImages,
+        parseSourceImageOverrides(bucket, `${label}.${SOURCE_IMAGES_BUCKET}`),
+      );
       continue;
     }
 
@@ -493,7 +519,127 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
   return {
     all: mergeCharacterOverlayMaps(all, parseCharacterOverlayMap(looseAll, `${label}.$all`)),
     versions,
+    sourceImages,
     textReplacements,
+  };
+}
+
+function parseSourceImageOverrides(value: unknown, label: string): SourceImageOverrides {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object keyed by version`);
+  }
+
+  if ('latest' in value) {
+    throw new Error(`${label}.latest is not supported; use ${CONCRETE_VERSION_KEYS.join(', ')} or $all`);
+  }
+
+  const sourceImages = emptySourceImageOverrides();
+
+  for (const [key, bucket] of Object.entries(value)) {
+    if (!CONCRETE_VERSION_KEYS.includes(key as ConcreteVersionKey)) {
+      throw new Error(`${label}.${key} must be one of: ${CONCRETE_VERSION_KEYS.join(', ')}`);
+    }
+    const version = key as ConcreteVersionKey;
+    const parsed = parseSourceImageOverrideBucket(bucket, `${label}.${version}`);
+    if (parsed.images) {
+      sourceImages.images[version] = mergeSourceImageMaps(sourceImages.images[version], parsed.images);
+    }
+    const female = parsed.portraitVariants?.female;
+    if (female) {
+      sourceImages.portraitVariants.female = {
+        ...sourceImages.portraitVariants.female,
+        [version]: mergeSourceImageMaps(sourceImages.portraitVariants.female?.[version], female),
+      };
+    }
+  }
+
+  return sourceImages;
+}
+
+interface SourceImageOverrideBucket {
+  images?: SourceImageOverrideMap;
+  portraitVariants?: {
+    female?: SourceImageOverrideMap;
+  };
+}
+
+function parseSourceImageOverrideBucket(
+  value: unknown,
+  label: string,
+): SourceImageOverrideBucket {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+
+  const sourceImages: SourceImageOverrideBucket = {
+    portraitVariants: {},
+  };
+  if ('images' in value) {
+    sourceImages.images = parseSourceImageMap(value.images, `${label}.images`);
+  }
+  if ('portraitVariants' in value) {
+    sourceImages.portraitVariants = parseSourcePortraitVariantImages(value.portraitVariants, `${label}.portraitVariants`);
+  }
+  return sourceImages;
+}
+
+function parseSourcePortraitVariantImages(value: unknown, label: string): SourceImageOverrideBucket['portraitVariants'] {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+
+  const portraitVariants: SourceImageOverrideBucket['portraitVariants'] = {};
+  if ('female' in value) {
+    portraitVariants.female = parseSourceImageMap(value.female, `${label}.female`);
+  }
+  return portraitVariants;
+}
+
+function parseSourceImageMap(value: unknown, label: string): SourceImageOverrideMap {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object keyed by character name`);
+  }
+
+  const images: SourceImageOverrideMap = {};
+  for (const [rawName, rawImage] of Object.entries(value)) {
+    const name = normalizeInlineText(rawName);
+    if (!name) {
+      throw new Error(`${label} contains an empty character name`);
+    }
+    images[name] = rawImage === null ? null : readOverlayString(rawImage, `${label}.${name}`);
+  }
+  return images;
+}
+
+function mergeSourceImageMaps(
+  left: SourceImageOverrideMap | undefined,
+  right: SourceImageOverrideMap,
+): SourceImageOverrideMap {
+  return {
+    ...(left ?? {}),
+    ...right,
+  };
+}
+
+function mergeSourceImageOverrides(left: SourceImageOverrides, right: SourceImageOverrides): SourceImageOverrides {
+  const images: Partial<SourceImageOverrideMapsByVersion> = { ...left.images };
+  const female: Partial<SourceImageOverrideMapsByVersion> = { ...(left.portraitVariants.female ?? {}) };
+
+  for (const version of CONCRETE_VERSION_KEYS) {
+    if (right.images[version]) {
+      images[version] = mergeSourceImageMaps(images[version], right.images[version]);
+    }
+    const rightFemale = right.portraitVariants.female?.[version];
+    if (rightFemale) {
+      female[version] = mergeSourceImageMaps(female[version], rightFemale);
+    }
+  }
+
+  return {
+    images,
+    portraitVariants: {
+      ...(Object.keys(female).length > 0 ? { female } : {}),
+    },
   };
 }
 
@@ -524,6 +670,58 @@ export function resolveCharacterOverlaysForVersion(
     manualOverlays.all,
     manualOverlays.versions[version] ?? {},
   );
+}
+
+function emptyImageMapsByVersion(): ImageMapsByVersion {
+  return {
+    v49: {},
+    v50: {},
+    v51: {},
+    v52: {},
+  };
+}
+
+export function applySourceImageOverrides(
+  imagesByVersion: ImageMapsByVersion,
+  overridesByVersion: Partial<SourceImageOverrideMapsByVersion> = {},
+): ImageMapsByVersion {
+  const next = emptyImageMapsByVersion();
+  for (const version of CONCRETE_VERSION_KEYS) {
+    next[version] = applySourceImageMapOverrides(imagesByVersion[version], overridesByVersion[version]);
+  }
+  return next;
+}
+
+export function applySourceImageMapOverrides(
+  imageMap: ImageMap,
+  overrides: SourceImageOverrideMap | undefined = {},
+): ImageMap {
+  const next = { ...imageMap };
+  for (const [name, sourceUrl] of Object.entries(overrides)) {
+    if (sourceUrl === null) {
+      delete next[name];
+    } else {
+      next[name] = sourceUrl;
+    }
+  }
+  return next;
+}
+
+export function applyPortraitVariantSourceImageOverrides(
+  imagesByVariant: PortraitVariantImageMapsByVersion,
+  sourceImageOverrides: SourceImageOverrides,
+): PortraitVariantImageMapsByVersion {
+  return {
+    ...imagesByVariant,
+    ...(imagesByVariant.female || sourceImageOverrides.portraitVariants.female
+      ? {
+          female: applySourceImageOverrides(
+            imagesByVariant.female ?? emptyImageMapsByVersion(),
+            sourceImageOverrides.portraitVariants.female,
+          ),
+        }
+      : {}),
+  };
 }
 
 export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): CharacterOverlayMap {

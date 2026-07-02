@@ -689,6 +689,19 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-male.webp');
   });
 
+  it('preloads the current character female portrait thumbnail after opening the modal', async () => {
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+    });
+    await waitForPreferenceHydration('v52');
+
+    expect(getPreloadedImageHref('han-female-thumb.webp')).not.toBeNull();
+    expect(getPreloadedImageHref('han-female.webp')).toBeNull();
+  });
+
   it('keeps the compact mobile details anchor when switching portrait variants', async () => {
     const user = userEvent.setup();
     setViewportWidth(390);

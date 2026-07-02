@@ -254,6 +254,52 @@ describe('incremental R2 image sync', () => {
     expect(record.variants.portrait.key).not.toContain('.female.');
   });
 
+  it('prunes stale usages and rewrites reused manifest keys when representative names change', async () => {
+    const sourceA = await makePng(16, 24);
+    const sourceB = await makePng(18, 24);
+    const initial = await syncImageAssets({
+      entries: [
+        { version: 'v51', name: '广慧', portraitVariant: 'female', sourceUrl: 'https://example.test/a.png' },
+        { version: 'v52', name: '广慧', portraitVariant: 'female', sourceUrl: 'https://example.test/a.png' },
+        { version: 'v52', name: '慧空', portraitVariant: 'female', sourceUrl: 'https://example.test/b.png' },
+      ],
+      manifest: createImageAssetManifest(),
+      fetchImage: async (sourceUrl) => (sourceUrl.endsWith('/a.png') ? sourceA : sourceB),
+      uploadObject: async () => undefined,
+    });
+    const uploads: Array<{ key: string }> = [];
+
+    const next = await syncImageAssets({
+      entries: [
+        { version: 'v52', name: '广慧', portraitVariant: 'female', sourceUrl: 'https://example.test/b.png' },
+        { version: 'v52', name: '慧空', portraitVariant: 'female', sourceUrl: 'https://example.test/a.png' },
+      ],
+      manifest: initial,
+      fetchImage: async (sourceUrl) => (sourceUrl.endsWith('/a.png') ? sourceA : sourceB),
+      uploadObject: async (upload) => {
+        uploads.push({ key: upload.key });
+      },
+    });
+
+    expect(next.entries['https://example.test/a.png'].usages).toEqual([
+      { version: 'v51', name: '广慧', portraitVariant: 'female' },
+      { version: 'v52', name: '慧空', portraitVariant: 'female' },
+    ]);
+    expect(next.entries['https://example.test/b.png'].usages).toEqual([
+      { version: 'v52', name: '广慧', portraitVariant: 'female' },
+    ]);
+    expect(next.entries['https://example.test/a.png'].variants.portrait.key).toMatch(/^characters\/images\/慧空\.portrait\.[a-f0-9]{6}\.webp$/);
+    expect(next.entries['https://example.test/b.png'].variants.portrait.key).toMatch(/^characters\/images\/广慧\.portrait\.[a-f0-9]{6}\.webp$/);
+    expect(uploads.map((upload) => upload.key)).toEqual(expect.arrayContaining([
+      next.entries['https://example.test/a.png'].variants.portrait.key,
+      next.entries['https://example.test/a.png'].variants.thumb.key,
+      next.entries['https://example.test/a.png'].variants.og!.key,
+      next.entries['https://example.test/b.png'].variants.portrait.key,
+      next.entries['https://example.test/b.png'].variants.thumb.key,
+      next.entries['https://example.test/b.png'].variants.og!.key,
+    ]));
+  });
+
   it('normalizes v2 manifest usages to explicit male usages when reading from disk', () => {
     const dir = mkdtempSync(join(tmpdir(), 'daoyuan-r2-manifest-'));
     const manifestPath = join(dir, 'image-assets.json');
@@ -325,6 +371,38 @@ describe('incremental R2 image sync', () => {
         sourceUrl: 'https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png',
       }),
     ]));
+    expect(entries).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        version: 'v52',
+        name: '璃宫火花',
+        portraitVariant: 'male',
+        sourceUrl: 'https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png',
+      }),
+    ]));
+  });
+
+  it('lets source image overrides replace raw source usages', () => {
+    const entries = readSourceImageEntries(['v52']);
+    const femaleEntries = entries.filter((entry) => (
+      entry.version === 'v52'
+      && entry.portraitVariant === 'female'
+      && (entry.name === '广慧' || entry.name === '慧空')
+    ));
+
+    expect(femaleEntries).toEqual([
+      {
+        version: 'v52',
+        name: '广慧',
+        portraitVariant: 'female',
+        sourceUrl: 'https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png',
+      },
+      {
+        version: 'v52',
+        name: '慧空',
+        portraitVariant: 'female',
+        sourceUrl: 'https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png',
+      },
+    ]);
   });
 });
 
