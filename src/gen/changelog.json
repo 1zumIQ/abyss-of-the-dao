@@ -325,24 +325,6 @@
         }
       },
       {
-        "name": "璃宫花火",
-        "image": {
-          "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB.thumb.4b4cdd.webp",
-          "oldThumbSize": {
-            "width": 512,
-            "height": 768
-          },
-          "newThumb": ""
-        },
-        "settings": [],
-        "textUpdatedFields": [],
-        "gender": "女",
-        "realm": "合体中期",
-        "realmTier": "合体期",
-        "affiliation": "合欢宗",
-        "imageThumb": ""
-      },
-      {
         "name": "白疏影",
         "image": {
           "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%99%BD%E7%96%8F%E5%BD%B1.thumb.b18864.webp",
