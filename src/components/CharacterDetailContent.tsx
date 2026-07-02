@@ -424,6 +424,7 @@ export interface MarkdownSectionProps {
   sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
+  termLinkNavigation?: 'client' | 'document';
 }
 
 export type MarkdownTermLink = ModalTermLink;
@@ -653,6 +654,7 @@ export function MarkdownSection({
   excludeLoreTerms = [],
   onNavigateCharacterLink,
   onNavigateLoreLink,
+  termLinkNavigation = 'client',
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
@@ -722,6 +724,13 @@ export function MarkdownSection({
                 </a>
               );
             }
+            if (termLinkNavigation === 'document') {
+              return (
+                <a href={characterLink.href} className="c-character-link">
+                  {children}
+                </a>
+              );
+            }
             return (
               <Link href={characterLink.href as import('next').Route} className="c-character-link">
                 {children}
@@ -766,6 +775,13 @@ export function MarkdownSection({
                 </a>
               );
             }
+            if (termLinkNavigation === 'document') {
+              return (
+                <a href={loreLink.href} className="c-lore-link">
+                  {children}
+                </a>
+              );
+            }
             return (
               <Link href={loreLink.href as import('next').Route} className="c-lore-link">
                 {children}
@@ -776,7 +792,7 @@ export function MarkdownSection({
         return <a href={href}>{children}</a>;
       },
     }),
-    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal],
+    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal, termLinkNavigation],
   );
 
   const updateFragmentSelection = useCallback(() => {

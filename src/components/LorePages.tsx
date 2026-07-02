@@ -404,6 +404,7 @@ export function LoreEntryPage({
         characterLinks={characterMarkdownLinks}
         loreLinks={loreLinks}
         excludeLoreTerms={[entry.title, ...entry.keys]}
+        termLinkNavigation="document"
       />
 
       {(previousEntry || nextEntry) && (
