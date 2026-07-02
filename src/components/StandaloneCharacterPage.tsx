@@ -1,14 +1,22 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- Standalone detail pages render dataset image URLs directly to match modal image behavior. */
+import { useEffect, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import { characterImageFor, type CharacterRecord } from '../domain/character';
+import {
+  characterPortraitAssetFor,
+  hasFemalePortraitVariant,
+  normalizePortraitVariant,
+  type CharacterRecord,
+  type PortraitVariant,
+} from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { loreIndexPath } from '../domain/loreRoute';
 import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
+import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
 import {
   Breadcrumb,
@@ -34,7 +42,12 @@ export function StandaloneCharacterPage({
   version: VersionKey;
   navigationCharacters: CharacterRecord[];
 }) {
-  const charImage = characterImageFor(character, version);
+  const supportsPortraitToggle = hasFemalePortraitVariant(character);
+  const [isPortraitReady, setIsPortraitReady] = useState(!supportsPortraitToggle);
+  const [activePortraitVariant, setActivePortraitVariant] = useState<PortraitVariant>('male');
+  const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
+  const portraitAsset = characterPortraitAssetFor(character, activePortraitVariant);
+  const charImage = isPortraitReady ? portraitAsset.image : '';
   const characterNames = navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]);
   const characterLinks = navigationCharacters.map((item) => ({
     terms: [item.name, ...item.aliases.filter(Boolean)],
@@ -43,13 +56,37 @@ export function StandaloneCharacterPage({
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
   const identityLabel = character.identity || character.position || character.affiliation || '未载身份';
 
-  const imageAspect = character.imageSize?.width && character.imageSize?.height
-    ? character.imageSize.width / character.imageSize.height
+  const imageAspect = portraitAsset.imageSize?.width && portraitAsset.imageSize?.height
+    ? portraitAsset.imageSize.width / portraitAsset.imageSize.height
     : 2 / 3;
 
   const mediaStyle = {
     '--character-image-aspect': imageAspect.toString(),
-  } as React.CSSProperties;
+  } as CSSProperties;
+
+  useEffect(() => {
+    let cancelled = false;
+    const state = resolvePortraitStateFromLocation(character);
+    if (state.normalizedUrlPortrait !== state.currentUrlPortrait) {
+      replacePortraitSearchParam(state.normalizedUrlPortrait);
+    }
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setActivePortraitVariant(state.activeVariant);
+      setSharePortraitVariant(state.explicitVariant);
+      setIsPortraitReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [character]);
+
+  const handlePortraitVariantChange = (variant: PortraitVariant) => {
+    setActivePortraitVariant(variant);
+    setSharePortraitVariant(variant);
+    setIsPortraitReady(true);
+    replacePortraitSearchParam(variant);
+  };
 
   const currentIndex = navigationCharacters.findIndex(
     (item) => item.name === character.name || item.id === character.id
@@ -130,12 +167,19 @@ export function StandaloneCharacterPage({
               <div className="c-character-detail__portrait-frame" style={charImage ? mediaStyle : undefined}>
                 {charImage ? (
                   <>
-                    <div className="c-character-detail__portrait-glow" style={{ backgroundImage: `url(${charImage})` }} />
+                    <div className="c-character-detail__portrait-glow" style={{ backgroundImage: `url(${portraitAsset.imageThumb || charImage})` }} />
                     <img src={charImage} alt={character.name} />
                   </>
                 ) : (
-                  <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>
+                  <div className="c-character-detail__portrait-placeholder" aria-hidden="true" />
                 )}
+                {supportsPortraitToggle ? (
+                  <PortraitVariantToggle
+                    activeVariant={activePortraitVariant}
+                    onChange={handlePortraitVariantChange}
+                    className="c-character-detail__portrait-switch"
+                  />
+                ) : null}
               </div>
             </aside>
 
@@ -158,6 +202,7 @@ export function StandaloneCharacterPage({
                 <ShareButton
                   characterName={character.name}
                   version={version}
+                  portrait={sharePortraitVariant}
                   triggerClassName="c-icon-button c-character-detail__share-trigger"
                 />
               </div>
@@ -214,4 +259,55 @@ export function StandaloneCharacterPage({
       </main>
     </>
   );
+}
+
+type PortraitUrlState = {
+  activeVariant: PortraitVariant;
+  explicitVariant?: PortraitVariant;
+  currentUrlPortrait?: string;
+  normalizedUrlPortrait?: PortraitVariant;
+};
+
+function resolvePortraitStateFromLocation(character: CharacterRecord): PortraitUrlState {
+  if (typeof window === 'undefined') {
+    return { activeVariant: 'male' };
+  }
+
+  const currentUrlPortrait = new URLSearchParams(window.location.search).get('portrait') ?? undefined;
+  const requested = normalizePortraitVariant(currentUrlPortrait);
+  if (hasFemalePortraitVariant(character)) {
+    return {
+      activeVariant: requested ?? 'male',
+      explicitVariant: requested,
+      currentUrlPortrait,
+      normalizedUrlPortrait: requested,
+    };
+  }
+
+  if (character.gender === '男') {
+    const normalizedUrlPortrait = requested === 'female' ? 'male' : requested;
+    return {
+      activeVariant: 'male',
+      explicitVariant: normalizedUrlPortrait,
+      currentUrlPortrait,
+      normalizedUrlPortrait,
+    };
+  }
+
+  return {
+    activeVariant: 'male',
+    currentUrlPortrait,
+    normalizedUrlPortrait: undefined,
+  };
+}
+
+function replacePortraitSearchParam(portrait: PortraitVariant | undefined) {
+  if (typeof window === 'undefined') return;
+  const nextUrl = new URL(window.location.href);
+  if (portrait) {
+    nextUrl.searchParams.set('portrait', portrait);
+  } else {
+    nextUrl.searchParams.delete('portrait');
+  }
+  window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
 }

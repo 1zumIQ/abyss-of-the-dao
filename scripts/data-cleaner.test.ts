@@ -507,6 +507,52 @@ describe('buildCharacterData', () => {
     });
   });
 
+  it('applies female portrait variants after overlays repair gender', () => {
+    const source = {
+      data: {
+        character_book: {
+          entries: [
+            {
+              id: 63,
+              comment: '详细人物:构军',
+              enabled: true,
+              keys: ['构军'],
+              content: '姓名：构军\n境界：合体初期',
+            },
+          ],
+        },
+      },
+    };
+
+    const result = buildCharacterData(
+      source,
+      imageMaps({}, {}, {}, { 构军: 'male.png' }),
+      new Date('2026-06-08T00:00:00.000Z'),
+      {
+        构军: {
+          gender: '男',
+        },
+      },
+      'v52',
+      {},
+      defaultTestConfig,
+      {
+        female: imageMaps({}, {}, {}, { 构军: 'female.png' }),
+      },
+    );
+
+    expect(result.stats.femalePortraitVariantCount).toBe(1);
+    expect(result.characters[0]).toMatchObject({
+      name: '构军',
+      gender: '男',
+      portraitVariants: {
+        female: {
+          image: 'female.png',
+        },
+      },
+    });
+  });
+
   it('allows overlays to repair generated display names and images', () => {
     const source = {
       data: {

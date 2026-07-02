@@ -68,6 +68,24 @@ const huo = {
   image: '',
 } satisfies CharacterRecord;
 
+const han = {
+  ...lin,
+  id: 4,
+  name: '韩立',
+  aliases: [],
+  affiliation: '散修',
+  gender: '男',
+  rawText: '韩立 散修',
+  image: 'han-male.webp',
+  imageThumb: 'han-male-thumb.webp',
+  portraitVariants: {
+    female: {
+      image: 'han-female.webp',
+      imageThumb: 'han-female-thumb.webp',
+    },
+  },
+} satisfies CharacterRecord;
+
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -565,6 +583,34 @@ describe('CharacterModalShell', () => {
     } finally {
       imageDecode.restore();
     }
+  });
+
+  it('uses portrait query for modal media, preview, and URL replacement', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
+
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+    });
+    await waitForPreferenceHydration('v52');
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
+
+    await user.click(screen.getByRole('img', { name: '韩立' }));
+    const preview = screen.getByRole('dialog', { name: '韩立 图片预览' });
+    expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+
+    await user.click(screen.getByRole('button', { name: '关闭预览' }));
+    await user.click(screen.getByRole('button', { name: '显示男版立绘' }));
+
+    await waitFor(() => {
+      expect(window.location.search).toBe('?portrait=male');
+    });
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-male.webp');
   });
 
   it('uses a server-provided image size for the initial route modal aspect', async () => {
@@ -1377,9 +1423,12 @@ describe('CharacterModalShell', () => {
       navigationVersion: 'v51',
     }));
 
-    await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
+    const linkedButton = screen.getByRole('button', { name: '阵天宗宗主' });
+    fireEvent.click(linkedButton);
 
-    expect(pushMock).toHaveBeenCalledWith(versionedQiaoModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(versionedQiaoModalPath('v49'), MODAL_NAVIGATION_OPTIONS);
+    });
     expect(replaceMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
   });

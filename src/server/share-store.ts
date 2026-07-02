@@ -1,4 +1,5 @@
 import type { Redis } from '@upstash/redis';
+import { normalizePortraitVariant, type PortraitVariant } from '../domain/character';
 import { normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../domain/share';
 import { normalizeVersionKey, type VersionKey } from '../config/versions';
 
@@ -22,6 +23,7 @@ export type SharePayload = {
   name: string;
   version?: VersionKey;
   rev?: ShareRev;
+  portrait?: PortraitVariant;
   message?: string;
   fragment?: string;
   createdAt: string;
@@ -85,6 +87,13 @@ export function parseStoredSharePayload(value: unknown): SharePayload | null {
     const rev = normalizeShareRev(payload.rev);
     if (!rev) return null;
     parsed.rev = rev;
+  }
+
+  if (payload.portrait !== undefined) {
+    const portrait = normalizePortraitVariant(payload.portrait);
+    if (portrait) {
+      parsed.portrait = portrait;
+    }
   }
 
   if (payload.message !== undefined) {

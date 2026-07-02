@@ -3,6 +3,7 @@
 import { headers } from 'next/headers';
 import { findDatasetCharacterByName } from '../../server/dataset';
 import { normalizeVersionKey } from '../../config/versions';
+import { normalizePortraitVariant, type PortraitVariant } from '../../domain/character';
 import {
   createShareId,
   DEFAULT_SHARE_REV,
@@ -18,6 +19,7 @@ export interface CreateSharePayload {
   name: string;
   version: string;
   rev?: number;
+  portrait?: PortraitVariant;
   message?: string;
   fragment?: string;
 }
@@ -27,6 +29,7 @@ export async function createShareAction(payload: CreateSharePayload) {
   const message = normalizeShareMessage(payload.message);
   const fragment = normalizeShareFragment(payload.fragment);
   const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
+  const portrait = normalizePortraitVariant(payload.portrait);
 
   if (!name) {
     throw new Error('Name is required');
@@ -64,6 +67,7 @@ export async function createShareAction(payload: CreateSharePayload) {
       name: character.name,
       version,
       ...(rev ? { rev } : {}),
+      ...(portrait ? { portrait } : {}),
       ...(message ? { message } : {}),
       ...(fragment ? { fragment } : {}),
       createdAt: new Date().toISOString(),

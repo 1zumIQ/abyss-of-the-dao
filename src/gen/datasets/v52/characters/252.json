@@ -19,6 +19,25 @@
     "realmTier": "合体期",
     "rawText": "人物设定 · 元容\n\n基础\n· 姓名：元容\n· 身份：符韵门门主\n· 境界：合体中期\n· 种族：人族\n\n外貌\n· 身高：1.78米\n· 本相：发怒时身后浮现万千明黄符纸与朱砂锁链缠绕的巨影，每张符纸封存一道天地法则。\n· 人身：外貌约三十岁，肤白无须，面容温润秀雅如教书先生。瞳孔呈罕见方形，仿若天然符胆。\n· 穿搭：一尘不染的素白长袍，袍角以朱砂墨写满蝇头符文，随步履自行组合成小型避尘符阵。\n· 随身物：左手持二尺黄玉符笔，右手腕贴一张空白的万年桃木心符纸，是从未动用的最后底牌。\n\n能力\n· 道心：以“规矩”入道。天地万物依法则运转，符箓即将“规矩”具象化封存，以规整世间乱序。\n· 本命伪仙器：【法旨笔】——黄玉笔，所书之符威力强三成，具“言出法随”约束力。绘制超理解范畴符文则笔杆生裂痕，道心遭反噬。\n· 百符阵：同时操控上百张符箓构成流动符阵。神识消耗巨大，失控则能量相冲反伤己方。\n· 法则封存：以符箓强行封存一缕天地法则或敌人术法于符纸内。超符纸承载则自燃，封印活物神魂需付出寿元。\n\n性格与事迹\n· 核心性格：外表温文尔雅，骨子里刻板严苛，对规则近乎病态执着。弟子升阶全凭制符成功率，坚信规矩是最公平的登天路径。\n· 行事作风：斗法前预布隐符，开战即符海碾压，追求数息耗尽对方防御。\n· 偏好：痴迷收集失传古符残片，曾为无法解读的残符喊出天价。\n· 理念：“符就是理，天大的理。”符箓比人心可靠。",
     "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.portrait.d1f36e.webp",
+    "portraitVariants": {
+      "female": {
+        "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.portrait.69ab0b.webp",
+        "imageSize": {
+          "width": 533,
+          "height": 800
+        },
+        "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.thumb.96c5b8.webp",
+        "imageThumbSize": {
+          "width": 512,
+          "height": 768
+        },
+        "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%85%83%E5%AE%B9.og.fbcbec.jpg",
+        "imageOgSize": {
+          "width": 512,
+          "height": 768
+        }
+      }
+    },
     "imageSize": {
       "width": 1024,
       "height": 1536

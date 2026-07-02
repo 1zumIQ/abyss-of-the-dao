@@ -1647,6 +1647,7 @@ img {
 
 .c-character-modal__media {
   position: relative;
+  isolation: isolate;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -1699,6 +1700,63 @@ img {
 
 .c-character-modal__media .c-text-avatar--large {
   aspect-ratio: auto;
+}
+
+.c-portrait-switch {
+  position: absolute;
+  z-index: var(--z-modal-absolute);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 0.0625rem solid rgba(246, 219, 139, 0.62);
+  border-radius: 0.375rem;
+  background: rgba(8, 11, 7, 0.92);
+  box-shadow: 0 0.625rem 1.5rem rgba(0, 0, 0, 0.48), 0 0 0 0.0625rem rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(0.75rem);
+  -webkit-backdrop-filter: blur(0.75rem);
+  pointer-events: auto;
+}
+
+.c-portrait-switch__button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: rgba(248, 237, 203, 0.9);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.c-portrait-switch__button:hover,
+.c-portrait-switch__button:focus-visible {
+  color: #f5e7bd;
+  background: rgba(228, 200, 120, 0.14);
+}
+
+.c-portrait-switch__button:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+.c-portrait-switch__button[aria-pressed="true"] {
+  color: #11140f;
+  background: linear-gradient(180deg, #f6db8b, #caa24a);
+  box-shadow: inset 0 0 0 0.0625rem rgba(255, 255, 255, 0.28);
+}
+
+.c-portrait-switch__button:active {
+  transform: translateY(0.0625rem);
+}
+
+.c-character-modal__portrait-switch {
+  left: 0.75rem;
+  bottom: 0.75rem;
 }
 
 .c-character-modal__content {
@@ -2545,6 +2603,7 @@ img {
 
 .c-character-detail__portrait-frame {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   aspect-ratio: var(--character-image-aspect, 2 / 3);
   border: 0.0625rem solid rgba(211, 177, 99, 0.25);
@@ -2568,6 +2627,22 @@ img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+.c-character-detail__portrait-placeholder {
+  position: relative;
+  z-index: var(--z-local-fg);
+  width: 100%;
+  height: 100%;
+  min-height: 18rem;
+  background:
+    linear-gradient(135deg, rgba(228, 200, 120, 0.08), transparent 42%),
+    rgba(8, 11, 7, 0.72);
+}
+
+.c-character-detail__portrait-switch {
+  left: 0.75rem;
+  bottom: 0.75rem;
 }
 
 

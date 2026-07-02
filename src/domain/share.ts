@@ -1,4 +1,5 @@
 import { normalizeVersionKey, type VersionKey } from '../config/versions';
+import { normalizePortraitVariant, type PortraitVariant } from './character';
 
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
@@ -50,6 +51,7 @@ export type ShareLandingPayload = {
   name: string;
   version?: VersionKey;
   rev?: ShareRev;
+  portrait?: PortraitVariant;
   message?: string;
   fragment?: string;
 };
@@ -65,11 +67,13 @@ export function normalizeShareLandingPayload(value: unknown): ShareLandingPayloa
   const message = normalizeShareMessage(payload.message);
   const fragment = normalizeShareFragment(payload.fragment);
   const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
+  const portrait = normalizePortraitVariant(payload.portrait);
 
   return {
     name,
     ...(version ? { version } : {}),
     ...(rev ? { rev } : {}),
+    ...(portrait ? { portrait } : {}),
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),
   };

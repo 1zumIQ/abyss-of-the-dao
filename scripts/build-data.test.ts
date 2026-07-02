@@ -138,7 +138,7 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -146,7 +146,7 @@ describe('image asset manifest integration', () => {
           sourceUrl: 'https://free-img.example/lin.png',
           sourceHash: 'sourcehash',
           variantConfigFingerprint: 'fingerprint',
-          usages: [{ version: 'v51', name: '林若悠' }],
+          usages: [{ version: 'v51', name: '林若悠', portraitVariant: 'male' }],
           variants: {
             portrait: {
               key: 'characters/images/林若悠.portrait.abcdef.webp',
@@ -188,6 +188,134 @@ describe('image asset manifest integration', () => {
     expect(next.characters[0]).not.toHaveProperty('images');
   });
 
+  it('applies R2 assets to female portrait variants by manifest usage', () => {
+    const data: CharacterData = {
+      schemaVersion: 2,
+      sourceVersion: 'v52',
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      stats: {
+        sourceEntries: 1,
+        characterCount: 1,
+        imageCount: 1,
+        femalePortraitVariantCount: 1,
+        excludedEntries: 0,
+        namelessCount: 0,
+        missingGenderCount: 0,
+        missingRealmCount: 0,
+        missingImageCount: 0,
+      },
+      characters: [{
+        id: 1,
+        name: '韩立',
+        aliases: [],
+        enabled: true,
+        sourceComment: '韩立',
+        affiliation: '散修',
+        affiliations: ['散修'],
+        gender: '男',
+        world: '玄天界',
+        realm: '炼气期',
+        realmTier: '炼气期',
+        rawText: '韩立',
+        image: 'https://free-img.example/han-male.png',
+        portraitVariants: {
+          female: {
+            image: 'https://free-img.example/han-female.png',
+          },
+        },
+      }],
+    };
+
+    const next = applyImageAssetManifest(data, {
+      schemaVersion: 3,
+      generatedAt: '2026-06-15T00:00:00.000Z',
+      variantConfigFingerprint: 'fingerprint',
+      entries: {
+        'https://free-img.example/han-male.png': {
+          sourceUrl: 'https://free-img.example/han-male.png',
+          sourceHash: 'malehash',
+          variantConfigFingerprint: 'fingerprint',
+          usages: [{ version: 'v52', name: '韩立', portraitVariant: 'male' }],
+          variants: {
+            portrait: {
+              key: 'characters/images/韩立.portrait.111111.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.111111.webp',
+              hash: '111111',
+              width: 1024,
+              height: 1536,
+              bytes: 1234,
+            },
+            thumb: {
+              key: 'characters/images/韩立.thumb.222222.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.222222.webp',
+              hash: '222222',
+              width: 512,
+              height: 768,
+              bytes: 567,
+            },
+            og: {
+              key: 'characters/images/韩立.og.333333.jpg',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.333333.jpg',
+              hash: '333333',
+              width: 512,
+              height: 768,
+              bytes: 456,
+            },
+          },
+        },
+        'https://free-img.example/han-female.png': {
+          sourceUrl: 'https://free-img.example/han-female.png',
+          sourceHash: 'femalehash',
+          variantConfigFingerprint: 'fingerprint',
+          usages: [{ version: 'v52', name: '韩立', portraitVariant: 'female' }],
+          variants: {
+            portrait: {
+              key: 'characters/images/韩立.portrait.aaaaaa.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.aaaaaa.webp',
+              hash: 'aaaaaa',
+              width: 900,
+              height: 1350,
+              bytes: 1234,
+            },
+            thumb: {
+              key: 'characters/images/韩立.thumb.bbbbbb.webp',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.bbbbbb.webp',
+              hash: 'bbbbbb',
+              width: 512,
+              height: 768,
+              bytes: 567,
+            },
+            og: {
+              key: 'characters/images/韩立.og.cccccc.jpg',
+              url: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.cccccc.jpg',
+              hash: 'cccccc',
+              width: 512,
+              height: 768,
+              bytes: 456,
+            },
+          },
+        },
+      },
+    });
+
+    expect(next.stats.imageCount).toBe(1);
+    expect(next.characters[0]).toMatchObject({
+      image: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.111111.webp',
+      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.222222.webp',
+      imageOg: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.333333.jpg',
+      portraitVariants: {
+        female: {
+          image: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.portrait.aaaaaa.webp',
+          imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.thumb.bbbbbb.webp',
+          imageOg: 'https://cdn.daoyuan.mayuworld.com/characters/images/%E9%9F%A9%E7%AB%8B.og.cccccc.jpg',
+          imageSize: { width: 900, height: 1350 },
+          imageThumbSize: { width: 512, height: 768 },
+          imageOgSize: { width: 512, height: 768 },
+        },
+      },
+    });
+  });
+
   it('ignores stale manifest entries when the current source image no longer matches', () => {
     const data: CharacterData = {
       schemaVersion: 2,
@@ -221,7 +349,7 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -229,7 +357,7 @@ describe('image asset manifest integration', () => {
           sourceUrl: 'https://free-img.example/lin-v1.png',
           sourceHash: 'sourcehash',
           variantConfigFingerprint: 'fingerprint',
-          usages: [{ version: 'v51', name: '林若悠' }],
+          usages: [{ version: 'v51', name: '林若悠', portraitVariant: 'male' }],
           variants: {
             portrait: {
               key: 'characters/images/林若悠.portrait.abcdef.webp',

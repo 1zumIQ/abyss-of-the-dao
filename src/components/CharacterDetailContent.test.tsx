@@ -34,6 +34,24 @@ const qiao = {
   image: '',
 } satisfies CharacterRecord;
 
+const han = {
+  ...lin,
+  id: 3,
+  name: '韩立',
+  aliases: [],
+  affiliation: '散修',
+  gender: '男',
+  rawText: '韩立 散修',
+  image: 'han-male.webp',
+  imageThumb: 'han-male-thumb.webp',
+  portraitVariants: {
+    female: {
+      image: 'han-female.webp',
+      imageThumb: 'han-female-thumb.webp',
+    },
+  },
+} satisfies CharacterRecord;
+
 describe('CharacterDetailContent', () => {
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
     render(
@@ -100,6 +118,47 @@ describe('CharacterDetailContent', () => {
 
     await user.click(screen.getByRole('button', { name: '乔梦玉' }));
     expect(onNavigate).toHaveBeenCalledWith('乔梦玉');
+  });
+
+  it('renders a compact portrait switch for male characters with female variants', async () => {
+    const user = userEvent.setup();
+    const onPortraitVariantChange = jest.fn();
+
+    render(
+      <CharacterDetailContent
+        character={han}
+        version="v52"
+        navigationCharacters={[han]}
+        favorite={false}
+        activePortraitVariant="female"
+        sharePortraitVariant="female"
+        onPortraitVariantChange={onPortraitVariantChange}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
+    expect(screen.getByRole('button', { name: '显示男版立绘' })).toHaveTextContent('♂');
+    expect(screen.getByRole('button', { name: '显示女版立绘' })).toHaveTextContent('♀');
+    expect(screen.getByRole('button', { name: '显示女版立绘' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: '显示男版立绘' }));
+
+    expect(onPortraitVariantChange).toHaveBeenCalledWith('male');
+  });
+
+  it('does not render portrait switch controls for unsupported characters', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v52"
+        navigationCharacters={[lin]}
+        favorite={false}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: '显示男版立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '显示女版立绘' })).not.toBeInTheDocument();
   });
 
   it('renders shared fragment highlights and comments', async () => {

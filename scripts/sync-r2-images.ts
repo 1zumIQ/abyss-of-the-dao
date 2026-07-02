@@ -9,7 +9,8 @@ import sharp, { type JpegOptions, type ResizeOptions, type Sharp, type WebpOptio
 import cliProgress from 'cli-progress';
 import pc from 'picocolors';
 import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
-import { extractImageMapFromDeclaration } from './data-cleaner';
+import { normalizePortraitVariant, type PortraitVariant } from '../src/domain/character';
+import { extractImageMapFromDeclaration, extractOptionalImageMapFromDeclaration } from './data-cleaner';
 
 const execFileAsync = promisify(execFile);
 
@@ -49,6 +50,7 @@ export type ImageAssetVariant = 'portrait' | 'thumb' | 'og';
 export interface SourceImageEntry {
   version: ConcreteVersionKey;
   name: string;
+  portraitVariant: PortraitVariant;
   sourceUrl: string;
 }
 
@@ -65,6 +67,7 @@ export interface ImageAssetVariantRecord {
 export interface ImageAssetUsage {
   version: ConcreteVersionKey;
   name: string;
+  portraitVariant: PortraitVariant;
 }
 
 export interface ImageAssetManifestEntry {
@@ -80,7 +83,7 @@ export interface ImageAssetManifestEntry {
 }
 
 export interface ImageAssetManifest {
-  schemaVersion: 2;
+  schemaVersion: 3;
   generatedAt: string;
   variantConfigFingerprint: string;
   entries: Record<string, ImageAssetManifestEntry>;
@@ -181,7 +184,7 @@ function createOgVariantConfigFingerprint(): string {
 
 export function createImageAssetManifest(now: Date = new Date(0)): ImageAssetManifest {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedAt: now.toISOString(),
     variantConfigFingerprint: createVariantConfigFingerprint(),
     entries: {},
@@ -411,6 +414,32 @@ export interface UniqueSourceEntry {
   representativeName: string;
 }
 
+function sortUsages(usages: ImageAssetUsage[]): ImageAssetUsage[] {
+  return usages.sort((a, b) => (
+    a.version.localeCompare(b.version)
+    || a.name.localeCompare(b.name)
+    || a.portraitVariant.localeCompare(b.portraitVariant)
+  ));
+}
+
+function hasUsage(usages: ImageAssetUsage[], usage: ImageAssetUsage): boolean {
+  return usages.some((item) => (
+    item.version === usage.version
+    && item.name === usage.name
+    && item.portraitVariant === usage.portraitVariant
+  ));
+}
+
+function mergeUsages(left: ImageAssetUsage[], right: ImageAssetUsage[]): ImageAssetUsage[] {
+  const merged = [...left];
+  for (const usage of right) {
+    if (!hasUsage(merged, usage)) {
+      merged.push(usage);
+    }
+  }
+  return sortUsages(merged);
+}
+
 export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSourceEntry[] {
   const groups = new Map<string, { usages: ImageAssetUsage[]; names: Set<string> }>();
   for (const entry of entries) {
@@ -423,16 +452,20 @@ export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSour
       groups.set(url, group);
     }
 
-    const exists = group.usages.some((u) => u.version === entry.version && u.name === entry.name);
-    if (!exists) {
-      group.usages.push({ version: entry.version, name: entry.name });
+    const usage = {
+      version: entry.version,
+      name: entry.name,
+      portraitVariant: entry.portraitVariant,
+    };
+    if (!hasUsage(group.usages, usage)) {
+      group.usages.push(usage);
     }
     group.names.add(entry.name);
   }
 
   const uniqueEntries: UniqueSourceEntry[] = [];
   for (const [sourceUrl, { usages, names }] of groups.entries()) {
-    usages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name));
+    sortUsages(usages);
     const sortedNames = Array.from(names).sort((a, b) => a.localeCompare(b));
     const representativeName = sortedNames[0] || 'unknown';
     uniqueEntries.push({
@@ -462,7 +495,7 @@ export async function syncImageAssets({
   const variantConfigFingerprint = createVariantConfigFingerprint();
   const ogVariantConfigFingerprint = createOgVariantConfigFingerprint();
   const nextManifest: ImageAssetManifest = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedAt: now().toISOString(),
     variantConfigFingerprint,
     entries: { ...manifest.entries },
@@ -510,15 +543,9 @@ export async function syncImageAssets({
 
     // 1. Quick manifest check
     if (!force && !verifyContent && hasReusableManifestEntry(uniqueEntry.sourceUrl, existing, variantConfigFingerprint)) {
-      const mergedUsages = [...existing.usages];
-      for (const u of uniqueEntry.usages) {
-        if (!mergedUsages.some(mu => mu.version === u.version && mu.name === u.name)) {
-          mergedUsages.push(u);
-        }
-      }
       nextManifest.entries[uniqueEntry.sourceUrl] = {
         ...existing,
-        usages: mergedUsages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name)),
+        usages: mergeUsages(existing.usages, uniqueEntry.usages),
       };
       skippedCount++;
       logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (manifest match)`)}\n`);
@@ -539,15 +566,9 @@ export async function syncImageAssets({
         && hasReusableManifestEntry(uniqueEntry.sourceUrl, existing, variantConfigFingerprint)
         && existing.sourceHash === sourceHash
       ) {
-        const mergedUsages = [...existing.usages];
-        for (const u of uniqueEntry.usages) {
-          if (!mergedUsages.some(mu => mu.version === u.version && mu.name === u.name)) {
-            mergedUsages.push(u);
-          }
-        }
         nextManifest.entries[uniqueEntry.sourceUrl] = {
           ...existing,
-          usages: mergedUsages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name)),
+          usages: mergeUsages(existing.usages, uniqueEntry.usages),
         };
         skippedCount++;
         logMessage(`${pc.gray(`✔ [Skipped]  ${displayName} (content match)`)}\n`);
@@ -725,14 +746,26 @@ export function readSourceImageEntries(versions: readonly ConcreteVersionKey[] =
 
   for (const version of versions) {
     const source = readJson(sourcePathForVersion(version));
-    const imageMap = extractImageMapFromDeclaration(getMvuStatusScript(source), 'charPortraits');
+    const script = getMvuStatusScript(source);
+    const imageMap = extractImageMapFromDeclaration(script, 'charPortraits');
 
     for (const [name, sourceUrl] of Object.entries(imageMap)) {
-      if (sourceUrl) entries.push({ version, name, sourceUrl });
+      if (sourceUrl) entries.push({ version, name, portraitVariant: 'male', sourceUrl });
+    }
+
+    if (supportsPortraitVariantsForVersion(version)) {
+      const femaleImageMap = extractOptionalImageMapFromDeclaration(script, 'charPortraitsFemale');
+      for (const [name, sourceUrl] of Object.entries(femaleImageMap)) {
+        if (sourceUrl) entries.push({ version, name, portraitVariant: 'female', sourceUrl });
+      }
     }
   }
 
   return entries;
+}
+
+function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolean {
+  return CONCRETE_VERSION_KEYS.indexOf(version) >= CONCRETE_VERSION_KEYS.indexOf('v52');
 }
 
 interface ImageAssetManifestV1 {
@@ -748,9 +781,34 @@ interface ImageAssetManifestV1 {
   }>;
 }
 
-export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManifest {
-  const v2: ImageAssetManifest = {
-    schemaVersion: 2,
+interface ImageAssetManifestV2 {
+  schemaVersion?: 2;
+  generatedAt?: string;
+  variantConfigFingerprint?: string;
+  entries?: Record<string, {
+    sourceUrl?: string;
+    sourceHash?: string;
+    variantConfigFingerprint?: string;
+    ogVariantConfigFingerprint?: string;
+    usages?: Array<Partial<ImageAssetUsage>>;
+    variants?: ImageAssetManifestEntry['variants'];
+  }>;
+}
+
+export function normalizeImageAssetUsage(value: Partial<ImageAssetUsage>): ImageAssetUsage | undefined {
+  if (!CONCRETE_VERSION_KEYS.includes(value.version as ConcreteVersionKey)) return undefined;
+  const name = typeof value.name === 'string' ? value.name.trim() : '';
+  if (!name) return undefined;
+  return {
+    version: value.version as ConcreteVersionKey,
+    name,
+    portraitVariant: normalizePortraitVariant(value.portraitVariant) ?? 'male',
+  };
+}
+
+export function migrateManifestV1ToV3(v1: ImageAssetManifestV1): ImageAssetManifest {
+  const v3: ImageAssetManifest = {
+    schemaVersion: 3,
     generatedAt: v1.generatedAt || new Date().toISOString(),
     variantConfigFingerprint: v1.variantConfigFingerprint || createVariantConfigFingerprint(),
     entries: {},
@@ -762,16 +820,13 @@ export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManif
       const sourceUrl = entry.sourceUrl;
       if (!sourceUrl) continue;
 
-      const usage: ImageAssetUsage = { version: entry.version, name: entry.name };
-      const existing = v2.entries[sourceUrl];
+      const usage = normalizeImageAssetUsage({ version: entry.version, name: entry.name });
+      if (!usage) continue;
+      const existing = v3.entries[sourceUrl];
       if (existing) {
-        const exists = existing.usages.some((u) => u.version === usage.version && u.name === usage.name);
-        if (!exists) {
-          existing.usages.push(usage);
-        }
-        existing.usages.sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name));
+        existing.usages = mergeUsages(existing.usages, [usage]);
       } else {
-        v2.entries[sourceUrl] = {
+        v3.entries[sourceUrl] = {
           sourceUrl,
           sourceHash: entry.sourceHash,
           variantConfigFingerprint: entry.variantConfigFingerprint,
@@ -782,7 +837,46 @@ export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManif
     }
   }
 
-  return v2;
+  return v3;
+}
+
+export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManifest {
+  return migrateManifestV1ToV3(v1);
+}
+
+function normalizeManifestV2OrV3(manifest: ImageAssetManifestV2): ImageAssetManifest {
+  const entriesObj = manifest.entries && typeof manifest.entries === 'object' ? manifest.entries : {};
+  const entries: ImageAssetManifest['entries'] = {};
+
+  for (const [entryKey, entry] of Object.entries(entriesObj)) {
+    if (!entry || typeof entry !== 'object' || !entry.variants?.portrait || !entry.variants?.thumb) continue;
+    const sourceUrl = typeof entry.sourceUrl === 'string' && entry.sourceUrl.trim() ? entry.sourceUrl.trim() : entryKey;
+    const usages = Array.isArray(entry.usages)
+      ? entry.usages.map(normalizeImageAssetUsage).filter((usage): usage is ImageAssetUsage => Boolean(usage))
+      : [];
+
+    entries[sourceUrl] = {
+      sourceUrl,
+      sourceHash: typeof entry.sourceHash === 'string' ? entry.sourceHash : '',
+      variantConfigFingerprint: typeof entry.variantConfigFingerprint === 'string'
+        ? entry.variantConfigFingerprint
+        : (manifest.variantConfigFingerprint || createVariantConfigFingerprint()),
+      ...(typeof entry.ogVariantConfigFingerprint === 'string'
+        ? { ogVariantConfigFingerprint: entry.ogVariantConfigFingerprint }
+        : {}),
+      usages: sortUsages(usages),
+      variants: entry.variants,
+    };
+  }
+
+  return {
+    schemaVersion: 3,
+    generatedAt: typeof manifest.generatedAt === 'string' ? manifest.generatedAt : new Date(0).toISOString(),
+    variantConfigFingerprint: typeof manifest.variantConfigFingerprint === 'string'
+      ? manifest.variantConfigFingerprint
+      : createVariantConfigFingerprint(),
+    entries,
+  };
 }
 
 export function readImageAssetManifest(pathname = path.join(root, 'data', 'image-assets.json')): ImageAssetManifest {
@@ -792,19 +886,10 @@ export function readImageAssetManifest(pathname = path.join(root, 'data', 'image
 
   const manifest = readJson(pathname) as { schemaVersion?: number; generatedAt?: string; variantConfigFingerprint?: string; entries?: unknown };
   if (manifest.schemaVersion === 1) {
-    return migrateManifestV1ToV2(manifest as ImageAssetManifestV1);
+    return migrateManifestV1ToV3(manifest as ImageAssetManifestV1);
   }
 
-  const entriesObj = manifest.entries && typeof manifest.entries === 'object' ? manifest.entries : {};
-
-  return {
-    schemaVersion: 2,
-    generatedAt: typeof manifest.generatedAt === 'string' ? manifest.generatedAt : new Date(0).toISOString(),
-    variantConfigFingerprint: typeof manifest.variantConfigFingerprint === 'string'
-      ? manifest.variantConfigFingerprint
-      : createVariantConfigFingerprint(),
-    entries: entriesObj as ImageAssetManifest['entries'],
-  };
+  return normalizeManifestV2OrV3(manifest as ImageAssetManifestV2);
 }
 
 export function writeImageAssetManifest(manifest: ImageAssetManifest, pathname = path.join(root, 'data', 'image-assets.json')): void {

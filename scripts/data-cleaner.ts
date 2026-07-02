@@ -7,6 +7,7 @@ import {
   normalizeRealmTier,
   type CharacterData,
   type CharacterImages,
+  type CharacterPortraitVariants,
   type CharacterRecord,
   type Gender,
   type RealmTier,
@@ -48,6 +49,7 @@ interface RawSource {
 
 type ImageMap = Record<string, string>;
 type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
+type PortraitVariantImageMapsByVersion = Partial<Record<'female', ImageMapsByVersion>>;
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
@@ -69,6 +71,9 @@ export interface CharacterOverlay {
   realm?: string;
   realmTier?: RealmTier;
   images?: Partial<CharacterImages>;
+  portraitVariants?: {
+    female?: Partial<CharacterImages>;
+  };
 }
 
 export type CharacterOverlayMap = Record<string, CharacterOverlay>;
@@ -231,6 +236,17 @@ export function extractImageMapFromDeclaration(source: string, declarationName: 
   );
 }
 
+export function extractOptionalImageMapFromDeclaration(source: string, declarationName: string): ImageMap {
+  try {
+    return extractImageMapFromDeclaration(source, declarationName);
+  } catch (error) {
+    if (error instanceof Error && error.message === `Cannot find const ${declarationName}`) {
+      return {};
+    }
+    throw error;
+  }
+}
+
 function normalizeImageMapEntry(name: string, url: string): [string, string] {
   let normalizedName = normalizeInlineText(name);
   let normalizedUrl = url.trim();
@@ -292,6 +308,7 @@ export function buildCharacterData(
   sourceVersion: VersionKey = 'v50',
   textReplacements: TextReplacementMap = {},
   config: CompiledExtractionConfig,
+  portraitVariantImagesByVersion: PortraitVariantImageMapsByVersion = {},
 ): CharacterData {
   const entries = (((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[]).map((entry) =>
     applyEntryTextReplacements(entry, textReplacements),
@@ -304,6 +321,7 @@ export function buildCharacterData(
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, genderMap, concreteVersion))
     .map((character) => applyCharacterOverlay(character, overlays, concreteVersion))
+    .map((character) => applyPortraitVariantImages(character, portraitVariantImagesByVersion, concreteVersion))
     .map((character) => applyCharacterTextReplacements(character, textReplacements))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
@@ -316,6 +334,7 @@ export function buildCharacterData(
       sourceEntries: entries.length,
       characterCount: characters.length,
       imageCount: Object.keys(imagesByVersion[concreteVersion]).length,
+      femalePortraitVariantCount: characters.filter((character) => character.portraitVariants?.female?.image).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
       missingGenderCount: characters.filter((character) => character.gender === '未知').length,
@@ -534,6 +553,12 @@ export function applyCharacterOverlay(
   const overlayAffiliations = overlay.affiliations ?? (overlay.affiliation === undefined ? undefined : splitAffiliationList(overlay.affiliation));
   const affiliations = overlayAffiliations ?? character.affiliations ?? splitAffiliationList(character.affiliation);
   const affiliation = overlay.affiliation ?? (overlayAffiliations ? formatAffiliations(affiliations) : character.affiliation);
+  const overlayFemaleImage = overlay.portraitVariants?.female && selectedVersion in overlay.portraitVariants.female
+    ? (overlay.portraitVariants.female[selectedVersion] ?? '')
+    : undefined;
+  const portraitVariants = overlayFemaleImage === undefined
+    ? character.portraitVariants
+    : mergeFemalePortraitVariant(character.portraitVariants, overlayFemaleImage);
 
   return {
     ...character,
@@ -546,7 +571,42 @@ export function applyCharacterOverlay(
     realm,
     realmTier,
     image: overlay.images && selectedVersion in overlay.images ? (overlay.images[selectedVersion] ?? '') : character.image,
+    ...(portraitVariants ? { portraitVariants } : {}),
   };
+}
+
+function applyPortraitVariantImages(
+  character: CharacterRecord,
+  imagesByVariant: PortraitVariantImageMapsByVersion,
+  selectedVersion: ConcreteVersionKey,
+): CharacterRecord {
+  if (!supportsPortraitVariantsForVersion(selectedVersion) || character.gender !== '男') return character;
+  const femaleImage = imagesByVariant.female?.[selectedVersion]?.[character.name]?.trim();
+  if (!femaleImage) return character;
+  return {
+    ...character,
+    portraitVariants: mergeFemalePortraitVariant(character.portraitVariants, femaleImage),
+  };
+}
+
+function mergeFemalePortraitVariant(
+  current: CharacterPortraitVariants | undefined,
+  image: string,
+): CharacterPortraitVariants | undefined {
+  if (!image) {
+    return undefined;
+  }
+  return {
+    ...current,
+    female: {
+      ...current?.female,
+      image,
+    },
+  };
+}
+
+function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolean {
+  return CONCRETE_VERSION_KEYS.indexOf(version) >= CONCRETE_VERSION_KEYS.indexOf('v52');
 }
 
 export function applyCharacterTextReplacements(
@@ -674,6 +734,10 @@ function parseCharacterOverlay(value: Record<string, unknown>, label: string): C
     overlay.images = parseOverlayImages(value.images, `${label}.images`);
   }
 
+  if ('portraitVariants' in value) {
+    overlay.portraitVariants = parseOverlayPortraitVariants(value.portraitVariants, `${label}.portraitVariants`);
+  }
+
   return overlay;
 }
 
@@ -691,6 +755,18 @@ function parseOverlayImages(value: unknown, label: string): Partial<CharacterIma
   return images;
 }
 
+function parseOverlayPortraitVariants(value: unknown, label: string): CharacterOverlay['portraitVariants'] {
+  if (!isPlainObject(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+
+  const portraitVariants: CharacterOverlay['portraitVariants'] = {};
+  if ('female' in value) {
+    portraitVariants.female = parseOverlayImages(value.female, `${label}.female`);
+  }
+  return portraitVariants;
+}
+
 function mergeCharacterOverlay(base: CharacterOverlay | undefined, overlay: CharacterOverlay): CharacterOverlay {
   if (!base) return overlay;
 
@@ -699,6 +775,15 @@ function mergeCharacterOverlay(base: CharacterOverlay | undefined, overlay: Char
     ...overlay,
     aliases: overlay.aliases ?? base.aliases,
     images: overlay.images ? { ...base.images, ...overlay.images } : base.images,
+    portraitVariants: overlay.portraitVariants
+      ? {
+          ...base.portraitVariants,
+          ...overlay.portraitVariants,
+          female: overlay.portraitVariants.female
+            ? { ...base.portraitVariants?.female, ...overlay.portraitVariants.female }
+            : base.portraitVariants?.female,
+        }
+      : base.portraitVariants,
   };
 }
 

@@ -31,6 +31,25 @@
     "realmTier": "合体期",
     "rawText": "## 角色信息\n  **名称:** 李牧 (铁血侯)\n  **职位:** 神策军大统领 / 镇国大将军\n  **境界:** 合体后期 (武道体修)\n\n  ## 角色外观\n  **外貌描述:**\n    - 面如刀削，目光如鹰隼般锐利。脸上有一道横贯鼻梁的旧刀疤，更添几分煞气。\n    - 常年身披重达千斤的黑玄铁战甲，腰悬两柄巨型战刀。即使在朝堂之上，也是一身血腥气，仿佛刚从尸山血海中爬出。\n\n  ## 功法/能力\n  **主修功法:** 《白虎杀神诀》 - 只有在战场上通过杀戮才能精进的功法，杀气越重，战力越强。\n  **能力:** [军阵·不动如山] - 能将身后数万神策军的气机连为一体，凝聚出“军魂法相”，可以硬撼准大乘期随手一击。\n\n  ## 宗门地位/事迹\n  **地位:** 姬昊天最锋利的刀，宗门修士眼中的“人屠”。\n  **事迹:**\n    - 曾率军踏平了一个不服朝廷管辖的中型宗门，将其全宗上下三千万人斩尽杀绝，连护山灵兽都未放过。\n    - 名言：“普天之下莫非王土，宗门？不过是聚众乱法的草寇罢了。”",
     "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.portrait.040209.webp",
+    "portraitVariants": {
+      "female": {
+        "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.portrait.2050bf.webp",
+        "imageSize": {
+          "width": 533,
+          "height": 800
+        },
+        "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.thumb.ede646.webp",
+        "imageThumbSize": {
+          "width": 512,
+          "height": 768
+        },
+        "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9D%8E%E7%89%A7.og.4f17df.jpg",
+        "imageOgSize": {
+          "width": 512,
+          "height": 768
+        }
+      }
+    },
     "imageSize": {
       "width": 1024,
       "height": 1536
