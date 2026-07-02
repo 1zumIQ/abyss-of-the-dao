@@ -17,6 +17,7 @@ import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
 import { CharacterGenderSymbol } from './CharacterGenderSymbol';
+import { useUserPreferencesContext } from './UserPreferencesProvider';
 
 export function StandaloneCharacterPage({
   character,
@@ -27,6 +28,9 @@ export function StandaloneCharacterPage({
   version: VersionKey;
   navigationCharacters: CharacterRecord[];
 }) {
+  const userPreferences = useUserPreferencesContext();
+  const defaultPortraitVariant = userPreferences?.defaultPortraitVariant ?? 'male';
+  const isPortraitHydrated = userPreferences?.isPortraitHydrated ?? true;
   const supportsPortraitToggle = hasFemalePortraitVariant(character);
   const [isPortraitReady, setIsPortraitReady] = useState(!supportsPortraitToggle);
   const [activePortraitVariant, setActivePortraitVariant] = useState<PortraitVariant>('male');
@@ -51,7 +55,15 @@ export function StandaloneCharacterPage({
 
   useEffect(() => {
     let cancelled = false;
-    const state = resolvePortraitStateFromLocation(character);
+    const state = resolvePortraitStateFromLocation(character, defaultPortraitVariant, isPortraitHydrated);
+    if (state.needsPortraitPreferenceHydration) {
+      queueMicrotask(() => {
+        if (!cancelled) setIsPortraitReady(false);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     if (state.normalizedUrlPortrait !== state.currentUrlPortrait) {
       replacePortraitSearchParam(state.normalizedUrlPortrait);
     }
@@ -64,7 +76,7 @@ export function StandaloneCharacterPage({
     return () => {
       cancelled = true;
     };
-  }, [character]);
+  }, [character, defaultPortraitVariant, isPortraitHydrated]);
 
   const handlePortraitVariantChange = (variant: PortraitVariant) => {
     setActivePortraitVariant(variant);
@@ -189,9 +201,14 @@ type PortraitUrlState = {
   explicitVariant?: PortraitVariant;
   currentUrlPortrait?: string;
   normalizedUrlPortrait?: PortraitVariant;
+  needsPortraitPreferenceHydration?: boolean;
 };
 
-function resolvePortraitStateFromLocation(character: CharacterRecord): PortraitUrlState {
+function resolvePortraitStateFromLocation(
+  character: CharacterRecord,
+  defaultPortraitVariant: PortraitVariant,
+  isPortraitHydrated: boolean,
+): PortraitUrlState {
   if (typeof window === 'undefined') {
     return { activeVariant: 'male' };
   }
@@ -199,9 +216,19 @@ function resolvePortraitStateFromLocation(character: CharacterRecord): PortraitU
   const currentUrlPortrait = new URLSearchParams(window.location.search).get('portrait') ?? undefined;
   const requested = normalizePortraitVariant(currentUrlPortrait);
   if (hasFemalePortraitVariant(character)) {
+    if (!requested && !isPortraitHydrated) {
+      return {
+        activeVariant: 'male',
+        currentUrlPortrait,
+        normalizedUrlPortrait: requested,
+        needsPortraitPreferenceHydration: true,
+      };
+    }
+
+    const activeVariant = requested ?? defaultPortraitVariant;
     return {
-      activeVariant: requested ?? 'male',
-      explicitVariant: requested,
+      activeVariant,
+      explicitVariant: requested ?? (activeVariant === 'female' ? 'female' : undefined),
       currentUrlPortrait,
       normalizedUrlPortrait: requested,
     };

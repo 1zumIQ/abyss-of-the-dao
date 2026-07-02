@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { CharacterCard } from './CharacterCard';
 import type { VersionKey } from '../config/versions';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord, PortraitVariant } from '../domain/character';
 
 interface VirtualizedCharacterGridProps {
   characters: CharacterRecord[];
@@ -13,6 +13,7 @@ interface VirtualizedCharacterGridProps {
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
   onPrefetch?: (character: CharacterRecord) => void;
+  portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: CharacterRecord) => {
     href: import('next').Route;
     displayPath?: import('next').Route;
@@ -127,6 +128,7 @@ export function VirtualizedCharacterGrid({
   onToggleFavorite,
   onOpen,
   onPrefetch,
+  portraitVariant,
   getRouteTarget,
 }: VirtualizedCharacterGridProps) {
   const gridRef = useRef<HTMLElement | null>(null);
@@ -198,6 +200,7 @@ export function VirtualizedCharacterGrid({
             onToggleFavorite={onToggleFavorite}
             onOpen={onOpen}
             onPrefetch={onPrefetch}
+            portraitVariant={portraitVariant}
             routeTarget={getRouteTarget?.(character)}
             imageLoading={index < metrics.columns ? 'eager' : 'lazy'}
           />
@@ -235,6 +238,7 @@ export function VirtualizedCharacterGrid({
                     onToggleFavorite={onToggleFavorite}
                     onOpen={onOpen}
                     onPrefetch={onPrefetch}
+                    portraitVariant={portraitVariant}
                     routeTarget={getRouteTarget?.(character)}
                     imageLoading={virtualRow.index === 0 ? 'eager' : 'lazy'}
                   />

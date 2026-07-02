@@ -5,18 +5,29 @@ import {
   UserPreferencesProvider,
   useUserPreferences,
 } from './UserPreferencesProvider';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
+import { PORTRAIT_STORAGE_KEY, FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 
 function Probe() {
-  const { favoriteNames, favoriteList, defaultVersion, isFavoriteListHydrated, toggleFavorite, setDefaultVersion } = useUserPreferences();
+  const {
+    favoriteNames,
+    favoriteList,
+    defaultVersion,
+    defaultPortraitVariant,
+    isFavoriteListHydrated,
+    toggleFavorite,
+    setDefaultVersion,
+    setDefaultPortraitVariant,
+  } = useUserPreferences();
   return (
     <div>
       <p data-testid="favorites">{[...favoriteNames].join(',')}</p>
       <p data-testid="favorite-list">{favoriteList.join(',')}</p>
       <p data-testid="version">{defaultVersion}</p>
+      <p data-testid="portrait">{defaultPortraitVariant}</p>
       <p data-testid="favorites-hydrated">{String(isFavoriteListHydrated)}</p>
       <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
+      <button type="button" onClick={() => setDefaultPortraitVariant('female')}>set portrait</button>
     </div>
   );
 }
@@ -55,6 +66,7 @@ describe('UserPreferencesProvider', () => {
   it('hydrates favorites and version from localStorage and writes updates back', async () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['林若悠', 1, '乔梦玉']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v50'));
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
     const user = userEvent.setup();
 
     render(
@@ -66,6 +78,7 @@ describe('UserPreferencesProvider', () => {
     await waitFor(() => expect(screen.getByTestId('favorites')).toHaveTextContent('林若悠,乔梦玉'));
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v50');
+    expect(screen.getByTestId('portrait')).toHaveTextContent('female');
 
     await user.click(screen.getByRole('button', { name: 'toggle favorite' }));
     await waitFor(() => {
@@ -75,6 +88,11 @@ describe('UserPreferencesProvider', () => {
     await user.click(screen.getByRole('button', { name: 'set version' }));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v49');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'set portrait' }));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toBe('female');
     });
   });
 
@@ -105,6 +123,40 @@ describe('UserPreferencesProvider', () => {
     await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent('v50'));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v50');
+    });
+  });
+
+  it('normalizes corrupt portrait storage to male', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('unknown'));
+
+    render(
+      <UserPreferencesProvider initialVersion="v50">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('portrait')).toHaveTextContent('male'));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toBe('male');
+    });
+  });
+
+  it('synchronizes portrait preference to cookies', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => {
+      expect(document.cookie).toContain('default-portrait=male');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'set portrait' }));
+    await waitFor(() => {
+      expect(document.cookie).toContain('default-portrait=female');
     });
   });
 

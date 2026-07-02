@@ -20,6 +20,7 @@ import {
   XUANTIAN_REALM_TIERS,
   type Affiliation,
   type Gender,
+  type PortraitVariant,
   type RealmTier,
   type World,
 } from '../domain/character';
@@ -37,6 +38,9 @@ interface FilterPanelProps {
   onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
+  defaultPortraitVariant: PortraitVariant;
+  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+  hasPortraitVariants: boolean;
   version: VersionKey;
   onVersionChange: (value: VersionKey) => void;
   totalCount: number;
@@ -139,6 +143,11 @@ export function FilterPanel(props: FilterPanelProps) {
             >
               <ArrowUpToLine aria-hidden="true" />
             </Button>
+            <PortraitDefaultToggle
+              defaultPortraitVariant={props.defaultPortraitVariant}
+              onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
+              disabled={!props.hasPortraitVariants}
+            />
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
             <Button
               type="button"
@@ -290,6 +299,40 @@ function FavoritesToggle({
       aria-label="收藏"
     >
       <Star aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
+    </Button>
+  );
+}
+
+function PortraitDefaultToggle({
+  defaultPortraitVariant,
+  onDefaultPortraitVariantChange,
+  disabled,
+}: {
+  defaultPortraitVariant: PortraitVariant;
+  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+  disabled: boolean;
+}) {
+  const prefersFemale = defaultPortraitVariant === 'female';
+  const label = disabled
+    ? '当前版本暂无女版立绘'
+    : prefersFemale
+      ? '立绘默认显示女版'
+      : '立绘默认显示男版';
+
+  return (
+    <Button
+      id="toolbar-portrait-default"
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className={`c-filter-panel__portrait-default ${prefersFemale ? 'is-active' : ''}`}
+      onClick={() => onDefaultPortraitVariantChange(prefersFemale ? 'male' : 'female')}
+      aria-pressed={prefersFemale}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+    >
+      <span aria-hidden="true">⚧</span>
     </Button>
   );
 }

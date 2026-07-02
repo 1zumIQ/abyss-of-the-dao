@@ -1,7 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import type { CharacterRecord } from '../domain/character';
+import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
+import { UserPreferencesProvider } from './UserPreferencesProvider';
 
 const han = {
   id: 1,
@@ -28,11 +30,22 @@ const han = {
 describe('StandaloneCharacterPage', () => {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
+    window.localStorage.clear();
   });
+
+  function renderPage() {
+    return render(
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+      </UserPreferencesProvider>,
+    );
+  }
 
   it('does not SSR the default male image for switchable characters', () => {
     const html = renderToString(
-      <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />,
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+      </UserPreferencesProvider>,
     );
 
     expect(html).not.toContain('han-male.webp');
@@ -42,12 +55,24 @@ describe('StandaloneCharacterPage', () => {
   it('hydrates portrait=female to the female portrait before rendering a concrete image', async () => {
     window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
 
-    render(<StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />);
+    renderPage();
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
     });
     expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
     expect(screen.getByRole('button', { name: '显示女版立绘' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('uses the global female portrait default when no portrait query is present', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    });
+    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
   });
 });

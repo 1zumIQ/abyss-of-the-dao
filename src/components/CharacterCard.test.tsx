@@ -71,6 +71,55 @@ describe('CharacterCard', () => {
     expect(symbol).toHaveClass('c-character-gender-symbol--portrait-variant');
   });
 
+  it('uses female portrait assets when requested by the gallery default', () => {
+    const maleWithFemalePortrait = {
+      ...character,
+      name: '韩立',
+      aliases: [],
+      gender: '男',
+      image: 'han-male.webp',
+      imageThumb: 'han-male-thumb.webp',
+      portraitVariants: {
+        female: {
+          image: 'han-female.webp',
+          imageThumb: 'han-female-thumb.webp',
+        },
+      },
+    } satisfies CharacterRecord;
+
+    render(
+      <CharacterCard
+        character={maleWithFemalePortrait}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onOpen={jest.fn()}
+        portraitVariant="female"
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female-thumb.webp');
+
+    fireEvent.error(screen.getByRole('img', { name: '韩立' }));
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+  });
+
+  it('falls back to the default portrait when female assets are requested but unsupported', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onOpen={jest.fn()}
+        portraitVariant="female"
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
+  });
+
   it('falls back to the full portrait when the thumbnail fails', () => {
     render(
       <CharacterCard

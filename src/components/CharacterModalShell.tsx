@@ -122,11 +122,12 @@ function canonicalCharacterForName(characters: readonly LinkableCharacter[], nam
 function resolvePortraitStateFromLocation(
   character: CharacterRecord,
   fallbackPortrait: PortraitVariant | undefined,
+  fallbackShouldShare = Boolean(fallbackPortrait),
 ): PortraitUrlState {
   if (typeof window === 'undefined') {
     return {
       activeVariant: fallbackPortrait ?? 'male',
-      explicitVariant: fallbackPortrait,
+      explicitVariant: fallbackShouldShare ? fallbackPortrait : undefined,
     };
   }
 
@@ -135,7 +136,7 @@ function resolvePortraitStateFromLocation(
   if (hasFemalePortraitVariant(character)) {
     return {
       activeVariant: requested ?? 'male',
-      explicitVariant: requested,
+      explicitVariant: normalizePortraitVariant(currentUrlPortrait) ?? (fallbackShouldShare ? fallbackPortrait : undefined),
       currentUrlPortrait,
       normalizedUrlPortrait: normalizePortraitVariant(currentUrlPortrait),
     };
@@ -399,13 +400,15 @@ export function CharacterModalShell({
     getModalViewportServerSnapshot,
   );
   const modalNavigationDepthRef = useRef(modalNavigationDepth);
-  const { favoriteNames, toggleFavorite } = useUserPreferences();
+  const { favoriteNames, toggleFavorite, defaultPortraitVariant } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
   const closeToPath = modalInteraction.closeToPath;
   const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
+  const fallbackPortrait = shareLandingPortrait ?? defaultPortraitVariant;
+  const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || defaultPortraitVariant === 'female';
   const [portraitState, setPortraitState] = useState<PortraitUrlState>(() => (
-    resolvePortraitStateFromLocation(character, shareLandingPortrait)
+    resolvePortraitStateFromLocation(character, fallbackPortrait, fallbackPortraitShouldShare)
   ));
   const portraitAsset = characterPortraitAssetFor(character, portraitState.activeVariant);
   const femalePortraitThumb = hasFemalePortraitVariant(character)
@@ -494,7 +497,7 @@ export function CharacterModalShell({
 
   useEffect(() => {
     let cancelled = false;
-    const nextState = resolvePortraitStateFromLocation(character, shareLandingPortrait);
+    const nextState = resolvePortraitStateFromLocation(character, fallbackPortrait, fallbackPortraitShouldShare);
     if (nextState.currentUrlPortrait !== nextState.normalizedUrlPortrait) {
       replacePortraitSearchParam(nextState.normalizedUrlPortrait);
     }
@@ -506,7 +509,7 @@ export function CharacterModalShell({
     return () => {
       cancelled = true;
     };
-  }, [character, shareLandingPortrait]);
+  }, [character, fallbackPortrait, fallbackPortraitShouldShare]);
 
   useBrowserLayoutEffect(() => {
     if (isOpeningCancelled) {

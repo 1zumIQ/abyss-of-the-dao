@@ -935,6 +935,7 @@ img {
 }
 
 .c-filter-panel__scroll-top,
+.c-filter-panel__portrait-default,
 .c-filter-panel__favorites {
   flex: 0 0 auto;
   width: auto;
@@ -983,6 +984,23 @@ img {
   width: 0.95rem;
   height: 0.95rem;
   color: var(--gold-bright);
+}
+
+.c-filter-panel__portrait-default {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.c-filter-panel__portrait-default.is-active {
+  color: var(--jade);
+  background: rgba(68, 134, 108, 0.16);
+}
+
+.c-filter-panel__portrait-default:disabled {
+  color: color-mix(in srgb, var(--text-muted) 52%, transparent);
+  opacity: 0.56;
 }
 
 .c-image-version-control__select {
