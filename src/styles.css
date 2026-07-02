@@ -509,6 +509,7 @@ img {
   display: none;
 }
 
+.c-filter-panel__scroll-top,
 .c-filter-panel__favorites {
   flex: 0 0 auto;
   width: auto;
@@ -550,6 +551,7 @@ img {
 }
 
 .c-image-version-control__heading svg,
+.c-filter-panel__scroll-top svg,
 .c-filter-panel__favorites svg,
 .c-filter-panel__favorites-filter svg {
   flex: none;
