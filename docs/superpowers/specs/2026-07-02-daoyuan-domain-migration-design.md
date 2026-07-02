@@ -19,7 +19,7 @@ Therefore the domain migration must run as an in-app client migration before any
 ## Goals
 
 1. Preserve users' existing character favorites when moving from the legacy domain to the new canonical domain.
-2. Preserve the user's default version preference.
+2. When favorites are migrated, carry the user's default version preference with that migration payload.
 3. Keep old links usable during the migration window.
 4. Let users migrate explicitly by clicking a clear control, instead of silently redirecting them.
 5. Keep the migration fully client-side for this phase.
@@ -77,7 +77,7 @@ The legacy domain keeps rendering the normal app on every route, including galle
 
 A global, non-blocking migration banner appears on all legacy-domain pages:
 
-- Desktop: fixed top banner.
+- Desktop: fixed bottom banner with safe-area padding.
 - Mobile: fixed bottom banner with safe-area padding.
 - It must not be a full-screen modal.
 - It must not prevent reading or navigating the old page.
@@ -85,20 +85,19 @@ A global, non-blocking migration banner appears on all legacy-domain pages:
 Banner copy depends on local state:
 
 - If favorites exist: say that this browser has saved favorites on the old domain.
-- If no favorites exist but a meaningful stored default version exists: offer to carry the version preference to the new domain.
-- If no migratable data exists: identify the old domain and offer to open the new domain.
+- If no favorites exist: identify the old domain and offer to open the new domain directly.
 
-For banner copy, a "meaningful stored default version" means the raw `daoyuan_character_gallery_version` value is present, valid, and differs from the current app default. The preferences provider may write the current default for ordinary visitors, so merely finding the storage key is not enough to imply user-selected migratable data.
+The default version preference must not make the banner enter migration mode by itself. The preferences provider may write the current default for ordinary visitors, and a version-only migration adds friction without protecting user-created favorites. If favorites exist, the migration payload may still include the current default version.
 
 Primary actions:
 
-- With migratable data: `迁移收藏并前往新站`
-- Without migratable data: `前往新站`
+- With local favorites: `迁移收藏并前往新站`
+- Without local favorites: `前往新站`
 
 Secondary actions:
 
 - `稍后`
-- `复制迁移码`
+- `复制迁移码` only when local favorites exist.
 
 The user must click the primary action before migration data is exported. The app must not automatically encode local preferences into a URL and navigate away.
 
@@ -209,7 +208,7 @@ With a valid `#import=...` hash:
 5. Write a local import marker.
 6. Verify persistent writes succeeded.
 7. Clear the hash from the URL.
-8. Show a short success state.
+8. Show a short success state using the same fixed bottom banner treatment as the legacy-domain migration banner.
 9. Automatically navigate to `returnTo` after a short delay.
 
 Suggested success copy:
@@ -218,7 +217,7 @@ Suggested success copy:
 - `默认版本已同步`
 - `建议将浏览器书签更新为新域名。`
 
-The success state should include an `立即进入` button and automatically continue after about 1.2 seconds.
+The success state should include an `立即进入` button, a visible status-badge countdown, and automatically continue after about 10 seconds. The countdown should share the banner's subdued tag treatment, with only a small thin-line mark rotating 360 degrees once per second.
 
 Suggested local marker:
 
@@ -405,7 +404,9 @@ Component tests:
 - storage or cookie persistence failure shows an error and does not navigate.
 - import marker persistence failure does not fail an otherwise successful import.
 - stored default version equal to the current app default is not treated as migratable data when there are no favorites.
-- stored default version differing from the current app default is treated as migratable data when valid.
+- stored default version differing from the current app default is still not treated as migratable data when there are no favorites.
+- successful import shows the fixed bottom success banner before navigating.
+- successful import shows the 10-second countdown and updates it once per second.
 - successful import updates provider-visible favorites and default version state, not just raw storage.
 - successful default-version import writes the `default-version` cookie before navigating.
 - successful import shows a short success state and then navigates to `returnTo`.
@@ -422,7 +423,7 @@ Browser smoke:
 
 The feature is complete when:
 
-1. A user on the configured legacy domain can migrate favorites and default version to the configured canonical domain.
+1. A user on the configured legacy domain can migrate favorites, with the default version carried along when present, to the configured canonical domain.
 2. Existing legacy-domain pages remain usable during the migration window.
 3. New-domain normal pages do not show the migration banner.
 4. The `/migrate` page supports both automatic hash import and manual paste import.

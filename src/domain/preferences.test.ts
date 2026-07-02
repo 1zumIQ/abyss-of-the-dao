@@ -1,7 +1,10 @@
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import {
+  DEFAULT_VERSION_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
+  buildDefaultVersionCookie,
+  readCookieValue,
   sanitizeFavoriteList,
   sanitizeStoredVersion,
 } from './preferences';
@@ -10,6 +13,7 @@ describe('preferences domain helpers', () => {
   it('exports the existing storage keys used by the gallery', () => {
     expect(FAVORITES_STORAGE_KEY).toBe('daoyuan_character_gallery_favorites');
     expect(VERSION_STORAGE_KEY).toBe('daoyuan_character_gallery_version');
+    expect(DEFAULT_VERSION_COOKIE_NAME).toBe('default-version');
   });
 
   it('keeps only string favorite names', () => {
@@ -24,5 +28,11 @@ describe('preferences domain helpers', () => {
     expect(sanitizeStoredVersion(null)).toBe(DEFAULT_VERSION_KEY);
     expect(sanitizeStoredVersion('latest', 'v50')).toBe('v50');
     expect(sanitizeStoredVersion('bad', 'v50')).toBe('v50');
+  });
+
+  it('builds and reads the default-version cookie value', () => {
+    expect(buildDefaultVersionCookie('v49')).toBe('default-version=v49; path=/; max-age=31536000; SameSite=Lax');
+    expect(readCookieValue('default-version', 'foo=1; default-version=v50; bar=2')).toBe('v50');
+    expect(readCookieValue('missing', 'foo=1')).toBeUndefined();
   });
 });

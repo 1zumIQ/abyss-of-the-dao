@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../components/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '../components/RouteModalCoordinator';
+import { DomainMigrationBanner } from '../components/DomainMigrationBanner';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
@@ -48,6 +49,7 @@ export default function RootLayout({
               <RouteModalCoordinatorProvider>
                 {children}
                 {modal}
+                <DomainMigrationBanner />
               </RouteModalCoordinatorProvider>
             </ModalInteractionProvider>
           </UserPreferencesProvider>
