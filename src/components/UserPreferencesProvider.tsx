@@ -3,15 +3,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { VersionKey } from '../config/versions';
+import type { PortraitVariant } from '../domain/character';
 import { mergeImportedFavoriteLists } from '../domain/preferenceMigration';
 import {
   DEFAULT_VERSION_COOKIE_NAME,
+  DEFAULT_PORTRAIT_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
+  PORTRAIT_STORAGE_KEY,
   VERSION_STORAGE_KEY,
+  buildDefaultPortraitCookie,
   buildDefaultVersionCookie,
   readCookieValue,
   sanitizeFavoriteList,
+  sanitizeStoredPortrait,
   sanitizeStoredVersion,
+  writeDefaultPortraitCookie,
   writeDefaultVersionCookie,
 } from '../domain/preferences';
 import { useLocalStorageState } from '../hooks/useLocalStorage';
@@ -34,9 +40,12 @@ type UserPreferencesContextValue = {
   favoriteNames: Set<string>;
   favoriteList: string[];
   defaultVersion: VersionKey;
+  defaultPortraitVariant: PortraitVariant;
   isFavoriteListHydrated: boolean;
+  isPortraitHydrated: boolean;
   isVersionHydrated: boolean;
   setDefaultVersion: (version: VersionKey) => void;
+  setDefaultPortraitVariant: (portrait: PortraitVariant) => void;
   toggleFavorite: (name: string) => void;
   mergeImportedPreferences: (preferences: ImportedPreferences) => ImportedPreferencesResult;
 };
@@ -70,6 +79,15 @@ function restoreDefaultVersionCookie(value: string | undefined): void {
   }
 }
 
+function restoreDefaultPortraitCookie(value: string | undefined): void {
+  if (typeof document === 'undefined') return;
+  if (value) {
+    document.cookie = buildDefaultPortraitCookie(value as PortraitVariant);
+  } else {
+    document.cookie = `${DEFAULT_PORTRAIT_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+  }
+}
+
 export function UserPreferencesProvider({
   children,
   initialVersion,
@@ -79,9 +97,11 @@ export function UserPreferencesProvider({
 }) {
   const [storedFavoriteList, setStoredFavoriteList, isFavoriteListHydrated] = useLocalStorageState<unknown>(FAVORITES_STORAGE_KEY, []);
   const [storedVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState<unknown>(VERSION_STORAGE_KEY, initialVersion);
+  const [storedPortrait, setStoredPortrait, isPortraitHydrated] = useLocalStorageState<unknown>(PORTRAIT_STORAGE_KEY, 'male');
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
+  const defaultPortraitVariant = sanitizeStoredPortrait(storedPortrait);
 
   useEffect(() => {
     if (!hasSameStringItems(storedFavoriteList, favoriteList)) {
@@ -96,8 +116,18 @@ export function UserPreferencesProvider({
   }, [defaultVersion, setStoredVersion, storedVersion]);
 
   useEffect(() => {
+    if (storedPortrait !== defaultPortraitVariant) {
+      setStoredPortrait(defaultPortraitVariant);
+    }
+  }, [defaultPortraitVariant, setStoredPortrait, storedPortrait]);
+
+  useEffect(() => {
     writeDefaultVersionCookie(defaultVersion);
   }, [defaultVersion]);
+
+  useEffect(() => {
+    writeDefaultPortraitCookie(defaultPortraitVariant);
+  }, [defaultPortraitVariant]);
 
   const mergeImportedPreferences = useCallback((preferences: ImportedPreferences): ImportedPreferencesResult => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -108,7 +138,9 @@ export function UserPreferencesProvider({
     const nextFavoriteListRaw = JSON.stringify(nextFavoriteList);
     const previousFavoriteListRaw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
     const previousVersionRaw = window.localStorage.getItem(VERSION_STORAGE_KEY);
+    const previousPortraitRaw = window.localStorage.getItem(PORTRAIT_STORAGE_KEY);
     const previousDefaultVersionCookie = readCookieValue(DEFAULT_VERSION_COOKIE_NAME);
+    const previousDefaultPortraitCookie = readCookieValue(DEFAULT_PORTRAIT_COOKIE_NAME);
 
     try {
       window.localStorage.setItem(FAVORITES_STORAGE_KEY, nextFavoriteListRaw);
@@ -131,7 +163,9 @@ export function UserPreferencesProvider({
     } catch {
       restoreLocalStorageValue(FAVORITES_STORAGE_KEY, previousFavoriteListRaw);
       restoreLocalStorageValue(VERSION_STORAGE_KEY, previousVersionRaw);
+      restoreLocalStorageValue(PORTRAIT_STORAGE_KEY, previousPortraitRaw);
       restoreDefaultVersionCookie(previousDefaultVersionCookie);
+      restoreDefaultPortraitCookie(previousDefaultPortraitCookie);
 
       return { ok: false, error: '浏览器没有保存迁移数据，请重试或使用手动迁移码。' };
     }
@@ -152,9 +186,12 @@ export function UserPreferencesProvider({
     favoriteNames,
     favoriteList,
     defaultVersion,
+    defaultPortraitVariant,
     isFavoriteListHydrated,
+    isPortraitHydrated,
     isVersionHydrated,
     setDefaultVersion: setStoredVersion,
+    setDefaultPortraitVariant: setStoredPortrait,
     toggleFavorite(name: string) {
       setStoredFavoriteList(favoriteNames.has(name)
         ? favoriteList.filter((item) => item !== name)
@@ -163,11 +200,14 @@ export function UserPreferencesProvider({
     mergeImportedPreferences,
   }), [
     defaultVersion,
+    defaultPortraitVariant,
     favoriteList,
     favoriteNames,
     isFavoriteListHydrated,
+    isPortraitHydrated,
     isVersionHydrated,
     mergeImportedPreferences,
+    setStoredPortrait,
     setStoredFavoriteList,
     setStoredVersion,
   ]);
@@ -185,4 +225,8 @@ export function useUserPreferences(): UserPreferencesContextValue {
     throw new Error('useUserPreferences must be used within UserPreferencesProvider');
   }
   return value;
+}
+
+export function useUserPreferencesContext(): UserPreferencesContextValue | null {
+  return useContext(UserPreferencesContext);
 }

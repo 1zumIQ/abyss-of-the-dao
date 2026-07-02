@@ -8,7 +8,18 @@ import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
 import { GalleryLoadingState } from './LoadingViews';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS, type CharacterData, type CharacterRecord } from '../domain/character';
+import {
+  AFFILIATIONS,
+  GENDERS,
+  REALM_TIERS,
+  WORLDS,
+  characterPortraitAssetFor,
+  hasFemalePortraitVariant,
+  normalizePortraitVariant,
+  type CharacterData,
+  type CharacterRecord,
+  type PortraitVariant,
+} from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
 import { loreIndexPath } from '../domain/loreRoute';
 import { filterCharacters } from '../domain/filterCharacters';
@@ -120,8 +131,34 @@ function modalTargetKindFromPath(path: string): 'character' | 'lore' {
   return /^\/[^/?#]+\/lore\/[^/?#]+\/[^/?#]+/.test(path) ? 'lore' : 'character';
 }
 
-function modalOpeningImageSize(character: CharacterRecord | undefined) {
-  return character?.imageSize ?? character?.imageThumbSize;
+function galleryPortraitVariantForCharacter(character: CharacterRecord | undefined, defaultPortraitVariant: PortraitVariant): PortraitVariant | undefined {
+  if (!character) return undefined;
+  return defaultPortraitVariant === 'female' && hasFemalePortraitVariant(character) ? 'female' : undefined;
+}
+
+function characterPathWithPortrait(version: VersionKey, character: CharacterRecord, portraitVariant: PortraitVariant | undefined): import('next').Route {
+  const path = characterPath(version, character.name);
+  if (!portraitVariant) return path as import('next').Route;
+  const params = new URLSearchParams();
+  params.set('portrait', portraitVariant);
+  return `${path}?${params.toString()}` as import('next').Route;
+}
+
+function portraitVariantFromPath(path: string): PortraitVariant | undefined {
+  const queryIndex = path.indexOf('?');
+  if (queryIndex === -1) return undefined;
+  const hashIndex = path.indexOf('#', queryIndex);
+  const search = path.slice(queryIndex + 1, hashIndex === -1 ? undefined : hashIndex);
+  return normalizePortraitVariant(new URLSearchParams(search).get('portrait'));
+}
+
+function modalOpeningPortraitAsset(character: CharacterRecord | undefined, portraitVariant?: PortraitVariant) {
+  return character ? characterPortraitAssetFor(character, portraitVariant) : undefined;
+}
+
+function modalOpeningImageSize(character: CharacterRecord | undefined, portraitVariant?: PortraitVariant) {
+  const asset = modalOpeningPortraitAsset(character, portraitVariant);
+  return asset?.imageSize ?? asset?.imageThumbSize;
 }
 
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
@@ -132,7 +169,15 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const fromHome = searchParams.get('fromHome');
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const { openRouteModal } = useRouteModalCoordinator();
-  const { favoriteNames, toggleFavorite, defaultVersion, isVersionHydrated, setDefaultVersion } = useUserPreferences();
+  const {
+    favoriteNames,
+    toggleFavorite,
+    defaultVersion,
+    defaultPortraitVariant,
+    isVersionHydrated,
+    setDefaultVersion,
+    setDefaultPortraitVariant,
+  } = useUserPreferences();
   const [query, setQuery] = useQueryState('q', {
     defaultValue: '',
     history: 'replace',
@@ -212,9 +257,14 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     });
   }, [data, effectiveAffiliations, effectiveFavoritesOnly, effectiveGenders, effectiveQuery, effectiveRealms, effectiveWorlds, favoriteNames]);
 
+  const hasPortraitVariants = useMemo(() => data.characters.some(hasFemalePortraitVariant), [data.characters]);
   const modalNavigationEntries = useMemo(() => (
-    filtered.map((character) => ({ version, name: character.name, imageThumb: character.imageThumb }))
-  ), [filtered, version]);
+    filtered.map((character) => {
+      const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
+      const asset = characterPortraitAssetFor(character, portraitVariant);
+      return { version, name: character.name, imageThumb: asset.imageThumb ?? character.imageThumb };
+    })
+  ), [defaultPortraitVariant, filtered, version]);
   const getGalleryModalRouteScope = useCallback(() => ({
     kind: 'gallery',
     backgroundVersion: version,
@@ -245,6 +295,8 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     const targetCharacter = targetName
       ? data.characters.find((character) => character.name === targetName || character.aliases.includes(targetName))
       : undefined;
+    const pendingTargetPortrait = portraitVariantFromPath(pendingTarget);
+    const pendingTargetAsset = modalOpeningPortraitAsset(targetCharacter, pendingTargetPortrait);
 
     openRouteModal({
       source: 'share',
@@ -259,8 +311,12 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
         navigationEntries: modalNavigationEntries,
         shareLanding: undefined,
       },
-      imageThumb: targetKind === 'character' ? targetCharacter?.imageThumb : undefined,
-      imageSize: targetKind === 'character' ? modalOpeningImageSize(targetCharacter) : undefined,
+      imageThumb: targetKind === 'character'
+        ? pendingTargetAsset?.imageThumb ?? targetCharacter?.imageThumb
+        : undefined,
+      imageSize: targetKind === 'character'
+        ? pendingTargetAsset?.imageSize ?? pendingTargetAsset?.imageThumbSize
+        : undefined,
       label: targetKind === 'lore'
         ? (targetLoreTitle ? `正在打开 ${targetLoreTitle}` : '正在打开设定词条')
         : (targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情'),
@@ -268,7 +324,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   }, [data.characters, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
-    const path = characterPath(version, character.name);
+    const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
+    const portraitAsset = characterPortraitAssetFor(character, portraitVariant);
+    const path = characterPathWithPortrait(version, character, portraitVariant);
     const modalRouteScope = getGalleryModalRouteScope();
     const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
     openRouteModal({
@@ -283,21 +341,24 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
         navigationEntries: modalNavigationEntries,
         shareLanding: undefined,
       },
-      imageThumb: character.imageThumb,
-      imageSize: modalOpeningImageSize(character),
+      imageThumb: portraitAsset.imageThumb ?? character.imageThumb,
+      imageSize: modalOpeningImageSize(character, portraitVariant),
       label: `正在打开 ${character.name} 详情`,
     });
-  }, [getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
+  }, [defaultPortraitVariant, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
 
   const buildCharacterRouteTarget = useCallback((character: CharacterRecord) => {
-    const path = characterPath(version, character.name);
+    const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
+    const path = characterPathWithPortrait(version, character, portraitVariant);
     return resolveScopedModalRoute(path, getGalleryModalRouteScope());
-  }, [getGalleryModalRouteScope, version]);
+  }, [defaultPortraitVariant, getGalleryModalRouteScope, version]);
 
   const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
-    prefetchModalThumbnail(character.imageThumb);
+    const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
+    const asset = characterPortraitAssetFor(character, portraitVariant);
+    prefetchModalThumbnail(asset.imageThumb ?? character.imageThumb);
     prefetchFullRoute(router, buildCharacterRouteTarget(character).href);
-  }, [buildCharacterRouteTarget, router]);
+  }, [buildCharacterRouteTarget, defaultPortraitVariant, router]);
 
   const resetFilters = useCallback(() => {
     setQuery('');
@@ -351,6 +412,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           onAffiliationsChange={setAffiliations}
           favoritesOnly={effectiveFavoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
+          defaultPortraitVariant={defaultPortraitVariant}
+          onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+          hasPortraitVariants={hasPortraitVariants}
           version={version}
           onVersionChange={changeVersion}
           totalCount={data.characters.length}
@@ -369,6 +433,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
               onPrefetch={prefetchCharacterRoute}
+              portraitVariant={defaultPortraitVariant}
               getRouteTarget={buildCharacterRouteTarget}
             />
           )}

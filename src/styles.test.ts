@@ -79,7 +79,9 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('display: flex;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('align-items: center;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('justify-content: space-between;');
-    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__favorites');
+    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__portrait-default,\n.c-filter-panel__favorites');
+    expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default').join('\n')).toContain('white-space: nowrap;');
+    expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default').join('\n')).toContain('min-height: 1.875rem;');
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
     expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__favorites svg');

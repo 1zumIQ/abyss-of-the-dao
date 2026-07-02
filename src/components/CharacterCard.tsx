@@ -2,9 +2,9 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
-import { characterImageFor, displayRealmLabel, hasFemalePortraitVariant } from '../domain/character';
+import { characterImageFor, characterPortraitAssetFor, displayRealmLabel, hasFemalePortraitVariant } from '../domain/character';
 import { characterPath } from '../domain/characterRoute';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord, PortraitVariant } from '../domain/character';
 import type { VersionKey } from '../config/versions';
 import { FavoriteButton } from './FavoriteButton';
 import { CharacterGenderSymbol } from './CharacterGenderSymbol';
@@ -20,6 +20,7 @@ interface CharacterCardProps {
     href: import('next').Route;
     displayPath?: import('next').Route;
   };
+  portraitVariant?: PortraitVariant;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
 }
@@ -79,10 +80,16 @@ function cardSummary(character: CharacterRecord): string {
   return summaryFromRawText(character.rawText, character.affiliation);
 }
 
-function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, routeTarget, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
+function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
   const openLinkRef = useRef<HTMLAnchorElement>(null);
   const prefetchedRef = useRef(false);
-  const imageCandidates = [character.imageThumb, characterImageFor(character, version)]
+  const portraitAsset = characterPortraitAssetFor(character, portraitVariant);
+  const imageCandidates = [
+    portraitAsset.imageThumb,
+    portraitAsset.image,
+    character.imageThumb,
+    characterImageFor(character, version),
+  ]
     .filter((candidate): candidate is string => Boolean(candidate))
     .filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
   const affiliation = character.affiliation || '宗门/势力未载';

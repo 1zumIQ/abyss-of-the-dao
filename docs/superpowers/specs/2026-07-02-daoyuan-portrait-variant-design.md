@@ -21,16 +21,19 @@ modal 和独立详情页通过 `characterImageFor(character, version)` 读取单
 4. `portrait` 使用 best-effort fallback：可用 female 时显示女版，不可用或非法时显示默认图。
 5. 页面和 modal 的 Server Component 不读取 `searchParams`，尽量保持现有 SSG/static route 行为。
 6. 独立详情页直开 `?portrait=female` 时避免出现“男图闪女图”的明显闪烁，同时尽快显示有效 portrait 的 thumb。
-7. Gallery 卡片、changelog 缩略图、上下一个角色预览仍使用默认图，不受当前详情页 portrait 状态影响。
-8. 女版图片进入现有 R2/CDN 增量同步和 `portrait/thumb/og` 派生图流程。
+7. Gallery toolbar 提供一个全局持久 portrait 默认偏好开关，用于让 gallery 卡片、thumb 预览和打开的 modal 默认优先显示 female 变体。
+8. Gallery 卡片、changelog 缩略图、上下一个角色预览不继承当前详情页内部的临时 portrait 覆盖；Gallery 卡片只跟随全局默认偏好。
+9. 女版图片进入现有 R2/CDN 增量同步和 `portrait/thumb/og` 派生图流程。
 
 ## 非目标
 
 - 不给女角色或未知性别角色设计男/女立绘切换。
 - 不用 `portrait` 改写角色资料中的 `gender`、标题符号或筛选字段。
+- 不让全局 portrait 默认偏好改变筛选条件、性别符号、人物资料或“重置筛选”的行为。
 - 不把 `portrait` 作为强校验参数返回 400。
-- 不让 Gallery 列表或 changelog 列表继承当前详情页的女版图。
+- 不让 Gallery 列表或 changelog 列表继承当前详情页内部的女版图临时覆盖。
 - 不在大图预览层额外放置立绘切换控件。
+- 不把 portrait 默认偏好加入迁移码或旧域名迁移 schema。
 - 不自动把 v52 的 female 映射沿用到 v53+。每个版本只使用该版本源数据或 override 中明确存在的 female 映射。
 - 不为了 portrait 状态把角色详情页或 intercepted modal 改成动态渲染。
 
@@ -50,6 +53,39 @@ export type PortraitVariant = 'male' | 'female';
 - 其他值：按无参数处理或在客户端清理为当前有效状态。
 
 `male` 是可被 URL 和分享显式保存的状态，但不需要单独图片字段。`female` 是额外可选变体。
+
+## Gallery 默认偏好
+
+Gallery toolbar 在 `toolbar-favorites-only` 左边增加一个单按钮 toggle：
+
+- 图标固定为 `⚧`。
+- 未按下表示全局默认优先男版图。
+- 按下并高亮表示全局默认优先 female 变体。
+- 使用 `aria-pressed` 表达状态，`aria-label` / `title` 表达当前默认图偏好。
+- 当前版本没有任何支持 female portrait 的人物时，按钮禁用并说明“当前版本暂无女版立绘”，但不清除已保存偏好。
+
+这个偏好是图片展示默认值，不是筛选器：
+
+- 不计入 active filter count。
+- 点击“重置筛选”不改变该偏好。
+- 不改变 `gender`、性别符号、资料字段、筛选结果或收藏过滤。
+- 不参与迁移码或旧域名迁移。
+
+持久化语义：
+
+- 默认值为 `male`。
+- 客户端用 localStorage 保存，例如 `daoyuan_character_gallery_portrait`。
+- 客户端同步写一个普通 cookie，例如 `default-portrait`，用于后续可能的客户端初始值读取和跨刷新偏好保持。
+- 不在静态 gallery / character Server Component page 中读取该 cookie，以免把静态 route 变成 request-time rendering。
+
+作用范围：
+
+- Gallery 卡片图片候选使用当前全局默认偏好。支持 female 的角色优先显示 female thumb / full fallback；不支持的角色无感回退默认图。
+- Gallery 打开支持 female 的人物 modal 时，把全局默认偏好投射为当前人物的初始 portrait 状态。
+- 当全局默认是 `female` 且目标人物支持 female 时，visible display path 使用 `?portrait=female`，分享 payload 和 OG 因而保留 female。
+- 当全局默认是 `female` 但目标人物不支持 female 时，不写 `portrait=female`，直接回退默认图。
+- modal 内已有的 `♂ / ♀` 切换只覆盖当前人物和当前 URL，不反写全局默认偏好。
+- 直接访问独立详情页且 URL 没有 `portrait` 参数时，使用全局默认偏好决定初始图片；URL 中的显式 `portrait=male|female` 优先级高于全局默认偏好。
 
 ## 数据契约
 
@@ -163,6 +199,8 @@ usage 去重 key 必须从 `version + name` 扩展为 `version + name + normaliz
 Gallery 背景 search params 的保留规则需要更新：
 
 - `portrait` 不应进入 Gallery background search。
+- Gallery 页面自身的 URL 不因为全局 portrait 默认偏好增加 `portrait=female`。
+- 从 Gallery 打开人物 modal 时，如果全局默认偏好为 `female` 且目标角色支持 female，则构造当前人物 display path 时加入 `portrait=female`；RSC href 仍不包含该参数。
 - modal 内部 route display path 需要保留 `portrait`，用于当前人物资源状态。
 - routed RSC href 仍应保持不带 `portrait` 的静态 modal 路径；只在 browser visible/display path 和 modal history state 中保留 `portrait`。
 - `resolveScopedModalRoute` / `scheduleModalDisplayPath` / modal navigation session 的实现需要区分 `href` 与 `displayPath`：`href` 用于加载静态 route，`displayPath` 用于当前地址栏和 history。
@@ -193,6 +231,13 @@ Gallery 背景 search params 的保留规则需要更新：
 - 当前按钮 `aria-pressed="true"`。
 - Tab 可聚焦，Enter/Space 可切换。
 
+Gallery toolbar 的全局默认偏好按钮使用单个真实 `<button>`：
+
+- 图标为 `⚧`。
+- `aria-pressed="true"` 表示默认优先 female。
+- disabled 表示当前版本没有可用 female portrait，但保存的偏好不被重置。
+- 该按钮放在 favorites-only 按钮左侧，不进入 mobile filter sheet 的筛选表单，也不计入 active filter count。
+
 CSS 单位：
 
 - 遵守本仓库 responsive CSS unit standard。
@@ -214,7 +259,8 @@ CSS 单位：
 8. media aspect、初始高度、blur/thumb 尺寸和图片 state key 都必须来自有效 portrait asset：优先 `imageThumbSize`，缺失时用同一 asset 的 `imageSize`，再缺失才回退默认图尺寸。
 9. 如果使用 `useSearchParams`，必须将读取 search params 的 client 子树包在 `<Suspense>` 中，并提供与 SSR 一致的 fallback；否则静态生产构建会触发 missing Suspense boundary 风险。
 10. 如果 URL 是 `portrait=female` 且角色有 female 变体，mount 后显示 female thumb，然后显示 female full；否则显示默认 thumb/full。
-11. modal 本身已经是 client shell，切换不需要额外 SSR 防闪处理，但也应使用同一 portrait helper、thumb-first 加载顺序和有效尺寸规则保持行为一致。
+11. 如果 URL 没有显式 `portrait`，mount 后读取全局默认偏好；偏好为 female 且角色支持 female 时，按 female thumb-first 规则显示。
+12. modal 本身已经是 client shell，切换不需要额外 SSR 防闪处理，但也应使用同一 portrait helper、thumb-first 加载顺序和有效尺寸规则保持行为一致。
 
 普通独立详情页 metadata 和默认 OG 仍按默认图生成。female OG 由 share 或 `/api/og` 专用入口处理。
 
@@ -312,6 +358,20 @@ Share / OG：
 
 UI：
 
+- `src/components/UserPreferencesProvider.test.tsx`
+  - portrait 默认偏好默认是 male。
+  - 保存 female/male 时同步 localStorage 和 cookie。
+  - 非法 stored portrait 回退 male。
+- `src/components/GalleryClient.test.tsx`
+  - toolbar `⚧` 按钮在 favorites-only 左边。
+  - 按钮切换全局 portrait 默认偏好，但不改变 active filter count、不参与 reset filters。
+  - 当前版本没有 female portrait 时按钮禁用但保留偏好。
+  - 全局 female 默认让支持角色的 Gallery 卡片使用 female thumb，并让不支持角色回退默认图。
+  - Gallery URL 不因切换全局偏好写入 `portrait`。
+  - 从 Gallery 打开支持角色 modal 时，visible display path / share 状态保留 `portrait=female`。
+- `src/components/CharacterCard.test.tsx`
+  - `portraitVariant="female"` 时使用 female thumb / full fallback。
+  - 不支持 female 的角色在 female 默认下回退默认图。
 - `src/components/CharacterDetailContent.test.tsx`
   - 有 female 变体时显示 `♂ / ♀` 控件。
   - 无 female 变体时不显示控件。
@@ -323,6 +383,7 @@ UI：
   - 切换人物/版本时 portrait 状态按规则 fallback。
 - 独立详情页组件测试
   - `?portrait=female` mount 后先显示女版 thumb，再显示女版 full。
+  - 无 URL portrait 且全局默认为 female 时，支持角色先显示女版 thumb。
   - SSR 与首次 hydration render 使用同一个稳定 media frame，避免 hydration mismatch。
   - `?portrait=female` 可用时，女版 thumb 出现前不显示默认男版 thumb/full。
   - 如果使用 `useSearchParams`，相关 client 子树有 Suspense fallback。
