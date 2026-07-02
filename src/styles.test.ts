@@ -214,9 +214,17 @@ describe('styles', () => {
     const detailPortraitRule = readRule('.c-character-detail__portrait-frame');
 
     expect(switchRule).toContain('z-index: var(--z-modal-absolute);');
-    expect(switchRule).toContain('background: rgba(8, 11, 7, 0.92);');
+    expect(switchRule).toContain('border-radius: 999rem;');
+    expect(switchRule).toContain('background: rgba(10, 12, 9, 0.68);');
+    expect(switchRule).toContain('0 0.3125rem 1rem rgba(0, 0, 0, 0.32)');
     expect(switchRule).toContain('pointer-events: auto;');
-    expect(readRule('.c-portrait-switch__button')).toContain('color: rgba(248, 237, 203, 0.9);');
+    expect(readRule('.c-portrait-switch__button')).toContain('border-radius: 999rem;');
+    expect(readRule('.c-portrait-switch__button')).toContain('transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);');
+    expect(readRule('.c-portrait-switch__button[aria-pressed="true"]')).toContain('background: linear-gradient(180deg, rgba(250, 239, 205, 0.94), rgba(218, 184, 104, 0.9));');
+    expect(readRule('.c-character-detail__portrait-switch')).toContain('border-radius: 0.1875rem;');
+    expect(readRule('.c-character-detail__portrait-switch')).toContain('background: rgba(8, 11, 7, 0.86);');
+    expect(readRule('.c-character-detail__portrait-switch .c-portrait-switch__button')).toContain('border-radius: 0.125rem;');
+    expect(readRule('.c-character-detail__portrait-switch .c-portrait-switch__button[aria-pressed="true"]')).toContain('linear-gradient(180deg, #f6db8b, #caa24a)');
     expect(modalMediaRule).toContain('isolation: isolate;');
     expect(detailPortraitRule).toContain('isolation: isolate;');
     expect(switchRule).not.toMatch(/\b\d*\.?\d+px\b/);
