@@ -173,6 +173,7 @@ export function StandaloneCharacterPage({
                 characterNames={characterNames}
                 excludeNames={excludedNames}
                 characterLinks={characterLinks}
+                termLinkNavigation="document"
               />
 
               {(prevChar || nextChar) && (

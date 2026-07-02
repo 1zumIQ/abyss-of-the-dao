@@ -1,8 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from './CharacterDetailContent';
+import { LoreEntryPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
 import type { CharacterRecord } from '../domain/character';
+import type { LoreCategoryGroup, LoreIndexEntry } from '../server/lore-data';
+import type { LoreRecord } from '../domain/lore';
 
 jest.mock('next/link', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -20,6 +23,7 @@ jest.mock('next/link', () => {
       children?: ReactNode;
     }) => React.createElement('a', {
       href,
+      'data-next-link': 'true',
       ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
       ...props,
     }, children),
@@ -43,6 +47,7 @@ describe('MarkdownSection detail route prefetching', () => {
     );
 
     expect(screen.getByRole('link', { name: '乔梦玉' })).not.toHaveAttribute('data-prefetch');
+    expect(screen.getByRole('link', { name: '乔梦玉' })).toHaveAttribute('data-next-link', 'true');
   });
 
   it('prioritizes character links over lore links when the same term matches both', () => {
@@ -91,6 +96,37 @@ describe('MarkdownSection detail route prefetching', () => {
     expect(link).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
     expect(link).toHaveClass('c-lore-link');
   });
+
+  it('can render generated term links as document links for standalone detail pages', () => {
+    render(
+      <MarkdownSection
+        value="相关人物：乔梦玉。设定：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[
+          {
+            terms: ['乔梦玉'],
+            href: '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
+          },
+        ]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+        termLinkNavigation="document"
+      />,
+    );
+
+    const characterLink = screen.getByRole('link', { name: '乔梦玉' });
+    expect(characterLink).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(characterLink).not.toHaveAttribute('data-next-link');
+
+    const loreLink = screen.getByRole('link', { name: '境界' });
+    expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(loreLink).not.toHaveAttribute('data-next-link');
+  });
 });
 
 const baseCharacter = {
@@ -125,6 +161,83 @@ describe('StandaloneCharacterPage detail route prefetching', () => {
     const bottomNav = screen.getByRole('navigation', { name: '人物导航' });
 
     expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).not.toHaveAttribute('data-prefetch');
+    expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).toHaveAttribute('data-next-link', 'true');
     expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).not.toHaveAttribute('data-prefetch');
+    expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).toHaveAttribute('data-next-link', 'true');
+  });
+
+  it('uses document navigation for generated markdown character links', () => {
+    const linkedCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
+
+    render(
+      <StandaloneCharacterPage
+        character={{
+          ...baseCharacter,
+          rawText: '相关人物：乔梦玉',
+        }}
+        version="v51"
+        navigationCharacters={[baseCharacter, linkedCharacter]}
+      />,
+    );
+
+    const markdown = document.querySelector('.c-markdown-body');
+    if (!markdown) throw new Error('Expected markdown body');
+
+    const link = within(markdown as HTMLElement).getByRole('link', { name: '乔梦玉' });
+    expect(link).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(link).not.toHaveAttribute('data-next-link');
+  });
+});
+
+const loreGroups: LoreCategoryGroup[] = [
+  {
+    category: '境界体系',
+    count: 2,
+    entries: [
+      { id: 10, title: '境界', category: '境界体系', keys: [] },
+      { id: 98, title: '炼气期', category: '境界体系', keys: [] },
+    ],
+  },
+];
+
+const loreEntries: LoreIndexEntry[] = [
+  { id: 10, title: '境界', category: '境界体系', keys: [] },
+  { id: 98, title: '炼气期', category: '境界体系', keys: [] },
+];
+
+const loreEntry = {
+  id: 10,
+  title: '境界',
+  category: '境界体系',
+  keys: [],
+  enabled: true,
+  sourceComment: '境界',
+  rawText: '相关人物：林若悠。相关设定：炼气期。',
+} satisfies LoreRecord;
+
+describe('LoreEntryPage detail route prefetching', () => {
+  it('uses document navigation for generated markdown lore and character links', () => {
+    render(
+      <LoreEntryPage
+        version="v51"
+        groups={loreGroups}
+        entries={loreEntries}
+        characterLinks={[baseCharacter]}
+        entry={loreEntry}
+        previousEntry={null}
+        nextEntry={null}
+      />,
+    );
+
+    const markdown = document.querySelector('.c-markdown-body');
+    if (!markdown) throw new Error('Expected markdown body');
+
+    const characterLink = within(markdown as HTMLElement).getByRole('link', { name: '林若悠' });
+    expect(characterLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(characterLink).not.toHaveAttribute('data-next-link');
+
+    const loreLink = within(markdown as HTMLElement).getByRole('link', { name: '炼气期' });
+    expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
+    expect(loreLink).not.toHaveAttribute('data-next-link');
   });
 });
