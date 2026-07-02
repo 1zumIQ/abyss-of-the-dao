@@ -1,7 +1,7 @@
-import Link from 'next/link';
 import rawChangelogData from '../../gen/changelog.json';
 import { Badge } from '@/components/ui/badge';
 import { ChangelogTimeline, type ChangelogItem } from '@/components/ChangelogTimeline';
+import { IntentPrefetchLink } from '@/components/IntentPrefetchLink';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -39,43 +39,43 @@ export default function ChangelogPage() {
               <NavigationMenuList className="gap-2">
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild>
-                    <Link
-                      href={versionPath(DEFAULT_VERSION_KEY)}
+                    <IntentPrefetchLink
+                      href={versionPath(DEFAULT_VERSION_KEY) as import('next').Route}
                       className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
                     >
                       主页
-                    </Link>
+                    </IntentPrefetchLink>
                   </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild>
-                    <Link
-                      href={versionPath(DEFAULT_VERSION_KEY)}
+                    <IntentPrefetchLink
+                      href={versionPath(DEFAULT_VERSION_KEY) as import('next').Route}
                       className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
                     >
                       人物列表
-                    </Link>
+                    </IntentPrefetchLink>
                   </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild>
-                    <Link
-                      href={loreIndexPath(DEFAULT_VERSION_KEY)}
+                    <IntentPrefetchLink
+                      href={loreIndexPath(DEFAULT_VERSION_KEY) as import('next').Route}
                       className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
                     >
                       设定集
-                    </Link>
+                    </IntentPrefetchLink>
                   </NavigationMenuLink>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
                   <NavigationMenuLink asChild>
-                    <Link
+                    <IntentPrefetchLink
                       href="/changelog"
                       className="px-3 py-1.5 text-sm font-medium transition-colors"
                       style={{ color: 'var(--gold-bright)' }}
                     >
                       Changelog
-                    </Link>
+                    </IntentPrefetchLink>
                   </NavigationMenuLink>
                 </NavigationMenuItem>
               </NavigationMenuList>

@@ -90,6 +90,20 @@ describe('modal route navigation', () => {
     expect(readFileSync(changelogModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
   });
 
+  it('clears the optimistic modal shell in layout effects before the committed modal paints', () => {
+    const characterShellPath = resolve(process.cwd(), 'src/components/CharacterModalShell.tsx');
+    const loreShellPath = resolve(process.cwd(), 'src/components/LoreModalShell.tsx');
+    const characterShellSource = readFileSync(characterShellPath, 'utf8');
+    const loreShellSource = readFileSync(loreShellPath, 'utf8');
+
+    expect(characterShellSource).toContain('useBrowserLayoutEffect');
+    expect(characterShellSource).toContain('useBrowserLayoutEffect(() => {\n    if (isOpeningCancelled)');
+    expect(characterShellSource).toContain('completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);');
+    expect(loreShellSource).toContain('useBrowserLayoutEffect');
+    expect(loreShellSource).toContain('useBrowserLayoutEffect(() => {\n    if (isOpeningCancelled)');
+    expect(loreShellSource).toContain('completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);');
+  });
+
   it('mounts lore entry modal routes in root, gallery, and changelog modal slots', () => {
     const rootLoreModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/lore/[category]/[entry]/page.tsx');
     const rootLoreModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/lore/[category]/[entry]/loading.tsx');

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { BookOpen, History } from 'lucide-react';
 import { useQueryState, parseAsArrayOf, parseAsString, parseAsBoolean, debounce } from 'nuqs';
 import { FilterPanel, VersionControl } from './FilterPanel';
@@ -20,6 +19,7 @@ import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetc
 import { useModalInteraction } from './ModalInteractionProvider';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
+import { IntentPrefetchLink } from './IntentPrefetchLink';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -281,12 +281,12 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
-          <Link href={loreIndexPath(version)} className="c-page-header__utility-link" title="设定集" aria-label="设定集">
+          <IntentPrefetchLink href={loreIndexPath(version) as import('next').Route} className="c-page-header__utility-link" title="设定集" aria-label="设定集">
             <BookOpen className="h-4.5 w-4.5" />
-          </Link>
-          <Link href="/changelog" className="c-page-header__utility-link" title="更新日志" aria-label="更新日志">
+          </IntentPrefetchLink>
+          <IntentPrefetchLink href="/changelog" className="c-page-header__utility-link" title="更新日志" aria-label="更新日志">
             <History className="h-4.5 w-4.5" />
-          </Link>
+          </IntentPrefetchLink>
           <div className="c-page-header__version-select-wrapper">
             <VersionControl version={version} onVersionChange={changeVersion} />
           </div>

@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import type { ComponentProps } from 'react';
+import { useCallback, useEffect, useRef, type ComponentProps } from 'react';
+import { useRouter } from 'next/navigation';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import type { ModalImageSize } from './modalMedia';
+import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 
 type ChangelogCharacterLinkProps = Omit<ComponentProps<typeof Link>, 'href' | 'as' | 'onNavigate' | 'prefetch'> & {
   href: import('next').Route;
@@ -20,17 +22,67 @@ export function ChangelogCharacterLink({
   imageThumbSize,
   label,
   scroll = false,
+  onFocus,
+  onMouseEnter,
+  onTouchStart,
+  onClick,
   ...props
 }: ChangelogCharacterLinkProps) {
   const { openRouteModal } = useRouteModalCoordinator();
+  const router = useRouter();
+  const linkRef = useRef<HTMLAnchorElement | null>(null);
+  const prefetchedRef = useRef(false);
+
+  useEffect(() => {
+    prefetchedRef.current = false;
+  }, [imageThumb, modalHref]);
+
+  const prefetchRoute = useCallback(() => {
+    if (prefetchedRef.current) return;
+    prefetchedRef.current = true;
+    prefetchModalThumbnail(imageThumb);
+    prefetchFullRoute(router, modalHref);
+  }, [imageThumb, modalHref, router]);
+
+  useEffect(() => {
+    const link = linkRef.current;
+    if (!link || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        prefetchRoute();
+        observer.disconnect();
+      }
+    }, { rootMargin: '25% 0px' });
+
+    observer.observe(link);
+    return () => observer.disconnect();
+  }, [prefetchRoute]);
 
   return (
     <Link
+      ref={linkRef}
       {...props}
       href={modalHref}
       as={canonicalHref}
+      prefetch={false}
       scroll={scroll}
-      onNavigate={(event) => {
+      onFocus={(event) => {
+        prefetchRoute();
+        onFocus?.(event);
+      }}
+      onMouseEnter={(event) => {
+        prefetchRoute();
+        onMouseEnter?.(event);
+      }}
+      onTouchStart={(event) => {
+        prefetchRoute();
+        onTouchStart?.(event);
+      }}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
         event.preventDefault();
         openRouteModal({
           source: 'changelog',

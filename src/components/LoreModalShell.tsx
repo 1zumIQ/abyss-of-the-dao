@@ -4,7 +4,7 @@ import { ArrowLeft, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreRecord } from '../domain/lore';
 import { loreEntryPath } from '../domain/loreRoute';
@@ -42,6 +42,7 @@ import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { MarkdownSection } from './CharacterDetailContent';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type LoreModalShellProps = {
   version: VersionKey;
@@ -147,7 +148,7 @@ export function LoreModalShell({
     routerRef.current = router;
   }, [router]);
 
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     if (isOpeningCancelled) {
       router.replace(backgroundPath);
       return;
