@@ -10,7 +10,12 @@ import cliProgress from 'cli-progress';
 import pc from 'picocolors';
 import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
 import { normalizePortraitVariant, type PortraitVariant } from '../src/domain/character';
-import { extractImageMapFromDeclaration, extractOptionalImageMapFromDeclaration } from './data-cleaner';
+import {
+  extractImageMapFromDeclaration,
+  extractOptionalImageMapFromDeclaration,
+  parseVersionedCharacterOverlayMap,
+  resolveCharacterOverlaysForVersion,
+} from './data-cleaner';
 
 const execFileAsync = promisify(execFile);
 
@@ -727,6 +732,11 @@ function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }
 
+function readOptionalVersionedCharacterOverlay(pathname = path.join(root, 'data', 'character-overrides.json')) {
+  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, textReplacements: {} };
+  return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(root, pathname));
+}
+
 function getMvuStatusScript(source: unknown): string {
   const scripts = (source as RawSourceJson).data?.extensions?.regex_scripts;
   if (!Array.isArray(scripts)) {
@@ -743,6 +753,7 @@ function getMvuStatusScript(source: unknown): string {
 
 export function readSourceImageEntries(versions: readonly ConcreteVersionKey[] = CONCRETE_VERSION_KEYS): SourceImageEntry[] {
   const entries: SourceImageEntry[] = [];
+  const manualOverlays = readOptionalVersionedCharacterOverlay();
 
   for (const version of versions) {
     const source = readJson(sourcePathForVersion(version));
@@ -758,6 +769,16 @@ export function readSourceImageEntries(versions: readonly ConcreteVersionKey[] =
       for (const [name, sourceUrl] of Object.entries(femaleImageMap)) {
         if (sourceUrl) entries.push({ version, name, portraitVariant: 'female', sourceUrl });
       }
+    }
+
+    const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
+    for (const [name, overlay] of Object.entries(overlays)) {
+      const sourceUrl = overlay.images?.[version]?.trim();
+      if (sourceUrl) entries.push({ version, name, portraitVariant: 'male', sourceUrl });
+
+      if (!supportsPortraitVariantsForVersion(version)) continue;
+      const femaleSourceUrl = overlay.portraitVariants?.female?.[version]?.trim();
+      if (femaleSourceUrl) entries.push({ version, name, portraitVariant: 'female', sourceUrl: femaleSourceUrl });
     }
   }
 
