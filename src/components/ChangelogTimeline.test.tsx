@@ -1,14 +1,47 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { ChangelogTimeline, type ChangelogItem } from './ChangelogTimeline';
+import { resetPrefetchedRoutes } from '../navigation/prefetch';
 
 const mockPush = jest.fn();
+const mockPrefetch = jest.fn();
 const mockUseWindowVirtualizer = jest.fn();
 const mockMeasureElement = jest.fn();
 const mockMeasure = jest.fn();
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, prefetch: mockPrefetch }),
 }));
+
+jest.mock('next/link', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+
+  return {
+    __esModule: true,
+    default: (input: Record<string, unknown> & {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => {
+      const {
+        href,
+        prefetch,
+        children,
+        ...props
+      } = input;
+      delete props.as;
+      delete props.onNavigate;
+      delete props.scroll;
+
+      return React.createElement('a', {
+        href,
+        'data-next-link': 'true',
+        ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+        ...props,
+      }, children);
+    },
+  };
+});
 
 jest.mock('@tanstack/react-virtual', () => ({
   useWindowVirtualizer: (options: unknown) => mockUseWindowVirtualizer(options),
@@ -52,10 +85,18 @@ function makeChangelogItem(
 }
 
 describe('ChangelogTimeline', () => {
+  const originalIntersectionObserver = window.IntersectionObserver;
+
+  afterEach(() => {
+    window.IntersectionObserver = originalIntersectionObserver;
+  });
+
   beforeEach(() => {
     mockPush.mockClear();
+    mockPrefetch.mockClear();
     mockMeasureElement.mockClear();
     mockMeasure.mockClear();
+    resetPrefetchedRoutes();
     mockUseWindowVirtualizer.mockReset();
     mockUseWindowVirtualizer.mockImplementation(() => ({
       getVirtualItems: () => [{ index: 0, key: 'row-0', start: 0 }],
@@ -97,5 +138,51 @@ describe('ChangelogTimeline', () => {
 
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
+  });
+
+  it('prefetches visible duplicated changelog character links once before user intent', () => {
+    const observerCallbacks: IntersectionObserverCallback[] = [];
+    const observeMock = jest.fn();
+    const disconnectMock = jest.fn();
+    window.IntersectionObserver = jest.fn((callback) => {
+      observerCallbacks.push(callback);
+      return {
+        observe: observeMock,
+        disconnect: disconnectMock,
+        unobserve: jest.fn(),
+        takeRecords: jest.fn(() => []),
+        root: null,
+        rootMargin: '0px',
+        thresholds: [],
+      };
+    });
+
+    render(<ChangelogTimeline items={[makeChangelogItem({ added: [makeAddedCharacter(0)] })]} />);
+
+    const links = screen.getAllByRole('link', { name: '新增角色0' });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute('data-next-link', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
+    expect(observeMock).toHaveBeenCalledWith(links[0]);
+    expect(observeMock).toHaveBeenCalledWith(links[1]);
+    expect(mockPrefetch).not.toHaveBeenCalled();
+
+    observerCallbacks[0]?.([
+      { isIntersecting: true, target: links[0] } as unknown as IntersectionObserverEntry,
+    ], {} as IntersectionObserver);
+
+    expect(disconnectMock).toHaveBeenCalled();
+    expect(mockPrefetch).toHaveBeenCalledTimes(1);
+    expect(mockPrefetch).toHaveBeenCalledWith(
+      `/changelog/(..)v51/characters/${encodeURIComponent('新增角色0')}`,
+      { kind: 'full' },
+    );
+
+    fireEvent.mouseEnter(links[0]);
+    fireEvent.focus(links[1]);
+
+    expect(mockPrefetch).toHaveBeenCalledTimes(1);
   });
 });

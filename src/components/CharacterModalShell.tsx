@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,7 @@ const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 const PORTRAIT_FALLBACK_RELEASE_MS = 220;
 const PORTRAIT_FRAME_TRANSITION_MS = 320;
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type PortraitUrlState = {
   activeVariant: PortraitVariant;
@@ -280,7 +281,7 @@ export function MissingCharacterModalShell({
     router.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
   }, [availableVersionSet, clearShareLanding, closeToPath, modalRouteScope, name, router, version]);
 
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     if (isOpeningCancelled) {
       router.replace(backgroundPath);
       return;
@@ -500,7 +501,7 @@ export function CharacterModalShell({
     };
   }, [character, shareLandingPortrait]);
 
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     if (isOpeningCancelled) {
       router.replace(backgroundPath);
       return;
