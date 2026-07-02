@@ -179,13 +179,13 @@ export function StandaloneCharacterPage({
               {(prevChar || nextChar) && (
                 <div className="c-character-detail__bottom-nav" role="navigation" aria-label="人物导航">
                   {prevChar ? (
-                    <Link
+                    <a
                       href={characterPath(version, prevChar.name)}
                       className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
                     >
                       <span className="c-character-detail__bottom-nav-label">上一位</span>
                       <span className="c-character-detail__bottom-nav-name">{prevChar.name}</span>
-                    </Link>
+                    </a>
                   ) : (
                     <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
                       <span className="c-character-detail__bottom-nav-label">上一位</span>
@@ -193,13 +193,13 @@ export function StandaloneCharacterPage({
                     </div>
                   )}
                   {nextChar ? (
-                    <Link
+                    <a
                       href={characterPath(version, nextChar.name)}
                       className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
                     >
                       <span className="c-character-detail__bottom-nav-label">下一位</span>
                       <span className="c-character-detail__bottom-nav-name">{nextChar.name}</span>
-                    </Link>
+                    </a>
                   ) : (
                     <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
                       <span className="c-character-detail__bottom-nav-label">下一位</span>

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from './CharacterDetailContent';
-import { LoreEntryPage } from './LorePages';
+import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
 import type { CharacterRecord } from '../domain/character';
 import type { LoreCategoryGroup, LoreIndexEntry } from '../server/lore-data';
@@ -145,8 +145,8 @@ const baseCharacter = {
   image: 'lin.png',
 } satisfies CharacterRecord;
 
-describe('StandaloneCharacterPage detail route prefetching', () => {
-  it('keeps bottom navigation links on the default prefetch strategy', () => {
+describe('StandaloneCharacterPage detail route navigation', () => {
+  it('uses document navigation for neighboring character detail links', () => {
     const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
     const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月', image: 'su.png' } satisfies CharacterRecord;
 
@@ -160,10 +160,8 @@ describe('StandaloneCharacterPage detail route prefetching', () => {
 
     const bottomNav = screen.getByRole('navigation', { name: '人物导航' });
 
-    expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).not.toHaveAttribute('data-prefetch');
-    expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).toHaveAttribute('data-next-link', 'true');
-    expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).not.toHaveAttribute('data-prefetch');
-    expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).toHaveAttribute('data-next-link', 'true');
+    expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).not.toHaveAttribute('data-next-link');
   });
 
   it('uses document navigation for generated markdown character links', () => {
@@ -216,6 +214,32 @@ const loreEntry = {
 } satisfies LoreRecord;
 
 describe('LoreEntryPage detail route prefetching', () => {
+  it('uses document navigation for directory and neighboring lore entry links', () => {
+    render(
+      <LoreEntryPage
+        version="v51"
+        groups={loreGroups}
+        entries={loreEntries}
+        characterLinks={[baseCharacter]}
+        entry={loreEntry}
+        previousEntry={loreEntries[0]}
+        nextEntry={loreEntries[1]}
+      />,
+    );
+
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const directoryEntryLink = within(directory).getByRole('link', { name: '炼气期' });
+    expect(directoryEntryLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+    );
+    expect(directoryEntryLink).not.toHaveAttribute('data-next-link');
+
+    const bottomNav = screen.getByRole('navigation', { name: '词条导航' });
+    expect(within(bottomNav).getByRole('link', { name: '上一条 境界' })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: '下一条 炼气期' })).not.toHaveAttribute('data-next-link');
+  });
+
   it('uses document navigation for generated markdown lore and character links', () => {
     render(
       <LoreEntryPage
@@ -239,5 +263,61 @@ describe('LoreEntryPage detail route prefetching', () => {
     const loreLink = within(markdown as HTMLElement).getByRole('link', { name: '炼气期' });
     expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
     expect(loreLink).not.toHaveAttribute('data-next-link');
+  });
+});
+
+describe('Lore catalog page detail route navigation', () => {
+  const categoryEntries: LoreRecord[] = [
+    {
+      id: 10,
+      title: '境界',
+      category: '境界体系',
+      keys: ['核心规则'],
+      enabled: true,
+      sourceComment: '境界',
+      rawText: '境界说明',
+    },
+    {
+      id: 98,
+      title: '炼气期',
+      category: '境界体系',
+      keys: ['境界'],
+      enabled: true,
+      sourceComment: '炼气期',
+      rawText: '炼气期说明',
+    },
+  ];
+
+  it('uses document navigation for lore entry samples from the lore index', () => {
+    render(<LoreIndexPage version="v51" groups={loreGroups} />);
+
+    const sampleList = document.querySelector('.c-lore-category-card__samples');
+    if (!sampleList) throw new Error('Expected lore category samples');
+
+    const sampleLink = within(sampleList as HTMLElement).getByRole('link', { name: '炼气期' });
+    expect(sampleLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+    );
+    expect(sampleLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for lore entry cards from category pages', () => {
+    render(
+      <LoreCategoryPage
+        version="v51"
+        groups={loreGroups}
+        category="境界体系"
+        entries={categoryEntries}
+      />,
+    );
+
+    const entryList = screen.getByLabelText('境界体系 词条');
+    const entryLink = within(entryList).getByRole('link', { name: '炼气期' });
+    expect(entryLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+    );
+    expect(entryLink).not.toHaveAttribute('data-next-link');
   });
 });
