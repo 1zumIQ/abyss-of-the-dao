@@ -245,7 +245,9 @@ With persistence failure:
 - Offer the manual paste form so the user can retry.
 - Do not show the success state unless the expected persisted values can be read back.
 
-Persistence failures include `localStorage.setItem` throwing, read-after-write mismatch, or the imported default version failing to appear in the `default-version` cookie when a valid default version was imported.
+Persistence failures include `localStorage.setItem` throwing for required preference values, read-after-write mismatch for required preference values, or the imported default version failing to appear in the `default-version` cookie when a valid default version was imported.
+
+The local import marker is not required preference data. Writing `daoyuan_domain_migration_imported_at` is best-effort and must not turn an otherwise successful favorites/version import into a failed migration.
 
 ## Preference Ownership And Persistence
 
@@ -263,7 +265,6 @@ An import is successful only after persistence is verified:
 - `daoyuan_character_gallery_favorites` reads back as the merged favorite list.
 - `daoyuan_character_gallery_version` reads back as the imported valid default version when one was imported.
 - `document.cookie` contains the matching `default-version=<version>` when one was imported.
-- The local import marker can be written.
 
 If any required persistence write fails, the importer should restore prior persisted values when practical, report failure, and avoid navigating away automatically.
 
@@ -298,14 +299,17 @@ The current preference model stores names as strings, and older versions may con
 
 Apply the same limits on export and import:
 
-- Decoded JSON size: maximum `64KB`.
-- Favorites count: maximum `1000`.
+- Decoded JSON size: maximum `1KB` / `1024` UTF-8 bytes.
+- Encoded migration code length: maximum `1400` characters.
+- Favorites count: maximum `50`.
 - Single favorite name length: maximum `80` characters.
 - `favorites` must be an array of strings after sanitization.
 - Invalid `schemaVersion` fails the import.
 - Malformed base64url or malformed JSON fails the import.
 
 If limits are exceeded, fail the import and do not partially write data.
+
+Export must apply these limits before navigating to the canonical domain. If the legacy-domain payload would exceed the limits, stay on the legacy page, show a clear error, and do not create a migration URL or migration code. This phase does not provide a separate large-payload transport.
 
 ## Manual Migration Code
 
@@ -392,12 +396,16 @@ Component tests:
 - banner does not appear on the canonical origin.
 - `稍后` hides the banner for the current session.
 - export action creates a hash import URL on the canonical origin.
+- export action refuses oversized payloads before navigation and shows an error.
 - copy migration code uses the same payload as the export URL.
 - post-export legacy visits show downgraded reminder behavior.
 - `/migrate#import=...` imports and clears the hash.
 - `/migrate` without hash shows the paste form.
 - invalid import shows an error and writes nothing.
 - storage or cookie persistence failure shows an error and does not navigate.
+- import marker persistence failure does not fail an otherwise successful import.
+- stored default version equal to the current app default is not treated as migratable data when there are no favorites.
+- stored default version differing from the current app default is treated as migratable data when valid.
 - successful import updates provider-visible favorites and default version state, not just raw storage.
 - successful default-version import writes the `default-version` cookie before navigating.
 - successful import shows a short success state and then navigates to `returnTo`.
