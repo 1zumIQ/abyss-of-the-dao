@@ -230,6 +230,28 @@ describe('styles', () => {
     expect(switchRule).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
+  it('uses a short portrait-image crossfade separate from mobile anchor transitions', () => {
+    const mobileMarker = '@media (max-width: 45rem)';
+    const fallbackRule = readRule('.c-character-modal__portrait-fallback');
+    const fallbackFadeRule = readRule('.c-character-modal__portrait-fallback.is-releasing');
+    const thumbRule = readRule('.c-character-modal__media .c-character-modal__media-image--thumb');
+    const largeRule = readRule('.c-character-modal__media .c-character-modal__media-image--large');
+    const mobileMediaRule = readRuleAfter(mobileMarker, '.c-character-modal__media');
+    const portraitSwitchMediaRule = readRuleAfter(mobileMarker, '.c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media');
+
+    expect(fallbackRule).toContain('position: absolute;');
+    expect(fallbackRule).toContain('transition: opacity 220ms ease;');
+    expect(fallbackFadeRule).toContain('opacity: 0;');
+    expect(thumbRule).toContain('transition: opacity 200ms ease;');
+    expect(largeRule).toContain('transition: opacity 200ms ease;');
+    expect(mobileMediaRule).toContain('height 0.78s cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(portraitSwitchMediaRule).toContain('height 300ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(portraitSwitchMediaRule).toContain('max-height 300ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal.is-expanding .c-character-modal__media')).toContain('height 0.84s cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(styles).toContain('@media (prefers-reduced-motion: reduce) {\n  .c-character-modal__portrait-fallback {\n    transition: none;\n  }');
+    expect(fallbackRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
   it('gives standalone character detail pages a responsive mobile-first shell', () => {
     const mobileMarker = '@media (max-width: 45rem)';
     const detailRules = readRulesWithSelectorPrefix('.c-character-detail').join('\n');
