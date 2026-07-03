@@ -5365,9 +5365,9 @@ img {
   --fortune-btn-bg: #141811;
   --fortune-btn-bg-hover: #1b2118;
   --fortune-btn-bg-active: #232a20;
-  --fortune-btn-text: #efe7d3;
-  --fortune-btn-text-hover: #fff0b8;
-  --fortune-btn-text-active: #fff3c4;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
   --fortune-btn-radius: var(--radius);
   display: flex;
   align-items: center;
@@ -5378,10 +5378,11 @@ img {
   border-radius: var(--fortune-btn-radius);
   background: var(--fortune-btn-bg);
   padding: 0.5rem 0.6875rem;
-  color: var(--fortune-btn-text, #efe7d3);
+  color: var(--fortune-btn-text, #fffaf0);
   font-family: var(--font-serif);
   font-size: 0.875rem;
   font-weight: 700;
+  text-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.68);
   text-align: center;
   cursor: pointer;
   box-shadow:
@@ -5434,51 +5435,51 @@ img {
 
 .c-fortune-list__item--true {
   --fortune-btn-accent: 228 200 120;
-  --fortune-btn-text: #f0d889;
-  --fortune-btn-text-hover: #ffe8a6;
-  --fortune-btn-text-active: #fff0bf;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 .c-fortune-list__item--restricted {
   --fortune-btn-accent: 211 190 146;
-  --fortune-btn-text: #e7dbc0;
-  --fortune-btn-text-hover: #f0e2c5;
-  --fortune-btn-text-active: #f6ead2;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 .c-fortune-list__item--female {
   --fortune-btn-accent: 218 130 118;
-  --fortune-btn-text: #f0b5aa;
-  --fortune-btn-text-hover: #ffc6bd;
-  --fortune-btn-text-active: #ffd6d0;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 .c-fortune-list__item--neutral {
   --fortune-btn-accent: 168 190 150;
-  --fortune-btn-text: #cce2bf;
-  --fortune-btn-text-hover: #d9efcb;
-  --fortune-btn-text-active: #e2f5d8;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 .c-fortune-list__item--male {
   --fortune-btn-accent: 136 168 207;
-  --fortune-btn-text: #c4daf2;
-  --fortune-btn-text-hover: #d3e6fb;
-  --fortune-btn-text-active: #deedff;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 .c-fortune-list__item--heavy-female {
   --fortune-btn-accent: 194 94 108;
-  --fortune-btn-text: #ecabb4;
-  --fortune-btn-text-hover: #ffbcc7;
-  --fortune-btn-text-active: #ffd0d7;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 .c-fortune-list__item--heavy {
   --fortune-btn-accent: 168 78 84;
-  --fortune-btn-text: #e5a0a6;
-  --fortune-btn-text-hover: #f4b1b7;
-  --fortune-btn-text-active: #ffc9cd;
+  --fortune-btn-text: #fffaf0;
+  --fortune-btn-text-hover: #ffffff;
+  --fortune-btn-text-active: #ffffff;
 }
 
 /* ---- Fortune reduced motion ---- */
