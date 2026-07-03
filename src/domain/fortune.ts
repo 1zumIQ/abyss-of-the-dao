@@ -40,6 +40,10 @@ export interface FortuneData {
   fortunes: FortuneRecord[];
 }
 
+export function displayFortuneName(name: string): string {
+  return name.replace(/^真·/, '');
+}
+
 export function emptyFortuneCategoryCounts(): Record<FortuneCategoryId, number> {
   return Object.fromEntries(
     FORTUNE_CATEGORIES.map((category) => [category.id, 0]),

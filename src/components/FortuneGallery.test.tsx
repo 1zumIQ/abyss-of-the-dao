@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { FortuneData } from '../domain/fortune';
+import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
+import { FortunePageProvider } from './FortunePageProvider';
 
 const sampleData: FortuneData = {
   schemaVersion: 1,
@@ -29,7 +31,7 @@ const sampleData: FortuneData = {
       category: 'true',
       categoryLabel: '真气运',
       sourcePool: 'trueFortunePresets',
-      name: '真·机缘',
+      name: '机缘',
       description: '更容易撞见高阶机缘。',
     },
     {
@@ -51,36 +53,86 @@ const sampleData: FortuneData = {
   ],
 };
 
+function renderFortunePage() {
+  return render(
+    <FortunePageProvider>
+      <FortuneDirectory data={sampleData} />
+      <FortuneGallery data={sampleData} />
+    </FortunePageProvider>,
+  );
+}
+
 describe('FortuneGallery', () => {
-  it('renders searchable fortune cards grouped by category metadata', () => {
-    render(<FortuneGallery data={sampleData} />);
+  it('renders a searchable fortune grid with category headers', () => {
+    renderFortunePage();
 
-    expect(screen.getByRole('searchbox', { name: '搜索气运' })).toBeInTheDocument();
-    expect(screen.getByText('3 条气运')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '真气运 1' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '真·机缘' })).toBeInTheDocument();
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /全部 3/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '真气运' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('searchbox', { name: '搜索气运' }), {
-      target: { value: '稳定' },
-    });
+    const searchBoxes = screen.getAllByRole('searchbox', { name: '搜索气运' });
+    fireEvent.change(searchBoxes[0], { target: { value: '稳定' } });
 
-    expect(screen.queryByRole('heading', { name: '真·机缘' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '稳扎稳打' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByText('1 / 3')).toBeInTheDocument();
   });
 
-  it('filters by one category and can reset filters', () => {
-    render(<FortuneGallery data={sampleData} />);
+  it('filters by category via the sidebar directory', () => {
+    renderFortunePage();
 
-    fireEvent.click(screen.getByRole('button', { name: '女性向 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /女性向 1/ }));
 
-    expect(screen.getByRole('heading', { name: '桃花照命' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '真·机缘' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '真气运' })).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+  it('resets the filter by clicking the all entry', () => {
+    renderFortunePage();
 
-    expect(screen.getByRole('heading', { name: '真·机缘' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '稳扎稳打' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '桃花照命' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /女性向 1/ }));
+    expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /全部 3/ }));
+
+    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
+  });
+
+  it('shows fortune details in the bottom panel when an item is clicked', () => {
+    renderFortunePage();
+
+    expect(screen.getByText('选择或悬停气运条目查看详情')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '机缘' }));
+
+    expect(screen.getByRole('heading', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getByText('更容易撞见高阶机缘。')).toBeInTheDocument();
+    const detailPanel = screen.getByLabelText('气运详情');
+    expect(detailPanel).toHaveTextContent('真气运');
+    expect(detailPanel).toHaveTextContent('#1');
+  });
+
+  it('updates the detail panel when hovering a different item', () => {
+    renderFortunePage();
+
+    fireEvent.click(screen.getByRole('button', { name: '机缘' }));
+    expect(screen.getByText('更容易撞见高阶机缘。')).toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '稳扎稳打' }));
+
+    expect(screen.getByText('修行速度稳定。')).toBeInTheDocument();
+    expect(screen.queryByText('更容易撞见高阶机缘。')).not.toBeInTheDocument();
+  });
+
+  it('shows a mobile filter trigger button', () => {
+    renderFortunePage();
+
+    expect(screen.getByRole('button', { name: /筛选/ })).toBeInTheDocument();
   });
 });
