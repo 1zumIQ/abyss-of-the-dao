@@ -28,6 +28,36 @@ function findRuleIndices(selector: string): number[] {
   return [...styles.matchAll(new RegExp(`${escapedSelector}\\s*{`, 'gm'))].map((match) => match.index ?? -1);
 }
 
+function readCssCustomProperty(rule: string, property: string): string {
+  const escapedProperty = property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return rule.match(new RegExp(`${escapedProperty}\\s*:\\s*([^;]+);`))?.[1].trim() ?? '';
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const normalized = hex.trim().replace('#', '');
+  expect(normalized).toHaveLength(6);
+  return [
+    Number.parseInt(normalized.slice(0, 2), 16),
+    Number.parseInt(normalized.slice(2, 4), 16),
+    Number.parseInt(normalized.slice(4, 6), 16),
+  ];
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const luminance = (hex: string) => {
+    const channels = hexToRgb(hex).map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const foregroundLuminance = luminance(foreground);
+  const backgroundLuminance = luminance(background);
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 describe('styles', () => {
   it('explicitly includes app sources for Tailwind utility detection', () => {
     expect(styles).toContain('@source "./";');
@@ -152,6 +182,47 @@ describe('styles', () => {
 
     const virtualRules = readRulesWithSelectorPrefix('.c-character-virtual-grid').join('\n');
     expect(virtualRules).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
+
+  it('styles fortune selection buttons as quiet high-contrast controls', () => {
+    const directoryRule = readRulesWithSelectorPrefix('.c-fortune-directory__link')
+      .find((rule) => rule.includes('cursor: pointer;')) ?? '';
+    expect(directoryRule).toContain('background: #12160f;');
+    expect(directoryRule).not.toContain('gradient(');
+    expect(readRule('.c-fortune-directory__link::before')).toBe('');
+
+    expect(readRule('.c-fortune-virtual-grid')).toContain('--fortune-grid-row-height: 3rem;');
+    const baseRule = readRule('.c-fortune-list__item');
+    expect(baseRule).toContain('--fortune-btn-bg: #141811;');
+    expect(baseRule).toContain('--fortune-btn-bg-hover: #1b2118;');
+    expect(baseRule).toContain('--fortune-btn-bg-active: #232a20;');
+    expect(baseRule).toContain('min-height: var(--fortune-grid-row-height);');
+    expect(baseRule).toContain('background: var(--fortune-btn-bg);');
+    expect(baseRule).toContain('color: var(--fortune-btn-text, #efe7d3);');
+    expect(baseRule).toContain('transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, color 160ms ease, box-shadow 160ms ease;');
+    expect(baseRule).not.toContain('gradient(');
+    expect(readRule('.c-fortune-list__item::before')).toBe('');
+    expect(readRule('.c-fortune-list__item::after')).toBe('');
+    expect(readRule('.c-fortune-list__item[aria-current="true"]')).toContain('background: var(--fortune-btn-bg-active);');
+    expect(readRule('.c-fortune-list__item:active')).toContain('transform: translateY(0.0625rem) scale(0.992);');
+    expect(readRuleAfter('/* ---- Fortune reduced motion ---- */', '.c-fortune-list__item')).toContain('transition: none;');
+
+    const categorySelectors = [
+      '.c-fortune-list__item--true',
+      '.c-fortune-list__item--restricted',
+      '.c-fortune-list__item--female',
+      '.c-fortune-list__item--neutral',
+      '.c-fortune-list__item--male',
+      '.c-fortune-list__item--heavy-female',
+      '.c-fortune-list__item--heavy',
+    ];
+    for (const selector of categorySelectors) {
+      const categoryRule = readRule(selector);
+      const textColor = readCssCustomProperty(categoryRule, '--fortune-btn-text');
+      expect(contrastRatio(textColor, '#141811')).toBeGreaterThanOrEqual(4.5);
+    }
+
+    expect(readRulesWithSelectorPrefix('.c-fortune-list__item').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
   it('keeps gallery loading aligned with the real shell using responsive units', () => {
