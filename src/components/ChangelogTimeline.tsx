@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { useWindowVirtualizer, type ReactVirtualizer } from '@tanstack/react-virtual';
 import { ChangelogCharacterLink } from './ChangelogCharacterLink';
+import { useModalInteraction, type ModalRouteNavigationEntry } from './ModalInteractionProvider';
 import {
   CONCRETE_VERSION_KEYS,
   VERSION_LABELS,
@@ -198,6 +199,68 @@ function getPreviousVersionKey(version: string): VersionKey | undefined {
     return CONCRETE_VERSION_KEYS[currentIndex - 1];
   }
   return undefined;
+}
+
+function addChangelogNavigationEntry(
+  entries: ModalRouteNavigationEntry[],
+  seen: Set<string>,
+  version: VersionKey | undefined,
+  character: { name: string } | undefined,
+) {
+  if (!version || !character) return;
+  const name = character.name.trim();
+  if (!name) return;
+
+  const key = `${version}\0${name}`;
+  if (seen.has(key)) return;
+
+  seen.add(key);
+  entries.push({ version, name });
+}
+
+function buildChangelogModalNavigationEntries(items: ChangelogItem[]): ModalRouteNavigationEntry[] {
+  const entries: ModalRouteNavigationEntry[] = [];
+  const seen = new Set<string>();
+
+  for (const item of items) {
+    const version = CONCRETE_VERSION_KEYS.includes(item.version as VersionKey)
+      ? item.version as VersionKey
+      : undefined;
+    const previousVersion = version ? getPreviousVersionKey(version) : undefined;
+
+    for (const character of item.added) {
+      addChangelogNavigationEntry(entries, seen, version, character);
+    }
+
+    for (const character of item.removed) {
+      addChangelogNavigationEntry(entries, seen, previousVersion, character);
+    }
+
+    for (const character of item.updated) {
+      addChangelogNavigationEntry(entries, seen, version, character);
+    }
+  }
+
+  return entries;
+}
+
+function ChangelogModalNavigationState({ items }: { items: ChangelogItem[] }) {
+  const { patchModalInteractionState } = useModalInteraction();
+  const navigationEntries = useMemo(() => buildChangelogModalNavigationEntries(items), [items]);
+
+  useEffect(() => {
+    patchModalInteractionState({
+      variant: 'changelog',
+      backgroundSearch: undefined,
+      closeToPath: '/changelog',
+      closeStrategy: 'history-first',
+      navigationEntries,
+      navigationVersion: undefined,
+      shareLanding: undefined,
+    });
+  }, [navigationEntries, patchModalInteractionState]);
+
+  return null;
 }
 
 function characterPathWithModal(version: VersionKey, name: string): ChangelogCharacterRoute {
@@ -688,6 +751,7 @@ function RemovedCharacterList({
 export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
   return (
     <div className="c-changelog__timeline">
+      <ChangelogModalNavigationState items={items} />
       {items.map((item) => {
         const addedCount = item.added.length;
         const removedCount = item.removed.length;

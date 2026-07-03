@@ -1,4 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '../domain/character';
 import { CharacterDetailContent } from './CharacterDetailContent';
@@ -295,5 +297,23 @@ describe('CharacterDetailContent', () => {
     expect(highlight).not.toBeNull();
     expect(highlight).toHaveTextContent('空明幻体');
     expect(screen.getAllByRole('button', { name: '查看分享评论' })).toHaveLength(1);
+  });
+
+  it('keeps markdown and info primitives in focused shared modules', () => {
+    const detailSource = readFileSync(resolve(process.cwd(), 'src/components/CharacterDetailContent.tsx'), 'utf8');
+    const standaloneSource = readFileSync(resolve(process.cwd(), 'src/components/StandaloneCharacterPage.tsx'), 'utf8');
+    const lorePagesSource = readFileSync(resolve(process.cwd(), 'src/components/LorePages.tsx'), 'utf8');
+    const loreModalSource = readFileSync(resolve(process.cwd(), 'src/components/LoreModalShell.tsx'), 'utf8');
+
+    expect(detailSource).toContain("from './InfoGrid'");
+    expect(detailSource).toContain("from './MarkdownSection'");
+    expect(standaloneSource).toContain("from './InfoGrid'");
+    expect(standaloneSource).toContain("from './MarkdownSection'");
+    expect(lorePagesSource).toContain("from './MarkdownSection'");
+    expect(loreModalSource).toContain("from './MarkdownSection'");
+    expect(detailSource).not.toContain('function remarkTermLinks');
+    expect(detailSource).not.toContain('function SharedFragmentHighlight');
+    expect(detailSource).not.toContain('export function MarkdownSection');
+    expect(detailSource).not.toContain('export function InfoGrid');
   });
 });

@@ -5,14 +5,16 @@ describe('modal route navigation', () => {
   it('keeps character card navigation on client route push for intercepted modal routes', () => {
     const characterCardSource = readFileSync(resolve(process.cwd(), 'src/components/CharacterCard.tsx'), 'utf8');
     const galleryClientSource = readFileSync(resolve(process.cwd(), 'src/components/GalleryClient.tsx'), 'utf8');
+    const galleryModalOpeningSource = readFileSync(resolve(process.cwd(), 'src/components/gallery/useGalleryModalOpening.ts'), 'utf8');
     const routeModalCoordinatorSource = readFileSync(resolve(process.cwd(), 'src/components/RouteModalCoordinator.tsx'), 'utf8');
 
     expect(characterCardSource).toContain('onOpen');
     expect(characterCardSource).toContain('routeTarget');
     expect(characterCardSource).toContain('<Link');
     expect(characterCardSource).toContain('event.preventDefault();');
-    expect(galleryClientSource).toContain('characterPath(');
-    expect(galleryClientSource).toContain('openRouteModal({');
+    expect(galleryClientSource).toContain('useGalleryModalOpening');
+    expect(galleryModalOpeningSource).toContain('characterPath(');
+    expect(galleryModalOpeningSource).toContain('openRouteModal({');
     expect(routeModalCoordinatorSource).toContain('router.push(input.targetRoute.href');
     expect(routeModalCoordinatorSource).toContain('CharacterModalLoadingState');
   });
@@ -73,8 +75,13 @@ describe('modal route navigation', () => {
     const changelogModalPagePath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/page.tsx');
     const changelogModalLoadingPath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/characters/[name]/loading.tsx');
 
-    expect(readFileSync(changelogLayoutPath, 'utf8')).toContain('modal');
-    expect(readFileSync(changelogLayoutPath, 'utf8')).toContain('RouteModalCoordinatorProvider');
+    const changelogLayoutSource = readFileSync(changelogLayoutPath, 'utf8');
+
+    expect(changelogLayoutSource).toContain('modal');
+    expect(changelogLayoutSource).not.toContain('getChangelogCharacterNavigationEntries');
+    expect(changelogLayoutSource).not.toContain('navigationEntries');
+    expect(changelogLayoutSource).not.toContain('ModalInteractionProvider');
+    expect(changelogLayoutSource).not.toContain('RouteModalCoordinatorProvider');
     expect(existsSync(changelogModalDefaultPath)).toBe(true);
     expect(existsSync(changelogModalIndexPath)).toBe(true);
     expect(readFileSync(changelogModalIndexPath, 'utf8')).toContain('return null');

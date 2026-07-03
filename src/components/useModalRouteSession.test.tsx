@@ -80,8 +80,10 @@ function mockHistoryLength(length: number) {
 type SessionProbeProps = {
   version?: VersionKey;
   canonicalPath?: import('next').Route;
+  variant?: 'gallery' | 'changelog';
   backgroundSearch?: string;
   closeToPath?: import('next').Route;
+  closeStrategy?: 'history-first' | 'replace';
   navigationVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
   onBeforeClose?: () => void;
@@ -132,9 +134,10 @@ function renderSessionProbe(props: SessionProbeProps = {}) {
   return render(
     <ModalInteractionProvider
       initialState={{
-        variant: 'gallery',
+        variant: props.variant ?? 'gallery',
         backgroundSearch: props.backgroundSearch,
         closeToPath: props.closeToPath,
+        closeStrategy: props.closeStrategy,
         navigationVersion: props.navigationVersion,
         navigationEntries: [],
         shareLanding: props.shareLanding,
@@ -290,6 +293,44 @@ describe('useModalRouteSession', () => {
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
+  it('closes history-first close targets with browser back when history exists', () => {
+    const restoreHistoryLength = mockHistoryLength(3);
+
+    try {
+      renderSessionProbe({
+        variant: 'changelog',
+        closeToPath: '/changelog',
+        closeStrategy: 'history-first',
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(backMock).toHaveBeenCalledTimes(1);
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
+  it('falls back to the history-first close target when browser back is unavailable', () => {
+    const restoreHistoryLength = mockHistoryLength(1);
+
+    try {
+      renderSessionProbe({
+        variant: 'changelog',
+        closeToPath: '/changelog',
+        closeStrategy: 'history-first',
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(backMock).not.toHaveBeenCalled();
+      expect(replaceMock).toHaveBeenCalledWith('/changelog');
     } finally {
       restoreHistoryLength();
     }

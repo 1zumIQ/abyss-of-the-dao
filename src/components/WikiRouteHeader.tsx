@@ -22,7 +22,7 @@ import {
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
-  section: 'character' | 'lore';
+  section: 'character' | 'lore' | 'changelog';
 };
 
 type BreadcrumbEntry = {
@@ -68,7 +68,11 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
               </NavigationMenuItem>
               <NavigationMenuItem>
                 <NavigationMenuLink asChild>
-                  <IntentPrefetchLink href="/changelog" className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
+                  <IntentPrefetchLink
+                    href="/changelog"
+                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    style={section === 'changelog' ? { color: 'var(--gold-bright)' } : undefined}
+                  >
                     Changelog
                   </IntentPrefetchLink>
                 </NavigationMenuLink>
@@ -113,6 +117,10 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
 }
 
 function buildBreadcrumbs(version: VersionKey, section: WikiRouteHeaderProps['section'], pathname: string): BreadcrumbEntry[] {
+  if (section === 'changelog') {
+    return [{ label: '更新日志' }];
+  }
+
   if (section === 'character') {
     const name = currentCharacterName(pathname);
     return [
