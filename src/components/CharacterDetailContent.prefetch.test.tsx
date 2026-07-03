@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MarkdownSection } from './CharacterDetailContent';
+import { MarkdownSection } from './MarkdownSection';
 import { LoreDirectory } from './LoreDirectory';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';

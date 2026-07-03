@@ -6,6 +6,7 @@ import type { ShareLandingPayload } from '../domain/share';
 import type { ModalImageSize } from './modalMedia';
 
 export type ModalInteractionVariant = 'gallery' | 'changelog';
+export type ModalCloseStrategy = 'history-first' | 'replace';
 
 export type ModalRouteNavigationEntry = {
   version: VersionKey;
@@ -17,6 +18,7 @@ export type ModalInteractionState = {
   variant: ModalInteractionVariant;
   backgroundSearch?: string;
   closeToPath?: import('next').Route;
+  closeStrategy?: ModalCloseStrategy;
   navigationEntries: readonly ModalRouteNavigationEntry[];
   navigationVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;

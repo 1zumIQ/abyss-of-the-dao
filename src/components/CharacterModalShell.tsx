@@ -13,6 +13,12 @@ import {
   type PortraitVariant,
 } from '../domain/character';
 import { characterPath, versionPath } from '../domain/characterRoute';
+import {
+  characterPathWithPortrait,
+  replacePortraitSearchParam,
+  resolvePortraitRouteStateFromLocation,
+  type PortraitRouteState,
+} from '../domain/portraitRouteState';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { FavoriteButton } from './FavoriteButton';
 import {
@@ -62,13 +68,6 @@ const PORTRAIT_FALLBACK_RELEASE_MS = 220;
 const PORTRAIT_FRAME_TRANSITION_MS = 320;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-type PortraitUrlState = {
-  activeVariant: PortraitVariant;
-  explicitVariant?: PortraitVariant;
-  currentUrlPortrait?: string;
-  normalizedUrlPortrait?: PortraitVariant;
-};
-
 type PortraitFallbackLayer = {
   image: string;
   blurImage?: string;
@@ -105,65 +104,6 @@ type MissingCharacterModalShellProps = {
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
-}
-
-function resolvePortraitStateFromLocation(
-  character: CharacterRecord,
-  fallbackPortrait: PortraitVariant | undefined,
-  fallbackShouldShare = Boolean(fallbackPortrait),
-): PortraitUrlState {
-  if (typeof window === 'undefined') {
-    return {
-      activeVariant: fallbackPortrait ?? 'male',
-      explicitVariant: fallbackShouldShare ? fallbackPortrait : undefined,
-    };
-  }
-
-  const currentUrlPortrait = new URLSearchParams(window.location.search).get('portrait') ?? undefined;
-  const requested = normalizePortraitVariant(currentUrlPortrait) ?? fallbackPortrait;
-  if (hasFemalePortraitVariant(character)) {
-    return {
-      activeVariant: requested ?? 'male',
-      explicitVariant: normalizePortraitVariant(currentUrlPortrait) ?? (fallbackShouldShare ? fallbackPortrait : undefined),
-      currentUrlPortrait,
-      normalizedUrlPortrait: normalizePortraitVariant(currentUrlPortrait),
-    };
-  }
-
-  if (character.gender === '男') {
-    const normalizedUrlPortrait = requested === 'female' ? 'male' : requested;
-    return {
-      activeVariant: 'male',
-      explicitVariant: normalizedUrlPortrait,
-      currentUrlPortrait,
-      normalizedUrlPortrait,
-    };
-  }
-
-  return {
-    activeVariant: 'male',
-    currentUrlPortrait,
-    normalizedUrlPortrait: undefined,
-  };
-}
-
-function replacePortraitSearchParam(portrait: PortraitVariant | undefined) {
-  if (typeof window === 'undefined') return;
-  const nextUrl = new URL(window.location.href);
-  if (portrait) {
-    nextUrl.searchParams.set('portrait', portrait);
-  } else {
-    nextUrl.searchParams.delete('portrait');
-  }
-  window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
-}
-
-function characterPathWithPortrait(version: VersionKey, name: string, portrait: PortraitVariant | undefined): import('next').Route {
-  const path = characterPath(version, name);
-  if (!portrait) return path as import('next').Route;
-  const params = new URLSearchParams();
-  params.set('portrait', portrait);
-  return `${path}?${params.toString()}` as import('next').Route;
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -225,6 +165,7 @@ export function MissingCharacterModalShell({
       } as const
   ), [modalInteraction.backgroundSearch, modalInteraction.navigationVersion, modalInteraction.variant, version]);
   const closeToPath = modalInteraction.closeToPath;
+  const closeStrategy = modalInteraction.closeStrategy;
   const backgroundPath = versionPath(version);
   const modalRouteTarget = useMemo(() => (
     resolveScopedModalRoute(characterPath(version, name), modalRouteScope)
@@ -242,17 +183,23 @@ export function MissingCharacterModalShell({
     clearShareLanding();
     clearModalNavigationState();
     const storedCloseToPath = closeToPath ?? readModalCloseToPath();
-    if (storedCloseToPath) {
+    if (storedCloseToPath && closeStrategy !== 'history-first') {
       clearModalCloseToPath();
       router.replace(storedCloseToPath);
       return;
     }
     if (window.history.length > 1) {
+      if (storedCloseToPath) clearModalCloseToPath();
       router.back();
       return;
     }
+    if (storedCloseToPath) {
+      clearModalCloseToPath();
+      router.replace(storedCloseToPath);
+      return;
+    }
     router.replace(backgroundPath);
-  }, [backgroundPath, clearShareLanding, closeToPath, router]);
+  }, [backgroundPath, clearShareLanding, closeStrategy, closeToPath, router]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -391,8 +338,12 @@ export function CharacterModalShell({
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
   const fallbackPortrait = shareLandingPortrait ?? defaultPortraitVariant;
   const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || defaultPortraitVariant === 'female';
-  const [portraitState, setPortraitState] = useState<PortraitUrlState>(() => (
-    resolvePortraitStateFromLocation(character, fallbackPortrait, fallbackPortraitShouldShare)
+  const [portraitState, setPortraitState] = useState<PortraitRouteState>(() => (
+    resolvePortraitRouteStateFromLocation({
+      character,
+      fallbackPortrait,
+      fallbackShouldShare: fallbackPortraitShouldShare,
+    })
   ));
   const portraitAsset = characterPortraitAssetFor(character, portraitState.activeVariant);
   const femalePortraitThumb = hasFemalePortraitVariant(character)
@@ -461,7 +412,11 @@ export function CharacterModalShell({
 
   useEffect(() => {
     let cancelled = false;
-    const nextState = resolvePortraitStateFromLocation(character, fallbackPortrait, fallbackPortraitShouldShare);
+    const nextState = resolvePortraitRouteStateFromLocation({
+      character,
+      fallbackPortrait,
+      fallbackShouldShare: fallbackPortraitShouldShare,
+    });
     if (nextState.currentUrlPortrait !== nextState.normalizedUrlPortrait) {
       replacePortraitSearchParam(nextState.normalizedUrlPortrait);
     }

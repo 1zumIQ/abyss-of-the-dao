@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { ModalInteractionProvider } from './ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from './RouteModalCoordinator';
 import { ChangelogCharacterLink } from './ChangelogCharacterLink';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
@@ -51,6 +51,11 @@ jest.mock('next/link', () => {
   };
 });
 
+function ModalInteractionSnapshot() {
+  const { state } = useModalInteraction();
+  return <output aria-label="modal interaction">{state.closeStrategy ?? 'unset'}</output>;
+}
+
 function renderChangelogLink() {
   render(
     <ModalInteractionProvider
@@ -60,6 +65,7 @@ function renderChangelogLink() {
       }}
     >
       <RouteModalCoordinatorProvider>
+        <ModalInteractionSnapshot />
         <ChangelogCharacterLink
           href="/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
@@ -97,6 +103,7 @@ describe('ChangelogCharacterLink', () => {
       { kind: 'full' },
     );
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
+    expect(screen.getByLabelText('modal interaction')).toHaveTextContent('history-first');
     expect(document.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
       'https://cdn.example.com/lin.thumb.webp',

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ChangelogTimeline, type ChangelogItem } from './ChangelogTimeline';
+import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
 
 const mockPush = jest.fn();
@@ -71,6 +72,12 @@ function makeUpdatedCharacter(index: number): ChangelogItem['updated'][number] {
   };
 }
 
+function makeRemovedCharacter(index: number): ChangelogItem['removed'][number] {
+  return {
+    name: `下线角色${index}`,
+  };
+}
+
 function makeChangelogItem(
   overrides: Partial<ChangelogItem> = {},
 ): ChangelogItem {
@@ -82,6 +89,29 @@ function makeChangelogItem(
     updated: [],
     ...overrides,
   };
+}
+
+function ModalInteractionSnapshot() {
+  const { state } = useModalInteraction();
+  return (
+    <output aria-label="modal interaction">
+      {JSON.stringify({
+        variant: state.variant,
+        closeToPath: state.closeToPath,
+        closeStrategy: state.closeStrategy,
+        navigationEntries: state.navigationEntries,
+      })}
+    </output>
+  );
+}
+
+function renderChangelogTimeline(items: ChangelogItem[]) {
+  return render(
+    <ModalInteractionProvider>
+      <ChangelogTimeline items={items} />
+      <ModalInteractionSnapshot />
+    </ModalInteractionProvider>,
+  );
 }
 
 describe('ChangelogTimeline', () => {
@@ -111,7 +141,7 @@ describe('ChangelogTimeline', () => {
     const added = Array.from({ length: 30 }, (_, index) => makeAddedCharacter(index));
     const updated = Array.from({ length: 14 }, (_, index) => makeUpdatedCharacter(index));
 
-    render(<ChangelogTimeline items={[makeChangelogItem({ added, updated })]} />);
+    renderChangelogTimeline([makeChangelogItem({ added, updated })]);
 
     expect(mockUseWindowVirtualizer).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -134,7 +164,7 @@ describe('ChangelogTimeline', () => {
   it('keeps short changelog character lists fully rendered', () => {
     const added = Array.from({ length: 4 }, (_, index) => makeAddedCharacter(index));
 
-    render(<ChangelogTimeline items={[makeChangelogItem({ added })]} />);
+    renderChangelogTimeline([makeChangelogItem({ added })]);
 
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
@@ -157,7 +187,7 @@ describe('ChangelogTimeline', () => {
       };
     });
 
-    render(<ChangelogTimeline items={[makeChangelogItem({ added: [makeAddedCharacter(0)] })]} />);
+    renderChangelogTimeline([makeChangelogItem({ added: [makeAddedCharacter(0)] })]);
 
     const links = screen.getAllByRole('link', { name: '新增角色0' });
     expect(links).toHaveLength(2);
@@ -184,5 +214,33 @@ describe('ChangelogTimeline', () => {
     fireEvent.focus(links[1]);
 
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores changelog modal navigation entries in the shared modal interaction context', async () => {
+    renderChangelogTimeline([
+      makeChangelogItem({
+        version: 'v51',
+        added: [makeAddedCharacter(0)],
+        removed: [makeRemovedCharacter(0)],
+        updated: [makeUpdatedCharacter(0)],
+      }),
+    ]);
+
+    const snapshot = screen.getByLabelText('modal interaction');
+
+    await waitFor(() => {
+      expect(snapshot).toHaveTextContent('新增角色0');
+    });
+
+    expect(JSON.parse(snapshot.textContent ?? '{}')).toEqual({
+      variant: 'changelog',
+      closeToPath: '/changelog',
+      closeStrategy: 'history-first',
+      navigationEntries: [
+        { version: 'v51', name: '新增角色0' },
+        { version: 'v50', name: '下线角色0' },
+        { version: 'v51', name: '更新角色0' },
+      ],
+    });
   });
 });

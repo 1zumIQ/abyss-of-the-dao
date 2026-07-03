@@ -24,6 +24,7 @@ export function ShareLandingInteractionInitializer({ state }: { state: ShareLand
       ...previous,
       variant: 'gallery',
       closeToPath: state.closeToPath,
+      closeStrategy: undefined,
       navigationVersion: state.navigationVersion,
       navigationEntries: state.navigationEntries,
       shareLanding: state.shareLanding,

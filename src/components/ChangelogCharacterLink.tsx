@@ -94,6 +94,7 @@ export function ChangelogCharacterLink({
           context: {
             variant: 'changelog',
             closeToPath: '/changelog',
+            closeStrategy: 'history-first',
             shareLanding: undefined,
           },
           imageThumb,

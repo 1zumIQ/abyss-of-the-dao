@@ -6,7 +6,7 @@ import type { LoreCategory, LoreRecord } from '../domain/lore';
 import { markdownPlainTextSummary } from '../domain/markdownSummary';
 import { loreCategoryPath, loreEntryPath } from '../domain/loreRoute';
 import type { LoreCategoryGroup, LoreCharacterLink, LoreIndexEntry } from '../server/lore-data';
-import { MarkdownSection } from './CharacterDetailContent';
+import { MarkdownSection } from './MarkdownSection';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
 
 type LoreIndexPageProps = {

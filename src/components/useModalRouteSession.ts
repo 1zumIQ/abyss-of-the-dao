@@ -82,6 +82,7 @@ export function useModalRouteSession({
   const modalNavigationDepthRef = useRef(0);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const closeToPath = modalInteraction.closeToPath;
+  const closeStrategy = modalInteraction.closeStrategy;
   const modalSequenceVersion = modalInteraction.navigationVersion ?? version;
   const modalRouteScope = useMemo<ModalRouteScope>(() => (
     modalInteraction.variant === 'changelog'
@@ -227,7 +228,7 @@ export function useModalRouteSession({
     if (reconcilePendingNavigation()) return;
 
     const storedCloseToPath = closeToPath ?? readModalCloseToPath();
-    if (storedCloseToPath) {
+    if (storedCloseToPath && closeStrategy !== 'history-first') {
       updateModalNavigationState(0);
       clearModalCloseToPath();
       routerRef.current.replace(storedCloseToPath);
@@ -237,6 +238,7 @@ export function useModalRouteSession({
     const depth = modalNavigationDepthRef.current;
     if (depth > 0 && typeof window.history.go === 'function') {
       updateModalNavigationState(0);
+      if (storedCloseToPath) clearModalCloseToPath();
       window.history.go(-(depth + 1));
       return;
     }
@@ -245,11 +247,17 @@ export function useModalRouteSession({
     }
 
     if (window.history.length > 1) {
+      if (storedCloseToPath) clearModalCloseToPath();
       routerRef.current.back();
       return;
     }
+    if (storedCloseToPath) {
+      clearModalCloseToPath();
+      routerRef.current.replace(storedCloseToPath);
+      return;
+    }
     routerRef.current.replace(backgroundPathRef.current);
-  }, [callBeforeClose, clearShareLanding, closeToPath, reconcilePendingNavigation, updateModalNavigationState]);
+  }, [callBeforeClose, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, updateModalNavigationState]);
 
   const goBackToPreviousModalTarget = useCallback(() => {
     if (reconcilePendingNavigation()) return;

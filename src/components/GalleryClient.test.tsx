@@ -1,4 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { CharacterData, CharacterRecord } from '../domain/character';
@@ -244,5 +246,18 @@ describe('GalleryClient', () => {
     expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'true');
     expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toBe('female');
     expect(window.location.search).not.toContain('portrait');
+  });
+
+  it('delegates route, filter, and pending-share orchestration to focused gallery hooks', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/GalleryClient.tsx'), 'utf8');
+
+    expect(source).toContain("from './gallery/useGalleryFilters'");
+    expect(source).toContain("from './gallery/useGalleryModalOpening'");
+    expect(source).toContain("from './gallery/useSharePendingModalTarget'");
+    expect(source).not.toContain('function useQueryStateSet');
+    expect(source).not.toContain('function characterNameFromPath');
+    expect(source).not.toContain('function loreTitleFromPath');
+    expect(source).not.toContain('function characterPathWithPortrait');
+    expect(source).not.toContain('function modalOpeningImageSize');
   });
 });

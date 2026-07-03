@@ -8,12 +8,16 @@ import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
-  normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
 } from '../domain/character';
 import { characterPath } from '../domain/characterRoute';
-import { InfoGrid, MarkdownSection } from './CharacterDetailContent';
+import {
+  replacePortraitSearchParam,
+  resolvePortraitRouteStateFromLocation,
+} from '../domain/portraitRouteState';
+import { InfoGrid } from './InfoGrid';
+import { MarkdownSection } from './MarkdownSection';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
 import { CharacterGenderSymbol } from './CharacterGenderSymbol';
@@ -55,7 +59,13 @@ export function StandaloneCharacterPage({
 
   useEffect(() => {
     let cancelled = false;
-    const state = resolvePortraitStateFromLocation(character, defaultPortraitVariant, isPortraitHydrated);
+    const state = resolvePortraitRouteStateFromLocation({
+      character,
+      fallbackPortrait: defaultPortraitVariant,
+      fallbackShouldShare: defaultPortraitVariant === 'female',
+      isPortraitHydrated,
+      waitForPreferenceHydration: true,
+    });
     if (state.needsPortraitPreferenceHydration) {
       queueMicrotask(() => {
         if (!cancelled) setIsPortraitReady(false);
@@ -194,70 +204,4 @@ export function StandaloneCharacterPage({
       </div>
     </main>
   );
-}
-
-type PortraitUrlState = {
-  activeVariant: PortraitVariant;
-  explicitVariant?: PortraitVariant;
-  currentUrlPortrait?: string;
-  normalizedUrlPortrait?: PortraitVariant;
-  needsPortraitPreferenceHydration?: boolean;
-};
-
-function resolvePortraitStateFromLocation(
-  character: CharacterRecord,
-  defaultPortraitVariant: PortraitVariant,
-  isPortraitHydrated: boolean,
-): PortraitUrlState {
-  if (typeof window === 'undefined') {
-    return { activeVariant: 'male' };
-  }
-
-  const currentUrlPortrait = new URLSearchParams(window.location.search).get('portrait') ?? undefined;
-  const requested = normalizePortraitVariant(currentUrlPortrait);
-  if (hasFemalePortraitVariant(character)) {
-    if (!requested && !isPortraitHydrated) {
-      return {
-        activeVariant: 'male',
-        currentUrlPortrait,
-        normalizedUrlPortrait: requested,
-        needsPortraitPreferenceHydration: true,
-      };
-    }
-
-    const activeVariant = requested ?? defaultPortraitVariant;
-    return {
-      activeVariant,
-      explicitVariant: requested ?? (activeVariant === 'female' ? 'female' : undefined),
-      currentUrlPortrait,
-      normalizedUrlPortrait: requested,
-    };
-  }
-
-  if (character.gender === '男') {
-    const normalizedUrlPortrait = requested === 'female' ? 'male' : requested;
-    return {
-      activeVariant: 'male',
-      explicitVariant: normalizedUrlPortrait,
-      currentUrlPortrait,
-      normalizedUrlPortrait,
-    };
-  }
-
-  return {
-    activeVariant: 'male',
-    currentUrlPortrait,
-    normalizedUrlPortrait: undefined,
-  };
-}
-
-function replacePortraitSearchParam(portrait: PortraitVariant | undefined) {
-  if (typeof window === 'undefined') return;
-  const nextUrl = new URL(window.location.href);
-  if (portrait) {
-    nextUrl.searchParams.set('portrait', portrait);
-  } else {
-    nextUrl.searchParams.delete('portrait');
-  }
-  window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
 }

@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { ReactNode } from 'react';
-import ChangelogPage from './page';
+import ChangelogLayout from './layout';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), prefetch: jest.fn() }),
+  usePathname: () => '/changelog',
 }));
 
 jest.mock('next/link', () => {
@@ -43,9 +46,17 @@ jest.mock('../../components/ChangelogTimeline', () => ({
   ChangelogTimeline: () => <div data-testid="changelog-timeline" />,
 }));
 
-describe('ChangelogPage prefetching', () => {
-  it('prefetches top navigation links only after user intent', () => {
-    render(<ChangelogPage />);
+async function renderChangelogLayout() {
+  const tree = await ChangelogLayout({
+    children: <div data-testid="changelog-content-slot" />,
+    modal: <div data-testid="changelog-modal-slot" />,
+  });
+  return render(tree);
+}
+
+describe('Changelog route chrome', () => {
+  it('keeps top navigation prefetching in the layout chrome', async () => {
+    await renderChangelogLayout();
 
     for (const name of ['主页', '人物列表', '设定集', 'Changelog']) {
       const link = screen.getByRole('link', { name });
@@ -57,5 +68,25 @@ describe('ChangelogPage prefetching', () => {
     fireEvent.mouseEnter(loreLink);
 
     expect(loreLink).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('renders changelog sidebar and route children from the layout', async () => {
+    await renderChangelogLayout();
+
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByText('更新日志')).toBeInTheDocument();
+    expect(screen.getByText('版本目录')).toBeInTheDocument();
+    expect(screen.getByTestId('changelog-content-slot')).toBeInTheDocument();
+    expect(screen.getByTestId('changelog-modal-slot')).toBeInTheDocument();
+  });
+
+  it('keeps the changelog page focused on route-unique content', () => {
+    const pageSource = readFileSync(resolve(process.cwd(), 'src/app/changelog/page.tsx'), 'utf8');
+
+    expect(pageSource).toContain('ChangelogTimeline');
+    expect(pageSource).not.toContain('c-header');
+    expect(pageSource).not.toContain('c-changelog__sidebar');
+    expect(pageSource).not.toContain('NavigationMenu');
+    expect(pageSource).not.toContain('WikiRouteHeader');
   });
 });

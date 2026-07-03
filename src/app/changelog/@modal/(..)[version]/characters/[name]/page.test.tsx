@@ -51,6 +51,7 @@ describe('changelog intercepted character modal route', () => {
             initialState={{
               variant: 'changelog',
               closeToPath: '/changelog',
+              closeStrategy: 'history-first',
               navigationEntries: [
                 { version: 'v51', name: '许千寻' },
                 { version: 'v50', name: '璃宫花火' },
@@ -75,6 +76,8 @@ describe('changelog intercepted character modal route', () => {
 
   it('renders a changelog modal for a canonical character and closes back to changelog', async () => {
     const user = userEvent.setup();
+    window.history.replaceState({}, '', '/changelog');
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
     renderChangelogModal(
       await ChangelogModalCharacterPage({
@@ -88,7 +91,8 @@ describe('changelog intercepted character modal route', () => {
 
     await user.click(screen.getByRole('button', { name: '关闭详情' }));
 
-    expect(replaceMock).toHaveBeenCalledWith('/changelog');
+    expect(backMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).not.toHaveBeenCalledWith('/changelog');
   });
 
   it('navigates to the next character through the changelog modal route without modal query', async () => {
