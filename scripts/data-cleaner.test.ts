@@ -27,7 +27,7 @@ const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
         lore: [
           '境界体系', '宗门体系', '经济体系', '数值体系', '炼丹炼器',
           '种族', '势力', '妖族势力', '地点', '秘境', '物品', '灵宠',
-          '功法神通', '世界规则', '叙事机制',
+          '功法神通', '世界规则', '叙事机制', '其它底层机制',
         ],
       },
       classification: [
@@ -42,7 +42,7 @@ const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
         { bucket: 'lore:宗门体系', match: { any: ['^(玄天界宗门体系|玄天界主要势力与组织|玄天界关键人物|仙界关键人物)$'] } },
         { bucket: 'lore:经济体系', match: { any: ['^(玄天界灵石体系|灵石|突破丹药)$'] } },
         { bucket: 'lore:数值体系', match: { any: ['^(具体数值|DC点数判定|道心值设定)$'] } },
-        { bucket: 'lore:炼丹炼器', match: { any: ['^(炼丹体系|炼器体系|器物)$'] } },
+        { bucket: 'lore:炼丹炼器', match: { any: ['^(炼丹体系|炼器体系|器物|丹器体系)$'] } },
         { bucket: 'lore:种族', match: { any: ['^妖族$'] } },
         { bucket: 'lore:秘境', match: { any: ['^(秘境详情|玄天界周期性秘境)'] } },
         { bucket: 'lore:妖族势力', match: { any: ['^妖族势力[:：]|^势力详情[:：](五色孔雀族|柳蛇族)'] } },
@@ -54,6 +54,7 @@ const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
         { bucket: 'lore:境界体系', match: { any: ['^(境界|炼气期|筑基期|金丹期|元婴期|化神期|炼虚期|合体期|大乘期|渡劫期|真仙境|金仙境|玄仙境|仙帝境|半步超脱|超脱境|灵根|灵压|神识|识海、神魂、精血|心魔劫|雷劫|法则劫|仙界飞升|种族实力对应)$'] } },
         { bucket: 'lore:世界规则', match: { any: ['^(玄天界核心规则|玄天界前期保护机制|仙界天骄大比|礼仪)$'] } },
         { bucket: 'lore:叙事机制', match: { any: ['^(黑暗森林|NPC人物修行|机遇|回忆|恋爱|死亡)$'] } },
+        { bucket: 'lore:其它底层机制', match: { any: ['^(NPC人物生成规则|秘境/遗迹生成|玄天界宗门生成|玄天界城市生成|功法生成|战斗|时间|合理性审查|妖兽化形取名|-内容控制开关-玄天界 \\(二选一\\)|困难模式|-内容控制开关-仙界 \\(二选一\\)|防全知|修炼突破判定|仙界宗门生成|玄天界动态人物相遇|仙界动态人物相遇)$'] } },
       ],
       titleDerivation: {
         lore: [
@@ -972,6 +973,7 @@ describe('classifyLoreEntry', () => {
     expect(classifyLoreEntry({ comment: '境界' }, defaultTestConfig)).toBe('境界体系');
     expect(classifyLoreEntry({ comment: '玄天界灵石体系' }, defaultTestConfig)).toBe('经济体系');
     expect(classifyLoreEntry({ comment: '炼丹体系' }, defaultTestConfig)).toBe('炼丹炼器');
+    expect(classifyLoreEntry({ comment: '丹器体系' }, defaultTestConfig)).toBe('炼丹炼器');
     expect(classifyLoreEntry({ comment: '玄天界宗门体系' }, defaultTestConfig)).toBe('宗门体系');
     expect(classifyLoreEntry({ comment: '灵根' }, defaultTestConfig)).toBe('境界体系');
     expect(classifyLoreEntry({ comment: '道心值设定' }, defaultTestConfig)).toBe('数值体系');
@@ -983,6 +985,14 @@ describe('classifyLoreEntry', () => {
     expect(classifyLoreEntry({ comment: '回忆' }, defaultTestConfig)).toBe('叙事机制');
     expect(classifyLoreEntry({ comment: '恋爱' }, defaultTestConfig)).toBe('叙事机制');
     expect(classifyLoreEntry({ comment: '死亡' }, defaultTestConfig)).toBe('叙事机制');
+  });
+
+  it('classifies bottom mechanics entries that are safe to expose', () => {
+    expect(classifyLoreEntry({ comment: 'NPC人物生成规则' }, defaultTestConfig)).toBe('其它底层机制');
+    expect(classifyLoreEntry({ comment: '合理性审查' }, defaultTestConfig)).toBe('其它底层机制');
+    expect(classifyLoreEntry({ comment: '困难模式' }, defaultTestConfig)).toBe('其它底层机制');
+    expect(classifyLoreEntry({ comment: '修炼突破判定' }, defaultTestConfig)).toBe('其它底层机制');
+    expect(classifyLoreEntry({ comment: '玄天界动态人物相遇' }, defaultTestConfig)).toBe('其它底层机制');
   });
 
   it('classifies world-entity (lore) entries', () => {
@@ -1006,12 +1016,12 @@ describe('classifyLoreEntry', () => {
     expect(classifyLoreEntry({ comment: '苏千媚' }, defaultTestConfig)).toBeNull();
   });
 
-  it('excludes engine / gameplay directives', () => {
+  it('excludes MVU and status implementation directives', () => {
     expect(classifyLoreEntry({ comment: '状态栏' }, defaultTestConfig)).toBeNull();
     expect(classifyLoreEntry({ comment: '变量列表' }, defaultTestConfig)).toBeNull();
-    expect(classifyLoreEntry({ comment: '修炼突破判定' }, defaultTestConfig)).toBeNull();
-    expect(classifyLoreEntry({ comment: '合理性审查' }, defaultTestConfig)).toBeNull();
-    expect(classifyLoreEntry({ comment: '功法生成' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '[mvu_update]' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '[mvu_update]变量输出格式' }, defaultTestConfig)).toBeNull();
+    expect(classifyLoreEntry({ comment: '[initvar] 初始' }, defaultTestConfig)).toBeNull();
     expect(classifyLoreEntry({ comment: '' }, defaultTestConfig)).toBeNull();
   });
 });
@@ -1043,6 +1053,8 @@ describe('buildLoreData', () => {
           { id: 5, comment: 'DC点数判定', content: '境界鸿沟...' },
           { id: 6, comment: '妖族', content: '种族详情：妖族...' },
           { id: 7, comment: '死亡', content: '无豁免死亡机制...' },
+          { id: 8, comment: '修炼突破判定', content: '突破判定...' },
+          { id: 9, comment: '[mvu_update]', content: 'variable update rules...' },
         ],
       },
     },
@@ -1053,10 +1065,10 @@ describe('buildLoreData', () => {
 
     expect(data.schemaVersion).toBe(1);
     expect(data.sourceVersion).toBe('v51');
-    expect(data.stats.sourceEntries).toBe(7);
-    expect(data.stats.loreCount).toBe(5);
-    expect(data.entries.map((entry) => entry.id)).toEqual([1, 3, 5, 6, 7]);
-    expect(data.entries.map((entry) => entry.category)).toEqual(['势力', '境界体系', '数值体系', '种族', '叙事机制']);
+    expect(data.stats.sourceEntries).toBe(9);
+    expect(data.stats.loreCount).toBe(6);
+    expect(data.entries.map((entry) => entry.id)).toEqual([1, 3, 5, 6, 7, 8]);
+    expect(data.entries.map((entry) => entry.category)).toEqual(['势力', '境界体系', '数值体系', '种族', '叙事机制', '其它底层机制']);
     expect(data.entries[0].title).toBe('广寒宫');
     expect(data.entries[0].keys).toEqual(['广寒宫']);
     expect(data.stats.byCategory['势力']).toBe(1);
@@ -1064,5 +1076,6 @@ describe('buildLoreData', () => {
     expect(data.stats.byCategory['数值体系']).toBe(1);
     expect(data.stats.byCategory['种族']).toBe(1);
     expect(data.stats.byCategory['叙事机制']).toBe(1);
+    expect(data.stats.byCategory['其它底层机制']).toBe(1);
   });
 });

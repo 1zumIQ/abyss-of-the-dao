@@ -18,6 +18,7 @@ export const LORE_CATEGORIES = [
   '功法神通',
   '世界规则',
   '叙事机制',
+  '其它底层机制',
 ] as const;
 
 export type LoreCategory = (typeof LORE_CATEGORIES)[number];
