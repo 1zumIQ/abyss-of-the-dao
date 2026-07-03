@@ -14,6 +14,7 @@ type ActionDrawerProps = {
   closeIcon: ReactNode;
   closeLabel: string;
   drawerClassName: string;
+  expandDirection?: 'down' | 'left';
   id?: string;
   triggerClassName: string;
   triggerIcon: ReactNode;
@@ -26,6 +27,7 @@ export function ActionDrawer({
   closeIcon,
   closeLabel,
   drawerClassName,
+  expandDirection = 'down',
   id,
   triggerClassName,
   triggerIcon,
@@ -54,7 +56,7 @@ export function ActionDrawer({
   }, [closeDrawer, isOpen]);
 
   return (
-    <div ref={rootRef} className={className}>
+    <div ref={rootRef} className={`c-action-drawer c-action-drawer--expand-${expandDirection} ${className}`}>
       <div
         id={drawerId}
         className={`c-action-drawer__panel ${drawerClassName}`}
