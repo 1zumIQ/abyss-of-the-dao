@@ -5071,6 +5071,230 @@ img {
 }
 
 /* ==========================================================================
+   Fortune Gallery Styling (BEM)
+   ========================================================================== */
+
+.c-fortune-page__layout {
+  display: grid;
+  grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
+  gap: 1.125rem;
+  align-items: start;
+}
+
+.c-fortune-directory {
+  position: sticky;
+  top: 1rem;
+}
+
+.c-fortune-directory__inner {
+  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  border-radius: 0.1875rem;
+  background: rgba(8, 10, 7, 0.38);
+  padding: 0.75rem;
+}
+
+.c-fortune-directory__title {
+  display: block;
+  padding-bottom: 0.625rem;
+  margin-bottom: 0.625rem;
+  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.16);
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.c-fortune-directory__nav,
+.c-fortune-gallery,
+.c-fortune-gallery__groups {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.c-fortune-directory__link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.14);
+  border-radius: 0.1875rem;
+  padding: 0.5625rem 0.625rem;
+  color: var(--text);
+  font-size: 0.875rem;
+  text-decoration: none;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.c-fortune-directory__link span:last-child {
+  min-width: 1.75rem;
+  border-radius: 999rem;
+  padding: 0.125rem 0.5rem;
+  background: rgba(228, 200, 120, 0.1);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.c-fortune-directory__link:hover {
+  border-color: rgba(228, 200, 120, 0.42);
+  background: rgba(228, 200, 120, 0.08);
+  color: var(--gold-bright);
+}
+
+.c-fortune-toolbar {
+  display: grid;
+  gap: 0.75rem;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  border-radius: 0.1875rem;
+  background: rgba(200, 164, 90, 0.025);
+  padding: 0.875rem;
+}
+
+.c-fortune-toolbar__search {
+  position: relative;
+}
+
+.c-fortune-toolbar__search-icon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.c-fortune-toolbar__search [data-slot="input"] {
+  padding-left: 2.25rem;
+}
+
+.c-fortune-toolbar__meta,
+.c-fortune-toolbar__categories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.c-fortune-toolbar__categories [data-slot="button"] {
+  gap: 0.375rem;
+}
+
+.c-fortune-toolbar__categories [data-slot="button"] span:last-child {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.c-fortune-group {
+  scroll-margin-top: 1rem;
+}
+
+.c-fortune-group__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.625rem;
+}
+
+.c-fortune-group__header h2 {
+  margin: 0;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.c-fortune-group__header span {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.c-fortune-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.875rem;
+}
+
+.c-fortune-card {
+  display: grid;
+  gap: 0.625rem;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  border-radius: 0.1875rem;
+  background: linear-gradient(145deg, rgba(26, 24, 18, 0.78), rgba(10, 12, 9, 0.92));
+  padding: 0.875rem;
+}
+
+.c-fortune-card__header,
+.c-fortune-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.c-fortune-card__header h3 {
+  min-width: 0;
+  margin: 0;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.c-fortune-card p {
+  margin: 0;
+  color: #d6ccb8;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.c-fortune-card__footer {
+  border-top: 0.0625rem solid rgba(211, 177, 99, 0.12);
+  padding-top: 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.c-fortune-card__footer code {
+  color: rgba(228, 200, 120, 0.72);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 56rem) {
+  .c-fortune-page__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-fortune-directory {
+    position: static;
+  }
+
+  .c-fortune-directory__nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+}
+
+@media (max-width: 45rem) {
+  .c-fortune-toolbar,
+  .c-fortune-card {
+    padding: 0.75rem;
+  }
+
+  .c-fortune-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
    Changelog Styling (BEM)
    ========================================================================== */
 
