@@ -4,6 +4,7 @@ import { normalizeVersionKey, VERSION_LABELS } from '../../../../../config/versi
 import { LoreEntryPage } from '../../../../../components/LorePages';
 import { markdownPlainTextSummary } from '../../../../../domain/markdownSummary';
 import { loreEntryPath } from '../../../../../domain/loreRoute';
+import { absoluteAgentUrl, loreMarkdownPath } from '../../../../../server/agent-markdown';
 import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../server/lore-data';
 
 type LoreEntryPageParams = {
@@ -27,6 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
   if (!data) return {};
 
   const url = loreEntryPath(version, data.entry);
+  const markdownUrl = absoluteAgentUrl(loreMarkdownPath(version, data.entry));
   const description = markdownPlainTextSummary(data.entry.rawText, 120);
 
   return {
@@ -34,6 +36,9 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
     description,
     alternates: {
       canonical: url,
+      types: {
+        'text/markdown': markdownUrl,
+      },
     },
     openGraph: {
       title: `${data.entry.title} - 《道渊》设定集`,

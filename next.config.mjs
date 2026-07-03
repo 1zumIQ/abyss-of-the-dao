@@ -2,6 +2,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -9,6 +10,28 @@ const nextConfig = {
   typedRoutes: true,
   typescript: {
     tsconfigPath: './tsconfig.next.json',
+  },
+  async rewrites() {
+    const markdownAcceptHeader = {
+      type: 'header',
+      key: 'accept',
+      value: markdownAcceptHeaderPattern,
+    };
+
+    return {
+      beforeFiles: [
+        {
+          source: '/:version/characters/:name',
+          has: [markdownAcceptHeader],
+          destination: '/md/negotiated/:version/characters/:name',
+        },
+        {
+          source: '/:version/lore/:category/:entry',
+          has: [markdownAcceptHeader],
+          destination: '/md/negotiated/:version/lore/:category/:entry',
+        },
+      ],
+    };
   },
   webpack(config) {
     config.module.rules.push({

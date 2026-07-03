@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { stubEnv, unstubAllEnvs } from '#test/helpers';
 import sitemap from './sitemap';
 import robots from './robots';
+import { GET as getMarkdownSitemap } from './sitemap.md/route';
+import { GET as getLlmsTxt } from './llms.txt/route';
+
+const root = resolve(import.meta.dirname, '../..');
 
 describe('Sitemap & Robots routing files', () => {
   afterEach(() => {
@@ -89,6 +95,86 @@ describe('Sitemap & Robots routing files', () => {
         },
         sitemap: 'https://test-daoyuan.vercel.app/sitemap.xml',
       });
+      expect(JSON.stringify(result)).not.toContain('/sitemap.md');
+      expect(JSON.stringify(result)).not.toContain('/md/');
+    });
+  });
+
+  describe('agent discovery routes', () => {
+    it('serves a Markdown sitemap with canonical public detail links only', async () => {
+      stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+
+      const response = await getMarkdownSitemap();
+      const body = await response.text();
+
+      expect(response.headers.get('content-type')).toContain('text/markdown; charset=utf-8');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(body).toContain('# Daoyuan Markdown Sitemap');
+      expect(body.indexOf('## v52')).toBeLessThan(body.indexOf('## v51'));
+      expect(body).toContain('[林若悠](https://test-daoyuan.vercel.app/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0)');
+      expect(body).toContain('[境界](https://test-daoyuan.vercel.app/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
+      expect(body).not.toContain('https://test-daoyuan.vercel.app/md/');
+    });
+
+    it('serves llms.txt with concise absolute discovery links', async () => {
+      stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+
+      const response = await getLlmsTxt();
+      const body = await response.text();
+
+      expect(response.headers.get('content-type')).toContain('text/plain; charset=utf-8');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(body).toContain('# Daoyuan Wiki');
+      expect(body).toContain('[Markdown sitemap](https://test-daoyuan.vercel.app/sitemap.md)');
+      expect(body).toContain('[XML sitemap](https://test-daoyuan.vercel.app/sitemap.xml)');
+      expect(body).toContain('Accept: text/markdown');
+      expect(body).not.toContain('llms-full');
+    });
+  });
+
+  describe('Next config agent routing', () => {
+    it('defines precise Accept-gated Markdown rewrites and final Vercel Vary transforms', async () => {
+      const nextConfigSource = readFileSync(join(root, 'next.config.mjs'), 'utf8');
+      const vercelConfig = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+
+      expect(nextConfigSource).toContain("const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';");
+      expect(nextConfigSource.match(/destination: '\/md\/negotiated/g)).toHaveLength(2);
+      expect(nextConfigSource).toContain("source: '/:version/characters/:name'");
+      expect(nextConfigSource).toContain("destination: '/md/negotiated/:version/characters/:name'");
+      expect(nextConfigSource).toContain("source: '/:version/lore/:category/:entry'");
+      expect(nextConfigSource).toContain("destination: '/md/negotiated/:version/lore/:category/:entry'");
+      expect(nextConfigSource).not.toContain("destination: '/md/:version");
+
+      expect(vercelConfig.routes).toEqual([
+        {
+          src: '/v[0-9]+/characters/[^/]+',
+          transforms: [
+            {
+              type: 'response.headers',
+              op: 'append',
+              target: {
+                key: 'Vary',
+              },
+              args: 'Accept',
+            },
+          ],
+          continue: true,
+        },
+        {
+          src: '/v[0-9]+/lore/[^/]+/[^/]+',
+          transforms: [
+            {
+              type: 'response.headers',
+              op: 'append',
+              target: {
+                key: 'Vary',
+              },
+              args: 'Accept',
+            },
+          ],
+          continue: true,
+        },
+      ]);
     });
   });
 });
