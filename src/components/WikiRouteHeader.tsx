@@ -45,13 +45,6 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
               <NavigationMenuItem>
                 <NavigationMenuLink asChild>
                   <IntentPrefetchLink href={versionPath(version) as import('next').Route} className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
-                    主页
-                  </IntentPrefetchLink>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <IntentPrefetchLink href={versionPath(version) as import('next').Route} className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
                     人物列表
                   </IntentPrefetchLink>
                 </NavigationMenuLink>

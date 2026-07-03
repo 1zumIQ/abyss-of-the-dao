@@ -248,6 +248,56 @@ describe('GalleryClient', () => {
     expect(window.location.search).not.toContain('portrait');
   });
 
+  it('folds page header utility links behind one action menu', async () => {
+    const user = userEvent.setup();
+
+    renderGallery();
+
+    const trigger = screen.getByRole('button', { name: '打开页面操作菜单' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
+
+    await user.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: '设定集' })).toHaveAttribute('href', '/v51/lore');
+    expect(screen.getByRole('link', { name: '气运库' })).toHaveAttribute('href', '/v51/fortunes');
+    expect(screen.getByRole('link', { name: '更新日志' })).toHaveAttribute('href', '/changelog');
+  });
+
+  it('keeps medium-width page header controls on the title row', () => {
+    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const mediumHeaderStart = styles.indexOf('@media (max-width: 57.5rem)');
+    const mobileHeaderStart = styles.indexOf('@media (max-width: 45rem)', mediumHeaderStart);
+    const mediumHeaderStyles = styles.slice(mediumHeaderStart, mobileHeaderStart);
+
+    expect(mediumHeaderStyles).not.toContain('.c-page-header {\n    grid-template-columns: 1fr;');
+    expect(mediumHeaderStyles).not.toContain('.c-page-header__version-control {\n    justify-self: start;');
+  });
+
+  it('layers the page header action drawer above the mobile filter panel', () => {
+    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+
+    expect(styles).toContain('--z-page-header-action-menu:');
+    expect(styles).toContain('.c-page-header__action-menu {\n  position: relative;');
+    expect(styles).toContain('z-index: var(--z-page-header-action-menu);');
+    expect(styles).not.toContain('.c-page-header__action-drawer {\n  position: absolute;\n  right: 0;\n  top: calc(100% + 0.5rem);\n  z-index: var(--z-dropdown);');
+  });
+
+  it('uses one size token for the page header action trigger and drawer links', () => {
+    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+
+    expect(styles).toContain('--page-header-action-size:');
+    expect(styles).toContain('--page-header-action-icon-size:');
+    expect(styles).toContain('width: var(--page-header-action-size);');
+    expect(styles).toContain('height: var(--page-header-action-size);');
+    expect(styles).toContain('.c-icon-button.c-page-header__action-menu-trigger');
+    expect(styles).toContain('--icon-button-size: var(--page-header-action-size);');
+    expect(styles).toContain('--icon-button-icon-size: var(--page-header-action-icon-size);');
+  });
+
   it('delegates route, filter, and pending-share orchestration to focused gallery hooks', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/GalleryClient.tsx'), 'utf8');
 

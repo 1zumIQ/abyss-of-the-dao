@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, History } from 'lucide-react';
+import { BookOpen, History, Menu, Sparkles, X } from 'lucide-react';
+import { ActionDrawer } from './ActionDrawer';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
 import { GalleryLoadingState } from './LoadingViews';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { type CharacterData } from '../domain/character';
 import { versionPath } from '../domain/characterRoute';
+import { fortuneIndexPath } from '../domain/fortuneRoute';
 import { loreIndexPath } from '../domain/loreRoute';
 import { type VersionKey } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
@@ -129,12 +131,47 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
-          <IntentPrefetchLink href={loreIndexPath(version) as import('next').Route} className="c-page-header__utility-link" title="设定集" aria-label="设定集">
-            <BookOpen className="h-4.5 w-4.5" />
-          </IntentPrefetchLink>
-          <IntentPrefetchLink href="/changelog" className="c-page-header__utility-link" title="更新日志" aria-label="更新日志">
-            <History className="h-4.5 w-4.5" />
-          </IntentPrefetchLink>
+          <ActionDrawer
+            className="c-page-header__action-menu"
+            drawerClassName="c-page-header__action-drawer"
+            triggerClassName="c-icon-button c-page-header__action-menu-trigger"
+            triggerLabel="打开页面操作菜单"
+            closeLabel="关闭页面操作菜单"
+            triggerIcon={<Menu className="size-5" />}
+            closeIcon={<X className="size-5" />}
+          >
+            {({ closeDrawer }) => (
+              <>
+                <IntentPrefetchLink
+                  href={loreIndexPath(version) as import('next').Route}
+                  className="c-page-header__utility-link"
+                  title="设定集"
+                  aria-label="设定集"
+                  onClick={closeDrawer}
+                >
+                  <BookOpen className="h-4.5 w-4.5" />
+                </IntentPrefetchLink>
+                <IntentPrefetchLink
+                  href={fortuneIndexPath(version) as import('next').Route}
+                  className="c-page-header__utility-link"
+                  title="气运库"
+                  aria-label="气运库"
+                  onClick={closeDrawer}
+                >
+                  <Sparkles className="h-4.5 w-4.5" />
+                </IntentPrefetchLink>
+                <IntentPrefetchLink
+                  href="/changelog"
+                  className="c-page-header__utility-link"
+                  title="更新日志"
+                  aria-label="更新日志"
+                  onClick={closeDrawer}
+                >
+                  <History className="h-4.5 w-4.5" />
+                </IntentPrefetchLink>
+              </>
+            )}
+          </ActionDrawer>
           <div className="c-page-header__version-select-wrapper">
             <VersionControl version={version} onVersionChange={changeVersion} />
           </div>

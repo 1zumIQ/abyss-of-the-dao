@@ -58,7 +58,9 @@ describe('Changelog route chrome', () => {
   it('keeps top navigation prefetching in the layout chrome', async () => {
     await renderChangelogLayout();
 
-    for (const name of ['主页', '人物列表', '设定集', 'Changelog']) {
+    expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
+
+    for (const name of ['人物列表', '设定集', 'Changelog']) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('data-next-link', 'true');
       expect(link).toHaveAttribute('data-prefetch', 'false');
