@@ -134,6 +134,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           <ActionDrawer
             className="c-page-header__action-menu"
             drawerClassName="c-page-header__action-drawer"
+            expandDirection="left"
             triggerClassName="c-icon-button c-page-header__action-menu-trigger"
             triggerLabel="打开页面操作菜单"
             closeLabel="关闭页面操作菜单"

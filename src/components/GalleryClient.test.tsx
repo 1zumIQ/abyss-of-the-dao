@@ -254,6 +254,7 @@ describe('GalleryClient', () => {
     renderGallery();
 
     const trigger = screen.getByRole('button', { name: '打开页面操作菜单' });
+    expect(trigger.closest('.c-action-drawer')).toHaveClass('c-action-drawer--expand-left');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
@@ -296,6 +297,24 @@ describe('GalleryClient', () => {
     expect(styles).toContain('.c-icon-button.c-page-header__action-menu-trigger');
     expect(styles).toContain('--icon-button-size: var(--page-header-action-size);');
     expect(styles).toContain('--icon-button-icon-size: var(--page-header-action-icon-size);');
+  });
+
+  it('opens the desktop page header action drawer toward the left', () => {
+    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const mobileHeaderStart = styles.indexOf('@media (max-width: 45rem)');
+    const desktopStyles = styles.slice(0, mobileHeaderStart);
+    const mobileStyles = styles.slice(mobileHeaderStart);
+
+    expect(desktopStyles).toContain('.c-action-drawer--expand-left .c-action-drawer__panel');
+    expect(desktopStyles).toContain('transform: translate(0.5rem, -50%) scale(0.94);');
+    expect(desktopStyles).toContain('.c-action-drawer--expand-left .c-action-drawer__panel[data-open="true"]');
+    expect(desktopStyles).toContain('transform: translate(0, -50%) scale(1);');
+    expect(desktopStyles).toContain('.c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {\n  right: calc(100% + 0.5rem);\n  top: 50%;');
+    expect(desktopStyles).toContain('flex-direction: row;');
+    expect(desktopStyles).not.toContain('.c-page-header__action-drawer {\n  position: absolute;\n  right: 0;\n  top: calc(100% + 0.5rem);');
+
+    expect(mobileStyles).toContain('.c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {\n    right: 0;\n    top: calc(100% + 0.5rem);');
+    expect(mobileStyles).toContain('flex-direction: column;');
   });
 
   it('delegates route, filter, and pending-share orchestration to focused gallery hooks', () => {
