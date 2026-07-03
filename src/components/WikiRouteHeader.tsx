@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { decodeCharacterRouteName, versionPath } from '../domain/characterRoute';
+import { fortuneIndexPath } from '../domain/fortuneRoute';
 import { decodeLoreRouteSegment, loreIndexPath } from '../domain/loreRoute';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
 import {
@@ -22,7 +23,7 @@ import {
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
-  section: 'character' | 'lore' | 'changelog';
+  section: 'character' | 'lore' | 'fortune' | 'changelog';
 };
 
 type BreadcrumbEntry = {
@@ -63,6 +64,17 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
                     style={section === 'lore' ? { color: 'var(--gold-bright)' } : undefined}
                   >
                     设定集
+                  </IntentPrefetchLink>
+                </NavigationMenuLink>
+              </NavigationMenuItem>
+              <NavigationMenuItem>
+                <NavigationMenuLink asChild>
+                  <IntentPrefetchLink
+                    href={fortuneIndexPath(version) as import('next').Route}
+                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    style={section === 'fortune' ? { color: 'var(--gold-bright)' } : undefined}
+                  >
+                    气运库
                   </IntentPrefetchLink>
                 </NavigationMenuLink>
               </NavigationMenuItem>
@@ -127,6 +139,10 @@ function buildBreadcrumbs(version: VersionKey, section: WikiRouteHeaderProps['se
       { label: '角色', href: versionPath(version) },
       { label: name || VERSION_LABELS[version] },
     ];
+  }
+
+  if (section === 'fortune') {
+    return [{ label: '气运库' }];
   }
 
   const loreRoute = currentLoreRoute(pathname);

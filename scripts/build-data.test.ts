@@ -7,6 +7,7 @@ import {
   applyImageAssetManifest,
   buildChangelog,
   getDatasetCharacterOutputPathForVersion,
+  getDatasetFortuneOutputPathForVersion,
   getDatasetIndexOutputPathForVersion,
   getDatasetManifestOutputPath,
   getSourcePathForVersion,
@@ -44,6 +45,9 @@ describe('versioned build paths', () => {
     );
     expect(getDatasetCharacterOutputPathForVersion('v51', 12).replaceAll(path.sep, '/')).toMatch(
       /src\/gen\/datasets\/v51\/characters\/12\.json$/,
+    );
+    expect(getDatasetFortuneOutputPathForVersion('v52').replaceAll(path.sep, '/')).toMatch(
+      /src\/gen\/datasets\/v52\/fortunes\/index\.json$/,
     );
   });
 

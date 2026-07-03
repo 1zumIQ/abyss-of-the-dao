@@ -1,15 +1,18 @@
 import { normalizeVersionKey, type VersionKey } from '../config/versions';
 import {
   datasetCharacterLoaders,
+  datasetFortuneIndexLoaders,
   datasetIndexLoaders,
   datasetLoreIndexLoaders,
   datasetLoreLoaders,
   type DatasetCharacterFile,
+  type DatasetFortuneIndex,
   type DatasetIndex,
   type DatasetLoreFile,
   type DatasetLoreIndex,
 } from '../gen/datasets/manifest';
 import type { CharacterRecord } from '../domain/character';
+import { FORTUNE_CATEGORIES } from '../domain/fortune';
 
 export function requireConcreteVersion(value: unknown): VersionKey {
   const version = normalizeVersionKey(value);
@@ -102,6 +105,14 @@ export async function loadLoreEntry(version: VersionKey, id: number): Promise<Da
   return value;
 }
 
+export async function loadFortuneIndex(version: VersionKey): Promise<DatasetFortuneIndex> {
+  const value = await datasetFortuneIndexLoaders[version]();
+  if (!isFortuneIndex(value, version)) {
+    throw new Error(`Invalid fortune index for ${version}`);
+  }
+  return value;
+}
+
 function isLoreIndex(value: unknown, version: VersionKey): value is DatasetLoreIndex {
   if (!value || typeof value !== 'object') return false;
   const index = value as Partial<DatasetLoreIndex>;
@@ -126,4 +137,48 @@ function isLoreIndexEntry(value: unknown): value is DatasetLoreIndex['entries'][
     Array.isArray(entry.keys) &&
     entry.keys.every((key) => typeof key === 'string')
   );
+}
+
+function isFortuneIndex(value: unknown, version: VersionKey): value is DatasetFortuneIndex {
+  if (!value || typeof value !== 'object') return false;
+  const index = value as Partial<DatasetFortuneIndex>;
+  return (
+    index.schemaVersion === 1 &&
+    index.sourceVersion === version &&
+    typeof index.generatedAt === 'string' &&
+    Boolean(index.stats) &&
+    typeof index.stats?.fortuneCount === 'number' &&
+    Boolean(index.stats?.byCategory) &&
+    Array.isArray(index.categories) &&
+    Array.isArray(index.fortunes) &&
+    index.categories.every(isFortuneCategorySummary) &&
+    index.fortunes.every(isFortuneRecord)
+  );
+}
+
+function isFortuneCategorySummary(value: unknown): value is DatasetFortuneIndex['categories'][number] {
+  if (!value || typeof value !== 'object') return false;
+  const category = value as Partial<DatasetFortuneIndex['categories'][number]>;
+  return (
+    isFortuneCategoryId(category.id) &&
+    typeof category.label === 'string' &&
+    Number.isSafeInteger(category.count)
+  );
+}
+
+function isFortuneRecord(value: unknown): value is DatasetFortuneIndex['fortunes'][number] {
+  if (!value || typeof value !== 'object') return false;
+  const fortune = value as Partial<DatasetFortuneIndex['fortunes'][number]>;
+  return (
+    Number.isSafeInteger(fortune.id) &&
+    isFortuneCategoryId(fortune.category) &&
+    typeof fortune.categoryLabel === 'string' &&
+    typeof fortune.sourcePool === 'string' &&
+    typeof fortune.name === 'string' &&
+    typeof fortune.description === 'string'
+  );
+}
+
+function isFortuneCategoryId(value: unknown): value is DatasetFortuneIndex['categories'][number]['id'] {
+  return typeof value === 'string' && FORTUNE_CATEGORIES.some((category) => category.id === value);
 }
