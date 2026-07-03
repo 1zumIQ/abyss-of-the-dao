@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { stubEnv, unstubAllEnvs } from '#test/helpers';
 import LoreEntryRoutePage, { generateMetadata, generateStaticParams } from './page';
 
 const notFoundMock = jest.fn(() => {
@@ -12,6 +13,10 @@ jest.mock('next/navigation', () => ({
 describe('lore entry route', () => {
   beforeEach(() => {
     notFoundMock.mockClear();
+  });
+
+  afterEach(() => {
+    unstubAllEnvs();
   });
 
   it('generates static params for canonical lore entries', async () => {
@@ -65,10 +70,15 @@ describe('lore entry route', () => {
   });
 
   it('generates metadata for canonical lore entries', async () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) });
 
     expect(metadata.title).toBe('境界 - 境界体系 - 5.1 - 《道渊》人物小全');
     expect(metadata.alternates?.canonical).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(metadata.alternates?.types).toEqual({
+      'text/markdown': 'https://test-daoyuan.vercel.app/md/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+    });
     expect(metadata.openGraph?.url).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 });

@@ -100,6 +100,8 @@ Lore category and entry slugs remain strict:
 
 Markdown responses use HTTP `Link` canonical headers pointing to the absolute public canonical URL. Do not use `X-Robots-Tag: noindex` for `/md/...`, because canonicalization is the intended duplicate handling mechanism.
 
+Implementation note: Next/Vercel may overwrite `Vary` values declared through `next.config.mjs` or `src/proxy.ts` on HTML page responses. Use narrow Vercel response-header transforms in `vercel.json` for the two public detail URL shapes to append `Vary: Accept` to the final response. Keep the transforms narrow and do not run them for `/md/...`, `/api/...`, static assets, lore index/category pages, modal URLs, share URLs, or changelog URLs.
+
 `robots.txt` remains focused on search crawler rules:
 
 - keep XML sitemap in `robots.txt`
@@ -412,7 +414,7 @@ Do not add `/llms-full.txt` in v1.
 1. Add production dependencies: `yaml`, `remark-parse`, and `remark-stringify`.
 2. Implement `src/server/agent-markdown.ts`.
 3. Add direct `/md` and hidden `/md/negotiated` character/lore Route Handlers with `dynamic = 'force-static'` and static params.
-4. Add precise `Accept: text/markdown` rewrites and detail `Vary: Accept` headers in `next.config.mjs`.
+4. Add precise `Accept: text/markdown` rewrites in `next.config.mjs` and final detail `Vary: Accept` response-header transforms in `vercel.json`.
 5. Add HTML Markdown alternate metadata for character and lore detail pages.
 6. Add `/sitemap.md`.
 7. Add `/llms.txt`.

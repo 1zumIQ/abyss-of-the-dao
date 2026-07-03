@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
 import { StandaloneCharacterPage } from '../../../../components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
+import { absoluteAgentUrl, characterMarkdownPath } from '../../../../server/agent-markdown';
 import { getAllCharacterRouteParams, getCharacterDetailRouteData, resolveCharacterRouteName } from '../../../../server/character-data';
 
 type CharacterPageParams = {
@@ -23,6 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<CharacterPa
   if (!resolution) return {};
 
   const url = characterPath(version, resolution.canonicalName);
+  const markdownUrl = absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName));
   const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}`;
 
   return {
@@ -30,6 +32,9 @@ export async function generateMetadata({ params }: { params: Promise<CharacterPa
     description: resolution.character.identity || resolution.character.description || resolution.character.rawText.slice(0, 120),
     alternates: {
       canonical: url,
+      types: {
+        'text/markdown': markdownUrl,
+      },
     },
     openGraph: {
       title: `${resolution.canonicalName} - 《道渊》人物小全`,

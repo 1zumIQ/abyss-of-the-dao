@@ -177,6 +177,11 @@ export async function getAllCharacterRouteParams(options: CharacterRouteParamOpt
   return params;
 }
 
+export async function getCharacterLoreLinkEntries(versionValue: unknown): Promise<CharacterModalLoreLinkEntry[]> {
+  const version = requireServerVersion(versionValue);
+  return getCharacterModalLoreLinkEntries(version);
+}
+
 async function getCharacterVersionKeys(nameValue: string): Promise<VersionKey[]> {
   const availability = await getCharacterVersionAvailability(nameValue);
   return availability?.versions ?? [];
