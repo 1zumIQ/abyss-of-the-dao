@@ -93,15 +93,27 @@ describe('modal route navigation', () => {
   it('clears the optimistic modal shell in layout effects before the committed modal paints', () => {
     const characterShellPath = resolve(process.cwd(), 'src/components/CharacterModalShell.tsx');
     const loreShellPath = resolve(process.cwd(), 'src/components/LoreModalShell.tsx');
+    const modalRouteSessionHookPath = resolve(process.cwd(), 'src/components/useModalRouteSession.ts');
     const characterShellSource = readFileSync(characterShellPath, 'utf8');
     const loreShellSource = readFileSync(loreShellPath, 'utf8');
+    const modalRouteSessionHookSource = readFileSync(modalRouteSessionHookPath, 'utf8');
 
-    expect(characterShellSource).toContain('useBrowserLayoutEffect');
-    expect(characterShellSource).toContain('useBrowserLayoutEffect(() => {\n    if (isOpeningCancelled)');
-    expect(characterShellSource).toContain('completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);');
-    expect(loreShellSource).toContain('useBrowserLayoutEffect');
-    expect(loreShellSource).toContain('useBrowserLayoutEffect(() => {\n    if (isOpeningCancelled)');
-    expect(loreShellSource).toContain('completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);');
+    expect(characterShellSource).toContain('useModalRouteSession');
+    expect(loreShellSource).toContain('useModalRouteSession');
+    expect(modalRouteSessionHookSource).toContain('useBrowserLayoutEffect');
+    expect(modalRouteSessionHookSource).toContain('completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);');
+  });
+
+  it('keeps modal route session primitives centralized in useModalRouteSession', () => {
+    const characterShellSource = readFileSync(resolve(process.cwd(), 'src/components/CharacterModalShell.tsx'), 'utf8');
+    const loreShellSource = readFileSync(resolve(process.cwd(), 'src/components/LoreModalShell.tsx'), 'utf8');
+
+    for (const shellSource of [characterShellSource, loreShellSource]) {
+      expect(shellSource).not.toContain('readModalNavigationState');
+      expect(shellSource).not.toContain('writeModalNavigationState');
+      expect(shellSource).not.toContain('writeShareModalPendingTarget');
+      expect(shellSource).not.toContain('buildNextModalNavigationSession');
+    }
   });
 
   it('mounts lore entry modal routes in root, gallery, and changelog modal slots', () => {
