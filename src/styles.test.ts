@@ -198,7 +198,11 @@ describe('styles', () => {
     expect(baseRule).toContain('--fortune-btn-bg-active: #232a20;');
     expect(baseRule).toContain('min-height: var(--fortune-grid-row-height);');
     expect(baseRule).toContain('background: var(--fortune-btn-bg);');
-    expect(baseRule).toContain('color: var(--fortune-btn-text, #efe7d3);');
+    expect(baseRule).toContain('--fortune-btn-text: #fffaf0;');
+    expect(baseRule).toContain('--fortune-btn-text-hover: #ffffff;');
+    expect(baseRule).toContain('--fortune-btn-text-active: #ffffff;');
+    expect(baseRule).toContain('color: var(--fortune-btn-text, #fffaf0);');
+    expect(baseRule).toContain('text-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.68);');
     expect(baseRule).toContain('transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, color 160ms ease, box-shadow 160ms ease;');
     expect(baseRule).not.toContain('gradient(');
     expect(readRule('.c-fortune-list__item::before')).toBe('');
@@ -219,6 +223,9 @@ describe('styles', () => {
     for (const selector of categorySelectors) {
       const categoryRule = readRule(selector);
       const textColor = readCssCustomProperty(categoryRule, '--fortune-btn-text');
+      expect(textColor).toBe('#fffaf0');
+      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text-hover')).toBe('#ffffff');
+      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text-active')).toBe('#ffffff');
       expect(contrastRatio(textColor, '#141811')).toBeGreaterThanOrEqual(4.5);
     }
 
