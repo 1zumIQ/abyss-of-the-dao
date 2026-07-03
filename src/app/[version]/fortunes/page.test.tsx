@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
+import { FortunePageProvider } from '../../../components/FortunePageProvider';
 
 const notFoundMock = jest.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -19,10 +20,11 @@ describe('fortune route page', () => {
   });
 
   it('renders the fortune gallery for a version', async () => {
-    render(await FortunePage({ params: Promise.resolve({ version: 'v52' }) }));
+    const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
+    render(<FortunePageProvider>{page}</FortunePageProvider>);
 
     expect(screen.getByRole('searchbox', { name: '搜索气运' })).toBeInTheDocument();
-    expect(screen.getByText('749 条气运')).toBeInTheDocument();
+    expect(screen.getByText('749 / 749')).toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {

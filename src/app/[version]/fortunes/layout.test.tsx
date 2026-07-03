@@ -20,4 +20,17 @@ describe('fortune route layout', () => {
     expect(screen.getByRole('heading', { name: '气运库' })).toBeInTheDocument();
     expect(screen.getByText('Fortune content')).toBeInTheDocument();
   });
+
+  it('renders a sticky directory sidebar and reader panel in a shell grid', async () => {
+    const { container } = render(await FortuneLayout({
+      children: <div>Fortune content</div>,
+      params: Promise.resolve({ version: 'v52' }),
+    }));
+
+    const shell = container.querySelector('.c-character-detail__shell');
+    expect(shell).toHaveClass('c-fortune-page__shell');
+
+    expect(container.querySelector('.c-fortune-directory')).toBeInTheDocument();
+    expect(container.querySelector('.c-fortune-page__reader')).toHaveClass('c-character-detail__reader-panel');
+  });
 });
