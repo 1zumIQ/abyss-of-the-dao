@@ -189,7 +189,9 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     render(<WikiRouteHeader version="v51" section="character" />);
 
-    for (const linkName of ['主页', '人物列表', '设定集', 'Changelog', '角色']) {
+    expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
+
+    for (const linkName of ['人物列表', '设定集', 'Changelog', '角色']) {
       const link = screen.getByRole('link', { name: linkName });
       expect(link).toHaveAttribute('data-next-link', 'true');
       expect(link).toHaveAttribute('data-prefetch', 'false');
