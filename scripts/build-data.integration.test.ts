@@ -343,6 +343,10 @@ describe('real data build', () => {
       expect(loreIndex.entries.find((item) => item.title === 'DC点数判定')?.category).toBe('数值体系');
       expect(loreIndex.entries.find((item) => item.title === '妖族')?.category).toBe('种族');
       expect(loreIndex.entries.find((item) => item.title === '死亡')?.category).toBe('叙事机制');
+      expect(loreIndex.entries.find((item) => item.title === '丹器体系')?.category).toBe('炼丹炼器');
+      expect(loreIndex.entries.find((item) => item.title === '合理性审查')?.category).toBe('其它底层机制');
+      expect(loreIndex.entries.find((item) => item.title === '[mvu_update]')).toBeUndefined();
+      expect(loreIndex.entries.find((item) => item.title === '变量列表')).toBeUndefined();
 
       const loreFile = JSON.parse(
         fs.readFileSync(path.join(testOutputRoot, `src/gen/datasets/v52/lore/${realmEntry?.id}.json`), 'utf8'),
