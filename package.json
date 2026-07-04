@@ -15,7 +15,8 @@
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
     "typecheck": "tsc -b",
     "lint": "eslint src scripts next.config.mjs --max-warnings=0",
-    "prepare": "husky"
+    "prepare": "husky",
+    "kill": "tsx scripts/kill-port.ts"
   },
   "imports": {
     "#test/helpers": "./src/test/jest-helpers.ts"
