@@ -16,7 +16,8 @@
     "typecheck": "tsc -b",
     "lint": "eslint src scripts next.config.mjs --max-warnings=0",
     "prepare": "husky",
-    "kill": "tsx scripts/kill-port.ts"
+    "kill": "tsx scripts/kill-port.ts",
+    "dev:clean": "pnpm kill 3000 && sh -c 'if [ -d .next/dev ]; then mv .next/dev \"/tmp/daoyuan-next-dev-$(date +%Y%m%d%H%M%S)\"; else echo \".next/dev is already clean.\"; fi' && pnpm exec vercel dev --listen 127.0.0.1:3000"
   },
   "imports": {
     "#test/helpers": "./src/test/jest-helpers.ts"
