@@ -123,7 +123,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
     setDefaultVersion(nextVersion);
-    router.push(versionPath(nextVersion));
+    router.replace(versionPath(nextVersion));
   }, [router, setDefaultVersion, version]);
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
