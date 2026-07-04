@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
@@ -250,29 +250,33 @@ describe('GalleryClient', () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
-    renderGallery('?q=%E6%9E%97');
+    try {
+      renderGallery('?q=%E6%9E%97');
 
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
-    });
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+      });
 
-    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+      await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-    });
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+      });
 
-    jest.advanceTimersByTime(600);
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
 
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-    });
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.getByText('韩立')).toBeInTheDocument();
-
-    jest.useRealTimers();
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+      });
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
+      expect(screen.getByText('林若悠')).toBeInTheDocument();
+      expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+      expect(screen.getByText('韩立')).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('applies the global female portrait default to gallery route targets without changing the gallery URL', async () => {
@@ -411,5 +415,13 @@ describe('GalleryClient', () => {
     expect(source).not.toContain('function loreTitleFromPath');
     expect(source).not.toContain('function characterPathWithPortrait');
     expect(source).not.toContain('function modalOpeningImageSize');
+  });
+
+  it('keeps gallery query updates shallow and throttled', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/gallery/useGalleryFilters.ts'), 'utf8');
+
+    expect(source).toContain('const QUERY_URL_UPDATES = throttle(300);');
+    expect(source).toMatch(/useQueryState\('q', \{\s+defaultValue: '',\s+history: 'replace',\s+shallow: true,/);
+    expect(source).toContain('limitUrlUpdates: QUERY_URL_UPDATES');
   });
 });
