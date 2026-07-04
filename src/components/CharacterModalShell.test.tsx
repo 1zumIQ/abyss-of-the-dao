@@ -684,7 +684,7 @@ describe('CharacterModalShell', () => {
     expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
 
     await user.click(screen.getByRole('button', { name: '关闭预览' }));
-    await user.click(screen.getByRole('button', { name: '显示男版立绘' }));
+    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
     await waitFor(() => {
       expect(window.location.search).toBe('?portrait=male');
@@ -744,7 +744,7 @@ describe('CharacterModalShell', () => {
     });
     content.scrollTop = 28;
 
-    await user.click(screen.getByRole('button', { name: '显示女版立绘' }));
+    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
     expect(dialog).toHaveClass('is-collapsed');
     expect(dialog).not.toHaveClass('is-expanding');
@@ -775,7 +775,7 @@ describe('CharacterModalShell', () => {
         expect(screen.getByRole('img', { name: '韩立' })).toHaveClass('is-loaded');
       });
 
-      await user.click(screen.getByRole('button', { name: '显示女版立绘' }));
+      await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
       const fallback = document.querySelector<HTMLImageElement>('.c-character-modal__portrait-fallback-image');
       expect(fallback).toHaveAttribute('src', 'han-male.webp');

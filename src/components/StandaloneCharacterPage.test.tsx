@@ -61,7 +61,7 @@ describe('StandaloneCharacterPage', () => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
     });
     expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
-    expect(screen.getByRole('button', { name: '显示女版立绘' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('switch', { name: '使用女版立绘' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('uses the global female portrait default when no portrait query is present', async () => {

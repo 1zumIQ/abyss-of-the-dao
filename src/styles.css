@@ -2314,7 +2314,11 @@ img {
     0 0 0.625rem rgba(202, 162, 74, 0.12);
   backdrop-filter: blur(0.75rem);
   -webkit-backdrop-filter: blur(0.75rem);
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
   pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .c-portrait-switch__button {
@@ -2328,22 +2332,22 @@ img {
   color: rgba(248, 237, 203, 0.84);
   font-size: 1rem;
   line-height: 1;
-  cursor: pointer;
+  pointer-events: none;
   transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.c-portrait-switch__button:hover,
-.c-portrait-switch__button:focus-visible {
+.c-portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
+.c-portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
   color: #f5e7bd;
   background: rgba(228, 200, 120, 0.14);
 }
 
-.c-portrait-switch__button:focus-visible {
+.c-portrait-switch:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
 }
 
-.c-portrait-switch__button[aria-pressed="true"] {
+.c-portrait-switch__button[data-active="true"] {
   color: rgba(17, 20, 15, 0.96);
   background: linear-gradient(180deg, rgba(250, 239, 205, 0.94), rgba(218, 184, 104, 0.9));
   box-shadow:
@@ -2351,7 +2355,7 @@ img {
     0 0.125rem 0.5rem rgba(0, 0, 0, 0.28);
 }
 
-.c-portrait-switch__button:active {
+.c-portrait-switch:active .c-portrait-switch__button:not([data-active="true"]) {
   transform: translateY(0.0625rem);
 }
 
@@ -2375,13 +2379,13 @@ img {
   color: rgba(248, 237, 203, 0.86);
 }
 
-.c-character-detail__portrait-switch .c-portrait-switch__button:hover,
-.c-character-detail__portrait-switch .c-portrait-switch__button:focus-visible {
+.c-character-detail__portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
+.c-character-detail__portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
   color: #f5e7bd;
   background: rgba(228, 200, 120, 0.14);
 }
 
-.c-character-detail__portrait-switch .c-portrait-switch__button[aria-pressed="true"] {
+.c-character-detail__portrait-switch .c-portrait-switch__button[data-active="true"] {
   color: #11140f;
   background: linear-gradient(180deg, #f6db8b, #caa24a);
   box-shadow:
