@@ -30,9 +30,8 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const currentSearch = searchParams.toString();
   const fromHome = searchParams.get('fromHome');
-  const { state: modalInteraction } = useModalInteraction();
+  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const {
     favoriteNames,
     toggleFavorite,
@@ -66,10 +65,17 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     characters: data.characters,
     favoriteNames,
     pathname,
-    currentSearch,
     version,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
+    onResetModalBackgroundSearch: () => {
+      patchModalInteractionState((previous) => {
+        if (previous.variant !== 'gallery') return {};
+        if (previous.shareLanding) return {};
+        if (previous.backgroundSearch === undefined) return {};
+        return { backgroundSearch: undefined };
+      });
+    },
   });
   const {
     modalNavigationEntries,
