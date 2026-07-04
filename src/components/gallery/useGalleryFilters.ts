@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { debounce, parseAsArrayOf, parseAsBoolean, parseAsString, throttle, useQueryState } from 'nuqs';
+import { parseAsArrayOf, parseAsBoolean, parseAsString, throttle, useQueryState } from 'nuqs';
 import { type VersionKey } from '../../config/versions';
 import {
   AFFILIATIONS,
@@ -30,6 +30,7 @@ type UseGalleryFiltersInput = {
   onResetModalBackgroundSearch?: () => void;
 };
 
+const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 
 function useQueryStateSet<T extends string>(
@@ -160,8 +161,8 @@ export function useGalleryFilters({
   const [query, setQuery] = useQueryState('q', {
     defaultValue: '',
     history: 'replace',
-    shallow: false,
-    limitUrlUpdates: debounce(300),
+    shallow: true,
+    limitUrlUpdates: QUERY_URL_UPDATES,
   });
   const [genders, setGenders] = useQueryStateSet('gender', GENDERS);
   const [worlds, setWorlds] = useQueryStateSet('world', WORLDS);

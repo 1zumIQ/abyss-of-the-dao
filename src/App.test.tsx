@@ -361,11 +361,14 @@ describe('App', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '阵天宗');
+    const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    await user.type(searchbox, '阵天宗');
 
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
+
+    await user.clear(searchbox);
   });
 
   it('updates gallery modal context to the filtered character sequence', async () => {
@@ -375,7 +378,8 @@ describe('App', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '阵天宗');
+    const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    await user.type(searchbox, '阵天宗');
 
     await waitFor(() => {
       const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
@@ -387,6 +391,8 @@ describe('App', () => {
       expect(state.navigationVersion).toBe('v51');
       expect(state.navigationEntries).toEqual([{ version: 'v51', name: '乔梦玉' }]);
     });
+
+    await user.clear(searchbox);
   });
 
   it('virtualizes large gallery results while keeping first-screen cards available', async () => {
@@ -451,10 +457,13 @@ describe('App', () => {
 
     expect(await screen.findByTestId('character-card-测试角色01')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '唯一检索关键词');
+    const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    await user.type(searchbox, '唯一检索关键词');
 
     expect(await screen.findByTestId('character-card-测试角色47')).toBeInTheDocument();
     expect(screen.getAllByTestId(/^character-card-/)).toHaveLength(1);
+
+    await user.clear(searchbox);
   });
 
   it('filters characters by affiliation controls', async () => {
