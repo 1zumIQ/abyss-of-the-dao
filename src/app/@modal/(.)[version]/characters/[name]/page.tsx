@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../components/CharacterModalShell';
 import { normalizeVersionKey } from '../../../../../config/versions';
 import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
-import { getAllCharacterRouteParams, getModalCharacterRouteData } from '../../../../../server/character-data';
+import { getAllModalCharacterRouteParams, getModalCharacterRouteData } from '../../../../../server/character-data';
 
 type ModalCharacterPageParams = {
   version: string;
@@ -14,7 +14,7 @@ type ModalCharacterPageProps = {
 };
 
 export async function generateStaticParams() {
-  return getAllCharacterRouteParams();
+  return getAllModalCharacterRouteParams();
 }
 
 export default async function ModalCharacterPage({ params }: ModalCharacterPageProps) {

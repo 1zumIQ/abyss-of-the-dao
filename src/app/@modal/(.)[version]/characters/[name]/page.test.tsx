@@ -35,6 +35,7 @@ describe('intercepted character modal route', () => {
     const params = await generateStaticParams();
 
     expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
+    expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
     expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
   });
 

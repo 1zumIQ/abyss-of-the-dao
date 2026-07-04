@@ -15,9 +15,10 @@ import {
   resolveScopedModalRoute,
   type ModalRouteScope,
 } from '../../navigation/modalRouteTargets';
-import { prefetchFullRoute, prefetchModalThumbnail } from '../../navigation/prefetch';
+import { prefetchFullRoute, prefetchModalThumbnail, prefetchRoute } from '../../navigation/prefetch';
 import { useModalInteraction } from '../ModalInteractionProvider';
 import { useRouteModalCoordinator } from '../RouteModalCoordinator';
+import type { CharacterPrefetchTrigger } from '../CharacterCard';
 
 type GalleryModalRouteScope = Extract<ModalRouteScope, { kind: 'gallery' }>;
 
@@ -137,11 +138,16 @@ export function useGalleryModalOpening({
     return resolveScopedModalRoute(path, getGalleryModalRouteScope());
   }, [defaultPortraitVariant, getGalleryModalRouteScope, version]);
 
-  const prefetchCharacterRoute = useCallback((character: CharacterRecord) => {
+  const prefetchCharacterRoute = useCallback((character: CharacterRecord, trigger: CharacterPrefetchTrigger = 'intent') => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
     const asset = characterPortraitAssetFor(character, portraitVariant);
     prefetchModalThumbnail(asset.imageThumb ?? character.imageThumb);
-    prefetchFullRoute(router, buildCharacterRouteTarget(character).href);
+    const targetHref = buildCharacterRouteTarget(character).href;
+    if (trigger === 'viewport') {
+      prefetchRoute(router, targetHref, { kind: 'auto' });
+      return;
+    }
+    prefetchFullRoute(router, targetHref);
   }, [buildCharacterRouteTarget, defaultPortraitVariant, router]);
 
   return {

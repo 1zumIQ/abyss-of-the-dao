@@ -1,4 +1,4 @@
-import { prefetchFullRoute, prefetchModalThumbnail, resetPrefetchedRoutes } from './prefetch';
+import { prefetchFullRoute, prefetchModalThumbnail, prefetchRoute, resetPrefetchedRoutes } from './prefetch';
 
 describe('prefetchFullRoute', () => {
   beforeEach(() => {
@@ -11,7 +11,10 @@ describe('prefetchFullRoute', () => {
     prefetchFullRoute({ prefetch }, '/v51/modal/v51/characters/林若悠');
 
     expect(prefetch).toHaveBeenCalledTimes(1);
-    expect(prefetch).toHaveBeenCalledWith('/v51/modal/v51/characters/林若悠', { kind: 'full' });
+    expect(prefetch).toHaveBeenCalledWith(
+      '/v51/modal/v51/characters/林若悠',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
   });
 
   it('deduplicates repeated prefetches for the same href across remounts', () => {
@@ -33,6 +36,36 @@ describe('prefetchFullRoute', () => {
     prefetchFullRoute(router, '/v51/modal/v51/characters/苏明月');
 
     expect(prefetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a route to be prefetched again after Next invalidates the cached data', () => {
+    const prefetch = jest.fn();
+    const router = { prefetch };
+    const href = '/v51/modal/v51/characters/林若悠';
+
+    prefetchFullRoute(router, href);
+    const options = prefetch.mock.calls[0]?.[1];
+    options.onInvalidate();
+    prefetchFullRoute(router, href);
+
+    expect(prefetch).toHaveBeenCalledTimes(2);
+    expect(prefetch).toHaveBeenLastCalledWith(
+      href,
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
+  });
+
+  it('allows a full route prefetch to upgrade an earlier automatic prefetch', () => {
+    const prefetch = jest.fn();
+    const router = { prefetch };
+    const href = '/v51/modal/v51/characters/林若悠';
+
+    prefetchRoute(router, href, { kind: 'auto' });
+    prefetchFullRoute(router, href);
+
+    expect(prefetch).toHaveBeenCalledTimes(2);
+    expect(prefetch).toHaveBeenNthCalledWith(1, href, { onInvalidate: expect.any(Function) });
+    expect(prefetch).toHaveBeenNthCalledWith(2, href, { kind: 'full', onInvalidate: expect.any(Function) });
   });
 
   it('is a no-op when the router cannot prefetch', () => {

@@ -327,7 +327,10 @@ describe('App', () => {
 
     fireEvent.mouseEnter(openLink);
 
-    expect(prefetchMock).toHaveBeenCalledWith('/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', { kind: 'full' });
+    expect(prefetchMock).toHaveBeenCalledWith(
+      '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
     expect(getPreloadedImageHref('fresh-lin.thumb.png')).toBeNull();
     expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
   });

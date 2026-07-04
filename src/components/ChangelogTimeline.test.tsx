@@ -207,7 +207,7 @@ describe('ChangelogTimeline', () => {
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
     expect(mockPrefetch).toHaveBeenCalledWith(
       `/changelog/(..)v51/characters/${encodeURIComponent('新增角色0')}`,
-      { kind: 'full' },
+      { kind: 'full', onInvalidate: expect.any(Function) },
     );
 
     fireEvent.mouseEnter(links[0]);
