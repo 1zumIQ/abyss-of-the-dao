@@ -140,11 +140,12 @@ describe('CharacterDetailContent', () => {
 
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
     expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
-    expect(screen.getByRole('button', { name: '显示男版立绘' })).toHaveTextContent('♂');
-    expect(screen.getByRole('button', { name: '显示女版立绘' })).toHaveTextContent('♀');
-    expect(screen.getByRole('button', { name: '显示女版立绘' })).toHaveAttribute('aria-pressed', 'true');
+    const portraitSwitch = screen.getByRole('switch', { name: '使用女版立绘' });
+    expect(portraitSwitch).toHaveTextContent('♂');
+    expect(portraitSwitch).toHaveTextContent('♀');
+    expect(portraitSwitch).toHaveAttribute('aria-checked', 'true');
 
-    await user.click(screen.getByRole('button', { name: '显示男版立绘' }));
+    await user.click(portraitSwitch);
 
     expect(onPortraitVariantChange).toHaveBeenCalledWith('male');
   });
@@ -159,8 +160,7 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: '显示男版立绘' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '显示女版立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
   });
 
   it('renders shared fragment highlights and comments', async () => {

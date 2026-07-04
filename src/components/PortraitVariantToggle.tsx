@@ -6,9 +6,9 @@ type PortraitVariantToggleProps = {
   className?: string;
 };
 
-const PORTRAIT_OPTIONS: Array<{ variant: PortraitVariant; symbol: string; label: string }> = [
-  { variant: 'male', symbol: '♂', label: '显示男版立绘' },
-  { variant: 'female', symbol: '♀', label: '显示女版立绘' },
+const PORTRAIT_OPTIONS: Array<{ variant: PortraitVariant; symbol: string }> = [
+  { variant: 'male', symbol: '♂' },
+  { variant: 'female', symbol: '♀' },
 ];
 
 export function PortraitVariantToggle({
@@ -16,28 +16,37 @@ export function PortraitVariantToggle({
   onChange,
   className,
 }: PortraitVariantToggleProps) {
+  const isFemaleActive = activeVariant === 'female';
+  const nextVariant: PortraitVariant = isFemaleActive ? 'male' : 'female';
+  const title = isFemaleActive ? '切换到男版立绘' : '切换到女版立绘';
+
   return (
-    <div className={['c-portrait-switch', className].filter(Boolean).join(' ')} role="group" aria-label="立绘版本">
+    <button
+      type="button"
+      className={['c-portrait-switch', className].filter(Boolean).join(' ')}
+      role="switch"
+      aria-label="使用女版立绘"
+      aria-checked={isFemaleActive}
+      title={title}
+      onMouseDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onChange?.(nextVariant);
+      }}
+    >
       {PORTRAIT_OPTIONS.map((option) => (
-        <button
+        <span
           key={option.variant}
-          type="button"
           className="c-portrait-switch__button"
-          aria-label={option.label}
-          aria-pressed={activeVariant === option.variant}
-          title={option.label}
-          onMouseDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-          onClick={(event) => {
-            event.stopPropagation();
-            onChange?.(option.variant);
-          }}
+          data-active={activeVariant === option.variant ? 'true' : undefined}
+          aria-hidden="true"
         >
           {option.symbol}
-        </button>
+        </span>
       ))}
-    </div>
+    </button>
   );
 }
