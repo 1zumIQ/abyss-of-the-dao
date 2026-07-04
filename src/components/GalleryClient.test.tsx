@@ -206,6 +206,27 @@ describe('GalleryClient', () => {
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
   });
 
+  it('clears preserved modal background filters when resetting from canonical detail URLs', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    renderGallery('?q=%E6%9E%97');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+    });
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.getByText('韩立')).toBeInTheDocument();
+  });
+
   it('applies the global female portrait default to gallery route targets without changing the gallery URL', async () => {
     window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
 

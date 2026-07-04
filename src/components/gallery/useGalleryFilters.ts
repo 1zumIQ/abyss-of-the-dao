@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { debounce, parseAsArrayOf, parseAsBoolean, parseAsString, useQueryState } from 'nuqs';
+import { debounce, parseAsArrayOf, parseAsBoolean, parseAsString, throttle, useQueryState } from 'nuqs';
 import { type VersionKey } from '../../config/versions';
 import {
   AFFILIATIONS,
@@ -9,7 +9,11 @@ import {
   REALM_TIERS,
   WORLDS,
   hasFemalePortraitVariant,
+  type Affiliation,
   type CharacterRecord,
+  type Gender,
+  type RealmTier,
+  type World,
 } from '../../domain/character';
 import { versionPath } from '../../domain/characterRoute';
 import { filterCharacters } from '../../domain/filterCharacters';
@@ -20,11 +24,13 @@ type UseGalleryFiltersInput = {
   characters: CharacterRecord[];
   favoriteNames: Set<string>;
   pathname: string;
-  currentSearch: string;
   version: VersionKey;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
+  onResetModalBackgroundSearch?: () => void;
 };
+
+const RESET_QUERY_URL_UPDATES = throttle(50);
 
 function useQueryStateSet<T extends string>(
   key: string,
@@ -89,14 +95,67 @@ function readPreservedSearchBoolean(params: URLSearchParams | null, key: string)
   return params.get(key) === 'true';
 }
 
+function hasDefaultSearchSet<T extends string>(
+  selected: Set<T>,
+  defaultValue: readonly T[],
+): boolean {
+  return selected.size === defaultValue.length && defaultValue.every((value) => selected.has(value));
+}
+
+function appendNonDefaultSearchSet<T extends string>(
+  params: URLSearchParams,
+  key: string,
+  selected: Set<T>,
+  defaultValue: readonly T[],
+) {
+  if (hasDefaultSearchSet(selected, defaultValue)) return;
+
+  const defaultValueSet = new Set(defaultValue);
+  const selectedValues = [
+    ...defaultValue.filter((value) => selected.has(value)),
+    ...Array.from(selected).filter((value) => !defaultValueSet.has(value)),
+  ];
+
+  for (const value of selectedValues) {
+    params.append(key, value);
+  }
+}
+
+function buildGalleryBackgroundSearchFromFilters({
+  query,
+  genders,
+  worlds,
+  realms,
+  affiliations,
+  favoritesOnly,
+}: {
+  query: string;
+  genders: Set<Gender>;
+  worlds: Set<World>;
+  realms: Set<RealmTier>;
+  affiliations: Set<Affiliation>;
+  favoritesOnly: boolean;
+}): string | undefined {
+  const params = new URLSearchParams();
+
+  if (query) params.set('q', query);
+  appendNonDefaultSearchSet(params, 'gender', genders, GENDERS);
+  appendNonDefaultSearchSet(params, 'world', worlds, WORLDS);
+  appendNonDefaultSearchSet(params, 'realm', realms, REALM_TIERS);
+  appendNonDefaultSearchSet(params, 'affiliation', affiliations, AFFILIATIONS);
+  if (favoritesOnly) params.set('favorites', 'true');
+
+  return buildGalleryModalBackgroundSearch(params);
+}
+
 export function useGalleryFilters({
   characters,
   favoriteNames,
   pathname,
-  currentSearch,
   version,
   modalVariant,
   modalBackgroundSearch,
+  onResetModalBackgroundSearch,
 }: UseGalleryFiltersInput) {
   const [query, setQuery] = useQueryState('q', {
     defaultValue: '',
@@ -114,11 +173,19 @@ export function useGalleryFilters({
   );
 
   const canReadCurrentGallerySearch = canReadGallerySearchFromPath(pathname, version);
+  const currentGalleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
+    query,
+    genders,
+    worlds,
+    realms,
+    affiliations,
+    favoritesOnly,
+  }), [affiliations, favoritesOnly, genders, query, realms, worlds]);
   const galleryBackgroundSearch = useMemo(() => (
     canReadCurrentGallerySearch
-      ? buildGalleryModalBackgroundSearch(currentSearch ? `?${currentSearch}` : undefined)
+      ? currentGalleryBackgroundSearch
       : modalBackgroundSearch
-  ), [canReadCurrentGallerySearch, currentSearch, modalBackgroundSearch]);
+  ), [canReadCurrentGallerySearch, currentGalleryBackgroundSearch, modalBackgroundSearch]);
   const preservedBackgroundSearchParams = useMemo(() => {
     if (modalVariant !== 'gallery') return null;
     if (canReadCurrentGallerySearch) return null;
@@ -161,13 +228,22 @@ export function useGalleryFilters({
   const hasPortraitVariants = useMemo(() => characters.some(hasFemalePortraitVariant), [characters]);
 
   const resetFilters = useCallback(() => {
-    setQuery('');
+    onResetModalBackgroundSearch?.();
+    void setQuery('', { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
     setGenders(new Set(GENDERS));
     setWorlds(new Set(WORLDS));
     setRealms(new Set(REALM_TIERS));
     setAffiliations(new Set(AFFILIATIONS));
     setFavoritesOnly(false);
-  }, [setAffiliations, setFavoritesOnly, setGenders, setQuery, setRealms, setWorlds]);
+  }, [
+    onResetModalBackgroundSearch,
+    setAffiliations,
+    setFavoritesOnly,
+    setGenders,
+    setQuery,
+    setRealms,
+    setWorlds,
+  ]);
 
   return {
     query: effectiveQuery,
