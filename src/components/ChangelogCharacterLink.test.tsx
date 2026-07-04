@@ -100,7 +100,7 @@ describe('ChangelogCharacterLink', () => {
     );
     expect(prefetchMock).toHaveBeenCalledWith(
       '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      { kind: 'full' },
+      { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
     expect(screen.getByLabelText('modal interaction')).toHaveTextContent('history-first');

@@ -1,18 +1,31 @@
-type FullPrefetchOptions = {
+type FullRoutePrefetchOptions = {
   kind: 'full';
+  onInvalidate: () => void;
 };
 
-type FullRoutePrefetch = (href: string, options: FullPrefetchOptions) => void;
+type AutoRoutePrefetchOptions = {
+  onInvalidate: () => void;
+};
+
+type RoutePrefetchOptions = FullRoutePrefetchOptions | AutoRoutePrefetchOptions;
+
+type RoutePrefetch = (href: string, options: RoutePrefetchOptions) => void;
 
 type PrefetchRouter = {
   prefetch?: unknown;
 };
 
+export type RoutePrefetchKind = 'auto' | 'full';
+
+type PrefetchRouteOptions = {
+  kind?: RoutePrefetchKind;
+};
+
 const MODAL_IMAGE_PREFETCH_ATTRIBUTE = 'data-daoyuan-modal-prefetch';
 
 // Virtualized rows unmount/remount as the user scrolls, so a per-card ref cannot
-// prevent the same route being prefetched again on scroll-back. This module-level
-// set guarantees each route is full-prefetched at most once per page session.
+// prevent repeated route prefetches on scroll-back. This module-level set dedupes
+// active prefetches by route and strength until Next invalidates the cached data.
 const prefetchedRoutes = new Set<string>();
 
 function comparableResourceUrl(href: string): string {
@@ -49,14 +62,31 @@ export function resetPrefetchedRoutes() {
   prefetchedRoutes.clear();
 }
 
-export function prefetchFullRoute(router: PrefetchRouter, href: string) {
+function prefetchedRouteKey(kind: RoutePrefetchKind, href: string): string {
+  return `${kind}:${href}`;
+}
+
+export function prefetchRoute(router: PrefetchRouter, href: string, options: PrefetchRouteOptions = {}) {
   if (typeof router.prefetch !== 'function') return;
-  if (prefetchedRoutes.has(href)) return;
-  prefetchedRoutes.add(href);
+  const kind = options.kind ?? 'auto';
+  const routeKey = prefetchedRouteKey(kind, href);
+  if (prefetchedRoutes.has(routeKey)) return;
+  prefetchedRoutes.add(routeKey);
+
+  const onInvalidate = () => {
+    prefetchedRoutes.delete(routeKey);
+  };
 
   // Next's public router.prefetch type omits `kind`, but Link prefetch={true}
   // and the App Router runtime both use this value for full route data prefetch.
-  (router.prefetch as FullRoutePrefetch)(href, { kind: 'full' });
+  const prefetchOptions = kind === 'full'
+    ? { kind: 'full', onInvalidate } as const
+    : { onInvalidate };
+  (router.prefetch as RoutePrefetch)(href, prefetchOptions);
+}
+
+export function prefetchFullRoute(router: PrefetchRouter, href: string) {
+  prefetchRoute(router, href, { kind: 'full' });
 }
 
 export function prefetchModalThumbnail(href: string | undefined) {

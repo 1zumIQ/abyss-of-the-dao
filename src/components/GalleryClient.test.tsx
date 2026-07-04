@@ -8,6 +8,7 @@ import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
 import { GalleryClient } from './GalleryClient';
 import { ModalInteractionProvider } from './ModalInteractionProvider';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
+import { resetPrefetchedRoutes } from '../navigation/prefetch';
 
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
@@ -67,11 +68,13 @@ jest.mock('./VirtualizedCharacterGrid', () => ({
     portraitVariant,
     getRouteTarget,
     onOpen,
+    onPrefetch,
   }: {
     characters: CharacterRecord[];
     portraitVariant?: 'male' | 'female';
     getRouteTarget?: (character: CharacterRecord) => { href: string; displayPath?: string };
     onOpen: (character: CharacterRecord) => void;
+    onPrefetch?: (character: CharacterRecord, trigger: 'viewport' | 'intent') => void;
   }) => (
     <ul data-testid="character-grid" data-portrait-variant={portraitVariant}>
       {characters.map((character) => (
@@ -84,6 +87,20 @@ jest.mock('./VirtualizedCharacterGrid', () => ({
             onClick={() => onOpen(character)}
           >
             {character.name}
+          </button>
+          <button
+            type="button"
+            data-testid={`prefetch-viewport-${character.name}`}
+            onClick={() => onPrefetch?.(character, 'viewport')}
+          >
+            viewport prefetch {character.name}
+          </button>
+          <button
+            type="button"
+            data-testid={`prefetch-intent-${character.name}`}
+            onClick={() => onPrefetch?.(character, 'intent')}
+          >
+            intent prefetch {character.name}
           </button>
         </li>
       ))}
@@ -187,6 +204,7 @@ describe('GalleryClient', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
+    resetPrefetchedRoutes();
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -227,6 +245,36 @@ describe('GalleryClient', () => {
     expect(screen.getByText('韩立')).toBeInTheDocument();
   });
 
+  it('keeps preserved modal background filters cleared after queued URL updates settle', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    renderGallery('?q=%E6%9E%97');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+    });
+
+    jest.advanceTimersByTime(600);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+    });
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.getByText('韩立')).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
   it('applies the global female portrait default to gallery route targets without changing the gallery URL', async () => {
     window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
 
@@ -245,6 +293,20 @@ describe('GalleryClient', () => {
       '/v51/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
     );
     expect(window.location.search).not.toContain('portrait');
+  });
+
+  it('prefetches gallery cards lightly on visibility and upgrades to full on intent', async () => {
+    const user = userEvent.setup();
+
+    renderGallery();
+
+    await user.click(screen.getByTestId('prefetch-viewport-韩立'));
+    await user.click(screen.getByTestId('prefetch-intent-韩立'));
+
+    const href = '/v51/modal/v51/characters/%E9%9F%A9%E7%AB%8B';
+    expect(prefetchMock).toHaveBeenCalledTimes(2);
+    expect(prefetchMock).toHaveBeenNthCalledWith(1, href, { onInvalidate: expect.any(Function) });
+    expect(prefetchMock).toHaveBeenNthCalledWith(2, href, { kind: 'full', onInvalidate: expect.any(Function) });
   });
 
   it('keeps portrait default outside reset filters', async () => {

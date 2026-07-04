@@ -136,7 +136,7 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.image);
   });
 
-  it('prefetches the modal route on intent and visibility without switching to the full portrait', () => {
+  it('prefetches lightly on visibility then upgrades on intent without switching portraits', () => {
     let observedElement: Element | undefined;
     let observerCallback: IntersectionObserverCallback | undefined;
     const observeMock = jest.fn((element: Element) => {
@@ -173,14 +173,16 @@ describe('CharacterCard', () => {
     expect(observeMock).toHaveBeenCalledWith(link);
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
 
-    fireEvent.mouseEnter(link);
-    fireEvent.touchStart(link);
     act(() => {
       observerCallback?.([{ isIntersecting: true, target: observedElement } as IntersectionObserverEntry], {} as IntersectionObserver);
     });
+    fireEvent.mouseEnter(link);
+    fireEvent.touchStart(link);
+    fireEvent.focus(link);
 
-    expect(prefetchMock).toHaveBeenCalledTimes(1);
-    expect(prefetchMock).toHaveBeenCalledWith(character);
+    expect(prefetchMock).toHaveBeenCalledTimes(2);
+    expect(prefetchMock).toHaveBeenNthCalledWith(1, character, 'viewport');
+    expect(prefetchMock).toHaveBeenNthCalledWith(2, character, 'intent');
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 

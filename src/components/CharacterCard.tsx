@@ -9,13 +9,15 @@ import type { VersionKey } from '../config/versions';
 import { FavoriteButton } from './FavoriteButton';
 import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 
+export type CharacterPrefetchTrigger = 'viewport' | 'intent';
+
 interface CharacterCardProps {
   character: CharacterRecord;
   version: VersionKey;
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
-  onPrefetch?: (character: CharacterRecord) => void;
+  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
   routeTarget?: {
     href: import('next').Route;
     displayPath?: import('next').Route;
@@ -82,7 +84,7 @@ function cardSummary(character: CharacterRecord): string {
 
 function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
   const openLinkRef = useRef<HTMLAnchorElement>(null);
-  const prefetchedRef = useRef(false);
+  const prefetchedTriggerRef = useRef<CharacterPrefetchTrigger | null>(null);
   const portraitAsset = characterPortraitAssetFor(character, portraitVariant);
   const imageCandidates = [
     portraitAsset.imageThumb,
@@ -98,15 +100,21 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
   const [imageFailureState, setImageFailureState] = useState({ imageSetKey, failedCount: 0 });
   const failedCount = imageFailureState.imageSetKey === imageSetKey ? imageFailureState.failedCount : 0;
   const image = !deferImage ? imageCandidates[failedCount] : undefined;
-  const prefetchRoute = useCallback(() => {
-    if (!onPrefetch || prefetchedRef.current) return;
-    prefetchedRef.current = true;
-    onPrefetch(character);
+  const canonicalHref = characterPath(version, character.name);
+  const href = routeTarget?.href ?? canonicalHref;
+  const displayHref = routeTarget?.displayPath ?? canonicalHref;
+  const prefetchKey = `${imageSetKey}:${href}`;
+  const prefetchRoute = useCallback((trigger: CharacterPrefetchTrigger) => {
+    if (!onPrefetch) return;
+    const prefetchedTrigger = prefetchedTriggerRef.current;
+    if (prefetchedTrigger === 'intent' || (prefetchedTrigger === 'viewport' && trigger === 'viewport')) return;
+    prefetchedTriggerRef.current = trigger;
+    onPrefetch(character, trigger);
   }, [character, onPrefetch]);
 
   useEffect(() => {
-    prefetchedRef.current = false;
-  }, [imageSetKey]);
+    prefetchedTriggerRef.current = null;
+  }, [prefetchKey]);
 
   useEffect(() => {
     const link = openLinkRef.current;
@@ -114,7 +122,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
 
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
-        prefetchRoute();
+        prefetchRoute('viewport');
         observer.disconnect();
       }
     }, { rootMargin: '25% 0px' });
@@ -122,10 +130,6 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
     observer.observe(link);
     return () => observer.disconnect();
   }, [onPrefetch, prefetchRoute]);
-
-  const canonicalHref = characterPath(version, character.name);
-  const href = routeTarget?.href ?? canonicalHref;
-  const displayHref = routeTarget?.displayPath ?? canonicalHref;
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
@@ -136,9 +140,9 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
         prefetch={false}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
-        onMouseEnter={prefetchRoute}
-        onFocus={prefetchRoute}
-        onTouchStart={prefetchRoute}
+        onMouseEnter={() => prefetchRoute('intent')}
+        onFocus={() => prefetchRoute('intent')}
+        onTouchStart={() => prefetchRoute('intent')}
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 

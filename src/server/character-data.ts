@@ -177,6 +177,21 @@ export async function getAllCharacterRouteParams(options: CharacterRouteParamOpt
   return params;
 }
 
+export async function getAllModalCharacterRouteParams(): Promise<CharacterRouteParams[]> {
+  const names = new Set<string>();
+
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const index = await loadDatasetIndex(version);
+    for (const character of index.characters) {
+      names.add(character.name);
+    }
+  }
+
+  return CONCRETE_VERSION_KEYS.flatMap((version) => (
+    Array.from(names, (name) => ({ version, name }))
+  ));
+}
+
 export async function getCharacterLoreLinkEntries(versionValue: unknown): Promise<CharacterModalLoreLinkEntry[]> {
   const version = requireServerVersion(versionValue);
   return getCharacterModalLoreLinkEntries(version);

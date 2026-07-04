@@ -1064,8 +1064,8 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(prefetchMock).toHaveBeenCalledWith(currentHuoModalPath(), { kind: 'full' });
-      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full' });
+      expect(prefetchMock).toHaveBeenCalledWith(currentHuoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
+      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
     });
     expect(prefetchMock).not.toHaveBeenCalledWith(currentLinModalPath(), expect.anything());
     expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();

@@ -2,6 +2,7 @@ import { stubGlobal, unstubAllGlobals } from '#test/helpers';
 import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import {
   getAllCharacterRouteParams,
+  getAllModalCharacterRouteParams,
   getCharacterByCanonicalName,
   getCharacterDetailRouteData,
   getVersionDataset,
@@ -70,6 +71,16 @@ describe('server character data', () => {
       version: 'v51',
       name: '玉灵宫圣女',
     });
+  });
+
+  it('generates modal params for characters that exist in any concrete version', async () => {
+    const params = await getAllModalCharacterRouteParams();
+    const keys = params.map((item) => `${item.version}:${item.name}`);
+
+    expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
+    expect(params).toContainEqual({ version: 'v52', name: '璃宫花火' });
+    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('keeps canonical names unique inside each version', async () => {

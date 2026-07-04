@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { CharacterCard } from './CharacterCard';
+import { CharacterCard, type CharacterPrefetchTrigger } from './CharacterCard';
 import type { VersionKey } from '../config/versions';
 import type { CharacterRecord, PortraitVariant } from '../domain/character';
 
@@ -12,7 +12,7 @@ interface VirtualizedCharacterGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
-  onPrefetch?: (character: CharacterRecord) => void;
+  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
   portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: CharacterRecord) => {
     href: import('next').Route;
