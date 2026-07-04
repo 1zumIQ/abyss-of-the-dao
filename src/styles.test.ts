@@ -184,7 +184,7 @@ describe('styles', () => {
     expect(virtualRules).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
-  it('styles fortune selection buttons as quiet high-contrast controls', () => {
+  it('styles fortune selection buttons as comfortable high-contrast controls', () => {
     const directoryRule = readRulesWithSelectorPrefix('.c-fortune-directory__link')
       .find((rule) => rule.includes('cursor: pointer;')) ?? '';
     expect(directoryRule).toContain('background: #12160f;');
@@ -198,11 +198,13 @@ describe('styles', () => {
     expect(baseRule).toContain('--fortune-btn-bg-active: #232a20;');
     expect(baseRule).toContain('min-height: var(--fortune-grid-row-height);');
     expect(baseRule).toContain('background: var(--fortune-btn-bg);');
-    expect(baseRule).toContain('--fortune-btn-text: #fffaf0;');
-    expect(baseRule).toContain('--fortune-btn-text-hover: #ffffff;');
-    expect(baseRule).toContain('--fortune-btn-text-active: #ffffff;');
-    expect(baseRule).toContain('color: var(--fortune-btn-text, #fffaf0);');
-    expect(baseRule).toContain('text-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.68);');
+    expect(baseRule).toContain('--fortune-btn-text: #e2d6c2;');
+    expect(baseRule).toContain('--fortune-btn-text-hover: #eee2cc;');
+    expect(baseRule).toContain('--fortune-btn-text-active: #f2deb4;');
+    expect(baseRule).toContain('color: var(--fortune-btn-text, #e2d6c2);');
+    expect(baseRule).toContain('font-family: var(--font-serif);');
+    expect(baseRule).toContain('font-weight: 500;');
+    expect(baseRule).toContain('text-shadow: 0 0.0625rem 0.0625rem rgba(4, 5, 3, 0.42);');
     expect(baseRule).toContain('transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, color 160ms ease, box-shadow 160ms ease;');
     expect(baseRule).not.toContain('gradient(');
     expect(readRule('.c-fortune-list__item::before')).toBe('');
@@ -211,22 +213,22 @@ describe('styles', () => {
     expect(readRule('.c-fortune-list__item:active')).toContain('transform: translateY(0.0625rem) scale(0.992);');
     expect(readRuleAfter('/* ---- Fortune reduced motion ---- */', '.c-fortune-list__item')).toContain('transition: none;');
 
-    const categorySelectors = [
-      '.c-fortune-list__item--true',
-      '.c-fortune-list__item--restricted',
-      '.c-fortune-list__item--female',
-      '.c-fortune-list__item--neutral',
-      '.c-fortune-list__item--male',
-      '.c-fortune-list__item--heavy-female',
-      '.c-fortune-list__item--heavy',
-    ];
-    for (const selector of categorySelectors) {
+    const categoryTextColors = new Map([
+      ['.c-fortune-list__item--true', ['#ddc876', '#e9d68f', '#f3dfa3']],
+      ['.c-fortune-list__item--restricted', ['#d8c9ad', '#e4d5ba', '#ecddc6']],
+      ['.c-fortune-list__item--female', ['#e6afa8', '#efbeb7', '#f6cbc5']],
+      ['.c-fortune-list__item--neutral', ['#c8d9bb', '#d4e6c7', '#def0d1']],
+      ['.c-fortune-list__item--male', ['#bed4ea', '#cce1f5', '#d9ebfb']],
+      ['.c-fortune-list__item--heavy-female', ['#dca4af', '#e8b3be', '#f2c3cc']],
+      ['.c-fortune-list__item--heavy', ['#d09aa1', '#ddaab1', '#e9bbc1']],
+    ]);
+    for (const [selector, [textColor, hoverColor, activeColor]] of categoryTextColors) {
       const categoryRule = readRule(selector);
-      const textColor = readCssCustomProperty(categoryRule, '--fortune-btn-text');
-      expect(textColor).toBe('#fffaf0');
-      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text-hover')).toBe('#ffffff');
-      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text-active')).toBe('#ffffff');
+      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text')).toBe(textColor);
+      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text-hover')).toBe(hoverColor);
+      expect(readCssCustomProperty(categoryRule, '--fortune-btn-text-active')).toBe(activeColor);
       expect(contrastRatio(textColor, '#141811')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(activeColor, '#232a20')).toBeGreaterThanOrEqual(4.5);
     }
 
     expect(readRulesWithSelectorPrefix('.c-fortune-list__item').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
