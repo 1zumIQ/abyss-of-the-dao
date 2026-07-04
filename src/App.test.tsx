@@ -514,7 +514,7 @@ describe('App', () => {
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
 
-  it('switches page versions by updating the default version preference and pushing the version route', async () => {
+  it('switches page versions by updating the default version preference and replacing the version route', async () => {
     const user = userEvent.setup();
     renderGallery();
 
@@ -524,7 +524,8 @@ describe('App', () => {
 
     await selectVersion(user, '4.9');
 
-    expect(pushMock).toHaveBeenCalledWith('/v49');
+    expect(replaceMock).toHaveBeenCalledWith('/v49');
+    expect(pushMock).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v49'));
     });
