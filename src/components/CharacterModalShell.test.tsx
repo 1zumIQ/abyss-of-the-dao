@@ -368,6 +368,7 @@ function renderShellElement({
   closeToPath,
   modalRouteScope,
   backgroundSearch,
+  initialImageSize,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -379,6 +380,7 @@ function renderShellElement({
   closeToPath?: import('next').Route;
   modalRouteScope?: 'changelog';
   backgroundSearch?: string;
+  initialImageSize?: { width: number; height: number };
 } = {}) {
   const sequenceVersion = navigationVersion ?? version;
   const navigationEntries = navigationCharacters.map((item) => ({
@@ -405,6 +407,7 @@ function renderShellElement({
             version={version}
             linkableCharacters={navigationCharacters}
             availableVersions={availableVersions}
+            initialImageSize={initialImageSize}
           />
         </ModalInteractionProvider>
       </UserPreferencesProvider>
@@ -687,6 +690,24 @@ describe('CharacterModalShell', () => {
       expect(window.location.search).toBe('?portrait=male');
     });
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-male.webp');
+  });
+
+  it('uses the active female portrait size for the initial modal frame', async () => {
+    window.history.replaceState({}, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
+
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+      initialImageSize: han.imageSize,
+    });
+
+    const dialog = screen.getByRole('dialog', { name: '韩立' });
+    expect(dialog.style.getPropertyValue('--modal-media-aspect')).toBe('0.75');
+    expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.75');
+    expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.333');
+    await waitForPreferenceHydration('v52');
   });
 
   it('preloads the current character female portrait thumbnail after opening the modal', async () => {

@@ -367,7 +367,7 @@ export function CharacterModalShell({
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterFrameStateKey);
   const [previousPortraitImageKey, setPreviousPortraitImageKey] = useState(portraitImageKey);
   const [imageFailed, setImageFailed] = useState(false);
-  const initialSize = initialImageSize ?? portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
+  const initialSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize ?? initialImageSize;
   const [mediaAspect, setMediaAspect] = useState(() => getInitialModalMediaAspect(initialSize));
   const [imageAspect, setImageAspect] = useState(() => getInitialModalImageAspect(initialSize));
   const [isLargeImageLoaded, setIsLargeImageLoaded] = useState(false);
@@ -437,7 +437,7 @@ export function CharacterModalShell({
     setIsLargeImageLoaded(false);
     setPortraitFallbackLayer(null);
     setIsPortraitSwitching(false);
-    const nextSize = initialImageSize ?? portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
+    const nextSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize ?? initialImageSize;
     setMediaAspect(getInitialModalMediaAspect(nextSize));
     setImageAspect(getInitialModalImageAspect(nextSize));
     setIsCollapsed(false);
@@ -1067,7 +1067,7 @@ export function CharacterModalShell({
   function handleImageError() {
     imageDecodeTokenRef.current += 1;
     setImageFailed(true);
-    const fallbackSize = initialImageSize ?? portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
+    const fallbackSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize ?? initialImageSize;
     setMediaAspect(getInitialModalMediaAspect(fallbackSize));
     setImageAspect(getInitialModalImageAspect(fallbackSize));
   }
