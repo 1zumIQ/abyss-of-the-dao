@@ -23,7 +23,7 @@ export type DatasetLoreIndex = {
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: LoreData['stats'];
-  entries: Array<{ id: number; category: LoreCategory; title: string; keys: string[] }>;
+  entries: Array<{ id: number; category: LoreCategory; title: string; keys: string[]; searchText: string }>;
 };
 
 export type DatasetLoreFile = {

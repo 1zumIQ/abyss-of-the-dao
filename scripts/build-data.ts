@@ -11,6 +11,7 @@ import {
 import type { CharacterData, CharacterImageSize, CharacterPortraitAsset, PortraitVariant } from '../src/domain/character';
 import type { FortuneData } from '../src/domain/fortune';
 import type { LoreData } from '../src/domain/lore';
+import { buildSearchText } from '../src/domain/searchText';
 import {
   applySourceImageOverrides,
   buildCharacterData,
@@ -535,7 +536,13 @@ function writeLoreDataset(version: ConcreteVersionKey, data: LoreData) {
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
-    entries: data.entries.map(({ id, category, title, keys }) => ({ id, category, title, keys })),
+    entries: data.entries.map(({ id, category, title, keys, rawText }) => ({
+      id,
+      category,
+      title,
+      keys,
+      searchText: buildSearchText([category, title, ...keys, rawText]),
+    })),
   });
 
   for (const entry of data.entries) {
@@ -581,7 +588,7 @@ function writeDatasetManifest(
     '  sourceVersion: ConcreteVersionKey;',
     '  generatedAt: string;',
     "  stats: LoreData['stats'];",
-    '  entries: Array<{ id: number; category: LoreCategory; title: string; keys: string[] }>;',
+    '  entries: Array<{ id: number; category: LoreCategory; title: string; keys: string[]; searchText: string }>;',
     '};',
     '',
     'export type DatasetLoreFile = {',

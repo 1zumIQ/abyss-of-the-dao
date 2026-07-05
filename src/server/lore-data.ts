@@ -18,6 +18,7 @@ export type LoreIndexEntry = {
   category: LoreCategory;
   title: string;
   keys: string[];
+  searchText?: string;
 };
 
 export type LoreCategoryGroup = {
@@ -61,6 +62,7 @@ export async function getLoreIndexRouteData(versionValue: unknown): Promise<Lore
     category: entry.category,
     title: entry.title,
     keys: [...entry.keys],
+    searchText: entry.searchText,
   }));
 
   return {

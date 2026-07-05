@@ -1,4 +1,5 @@
 import { characterAffiliations, realmSortWeight, type Affiliation, type CharacterRecord, type Gender, type RealmTier, type World } from './character';
+import { buildSearchText, matchesSearchText, normalizeSearchQuery } from './searchText';
 
 export interface CharacterFilters {
   query: string;
@@ -16,7 +17,7 @@ function searchableText(character: CharacterRecord): string {
   let text = searchCache.get(character);
   if (text !== undefined) return text;
 
-  text = [
+  text = buildSearchText([
     character.name,
     ...character.aliases,
     character.affiliation,
@@ -24,10 +25,7 @@ function searchableText(character: CharacterRecord): string {
     character.realm,
     character.realmTier,
     character.rawText,
-  ]
-    .filter(Boolean)
-    .join('\n')
-    .toLocaleLowerCase('zh-CN');
+  ]);
 
   searchCache.set(character, text);
   return text;
@@ -54,11 +52,11 @@ function getSearchMatchPriority(character: CharacterRecord, query: string): numb
 }
 
 export function filterCharacters(characters: CharacterRecord[], filters: CharacterFilters): CharacterRecord[] {
-  const query = filters.query.trim().toLocaleLowerCase('zh-CN');
+  const query = normalizeSearchQuery(filters.query);
 
   return characters
     .filter((character) => {
-      if (query && !searchableText(character).includes(query)) return false;
+      if (!matchesSearchText(searchableText(character), query)) return false;
       if (!filters.genders.has(character.gender)) return false;
       if (!filters.worlds.has(character.world)) return false;
       if (!filters.realms.has(character.realmTier)) return false;

@@ -234,6 +234,28 @@ describe('styles', () => {
     expect(readRulesWithSelectorPrefix('.c-fortune-list__item').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
+  it('keeps mobile lore search in the reader panel instead of a viewport-fixed banner', () => {
+    expect(readRule('.c-catalog-sticky-panel')).toContain('position: sticky;');
+    expect(readRule('.c-catalog-sticky-panel')).toContain('bottom: 0;');
+    expect(readRule('.c-lore-page__mobile-controls')).toContain('display: none;');
+
+    const mobileMarker = '@media (max-width: 45rem) {\n  .c-lore-page__shell {';
+
+    const mobileControlsRule = readRuleAfter(mobileMarker, '.c-lore-page__mobile-controls');
+    expect(mobileControlsRule).toContain('display: flex;');
+    expect(mobileControlsRule).not.toContain('position: fixed;');
+    expect(mobileControlsRule).not.toContain('width: min(calc(100vw');
+    expect(mobileControlsRule).not.toContain('transform: translateX');
+
+    expect(readRule('.c-lore-page__mobile-toolbar')).toContain('display: grid;');
+    expect(readRule('.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto auto;');
+    expect(readRule('.c-lore-page__mobile-toolbar .c-catalog-mobile-toolbar__search')).toContain('min-width: 0;');
+
+    const narrowMarker = '@media (max-width: 27rem)';
+    expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto;');
+    expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-status')).toContain('grid-column: 1 / -1;');
+  });
+
   it('keeps gallery loading aligned with the real shell using responsive units', () => {
     expect(readRule('.c-gallery-loading')).toContain('min-height: 100dvh;');
     expect(readRule('.c-gallery-loading__page')).toContain('opacity: 0.42;');

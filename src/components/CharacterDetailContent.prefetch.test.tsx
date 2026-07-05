@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from './MarkdownSection';
 import { LoreDirectory } from './LoreDirectory';
+import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
 import { WikiRouteHeader } from './WikiRouteHeader';
@@ -250,8 +251,8 @@ const loreGroups: LoreCategoryGroup[] = [
     category: '境界体系',
     count: 2,
     entries: [
-      { id: 10, title: '境界', category: '境界体系', keys: [] },
-      { id: 98, title: '炼气期', category: '境界体系', keys: [] },
+      { id: 10, title: '境界', category: '境界体系', keys: [], searchText: '境界\n境界体系\n境界说明' },
+      { id: 98, title: '炼气期', category: '境界体系', keys: [], searchText: '炼气期\n境界体系\n灵气淬体入门' },
     ],
   },
 ];
@@ -302,6 +303,73 @@ describe('LoreEntryPage detail route prefetching', () => {
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
     );
     expect(directoryEntryLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('filters directory entries by generated body search text', () => {
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    const searchBox = screen.getAllByRole('searchbox', { name: '搜索设定' })[0];
+    fireEvent.change(searchBox, { target: { value: '淬体' } });
+
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    expect(within(directory).getByRole('link', { name: '境界体系 1' })).toBeInTheDocument();
+    expect(within(directory).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
+    expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
+  });
+
+  it('keeps mobile lore search inside the reader panel with a filter trigger', () => {
+    const { container } = render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    const mobileControls = within(reader).getByLabelText('移动设定目录控制');
+
+    expect(mobileControls).toHaveClass('c-lore-page__mobile-controls');
+    expect(reader).toContainElement(mobileControls);
+    expect(within(mobileControls).getByRole('searchbox', { name: '搜索设定' })).toBeInTheDocument();
+    expect(within(mobileControls).getByRole('button', { name: /筛选/ })).toBeInTheDocument();
+    expect(within(mobileControls).queryByText('5.1')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-character-detail__shell > .c-lore-page__mobile-controls')).not.toBeInTheDocument();
+  });
+
+  it('keeps mobile lore controls out of the desktop directory component', () => {
+    const { container } = render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    expect(screen.queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-lore-page__mobile-controls')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-lore-directory--mobile .c-lore-directory__search')).not.toBeInTheDocument();
+  });
+
+  it('renders filtered lore search results in the reader panel while searching', () => {
+    render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    expect(within(reader).getByRole('heading', { name: '境界体系' })).toBeInTheDocument();
+
+    const searchBox = within(reader).getByRole('searchbox', { name: '搜索设定' });
+    fireEvent.change(searchBox, { target: { value: '淬体' } });
+
+    expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    expect(within(reader).queryByRole('heading', { name: '境界体系' })).not.toBeInTheDocument();
+
+    const results = within(reader).getByLabelText('设定搜索结果');
+    expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
+    expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
   });
 
   it('uses document navigation for neighboring lore entry links', () => {

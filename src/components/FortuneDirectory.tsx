@@ -1,8 +1,7 @@
 'use client';
 
-import { Search } from 'lucide-react';
 import type { FortuneCategorySummary, FortuneData } from '../domain/fortune';
-import { Input } from './ui/input';
+import { CatalogSearchField } from './CatalogSearchControls';
 import { useFortunePage } from './FortunePageProvider';
 
 type FortuneDirectoryProps = {
@@ -18,16 +17,13 @@ export function FortuneDirectory({ data }: FortuneDirectoryProps) {
         <span>气运分类</span>
         <small>{data.stats.fortuneCount} 条</small>
       </div>
-      <div className="c-fortune-directory__search">
-        <Search aria-hidden="true" className="c-fortune-directory__search-icon" />
-        <Input
-          type="search"
-          aria-label="搜索气运"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索名称或效果"
-        />
-      </div>
+      <CatalogSearchField
+        label="搜索气运"
+        value={query}
+        onValueChange={setQuery}
+        placeholder="搜索名称或效果"
+        className="c-fortune-directory__search"
+      />
       <FortuneDirectoryList
         data={data}
         selectedCategory={selectedCategory}

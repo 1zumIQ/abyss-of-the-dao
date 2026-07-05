@@ -330,7 +330,7 @@ describe('real data build', () => {
         schemaVersion: number;
         sourceVersion: string;
         stats: { loreCount: number; byCategory: Record<string, number> };
-        entries: Array<{ id: number; category: string; title: string; keys: string[] }>;
+        entries: Array<{ id: number; category: string; title: string; keys: string[]; searchText: string }>;
       };
       expect(output).toContain(
         `[lore:v52] wrote ${path.relative(root, path.join(testOutputRoot, 'src/gen/datasets/v52/lore/index.json'))}`,
@@ -343,10 +343,12 @@ describe('real data build', () => {
       const realmEntry = loreIndex.entries.find((item) => item.title === '境界');
       expect(realmEntry?.category).toBe('境界体系');
       expect(realmEntry?.keys).toEqual([]);
+      expect(realmEntry?.searchText).toContain('境界');
 
       const guanghanEntry = loreIndex.entries.find((item) => item.title === '广寒宫');
       expect(guanghanEntry?.category).toBe('势力');
       expect(guanghanEntry?.keys).toContain('广寒宫');
+      expect(guanghanEntry?.searchText).toContain('广寒宫');
       expect(loreIndex.entries.find((item) => item.title === 'DC点数判定')?.category).toBe('数值体系');
       expect(loreIndex.entries.find((item) => item.title === '妖族')?.category).toBe('种族');
       expect(loreIndex.entries.find((item) => item.title === '死亡')?.category).toBe('叙事机制');

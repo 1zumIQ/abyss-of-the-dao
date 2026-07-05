@@ -135,7 +135,8 @@ function isLoreIndexEntry(value: unknown): value is DatasetLoreIndex['entries'][
     typeof entry.category === 'string' &&
     typeof entry.title === 'string' &&
     Array.isArray(entry.keys) &&
-    entry.keys.every((key) => typeof key === 'string')
+    entry.keys.every((key) => typeof key === 'string') &&
+    typeof entry.searchText === 'string'
   );
 }
 
