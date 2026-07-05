@@ -517,6 +517,7 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   const registryKeys = registerRecords(id, index.records, allowedOrigins);
   const matcher = createTermMatcher(index);
   let scanScheduled = false;
+  const pendingScanRoots = new Set<Element>();
   const instanceRef: { current?: InternalWidgetInstance } = {};
   const observerOptions: MutationObserverInit = {
     childList: true,
@@ -530,9 +531,17 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
       return;
     }
 
+    runScan(currentInstance);
+  };
+
+  const runScan = (currentInstance: InternalWidgetInstance, scanRoots?: Iterable<Element>): void => {
     observer.disconnect();
     try {
-      scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot, id);
+      if (scanRoots) {
+        scanElements(scanRoots, matcher, options.maxMatchesPerRoot, id);
+      } else {
+        scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot, id);
+      }
     } finally {
       observer.takeRecords();
       if (!currentInstance.disposed && instances.has(id)) {
@@ -541,22 +550,35 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
     }
   };
 
-  const scheduleRefresh = (): void => {
+  const scheduleRefresh = (scanRoots: Iterable<Element>): void => {
+    for (const scanRoot of scanRoots) {
+      pendingScanRoots.add(scanRoot);
+    }
+    if (pendingScanRoots.size === 0) {
+      return;
+    }
     if (scanScheduled) {
       return;
     }
     scanScheduled = true;
     queueMicrotask(() => {
       scanScheduled = false;
-      if (instances.has(id)) {
-        refresh();
+      const currentInstance = instanceRef.current;
+      if (currentInstance && !currentInstance.disposed && instances.has(id)) {
+        const scanRoots = Array.from(pendingScanRoots);
+        pendingScanRoots.clear();
+        runScan(currentInstance, scanRoots);
+      } else {
+        pendingScanRoots.clear();
       }
     });
   };
 
   const observer = new MutationObserver((mutationRecords) => {
-    clearProcessedStateForMutations(root, options.messageSelector, mutationRecords);
-    scheduleRefresh();
+    const affectedRoots = collectAffectedScanRootsForMutations(root, options.messageSelector, mutationRecords);
+    if (affectedRoots.size > 0) {
+      scheduleRefresh(affectedRoots);
+    }
   });
   const instance: InternalWidgetInstance = {
     id,
@@ -665,8 +687,17 @@ function scanRoot(
   maxMatchesPerRoot: number | undefined,
   instanceId: string,
 ): number {
+  return scanElements(collectScanRoots(root, selector), matcher, maxMatchesPerRoot, instanceId);
+}
+
+function scanElements(
+  elements: Iterable<Element>,
+  matcher: TermMatcher,
+  maxMatchesPerRoot: number | undefined,
+  instanceId: string,
+): number {
   let replacementCount = 0;
-  for (const element of collectScanRoots(root, selector)) {
+  for (const element of elements) {
     const result = scanElementForTerms(element, matcher, { maxMatchesPerRoot });
     replacementCount += result.replacementCount;
     stampTermElements(element, instanceId);
@@ -693,14 +724,18 @@ function collectScanRoots(root: Document | DocumentFragment | Element, selector:
   return Array.from(root.children);
 }
 
-function clearProcessedStateForMutations(
+function collectAffectedScanRootsForMutations(
   root: Document | DocumentFragment | Element,
   selector: string | undefined,
   mutationRecords: MutationRecord[],
-): void {
+): Set<Element> {
   const roots = new Set<Element>();
 
   for (const mutationRecord of mutationRecords) {
+    if (isWidgetOwnedMutationRecord(mutationRecord)) {
+      continue;
+    }
+
     addAffectedScanRoot(roots, root, selector, mutationRecord.target);
     mutationRecord.addedNodes.forEach((node) => {
       addAffectedScanRoot(roots, root, selector, node);
@@ -708,6 +743,7 @@ function clearProcessedStateForMutations(
   }
 
   roots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
+  return roots;
 }
 
 function addAffectedScanRoot(
@@ -725,6 +761,29 @@ function addAffectedScanRoot(
   if (scanRoot) {
     roots.add(scanRoot);
   }
+}
+
+function isWidgetOwnedMutationRecord(mutationRecord: MutationRecord): boolean {
+  if (mutationRecord.type !== 'childList') {
+    return false;
+  }
+
+  const changedNodes = [
+    ...Array.from(mutationRecord.addedNodes),
+    ...Array.from(mutationRecord.removedNodes),
+  ];
+  return changedNodes.length > 0 && changedNodes.every(isWidgetOwnedNode);
+}
+
+function isWidgetOwnedNode(node: Node): boolean {
+  if (!(node instanceof Element)) {
+    return false;
+  }
+
+  const tagName = node.tagName.toLowerCase();
+  return tagName === 'dao-term-popover'
+    || tagName === 'dao-modal-frame'
+    || node.hasAttribute(WIDGET_ID_ATTRIBUTE);
 }
 
 function findScanRootForElement(
