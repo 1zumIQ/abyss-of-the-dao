@@ -5,6 +5,7 @@ import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreCategory, LoreRecord } from '../domain/lore';
 import { markdownPlainTextSummary } from '../domain/markdownSummary';
 import { loreCategoryPath, loreEntryPath } from '../domain/loreRoute';
+import { withLoreSearchQuery } from '../domain/loreSearchRoute';
 import type { LoreCategoryGroup, LoreCharacterLink, LoreIndexEntry } from '../server/lore-data';
 import { MarkdownSection } from './MarkdownSection';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
@@ -53,18 +54,20 @@ function LoreEntryCardList({
   entries,
   label,
   showCategory = false,
+  searchQuery = '',
 }: {
   version: VersionKey;
   entries: readonly LoreEntryCardEntry[];
   label: string;
   showCategory?: boolean;
+  searchQuery?: string;
 }) {
   return (
     <div className="c-lore-entry-list" aria-label={label}>
       {entries.map((entry) => (
         <article className="c-lore-entry-card" key={entry.id}>
           <div className="c-lore-entry-card__header">
-            <a href={loreEntryPath(version, entry)} className="c-lore-entry-card__title">
+            <a href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)} className="c-lore-entry-card__title">
               {entry.title}
             </a>
             <span className="c-lore-entry-card__id">
@@ -174,6 +177,7 @@ export function LoreSearchResultsPage({ version, entries, totalCount, query }: L
           entries={entries}
           label="设定搜索结果"
           showCategory
+          searchQuery={query}
         />
       ) : (
         <div className="c-empty-state" role="status">
