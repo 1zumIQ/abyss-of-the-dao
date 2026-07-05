@@ -126,6 +126,13 @@ describe('real data build', () => {
     expect(data52.stats.missingGenderCount).toBe(0);
     expect(data51.stats.missingRealmCount).toBe(0);
     expect(data52.stats.missingRealmCount).toBe(0);
+    for (const data of [data49, data50, data51, data52]) {
+      const dayan = data.characters.find((item) => item.name === '大衍');
+      expect(dayan).toMatchObject({
+        gender: '女',
+      });
+      expect(dayan?.rawText).toContain('老妪');
+    }
     expect(data52.characters.length).toBeLessThanOrEqual(180);
     expect(
       data51.characters.some((item) => item.name !== '孔灵月' && /地点|势力|物品|灵宠|秘境/.test(item.sourceComment)),
