@@ -57,6 +57,7 @@ const TERM_ID_ATTRIBUTE = 'data-term-id';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
+const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 
 const state = getWidgetState();
 const instances = state.instances;
@@ -478,7 +479,7 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    frameWindow.postMessage({ source: 'daoyuan-widget', version: 1, type }, targetOrigin);
+    frameWindow.postMessage({ source: EMBED_MESSAGE_SOURCE, version: 1, type }, targetOrigin);
   }
 
   private showFallback = (): void => {
@@ -1302,7 +1303,7 @@ function isEmbedCloseMessage(value: unknown): boolean {
   }
 
   const message = value as { source?: unknown; version?: unknown; type?: unknown };
-  return message.source === 'daoyuan-embed'
+  return message.source === EMBED_MESSAGE_SOURCE
     && message.version === 1
     && message.type === 'close';
 }
