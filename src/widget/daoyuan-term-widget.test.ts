@@ -63,6 +63,12 @@ function stubIframeWindow(iframe: HTMLIFrameElement): Window {
   return fakeWindow;
 }
 
+function expectDaoTermControlFocused(term: HTMLElement): void {
+  const button = term.shadowRoot!.querySelector<HTMLButtonElement>('button')!;
+  expect(term.shadowRoot!.activeElement).toBe(button);
+  expect(document.activeElement).toBe(term);
+}
+
 async function installAndOpenModal(): Promise<{
   term: HTMLElement;
   frame: HTMLElement;
@@ -370,7 +376,6 @@ describe('DaoYuanTermWidget browser API', () => {
     const iframeFocusSpy = jest.spyOn(HTMLIFrameElement.prototype, 'focus');
 
     const { term, iframe } = await installAndOpenModal();
-    term.tabIndex = 0;
     const iframeWindow = stubIframeWindow(iframe);
 
     expect(iframeFocusSpy).toHaveBeenCalled();
@@ -389,7 +394,7 @@ describe('DaoYuanTermWidget browser API', () => {
       'https://daoyuan.mayuworld.com',
     );
     expect(document.querySelector('dao-modal-frame')).toBeNull();
-    expect(document.activeElement).toBe(term);
+    expectDaoTermControlFocused(term);
   });
 
   it('renders a canonical fallback link when the iframe fails to load', async () => {
@@ -505,7 +510,6 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
-    term.tabIndex = 0;
     term.click();
 
     const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
@@ -514,12 +518,11 @@ describe('DaoYuanTermWidget browser API', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
     expect(document.querySelector('dao-term-popover')).toBeNull();
-    expect(document.activeElement).toBe(term);
+    expectDaoTermControlFocused(term);
   });
 
   it('only closes modal frames for valid close messages from the embedded iframe origin and source', async () => {
     const { term, frame, iframe } = await installAndOpenModal();
-    term.tabIndex = 0;
     const iframeWindow = stubIframeWindow(iframe);
     const closeMessage = { source: 'daoyuan-embed', version: 1, type: 'close' };
 
@@ -543,7 +546,7 @@ describe('DaoYuanTermWidget browser API', () => {
       source: iframeWindow,
     }));
     expect(document.querySelector('dao-modal-frame')).toBeNull();
-    expect(document.activeElement).toBe(term);
+    expectDaoTermControlFocused(term);
   });
 });
 

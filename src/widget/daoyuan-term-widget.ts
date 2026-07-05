@@ -73,6 +73,16 @@ class DaoTermElement extends HTMLElement {
     this.render();
   }
 
+  focus(options?: FocusOptions): void {
+    const button = this.shadowRoot?.querySelector<HTMLButtonElement>('button');
+    if (button) {
+      button.focus(options);
+      return;
+    }
+
+    super.focus(options);
+  }
+
   private handleClick = (event: Event): void => {
     event.preventDefault();
     event.stopPropagation();
