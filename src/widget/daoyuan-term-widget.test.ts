@@ -15,6 +15,8 @@ const termIndex: TermIndex = {
       summary: '广寒宫圣女',
       href: 'https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA',
       embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+      imageThumb: 'https://daoyuan.mayuworld.com/characters/v52/images/%E6%9E%97%E9%9B%AA.thumb.webp?variant=small&v=1',
+      imageThumbSize: { width: 240, height: 320 },
       priority: 10,
     },
   ],
@@ -67,5 +69,26 @@ describe('DaoYuanTermWidget browser API', () => {
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
       .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+  });
+
+  it('renders popover kind metadata and optional thumbnail', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+
+    const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
+    const thumbnail = popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]');
+
+    expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('Character');
+    expect(thumbnail?.getAttribute('src'))
+      .toBe('https://daoyuan.mayuworld.com/characters/v52/images/%E6%9E%97%E9%9B%AA.thumb.webp?variant=small&v=1');
+    expect(thumbnail?.getAttribute('alt')).toBe('林雪');
+    expect(thumbnail?.getAttribute('width')).toBe('240');
+    expect(thumbnail?.getAttribute('height')).toBe('320');
   });
 });

@@ -166,6 +166,8 @@ class DaoTermPopoverElement extends HTMLElement {
     const summary = this.record.summary?.trim()
       ? `<p class="summary">${escapeHtml(this.record.summary.trim())}</p>`
       : '';
+    const thumbnail = thumbnailMarkup(this.record);
+    const kindLabel = kindLabelForRecord(this.record);
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -188,6 +190,45 @@ class DaoTermPopoverElement extends HTMLElement {
           max-block-size: min(70dvh, 32rem);
           overflow: auto;
           padding: 0.875rem;
+        }
+
+        .content {
+          align-items: flex-start;
+          display: flex;
+          gap: 0.75rem;
+        }
+
+        .thumbnail {
+          aspect-ratio: 3 / 4;
+          background: #f3f4f6;
+          border-radius: 0.625rem;
+          flex: 0 0 min(7rem, 34%);
+          inline-size: min(7rem, 34%);
+          object-fit: cover;
+        }
+
+        .body {
+          min-inline-size: 0;
+        }
+
+        .meta {
+          align-items: center;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.375rem;
+          margin-block-end: 0.375rem;
+        }
+
+        .kind {
+          background: rgba(15, 118, 110, 0.1);
+          border: 0.0625rem solid rgba(15, 118, 110, 0.22);
+          border-radius: 999rem;
+          color: #0f766e;
+          font-size: 0.75rem;
+          font-weight: 700;
+          line-height: 1.2;
+          padding-block: 0.1875rem;
+          padding-inline: 0.5rem;
         }
 
         .title {
@@ -238,6 +279,12 @@ class DaoTermPopoverElement extends HTMLElement {
           cursor: pointer;
         }
 
+        .embed-button {
+          border-radius: 999rem;
+          inline-size: 2.25rem;
+          padding-inline: 0;
+        }
+
         a:focus-visible,
         button:focus-visible {
           outline: 0.125rem solid #0f766e;
@@ -245,11 +292,21 @@ class DaoTermPopoverElement extends HTMLElement {
         }
       </style>
       <article class="card" role="dialog" aria-label="${escapeHtml(this.record.title)}">
-        <h2 class="title">${escapeHtml(this.record.title)}</h2>
-        ${summary}
-        <div class="actions">
-          <a href="${escapeHtml(this.record.href)}" target="_blank" rel="noopener noreferrer">Open full page</a>
-          <button type="button" data-open-embed>Open embed</button>
+        <div class="content">
+          ${thumbnail}
+          <div class="body">
+            <div class="meta">
+              <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
+            </div>
+            <h2 class="title">${escapeHtml(this.record.title)}</h2>
+            ${summary}
+            <div class="actions">
+              <a href="${escapeHtml(this.record.href)}" target="_blank" rel="noopener noreferrer">Open full page</a>
+              <button class="embed-button" type="button" data-open-embed aria-label="Open embed">
+                <span aria-hidden="true">&#8599;</span>
+              </button>
+            </div>
+          </div>
         </div>
       </article>
     `;
@@ -540,6 +597,41 @@ function collectScanRoots(root: Document | DocumentFragment | Element, selector:
 
 function normalizeRoot(root: InstallOptions['root']): Document | DocumentFragment | Element {
   return root ?? document.body ?? document.documentElement;
+}
+
+function kindLabelForRecord(record: TermRecord): string {
+  if (record.kind === 'character') {
+    return 'Character';
+  }
+
+  const category = record.category?.trim();
+  return category ? `Lore - ${category}` : 'Lore';
+}
+
+function thumbnailMarkup(record: TermRecord): string {
+  const imageThumb = record.imageThumb?.trim();
+  if (!imageThumb) {
+    return '';
+  }
+
+  const width = safePositiveInteger(record.imageThumbSize?.width);
+  const height = safePositiveInteger(record.imageThumbSize?.height);
+  const widthAttribute = width ? ` width="${width}"` : '';
+  const heightAttribute = height ? ` height="${height}"` : '';
+
+  return `<img class="thumbnail" data-thumbnail src="${escapeHtml(imageThumb)}" alt="${escapeHtml(record.title)}"${widthAttribute}${heightAttribute} loading="lazy" decoding="async" />`;
+}
+
+function safePositiveInteger(value: number | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Number.isFinite(value)) {
+    return undefined;
+  }
+
+  const integer = Math.trunc(value);
+  return integer > 0 ? integer : undefined;
 }
 
 function openTermPopover(termElement: HTMLElement): void {
