@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act } from 'react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from './MarkdownSection';
 import { LoreDirectory } from './LoreDirectory';
@@ -11,9 +12,11 @@ import type { LoreCategoryGroup, LoreIndexEntry } from '../server/lore-data';
 import type { LoreRecord } from '../domain/lore';
 
 const mockUsePathname = jest.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+const mockUseSearchParams = jest.fn(() => new URLSearchParams(window.location.search));
 
 jest.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => mockUseSearchParams(),
 }));
 
 jest.mock('next/link', () => {
@@ -275,6 +278,7 @@ const loreEntry = {
 describe('LoreEntryPage detail route prefetching', () => {
   beforeEach(() => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
   it('prefetches fixed directory overview links only after user intent', () => {
@@ -318,6 +322,8 @@ describe('LoreEntryPage detail route prefetching', () => {
   });
 
   it('keeps mobile lore search inside the reader panel with a filter trigger', () => {
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
     const { container } = render(
       <LoreCatalogShell version="v51" groups={loreGroups}>
         <LoreCategoryPage
@@ -348,6 +354,8 @@ describe('LoreEntryPage detail route prefetching', () => {
   });
 
   it('renders filtered lore search results in the reader panel while searching', () => {
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
     render(
       <LoreCatalogShell version="v51" groups={loreGroups}>
         <LoreCategoryPage
@@ -370,6 +378,115 @@ describe('LoreEntryPage detail route prefetching', () => {
     const results = within(reader).getByLabelText('设定搜索结果');
     expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
+  });
+
+  it('restores lore search text from the URL when returning to a filtered page', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB?q=%E6%B7%AC%E4%BD%93',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
+  });
+
+  it('preserves lore search text in result links and shows detail content after entering a term', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB?q=%E6%B7%AC%E4%BD%93',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    const { rerender } = render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+
+    const resultLink = within(reader).getByRole('link', { name: '炼气期' });
+    expect(resultLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
+    );
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
+    );
+
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    rerender(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreEntryPage
+          version="v51"
+          entries={loreEntries}
+          characterLinks={[baseCharacter]}
+          entry={{ ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' }}
+          previousEntry={loreEntries[0]}
+          nextEntry={null}
+        />
+      </LoreCatalogShell>,
+    );
+
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
+    expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+  });
+
+  it('stores lore search text in the current URL entry without changing the route filter', () => {
+    window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    const searchBox = within(reader).getByRole('searchbox', { name: '搜索设定' });
+    fireEvent.change(searchBox, { target: { value: '淬体' } });
+
+    expect(window.location.pathname).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('淬体');
+
+    fireEvent.change(searchBox, { target: { value: '' } });
+    expect(new URLSearchParams(window.location.search).has('q')).toBe(false);
   });
 
   it('uses document navigation for neighboring lore entry links', () => {

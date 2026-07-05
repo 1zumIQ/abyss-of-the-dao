@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreCategory } from '../domain/lore';
 import { decodeLoreRouteSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug } from '../domain/loreRoute';
+import { withLoreSearchQuery } from '../domain/loreSearchRoute';
 import { filterLoreGroups } from '../domain/filterLore';
 import { normalizeSearchQuery } from '../domain/searchText';
 import type { LoreCategoryGroup } from '../server/lore-data';
@@ -88,6 +89,7 @@ export function LoreDirectory({
         currentCategory={currentRoute.category}
         currentEntryId={currentRoute.entryId}
         isSearching={Boolean(normalizedQuery)}
+        searchQuery={currentQuery}
       />
     </aside>
   );
@@ -150,6 +152,7 @@ export function LoreMobileControls({
           currentCategory={currentRoute.category}
           currentEntryId={currentRoute.entryId}
           isSearching={Boolean(normalizedQuery)}
+          searchQuery={query}
         />
       </CatalogMobileToolbar>
     </CatalogStickyPanel>
@@ -162,17 +165,19 @@ function LoreDirectoryList({
   currentCategory,
   currentEntryId,
   isSearching,
+  searchQuery = '',
 }: {
   version: VersionKey;
   groups: LoreCategoryGroup[];
   currentCategory?: LoreCategory;
   currentEntryId?: number;
   isSearching: boolean;
+  searchQuery?: string;
 }) {
   return (
     <nav className="c-lore-directory__nav" aria-label="设定目录">
       <IntentPrefetchLink
-        href={loreIndexPath(version) as import('next').Route}
+        href={withLoreSearchQuery(loreIndexPath(version), searchQuery) as import('next').Route}
         className="c-lore-directory__home-link"
         aria-current={!currentCategory ? 'page' : undefined}
       >
@@ -184,7 +189,7 @@ function LoreDirectoryList({
           return (
             <section key={group.category} className="c-lore-directory__group">
               <IntentPrefetchLink
-                href={loreCategoryPath(version, group.category) as import('next').Route}
+                href={withLoreSearchQuery(loreCategoryPath(version, group.category), searchQuery) as import('next').Route}
                 className="c-lore-directory__category-link"
                 aria-current={isCurrentCategory && !currentEntryId ? 'page' : undefined}
               >
@@ -197,7 +202,7 @@ function LoreDirectoryList({
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
                       <a
-                        href={loreEntryPath(version, entry)}
+                        href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)}
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
                       >
