@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ClipboardEvent, type ComponentPropsWithoutRef, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as ReactMarkdownModule from 'react-markdown';
 import type { Components } from 'react-markdown';
 import * as remarkBreaksModule from 'remark-breaks';
@@ -21,6 +21,10 @@ import {
   remarkTermLinks,
   type MarkdownTermLink,
 } from './markdownTermLinks';
+import {
+  copyMarkdownSelectionToClipboard,
+  createMarkdownSelectionCopyState,
+} from './markdownSelectionCopy';
 
 export type { MarkdownTermLink } from './markdownTermLinks';
 
@@ -65,6 +69,10 @@ const defaultUrlTransform = ReactMarkdownModule.defaultUrlTransform;
 const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
   remarkBreaksModule.default ?? remarkBreaksModule,
 );
+
+type MarkdownAnchorProps = ComponentPropsWithoutRef<'a'> & {
+  node?: unknown;
+};
 
 function characterUrlTransform(url: string): string {
   return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(LORE_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
@@ -114,6 +122,7 @@ export function MarkdownSection({
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
+  const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
   const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
   const loreLinkByTerm = useMemo(() => linkMapFromTerms(loreLinks), [loreLinks]);
   const characterTermNames = useMemo(
@@ -139,8 +148,9 @@ export function MarkdownSection({
     if (loreNamePattern) {
       plugins.push(remarkTermLinks(loreNamePattern, loreExcludeNames, LORE_LINK_PROTOCOL));
     }
+    plugins.push(markdownCopyState.plugin);
     return plugins;
-  }, [characterExcludeNames, linkCharacters, loreExcludeNames, loreNamePattern, namePattern, shareHighlightCandidates]);
+  }, [characterExcludeNames, linkCharacters, loreExcludeNames, loreNamePattern, markdownCopyState, namePattern, shareHighlightCandidates]);
 
   const components = useMemo<Components>(
     () => ({
@@ -150,7 +160,7 @@ export function MarkdownSection({
       h4: 'h4',
       h5: 'h4',
       h6: 'h4',
-      a: ({ href, children }: { href?: string; children?: ReactNode }) => {
+      a: ({ href, children, node: _node, ...anchorProps }: MarkdownAnchorProps) => {
         if (href?.startsWith(SHARE_HIGHLIGHT_PROTOCOL)) {
           return (
             <SharedFragmentHighlight
@@ -169,6 +179,7 @@ export function MarkdownSection({
             if (onNavigateCharacterLink) {
               return (
                 <a
+                  {...anchorProps}
                   href={characterLink.href}
                   className="c-character-link"
                   onClick={(event) => {
@@ -182,19 +193,20 @@ export function MarkdownSection({
             }
             if (termLinkNavigation === 'document') {
               return (
-                <a href={characterLink.href} className="c-character-link">
+                <a {...anchorProps} href={characterLink.href} className="c-character-link">
                   {children}
                 </a>
               );
             }
             return (
-              <IntentPrefetchLink href={characterLink.href as import('next').Route} className="c-character-link">
+              <IntentPrefetchLink {...anchorProps} href={characterLink.href as import('next').Route} className="c-character-link">
                 {children}
               </IntentPrefetchLink>
             );
           }
           return (
             <a
+              {...anchorProps}
               className="c-character-link"
               role="button"
               tabIndex={0}
@@ -220,6 +232,7 @@ export function MarkdownSection({
             if (onNavigateLoreLink) {
               return (
                 <a
+                  {...anchorProps}
                   href={loreLink.href}
                   className="c-lore-link"
                   onClick={(event) => {
@@ -233,19 +246,19 @@ export function MarkdownSection({
             }
             if (termLinkNavigation === 'document') {
               return (
-                <a href={loreLink.href} className="c-lore-link">
+                <a {...anchorProps} href={loreLink.href} className="c-lore-link">
                   {children}
                 </a>
               );
             }
             return (
-              <IntentPrefetchLink href={loreLink.href as import('next').Route} className="c-lore-link">
+              <IntentPrefetchLink {...anchorProps} href={loreLink.href as import('next').Route} className="c-lore-link">
                 {children}
               </IntentPrefetchLink>
             );
           }
         }
-        return <a href={href}>{children}</a>;
+        return <a {...anchorProps} href={href}>{children}</a>;
       },
     }),
     [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal, termLinkNavigation],
@@ -271,6 +284,14 @@ export function MarkdownSection({
     onFragmentSelectionChange(text);
   }, [isFragmentShareOpen, onFragmentSelectionChange, value]);
 
+  const handleCopy = useCallback((event: ClipboardEvent<HTMLElement>) => {
+    copyMarkdownSelectionToClipboard({
+      event: event.nativeEvent,
+      root: sectionRef.current,
+      state: markdownCopyState,
+    });
+  }, [markdownCopyState]);
+
   useEffect(() => {
     if (!value) return;
     if (!onFragmentSelectionChange) return;
@@ -293,6 +314,7 @@ export function MarkdownSection({
     <section
       ref={sectionRef}
       className="c-character-modal__markdown-section"
+      onCopy={handleCopy}
       onMouseUp={() => window.setTimeout(updateFragmentSelection, 0)}
       onKeyUp={updateFragmentSelection}
     >
