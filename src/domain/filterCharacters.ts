@@ -1,5 +1,5 @@
 import { characterAffiliations, realmSortWeight, type Affiliation, type CharacterRecord, type Gender, type RealmTier, type World } from './character';
-import { buildSearchText, matchesSearchText, normalizeSearchQuery } from './searchText';
+import { buildSearchText, matchesSearchText, normalizeSearchQuery, searchMatchPriority } from './searchText';
 
 export interface CharacterFilters {
   query: string;
@@ -32,23 +32,17 @@ function searchableText(character: CharacterRecord): string {
 }
 
 function getSearchMatchPriority(character: CharacterRecord, query: string): number {
-  if (!query) return 0;
-
-  const nameLower = character.name.toLocaleLowerCase('zh-CN');
-  if (nameLower === query) return 1;
-  if (nameLower.includes(query)) return 2;
-
-  const importantInfo = [
-    ...character.aliases,
-    character.affiliation,
-    ...characterAffiliations(character),
-    character.realm,
-    character.realmTier
-  ].filter(Boolean).join('\n').toLocaleLowerCase('zh-CN');
-
-  if (importantInfo.includes(query)) return 3;
-
-  return 4;
+  return searchMatchPriority(query, {
+    primaryText: character.name,
+    importantParts: [
+      ...character.aliases,
+      character.affiliation,
+      ...characterAffiliations(character),
+      character.realm,
+      character.realmTier,
+    ],
+    fullText: searchableText(character),
+  });
 }
 
 export function filterCharacters(characters: CharacterRecord[], filters: CharacterFilters): CharacterRecord[] {

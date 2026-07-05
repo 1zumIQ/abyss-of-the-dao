@@ -1,5 +1,5 @@
 import type { LoreCategory } from './lore';
-import { buildSearchText, filterBySearchText } from './searchText';
+import { buildSearchText, matchesSearchText, searchMatchPriority } from './searchText';
 
 export type SearchableLoreEntry = {
   id: number;
@@ -17,14 +17,38 @@ export type SearchableLoreGroup<TEntry extends SearchableLoreEntry> = {
 };
 
 export function loreEntrySearchText(entry: SearchableLoreEntry): string {
-  return entry.searchText ?? buildSearchText([entry.category, entry.title, ...entry.keys, entry.rawText]);
+  return buildSearchText([entry.category, entry.title, ...entry.keys, entry.searchText, entry.rawText]);
+}
+
+export function loreEntrySearchMatchPriority(
+  entry: SearchableLoreEntry,
+  normalizedQuery: string,
+): number {
+  return searchMatchPriority(normalizedQuery, {
+    primaryText: entry.title,
+    importantParts: [entry.category, ...entry.keys],
+    fullText: loreEntrySearchText(entry),
+  });
 }
 
 export function filterLoreEntries<TEntry extends SearchableLoreEntry>(
   entries: readonly TEntry[],
   normalizedQuery: string,
 ): TEntry[] {
-  return filterBySearchText(entries, normalizedQuery, loreEntrySearchText);
+  if (!normalizedQuery) return [...entries];
+
+  return entries
+    .map((entry, index) => ({
+      entry,
+      index,
+      priority: loreEntrySearchMatchPriority(entry, normalizedQuery),
+    }))
+    .filter(({ entry }) => matchesSearchText(loreEntrySearchText(entry), normalizedQuery))
+    .sort((a, b) => {
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      return a.index - b.index;
+    })
+    .map(({ entry }) => entry);
 }
 
 export function filterLoreGroups<TEntry extends SearchableLoreEntry>(
