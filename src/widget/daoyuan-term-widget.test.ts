@@ -40,6 +40,20 @@ async function flushObserverMicrotasks(): Promise<void> {
   await Promise.resolve();
 }
 
+function rectAt(left: number, top = 16): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + 40,
+    bottom: top + 20,
+    width: 40,
+    height: 20,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
 describe('DaoYuanTermWidget browser API', () => {
   beforeEach(async () => {
     jest.resetModules();
@@ -148,6 +162,25 @@ describe('DaoYuanTermWidget browser API', () => {
     } finally {
       queryAllSpy.mockRestore();
     }
+  });
+
+  it('highlights configured message roots inside appended wrapper subtrees', async () => {
+    document.body.innerHTML = '<main id="messages"></main>';
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'mes';
+    wrapper.innerHTML = '<div class="mes_text">林雪出现</div>';
+    document.querySelector('#messages')!.append(wrapper);
+    await flushObserverMicrotasks();
+
+    expect(wrapper.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
   it('uninstall unwraps highlights, makes stale refresh inert, and allows reinstall', async () => {
@@ -345,6 +378,70 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(popoverRoot.querySelector('[data-thumbnail]')).toBeNull();
     expect(popoverRoot.querySelector('[data-open-embed]')).toBeNull();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
+  });
+
+  it('does not render thumbnail URLs outside allowed origins', async () => {
+    const alienThumbnailIndex = termIndexWithRecord({
+      imageThumb: 'https://evil.example/thumb.png',
+    });
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(alienThumbnailIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+
+    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-thumbnail]')).toBeNull();
+  });
+
+  it('repositions open popovers on viewport changes', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    let left = 32;
+    term.getBoundingClientRect = jest.fn(() => rectAt(left));
+
+    term.click();
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
+    const initialPosition = popover.style.insetInlineStart;
+    left = 96;
+
+    window.dispatchEvent(new Event('resize'));
+
+    expect(popover.style.insetInlineStart).not.toBe(initialPosition);
+  });
+
+  it('restores focus to the activating term when a popover closes with Escape', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    term.tabIndex = 0;
+    term.click();
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
+    popover.shadowRoot!.querySelector<HTMLButtonElement>('[data-open-embed]')!.focus();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(document.querySelector('dao-term-popover')).toBeNull();
+    expect(document.activeElement).toBe(term);
   });
 
   it('only closes modal frames for valid close messages from the embedded iframe origin and source', async () => {
