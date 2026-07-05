@@ -383,14 +383,14 @@ describe('DaoYuanTermWidget browser API', () => {
     iframe.dispatchEvent(new Event('load'));
 
     expect(iframeWindow.postMessage).toHaveBeenCalledWith(
-      { source: 'daoyuan-widget', version: 1, type: 'focus-request' },
+      { source: 'daoyuan-embed', version: 1, type: 'focus-request' },
       'https://daoyuan.mayuworld.com',
     );
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
     expect(iframeWindow.postMessage).toHaveBeenCalledWith(
-      { source: 'daoyuan-widget', version: 1, type: 'close-request' },
+      { source: 'daoyuan-embed', version: 1, type: 'close-request' },
       'https://daoyuan.mayuworld.com',
     );
     expect(document.querySelector('dao-modal-frame')).toBeNull();
