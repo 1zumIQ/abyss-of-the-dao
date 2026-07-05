@@ -102,6 +102,54 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelectorAll('dao-term')).toHaveLength(2);
   });
 
+  it('ignores widget-owned transient UI mutations for broad root installs', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪出现，林雪又出现</div></main>';
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      origin: 'https://daoyuan.mayuworld.com',
+      maxMatchesPerRoot: 1,
+    });
+    await flushObserverMicrotasks();
+
+    expect(document.querySelectorAll('dao-term')).toHaveLength(1);
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(document.querySelector('dao-term-popover')).not.toBeNull();
+    await flushObserverMicrotasks();
+
+    expect(document.querySelectorAll('dao-term')).toHaveLength(1);
+  });
+
+  it('refreshes only affected configured roots after external mutations', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div id="changed" class="mes_text">没有术语</div>
+        <div id="unchanged" class="mes_text">也没有术语</div>
+      </main>
+    `;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const queryAllSpy = jest.spyOn(document.body, 'querySelectorAll');
+    try {
+      document.querySelector('#changed')!.append(document.createTextNode('，林雪出现'));
+      await flushObserverMicrotasks();
+
+      expect(queryAllSpy).not.toHaveBeenCalledWith('.mes_text');
+      expect(document.querySelector('#changed dao-term')?.textContent).toBe('林雪');
+      expect(document.querySelector('#unchanged dao-term')).toBeNull();
+    } finally {
+      queryAllSpy.mockRestore();
+    }
+  });
+
   it('uninstall unwraps highlights, makes stale refresh inert, and allows reinstall', async () => {
     const instance = await window.DaoYuanTermWidget.install({
       root: document.body,
