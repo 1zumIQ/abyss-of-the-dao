@@ -122,7 +122,7 @@ class DaoTermElement extends HTMLElement {
 
 class DaoTermPopoverElement extends HTMLElement {
   private registeredRecord?: RegisteredTermRecord;
-  private anchor?: Element;
+  private anchor?: HTMLElement;
 
   constructor() {
     super();
@@ -133,6 +133,8 @@ class DaoTermPopoverElement extends HTMLElement {
     this.render();
     this.ownerDocument.addEventListener('pointerdown', this.handleOutsidePointerDown, true);
     this.ownerDocument.addEventListener('keydown', this.handleKeyDown);
+    this.ownerDocument.defaultView?.addEventListener('resize', this.handleViewportChange);
+    this.ownerDocument.defaultView?.addEventListener('scroll', this.handleViewportChange, true);
     if (this.anchor) {
       positionPopover(this, this.anchor);
     }
@@ -141,23 +143,31 @@ class DaoTermPopoverElement extends HTMLElement {
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('pointerdown', this.handleOutsidePointerDown, true);
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
+    this.ownerDocument.defaultView?.removeEventListener('resize', this.handleViewportChange);
+    this.ownerDocument.defaultView?.removeEventListener('scroll', this.handleViewportChange, true);
   }
 
   setRecord(record: RegisteredTermRecord, anchor: Element): void {
     this.registeredRecord = record;
-    this.anchor = anchor;
+    this.anchor = anchor instanceof HTMLElement ? anchor : undefined;
     this.render();
   }
 
   private handleOutsidePointerDown = (event: PointerEvent): void => {
     if (!event.composedPath().includes(this)) {
-      this.remove();
+      this.close();
     }
   };
 
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
-      this.remove();
+      this.close();
+    }
+  };
+
+  private handleViewportChange = (): void => {
+    if (this.anchor) {
+      positionPopover(this, this.anchor);
     }
   };
 
@@ -172,6 +182,13 @@ class DaoTermPopoverElement extends HTMLElement {
     this.ownerDocument.body.append(frame);
     this.remove();
   };
+
+  private close(): void {
+    this.remove();
+    if (this.anchor?.isConnected) {
+      this.anchor.focus({ preventScroll: true });
+    }
+  }
 
   private render(): void {
     if (!this.shadowRoot || !this.registeredRecord) {
@@ -739,6 +756,7 @@ function collectAffectedScanRootsForMutations(
     addAffectedScanRoot(roots, root, selector, mutationRecord.target);
     mutationRecord.addedNodes.forEach((node) => {
       addAffectedScanRoot(roots, root, selector, node);
+      addDescendantScanRoots(roots, root, selector, node);
     });
   }
 
@@ -761,6 +779,23 @@ function addAffectedScanRoot(
   if (scanRoot) {
     roots.add(scanRoot);
   }
+}
+
+function addDescendantScanRoots(
+  roots: Set<Element>,
+  root: Document | DocumentFragment | Element,
+  selector: string | undefined,
+  node: Node,
+): void {
+  if (!selector?.trim() || !(node instanceof Element)) {
+    return;
+  }
+
+  node.querySelectorAll(selector).forEach((element) => {
+    if (rootContainsElement(root, element)) {
+      roots.add(element);
+    }
+  });
 }
 
 function isWidgetOwnedMutationRecord(mutationRecord: MutationRecord): boolean {
@@ -898,7 +933,7 @@ function registerRecords(
       record,
       safeHref: sanitizeHttpUrl(record.href, { allowedOrigins }),
       safeEmbedHref: sanitizeHttpUrl(record.embedHref, { allowedOrigins }),
-      safeImageThumb: sanitizeHttpUrl(record.imageThumb),
+      safeImageThumb: sanitizeHttpUrl(record.imageThumb, { allowedOrigins }),
     });
     registryKeys.add(key);
   }
