@@ -9,6 +9,7 @@ import { normalizeSearchQuery } from '../domain/searchText';
 import type { LoreCategoryGroup } from '../server/lore-data';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LorePages';
+import { LoreSearchNavigationProvider } from './LoreSearchNavigation';
 
 const LORE_SEARCH_LOCATION_EVENT = 'daoyuan:lore-search-location-change';
 
@@ -78,25 +79,31 @@ export function LoreCatalogShell({ version, groups, children }: LoreCatalogShell
         resultCount={filteredEntries.length}
         totalCount={totalCount}
       />
-      <section className="c-character-detail__reader-panel c-lore-page__reader" aria-label="设定正文">
-        {showSearchResults ? (
-          <LoreSearchResultsPage
+      <LoreSearchNavigationProvider
+        isActive={isSearching}
+        entries={filteredEntries}
+        query={deferredQuery}
+      >
+        <section className="c-character-detail__reader-panel c-lore-page__reader" aria-label="设定正文">
+          {showSearchResults ? (
+            <LoreSearchResultsPage
+              version={version}
+              entries={filteredEntries}
+              totalCount={totalCount}
+              query={deferredQuery}
+            />
+          ) : children}
+          <LoreMobileControls
             version={version}
-            entries={filteredEntries}
+            query={query}
+            onQueryChange={setQuery}
+            normalizedQuery={normalizedQuery}
+            filteredGroups={filteredGroups}
+            resultCount={filteredEntries.length}
             totalCount={totalCount}
-            query={deferredQuery}
           />
-        ) : children}
-        <LoreMobileControls
-          version={version}
-          query={query}
-          onQueryChange={setQuery}
-          normalizedQuery={normalizedQuery}
-          filteredGroups={filteredGroups}
-          resultCount={filteredEntries.length}
-          totalCount={totalCount}
-        />
-      </section>
+        </section>
+      </LoreSearchNavigationProvider>
     </article>
   );
 }

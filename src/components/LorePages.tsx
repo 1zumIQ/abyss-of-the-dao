@@ -9,6 +9,7 @@ import { withLoreSearchQuery } from '../domain/loreSearchRoute';
 import type { LoreCategoryGroup, LoreCharacterLink, LoreIndexEntry } from '../server/lore-data';
 import { MarkdownSection } from './MarkdownSection';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
+import { LoreEntryBottomNavigation } from './LoreSearchNavigation';
 
 type LoreIndexPageProps = {
   version: VersionKey;
@@ -238,38 +239,12 @@ export function LoreEntryPage({
         termLinkNavigation="document"
       />
 
-      {(previousEntry || nextEntry) && (
-        <div className="c-character-detail__bottom-nav" role="navigation" aria-label="词条导航">
-          {previousEntry ? (
-            <a
-              href={loreEntryPath(version, previousEntry)}
-              className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
-            >
-              <span className="c-character-detail__bottom-nav-label">上一条</span>
-              <span className="c-character-detail__bottom-nav-name">{previousEntry.title}</span>
-            </a>
-          ) : (
-            <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-              <span className="c-character-detail__bottom-nav-label">上一条</span>
-              <span className="c-character-detail__bottom-nav-name">无</span>
-            </div>
-          )}
-          {nextEntry ? (
-            <a
-              href={loreEntryPath(version, nextEntry)}
-              className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
-            >
-              <span className="c-character-detail__bottom-nav-label">下一条</span>
-              <span className="c-character-detail__bottom-nav-name">{nextEntry.title}</span>
-            </a>
-          ) : (
-            <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-              <span className="c-character-detail__bottom-nav-label">下一条</span>
-              <span className="c-character-detail__bottom-nav-name">无</span>
-            </div>
-          )}
-        </div>
-      )}
+      <LoreEntryBottomNavigation
+        version={version}
+        entry={entry}
+        previousEntry={previousEntry}
+        nextEntry={nextEntry}
+      />
     </>
   );
 }

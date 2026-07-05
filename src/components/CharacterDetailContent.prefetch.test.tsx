@@ -464,6 +464,173 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
   });
 
+  it('uses the filtered search result order for neighboring lore entry links', async () => {
+    const searchGroups: LoreCategoryGroup[] = [
+      {
+        category: '世界规则',
+        count: 2,
+        entries: [
+          {
+            id: 67,
+            title: '仙界天骄大比',
+            category: '世界规则',
+            keys: ['赛事'],
+            searchText: '仙界天骄大比\n参赛需要缴纳灵石押金',
+          },
+          {
+            id: 88,
+            title: '报名规则',
+            category: '世界规则',
+            keys: ['赛事'],
+            searchText: '报名规则\n灵石押金退还规则',
+          },
+        ],
+      },
+      {
+        category: '经济体系',
+        count: 2,
+        entries: [
+          {
+            id: 19,
+            title: '玄天界灵石体系',
+            category: '经济体系',
+            keys: ['货币'],
+            searchText: '玄天界灵石体系\n玄天界货币说明',
+          },
+          {
+            id: 74,
+            title: '突破丹药',
+            category: '经济体系',
+            keys: ['灵石消耗'],
+            searchText: '突破丹药\n丹药价格',
+          },
+        ],
+      },
+    ];
+    const currentEntry = {
+      id: 67,
+      title: '仙界天骄大比',
+      category: '世界规则',
+      keys: ['赛事'],
+      enabled: true,
+      sourceComment: '仙界天骄大比',
+      rawText: '参赛需要缴纳灵石押金',
+    } satisfies LoreRecord;
+
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94?q=%E7%81%B5%E7%9F%B3',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
+
+    render(
+      <LoreCatalogShell version="v51" groups={searchGroups}>
+        <LoreEntryPage
+          version="v51"
+          entries={searchGroups.flatMap((group) => group.entries)}
+          characterLinks={[baseCharacter]}
+          entry={currentEntry}
+          previousEntry={null}
+          nextEntry={null}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
+
+    const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
+    expect(within(bottomNav).getByRole('link', { name: '上一条 突破丹药' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
+    );
+    expect(within(bottomNav).getByRole('link', { name: '下一条 报名规则' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3',
+    );
+  });
+
+  it('falls back to the search result sequence when the current lore entry is outside the results', async () => {
+    const searchGroups: LoreCategoryGroup[] = [
+      {
+        category: '世界规则',
+        count: 1,
+        entries: [
+          {
+            id: 67,
+            title: '仙界天骄大比',
+            category: '世界规则',
+            keys: ['赛事'],
+            searchText: '仙界天骄大比\n飞升者必须参与',
+          },
+        ],
+      },
+      {
+        category: '经济体系',
+        count: 2,
+        entries: [
+          {
+            id: 19,
+            title: '玄天界灵石体系',
+            category: '经济体系',
+            keys: ['货币'],
+            searchText: '玄天界灵石体系\n玄天界货币说明',
+          },
+          {
+            id: 74,
+            title: '突破丹药',
+            category: '经济体系',
+            keys: ['灵石消耗'],
+            searchText: '突破丹药\n丹药价格',
+          },
+        ],
+      },
+    ];
+    const currentEntry = {
+      id: 67,
+      title: '仙界天骄大比',
+      category: '世界规则',
+      keys: ['赛事'],
+      enabled: true,
+      sourceComment: '仙界天骄大比',
+      rawText: '飞升者必须参与',
+    } satisfies LoreRecord;
+
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94?q=%E7%81%B5%E7%9F%B3',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
+
+    render(
+      <LoreCatalogShell version="v51" groups={searchGroups}>
+        <LoreEntryPage
+          version="v51"
+          entries={searchGroups.flatMap((group) => group.entries)}
+          characterLinks={[baseCharacter]}
+          entry={currentEntry}
+          previousEntry={null}
+          nextEntry={null}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
+
+    const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
+    expect(within(bottomNav).getByRole('link', { name: '上一条 突破丹药' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
+    );
+    expect(within(bottomNav).getByRole('link', { name: '下一条 玄天界灵石体系' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
+    );
+  });
+
   it('stores lore search text in the current URL entry without changing the route filter', () => {
     window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
