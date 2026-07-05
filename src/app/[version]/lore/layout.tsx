@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { LoreDirectory } from '../../../components/LoreDirectory';
+import { LoreCatalogShell } from '../../../components/LoreCatalogShell';
 import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
 import { normalizeVersionKey } from '../../../config/versions';
 import { getLoreIndexRouteData } from '../../../server/lore-data';
@@ -22,12 +22,9 @@ export default async function LoreRoutesLayout({
       <WikiRouteHeader version={version} section="lore" />
       <main className="l-app-shell c-character-detail c-lore-page" aria-label="设定集">
         <div className="c-character-detail__stage">
-          <article className="c-character-detail__shell c-lore-page__shell">
-            <LoreDirectory version={version} groups={data.groups} />
-            <section className="c-character-detail__reader-panel c-lore-page__reader">
-              {children}
-            </section>
-          </article>
+          <LoreCatalogShell version={version} groups={data.groups}>
+            {children}
+          </LoreCatalogShell>
         </div>
       </main>
     </>

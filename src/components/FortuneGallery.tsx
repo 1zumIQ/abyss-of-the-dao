@@ -1,13 +1,13 @@
 'use client';
 
 import { useDeferredValue, useMemo } from 'react';
-import { Search, SlidersHorizontal } from 'lucide-react';
 import type { FortuneData } from '../domain/fortune';
 import { displayFortuneName } from '../domain/fortune';
-import { Input } from './ui/input';
+import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '../domain/searchText';
+import { CatalogMobileToolbar, CatalogStickyPanel } from './CatalogSearchControls';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from './ui/sheet';
+import { SheetClose } from './ui/sheet';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
@@ -19,15 +19,18 @@ type FortuneGalleryProps = {
 export function FortuneGallery({ data }: FortuneGalleryProps) {
   const { selectedCategory, setSelectedCategory, selectedFortuneId, query, setQuery } = useFortunePage();
   const deferredQuery = useDeferredValue(query);
-  const normalizedQuery = deferredQuery.trim().toLowerCase();
+  const normalizedQuery = normalizeSearchQuery(deferredQuery);
 
   const filtered = useMemo(() => {
-    return data.fortunes.filter((fortune) => {
-      const matchesCategory = selectedCategory === 'all' || fortune.category === selectedCategory;
-      if (!matchesCategory) return false;
-      if (!normalizedQuery) return true;
-      return `${fortune.name}\n${fortune.description}\n${fortune.categoryLabel}`.toLowerCase().includes(normalizedQuery);
-    });
+    const categoryFortunes = selectedCategory === 'all'
+      ? data.fortunes
+      : data.fortunes.filter((fortune) => fortune.category === selectedCategory);
+
+    return filterBySearchText(
+      categoryFortunes,
+      normalizedQuery,
+      (fortune) => buildSearchText([fortune.name, fortune.description, fortune.categoryLabel]),
+    );
   }, [data.fortunes, normalizedQuery, selectedCategory]);
 
   const groupedFortunes = useMemo(() => {
@@ -74,61 +77,47 @@ export function FortuneGallery({ data }: FortuneGalleryProps) {
         )}
       </div>
 
-      <aside className="c-fortune-detail-panel" aria-label="气运详情" aria-live="polite">
-        <div className="c-fortune-detail-panel__toolbar">
-          <div className="c-fortune-detail-panel__search">
-            <Search aria-hidden="true" className="c-fortune-detail-panel__search-icon" />
-            <Input
-              type="search"
-              aria-label="搜索气运"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索名称或效果"
-            />
-          </div>
-          <div className="c-fortune-detail-panel__filter">
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="c-fortune-detail-panel__filter-trigger">
-                  <SlidersHorizontal aria-hidden="true" />
-                  筛选
-                  {activeFilterCount > 0 ? <Badge variant="secondary">{activeFilterCount}</Badge> : null}
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="bottom" showCloseButton={false} className="c-fortune-filter-sheet">
-                <SheetHeader>
-                  <SheetTitle>气运分类</SheetTitle>
-                  <SheetDescription>
-                    当前显示 {filtered.length} / {data.stats.fortuneCount} 条气运
-                  </SheetDescription>
-                </SheetHeader>
-                <div className="c-fortune-filter-sheet__body">
-                  <FortuneDirectoryList
-                    data={data}
-                    selectedCategory={selectedCategory}
-                    onSelect={setSelectedCategory}
-                  />
-                </div>
-                <SheetFooter className="c-fortune-filter-sheet__footer">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setSelectedCategory('all')}
-                    disabled={activeFilterCount === 0}
-                  >
-                    重置筛选
-                  </Button>
-                  <SheetClose asChild>
-                    <Button type="button">完成</Button>
-                  </SheetClose>
-                </SheetFooter>
-              </SheetContent>
-            </Sheet>
-          </div>
-          <div className="c-fortune-detail-panel__count">
-            <Badge variant="outline">{filtered.length} / {data.stats.fortuneCount}</Badge>
-          </div>
-        </div>
+      <CatalogStickyPanel label="气运详情" className="c-fortune-detail-panel" aria-live="polite">
+        <CatalogMobileToolbar
+          query={query}
+          onQueryChange={setQuery}
+          searchLabel="搜索气运"
+          searchPlaceholder="搜索名称或效果"
+          filterLabel="筛选"
+          activeFilterCount={activeFilterCount}
+          status={<Badge variant="outline">{filtered.length} / {data.stats.fortuneCount}</Badge>}
+          sheetTitle="气运分类"
+          sheetDescription={`当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`}
+          className="c-fortune-detail-panel__toolbar"
+          searchClassName="c-fortune-detail-panel__search"
+          filterClassName="c-fortune-detail-panel__filter"
+          filterTriggerClassName="c-fortune-detail-panel__filter-trigger"
+          statusClassName="c-fortune-detail-panel__count"
+          sheetClassName="c-fortune-filter-sheet"
+          sheetBodyClassName="c-fortune-filter-sheet__body"
+          sheetFooterClassName="c-fortune-filter-sheet__footer"
+          footer={(
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setSelectedCategory('all')}
+                disabled={activeFilterCount === 0}
+              >
+                重置筛选
+              </Button>
+              <SheetClose asChild>
+                <Button type="button">完成</Button>
+              </SheetClose>
+            </>
+          )}
+        >
+          <FortuneDirectoryList
+            data={data}
+            selectedCategory={selectedCategory}
+            onSelect={setSelectedCategory}
+          />
+        </CatalogMobileToolbar>
 
         {selectedFortune ? (
           <div className="c-fortune-detail-panel__content">
@@ -147,7 +136,7 @@ export function FortuneGallery({ data }: FortuneGalleryProps) {
             <p>选择或悬停气运条目查看详情</p>
           </div>
         )}
-      </aside>
+      </CatalogStickyPanel>
     </div>
   );
 }

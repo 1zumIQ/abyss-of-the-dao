@@ -20,6 +20,13 @@ type LoreCategoryPageProps = {
   entries: LoreRecord[];
 };
 
+type LoreSearchResultsPageProps = {
+  version: VersionKey;
+  entries: LoreIndexEntry[];
+  totalCount: number;
+  query: string;
+};
+
 type LoreEntryPageProps = {
   version: VersionKey;
   entries: LoreIndexEntry[];
@@ -35,6 +42,44 @@ function LoreSeparator() {
       <div className="c-character-detail__separator-line" />
       <span className="c-character-detail__separator-icon">✦</span>
       <div className="c-character-detail__separator-line" />
+    </div>
+  );
+}
+
+type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
+
+function LoreEntryCardList({
+  version,
+  entries,
+  label,
+  showCategory = false,
+}: {
+  version: VersionKey;
+  entries: readonly LoreEntryCardEntry[];
+  label: string;
+  showCategory?: boolean;
+}) {
+  return (
+    <div className="c-lore-entry-list" aria-label={label}>
+      {entries.map((entry) => (
+        <article className="c-lore-entry-card" key={entry.id}>
+          <div className="c-lore-entry-card__header">
+            <a href={loreEntryPath(version, entry)} className="c-lore-entry-card__title">
+              {entry.title}
+            </a>
+            <span className="c-lore-entry-card__id">
+              {showCategory ? `${entry.category} ` : null}
+              #{entry.id}
+            </span>
+          </div>
+          <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : `${entry.category} 设定词条`}</p>
+          <div className="c-lore-entry-card__keys" aria-label={`${entry.title} 关键词`}>
+            {(entry.keys.length ? entry.keys : ['未载']).map((key) => (
+              <span key={key}>{key}</span>
+            ))}
+          </div>
+        </article>
+      ))}
     </div>
   );
 }
@@ -98,24 +143,44 @@ export function LoreCategoryPage({ version, category, entries }: LoreCategoryPag
 
       <LoreSeparator />
 
-      <div className="c-lore-entry-list" aria-label={`${category} 词条`}>
-        {entries.map((entry) => (
-          <article className="c-lore-entry-card" key={entry.id}>
-            <div className="c-lore-entry-card__header">
-              <a href={loreEntryPath(version, entry)} className="c-lore-entry-card__title">
-                {entry.title}
-              </a>
-              <span className="c-lore-entry-card__id">#{entry.id}</span>
-            </div>
-            <p>{markdownPlainTextSummary(entry.rawText)}</p>
-            <div className="c-lore-entry-card__keys" aria-label={`${entry.title} 关键词`}>
-              {(entry.keys.length ? entry.keys : ['未载']).map((key) => (
-                <span key={key}>{key}</span>
-              ))}
-            </div>
-          </article>
-        ))}
+      <LoreEntryCardList version={version} entries={entries} label={`${category} 词条`} />
+    </>
+  );
+}
+
+export function LoreSearchResultsPage({ version, entries, totalCount, query }: LoreSearchResultsPageProps) {
+  const trimmedQuery = query.trim();
+
+  return (
+    <>
+      <div className="c-character-detail__hero">
+        <div className="c-character-detail__title-stack">
+          <div className="c-character-detail__meta-badges" aria-label="搜索属性">
+            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+            <Badge variant="outline">{entries.length} / {totalCount} 条词条</Badge>
+          </div>
+          <div className="c-character-detail__title-row">
+            <h1 id="lore-search-title">搜索结果</h1>
+          </div>
+          <p>{trimmedQuery ? `“${trimmedQuery}”` : '当前'} 匹配的设定词条。</p>
+        </div>
       </div>
+
+      <LoreSeparator />
+
+      {entries.length > 0 ? (
+        <LoreEntryCardList
+          version={version}
+          entries={entries}
+          label="设定搜索结果"
+          showCategory
+        />
+      ) : (
+        <div className="c-empty-state" role="status">
+          <h2>没有匹配的设定</h2>
+          <p>换一个关键词继续检索。</p>
+        </div>
+      )}
     </>
   );
 }
