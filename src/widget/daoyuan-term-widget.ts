@@ -56,6 +56,7 @@ const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const TERM_ID_ATTRIBUTE = 'data-term-id';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
+const FRAME_LOAD_TIMEOUT_MS = 12000;
 
 const state = getWidgetState();
 const instances = state.instances;
@@ -176,8 +177,12 @@ class DaoTermPopoverElement extends HTMLElement {
       return;
     }
 
-    const frame = this.ownerDocument.createElement('dao-modal-frame');
+    const frame = this.ownerDocument.createElement('dao-modal-frame') as DaoModalFrameElement;
     frame.setAttribute('src', this.registeredRecord.safeEmbedHref);
+    if (this.registeredRecord.safeHref) {
+      frame.setAttribute('fallback-href', this.registeredRecord.safeHref);
+    }
+    frame.setReturnFocusElement(this.anchor);
     copyOwnershipAttributes(this, frame);
     this.ownerDocument.body.append(frame);
     this.remove();
@@ -358,8 +363,13 @@ class DaoTermPopoverElement extends HTMLElement {
 
 class DaoModalFrameElement extends HTMLElement {
   static get observedAttributes(): string[] {
-    return ['src'];
+    return ['src', 'fallback-href'];
   }
+
+  private returnFocusElement?: HTMLElement;
+  private frameLoadTimeoutId?: number;
+  private iframeFailed = false;
+  private focusRestored = false;
 
   constructor() {
     super();
@@ -370,20 +380,33 @@ class DaoModalFrameElement extends HTMLElement {
     this.render();
     this.ownerDocument.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('message', this.handleMessage);
+    this.focusFrame();
   }
 
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('message', this.handleMessage);
+    this.clearFrameLoadTimeout();
+    this.restoreFocus();
   }
 
-  attributeChangedCallback(): void {
+  attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (oldValue === newValue) {
+      return;
+    }
+    if (name === 'src') {
+      this.iframeFailed = false;
+    }
     this.render();
+  }
+
+  setReturnFocusElement(element: HTMLElement | undefined): void {
+    this.returnFocusElement = element;
   }
 
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
-      this.remove();
+      this.requestClose();
     }
   };
 
@@ -395,16 +418,97 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (isEmbedCloseMessage(event.data)) {
-      this.remove();
+      this.closeModal();
     }
   };
 
   private handleClose = (): void => {
-    this.remove();
+    this.requestClose();
+  };
+
+  private handleFrameLoad = (): void => {
+    this.clearFrameLoadTimeout();
+    this.postEmbedMessage('focus-request');
+  };
+
+  private handleFrameError = (): void => {
+    this.showFallback();
   };
 
   private get src(): string {
     return this.getAttribute('src') ?? '';
+  }
+
+  private get fallbackHref(): string {
+    return this.getAttribute('fallback-href') ?? '';
+  }
+
+  private requestClose(): void {
+    this.postEmbedMessage('close-request');
+    this.closeModal();
+  }
+
+  private closeModal(): void {
+    if (this.isConnected) {
+      this.remove();
+    } else {
+      this.restoreFocus();
+    }
+  }
+
+  private focusFrame(): void {
+    this.shadowRoot?.querySelector<HTMLIFrameElement>('iframe')?.focus({ preventScroll: true });
+    this.postEmbedMessage('focus-request');
+  }
+
+  private postEmbedMessage(type: 'close-request' | 'focus-request'): void {
+    const targetOrigin = originForUrl(sanitizeHttpUrl(this.src) ?? '');
+    const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
+    if (!targetOrigin || !frameWindow) {
+      return;
+    }
+
+    frameWindow.postMessage({ source: 'daoyuan-widget', version: 1, type }, targetOrigin);
+  }
+
+  private showFallback = (): void => {
+    if (this.iframeFailed) {
+      return;
+    }
+
+    this.iframeFailed = true;
+    this.clearFrameLoadTimeout();
+    this.render();
+  };
+
+  private scheduleFrameLoadTimeout(): void {
+    this.clearFrameLoadTimeout();
+    const view = this.ownerDocument.defaultView;
+    if (!view || !this.isConnected) {
+      return;
+    }
+
+    this.frameLoadTimeoutId = view.setTimeout(this.showFallback, FRAME_LOAD_TIMEOUT_MS);
+  }
+
+  private clearFrameLoadTimeout(): void {
+    if (this.frameLoadTimeoutId === undefined) {
+      return;
+    }
+
+    this.ownerDocument.defaultView?.clearTimeout(this.frameLoadTimeoutId);
+    this.frameLoadTimeoutId = undefined;
+  }
+
+  private restoreFocus(): void {
+    if (this.focusRestored) {
+      return;
+    }
+
+    this.focusRestored = true;
+    if (this.returnFocusElement?.isConnected) {
+      this.returnFocusElement.focus({ preventScroll: true });
+    }
   }
 
   private render(): void {
@@ -413,8 +517,19 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     const src = sanitizeHttpUrl(this.src);
+    const fallbackHref = safeFallbackHref(this.fallbackHref, src);
     const frameMarkup = src
       ? `<iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share"></iframe>`
+      : '';
+    const fallbackLink = fallbackHref
+      ? `<a href="${escapeHtml(fallbackHref)}" target="_blank" rel="noopener noreferrer">Open full page</a>`
+      : '';
+    const fallbackMarkup = this.iframeFailed
+      ? `<div class="fallback" data-frame-fallback role="status">
+          <p class="fallback__title">Embed could not load</p>
+          <p class="fallback__text">Open the full page instead.</p>
+          ${fallbackLink}
+        </div>`
       : '';
     this.shadowRoot.innerHTML = `
       <style>
@@ -483,13 +598,52 @@ class DaoModalFrameElement extends HTMLElement {
           block-size: 100%;
           inline-size: 100%;
         }
+
+        .fallback {
+          align-self: center;
+          box-sizing: border-box;
+          color: #374151;
+          justify-self: center;
+          max-inline-size: 28rem;
+          padding: 1.25rem;
+          text-align: center;
+        }
+
+        .fallback__title {
+          color: #111827;
+          font-size: 1rem;
+          font-weight: 700;
+          margin: 0;
+        }
+
+        .fallback__text {
+          font-size: 0.875rem;
+          line-height: 1.5;
+          margin-block: 0.5rem 1rem;
+        }
+
+        .fallback a {
+          border: 0.0625rem solid rgba(15, 118, 110, 0.28);
+          border-radius: 0.5rem;
+          color: #0f766e;
+          display: inline-flex;
+          font-size: 0.875rem;
+          padding-block: 0.5rem;
+          padding-inline: 0.75rem;
+          text-decoration: none;
+        }
+
+        .fallback a:focus-visible {
+          outline: 0.125rem solid #0f766e;
+          outline-offset: 0.125rem;
+        }
       </style>
       <div class="overlay" data-close>
         <section class="frame" role="dialog" aria-modal="true" aria-label="DaoYuan embed">
           <div class="toolbar">
             <button type="button" data-close aria-label="Close">&times;</button>
           </div>
-          ${frameMarkup}
+          ${this.iframeFailed ? fallbackMarkup : frameMarkup}
         </section>
       </div>
     `;
@@ -501,6 +655,15 @@ class DaoModalFrameElement extends HTMLElement {
         }
       });
     });
+
+    const iframe = this.shadowRoot.querySelector<HTMLIFrameElement>('iframe');
+    if (iframe) {
+      iframe.addEventListener('load', this.handleFrameLoad);
+      iframe.addEventListener('error', this.handleFrameError);
+      this.scheduleFrameLoadTimeout();
+    } else {
+      this.clearFrameLoadTimeout();
+    }
   }
 }
 
@@ -1074,6 +1237,15 @@ function addAllowedOrigin(origins: Set<string>, value: string): void {
   if (safeUrl) {
     origins.add(new URL(safeUrl).origin);
   }
+}
+
+function safeFallbackHref(value: string, src: string | undefined): string | undefined {
+  const srcOrigin = src ? originForUrl(src) : '';
+  if (!srcOrigin) {
+    return sanitizeHttpUrl(value);
+  }
+
+  return sanitizeHttpUrl(value, { allowedOrigins: new Set([srcOrigin]) });
 }
 
 function sanitizeHttpUrl(
