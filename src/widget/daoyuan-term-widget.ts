@@ -25,11 +25,19 @@ type DaoYuanTermWidgetApi = {
 
 type InternalWidgetInstance = WidgetInstance & {
   observer: MutationObserver;
+  registryKeys: Set<string>;
+};
+
+type RegisteredTermRecord = {
+  record: TermRecord;
+  safeHref?: string;
+  safeEmbedHref?: string;
+  safeImageThumb?: string;
 };
 
 type WidgetState = {
   instances: Map<string, InternalWidgetInstance>;
-  recordRegistry: Map<string, TermRecord>;
+  recordRegistry: Map<string, RegisteredTermRecord>;
   nextInstanceId: number;
 };
 
@@ -42,6 +50,10 @@ declare global {
 
 const DEFAULT_VERSION = 'v52';
 const STATE_KEY = '__DaoYuanTermWidgetState__';
+const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
+const TERM_ID_ATTRIBUTE = 'data-term-id';
+const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
+const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 
 const state = getWidgetState();
 const instances = state.instances;
@@ -107,7 +119,7 @@ class DaoTermElement extends HTMLElement {
 }
 
 class DaoTermPopoverElement extends HTMLElement {
-  private record?: TermRecord;
+  private registeredRecord?: RegisteredTermRecord;
   private anchor?: Element;
 
   constructor() {
@@ -129,8 +141,8 @@ class DaoTermPopoverElement extends HTMLElement {
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
   }
 
-  setRecord(record: TermRecord, anchor: Element): void {
-    this.record = record;
+  setRecord(record: RegisteredTermRecord, anchor: Element): void {
+    this.registeredRecord = record;
     this.anchor = anchor;
     this.render();
   }
@@ -148,26 +160,35 @@ class DaoTermPopoverElement extends HTMLElement {
   };
 
   private handleOpenEmbed = (): void => {
-    if (!this.record?.embedHref) {
+    if (!this.registeredRecord?.safeEmbedHref) {
       return;
     }
 
     const frame = this.ownerDocument.createElement('dao-modal-frame');
-    frame.setAttribute('src', this.record.embedHref);
+    frame.setAttribute('src', this.registeredRecord.safeEmbedHref);
     this.ownerDocument.body.append(frame);
     this.remove();
   };
 
   private render(): void {
-    if (!this.shadowRoot || !this.record) {
+    if (!this.shadowRoot || !this.registeredRecord) {
       return;
     }
 
-    const summary = this.record.summary?.trim()
-      ? `<p class="summary">${escapeHtml(this.record.summary.trim())}</p>`
+    const { record } = this.registeredRecord;
+    const summary = record.summary?.trim()
+      ? `<p class="summary">${escapeHtml(record.summary.trim())}</p>`
       : '';
-    const thumbnail = thumbnailMarkup(this.record);
-    const kindLabel = kindLabelForRecord(this.record);
+    const thumbnail = thumbnailMarkup(this.registeredRecord);
+    const kindLabel = kindLabelForRecord(record);
+    const canonicalLink = this.registeredRecord.safeHref
+      ? `<a href="${escapeHtml(this.registeredRecord.safeHref)}" target="_blank" rel="noopener noreferrer">Open full page</a>`
+      : '';
+    const embedButton = this.registeredRecord.safeEmbedHref
+      ? `<button class="embed-button" type="button" data-open-embed aria-label="Open embed">
+          <span aria-hidden="true">&#8599;</span>
+        </button>`
+      : '';
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -291,20 +312,18 @@ class DaoTermPopoverElement extends HTMLElement {
           outline-offset: 0.125rem;
         }
       </style>
-      <article class="card" role="dialog" aria-label="${escapeHtml(this.record.title)}">
+      <article class="card" role="dialog" aria-label="${escapeHtml(record.title)}">
         <div class="content">
           ${thumbnail}
           <div class="body">
             <div class="meta">
               <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
             </div>
-            <h2 class="title">${escapeHtml(this.record.title)}</h2>
+            <h2 class="title">${escapeHtml(record.title)}</h2>
             ${summary}
             <div class="actions">
-              <a href="${escapeHtml(this.record.href)}" target="_blank" rel="noopener noreferrer">Open full page</a>
-              <button class="embed-button" type="button" data-open-embed aria-label="Open embed">
-                <span aria-hidden="true">&#8599;</span>
-              </button>
+              ${canonicalLink}
+              ${embedButton}
             </div>
           </div>
         </div>
@@ -349,7 +368,7 @@ class DaoModalFrameElement extends HTMLElement {
   };
 
   private handleMessage = (event: MessageEvent): void => {
-    const sourceOrigin = originForUrl(this.src);
+    const sourceOrigin = originForUrl(sanitizeHttpUrl(this.src) ?? '');
     const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
     if (event.origin !== sourceOrigin || event.source !== frameWindow) {
       return;
@@ -373,7 +392,10 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    const src = this.src;
+    const src = sanitizeHttpUrl(this.src);
+    const frameMarkup = src
+      ? `<iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share"></iframe>`
+      : '';
     this.shadowRoot.innerHTML = `
       <style>
         :host {
@@ -447,7 +469,7 @@ class DaoModalFrameElement extends HTMLElement {
           <div class="toolbar">
             <button type="button" data-close aria-label="Close">&times;</button>
           </div>
-          <iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share"></iframe>
+          ${frameMarkup}
         </section>
       </div>
     `;
@@ -465,24 +487,35 @@ class DaoModalFrameElement extends HTMLElement {
 class DaoTermWidgetElement extends HTMLElement {}
 
 export async function install(options: InstallOptions = {}): Promise<WidgetInstance> {
+  if (!supportsWidgetRuntime()) {
+    throw new Error('DaoYuanTermWidget is not supported in this browser.');
+  }
+
   defineElements();
 
   const version = options.version ?? DEFAULT_VERSION;
   const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
   const indexUrl = options.indexUrl ?? `${origin}/widgets/term-index/${version}.json`;
   const root = normalizeRoot(options.root);
-  const index = await loadTermIndex(indexUrl);
+  let index: TermIndex;
 
-  for (const record of index.records) {
-    recordRegistry.set(record.id, record);
+  try {
+    index = await loadTermIndex(indexUrl);
+  } catch (error) {
+    if (options.debug) {
+      console.warn('DaoYuanTermWidget failed to load term index.', error);
+    }
+    throw error;
   }
 
-  const matcher = createTermMatcher(index);
   const id = `dao-widget-${state.nextInstanceId += 1}`;
+  const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin);
+  const registryKeys = registerRecords(id, index.records, allowedOrigins);
+  const matcher = createTermMatcher(index);
   let scanScheduled = false;
 
   const refresh = (): void => {
-    scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot);
+    scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot, id);
   };
 
   const scheduleRefresh = (): void => {
@@ -498,7 +531,10 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
     });
   };
 
-  const observer = new MutationObserver(scheduleRefresh);
+  const observer = new MutationObserver((mutationRecords) => {
+    clearProcessedStateForMutations(root, options.messageSelector, mutationRecords);
+    scheduleRefresh();
+  });
   observer.observe(root, {
     childList: true,
     characterData: true,
@@ -508,6 +544,7 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   const instance: InternalWidgetInstance = {
     id,
     observer,
+    registryKeys,
     refresh,
     uninstall() {
       uninstall(id);
@@ -533,6 +570,9 @@ export function uninstall(instanceId?: string): void {
     }
 
     instance.observer.disconnect();
+    for (const registryKey of instance.registryKeys) {
+      recordRegistry.delete(registryKey);
+    }
     instances.delete(id);
   }
 
@@ -543,6 +583,10 @@ export function uninstall(instanceId?: string): void {
 }
 
 function defineElements(): void {
+  if (!supportsWidgetRuntime()) {
+    return;
+  }
+
   defineElement('dao-term', DaoTermElement);
   defineElement('dao-term-popover', DaoTermPopoverElement);
   defineElement('dao-modal-frame', DaoModalFrameElement);
@@ -568,10 +612,13 @@ function scanRoot(
   matcher: TermMatcher,
   selector: string | undefined,
   maxMatchesPerRoot: number | undefined,
+  instanceId: string,
 ): number {
   let replacementCount = 0;
   for (const element of collectScanRoots(root, selector)) {
-    replacementCount += scanElementForTerms(element, matcher, { maxMatchesPerRoot }).replacementCount;
+    const result = scanElementForTerms(element, matcher, { maxMatchesPerRoot });
+    replacementCount += result.replacementCount;
+    stampTermElements(element, instanceId);
   }
   return replacementCount;
 }
@@ -595,6 +642,135 @@ function collectScanRoots(root: Document | DocumentFragment | Element, selector:
   return Array.from(root.children);
 }
 
+function clearProcessedStateForMutations(
+  root: Document | DocumentFragment | Element,
+  selector: string | undefined,
+  mutationRecords: MutationRecord[],
+): void {
+  const roots = new Set<Element>();
+
+  for (const mutationRecord of mutationRecords) {
+    addAffectedScanRoot(roots, root, selector, mutationRecord.target);
+    mutationRecord.addedNodes.forEach((node) => {
+      addAffectedScanRoot(roots, root, selector, node);
+    });
+  }
+
+  roots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
+}
+
+function addAffectedScanRoot(
+  roots: Set<Element>,
+  root: Document | DocumentFragment | Element,
+  selector: string | undefined,
+  node: Node,
+): void {
+  const element = node instanceof Element ? node : node.parentElement;
+  if (!element || !rootContainsElement(root, element)) {
+    return;
+  }
+
+  const scanRoot = findScanRootForElement(root, selector, element);
+  if (scanRoot) {
+    roots.add(scanRoot);
+  }
+}
+
+function findScanRootForElement(
+  root: Document | DocumentFragment | Element,
+  selector: string | undefined,
+  element: Element,
+): Element | undefined {
+  if (selector?.trim()) {
+    const scanRoot = element.matches(selector) ? element : element.closest(selector);
+    return scanRoot && rootContainsElement(root, scanRoot) ? scanRoot : undefined;
+  }
+
+  if (root instanceof Element) {
+    return root;
+  }
+  if (root instanceof Document) {
+    return root.body ?? root.documentElement;
+  }
+  return element;
+}
+
+function rootContainsElement(root: Document | DocumentFragment | Element, element: Element): boolean {
+  if (root instanceof Document) {
+    return root.documentElement.contains(element);
+  }
+  if (root instanceof Element) {
+    return root === element || root.contains(element);
+  }
+  return root.contains(element);
+}
+
+function stampTermElements(root: Element, instanceId: string): void {
+  const termElements = root.matches('dao-term')
+    ? [root]
+    : Array.from(root.querySelectorAll('dao-term'));
+
+  for (const termElement of termElements) {
+    if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
+      continue;
+    }
+
+    const recordId = termElement.getAttribute(TERM_ID_ATTRIBUTE);
+    if (!recordId) {
+      continue;
+    }
+
+    const key = registryKey(instanceId, recordId);
+    if (!recordRegistry.has(key)) {
+      continue;
+    }
+
+    termElement.setAttribute(REGISTRY_KEY_ATTRIBUTE, key);
+    termElement.setAttribute(WIDGET_ID_ATTRIBUTE, instanceId);
+  }
+}
+
+function registerRecords(
+  instanceId: string,
+  records: readonly TermRecord[],
+  allowedOrigins: ReadonlySet<string>,
+): Set<string> {
+  const registryKeys = new Set<string>();
+
+  for (const record of records) {
+    const key = registryKey(instanceId, record.id);
+    recordRegistry.set(key, {
+      record,
+      safeHref: sanitizeHttpUrl(record.href, { allowedOrigins }),
+      safeEmbedHref: sanitizeHttpUrl(record.embedHref, { allowedOrigins }),
+      safeImageThumb: sanitizeHttpUrl(record.imageThumb),
+    });
+    registryKeys.add(key);
+  }
+
+  return registryKeys;
+}
+
+function registryKey(instanceId: string, recordId: string): string {
+  return `${instanceId}:${recordId}`;
+}
+
+function fallbackRegistryKeyForTerm(termElement: HTMLElement): string | undefined {
+  const recordId = termElement.getAttribute(TERM_ID_ATTRIBUTE);
+  const instanceId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
+  if (!recordId) {
+    return undefined;
+  }
+
+  if (instanceId) {
+    const key = registryKey(instanceId, recordId);
+    return recordRegistry.has(key) ? key : undefined;
+  }
+
+  const matchingKeys = Array.from(recordRegistry.keys()).filter((key) => key.endsWith(`:${recordId}`));
+  return matchingKeys.length === 1 ? matchingKeys[0] : undefined;
+}
+
 function normalizeRoot(root: InstallOptions['root']): Document | DocumentFragment | Element {
   return root ?? document.body ?? document.documentElement;
 }
@@ -608,9 +784,9 @@ function kindLabelForRecord(record: TermRecord): string {
   return category ? `Lore - ${category}` : 'Lore';
 }
 
-function thumbnailMarkup(record: TermRecord): string {
-  const imageThumb = record.imageThumb?.trim();
-  if (!imageThumb) {
+function thumbnailMarkup(registeredRecord: RegisteredTermRecord): string {
+  const { record, safeImageThumb } = registeredRecord;
+  if (!safeImageThumb) {
     return '';
   }
 
@@ -619,7 +795,7 @@ function thumbnailMarkup(record: TermRecord): string {
   const widthAttribute = width ? ` width="${width}"` : '';
   const heightAttribute = height ? ` height="${height}"` : '';
 
-  return `<img class="thumbnail" data-thumbnail src="${escapeHtml(imageThumb)}" alt="${escapeHtml(record.title)}"${widthAttribute}${heightAttribute} loading="lazy" decoding="async" />`;
+  return `<img class="thumbnail" data-thumbnail src="${escapeHtml(safeImageThumb)}" alt="${escapeHtml(record.title)}"${widthAttribute}${heightAttribute} loading="lazy" decoding="async" />`;
 }
 
 function safePositiveInteger(value: number | undefined): number | undefined {
@@ -635,16 +811,17 @@ function safePositiveInteger(value: number | undefined): number | undefined {
 }
 
 function openTermPopover(termElement: HTMLElement): void {
-  const recordId = termElement.getAttribute('data-term-id');
-  const record = recordId ? recordRegistry.get(recordId) : undefined;
-  if (!record) {
+  const registryKey = termElement.getAttribute(REGISTRY_KEY_ATTRIBUTE)
+    ?? fallbackRegistryKeyForTerm(termElement);
+  const registeredRecord = registryKey ? recordRegistry.get(registryKey) : undefined;
+  if (!registeredRecord) {
     return;
   }
 
   termElement.ownerDocument.querySelectorAll('dao-term-popover').forEach((popover) => popover.remove());
 
   const popover = termElement.ownerDocument.createElement('dao-term-popover') as DaoTermPopoverElement;
-  popover.setRecord(record, termElement);
+  popover.setRecord(registeredRecord, termElement);
   termElement.ownerDocument.body.append(popover);
 }
 
@@ -673,6 +850,46 @@ function removeTransientElements(): void {
   document.querySelectorAll('dao-term-popover, dao-modal-frame').forEach((element) => element.remove());
 }
 
+function allowedRecordOrigins(origin: string, canonicalOrigin: string): ReadonlySet<string> {
+  const origins = new Set<string>();
+  addAllowedOrigin(origins, origin);
+  addAllowedOrigin(origins, canonicalOrigin);
+  return origins;
+}
+
+function addAllowedOrigin(origins: Set<string>, value: string): void {
+  const safeUrl = sanitizeHttpUrl(value);
+  if (safeUrl) {
+    origins.add(new URL(safeUrl).origin);
+  }
+}
+
+function sanitizeHttpUrl(
+  value: string | undefined,
+  options?: { allowedOrigins?: ReadonlySet<string> },
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return undefined;
+  }
+  if (options?.allowedOrigins && !options.allowedOrigins.has(url.origin)) {
+    return undefined;
+  }
+
+  return url.href;
+}
+
 function normalizeOrigin(origin: string): string {
   return origin.replace(/\/+$/, '');
 }
@@ -698,6 +915,16 @@ function isEmbedCloseMessage(value: unknown): boolean {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+function supportsWidgetRuntime(): boolean {
+  return typeof window !== 'undefined'
+    && typeof document !== 'undefined'
+    && typeof customElements !== 'undefined'
+    && typeof HTMLElement !== 'undefined'
+    && typeof ShadowRoot !== 'undefined'
+    && typeof MutationObserver !== 'undefined'
+    && typeof HTMLElement.prototype.attachShadow === 'function';
 }
 
 function escapeHtml(value: string): string {
