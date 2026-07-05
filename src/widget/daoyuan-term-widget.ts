@@ -518,13 +518,27 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   const matcher = createTermMatcher(index);
   let scanScheduled = false;
   const instanceRef: { current?: InternalWidgetInstance } = {};
+  const observerOptions: MutationObserverInit = {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  };
 
   const refresh = (): void => {
     const currentInstance = instanceRef.current;
     if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
       return;
     }
-    scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot, id);
+
+    observer.disconnect();
+    try {
+      scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot, id);
+    } finally {
+      observer.takeRecords();
+      if (!currentInstance.disposed && instances.has(id)) {
+        observer.observe(root, observerOptions);
+      }
+    }
   };
 
   const scheduleRefresh = (): void => {
@@ -558,11 +572,7 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   instanceRef.current = instance;
 
   try {
-    observer.observe(root, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
+    observer.observe(root, observerOptions);
     instances.set(id, instance);
     refresh();
   } catch (error) {

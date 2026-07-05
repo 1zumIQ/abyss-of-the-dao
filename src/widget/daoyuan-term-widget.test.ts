@@ -82,6 +82,26 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelectorAll('dao-term')).toHaveLength(2);
   });
 
+  it('does not let self-generated highlight mutations defeat maxMatchesPerRoot', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪出现，林雪又出现</div></main>';
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+      maxMatchesPerRoot: 1,
+    });
+    await flushObserverMicrotasks();
+
+    expect(document.querySelectorAll('dao-term')).toHaveLength(1);
+
+    document.querySelector('.mes_text')!.append(document.createTextNode('，林雪回头'));
+    await flushObserverMicrotasks();
+
+    expect(document.querySelectorAll('dao-term')).toHaveLength(2);
+  });
+
   it('uninstall unwraps highlights, makes stale refresh inert, and allows reinstall', async () => {
     const instance = await window.DaoYuanTermWidget.install({
       root: document.body,
