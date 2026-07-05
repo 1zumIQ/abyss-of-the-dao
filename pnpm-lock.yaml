@@ -129,6 +129,9 @@ importers:
       cli-progress:
         specifier: ^3.12.0
         version: 3.12.0
+      esbuild:
+        specifier: ^0.28.0
+        version: 0.28.0
       eslint:
         specifier: ^10.4.1
         version: 10.4.1(jiti@2.7.0)
