@@ -7,28 +7,16 @@ const embedResponse = `<!doctype html>
     <title>Daoyuan embed fixture</title>
   </head>
   <body>
-    <main>Embed fixture</main>
+    <main>
+      <button type="button">Close embed</button>
+    </main>
+    <script>
+      document.querySelector('button').addEventListener('click', () => {
+        window.parent.postMessage({ source: 'daoyuan-embed', type: 'close', version: 1 }, '*');
+      });
+    </script>
   </body>
 </html>`;
-
-async function clickPopoverEmbedButton(page: Page): Promise<void> {
-  const buttonHandle = await page.locator('dao-term-popover').evaluateHandle((popover) => {
-    const button = popover.shadowRoot?.querySelector<HTMLElement>('[data-open-embed]');
-    if (!button) {
-      throw new Error('Missing popover embed button');
-    }
-
-    return button;
-  });
-  const button = buttonHandle.asElement();
-  if (!button) {
-    await buttonHandle.dispose();
-    throw new Error('Popover embed button handle is not an element');
-  }
-
-  await button.click();
-  await buttonHandle.dispose();
-}
 
 async function readModalIframeSrc(page: Page): Promise<string> {
   return page.locator('dao-modal-frame').evaluate((frame) => {
@@ -38,21 +26,6 @@ async function readModalIframeSrc(page: Page): Promise<string> {
     }
 
     return iframe.getAttribute('src') ?? '';
-  });
-}
-
-async function postIframeCloseMessage(page: Page): Promise<void> {
-  await page.locator('dao-modal-frame').evaluate((frame) => {
-    const iframe = frame.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-    if (!iframe?.contentWindow || !iframe.src) {
-      throw new Error('Missing iframe window for close message');
-    }
-
-    window.dispatchEvent(new MessageEvent('message', {
-      data: { source: 'daoyuan-embed', type: 'close', version: 1 },
-      origin: new URL(iframe.src).origin,
-      source: iframe.contentWindow,
-    }));
   });
 }
 
@@ -80,7 +53,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await message.locator('dao-term').first().click();
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
 
-  await clickPopoverEmbedButton(page);
+  await page.locator('dao-term-popover [data-open-embed]').click();
 
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame).toHaveCount(1);
@@ -89,6 +62,8 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   expect(iframeSrc).toContain('/embed/v52/characters/');
   expect(decodeURIComponent(iframeSrc)).toContain('/embed/v52/characters/林雪');
 
-  await postIframeCloseMessage(page);
+  const embedFrame = page.frameLocator('dao-modal-frame iframe');
+  await expect(embedFrame.getByRole('button', { name: 'Close embed' })).toBeVisible();
+  await embedFrame.getByRole('button', { name: 'Close embed' }).click();
   await expect(modalFrame).toHaveCount(0);
 });
