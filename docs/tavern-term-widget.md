@@ -5,14 +5,18 @@ This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a 
 ## Injection Snippet
 
 ```js
-await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
+(async () => {
+  await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
 
-await window.DaoYuanTermWidget.install({
-  root: document.body,
-  version: 'v52',
-  messageSelector: '.mes_text',
-});
+  await window.DaoYuanTermWidget.install({
+    root: document.body,
+    version: 'v52',
+    messageSelector: '.mes_text',
+  });
+})();
 ```
+
+This async IIFE is safe for classic userscript injection contexts.
 
 ## Options
 
@@ -23,6 +27,8 @@ await window.DaoYuanTermWidget.install({
 - `origin`: Daoyuan origin. Defaults to the script URL origin.
 - `maxMatchesPerRoot`: maximum replacements per scanned message root.
 - `debug`: enables concise console warnings.
+
+`install()` resolves to an instance with `uninstall()` for repeated injection or hot reload cleanup.
 
 ## Privacy
 
