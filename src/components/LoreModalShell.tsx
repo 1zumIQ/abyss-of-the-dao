@@ -15,6 +15,7 @@ import {
   type DeferredModalCleanup,
 } from './modalPageScrollLock';
 import { MarkdownSection } from './MarkdownSection';
+import { EmbedWikiLink } from './EmbedWikiLink';
 import { useModalRouteSession, type ModalRouteNavigationAdapter } from './useModalRouteSession';
 import { postEmbedClose } from './EmbedModalBridge';
 
@@ -195,6 +196,9 @@ export function LoreModalShell({
           tabIndex={0}
         >
           <div className="c-character-modal__absolute-controls">
+            {routeAdapter === 'embed' ? (
+              <EmbedWikiLink href={canonicalPath} />
+            ) : null}
             <Button
               ref={closeButtonRef}
               type="button"

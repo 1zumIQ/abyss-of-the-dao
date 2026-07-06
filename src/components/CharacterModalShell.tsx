@@ -21,6 +21,7 @@ import {
 } from '../domain/portraitRouteState';
 import { ActionDrawer } from './ActionDrawer';
 import { CharacterDetailContent } from './CharacterDetailContent';
+import { EmbedWikiLink } from './EmbedWikiLink';
 import { FavoriteButton } from './FavoriteButton';
 import {
   deferModalCleanup,
@@ -309,6 +310,11 @@ export function CharacterModalShell({
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
   ), [character.name, sharePortraitVariant, version]);
+  const characterWikiPath = useMemo(
+    () => characterPath(version, character.name),
+    [character.name, version],
+  );
+  const isEmbedRoute = routeAdapter === 'embed';
   const loreLinks = useMemo(
     () => buildLoreModalTermLinks(version, loreEntriesForLinks),
     [loreEntriesForLinks, version],
@@ -1236,42 +1242,45 @@ export function CharacterModalShell({
       && animState,
   ].filter(Boolean).join(' ');
   const mobileActionMenu = (
-    <ActionDrawer
-      key={characterFrameStateKey}
-      id="c-character-modal__action-drawer"
-      className="c-character-modal__mobile-action-menu"
-      drawerClassName="c-character-modal__action-drawer"
-      triggerClassName="c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger"
-      triggerLabel="更多操作"
-      closeLabel="关闭操作菜单"
-      triggerIcon={<EllipsisVertical className="size-5" />}
-      closeIcon={<X className="size-5" />}
-    >
-      {({ closeDrawer }) => (
-        <>
-          <ShareButton
-            characterName={character.name}
-            fragment={shareFragment}
-            version={version}
-            portrait={sharePortraitVariant}
-            triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
-            triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
-            dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
-            preserveSelection={isFragmentShare}
-            onOpenChange={(open) => {
-              setIsShareDialogOpen(open);
-              if (open) closeDrawer();
-            }}
-          />
-          <FavoriteButton
-            characterName={character.name}
-            favorite={favorite}
-            onToggleFavorite={toggleFavorite}
-            className="c-character-modal__control-btn"
-          />
-        </>
-      )}
-    </ActionDrawer>
+    <div className="c-character-modal__mobile-action-menu">
+      {isEmbedRoute ? <EmbedWikiLink href={characterWikiPath} /> : null}
+      <ActionDrawer
+        key={characterFrameStateKey}
+        id="c-character-modal__action-drawer"
+        className="c-character-modal__mobile-action-drawer"
+        drawerClassName="c-character-modal__action-drawer"
+        triggerClassName="c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger"
+        triggerLabel="更多操作"
+        closeLabel="关闭操作菜单"
+        triggerIcon={<EllipsisVertical className="size-5" />}
+        closeIcon={<X className="size-5" />}
+      >
+        {({ closeDrawer }) => (
+          <>
+            <ShareButton
+              characterName={character.name}
+              fragment={shareFragment}
+              version={version}
+              portrait={sharePortraitVariant}
+              triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
+              triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
+              dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
+              preserveSelection={isFragmentShare}
+              onOpenChange={(open) => {
+                setIsShareDialogOpen(open);
+                if (open) closeDrawer();
+              }}
+            />
+            <FavoriteButton
+              characterName={character.name}
+              favorite={favorite}
+              onToggleFavorite={toggleFavorite}
+              className="c-character-modal__control-btn"
+            />
+          </>
+        )}
+      </ActionDrawer>
+    </div>
   );
 
   if (isOpeningCancelled) return null;
@@ -1289,6 +1298,11 @@ export function CharacterModalShell({
           tabIndex={0}
         >
           <div className="c-character-modal__absolute-controls">
+            {isEmbedRoute ? (
+              <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
+                <EmbedWikiLink href={characterWikiPath} />
+              </span>
+            ) : null}
             <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
               <ShareButton
                 characterName={character.name}

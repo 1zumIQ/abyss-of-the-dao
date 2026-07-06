@@ -284,11 +284,6 @@ class DaoTermPopoverElement extends HTMLElement {
       ? `<p class="summary">${escapeHtml(record.summary.trim())}</p>`
       : '';
     const kindLabel = kindLabelForRecord(record);
-    const canonicalLink = this.registeredRecord.safeHref
-      ? `<a class="action-button action-button--page" data-open-page href="${escapeHtml(this.registeredRecord.safeHref)}" target="_blank" rel="noopener noreferrer" aria-label="Open full page">
-          <span class="action-logo action-logo--site" aria-hidden="true"></span>
-        </a>`
-      : '';
     const embedButton = this.registeredRecord.safeEmbedHref
       ? `<button class="action-button action-button--embed" type="button" data-open-embed aria-label="Open embed">
           <span class="action-logo action-logo--embed" aria-hidden="true"></span>
@@ -411,25 +406,6 @@ class DaoTermPopoverElement extends HTMLElement {
           transform: translateY(0.0625rem);
         }
 
-        .action-logo--site {
-          align-items: center;
-          background:
-            linear-gradient(135deg, rgba(228, 200, 120, 0.92), rgba(132, 162, 141, 0.78));
-          block-size: 1rem;
-          border-radius: 0.1875rem;
-          color: #0c0e0a;
-          display: inline-flex;
-          font-size: 0.75rem;
-          font-weight: 800;
-          inline-size: 1rem;
-          justify-content: center;
-          line-height: 1;
-        }
-
-        .action-logo--site::before {
-          content: "D";
-        }
-
         .action-logo--embed {
           block-size: 0.9375rem;
           border: 0.09375rem solid var(--dao-popover-gold);
@@ -469,11 +445,10 @@ class DaoTermPopoverElement extends HTMLElement {
       <article class="card" role="dialog" aria-label="${escapeHtml(record.title)}">
         <div class="header">
           <div class="identity">
-            <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
             <h2 class="title">${escapeHtml(record.title)}</h2>
+            <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
           </div>
           <div class="actions">
-            ${canonicalLink}
             ${embedButton}
           </div>
         </div>

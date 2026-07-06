@@ -666,7 +666,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-modal-frame')).toBe(frame);
   });
 
-  it('rebases canonical record links to the configured local widget origin', async () => {
+  it('rebases embed record links to the configured local widget origin', async () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
@@ -677,8 +677,7 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
-    expect(popoverRoot.querySelector<HTMLAnchorElement>('a[href]')?.getAttribute('href'))
-      .toBe('http://127.0.0.1:3000/v52/characters/%E6%9E%97%E9%9B%AA');
+    expect(popoverRoot.querySelector('a[href]')).toBeNull();
 
     popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]')!.click();
 
@@ -744,8 +743,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(popoverRoot.querySelector('.title')?.textContent).toBe('林雪');
     expect(popoverRoot.querySelector('.summary')?.textContent).toBe('广寒宫圣女');
     expect(thumbnail).toBeNull();
-    expect(fullPageLink?.getAttribute('aria-label')).toBe('Open full page');
-    expect(fullPageLink?.textContent?.trim()).toBe('');
+    expect(fullPageLink).toBeNull();
+    expect(popoverRoot.querySelector('a[href]')).toBeNull();
     expect(embedButton?.getAttribute('aria-label')).toBe('Open embed');
     expect(embedButton?.textContent?.trim()).toBe('');
   });

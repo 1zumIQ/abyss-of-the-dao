@@ -2580,6 +2580,34 @@ img {
   display: none;
 }
 
+.c-embed-modal__wiki-link {
+  align-items: center;
+  border: 0.0625rem solid rgba(228, 200, 120, 0.28);
+  border-radius: 0.25rem;
+  box-sizing: border-box;
+  color: var(--gold-bright);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  height: var(--icon-button-size, 2.125rem);
+  letter-spacing: 0.08em;
+  padding-block: 0;
+  padding-inline: 0.5rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.c-embed-modal__wiki-link:hover {
+  background: rgba(228, 200, 120, 0.08);
+  border-color: var(--gold-bright);
+}
+
+.c-embed-modal__wiki-link:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.125rem;
+}
+
 .c-character-modal__summary {
   display: grid;
   gap: 1rem;
@@ -3951,11 +3979,17 @@ img {
     flex: 0 0 auto;
     align-self: flex-end;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
     height: 0;
     margin-top: 0.5625rem;
     margin-right: -0.3125rem;
     margin-bottom: calc(-0.5625rem - 0.75rem);
+  }
+
+  .c-character-modal__mobile-action-menu .c-embed-modal__wiki-link {
+    --icon-button-size: 1.875rem;
+    font-size: 0.6875rem;
   }
 
   .c-character-modal__action-drawer {
