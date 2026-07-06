@@ -759,6 +759,9 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
+    const styles = Array.from(popoverRoot.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
     const thumbnail = popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]');
     const fullPageLink = popoverRoot.querySelector<HTMLAnchorElement>('[data-open-page]');
     const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
@@ -769,7 +772,12 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(thumbnail).toBeNull();
     expect(fullPageLink).toBeNull();
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(embedButton?.getAttribute('aria-label')).toBe('Open embed');
+    expect(styles).toContain('.popover-shell::before');
+    expect(styles).toContain(':host([data-placement="bottom"]) .popover-shell::before');
+    expect(styles).toContain('0 0.875rem 2rem rgba(6, 7, 4, 0.36)');
+    expect(styles).toContain('transform: translateY(0.0625rem) scale(0.98);');
+    expect(styles).not.toContain('linear-gradient');
+    expect(embedButton?.getAttribute('aria-label')).toBe('打开完整详情');
     expect(embedButton?.textContent?.trim()).toBe('');
   });
 
@@ -916,6 +924,8 @@ describe('DaoYuanTermWidget browser API', () => {
     document.body.append(popover);
 
     expect(popover.style.insetBlockStart).toBe('328px');
+    expect(popover.getAttribute('data-placement')).toBe('bottom');
+    expect(popover.style.getPropertyValue('--dao-popover-arrow-inline')).toBe('20px');
   });
 
   it('restores focus to the activating term when a popover closes with Escape', async () => {

@@ -447,26 +447,35 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__title-row')).toContain('gap: 0.5rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('gap: 0.5rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: 1.875rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal:not(.c-character-modal--state) .c-character-modal__header')).toContain('padding-right: calc(1.875rem + 0.5rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-gap: 0.375rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-size: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-count: 1;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal:has(.c-character-modal__mobile-action-menu .c-embed-modal__wiki-link)')).toContain('--modal-mobile-action-count: 2;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal:not(.c-character-modal--state) .c-character-modal__header')).toContain('padding-right: calc(var(--modal-mobile-action-size) * var(--modal-mobile-action-count) + var(--modal-mobile-action-gap) * var(--modal-mobile-action-count));');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__title-stack')).toContain('flex: 1 1 auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header-actions')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('display: flex;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('position: sticky;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: 0.5625rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('flex: 0 0 auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('align-self: flex-end;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('align-items: center;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('height: 0;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-top: 0.5625rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-right: -0.3125rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-bottom: calc(-0.5625rem - 0.75rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('gap: var(--modal-mobile-action-gap);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-right: calc(var(--modal-mobile-action-gap) * -1);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('z-index: var(--z-modal-action-menu);');
     expect(styles).not.toContain('.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('top: calc(0.9375rem + 0.375rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-drawer')).toContain('position: relative;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-drawer')).toContain('height: var(--modal-mobile-action-size);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('top: calc(var(--modal-mobile-action-size) + var(--modal-mobile-action-gap));');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('bottom: auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('z-index: var(--z-modal-drawer);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('gap: var(--modal-mobile-action-gap);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer')).toContain('transform: translateY(-0.5rem) scale(0.94);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer[data-open="true"]')).toContain('transform: translateY(0) scale(1);');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: var(--modal-mobile-action-size);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-icon-size: 1rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('top: 0.625rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('right: 0.625rem;');
@@ -484,17 +493,19 @@ describe('styles', () => {
 
     expect(summaryRule).toContain('grid-auto-rows: max-content;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: 1.875rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: 1.875rem;');
-    expect(actionMenuRule).toContain('top: 0.5625rem;');
-    expect(actionMenuRule).toContain('margin-top: 0.5625rem;');
-    expect(actionMenuRule).toContain('margin-bottom: calc(-0.5625rem - 0.75rem);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: var(--modal-mobile-action-size);');
+    expect(actionMenuRule).toContain('top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
+    expect(actionMenuRule).toContain('gap: var(--modal-mobile-action-gap);');
+    expect(actionMenuRule).toContain('margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
+    expect(actionMenuRule).toContain('margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);');
   });
 
   it('keeps the mobile summary window sized to five metadata cards', () => {
     const mobileMarker = '@media (max-width: 45rem)';
 
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 12.5rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).toContain('padding: 0.9375rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-content-padding: 0.9375rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).toContain('padding: var(--modal-mobile-content-padding);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__summary')).toContain('gap: 0.6875rem;');
     expect(readRuleAfter(mobileMarker, '.c-info-grid')).toContain('gap: 0.4375rem;');
     expect(readRuleAfter(mobileMarker, '.c-info-grid div')).toContain('min-height: 2.375rem;');

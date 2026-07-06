@@ -285,7 +285,7 @@ class DaoTermPopoverElement extends HTMLElement {
       : '';
     const kindLabel = kindLabelForRecord(record);
     const embedButton = this.registeredRecord.safeEmbedHref
-      ? `<button class="action-button action-button--embed" type="button" data-open-embed aria-label="Open embed">
+      ? `<button class="action-button action-button--embed" type="button" data-open-embed aria-label="打开完整详情">
           <span class="action-logo action-logo--embed" aria-hidden="true"></span>
         </button>`
       : '';
@@ -293,13 +293,18 @@ class DaoTermPopoverElement extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          --dao-popover-bg: rgba(12, 14, 10, 0.96);
-          --dao-popover-border: rgba(228, 200, 120, 0.22);
+          --dao-popover-bg: rgba(18, 20, 15, 0.98);
+          --dao-popover-bg-solid: rgb(18, 20, 15);
+          --dao-popover-border: rgba(242, 234, 216, 0.18);
+          --dao-popover-border-strong: rgba(228, 200, 120, 0.36);
           --dao-popover-border-soft: rgba(242, 234, 216, 0.14);
+          --dao-popover-button-bg: rgba(7, 8, 6, 0.88);
+          --dao-popover-button-bg-hover: rgba(28, 30, 22, 0.96);
           --dao-popover-text: #f2ead8;
           --dao-popover-muted: #aaa08c;
           --dao-popover-gold: #e4c878;
           --dao-popover-jade: #85ad95;
+          --dao-popover-arrow-inline: 1.5rem;
           box-sizing: border-box;
           color: var(--dao-popover-text);
           font-family: var(--dao-term-font, ui-sans-serif, system-ui, sans-serif);
@@ -309,20 +314,51 @@ class DaoTermPopoverElement extends HTMLElement {
           z-index: 2147483646;
         }
 
-        .card {
-          background:
-            linear-gradient(180deg, rgba(242, 234, 216, 0.06), rgba(242, 234, 216, 0.015)),
-            var(--dao-popover-bg);
+        .popover-shell {
+          isolation: isolate;
+          position: relative;
+        }
+
+        .popover-shell::before {
+          background: var(--dao-popover-bg-solid);
+          block-size: 0.625rem;
           border: 0.0625rem solid var(--dao-popover-border);
-          border-radius: 0.375rem;
+          box-sizing: border-box;
+          content: "";
+          inline-size: 0.625rem;
+          inset-inline-start: var(--dao-popover-arrow-inline);
+          position: absolute;
+          transform: translateX(-50%) rotate(45deg);
+          z-index: 0;
+        }
+
+        :host([data-placement="bottom"]) .popover-shell::before {
+          border-block-end: 0;
+          border-inline-end: 0;
+          inset-block-start: -0.3125rem;
+        }
+
+        :host([data-placement="top"]) .popover-shell::before {
+          border-block-start: 0;
+          border-inline-start: 0;
+          inset-block-end: -0.3125rem;
+        }
+
+        .card {
+          background: var(--dao-popover-bg);
+          border: 0.0625rem solid var(--dao-popover-border);
+          border-radius: 0.5rem;
           box-shadow:
-            0 1rem 2.375rem rgba(0, 0, 0, 0.42),
-            inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.045);
+            0 0.875rem 2rem rgba(6, 7, 4, 0.36),
+            0 0.25rem 0.75rem rgba(6, 7, 4, 0.24),
+            inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.055);
           box-sizing: border-box;
           max-block-size: min(52dvh, 16rem);
           overflow: auto;
-          padding: 0.5rem;
+          padding: 0.5625rem;
+          position: relative;
           scrollbar-width: thin;
+          z-index: 1;
         }
 
         .header {
@@ -381,11 +417,14 @@ class DaoTermPopoverElement extends HTMLElement {
 
         .action-button {
           align-items: center;
-          background: rgba(8, 10, 7, 0.95);
+          background: var(--dao-popover-button-bg);
           border: 0.0625rem solid var(--dao-popover-border-soft);
           border-radius: 999rem;
+          box-shadow:
+            inset 0 0.0625rem 0 rgba(242, 234, 216, 0.12),
+            0 0.125rem 0.375rem rgba(6, 7, 4, 0.25);
           box-sizing: border-box;
-          color: var(--dao-popover-text);
+          color: var(--dao-popover-gold);
           cursor: pointer;
           display: inline-flex;
           font: inherit;
@@ -394,21 +433,25 @@ class DaoTermPopoverElement extends HTMLElement {
           justify-content: center;
           padding: 0;
           text-decoration: none;
-          transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+          transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease, transform 140ms ease;
         }
 
         .action-button:hover {
-          background: rgba(8, 10, 7, 1);
-          border-color: rgba(228, 200, 120, 0.42);
+          background: var(--dao-popover-button-bg-hover);
+          border-color: var(--dao-popover-border-strong);
+          box-shadow:
+            inset 0 0.0625rem 0 rgba(242, 234, 216, 0.16),
+            0 0.1875rem 0.5rem rgba(6, 7, 4, 0.3);
+          color: #f8e8aa;
         }
 
         .action-button:active {
-          transform: translateY(0.0625rem);
+          transform: translateY(0.0625rem) scale(0.98);
         }
 
         .action-logo--embed {
           block-size: 0.9375rem;
-          border: 0.09375rem solid var(--dao-popover-gold);
+          border: 0.125rem solid currentColor;
           border-radius: 0.1875rem;
           box-sizing: border-box;
           display: block;
@@ -417,23 +460,27 @@ class DaoTermPopoverElement extends HTMLElement {
         }
 
         .action-logo--embed::before {
-          background: rgba(228, 200, 120, 0.9);
+          background: currentColor;
           block-size: 0.125rem;
+          border-radius: 999rem;
           content: "";
-          inline-size: 0.375rem;
-          inset-block-start: 0.1875rem;
-          inset-inline-end: 0.1875rem;
+          inline-size: 0.625rem;
+          inset-block-start: 0.25rem;
+          inset-inline-end: -0.125rem;
           position: absolute;
+          transform: rotate(-45deg);
+          transform-origin: center;
         }
 
         .action-logo--embed::after {
-          background: rgba(228, 200, 120, 0.2);
-          block-size: 0.3125rem;
-          border-radius: 0.0625rem;
+          block-size: 0.375rem;
+          border-block-start: 0.125rem solid currentColor;
+          border-inline-end: 0.125rem solid currentColor;
+          box-sizing: border-box;
           content: "";
-          inline-size: 0.5rem;
-          inset-block-end: 0.15625rem;
-          inset-inline-start: 0.15625rem;
+          inline-size: 0.375rem;
+          inset-block-start: -0.0625rem;
+          inset-inline-end: -0.0625rem;
           position: absolute;
         }
 
@@ -442,18 +489,20 @@ class DaoTermPopoverElement extends HTMLElement {
           outline-offset: 0.125rem;
         }
       </style>
-      <article class="card" role="dialog" aria-label="${escapeHtml(record.title)}">
-        <div class="header">
-          <div class="identity">
-            <h2 class="title">${escapeHtml(record.title)}</h2>
-            <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
+      <div class="popover-shell">
+        <article class="card" role="dialog" aria-label="${escapeHtml(record.title)}">
+          <div class="header">
+            <div class="identity">
+              <h2 class="title">${escapeHtml(record.title)}</h2>
+              <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
+            </div>
+            <div class="actions">
+              ${embedButton}
+            </div>
           </div>
-          <div class="actions">
-            ${embedButton}
-          </div>
-        </div>
-        ${summary}
-      </article>
+          ${summary}
+        </article>
+      </div>
     `;
 
     this.shadowRoot
@@ -1594,12 +1643,17 @@ function positionPopover(popover: HTMLElement, anchor: Element): void {
   const maxTop = viewportHeight - popoverHeight - viewportGutter;
   const spaceBelow = viewportHeight - viewportGutter - belowTop;
   const spaceAbove = anchorRect.top - viewportGutter - offset;
-  const top = popoverHeight > spaceBelow && spaceAbove > spaceBelow
+  const placeAbove = popoverHeight > spaceBelow && spaceAbove > spaceBelow;
+  const top = placeAbove
     ? clamp(aboveTop, viewportGutter, maxTop)
     : clamp(belowTop, viewportGutter, maxTop);
+  const anchorCenter = anchorRect.left + anchorRect.width / 2;
+  const arrowInline = clamp(anchorCenter - left, rootRem * 0.75, popoverWidth - rootRem * 0.75);
 
+  popover.setAttribute('data-placement', placeAbove ? 'top' : 'bottom');
   popover.style.insetInlineStart = `${left}px`;
   popover.style.insetBlockStart = `${top}px`;
+  popover.style.setProperty('--dao-popover-arrow-inline', `${arrowInline}px`);
 }
 
 function measuredOrFallback(measured: number, fallback: number): number {
