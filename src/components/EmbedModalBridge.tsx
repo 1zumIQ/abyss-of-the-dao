@@ -28,6 +28,10 @@ export function EmbedModalBridge({
 
   useEffect(() => {
     function handleMessage(event: MessageEvent<unknown>): void {
+      if (event.source !== window.parent) {
+        return;
+      }
+
       if (!isParentToIframeEmbedMessage(event.data)) {
         return;
       }

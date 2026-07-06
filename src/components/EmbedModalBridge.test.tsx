@@ -9,16 +9,17 @@ import {
 import { EmbedModalBridge } from './EmbedModalBridge';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+const nonParentMessageSource = { postMessage: jest.fn() } as unknown as MessageEventSource;
 
 function installParentPostMessage(postMessage: jest.Mock): void {
   Object.defineProperty(window, 'parent', {
     configurable: true,
-    value: { postMessage },
+    value: { postMessage } as unknown as Window,
   });
 }
 
-function dispatchEmbedMessage(data: unknown): void {
-  window.dispatchEvent(new MessageEvent('message', { data }));
+function dispatchEmbedMessage(data: unknown, source?: MessageEventSource | null): void {
+  window.dispatchEvent(new MessageEvent('message', { data, source }));
 }
 
 describe('EmbedModalBridge', () => {
@@ -60,7 +61,7 @@ describe('EmbedModalBridge', () => {
     );
   });
 
-  it('posts close only for validated close requests from the parent', () => {
+  it('posts close only for validated close requests from the parent window', () => {
     const postMessage = jest.fn();
     installParentPostMessage(postMessage);
 
@@ -71,16 +72,21 @@ describe('EmbedModalBridge', () => {
     );
     postMessage.mockClear();
 
-    dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'close-request', version: 2 });
-    dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'close-request', version: 1, payload: { html: '<b />' } });
-    dispatchEmbedMessage({ source: 'evil', type: 'close-request', version: 1 });
     dispatchEmbedMessage(createEmbedCloseRequestMessage());
+    dispatchEmbedMessage(createEmbedCloseRequestMessage(), nonParentMessageSource);
+    dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'close-request', version: 2 }, window.parent);
+    dispatchEmbedMessage(
+      { source: 'daoyuan-embed', type: 'close-request', version: 1, payload: { html: '<b />' } },
+      window.parent,
+    );
+    dispatchEmbedMessage({ source: 'evil', type: 'close-request', version: 1 }, window.parent);
+    dispatchEmbedMessage(createEmbedCloseRequestMessage(), window.parent);
 
     expect(postMessage).toHaveBeenCalledTimes(1);
     expect(postMessage).toHaveBeenCalledWith(createEmbedCloseMessage(), '*');
   });
 
-  it('focuses the modal dialog only for validated focus requests', () => {
+  it('focuses the modal dialog only for validated focus requests from the parent window', () => {
     const postMessage = jest.fn();
     installParentPostMessage(postMessage);
 
@@ -92,10 +98,12 @@ describe('EmbedModalBridge', () => {
     const dialog = getByRole('dialog');
     const focusSpy = jest.spyOn(dialog, 'focus');
 
-    dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'focus-request', version: 1, payload: { extra: true } });
+    dispatchEmbedMessage(createEmbedFocusRequestMessage());
+    dispatchEmbedMessage(createEmbedFocusRequestMessage(), nonParentMessageSource);
+    dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'focus-request', version: 1, payload: { extra: true } }, window.parent);
     expect(focusSpy).not.toHaveBeenCalled();
 
-    dispatchEmbedMessage(createEmbedFocusRequestMessage());
+    dispatchEmbedMessage(createEmbedFocusRequestMessage(), window.parent);
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
   });
 
@@ -111,7 +119,7 @@ describe('EmbedModalBridge', () => {
     postMessage.mockClear();
 
     unmount();
-    dispatchEmbedMessage(createEmbedCloseRequestMessage());
+    dispatchEmbedMessage(createEmbedCloseRequestMessage(), window.parent);
 
     expect(postMessage).not.toHaveBeenCalled();
   });
