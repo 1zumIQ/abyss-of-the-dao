@@ -1125,6 +1125,27 @@ describe('CharacterModalShell', () => {
     expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
   });
 
+  it('renders a WIKI hyperlink to the canonical character path in embed mode', async () => {
+    renderShell({ character: lin, routeAdapter: 'embed' });
+    await waitForPreferenceHydration();
+
+    const wikiLinks = screen.getAllByRole('link', { name: '在道渊 WIKI 中打开' });
+    expect(wikiLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of wikiLinks) {
+      expect(link).toHaveAttribute('href', currentLinPath());
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(link.textContent).toBe('WIKI');
+    }
+  });
+
+  it('does not render a WIKI hyperlink outside embed mode', async () => {
+    renderShell({ character: lin });
+    await waitForPreferenceHydration();
+
+    expect(screen.queryByRole('link', { name: '在道渊 WIKI 中打开' })).toBeNull();
+  });
+
   it('cleans all query parameters from modal route paths', () => {
     expect(cleanModalRoutePath('/v51/characters/林?foo=bar&share=x')).toBe('/v51/characters/林');
     expect(cleanModalRoutePath('/v51/characters/林?foo=bar&modalVersion=v49&modalSequenceVersion=v51&name=林&version=v49&shareExpired=1&fragment=a&message=b&rev=2&baz=qux')).toBe(
