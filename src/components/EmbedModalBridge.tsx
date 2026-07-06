@@ -48,7 +48,12 @@ export function EmbedModalBridge({
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  return <>{children}</>;
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: EMBED_BACKGROUND_OVERRIDE }} />
+      {children}
+    </>
+  );
 }
 
 export function postEmbedClose(): void {
@@ -58,6 +63,17 @@ export function postEmbedClose(): void {
 
   postToParent(createEmbedCloseMessage());
 }
+
+const EMBED_BACKGROUND_OVERRIDE = `
+  html,
+  body {
+    background: transparent !important;
+    background-image: none !important;
+  }
+  .l-modal-backdrop {
+    background: rgba(5, 6, 4, 0.36) !important;
+  }
+`;
 
 function postToParent(message: IframeToParentEmbedMessage): void {
   window.parent.postMessage(message, '*');

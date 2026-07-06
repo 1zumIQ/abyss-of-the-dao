@@ -57,6 +57,20 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame).toHaveCount(1);
+  const modalChrome = await modalFrame.evaluate((frame) => ({
+    hasToolbar: Boolean(frame.shadowRoot?.querySelector('.toolbar')),
+    hasBackdropCloseTarget: Boolean(frame.shadowRoot?.querySelector('.overlay[data-close]')),
+    hasFrameCloseButton: Boolean(frame.shadowRoot?.querySelector('.frame > .frame-close[data-close]')),
+  }));
+  expect(modalChrome).toEqual({
+    hasToolbar: false,
+    hasBackdropCloseTarget: false,
+    hasFrameCloseButton: false,
+  });
+  await modalFrame.evaluate((frame) => {
+    frame.shadowRoot?.querySelector<HTMLElement>('.overlay')?.click();
+  });
+  await expect(modalFrame).toHaveCount(1);
 
   const iframeSrc = await readModalIframeSrc(page);
   expect(iframeSrc).toContain(await page.evaluate(() => window.location.origin));

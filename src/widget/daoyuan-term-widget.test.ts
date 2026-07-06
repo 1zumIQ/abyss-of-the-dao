@@ -370,6 +370,30 @@ describe('DaoYuanTermWidget browser API', () => {
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
       .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+    expect(frame.shadowRoot!.querySelector('.toolbar')).toBeNull();
+    expect(frame.shadowRoot!.querySelector('.frame > iframe')).not.toBeNull();
+    expect(frame.shadowRoot!.querySelector('.overlay[data-close]')).toBeNull();
+    expect(frame.shadowRoot!.querySelector('.frame > .frame-close[data-close]')).toBeNull();
+  });
+
+  it('keeps modal close interactions inside the embed frame', async () => {
+    const { frame } = await installAndOpenModal();
+    const shadowRoot = frame.shadowRoot!;
+    const overlay = shadowRoot.querySelector<HTMLElement>('.overlay')!;
+
+    overlay.click();
+
+    expect(document.querySelector('dao-modal-frame')).toBe(frame);
+    expect(shadowRoot.querySelector('.frame > .frame-close[data-close]')).toBeNull();
+  });
+
+  it('closes the embed frame when its internal blank area is clicked', async () => {
+    const { frame } = await installAndOpenModal();
+    const frameSurface = frame.shadowRoot!.querySelector<HTMLElement>('.frame[data-close]')!;
+
+    frameSurface.click();
+
+    expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
   it('rebases canonical record links to the configured local widget origin', async () => {
@@ -431,7 +455,7 @@ describe('DaoYuanTermWidget browser API', () => {
       .toBe('https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA');
   });
 
-  it('renders popover kind metadata and optional thumbnail', async () => {
+  it('renders a compact popover without record thumbnails', async () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
@@ -443,16 +467,20 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
     const thumbnail = popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]');
+    const fullPageLink = popoverRoot.querySelector<HTMLAnchorElement>('[data-open-page]');
+    const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
 
     expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('Character');
-    expect(thumbnail?.getAttribute('src'))
-      .toBe('https://daoyuan.mayuworld.com/characters/v52/images/%E6%9E%97%E9%9B%AA.thumb.webp?variant=small&v=1');
-    expect(thumbnail?.getAttribute('alt')).toBe('林雪');
-    expect(thumbnail?.getAttribute('width')).toBe('240');
-    expect(thumbnail?.getAttribute('height')).toBe('320');
+    expect(popoverRoot.querySelector('.title')?.textContent).toBe('林雪');
+    expect(popoverRoot.querySelector('.summary')?.textContent).toBe('广寒宫圣女');
+    expect(thumbnail).toBeNull();
+    expect(fullPageLink?.getAttribute('aria-label')).toBe('Open full page');
+    expect(fullPageLink?.textContent?.trim()).toBe('');
+    expect(embedButton?.getAttribute('aria-label')).toBe('Open embed');
+    expect(embedButton?.textContent?.trim()).toBe('');
   });
 
-  it('renders generated CDN thumbnails but still blocks arbitrary thumbnail origins', async () => {
+  it('does not render thumbnails even when generated CDN thumbnails are available', async () => {
     const cdnThumbnailIndex = termIndexWithRecord({
       imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
     });
@@ -470,8 +498,7 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     let popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
-    expect(popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]')?.getAttribute('src'))
-      .toBe('https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp');
+    expect(popoverRoot.querySelector('[data-thumbnail]')).toBeNull();
 
     window.DaoYuanTermWidget.uninstall();
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
