@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import sharp from 'sharp';
 
 const embedResponse = `<!doctype html>
 <html lang="zh-CN">
@@ -27,6 +30,62 @@ async function readModalIframeSrc(page: Page): Promise<string> {
 
     return iframe.getAttribute('src') ?? '';
   });
+}
+
+async function startCrossOriginParentServer(childSrc: string): Promise<{ close(): Promise<void>; url: string }> {
+  const server = createServer((request, response) => {
+    if (request.url !== '/embed-host') {
+      response.writeHead(404).end('not found');
+      return;
+    }
+
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    response.end(`<!doctype html>
+      <html lang="zh-CN">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>
+            html,
+            body {
+              margin: 0;
+              min-height: 100dvh;
+              background: rgb(255, 0, 255);
+            }
+
+            iframe {
+              position: fixed;
+              inset: 0;
+              width: 100dvw;
+              height: 100dvh;
+              border: 0;
+              background: transparent;
+            }
+          </style>
+        </head>
+        <body>
+          <iframe title="Cross-origin DaoYuan embed" src="${childSrc}"></iframe>
+        </body>
+      </html>`);
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.listen(0, '127.0.0.1', resolve).once('error', reject);
+  });
+  const address = server.address() as AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${address.port}/embed-host`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+async function readScreenshotPixel(page: Page, x: number, y: number): Promise<number[]> {
+  const screenshot = await page.screenshot();
+  const { data, info } = await sharp(screenshot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const offset = (y * info.width + x) * info.channels;
+
+  return Array.from(data.slice(offset, offset + 4));
 }
 
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {
@@ -117,4 +176,78 @@ test('Tavern widget installs into the parent page from a JS-Slash-Runner-like if
 
   await expect(page.locator('#assistant dao-term').first()).toBeVisible();
   await expect(page.locator('#user dao-term')).toHaveCount(0);
+});
+
+test('Tavern embed modal lets the host page show through outside the dialog', async ({ page }) => {
+  await page.goto('/widgets/fixture.html');
+  await page.addStyleTag({
+    content: `
+      body {
+        background: rgb(255, 0, 255) !important;
+      }
+    `,
+  });
+
+  await page.locator('#assistant .mes_text dao-term').first().click();
+  await page.locator('dao-term-popover [data-open-embed]').click();
+  await expect(page.locator('dao-modal-frame')).toHaveCount(1);
+  await expect(page.frameLocator('dao-modal-frame iframe').locator('.l-modal-backdrop')).toBeVisible();
+
+  const pixel = await readScreenshotPixel(page, 16, 96);
+
+  expect(pixel[0]).toBeGreaterThan(230);
+  expect(pixel[1]).toBeLessThan(30);
+  expect(pixel[2]).toBeGreaterThan(230);
+});
+
+test('cross-origin embed modal lets the host page show through outside the dialog', async ({ page }) => {
+  const parentServer = await startCrossOriginParentServer(
+    'http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+  );
+
+  try {
+    await page.goto(parentServer.url);
+    await expect(page.frameLocator('iframe').locator('.l-modal-backdrop')).toBeVisible();
+
+    const pixel = await readScreenshotPixel(page, 16, 96);
+
+    expect(pixel[0]).toBeGreaterThan(230);
+    expect(pixel[1]).toBeLessThan(30);
+    expect(pixel[2]).toBeGreaterThan(230);
+  } finally {
+    await parentServer.close();
+  }
+});
+
+test('embed modal backdrop is fully transparent before client hydration', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+
+  try {
+    await page.goto('/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+    await expect(page.locator('.l-modal-backdrop')).toBeVisible();
+
+    const embedChrome = await page.locator('.l-modal-backdrop').evaluate((backdrop) => {
+      const view = backdrop.ownerDocument.defaultView;
+      if (!view) {
+        throw new Error('Missing window for embed route');
+      }
+
+      const html = backdrop.ownerDocument.documentElement;
+      const body = backdrop.ownerDocument.body;
+      return {
+        htmlBackground: view.getComputedStyle(html).backgroundColor,
+        bodyBackground: view.getComputedStyle(body).backgroundColor,
+        backdropBackground: view.getComputedStyle(backdrop).backgroundColor,
+      };
+    });
+
+    expect(embedChrome).toEqual({
+      htmlBackground: 'rgba(0, 0, 0, 0)',
+      bodyBackground: 'rgba(0, 0, 0, 0)',
+      backdropBackground: 'rgba(0, 0, 0, 0)',
+    });
+  } finally {
+    await context.close();
+  }
 });

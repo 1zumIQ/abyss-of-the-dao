@@ -55,7 +55,7 @@ export function EmbedModalBridge({
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  return <>{children}</>;
+  return <div className="c-embed-modal-root">{children}</div>;
 }
 
 export function postEmbedClose(): void {

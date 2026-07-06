@@ -70,7 +70,9 @@
     </div>
     <script type="module">
       if (!new URLSearchParams(window.location.search).has('no-auto')) {
-        await import('/widgets/daoyuan-term-widget.js');
+        const widgetUrl = new URL('/widgets/daoyuan-term-widget.js', window.location.href);
+        widgetUrl.searchParams.set('fixture', String(Date.now()));
+        await import(widgetUrl.href);
       }
     </script>
   </body>

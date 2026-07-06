@@ -26,7 +26,7 @@ export type TavernBridge = {
   retrieveDisplayedMessage?: (messageId: number) => unknown;
   getChatMessages?: (
     messageId: number,
-    options: { role: 'assistant'; hide_state: 'unhidden' },
+    options?: { role?: 'assistant' | 'all' | string; hide_state?: 'unhidden' | string },
   ) => unknown;
 };
 
@@ -1201,19 +1201,58 @@ function getMetadataMessageEligibility(
   }
 
   try {
-    const messages = tavernBridge.getChatMessages(messageId, { role: 'assistant', hide_state: 'unhidden' });
-    if (!Array.isArray(messages)) {
-      return false;
+    const strictMessages = getTavernBridgeMessages(tavernBridge, messageId, {
+      role: 'assistant',
+      hide_state: 'unhidden',
+    });
+    const strictEligibility = getBridgeMessagesEligibility(strictMessages);
+    if (strictEligibility !== undefined) {
+      return strictEligibility;
     }
 
-    return messages.some((message) => (
-      isRecord(message)
-      && message.role === 'assistant'
-      && message.is_hidden !== true
-    ));
+    const broadMessages = getTavernBridgeMessages(tavernBridge, messageId, { role: 'all' });
+    const broadEligibility = getBridgeMessagesEligibility(broadMessages);
+    if (broadEligibility !== undefined) {
+      return broadEligibility;
+    }
+
+    const unfilteredMessages = getTavernBridgeMessages(tavernBridge, messageId);
+    const unfilteredEligibility = getBridgeMessagesEligibility(unfilteredMessages);
+    if (unfilteredEligibility !== undefined) {
+      return unfilteredEligibility;
+    }
+
+    return Array.isArray(strictMessages) || Array.isArray(broadMessages) || Array.isArray(unfilteredMessages)
+      ? false
+      : undefined;
   } catch {
     return undefined;
   }
+}
+
+function getTavernBridgeMessages(
+  tavernBridge: TavernBridge,
+  messageId: number,
+  options?: { role?: 'assistant' | 'all' | string; hide_state?: 'unhidden' | string },
+): unknown[] | undefined {
+  try {
+    const messages = tavernBridge.getChatMessages?.(messageId, options);
+    return Array.isArray(messages) ? messages : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function getBridgeMessagesEligibility(messages: unknown[] | undefined): boolean | undefined {
+  if (!messages || messages.length === 0) {
+    return undefined;
+  }
+
+  return messages.some((message) => (
+    isRecord(message)
+    && message.role === 'assistant'
+    && message.is_hidden !== true
+  ));
 }
 
 function isDomEligibleTavernMessage(messageElement: Element): boolean {
