@@ -404,6 +404,18 @@ describe('styles', () => {
     expect(readRule('.c-character-modal__content')).toContain('overflow-anchor: none;');
   });
 
+  it('keeps character modal scrollbars from reserving inline space', () => {
+    const modalContentRule = readRule('.c-character-modal__content');
+    const webkitScrollbarRule = readRule('.c-character-modal__content::-webkit-scrollbar');
+
+    expect(modalContentRule).toContain('scrollbar-color: rgba(200, 164, 90, 0.45) transparent;');
+    expect(modalContentRule).toContain('scrollbar-width: none;');
+    expect(modalContentRule).toContain('scrollbar-gutter: auto;');
+    expect(webkitScrollbarRule).toContain('width: 0;');
+    expect(webkitScrollbarRule).toContain('height: 0;');
+    expect(readRulesWithSelectorPrefix('.c-character-modal__content').join('\n')).not.toContain('scrollbar-width: auto;');
+  });
+
   it('styles modal version controls with responsive units', () => {
     expect(readRule('.c-character-modal__title-stack')).toContain('display: block;');
     expect(readRule('.c-character-modal__title-row')).toContain('display: flex;');
