@@ -42,6 +42,13 @@ function termIndexWithRecord(overrides: Partial<TermRecord>): TermIndex {
   };
 }
 
+function termIndexWithRecords(records: TermRecord[]): TermIndex {
+  return {
+    ...termIndex,
+    records,
+  };
+}
+
 async function flushObserverMicrotasks(): Promise<void> {
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -146,6 +153,56 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(instance.id).toMatch(/^dao-widget-/);
     expect(fetch).toHaveBeenCalledWith('https://daoyuan.mayuworld.com/widgets/term-index/v52.json');
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('marks highlighted terms with their record kind for site-matched link styling', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪提到境界体系</div></main>';
+    const mixedIndex = termIndexWithRecords([
+      termIndex.records[0],
+      {
+        id: 'lore:境界体系:10-境界',
+        kind: 'lore',
+        title: '境界体系',
+        terms: ['境界体系'],
+        summary: '境界体系 · 修炼层次',
+        href: 'https://daoyuan.mayuworld.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        category: '境界体系',
+        priority: 20,
+      },
+    ]);
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(mixedIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
+    const kindByText = new Map(terms.map((term) => [term.textContent, term.getAttribute('data-term-kind')]));
+
+    expect(kindByText.get('林雪')).toBe('character');
+    expect(kindByText.get('境界体系')).toBe('lore');
+  });
+
+  it('does not render shadow whitespace around inline term labels', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    const directShadowText = Array.from(term.shadowRoot!.childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent);
+
+    expect(directShadowText).toEqual([]);
   });
 
   it('auto-installs from latest.json and only targets Tavern assistant message bodies by default', async () => {

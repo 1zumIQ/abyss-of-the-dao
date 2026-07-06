@@ -190,6 +190,53 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
   expect(position.popoverTop - position.termBottom).toBeLessThan(24);
 });
 
+test('Tavern widget matches site markdown link styles for character and lore terms', async ({ page }) => {
+  await page.goto('/widgets/fixture.html');
+  await expect(page.locator('#assistant .mes_text dao-term').first()).toBeVisible();
+
+  const styles = await page.locator('#assistant .mes_text dao-term').evaluateAll((terms) => (
+    terms.map((term) => {
+      const button = term.shadowRoot?.querySelector('button');
+      if (!button) {
+        throw new Error('Missing term shadow button.');
+      }
+
+      const style = term.ownerDocument.defaultView!.getComputedStyle(button);
+      return {
+        text: term.textContent?.trim() ?? '',
+        kind: term.getAttribute('data-term-kind'),
+        directShadowText: Array.from(term.shadowRoot.childNodes)
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent),
+        color: style.color,
+        textDecorationColor: style.textDecorationColor,
+        textDecorationLine: style.textDecorationLine,
+        textDecorationStyle: style.textDecorationStyle,
+      };
+    })
+  ));
+  const styleByText = Object.fromEntries(styles.map((style) => [style.text, style]));
+  const loreStyle = styles.find((style) => style.kind === 'lore');
+
+  for (const style of styles) {
+    expect(style.directShadowText).toEqual([]);
+  }
+  expect(styleByText['林雪']).toMatchObject({
+    kind: 'character',
+    color: 'rgb(228, 200, 120)',
+    textDecorationColor: 'rgba(228, 200, 120, 0.4)',
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'solid',
+  });
+  expect(loreStyle).toMatchObject({
+    kind: 'lore',
+    color: 'rgb(158, 216, 207)',
+    textDecorationColor: 'rgba(121, 205, 193, 0.48)',
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'dotted',
+  });
+});
+
 test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {
   await page.goto('/widgets/fixture.html?no-auto=1');
 
