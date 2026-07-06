@@ -2,6 +2,7 @@ import type { VersionKey } from '../config/versions';
 import type { CharacterRecord } from '../domain/character';
 import type { LoreRecord } from '../domain/lore';
 import { characterPath } from '../domain/characterRoute';
+import { characterCardSummary } from '../domain/characterSummary';
 import { loreEntryPath } from '../domain/loreRoute';
 import { markdownPlainTextSummary } from '../domain/markdownSummary';
 
@@ -62,12 +63,7 @@ function buildCharacterTermRecord(version: VersionKey, origin: string, character
     kind: 'character',
     title: character.name,
     terms: uniqueTerms([character.name, ...character.aliases]),
-    summary: character.identity?.trim()
-      || character.position?.trim()
-      || character.description?.trim()
-      || character.affiliation?.trim()
-      || character.realm?.trim()
-      || '',
+    summary: characterCardSummary(character),
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     priority: 10,

@@ -53,13 +53,26 @@ describe('buildTermIndex', () => {
       kind: 'character',
       title: '林雪',
       terms: ['林雪', '广寒宫圣女', '雪儿'],
-      summary: '广寒宫圣女',
+      summary: '广寒宫圣女，天资极高。',
       href: 'https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA',
       embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
       imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
       imageThumbSize: { width: 240, height: 320 },
       priority: 10,
     });
+  });
+
+  it('uses the same character summary as the gallery card body', () => {
+    const index = buildTermIndex({
+      version: 'v52',
+      generatedAt: '2026-07-06T00:00:00.000Z',
+      canonicalOrigin: 'https://daoyuan.mayuworld.com',
+      characters: [baseCharacter],
+      loreEntries: [],
+    });
+
+    expect(index.records.find((record) => record.id === 'character:林雪')?.summary)
+      .toBe('广寒宫圣女，天资极高。');
   });
 
   it('emits lore title and key terms with route-escaped URLs', () => {
