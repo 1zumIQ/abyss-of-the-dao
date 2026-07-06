@@ -92,6 +92,26 @@ function stubIframeWindow(iframe: HTMLIFrameElement): Window {
   return fakeWindow;
 }
 
+function stubContentWindowForCreatedFrames(): { iframeWindow: Window; restore: () => void } {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+  const fakeWindow = { postMessage: jest.fn() } as unknown as Window;
+  Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+    configurable: true,
+    get: () => fakeWindow,
+  });
+
+  return {
+    iframeWindow: fakeWindow,
+    restore: () => {
+      if (descriptor) {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', descriptor);
+      } else {
+        delete (HTMLIFrameElement.prototype as { contentWindow?: Window }).contentWindow;
+      }
+    },
+  };
+}
+
 function widgetApi(): TestWidgetApi {
   return window.DaoYuanTermWidget as TestWidgetApi;
 }
@@ -688,27 +708,31 @@ describe('DaoYuanTermWidget browser API', () => {
 
   it('focuses the iframe, posts parent requests, and restores focus on parent modal close', async () => {
     const iframeFocusSpy = jest.spyOn(HTMLIFrameElement.prototype, 'focus');
+    const { iframeWindow, restore } = stubContentWindowForCreatedFrames();
+    try {
+      const { term, iframe } = await installAndOpenModal();
 
-    const { term, iframe } = await installAndOpenModal();
-    const iframeWindow = stubIframeWindow(iframe);
+      expect(iframeFocusSpy).toHaveBeenCalled();
+      expect(iframeWindow.postMessage).not.toHaveBeenCalled();
 
-    expect(iframeFocusSpy).toHaveBeenCalled();
+      iframe.dispatchEvent(new Event('load'));
 
-    iframe.dispatchEvent(new Event('load'));
+      expect(iframeWindow.postMessage).toHaveBeenCalledWith(
+        { source: 'daoyuan-embed', version: 1, type: 'focus-request' },
+        'https://daoyuan.mayuworld.com',
+      );
 
-    expect(iframeWindow.postMessage).toHaveBeenCalledWith(
-      { source: 'daoyuan-embed', version: 1, type: 'focus-request' },
-      'https://daoyuan.mayuworld.com',
-    );
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-
-    expect(iframeWindow.postMessage).toHaveBeenCalledWith(
-      { source: 'daoyuan-embed', version: 1, type: 'close-request' },
-      'https://daoyuan.mayuworld.com',
-    );
-    expect(document.querySelector('dao-modal-frame')).toBeNull();
-    expectDaoTermControlFocused(term);
+      expect(iframeWindow.postMessage).toHaveBeenCalledWith(
+        { source: 'daoyuan-embed', version: 1, type: 'close-request' },
+        'https://daoyuan.mayuworld.com',
+      );
+      expect(document.querySelector('dao-modal-frame')).toBeNull();
+      expectDaoTermControlFocused(term);
+    } finally {
+      restore();
+    }
   });
 
   it('renders a canonical fallback link when the iframe fails to load', async () => {

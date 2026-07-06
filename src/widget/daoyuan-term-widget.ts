@@ -555,7 +555,6 @@ class DaoModalFrameElement extends HTMLElement {
 
   private focusFrame(): void {
     this.shadowRoot?.querySelector<HTMLIFrameElement>('iframe')?.focus({ preventScroll: true });
-    this.postEmbedMessage('focus-request');
   }
 
   private postEmbedMessage(type: 'close-request' | 'focus-request'): void {
