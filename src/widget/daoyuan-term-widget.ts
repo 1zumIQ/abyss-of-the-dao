@@ -34,7 +34,6 @@ type RegisteredTermRecord = {
   record: TermRecord;
   safeHref?: string;
   safeEmbedHref?: string;
-  safeImageThumb?: string;
 };
 
 type WidgetState = {
@@ -58,7 +57,6 @@ const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
-const DAOYUAN_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
 
 const state = getWidgetState();
 const instances = state.instances;
@@ -216,154 +214,201 @@ class DaoTermPopoverElement extends HTMLElement {
     const summary = record.summary?.trim()
       ? `<p class="summary">${escapeHtml(record.summary.trim())}</p>`
       : '';
-    const thumbnail = thumbnailMarkup(this.registeredRecord);
     const kindLabel = kindLabelForRecord(record);
     const canonicalLink = this.registeredRecord.safeHref
-      ? `<a href="${escapeHtml(this.registeredRecord.safeHref)}" target="_blank" rel="noopener noreferrer">Open full page</a>`
+      ? `<a class="action-button action-button--page" data-open-page href="${escapeHtml(this.registeredRecord.safeHref)}" target="_blank" rel="noopener noreferrer" aria-label="Open full page">
+          <span class="action-logo action-logo--site" aria-hidden="true"></span>
+        </a>`
       : '';
     const embedButton = this.registeredRecord.safeEmbedHref
-      ? `<button class="embed-button" type="button" data-open-embed aria-label="Open embed">
-          <span aria-hidden="true">&#8599;</span>
+      ? `<button class="action-button action-button--embed" type="button" data-open-embed aria-label="Open embed">
+          <span class="action-logo action-logo--embed" aria-hidden="true"></span>
         </button>`
       : '';
 
     this.shadowRoot.innerHTML = `
       <style>
         :host {
+          --dao-popover-bg: rgba(12, 14, 10, 0.96);
+          --dao-popover-border: rgba(228, 200, 120, 0.22);
+          --dao-popover-border-soft: rgba(242, 234, 216, 0.14);
+          --dao-popover-text: #f2ead8;
+          --dao-popover-muted: #aaa08c;
+          --dao-popover-gold: #e4c878;
+          --dao-popover-jade: #85ad95;
           box-sizing: border-box;
-          color: #111827;
+          color: var(--dao-popover-text);
           font-family: var(--dao-term-font, ui-sans-serif, system-ui, sans-serif);
-          inline-size: min(calc(100dvw - 2rem), 22rem);
-          max-inline-size: min(calc(100dvw - 2rem), 22rem);
+          inline-size: min(calc(100dvw - 1.5rem), 17.5rem);
+          max-inline-size: min(calc(100dvw - 1.5rem), 17.5rem);
           position: fixed;
           z-index: 2147483646;
         }
 
         .card {
-          background: #ffffff;
-          border: 0.0625rem solid rgba(15, 23, 42, 0.12);
-          border-radius: 0.75rem;
-          box-shadow: 0 1rem 2.5rem rgba(15, 23, 42, 0.18);
+          background:
+            linear-gradient(180deg, rgba(242, 234, 216, 0.06), rgba(242, 234, 216, 0.015)),
+            var(--dao-popover-bg);
+          border: 0.0625rem solid var(--dao-popover-border);
+          border-radius: 0.375rem;
+          box-shadow:
+            0 1rem 2.375rem rgba(0, 0, 0, 0.42),
+            inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.045);
           box-sizing: border-box;
-          max-block-size: min(70dvh, 32rem);
+          max-block-size: min(52dvh, 16rem);
           overflow: auto;
-          padding: 0.875rem;
+          padding: 0.5rem;
+          scrollbar-width: thin;
         }
 
-        .content {
-          align-items: flex-start;
+        .header {
+          align-items: center;
           display: flex;
-          gap: 0.75rem;
+          gap: 0.5rem;
+          justify-content: space-between;
         }
 
-        .thumbnail {
-          aspect-ratio: 3 / 4;
-          background: #f3f4f6;
-          border-radius: 0.625rem;
-          flex: 0 0 min(7rem, 34%);
-          inline-size: min(7rem, 34%);
-          object-fit: cover;
-        }
-
-        .body {
+        .identity {
+          align-items: baseline;
+          display: flex;
+          gap: 0.375rem;
           min-inline-size: 0;
         }
 
-        .meta {
-          align-items: center;
-          display: flex;
-          flex-wrap: wrap;
-          gap: 0.375rem;
-          margin-block-end: 0.375rem;
-        }
-
         .kind {
-          background: rgba(15, 118, 110, 0.1);
-          border: 0.0625rem solid rgba(15, 118, 110, 0.22);
+          background: rgba(200, 164, 90, 0.12);
+          border: 0.0625rem solid rgba(228, 200, 120, 0.2);
           border-radius: 999rem;
-          color: #0f766e;
-          font-size: 0.75rem;
+          color: var(--dao-popover-gold);
+          flex: 0 0 auto;
+          font-size: 0.6875rem;
           font-weight: 700;
           line-height: 1.2;
-          padding-block: 0.1875rem;
-          padding-inline: 0.5rem;
+          padding-block: 0.125rem;
+          padding-inline: 0.375rem;
         }
 
         .title {
-          font-size: 1rem;
+          color: var(--dao-popover-text);
+          flex: 1 1 auto;
+          font-size: 0.875rem;
           font-weight: 700;
-          line-height: 1.35;
+          line-height: 1.3;
           margin: 0;
+          min-inline-size: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
         .summary {
-          color: #374151;
-          font-size: 0.875rem;
-          line-height: 1.5;
-          margin: 0.5rem 0 0;
+          color: var(--dao-popover-muted);
+          font-size: 0.8125rem;
+          line-height: 1.45;
+          margin: 0.375rem 0 0;
         }
 
         .actions {
           align-items: center;
           display: flex;
-          flex-wrap: wrap;
-          gap: 0.5rem;
-          margin-block-start: 0.75rem;
+          flex: 0 0 auto;
+          gap: 0.375rem;
         }
 
-        a,
-        button {
+        .action-button {
           align-items: center;
-          border-radius: 0.5rem;
+          background: rgba(8, 10, 7, 0.95);
+          border: 0.0625rem solid var(--dao-popover-border-soft);
+          border-radius: 999rem;
           box-sizing: border-box;
+          color: var(--dao-popover-text);
+          cursor: pointer;
           display: inline-flex;
           font: inherit;
-          font-size: 0.875rem;
+          block-size: 1.75rem;
+          inline-size: 1.75rem;
           justify-content: center;
-          min-block-size: 2.25rem;
-          padding-block: 0.375rem;
-          padding-inline: 0.75rem;
+          padding: 0;
           text-decoration: none;
+          transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
         }
 
-        a {
-          color: #0f766e;
+        .action-button:hover {
+          background: rgba(8, 10, 7, 1);
+          border-color: rgba(228, 200, 120, 0.42);
         }
 
-        button {
-          background: #0f766e;
-          border: 0;
-          color: #ffffff;
-          cursor: pointer;
+        .action-button:active {
+          transform: translateY(0.0625rem);
         }
 
-        .embed-button {
-          border-radius: 999rem;
-          inline-size: 2.25rem;
-          padding-inline: 0;
+        .action-logo--site {
+          align-items: center;
+          background:
+            linear-gradient(135deg, rgba(228, 200, 120, 0.92), rgba(132, 162, 141, 0.78));
+          block-size: 1rem;
+          border-radius: 0.1875rem;
+          color: #0c0e0a;
+          display: inline-flex;
+          font-size: 0.75rem;
+          font-weight: 800;
+          inline-size: 1rem;
+          justify-content: center;
+          line-height: 1;
         }
 
-        a:focus-visible,
-        button:focus-visible {
-          outline: 0.125rem solid #0f766e;
+        .action-logo--site::before {
+          content: "D";
+        }
+
+        .action-logo--embed {
+          block-size: 0.9375rem;
+          border: 0.09375rem solid var(--dao-popover-gold);
+          border-radius: 0.1875rem;
+          box-sizing: border-box;
+          display: block;
+          inline-size: 0.9375rem;
+          position: relative;
+        }
+
+        .action-logo--embed::before {
+          background: rgba(228, 200, 120, 0.9);
+          block-size: 0.125rem;
+          content: "";
+          inline-size: 0.375rem;
+          inset-block-start: 0.1875rem;
+          inset-inline-end: 0.1875rem;
+          position: absolute;
+        }
+
+        .action-logo--embed::after {
+          background: rgba(228, 200, 120, 0.2);
+          block-size: 0.3125rem;
+          border-radius: 0.0625rem;
+          content: "";
+          inline-size: 0.5rem;
+          inset-block-end: 0.15625rem;
+          inset-inline-start: 0.15625rem;
+          position: absolute;
+        }
+
+        .action-button:focus-visible {
+          outline: 0.125rem solid rgba(228, 200, 120, 0.72);
           outline-offset: 0.125rem;
         }
       </style>
       <article class="card" role="dialog" aria-label="${escapeHtml(record.title)}">
-        <div class="content">
-          ${thumbnail}
-          <div class="body">
-            <div class="meta">
-              <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
-            </div>
+        <div class="header">
+          <div class="identity">
+            <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
             <h2 class="title">${escapeHtml(record.title)}</h2>
-            ${summary}
-            <div class="actions">
-              ${canonicalLink}
-              ${embedButton}
-            </div>
+          </div>
+          <div class="actions">
+            ${canonicalLink}
+            ${embedButton}
           </div>
         </div>
+        ${summary}
       </article>
     `;
 
@@ -546,7 +591,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          color: #111827;
+          color: #f2ead8;
           font-family: var(--dao-term-font, ui-sans-serif, system-ui, sans-serif);
           inset: 0;
           position: fixed;
@@ -554,67 +599,41 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .overlay {
-          align-items: center;
-          background: rgba(15, 23, 42, 0.58);
+          background: transparent;
           box-sizing: border-box;
-          display: flex;
+          display: block;
           inset: 0;
-          justify-content: center;
-          padding: clamp(1rem, 3dvw, 2rem);
+          padding: 0;
           position: fixed;
         }
 
         .frame {
-          background: #ffffff;
-          border-radius: 0.875rem;
-          box-shadow: 0 1.5rem 4rem rgba(15, 23, 42, 0.28);
+          background: rgba(8, 10, 7, 0.62);
+          border: 0;
+          border-radius: 0;
+          box-shadow: 0 0 2.5rem rgba(0, 0, 0, 0.45);
           box-sizing: border-box;
           display: grid;
-          grid-template-rows: auto 1fr;
-          inline-size: min(100%, 56rem);
-          block-size: min(82dvh, 44rem);
+          grid-template-rows: 1fr;
+          inline-size: 100dvw;
+          block-size: 100dvh;
           overflow: hidden;
-        }
-
-        .toolbar {
-          align-items: center;
-          border-block-end: 0.0625rem solid rgba(15, 23, 42, 0.1);
-          display: flex;
-          justify-content: flex-end;
-          min-block-size: 2.75rem;
-          padding-inline: 0.5rem;
-        }
-
-        button {
-          align-items: center;
-          background: transparent;
-          border: 0;
-          border-radius: 999rem;
-          color: #111827;
-          cursor: pointer;
-          display: inline-flex;
-          font: inherit;
-          font-size: 1.25rem;
-          inline-size: 2.25rem;
-          justify-content: center;
-          min-block-size: 2.25rem;
-        }
-
-        button:focus-visible {
-          outline: 0.125rem solid #0f766e;
-          outline-offset: 0.125rem;
+          position: relative;
         }
 
         iframe {
+          background: transparent;
           border: 0;
           block-size: 100%;
+          grid-area: 1 / 1;
           inline-size: 100%;
         }
 
         .fallback {
           align-self: center;
           box-sizing: border-box;
-          color: #374151;
+          color: #aaa08c;
+          grid-area: 1 / 1;
           justify-self: center;
           max-inline-size: 28rem;
           padding: 1.25rem;
@@ -622,7 +641,7 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .fallback__title {
-          color: #111827;
+          color: #f2ead8;
           font-size: 1rem;
           font-weight: 700;
           margin: 0;
@@ -635,9 +654,9 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .fallback a {
-          border: 0.0625rem solid rgba(15, 118, 110, 0.28);
-          border-radius: 0.5rem;
-          color: #0f766e;
+          border: 0.0625rem solid rgba(228, 200, 120, 0.28);
+          border-radius: 0.375rem;
+          color: #e4c878;
           display: inline-flex;
           font-size: 0.875rem;
           padding-block: 0.5rem;
@@ -646,15 +665,12 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .fallback a:focus-visible {
-          outline: 0.125rem solid #0f766e;
+          outline: 0.125rem solid rgba(228, 200, 120, 0.72);
           outline-offset: 0.125rem;
         }
       </style>
-      <div class="overlay" data-close>
-        <section class="frame" role="dialog" aria-modal="true" aria-label="DaoYuan embed">
-          <div class="toolbar">
-            <button type="button" data-close aria-label="Close">&times;</button>
-          </div>
+      <div class="overlay">
+        <section class="frame" data-close role="dialog" aria-modal="true" aria-label="DaoYuan embed">
           ${this.iframeFailed ? fallbackMarkup : frameMarkup}
         </section>
       </div>
@@ -706,12 +722,10 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
 
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin);
-  const allowedImageOrigins = allowedRecordImageOrigins(origin, index.canonicalOrigin);
   const registryKeys = registerRecords(
     id,
     index.records,
     allowedOrigins,
-    allowedImageOrigins,
     origin,
     index.canonicalOrigin,
   );
@@ -1107,7 +1121,6 @@ function registerRecords(
   instanceId: string,
   records: readonly TermRecord[],
   allowedOrigins: ReadonlySet<string>,
-  allowedImageOrigins: ReadonlySet<string>,
   origin: string,
   canonicalOrigin: string,
 ): Set<string> {
@@ -1119,7 +1132,6 @@ function registerRecords(
       record,
       safeHref: sanitizeRecordLink(record.href, origin, canonicalOrigin, allowedOrigins),
       safeEmbedHref: sanitizeRecordLink(record.embedHref, origin, canonicalOrigin, allowedOrigins),
-      safeImageThumb: sanitizeHttpUrl(record.imageThumb, { allowedOrigins: allowedImageOrigins }),
     });
     registryKeys.add(key);
   }
@@ -1158,32 +1170,6 @@ function kindLabelForRecord(record: TermRecord): string {
 
   const category = record.category?.trim();
   return category ? `Lore - ${category}` : 'Lore';
-}
-
-function thumbnailMarkup(registeredRecord: RegisteredTermRecord): string {
-  const { record, safeImageThumb } = registeredRecord;
-  if (!safeImageThumb) {
-    return '';
-  }
-
-  const width = safePositiveInteger(record.imageThumbSize?.width);
-  const height = safePositiveInteger(record.imageThumbSize?.height);
-  const widthAttribute = width ? ` width="${width}"` : '';
-  const heightAttribute = height ? ` height="${height}"` : '';
-
-  return `<img class="thumbnail" data-thumbnail src="${escapeHtml(safeImageThumb)}" alt="${escapeHtml(record.title)}"${widthAttribute}${heightAttribute} loading="lazy" decoding="async" />`;
-}
-
-function safePositiveInteger(value: number | undefined): number | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (!Number.isFinite(value)) {
-    return undefined;
-  }
-
-  const integer = Math.trunc(value);
-  return integer > 0 ? integer : undefined;
 }
 
 function openTermPopover(termElement: HTMLElement): void {
@@ -1252,12 +1238,6 @@ function allowedRecordOrigins(origin: string, canonicalOrigin: string): Readonly
   const origins = new Set<string>();
   addAllowedOrigin(origins, origin);
   addAllowedOrigin(origins, canonicalOrigin);
-  return origins;
-}
-
-function allowedRecordImageOrigins(origin: string, canonicalOrigin: string): ReadonlySet<string> {
-  const origins = new Set(allowedRecordOrigins(origin, canonicalOrigin));
-  addAllowedOrigin(origins, DAOYUAN_CDN_ORIGIN);
   return origins;
 }
 
