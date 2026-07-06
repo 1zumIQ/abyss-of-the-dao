@@ -218,6 +218,15 @@
   --sidebar-ring: var(--ring);
 }
 
+html[data-embed] {
+  --bg: transparent;
+  --modal-backdrop: rgba(5, 6, 4, 0.36);
+}
+
+html[data-embed] body {
+  background: transparent;
+}
+
 @layer base {
   * {
     border-color: var(--border);

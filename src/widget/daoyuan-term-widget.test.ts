@@ -372,28 +372,16 @@ describe('DaoYuanTermWidget browser API', () => {
       .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
     expect(frame.shadowRoot!.querySelector('.toolbar')).toBeNull();
     expect(frame.shadowRoot!.querySelector('.frame > iframe')).not.toBeNull();
-    expect(frame.shadowRoot!.querySelector('.overlay[data-close]')).toBeNull();
-    expect(frame.shadowRoot!.querySelector('.frame > .frame-close[data-close]')).toBeNull();
+    expect(frame.shadowRoot!.querySelector('[data-close]')).toBeNull();
   });
 
-  it('keeps modal close interactions inside the embed frame', async () => {
+  it('does not close the embed frame when the overlay receives a synthetic click', async () => {
     const { frame } = await installAndOpenModal();
-    const shadowRoot = frame.shadowRoot!;
-    const overlay = shadowRoot.querySelector<HTMLElement>('.overlay')!;
+    const overlay = frame.shadowRoot!.querySelector<HTMLElement>('.overlay')!;
 
     overlay.click();
 
     expect(document.querySelector('dao-modal-frame')).toBe(frame);
-    expect(shadowRoot.querySelector('.frame > .frame-close[data-close]')).toBeNull();
-  });
-
-  it('closes the embed frame when its internal blank area is clicked', async () => {
-    const { frame } = await installAndOpenModal();
-    const frameSurface = frame.shadowRoot!.querySelector<HTMLElement>('.frame[data-close]')!;
-
-    frameSurface.click();
-
-    expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
   it('rebases canonical record links to the configured local widget origin', async () => {

@@ -479,10 +479,6 @@ class DaoModalFrameElement extends HTMLElement {
     }
   };
 
-  private handleClose = (): void => {
-    this.requestClose();
-  };
-
   private handleFrameLoad = (): void => {
     this.clearFrameLoadTimeout();
     this.postEmbedMessage('focus-request');
@@ -608,10 +604,9 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .frame {
-          background: rgba(8, 10, 7, 0.62);
+          background: transparent;
           border: 0;
           border-radius: 0;
-          box-shadow: 0 0 2.5rem rgba(0, 0, 0, 0.45);
           box-sizing: border-box;
           display: grid;
           grid-template-rows: 1fr;
@@ -670,19 +665,11 @@ class DaoModalFrameElement extends HTMLElement {
         }
       </style>
       <div class="overlay">
-        <section class="frame" data-close role="dialog" aria-modal="true" aria-label="DaoYuan embed">
+        <section class="frame" role="dialog" aria-modal="true" aria-label="DaoYuan embed">
           ${this.iframeFailed ? fallbackMarkup : frameMarkup}
         </section>
       </div>
     `;
-
-    this.shadowRoot.querySelectorAll<HTMLElement>('[data-close]').forEach((element) => {
-      element.addEventListener('click', (event) => {
-        if (event.target === element) {
-          this.handleClose();
-        }
-      });
-    });
 
     const iframe = this.shadowRoot.querySelector<HTMLIFrameElement>('iframe');
     if (iframe) {
