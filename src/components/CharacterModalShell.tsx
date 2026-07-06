@@ -32,7 +32,7 @@ import { ModalVersionSelect } from './ModalVersionSelect';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
-import { useModalRouteSession } from './useModalRouteSession';
+import { useModalRouteSession, type ModalRouteNavigationAdapter } from './useModalRouteSession';
 import {
   clampModalMediaAspect,
   formatModalMediaAspect,
@@ -56,9 +56,11 @@ import {
   readModalCloseToPath,
   writeModalCloseToPath,
 } from '../navigation/modalHistory';
+import { resolveEmbedModalPath } from '../navigation/embedModalRoutes';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { isShareEntryPath, queueShareModalPendingTarget } from '../navigation/shareModalNavigation';
+import { postEmbedClose } from './EmbedModalBridge';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
@@ -88,6 +90,8 @@ type ModalAnimationState =
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
 
+type ModalShellRouteAdapter = ModalRouteNavigationAdapter | 'embed';
+
 type CharacterModalShellProps = {
   character: CharacterRecord;
   version: VersionKey;
@@ -95,16 +99,27 @@ type CharacterModalShellProps = {
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
   initialImageSize?: ModalImageSize;
+  routeAdapter?: ModalShellRouteAdapter;
 };
 
 type MissingCharacterModalShellProps = {
   name: string;
   version: VersionKey;
   availableVersions: readonly VersionKey[];
+  routeAdapter?: ModalShellRouteAdapter;
+};
+
+const EMBED_MODAL_ROUTE_ADAPTER: ModalRouteNavigationAdapter = {
+  resolveHref: resolveEmbedModalPath,
+  onClose: postEmbedClose,
 };
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
+}
+
+function resolveModalShellRouteAdapter(routeAdapter: ModalShellRouteAdapter | undefined): ModalRouteNavigationAdapter | undefined {
+  return routeAdapter === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : routeAdapter;
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -149,6 +164,7 @@ export function MissingCharacterModalShell({
   name,
   version,
   availableVersions,
+  routeAdapter,
 }: MissingCharacterModalShellProps) {
   const router = useRouter();
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
@@ -168,9 +184,16 @@ export function MissingCharacterModalShell({
   const closeToPath = modalInteraction.closeToPath;
   const closeStrategy = modalInteraction.closeStrategy;
   const backgroundPath = versionPath(version);
+  const canonicalPath = characterPath(version, name) as import('next').Route;
+  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
   const modalRouteTarget = useMemo(() => (
-    resolveScopedModalRoute(characterPath(version, name), modalRouteScope)
-  ), [modalRouteScope, name, version]);
+    resolvedRouteAdapter
+      ? (() => {
+        const href = resolvedRouteAdapter.resolveHref(canonicalPath);
+        return { href, displayPath: href };
+      })()
+      : resolveScopedModalRoute(canonicalPath, modalRouteScope)
+  ), [canonicalPath, modalRouteScope, resolvedRouteAdapter]);
   const isOpeningCancelled = isRouteModalOpeningCancelled(
     modalRouteTarget.href,
     modalRouteTarget.displayPath,
@@ -183,6 +206,11 @@ export function MissingCharacterModalShell({
   const closeModal = useCallback(() => {
     clearShareLanding();
     clearModalNavigationState();
+    if (resolvedRouteAdapter?.onClose) {
+      clearModalCloseToPath();
+      resolvedRouteAdapter.onClose();
+      return;
+    }
     const storedCloseToPath = closeToPath ?? readModalCloseToPath();
     if (storedCloseToPath && closeStrategy !== 'history-first') {
       clearModalCloseToPath();
@@ -200,7 +228,7 @@ export function MissingCharacterModalShell({
       return;
     }
     router.replace(backgroundPath);
-  }, [backgroundPath, clearShareLanding, closeStrategy, closeToPath, router]);
+  }, [backgroundPath, clearShareLanding, closeStrategy, closeToPath, resolvedRouteAdapter, router]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -209,6 +237,10 @@ export function MissingCharacterModalShell({
     clearModalNavigationState();
     clearShareLanding();
     const targetPath = characterPath(nextVersion, name);
+    if (resolvedRouteAdapter) {
+      router.replace(resolvedRouteAdapter.resolveHref(targetPath), MODAL_ROUTE_NAVIGATION_OPTIONS);
+      return;
+    }
     if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname) && closeToPath) {
       queueShareModalPendingTarget(targetPath);
       router.replace(closeToPath);
@@ -216,7 +248,7 @@ export function MissingCharacterModalShell({
     }
     const targetRoute = resolveScopedModalRoute(targetPath, modalRouteScope);
     router.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [availableVersionSet, clearShareLanding, closeToPath, modalRouteScope, name, router, version]);
+  }, [availableVersionSet, clearShareLanding, closeToPath, modalRouteScope, name, resolvedRouteAdapter, router, version]);
 
   useBrowserLayoutEffect(() => {
     if (isOpeningCancelled) {
@@ -234,8 +266,9 @@ export function MissingCharacterModalShell({
   useEffect(() => {
     if (isOpeningCancelled) return;
     if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
-    scheduleModalDisplayPath(characterPath(version, name) as import('next').Route);
-  }, [isOpeningCancelled, name, version]);
+    if (resolvedRouteAdapter) return;
+    scheduleModalDisplayPath(canonicalPath);
+  }, [canonicalPath, isOpeningCancelled, resolvedRouteAdapter]);
 
   useEffect(() => {
     if (isOpeningCancelled) return undefined;
@@ -311,6 +344,7 @@ export function CharacterModalShell({
   loreEntriesForLinks = [],
   availableVersions,
   initialImageSize,
+  routeAdapter,
 }: CharacterModalShellProps) {
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
@@ -383,6 +417,7 @@ export function CharacterModalShell({
   const [isZoomed, setIsZoomed] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
   const routeNavigationTimeoutRef = useRef<number | null>(null);
   const portraitFallbackReleaseFrameRef = useRef<number | null>(null);
   const portraitFallbackClearTimeoutRef = useRef<number | null>(null);
@@ -561,6 +596,7 @@ export function CharacterModalShell({
   } = useModalRouteSession({
     version,
     canonicalPath: characterRoutePath,
+    routeAdapter: resolvedRouteAdapter,
     onBeforeClose: resetRouteTransitionState,
     onBeforeReplace: clearRouteNavigationTimeout,
   });
