@@ -58,6 +58,7 @@ const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
+const DAOYUAN_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
 
 const state = getWidgetState();
 const instances = state.instances;
@@ -705,7 +706,8 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
 
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin);
-  const registryKeys = registerRecords(id, index.records, allowedOrigins);
+  const allowedImageOrigins = allowedRecordImageOrigins(origin, index.canonicalOrigin);
+  const registryKeys = registerRecords(id, index.records, allowedOrigins, allowedImageOrigins);
   const matcher = createTermMatcher(index);
   let scanScheduled = false;
   const pendingScanRoots = new Set<Element>();
@@ -1098,6 +1100,7 @@ function registerRecords(
   instanceId: string,
   records: readonly TermRecord[],
   allowedOrigins: ReadonlySet<string>,
+  allowedImageOrigins: ReadonlySet<string>,
 ): Set<string> {
   const registryKeys = new Set<string>();
 
@@ -1107,7 +1110,7 @@ function registerRecords(
       record,
       safeHref: sanitizeHttpUrl(record.href, { allowedOrigins }),
       safeEmbedHref: sanitizeHttpUrl(record.embedHref, { allowedOrigins }),
-      safeImageThumb: sanitizeHttpUrl(record.imageThumb, { allowedOrigins }),
+      safeImageThumb: sanitizeHttpUrl(record.imageThumb, { allowedOrigins: allowedImageOrigins }),
     });
     registryKeys.add(key);
   }
@@ -1240,6 +1243,12 @@ function allowedRecordOrigins(origin: string, canonicalOrigin: string): Readonly
   const origins = new Set<string>();
   addAllowedOrigin(origins, origin);
   addAllowedOrigin(origins, canonicalOrigin);
+  return origins;
+}
+
+function allowedRecordImageOrigins(origin: string, canonicalOrigin: string): ReadonlySet<string> {
+  const origins = new Set(allowedRecordOrigins(origin, canonicalOrigin));
+  addAllowedOrigin(origins, DAOYUAN_CDN_ORIGIN);
   return origins;
 }
 
