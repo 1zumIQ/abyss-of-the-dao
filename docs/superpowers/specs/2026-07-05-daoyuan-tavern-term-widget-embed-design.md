@@ -2,6 +2,7 @@
 
 Status: locked for implementation
 Date: 2026-07-05
+Updated: 2026-07-06
 
 This spec is the source of truth for adding a Daoyuan widget that can be injected into Tavern-style chat pages. If implementation details conflict with this document, update the spec first or stop for product clarification.
 
@@ -19,13 +20,13 @@ The product decision is:
 - The Tavern-facing entry must be a native Web Component / userscript-friendly widget.
 - The lightweight term popover can be rendered natively by the widget.
 - The full modal must match the Daoyuan site exactly and must keep all current client logic.
-- Full modal content, text, images, and scripts may load online from the Daoyuan site.
+- Full modal content, text, images, and scripts may load online from the widget asset origin.
 
-Therefore the full modal must be served by the Daoyuan site itself, not rewritten as a native DOM clone inside the userscript.
+Therefore the full modal must be served by the Daoyuan app origin that provided the widget script, not rewritten as a native DOM clone inside the userscript.
 
 ## Goals
 
-1. Provide a native browser widget that can be loaded from a Tavern injection script.
+1. Provide a native browser widget that can be loaded from a Tavern injection script with a single `import()` call.
 2. Automatically recognize Daoyuan terms in assistant reply text without the Tavern user maintaining a dictionary.
 3. Render recognized terms as visually highlighted, button-like inline controls.
 4. Open a lightweight native popover on term activation.
@@ -33,32 +34,43 @@ Therefore the full modal must be served by the Daoyuan site itself, not rewritte
 6. Let the popover open the complete Daoyuan detail modal inside the Tavern page.
 7. Keep the complete modal visually and behaviorally consistent with the Daoyuan site by running the real Daoyuan embed page in an iframe.
 8. Support character and lore terms.
-9. Keep the widget safe for third-party pages: isolated styles, no global CSS pollution, no mutation of user input fields, and bounded DOM scanning.
-10. Keep generated term data owned by the Daoyuan build pipeline.
+9. Only enhance AI/character reply body content, never user messages, system messages, hidden messages, input fields, or non-message page chrome.
+10. Keep the widget safe for third-party pages: isolated styles, no global CSS pollution, no mutation of user input fields, and bounded DOM work.
+11. Keep generated term data owned by the Daoyuan build pipeline.
+12. Support local development from `http://127.0.0.1:*` and `http://localhost:*` without changing widget source code or hardcoding the production origin.
 
 ## Non-Goals
 
 - Do not reimplement `CharacterModalShell`, `LoreModalShell`, `CharacterDetailContent`, `MarkdownSection`, or modal history logic in native DOM.
 - Do not hydrate a Next/React HTML fragment inside a third-party page's Shadow DOM as the primary implementation.
 - Do not require Tavern users to hand-maintain character names, aliases, lore titles, or keywords.
-- Do not make the first version offline-capable. The widget, term index, images, and modal may all load from the Daoyuan origin.
+- Do not make the first version offline-capable. The widget, term index, images, and modal may all load from the widget asset origin.
 - Do not inject Daoyuan global CSS into the Tavern document.
 - Do not change canonical public detail routes for normal Daoyuan pages.
 - Do not expose private or user-specific state from the Tavern page to Daoyuan.
+- Do not require Tavern users to write an explicit `install()` call for the default integration.
+- Do not treat the production domain as the default origin when the script is loaded from local development.
 
 ## Chosen Approach
 
-Use a two-layer architecture:
+Use a three-part architecture:
 
-1. **Native widget layer in the Tavern page**
+1. **Stable auto-install loader**
+   - The public `daoyuan-term-widget.js` URL is the only script Tavern users need to import.
+   - When loaded in the real Tavern page, it installs the runtime in the current window.
+   - When loaded inside a JS-Slash-Runner / Tavern Helper hidden script iframe, it detects `window.parent` and injects the runtime into the parent Tavern page so custom elements are registered in the correct browser realm.
+   - Repeated imports are idempotent. They reuse or refresh the existing default instance instead of wrapping terms twice.
+
+2. **Native widget runtime layer in the Tavern page**
    - Defines Web Components and a small install API.
    - Loads a generated term index from Daoyuan.
-   - Watches configured message roots with `MutationObserver`.
+   - Uses Tavern Helper events and APIs when available to find changed AI/character message bodies.
+   - Uses a bounded `MutationObserver` only as a fallback for streaming updates, delayed DOM updates, or non-Tavern-Helper environments.
    - Rewrites safe text nodes into term controls.
    - Renders native popovers using Shadow DOM.
    - Opens and manages an iframe-backed modal overlay.
 
-2. **Daoyuan embed modal layer inside an iframe**
+3. **Daoyuan embed modal layer inside an iframe**
    - Served from Daoyuan routes under `/embed`.
    - Runs the real Next/React modal code.
    - Uses Daoyuan data, CSS, image URLs, storage, sharing helpers, and modal navigation code.
@@ -73,37 +85,58 @@ This keeps the Tavern integration native and lightweight while preserving exact 
 The site exposes a browser script:
 
 ```text
-https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js
+/widgets/daoyuan-term-widget.js
 ```
 
 The script must be usable from a userscript manager or Tavern injection area:
 
 ```js
 await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
-
-window.DaoYuanTermWidget.install({
-  root: document.body,
-  version: 'v52',
-  messageSelector: '.mes_text',
-});
 ```
+
+That import is the default complete integration. Tavern users should not need to call `install()` manually for the standard SillyTavern / JS-Slash-Runner case.
+
+The same one-line contract must work in local development:
+
+```js
+await import('http://127.0.0.1:3000/widgets/daoyuan-term-widget.js');
+await import('http://localhost:3000/widgets/daoyuan-term-widget.js');
+```
+
+The script origin is inferred with `new URL(import.meta.url).origin`. Production origin must not be written as the default runtime origin. When the script is loaded from `127.0.0.1` or `localhost`, the default term index and embed URLs must also point at that same local origin.
 
 The script defines:
 
 - `window.DaoYuanTermWidget.install(options)`
+- `window.DaoYuanTermWidget.autoInstall(options?)`
 - `window.DaoYuanTermWidget.uninstall(instanceId?)`
 - `<dao-term-widget>`
 - `<dao-term>`
 - `<dao-term-popover>`
 - `<dao-modal-frame>`
 
-The install API is the primary interface for Tavern. The custom elements are still real native Web Components, but Tavern users should not need to manually write them.
+The auto-install behavior is the primary interface for Tavern. The explicit install API remains available for debugging and advanced overrides.
+
+Default auto-install options:
+
+```ts
+type AutoInstallDefaults = {
+  root: ParentDocumentBody;
+  version: 'latest';
+  messageSelector: '#chat > .mes:not([is_user="true"]):not([is_system="true"]) .mes_text';
+  target: 'tavern-assistant-messages';
+};
+```
+
+The implementation should not depend on this selector alone. It must prefer Tavern Helper API metadata when available and use the selector only to locate the displayed message body.
 
 ### Term index
 
 The site exposes generated JSON:
 
 ```text
+${assetOrigin}/widgets/term-index/v52.json
+${assetOrigin}/widgets/term-index/latest.json
 https://daoyuan.mayuworld.com/widgets/term-index/v52.json
 https://daoyuan.mayuworld.com/widgets/term-index/latest.json
 ```
@@ -158,9 +191,55 @@ Lore records:
 
 The index is generated from the same generated datasets that power the site. It must not be hand-authored.
 
+Runtime URL resolution rules:
+
+1. `assetOrigin` defaults to `new URL(import.meta.url).origin`.
+2. `indexUrl` defaults to `${assetOrigin}/widgets/term-index/latest.json` for auto-install.
+3. Versioned manual installs may use `${assetOrigin}/widgets/term-index/${version}.json`.
+4. Relative `href` and `embedHref` values resolve against `assetOrigin`.
+5. Absolute URLs whose origin equals `canonicalOrigin` are rebased to `assetOrigin` when they point at same-site Daoyuan routes.
+6. The production origin may remain an allowlisted canonical origin for security checks, but it must not be the default fetch or iframe origin when the widget script was loaded locally.
+
+This contract lets development use local widget assets, local term indexes, and local embed pages without production deployment.
+
+## Tavern Helper Integration
+
+The default auto-install target is JS-Slash-Runner / Tavern Helper in SillyTavern.
+
+JS-Slash-Runner runs global and character scripts in hidden iframes. Loading the runtime directly inside that iframe would register `customElements`, `HTMLElement`, and `document` in the wrong realm. The public loader must therefore:
+
+1. Detect whether it is running in a script iframe with an accessible `window.parent`.
+2. Detect whether the parent document contains a SillyTavern chat surface such as `#chat`.
+3. Inject or import the runtime in the parent page, not the script iframe.
+4. Store the default instance on a parent-window key so repeated imports can refresh or reuse it.
+
+When Tavern Helper APIs are available, the runtime should use them:
+
+- `eventOn(tavern_events.CHARACTER_MESSAGE_RENDERED, messageId => enhanceMessage(messageId))`
+- `eventOn(tavern_events.MESSAGE_UPDATED, messageId => enhanceMessage(messageId))`
+- `eventOn(tavern_events.MESSAGE_SWIPED, messageId => enhanceMessage(messageId))`
+- `eventOn(tavern_events.MORE_MESSAGES_LOADED, enhanceVisibleAssistantMessages)`
+- `eventOn(tavern_events.STREAM_TOKEN_RECEIVED, enhanceCurrentStreamingAssistantMessage)`
+- `retrieveDisplayedMessage(messageId)` to get the displayed `.mes_text` body when callable
+- `getChatMessages(messageId, { role: 'assistant', hide_state: 'unhidden' })` or equivalent parent `chat[messageId]` metadata to filter message ownership
+
+These APIs are optional capabilities. If they are missing, incompatible, or inaccessible from the parent runtime, the widget falls back to DOM-based message discovery and mutation observation.
+
+The widget must never write transformed HTML back into `getChatMessages()` / `setChatMessages()` data. It enhances only the currently displayed DOM.
+
 ## Term Matching
 
-The widget scans only text nodes inside configured message roots.
+The widget scans only text nodes inside eligible AI/character message body roots.
+
+Eligibility rules:
+
+1. The message is an assistant/character message.
+2. The message is not a user message.
+3. The message is not a system message.
+4. The message is not hidden.
+5. The displayed `.mes_text` body exists in the current page.
+
+When Tavern Helper metadata is available, metadata decides eligibility. DOM attributes and selectors are fallback signals only.
 
 It must skip:
 
@@ -179,7 +258,7 @@ Matching rules:
 5. Match plain Unicode text without requiring word boundaries, because Chinese terms do not have reliable whitespace boundaries.
 6. Do not recursively process a node that the widget has already processed.
 
-The scanner must be incremental. A `MutationObserver` watches for new assistant message nodes and schedules bounded work with `queueMicrotask` or `requestIdleCallback` fallback behavior. Large messages should be processed in chunks so the chat UI remains responsive.
+The scanner must be incremental. Tavern Helper events should schedule work for the affected message ID whenever possible. A `MutationObserver` may watch the chat root as a fallback and should only schedule work for changed eligible message bodies, not the whole document. Large messages should be processed in chunks so the chat UI remains responsive.
 
 ## Native Popover
 
@@ -228,7 +307,7 @@ The parent widget creates an overlay in the Tavern page:
 ```html
 <dao-modal-frame>
   <iframe
-    src="https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA"
+    src="${assetOrigin}/embed/v52/characters/%E6%9E%97%E9%9B%AA"
     title="Daoyuan character detail"
     allow="clipboard-write; fullscreen; web-share"
   ></iframe>
@@ -250,7 +329,7 @@ The iframe document is owned by Daoyuan:
 - renders only the embedded detail modal experience, not the gallery background
 - loads Daoyuan CSS and client bundles normally
 - uses the real modal shell and detail components
-- uses Daoyuan origin storage for favorites and preferences
+- uses the embed page origin storage for favorites and preferences
 - uses Daoyuan image URLs and sharing helpers
 
 This is the only supported way to achieve complete parity with the site modal.
@@ -316,7 +395,7 @@ Messages from parent to iframe:
 
 Security rules:
 
-- The parent widget only accepts messages from the configured Daoyuan origin.
+- The parent widget only accepts messages from the configured asset/embed origin.
 - The parent widget ignores messages whose `source`, `version`, or `type` is unknown.
 - The iframe only accepts messages from `window.parent`.
 - No message may use `eval`, function strings, or HTML payloads.
@@ -355,11 +434,23 @@ The iframe embed page may use Daoyuan's normal app CSS because it is isolated in
 
 ## Failure Behavior
 
+Auto-install cannot find a Tavern chat surface:
+
+- The widget leaves the page unchanged.
+- It keeps the explicit install API available for manual use.
+- It logs one concise warning only when debug mode is enabled.
+
+Auto-install is loaded inside an inaccessible cross-origin frame:
+
+- The widget installs only in the current frame if supported.
+- It must not throw an uncaught error during import.
+- It must not attempt unsafe cross-origin parent access after the first guarded check fails.
+
 Term index load failure:
 
 - The widget does not rewrite text.
 - It logs one concise warning when debug mode is enabled.
-- It retries only when `install()` is called again or the caller invokes `refresh()`.
+- It retries only when auto-install runs again, `install()` is called again, or the caller invokes `refresh()`.
 
 Term index has no matching records:
 
@@ -379,6 +470,11 @@ Iframe load failure:
 Unsupported browser:
 
 - If `customElements`, `ShadowRoot`, or `MutationObserver` is missing, the widget should fail closed and leave the page unchanged.
+
+Local development origin mismatch:
+
+- If the script is loaded from `127.0.0.1` or `localhost`, missing local widget assets or embed routes should surface as concise debug warnings.
+- The runtime must not silently fall back to production for term indexes or embed pages unless the caller explicitly configures a production `origin` or `indexUrl`.
 
 ## Privacy And Safety
 
@@ -403,8 +499,10 @@ The widget must not collect or transmit:
 The widget should be cheap while idle:
 
 - one term index fetch per version
-- one observer per installed root
+- Tavern Helper event listeners for message lifecycle updates when available
+- at most one fallback observer per installed chat root
 - no repeated full-document rescans after initial install
+- no scanning of user, system, hidden, or non-message content during default auto-install
 - chunked processing for large added nodes
 - bounded maximum replacements per message, configurable with a default high enough for normal replies
 
@@ -422,6 +520,10 @@ Unit tests:
 6. Scanner does not process nodes twice.
 7. Popover renders fallback states when summary or image is absent.
 8. PostMessage validator rejects wrong origin, source, version, and unknown types.
+9. URL resolution derives default asset, index, and embed origins from `import.meta.url`.
+10. Canonical production URLs are rebased to local `assetOrigin` when the widget script is loaded from localhost or `127.0.0.1`.
+11. Auto-install is idempotent and does not double-wrap terms after repeated imports.
+12. Message eligibility rejects user, system, hidden, and missing-body messages.
 
 Next/App tests:
 
@@ -434,12 +536,17 @@ Next/App tests:
 Browser smoke tests:
 
 1. Load a local fixture page that simulates Tavern messages.
-2. Install the widget script.
-3. Confirm terms are highlighted without altering input fields or code blocks.
-4. Click a term and confirm the popover opens.
-5. Click the popover detail icon and confirm the iframe modal opens.
-6. Verify image preview, version switching, markdown internal links, share controls, mobile folding, and Escape close in the iframe modal.
-7. Confirm iframe close posts to the parent and removes the overlay.
+2. Import the public widget script once without calling `install()`.
+3. Confirm assistant/character message terms are highlighted.
+4. Confirm user messages, system messages, hidden messages, input fields, and code blocks are not altered.
+5. Import the public widget script again and confirm terms are not double-wrapped.
+6. Click a term and confirm the popover opens.
+7. Click the popover detail icon and confirm the iframe modal opens from the same local origin when the script was loaded locally.
+8. Verify image preview, version switching, markdown internal links, share controls, mobile folding, and Escape close in the iframe modal.
+9. Confirm iframe close posts to the parent and removes the overlay.
+10. Run a JS-Slash-Runner-like fixture where the import executes in a hidden child iframe and verify the runtime installs into the parent page.
+11. Simulate Tavern Helper lifecycle events and verify only the affected AI message body is rescanned.
+12. Simulate streaming text updates and verify fallback observation or stream-event handling enhances the current AI reply without scanning the whole document.
 
 ## Rollout
 
@@ -449,20 +556,25 @@ Phase 2: Native Web Components and Tavern fixture page.
 
 Phase 3: Embed routes that render iframe-friendly modal pages.
 
-Phase 4: Parent/iframe message bridge and complete modal smoke tests.
+Phase 4: Auto-install loader, parent-page realm injection, Tavern Helper event/API integration, and local-origin URL resolution.
 
-Phase 5: Documentation snippet for Tavern injection users.
+Phase 5: Parent/iframe message bridge and complete modal smoke tests.
 
-The feature should remain local until Phase 4 passes. Publishing the widget URL without a working embed route would create a misleading integration surface.
+Phase 6: Documentation snippet for Tavern injection users.
+
+The feature should remain local until Phase 5 passes. Publishing the widget URL without a working embed route would create a misleading integration surface.
 
 ## Acceptance Criteria
 
-- A Tavern user can install one script and point it at a message root.
+- A Tavern user can import one script and get the default integration without writing an explicit `install()` call.
 - The user does not maintain a term dictionary.
-- Assistant replies highlight Daoyuan terms as button-like controls.
+- Assistant/character replies highlight Daoyuan terms as button-like controls.
+- User, system, hidden, and non-message content is not transformed.
 - Clicking a highlighted term opens a native popover with concise metadata.
 - Clicking the popover detail icon opens a Daoyuan iframe modal inside the Tavern page.
 - The iframe modal reuses the real Daoyuan modal UI and supports current client behavior.
 - The widget does not mutate inputs, code blocks, existing links, or its own generated nodes.
 - The widget does not send Tavern message content to Daoyuan.
+- Loading from `http://127.0.0.1:*` or `http://localhost:*` uses local widget assets, local term indexes, and local embed routes by default.
+- Repeated imports are idempotent and do not double-wrap terms.
 - The feature has targeted unit tests plus a browser smoke test with a Tavern-like fixture.
