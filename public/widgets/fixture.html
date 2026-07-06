@@ -25,6 +25,14 @@
         inline-size: min(100%, 42rem);
       }
 
+      .mes {
+        display: block;
+      }
+
+      .mes[hidden] {
+        display: none;
+      }
+
       .mes_text {
         border: 0.0625rem solid rgba(255, 255, 255, 0.16);
         border-radius: 0.5rem;
@@ -45,19 +53,25 @@
   </head>
   <body>
     <div id="chat">
-      <div class="mes_text">林雪来到广寒宫，随后提到了境界体系。</div>
+      <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
+        <div class="mes_text">林雪来到广寒宫，随后提到了境界体系。</div>
+      </div>
+      <div id="user" class="mes" mesid="1" is_user="true" is_system="false">
+        <div class="mes_text">用户提到林雪不应被处理。</div>
+      </div>
+      <div id="system" class="mes" mesid="3" is_user="false" is_system="true">
+        <div class="mes_text">系统提到林雪不应被处理。</div>
+      </div>
+      <div id="hidden" class="mes" mesid="4" is_user="false" is_system="false" hidden>
+        <div class="mes_text">隐藏消息提到林雪不应被处理。</div>
+      </div>
       <pre class="mes_text">林雪在代码块里不应被处理</pre>
       <textarea class="mes_text">林雪在输入框里不应被处理</textarea>
     </div>
     <script type="module">
-      import '/widgets/daoyuan-term-widget.js';
-
-      await window.DaoYuanTermWidget.install({
-        root: document.querySelector('#chat'),
-        version: 'v52',
-        messageSelector: '.mes_text',
-        origin: window.location.origin,
-      });
+      if (!new URLSearchParams(window.location.search).has('no-auto')) {
+        await import('/widgets/daoyuan-term-widget.js');
+      }
     </script>
   </body>
 </html>

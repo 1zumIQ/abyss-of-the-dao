@@ -5,18 +5,19 @@ This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a 
 ## Injection Snippet
 
 ```js
-(async () => {
-  await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
-
-  await window.DaoYuanTermWidget.install({
-    root: document.body,
-    version: 'v52',
-    messageSelector: '.mes_text',
-  });
-})();
+await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
 ```
 
-This async IIFE is safe for classic userscript injection contexts.
+That single import is the standard JS-Slash-Runner / Tavern Helper integration. The loader auto-installs into the real Tavern page, including when the script runs inside JS-Slash-Runner's hidden iframe.
+
+For local development, import the same path from the local server:
+
+```js
+await import('http://127.0.0.1:3000/widgets/daoyuan-term-widget.js');
+await import('http://localhost:3000/widgets/daoyuan-term-widget.js');
+```
+
+When loaded from localhost or `127.0.0.1`, the widget uses local term indexes and local embed pages by default.
 
 ## Options
 
@@ -28,7 +29,7 @@ This async IIFE is safe for classic userscript injection contexts.
 - `maxMatchesPerRoot`: maximum replacements per scanned message root.
 - `debug`: enables concise console warnings.
 
-`install()` resolves to an instance with `uninstall()` for repeated injection or hot reload cleanup.
+`autoInstall()` is called by the public loader. `install()` remains available for advanced overrides and resolves to an instance with `uninstall()` for repeated injection or hot reload cleanup.
 
 ## Privacy
 
