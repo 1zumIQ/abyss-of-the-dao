@@ -86,6 +86,7 @@ const STATE_KEY = '__DaoYuanTermWidgetState__';
 const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const TERM_ID_ATTRIBUTE = 'data-term-id';
+const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
@@ -128,39 +129,74 @@ class DaoTermElement extends HTMLElement {
     }
 
     const label = escapeHtml(this.textContent ?? '');
-    this.shadowRoot.innerHTML = `
-      <style>
+    this.shadowRoot.innerHTML = `<style>
         :host {
-          --dao-term-accent: #0f766e;
-          --dao-term-bg: color-mix(in srgb, var(--dao-term-accent) 12%, transparent);
-          --dao-term-fg: #0f513f;
-          --dao-term-radius: 0.25rem;
+          --dao-term-character-color: var(--gold-bright, #e4c878);
+          --dao-term-character-decoration: rgba(228, 200, 120, 0.4);
+          --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.8);
+          --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
+          --dao-term-lore-color: #9ed8cf;
+          --dao-term-lore-decoration: rgba(121, 205, 193, 0.48);
+          --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.86);
+          --dao-term-color: var(--dao-term-lore-color);
+          --dao-term-decoration-color: var(--dao-term-lore-decoration);
+          --dao-term-decoration-style: dotted;
+          --dao-term-focus: rgba(121, 205, 193, 0.6);
+          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+          --dao-term-hover-color: #c4eee7;
+          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
           --dao-term-font: inherit;
           display: inline;
           font: var(--dao-term-font);
         }
 
+        :host([data-term-kind="character"]) {
+          --dao-term-color: var(--dao-term-character-color);
+          --dao-term-decoration-color: var(--dao-term-character-decoration);
+          --dao-term-decoration-style: solid;
+          --dao-term-focus: var(--dao-term-character-focus);
+          --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
+          --dao-term-hover-color: #f0d891;
+          --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
+        }
+
+        :host([data-term-kind="lore"]) {
+          --dao-term-color: var(--dao-term-lore-color);
+          --dao-term-decoration-color: var(--dao-term-lore-decoration);
+          --dao-term-decoration-style: dotted;
+          --dao-term-focus: rgba(121, 205, 193, 0.6);
+          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+          --dao-term-hover-color: #c4eee7;
+          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+        }
+
         button {
           all: unset;
-          border-block-end: 0.0625rem solid var(--dao-term-accent);
-          border-radius: var(--dao-term-radius);
-          background: var(--dao-term-bg);
-          color: var(--dao-term-fg);
+          border-radius: 0.125rem;
+          color: var(--dao-term-color);
           cursor: pointer;
           display: inline;
           font: inherit;
           line-height: inherit;
-          padding-inline: 0.125em;
-          text-decoration: none;
+          text-decoration: underline;
+          text-decoration-color: var(--dao-term-decoration-color);
+          text-decoration-style: var(--dao-term-decoration-style);
+          text-decoration-thickness: 0.0625rem;
+          text-underline-offset: 0.125rem;
+          transition: color 140ms ease, background-color 140ms ease, text-decoration-color 140ms ease;
+        }
+
+        button:hover {
+          background-color: var(--dao-term-hover-bg);
+          color: var(--dao-term-hover-color);
+          text-decoration-color: var(--dao-term-hover-decoration-color);
         }
 
         button:focus-visible {
-          outline: 0.125rem solid var(--dao-term-accent);
-          outline-offset: 0.125rem;
+          outline: 0.125rem solid var(--dao-term-focus);
+          outline-offset: 0.0625rem;
         }
-      </style>
-      <button type="button" aria-haspopup="dialog">${label}</button>
-    `;
+      </style><button type="button" aria-haspopup="dialog">${label}</button>`;
   }
 }
 
@@ -1450,12 +1486,14 @@ function stampTermElements(root: Element, instanceId: string): void {
     }
 
     const key = registryKey(instanceId, recordId);
-    if (!recordRegistry.has(key)) {
+    const registeredRecord = recordRegistry.get(key);
+    if (!registeredRecord) {
       continue;
     }
 
     termElement.setAttribute(REGISTRY_KEY_ATTRIBUTE, key);
     termElement.setAttribute(WIDGET_ID_ATTRIBUTE, instanceId);
+    termElement.setAttribute(TERM_KIND_ATTRIBUTE, registeredRecord.record.kind);
   }
 }
 
