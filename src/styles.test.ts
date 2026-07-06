@@ -562,4 +562,24 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 48rem)';
     expect(readRuleAfter(mobileMarker, 'html')).toContain('scroll-padding-top: 5rem;');
   });
+
+  it('makes markdown code blocks wrap inside the modal instead of overflowing on mobile', () => {
+    const preRule = readRule('.c-markdown-body pre');
+    expect(preRule).toContain('box-sizing: border-box;');
+    expect(preRule).toContain('width: 100%;');
+    expect(preRule).toContain('max-width: 100%;');
+    expect(preRule).toContain('white-space: pre-wrap;');
+    expect(preRule).toContain('overflow-wrap: anywhere;');
+    expect(preRule).toContain('overflow-x: auto;');
+    expect(preRule).not.toMatch(/\b\d*\.?\d+px\b/);
+
+    const preCodeRule = readRule('.c-markdown-body pre code');
+    expect(preCodeRule).toContain('background: none;');
+    expect(preCodeRule).toContain('font: inherit;');
+
+    const inlineCodeRule = readRule('.c-markdown-body code');
+    expect(inlineCodeRule).toContain('overflow-wrap: anywhere;');
+    expect(inlineCodeRule).toContain('max-width: 100%;');
+    expect(inlineCodeRule).not.toMatch(/\b\d*\.?\d+px\b/);
+  });
 });
