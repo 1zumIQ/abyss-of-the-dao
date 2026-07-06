@@ -1,7 +1,6 @@
 'use client';
 
 import { useDeferredValue, useMemo } from 'react';
-import type { FortuneData } from '../domain/fortune';
 import { displayFortuneName } from '../domain/fortune';
 import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '../domain/searchText';
 import { CatalogMobileToolbar, CatalogStickyPanel } from './CatalogSearchControls';
@@ -12,16 +11,46 @@ import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
 
-type FortuneGalleryProps = {
-  data: FortuneData;
-};
+function FortuneGallerySkeleton() {
+  return (
+    <div className="c-fortune-gallery" aria-busy="true">
+      <div className="c-fortune-gallery__groups">
+        {Array.from({ length: 3 }, (_, groupIndex) => (
+          <section className="c-fortune-group" key={groupIndex} aria-hidden="true">
+            <div className="c-fortune-group__header">
+              <span className="c-loading-skeleton c-loading-skeleton--group-title" />
+              <span className="c-loading-skeleton c-loading-skeleton--badge c-loading-skeleton--badge-short" />
+            </div>
+            <div className="c-fortune-virtual-grid c-fortune-virtual-grid--static">
+              {Array.from({ length: 8 }, (_, cardIndex) => (
+                <span
+                  key={cardIndex}
+                  className="c-loading-skeleton"
+                  style={{ minHeight: '3rem' }}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <CatalogStickyPanel label="气运详情" className="c-fortune-detail-panel">
+        <div className="c-fortune-detail-panel__empty">
+          <span className="c-fortune-detail-panel__empty-icon">✦</span>
+          <p>正在加载气运库…</p>
+        </div>
+      </CatalogStickyPanel>
+    </div>
+  );
+}
 
-export function FortuneGallery({ data }: FortuneGalleryProps) {
-  const { selectedCategory, setSelectedCategory, selectedFortuneId, query, setQuery } = useFortunePage();
+export function FortuneGallery() {
+  const { data, selectedCategory, setSelectedCategory, selectedFortuneId, query, setQuery } = useFortunePage();
+
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
 
   const filtered = useMemo(() => {
+    if (!data) return [];
     const categoryFortunes = selectedCategory === 'all'
       ? data.fortunes
       : data.fortunes.filter((fortune) => fortune.category === selectedCategory);
@@ -31,21 +60,24 @@ export function FortuneGallery({ data }: FortuneGalleryProps) {
       normalizedQuery,
       (fortune) => buildSearchText([fortune.name, fortune.description, fortune.categoryLabel]),
     );
-  }, [data.fortunes, normalizedQuery, selectedCategory]);
+  }, [data, normalizedQuery, selectedCategory]);
 
   const groupedFortunes = useMemo(() => {
+    if (!data) return [];
     return data.categories
       .map((category) => ({
         ...category,
         fortunes: filtered.filter((fortune) => fortune.category === category.id),
       }))
       .filter((category) => category.fortunes.length > 0);
-  }, [data.categories, filtered]);
+  }, [data, filtered]);
 
   const selectedFortune = useMemo(() => {
-    if (selectedFortuneId === null) return null;
+    if (!data || selectedFortuneId === null) return null;
     return data.fortunes.find((fortune) => fortune.id === selectedFortuneId) ?? null;
-  }, [data.fortunes, selectedFortuneId]);
+  }, [data, selectedFortuneId]);
+
+  if (!data) return <FortuneGallerySkeleton />;
 
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
 

@@ -1,9 +1,13 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import type { FortuneCategoryId } from '../domain/fortune';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { FortuneCategoryId, FortuneData } from '../domain/fortune';
+import type { VersionKey } from '../config/versions';
+import { datasetFortuneIndexLoaders } from '../gen/datasets/manifest';
 
 type FortunePageContextValue = {
+  version: VersionKey;
+  data: FortuneData | null;
   selectedCategory: FortuneCategoryId | 'all';
   setSelectedCategory: (value: FortuneCategoryId | 'all') => void;
   selectedFortuneId: number | null;
@@ -14,14 +18,42 @@ type FortunePageContextValue = {
 
 const FortunePageContext = createContext<FortunePageContextValue | null>(null);
 
-export function FortunePageProvider({ children }: { children: ReactNode }) {
+export function FortunePageProvider({ version, children }: { version: VersionKey; children: ReactNode }) {
+  const [data, setData] = useState<FortuneData | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<FortuneCategoryId | 'all'>('all');
   const [selectedFortuneId, setSelectedFortuneId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const loader = datasetFortuneIndexLoaders[version];
+    if (!loader) return undefined;
+    loader()
+      .then((next) => {
+        if (active) setData(next);
+      })
+      .catch(() => {
+        if (active) setData(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [version]);
+
   const value = useMemo<FortunePageContextValue>(
-    () => ({ selectedCategory, setSelectedCategory, selectedFortuneId, setSelectedFortuneId, query, setQuery }),
-    [selectedCategory, selectedFortuneId, query],
+    () => ({
+      version,
+      data,
+      selectedCategory,
+      setSelectedCategory,
+      selectedFortuneId,
+      setSelectedFortuneId,
+      query,
+      setQuery,
+    }),
+    [version, data, selectedCategory, selectedFortuneId, query],
   );
+
   return <FortunePageContext.Provider value={value}>{children}</FortunePageContext.Provider>;
 }
 

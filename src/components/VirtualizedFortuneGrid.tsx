@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 
 import type { FortuneRecord } from '../domain/fortune';
@@ -25,22 +25,6 @@ const DEFAULT_GRID_GAP_REM = 0.5;
 const DEFAULT_ROW_HEIGHT_REM = 2.75;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-function subscribeToHydration(): () => void {
-  return () => undefined;
-}
-
-function getHydratedSnapshot(): boolean {
-  return true;
-}
-
-function getServerHydratedSnapshot(): boolean {
-  return false;
-}
-
-function useHydrated(): boolean {
-  return useSyncExternalStore(subscribeToHydration, getHydratedSnapshot, getServerHydratedSnapshot);
-}
 
 function getRootFontSize(): number {
   if (typeof window === 'undefined') return 16;
@@ -112,7 +96,6 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
 export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneRecord[] }) {
   const { selectedFortuneId, setSelectedFortuneId } = useFortunePage();
   const gridRef = useRef<HTMLElement | null>(null);
-  const hydrated = useHydrated();
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
     columns: 1,
     gapPx: DEFAULT_GRID_GAP_REM * 16,
@@ -121,7 +104,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneRecord[]
   }));
 
   useBrowserLayoutEffect(() => {
-    if (!hydrated || !gridRef.current) return undefined;
+    if (!gridRef.current) return undefined;
     const element = gridRef.current;
     const updateMetrics = () => {
       const next = measureGrid(element);
@@ -137,10 +120,10 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneRecord[]
       observer?.disconnect();
       window.removeEventListener('resize', updateMetrics);
     };
-  }, [fortunes.length, hydrated]);
+  }, [fortunes.length]);
 
   const rows = useMemo(() => chunkFortunes(fortunes, metrics.columns), [fortunes, metrics.columns]);
-  const shouldVirtualize = hydrated && fortunes.length > VIRTUALIZATION_THRESHOLD;
+  const shouldVirtualize = fortunes.length > VIRTUALIZATION_THRESHOLD;
   const rowVirtualizer = useWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,

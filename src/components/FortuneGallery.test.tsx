@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FortuneData } from '../domain/fortune';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
 
-const sampleData: FortuneData = {
+const mockSampleData: FortuneData = {
   schemaVersion: 1,
   sourceVersion: 'v52',
   generatedAt: '2026-07-03T00:00:00.000Z',
@@ -53,18 +53,31 @@ const sampleData: FortuneData = {
   ],
 };
 
-function renderFortunePage() {
-  return render(
-    <FortunePageProvider>
-      <FortuneDirectory data={sampleData} />
-      <FortuneGallery data={sampleData} />
+jest.mock('../gen/datasets/manifest', () => ({
+  datasetFortuneIndexLoaders: {
+    v49: jest.fn(),
+    v50: jest.fn(),
+    v51: jest.fn(),
+    v52: () => Promise.resolve(mockSampleData),
+  },
+}));
+
+async function renderFortunePage() {
+  const result = render(
+    <FortunePageProvider version="v52">
+      <FortuneDirectory />
+      <FortuneGallery />
     </FortunePageProvider>,
   );
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+  });
+  return result;
 }
 
 describe('FortuneGallery', () => {
-  it('renders a searchable fortune grid with category headers', () => {
-    renderFortunePage();
+  it('renders a searchable fortune grid with category headers', async () => {
+    await renderFortunePage();
 
     expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /全部 3/ })).toBeInTheDocument();
@@ -81,8 +94,8 @@ describe('FortuneGallery', () => {
     expect(screen.getByText('1 / 3')).toBeInTheDocument();
   });
 
-  it('filters by category via the sidebar directory', () => {
-    renderFortunePage();
+  it('filters by category via the sidebar directory', async () => {
+    await renderFortunePage();
 
     fireEvent.click(screen.getByRole('button', { name: /女性向 1/ }));
 
@@ -91,8 +104,8 @@ describe('FortuneGallery', () => {
     expect(screen.queryByRole('heading', { name: '真气运' })).not.toBeInTheDocument();
   });
 
-  it('resets the filter by clicking the all entry', () => {
-    renderFortunePage();
+  it('resets the filter by clicking the all entry', async () => {
+    await renderFortunePage();
 
     fireEvent.click(screen.getByRole('button', { name: /女性向 1/ }));
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
@@ -104,8 +117,8 @@ describe('FortuneGallery', () => {
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
   });
 
-  it('shows fortune details in the bottom panel when an item is clicked', () => {
-    renderFortunePage();
+  it('shows fortune details in the bottom panel when an item is clicked', async () => {
+    await renderFortunePage();
 
     expect(screen.getByText('选择或悬停气运条目查看详情')).toBeInTheDocument();
 
@@ -118,8 +131,8 @@ describe('FortuneGallery', () => {
     expect(detailPanel).toHaveTextContent('#1');
   });
 
-  it('updates the detail panel when hovering a different item', () => {
-    renderFortunePage();
+  it('updates the detail panel when hovering a different item', async () => {
+    await renderFortunePage();
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
     expect(screen.getByText('更容易撞见高阶机缘。')).toBeInTheDocument();
@@ -130,8 +143,8 @@ describe('FortuneGallery', () => {
     expect(screen.queryByText('更容易撞见高阶机缘。')).not.toBeInTheDocument();
   });
 
-  it('shows a mobile filter trigger button', () => {
-    renderFortunePage();
+  it('shows a mobile filter trigger button', async () => {
+    await renderFortunePage();
 
     expect(screen.getByRole('button', { name: /筛选/ })).toBeInTheDocument();
   });
