@@ -20,7 +20,7 @@ import { postEmbedClose } from './EmbedModalBridge';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
-type ModalShellRouteAdapter = ModalRouteNavigationAdapter | 'embed';
+type ModalShellRouteAdapter = 'embed';
 
 type LoreModalShellProps = {
   version: VersionKey;
@@ -36,7 +36,7 @@ const EMBED_MODAL_ROUTE_ADAPTER: ModalRouteNavigationAdapter = {
 };
 
 function resolveModalShellRouteAdapter(routeAdapter: ModalShellRouteAdapter | undefined): ModalRouteNavigationAdapter | undefined {
-  return routeAdapter === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : routeAdapter;
+  return routeAdapter === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined;
 }
 
 function focusWithoutPageScroll(element: HTMLElement | null) {
