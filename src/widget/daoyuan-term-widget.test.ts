@@ -372,6 +372,27 @@ describe('DaoYuanTermWidget browser API', () => {
       .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
   });
 
+  it('rebases canonical record links to the configured local widget origin', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'http://127.0.0.1:3000',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+
+    const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
+    expect(popoverRoot.querySelector<HTMLAnchorElement>('a[href]')?.getAttribute('href'))
+      .toBe('http://127.0.0.1:3000/v52/characters/%E6%9E%97%E9%9B%AA');
+
+    popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]')!.click();
+
+    const frame = document.querySelector('dao-modal-frame')!;
+    expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
+      .toBe('http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+  });
+
   it('focuses the iframe, posts parent requests, and restores focus on parent modal close', async () => {
     const iframeFocusSpy = jest.spyOn(HTMLIFrameElement.prototype, 'focus');
 

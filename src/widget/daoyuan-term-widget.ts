@@ -707,7 +707,14 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin);
   const allowedImageOrigins = allowedRecordImageOrigins(origin, index.canonicalOrigin);
-  const registryKeys = registerRecords(id, index.records, allowedOrigins, allowedImageOrigins);
+  const registryKeys = registerRecords(
+    id,
+    index.records,
+    allowedOrigins,
+    allowedImageOrigins,
+    origin,
+    index.canonicalOrigin,
+  );
   const matcher = createTermMatcher(index);
   let scanScheduled = false;
   const pendingScanRoots = new Set<Element>();
@@ -1101,6 +1108,8 @@ function registerRecords(
   records: readonly TermRecord[],
   allowedOrigins: ReadonlySet<string>,
   allowedImageOrigins: ReadonlySet<string>,
+  origin: string,
+  canonicalOrigin: string,
 ): Set<string> {
   const registryKeys = new Set<string>();
 
@@ -1108,8 +1117,8 @@ function registerRecords(
     const key = registryKey(instanceId, record.id);
     recordRegistry.set(key, {
       record,
-      safeHref: sanitizeHttpUrl(record.href, { allowedOrigins }),
-      safeEmbedHref: sanitizeHttpUrl(record.embedHref, { allowedOrigins }),
+      safeHref: sanitizeRecordLink(record.href, origin, canonicalOrigin, allowedOrigins),
+      safeEmbedHref: sanitizeRecordLink(record.embedHref, origin, canonicalOrigin, allowedOrigins),
       safeImageThumb: sanitizeHttpUrl(record.imageThumb, { allowedOrigins: allowedImageOrigins }),
     });
     registryKeys.add(key);
@@ -1256,6 +1265,45 @@ function addAllowedOrigin(origins: Set<string>, value: string): void {
   const safeUrl = sanitizeHttpUrl(value);
   if (safeUrl) {
     origins.add(new URL(safeUrl).origin);
+  }
+}
+
+function sanitizeRecordLink(
+  value: string | undefined,
+  origin: string,
+  canonicalOrigin: string,
+  allowedOrigins: ReadonlySet<string>,
+): string | undefined {
+  return sanitizeHttpUrl(rebaseCanonicalRecordUrl(value, origin, canonicalOrigin), { allowedOrigins });
+}
+
+function rebaseCanonicalRecordUrl(
+  value: string | undefined,
+  origin: string,
+  canonicalOrigin: string,
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const safeOrigin = sanitizeHttpUrl(origin);
+  const safeCanonicalOrigin = sanitizeHttpUrl(canonicalOrigin);
+  if (!safeOrigin || !safeCanonicalOrigin) {
+    return trimmed;
+  }
+
+  try {
+    const url = new URL(trimmed);
+    const targetOrigin = new URL(safeOrigin).origin;
+    const sourceOrigin = new URL(safeCanonicalOrigin).origin;
+    if (url.origin !== sourceOrigin || url.origin === targetOrigin) {
+      return trimmed;
+    }
+
+    return `${targetOrigin}${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return trimmed;
   }
 }
 
