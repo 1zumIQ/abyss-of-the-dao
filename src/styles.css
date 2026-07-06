@@ -221,7 +221,7 @@
 html[data-embed],
 html:has(.c-embed-modal-root) {
   --bg: transparent;
-  --modal-backdrop: transparent;
+  --modal-backdrop: rgba(5, 6, 4, 0.3);
   background: transparent;
   color-scheme: normal;
 }

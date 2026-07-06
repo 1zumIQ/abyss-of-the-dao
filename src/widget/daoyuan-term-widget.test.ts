@@ -62,6 +62,20 @@ function rectAt(left: number, top = 16): DOMRect {
   } as DOMRect;
 }
 
+function rectWithSize(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
 function stubIframeWindow(iframe: HTMLIFrameElement): Window {
   const fakeWindow = { postMessage: jest.fn() } as unknown as Window;
   Object.defineProperty(iframe, 'contentWindow', {
@@ -789,6 +803,39 @@ describe('DaoYuanTermWidget browser API', () => {
     window.dispatchEvent(new Event('resize'));
 
     expect(popover.style.insetInlineStart).not.toBe(initialPosition);
+  });
+
+  it('keeps a popover near a mid-viewport term when the rendered card fits below', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 1024,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: 720,
+    });
+
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    term.getBoundingClientRect = jest.fn(() => rectWithSize(160, 300, 40, 20));
+    const popover = document.createElement('dao-term-popover') as HTMLElement & {
+      setRecord(record: { record: TermRecord; safeHref?: string; safeEmbedHref?: string }, anchor: Element): void;
+    };
+    popover.getBoundingClientRect = jest.fn(() => rectWithSize(0, 0, 280, 128));
+    popover.setRecord({
+      record: termIndex.records[0],
+      safeHref: termIndex.records[0].href,
+      safeEmbedHref: termIndex.records[0].embedHref,
+    }, term);
+
+    document.body.append(popover);
+
+    expect(popover.style.insetBlockStart).toBe('328px');
   });
 
   it('restores focus to the activating term when a popover closes with Escape', async () => {
