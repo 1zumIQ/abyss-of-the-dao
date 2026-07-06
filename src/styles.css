@@ -218,13 +218,21 @@
   --sidebar-ring: var(--ring);
 }
 
-html[data-embed] {
+html[data-embed],
+html:has(.c-embed-modal-root) {
   --bg: transparent;
-  --modal-backdrop: rgba(5, 6, 4, 0.36);
+  --modal-backdrop: transparent;
+  background: transparent;
+  color-scheme: normal;
 }
 
-html[data-embed] body {
+html[data-embed] body,
+html:has(.c-embed-modal-root) body {
   background: transparent;
+}
+
+.c-embed-modal-root {
+  display: contents;
 }
 
 @layer base {

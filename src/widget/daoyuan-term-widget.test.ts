@@ -239,6 +239,47 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(tavernBridge.eventOn).toHaveBeenCalledWith('stream_token_received', expect.any(Function));
   });
 
+  it('falls back to broad Tavern Helper lookups when the filtered query returns empty', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="message-4" class="mes" mesid="4" is_user="false" is_system="false">
+          <div class="mes_text">用户消息也提到林雪</div>
+        </div>
+        <div id="message-5" class="mes" mesid="5" is_user="false" is_system="false">
+          <div class="mes_text">AI 回复提到林雪来到广寒宫</div>
+        </div>
+      </main>
+    `;
+    const tavernBridge = {
+      getChatMessages: jest.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
+        if (options?.role === 'assistant' && options.hide_state === 'unhidden') {
+          return [];
+        }
+        if (options?.role === 'all' && messageId === 5) {
+          return [{ message_id: 5, role: 'assistant', is_hidden: false }];
+        }
+        if (options?.role === 'all' && messageId === 4) {
+          return [{ message_id: 4, role: 'user', is_hidden: false }];
+        }
+        return [];
+      }),
+    };
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+      target: 'tavern-assistant-messages',
+      tavernBridge,
+    } as never);
+
+    expect(document.querySelector('#message-4 dao-term')).toBeNull();
+    expect(document.querySelector('#message-5 dao-term')?.textContent).toBe('林雪');
+    expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(5, { role: 'assistant', hide_state: 'unhidden' });
+    expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(5, { role: 'all' });
+  });
+
   it('rescans only the Tavern Helper event message body', async () => {
     document.body.innerHTML = `
       <main id="chat">
