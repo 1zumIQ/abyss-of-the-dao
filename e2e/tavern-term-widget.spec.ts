@@ -30,7 +30,7 @@ async function readModalIframeSrc(page: Page): Promise<string> {
 }
 
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {
-  await page.route('https://daoyuan.mayuworld.com/embed/**', async (route) => {
+  await page.route('**/embed/**', async (route) => {
     await route.fulfill({
       body: embedResponse,
       contentType: 'text/html; charset=utf-8',
@@ -59,6 +59,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await expect(modalFrame).toHaveCount(1);
 
   const iframeSrc = await readModalIframeSrc(page);
+  expect(iframeSrc).toContain(await page.evaluate(() => window.location.origin));
   expect(iframeSrc).toContain('/embed/v52/characters/');
   expect(decodeURIComponent(iframeSrc)).toContain('/embed/v52/characters/林雪');
 
