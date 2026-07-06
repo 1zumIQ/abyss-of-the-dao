@@ -1135,7 +1135,9 @@ describe('CharacterModalShell', () => {
       expect(link).toHaveAttribute('href', currentLinPath());
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-      expect(link.textContent).toBe('WIKI');
+      expect(link).toHaveClass('c-icon-button');
+      expect(link.querySelector('svg')).toHaveClass('lucide-external-link');
+      expect(link.textContent).toBe('');
     }
   });
 
