@@ -1,10 +1,13 @@
 import {
   createEmbedCloseMessage,
   createEmbedCloseRequestMessage,
+  createEmbedErrorMessage,
   createEmbedFocusRequestMessage,
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
+  createEmbedShareMessage,
   isDaoyuanEmbedMessage,
+  isIframeToParentEmbedMessage,
   isParentToIframeEmbedMessage,
 } from './embed-messages';
 
@@ -25,6 +28,26 @@ describe('embed message helpers', () => {
       type: 'route-change',
       version: 1,
       payload: { path: '/v52/characters/%E6%9E%97%E9%9B%AA' },
+    });
+    expect(createEmbedShareMessage('/v52/characters/%E6%9E%97%E9%9B%AA')).toEqual({
+      source: 'daoyuan-embed',
+      type: 'share',
+      version: 1,
+      payload: { path: '/v52/characters/%E6%9E%97%E9%9B%AA' },
+    });
+    expect(createEmbedShareMessage()).toEqual({
+      source: 'daoyuan-embed',
+      type: 'share',
+      version: 1,
+    });
+    expect(createEmbedErrorMessage('missing target', '/embed/v52/characters/missing')).toEqual({
+      source: 'daoyuan-embed',
+      type: 'error',
+      version: 1,
+      payload: {
+        message: 'missing target',
+        path: '/embed/v52/characters/missing',
+      },
     });
   });
 
@@ -64,6 +87,21 @@ describe('embed message helpers', () => {
       version: 1,
       payload: { html: '<button>unsafe</button>' },
     })).toBe(false);
+    expect(isDaoyuanEmbedMessage(createEmbedShareMessage())).toBe(true);
+    expect(isDaoyuanEmbedMessage(createEmbedShareMessage('/v52'))).toBe(true);
+    expect(isDaoyuanEmbedMessage(createEmbedErrorMessage('missing target'))).toBe(true);
+    expect(isDaoyuanEmbedMessage({
+      source: 'daoyuan-embed',
+      type: 'share',
+      version: 1,
+      payload: { path: 52 },
+    })).toBe(false);
+    expect(isDaoyuanEmbedMessage({
+      source: 'daoyuan-embed',
+      type: 'error',
+      version: 1,
+      payload: { message: '<b />', html: '<button>unsafe</button>' },
+    })).toBe(false);
   });
 
   it('narrows iframe-side parent request messages', () => {
@@ -71,5 +109,11 @@ describe('embed message helpers', () => {
     expect(isParentToIframeEmbedMessage(createEmbedFocusRequestMessage())).toBe(true);
     expect(isParentToIframeEmbedMessage(createEmbedReadyMessage())).toBe(false);
     expect(isParentToIframeEmbedMessage({ source: 'daoyuan-embed', type: 'focus-request', version: 2 })).toBe(false);
+  });
+
+  it('narrows iframe-to-parent share and error messages', () => {
+    expect(isIframeToParentEmbedMessage(createEmbedShareMessage('/v52'))).toBe(true);
+    expect(isIframeToParentEmbedMessage(createEmbedErrorMessage('missing target'))).toBe(true);
+    expect(isIframeToParentEmbedMessage(createEmbedCloseRequestMessage())).toBe(false);
   });
 });
