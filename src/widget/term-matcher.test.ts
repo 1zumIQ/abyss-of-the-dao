@@ -1,0 +1,182 @@
+import { describe, expect, it, jest } from '@jest/globals';
+import { createTermMatcher } from './term-matcher';
+import type { TermIndex } from './term-index';
+
+const termIndex: TermIndex = {
+  schemaVersion: 1,
+  sourceVersion: 'v52',
+  generatedAt: '2026-07-06T00:00:00.000Z',
+  canonicalOrigin: 'https://daoyuan.mayuworld.com',
+  records: [
+    {
+      id: 'character:林雪',
+      kind: 'character',
+      title: '林雪',
+      terms: ['林雪', '广寒宫圣女'],
+      summary: '广寒宫圣女',
+      href: 'https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA',
+      embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+      priority: 10,
+    },
+    {
+      id: 'lore:境界体系:1',
+      kind: 'lore',
+      title: '境界',
+      terms: ['境界', '境界体系'],
+      summary: '境界体系',
+      href: 'https://daoyuan.mayuworld.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/1-%E5%A2%83%E7%95%8C',
+      embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/1-%E5%A2%83%E7%95%8C',
+      category: '境界体系',
+      priority: 20,
+    },
+  ],
+};
+
+describe('createTermMatcher', () => {
+  it('matches adjacent Unicode terms without word boundaries', () => {
+    const matcher = createTermMatcher(termIndex);
+
+    expect(matcher.findMatches('林雪突破境界')).toEqual([
+      expect.objectContaining({
+        start: 0,
+        end: 2,
+        text: '林雪',
+        recordId: 'character:林雪',
+      }),
+      expect.objectContaining({
+        start: 4,
+        end: 6,
+        text: '境界',
+        recordId: 'lore:境界体系:1',
+      }),
+    ]);
+  });
+
+  it('prefers the longest overlapping term', () => {
+    const matcher = createTermMatcher(termIndex);
+
+    expect(matcher.findMatches('境界体系完整')).toEqual([
+      expect.objectContaining({
+        start: 0,
+        end: 4,
+        text: '境界体系',
+        recordId: 'lore:境界体系:1',
+      }),
+    ]);
+  });
+
+  it('respects maxMatches', () => {
+    const matcher = createTermMatcher(termIndex);
+
+    expect(matcher.findMatches('林雪林雪林雪', { maxMatches: 2 })).toHaveLength(2);
+  });
+
+  it('stops scanning after maxMatches accepted matches', () => {
+    const matcher = createTermMatcher(termIndex);
+    const originalExec = RegExp.prototype.exec;
+    let matcherExecCount = 0;
+    const execSpy = jest.spyOn(RegExp.prototype, 'exec').mockImplementation(function execWithCount(
+      this: RegExp,
+      value: string,
+    ) {
+      if (this.source.includes('林雪')) {
+        matcherExecCount += 1;
+      }
+      return originalExec.call(this, value);
+    });
+
+    try {
+      expect(matcher.findMatches('林雪'.repeat(1000), { maxMatches: 2 })).toHaveLength(2);
+    } finally {
+      execSpy.mockRestore();
+    }
+
+    expect(matcherExecCount).toBeLessThan(20);
+  });
+
+  it('normalizes duplicate records and empty terms', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[0],
+          terms: ['林雪', '', ' 林雪 '],
+        },
+        {
+          ...termIndex.records[0],
+          terms: ['雪儿', ''],
+        },
+      ],
+    });
+
+    expect(matcher.findMatches('雪儿遇见林雪')).toEqual([
+      expect.objectContaining({
+        text: '雪儿',
+        recordId: 'character:林雪',
+      }),
+      expect.objectContaining({
+        text: '林雪',
+        recordId: 'character:林雪',
+      }),
+    ]);
+    expect(matcher.getRecord('character:林雪')?.terms).toEqual(['林雪', '雪儿']);
+  });
+
+  it('uses lower priority when the same term belongs to multiple records', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[0],
+          id: 'character:低优先级',
+          title: '低优先级',
+          terms: ['同名'],
+          priority: 30,
+        },
+        {
+          ...termIndex.records[1],
+          id: 'lore:高优先级:1',
+          title: '高优先级',
+          terms: ['同名'],
+          priority: 5,
+        },
+      ],
+    });
+
+    expect(matcher.findMatches('同名')).toEqual([
+      expect.objectContaining({
+        text: '同名',
+        recordId: 'lore:高优先级:1',
+      }),
+    ]);
+  });
+
+  it('prefers character records over lore records at equal priority', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[1],
+          id: 'lore:同名:1',
+          title: '同名',
+          terms: ['同名'],
+          priority: 10,
+        },
+        {
+          ...termIndex.records[0],
+          id: 'character:同名',
+          title: '同名',
+          terms: ['同名'],
+          priority: 10,
+        },
+      ],
+    });
+
+    expect(matcher.findMatches('同名')).toEqual([
+      expect.objectContaining({
+        text: '同名',
+        recordId: 'character:同名',
+      }),
+    ]);
+  });
+});

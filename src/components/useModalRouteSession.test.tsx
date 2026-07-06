@@ -77,6 +77,25 @@ function mockHistoryLength(length: number) {
   };
 }
 
+function mockImmediateAnimationFrame() {
+  const ownDescriptor = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+  Object.defineProperty(window, 'requestAnimationFrame', {
+    configurable: true,
+    value: (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    },
+  });
+
+  return () => {
+    if (ownDescriptor) {
+      Object.defineProperty(window, 'requestAnimationFrame', ownDescriptor);
+      return;
+    }
+    Reflect.deleteProperty(window, 'requestAnimationFrame');
+  };
+}
+
 type SessionProbeProps = {
   version?: VersionKey;
   canonicalPath?: import('next').Route;
@@ -86,6 +105,10 @@ type SessionProbeProps = {
   closeStrategy?: 'history-first' | 'replace';
   navigationVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
+  routeAdapter?: {
+    resolveHref: (path: string) => import('next').Route;
+    onClose: () => void;
+  };
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
   onTransitionReplace?: () => void;
@@ -94,6 +117,7 @@ type SessionProbeProps = {
 function SessionProbe({
   version = 'v51',
   canonicalPath = currentLinPath() as import('next').Route,
+  routeAdapter,
   onBeforeClose,
   onBeforeReplace,
   onTransitionReplace,
@@ -101,6 +125,7 @@ function SessionProbe({
   const session = useModalRouteSession({
     version,
     canonicalPath,
+    routeAdapter,
     onBeforeClose,
     onBeforeReplace,
   });
@@ -361,5 +386,55 @@ describe('useModalRouteSession', () => {
     expect(onBeforeReplace).toHaveBeenCalledTimes(1);
     expect(onTransitionReplace).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
+  });
+
+  it('uses routeAdapter hrefs for linked modal pushes', () => {
+    const onClose = jest.fn();
+    renderSessionProbe({
+      routeAdapter: {
+        resolveHref: (path) => `/embed${path}` as import('next').Route,
+        onClose,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+
+    expect(pushMock).toHaveBeenCalledWith('/embed/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_ROUTE_NAVIGATION_OPTIONS);
+  });
+
+  it('delegates close to routeAdapter without navigating the iframe away', () => {
+    const onClose = jest.fn();
+    renderSessionProbe({
+      routeAdapter: {
+        resolveHref: (path) => `/embed${path}` as import('next').Route,
+        onClose,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('does not rewrite iframe history to the canonical display path in routeAdapter mode', () => {
+    const restoreAnimationFrame = mockImmediateAnimationFrame();
+    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
+    window.history.replaceState({}, '', `/embed${currentLinPath()}`);
+
+    try {
+      renderSessionProbe({
+        routeAdapter: {
+          resolveHref: (path) => `/embed${path}` as import('next').Route,
+          onClose: jest.fn(),
+        },
+      });
+
+      expect(replaceStateSpy).not.toHaveBeenCalledWith(expect.anything(), '', currentLinPath());
+    } finally {
+      replaceStateSpy.mockRestore();
+      restoreAnimationFrame();
+    }
   });
 });

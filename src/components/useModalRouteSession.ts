@@ -36,9 +36,15 @@ import { useRouteModalCoordinator } from './RouteModalCoordinator';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
+export type ModalRouteNavigationAdapter = {
+  resolveHref: (canonicalPath: string) => import('next').Route;
+  onClose?: () => void;
+};
+
 export type UseModalRouteSessionInput = {
   version: VersionKey;
   canonicalPath: import('next').Route;
+  routeAdapter?: ModalRouteNavigationAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
 };
@@ -72,6 +78,7 @@ function useLatestCallback(callback: (() => void) | undefined) {
 export function useModalRouteSession({
   version,
   canonicalPath,
+  routeAdapter,
   onBeforeClose,
   onBeforeReplace,
 }: UseModalRouteSessionInput): UseModalRouteSessionResult {
@@ -104,6 +111,13 @@ export function useModalRouteSession({
   );
   const callBeforeClose = useLatestCallback(onBeforeClose);
   const callBeforeReplace = useLatestCallback(onBeforeReplace);
+  const resolveNavigationTarget = useCallback((path: string): ScopedModalRouteTarget => {
+    if (routeAdapter) {
+      const href = routeAdapter.resolveHref(path);
+      return { href, displayPath: href };
+    }
+    return resolveScopedModalRoute(path, modalRouteScope);
+  }, [modalRouteScope, routeAdapter]);
 
   useEffect(() => {
     routerRef.current = router;
@@ -126,8 +140,9 @@ export function useModalRouteSession({
   useEffect(() => {
     if (isOpeningCancelled) return;
     if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
+    if (routeAdapter) return;
     scheduleModalDisplayPath(canonicalPath);
-  }, [canonicalPath, isOpeningCancelled]);
+  }, [canonicalPath, isOpeningCancelled, routeAdapter]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;
@@ -193,7 +208,7 @@ export function useModalRouteSession({
     if (detourShareEntryModalNavigation(path)) return;
     if (reconcilePendingNavigation()) return;
 
-    const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
+    const targetRoute = resolveNavigationTarget(path);
     const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
     writeModalNavigationState(
       modalNavigationDepthRef.current + 1,
@@ -201,12 +216,12 @@ export function useModalRouteSession({
       routeHistoryPath,
     );
     routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [detourShareEntryModalNavigation, modalRouteScope, reconcilePendingNavigation]);
+  }, [detourShareEntryModalNavigation, reconcilePendingNavigation, resolveNavigationTarget]);
 
   const replaceModalRoute = useCallback<UseModalRouteSessionResult['replaceModalRoute']>((path, options) => {
     if (detourShareEntryModalNavigation(path)) return;
 
-    const targetRoute = resolveScopedModalRoute(path, modalRouteScope);
+    const targetRoute = resolveNavigationTarget(path);
     const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
     callBeforeReplace();
     replaceCurrentModalNavigationEntry(routeHistoryPath);
@@ -219,13 +234,20 @@ export function useModalRouteSession({
       return;
     }
     navigate();
-  }, [callBeforeReplace, detourShareEntryModalNavigation, modalRouteScope, replaceCurrentModalNavigationEntry]);
+  }, [callBeforeReplace, detourShareEntryModalNavigation, replaceCurrentModalNavigationEntry, resolveNavigationTarget]);
 
   const closeModal = useCallback(() => {
     clearShareLanding();
     callBeforeClose();
 
     if (reconcilePendingNavigation()) return;
+
+    if (routeAdapter?.onClose) {
+      updateModalNavigationState(0);
+      clearModalCloseToPath();
+      routeAdapter.onClose();
+      return;
+    }
 
     const storedCloseToPath = closeToPath ?? readModalCloseToPath();
     if (storedCloseToPath && closeStrategy !== 'history-first') {
@@ -257,7 +279,7 @@ export function useModalRouteSession({
       return;
     }
     routerRef.current.replace(backgroundPathRef.current);
-  }, [callBeforeClose, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, updateModalNavigationState]);
+  }, [callBeforeClose, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, routeAdapter, updateModalNavigationState]);
 
   const goBackToPreviousModalTarget = useCallback(() => {
     if (reconcilePendingNavigation()) return;

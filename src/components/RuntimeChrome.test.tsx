@@ -1,0 +1,43 @@
+import { render, screen } from '@testing-library/react';
+import { usePathname } from 'next/navigation';
+import { RuntimeChrome } from './RuntimeChrome';
+
+jest.mock('next/navigation', () => ({
+  usePathname: jest.fn(),
+}));
+
+jest.mock('./DomainMigrationBanner', () => ({
+  DomainMigrationBanner: () => <div>migration banner</div>,
+}));
+
+const mockUsePathname = usePathname as jest.MockedFunction<typeof usePathname>;
+
+describe('RuntimeChrome', () => {
+  beforeEach(() => {
+    mockUsePathname.mockReset();
+  });
+
+  it('hides runtime chrome on embed routes', () => {
+    mockUsePathname.mockReturnValue('/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+
+    render(<RuntimeChrome />);
+
+    expect(screen.queryByText('migration banner')).not.toBeInTheDocument();
+  });
+
+  it('renders runtime chrome on normal routes', () => {
+    mockUsePathname.mockReturnValue('/v52');
+
+    render(<RuntimeChrome />);
+
+    expect(screen.getByText('migration banner')).toBeInTheDocument();
+  });
+
+  it('does not treat similarly prefixed non-embed routes as embeds', () => {
+    mockUsePathname.mockReturnValue('/embedded/v52');
+
+    render(<RuntimeChrome />);
+
+    expect(screen.getByText('migration banner')).toBeInTheDocument();
+  });
+});

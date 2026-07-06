@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Tavern fixture</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+      }
+
+      body {
+        background: #151515;
+        color: #f5f0e8;
+        margin: 0;
+        min-block-size: 100dvh;
+        padding: 2rem;
+      }
+
+      #chat {
+        display: grid;
+        gap: 1rem;
+        inline-size: min(100%, 42rem);
+      }
+
+      .mes_text {
+        border: 0.0625rem solid rgba(255, 255, 255, 0.16);
+        border-radius: 0.5rem;
+        box-sizing: border-box;
+        color: inherit;
+        line-height: 1.8;
+        margin: 0;
+        padding: 1rem;
+      }
+
+      textarea.mes_text {
+        background: rgba(255, 255, 255, 0.06);
+        block-size: 6rem;
+        font: inherit;
+        inline-size: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="chat">
+      <div class="mes_text">林雪来到广寒宫，随后提到了境界体系。</div>
+      <pre class="mes_text">林雪在代码块里不应被处理</pre>
+      <textarea class="mes_text">林雪在输入框里不应被处理</textarea>
+    </div>
+    <script type="module">
+      import '/widgets/daoyuan-term-widget.js';
+
+      await window.DaoYuanTermWidget.install({
+        root: document.querySelector('#chat'),
+        version: 'v52',
+        messageSelector: '.mes_text',
+        origin: window.location.origin,
+      });
+    </script>
+  </body>
+</html>
