@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreRecord } from '../domain/lore';
 import { loreEntryPath } from '../domain/loreRoute';
+import { resolveEmbedModalPath } from '../navigation/embedModalRoutes';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks, type CharacterTermLinkSource, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import {
   deferModalCleanup,
@@ -14,16 +15,29 @@ import {
   type DeferredModalCleanup,
 } from './modalPageScrollLock';
 import { MarkdownSection } from './MarkdownSection';
-import { useModalRouteSession } from './useModalRouteSession';
+import { useModalRouteSession, type ModalRouteNavigationAdapter } from './useModalRouteSession';
+import { postEmbedClose } from './EmbedModalBridge';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+type ModalShellRouteAdapter = ModalRouteNavigationAdapter | 'embed';
 
 type LoreModalShellProps = {
   version: VersionKey;
   entry: LoreRecord;
   loreEntries: readonly LoreTermLinkSource[];
   characterLinks: readonly CharacterTermLinkSource[];
+  routeAdapter?: ModalShellRouteAdapter;
 };
+
+const EMBED_MODAL_ROUTE_ADAPTER: ModalRouteNavigationAdapter = {
+  resolveHref: resolveEmbedModalPath,
+  onClose: postEmbedClose,
+};
+
+function resolveModalShellRouteAdapter(routeAdapter: ModalShellRouteAdapter | undefined): ModalRouteNavigationAdapter | undefined {
+  return routeAdapter === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : routeAdapter;
+}
 
 function focusWithoutPageScroll(element: HTMLElement | null) {
   if (!element) return;
@@ -80,6 +94,7 @@ export function LoreModalShell({
   entry,
   loreEntries,
   characterLinks,
+  routeAdapter,
 }: LoreModalShellProps) {
   const focusScopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -87,6 +102,7 @@ export function LoreModalShell({
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
+  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
   const {
     modalNavigationDepth,
     isOpeningCancelled,
@@ -97,6 +113,7 @@ export function LoreModalShell({
   } = useModalRouteSession({
     version,
     canonicalPath,
+    routeAdapter: resolvedRouteAdapter,
   });
   const loreLinks = useMemo(() => buildLoreModalTermLinks(version, loreEntries), [loreEntries, version]);
   const characterModalLinks = useMemo(

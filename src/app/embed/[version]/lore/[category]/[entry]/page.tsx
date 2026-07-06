@@ -1,0 +1,43 @@
+import { notFound } from 'next/navigation';
+import { EmbedModalBridge } from '../../../../../../components/EmbedModalBridge';
+import { LoreModalShell } from '../../../../../../components/LoreModalShell';
+import { normalizeVersionKey } from '../../../../../../config/versions';
+import { loreEntryPath } from '../../../../../../domain/loreRoute';
+import { getAllKnownLoreCharacterLinks, getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../../server/lore-data';
+
+type LoreEmbedPageParams = {
+  version: string;
+  category: string;
+  entry: string;
+};
+
+type LoreEmbedPageProps = {
+  params: Promise<LoreEmbedPageParams>;
+};
+
+export async function generateStaticParams() {
+  return getAllLoreEntryRouteParams();
+}
+
+export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
+  const { version: rawVersion, category: rawCategory, entry: rawEntry } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+
+  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  if (!data) notFound();
+
+  const canonicalPath = loreEntryPath(version, data.entry);
+
+  return (
+    <EmbedModalBridge canonicalPath={canonicalPath}>
+      <LoreModalShell
+        version={version}
+        entry={data.entry}
+        loreEntries={data.entries}
+        characterLinks={await getAllKnownLoreCharacterLinks()}
+        routeAdapter="embed"
+      />
+    </EmbedModalBridge>
+  );
+}
