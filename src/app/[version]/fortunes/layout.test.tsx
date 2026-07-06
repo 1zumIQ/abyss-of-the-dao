@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import type { FortuneData } from '../../../domain/fortune';
 import FortuneLayout from './layout';
 
 jest.mock('next/navigation', () => ({
@@ -6,6 +7,15 @@ jest.mock('next/navigation', () => ({
     throw new Error('NEXT_NOT_FOUND');
   },
   usePathname: () => '/v52/fortunes',
+}));
+
+jest.mock('../../../gen/datasets/manifest', () => ({
+  datasetFortuneIndexLoaders: {
+    v49: jest.fn(),
+    v50: jest.fn(),
+    v51: jest.fn(),
+    v52: () => new Promise<FortuneData>(() => undefined),
+  },
 }));
 
 describe('fortune route layout', () => {

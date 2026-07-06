@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { FortuneGallery } from '../../../components/FortuneGallery';
 import { CONCRETE_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '../../../config/versions';
 import { fortuneIndexPath } from '../../../domain/fortuneRoute';
-import { loadFortuneIndex } from '../../../server/dataset';
 
 type FortunePageParams = {
   version: string;
@@ -40,7 +39,5 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await loadFortuneIndex(version);
-
-  return <FortuneGallery data={data} />;
+  return <FortuneGallery />;
 }

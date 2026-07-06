@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
+import { FortuneCountBadge } from '../../../components/FortuneCountBadge';
 import { FortuneDirectory } from '../../../components/FortuneDirectory';
 import { FortunePageProvider } from '../../../components/FortunePageProvider';
 import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
 import { normalizeVersionKey, VERSION_LABELS } from '../../../config/versions';
-import { loadFortuneIndex } from '../../../server/dataset';
 
 export default async function FortuneLayout({
   children,
@@ -17,22 +17,20 @@ export default async function FortuneLayout({
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await loadFortuneIndex(version);
-
   return (
     <>
       <WikiRouteHeader version={version} section="fortune" />
       <main className="l-app-shell c-character-detail c-fortune-page" aria-label="气运库">
         <div className="c-character-detail__stage">
           <article className="c-character-detail__shell c-fortune-page__shell">
-            <FortunePageProvider>
-              <FortuneDirectory data={data} />
+            <FortunePageProvider key={version} version={version}>
+              <FortuneDirectory />
               <section className="c-character-detail__reader-panel c-fortune-page__reader" aria-labelledby="fortune-title">
                 <div className="c-character-detail__hero">
                   <div className="c-character-detail__title-stack">
                     <div className="c-character-detail__meta-badges" aria-label="页面属性">
                       <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                      <Badge variant="outline">{data.stats.fortuneCount} 条气运</Badge>
+                      <FortuneCountBadge />
                     </div>
                     <div className="c-character-detail__title-row">
                       <h1 id="fortune-title">气运库</h1>
