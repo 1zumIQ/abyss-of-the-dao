@@ -31,6 +31,16 @@ export type BuildWidgetAssetsOptions = {
   datasetRoot?: string;
   canonicalOrigin?: string;
   bundleWidget?: boolean;
+  bundleBuilder?: (options: {
+    entryPoints: string[];
+    outfile: string;
+    absWorkingDir: string;
+    bundle: boolean;
+    format: 'esm';
+    target: string;
+    sourcemap: boolean;
+    minify: boolean;
+  }) => Promise<void>;
 };
 
 export function getWidgetOutputPaths(outputRoot = projectRoot) {
@@ -39,6 +49,7 @@ export function getWidgetOutputPaths(outputRoot = projectRoot) {
     widgetRoot,
     termIndexDir: path.join(widgetRoot, 'term-index'),
     widgetBundle: path.join(widgetRoot, 'daoyuan-term-widget.js'),
+    widgetRuntimeBundle: path.join(widgetRoot, 'daoyuan-term-widget.runtime.js'),
   };
 }
 
@@ -68,14 +79,24 @@ export async function buildWidgetAssets(options: BuildWidgetAssetsOptions = {}):
   }
 
   if (options.bundleWidget !== false) {
-    const { build } = await import('esbuild');
+    const build = options.bundleBuilder ?? (await import('esbuild')).build;
     await build({
       entryPoints: [path.join(projectRoot, 'src', 'widget', 'daoyuan-term-widget.ts')],
+      outfile: paths.widgetRuntimeBundle,
+      absWorkingDir: projectRoot,
+      bundle: true,
+      format: 'esm',
+      target: 'es2022',
+      sourcemap: false,
+      minify: true,
+    });
+    await build({
+      entryPoints: [path.join(projectRoot, 'src', 'widget', 'daoyuan-term-widget-loader.ts')],
       outfile: paths.widgetBundle,
       absWorkingDir: projectRoot,
       bundle: true,
       format: 'esm',
-      target: 'es2020',
+      target: 'es2022',
       sourcemap: false,
       minify: true,
     });

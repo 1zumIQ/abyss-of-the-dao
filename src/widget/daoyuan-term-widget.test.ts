@@ -1,6 +1,14 @@
 import { describe, expect, it, beforeEach, afterEach, jest } from '@jest/globals';
 import type { TermIndex, TermRecord } from './term-index';
 
+type TestWidgetApi = typeof window.DaoYuanTermWidget & {
+  autoInstall(options?: Record<string, unknown>): Promise<{
+    id: string;
+    refresh(): void;
+    uninstall(): void;
+  } | undefined>;
+};
+
 const termIndex: TermIndex = {
   schemaVersion: 1,
   sourceVersion: 'v52',
@@ -63,6 +71,10 @@ function stubIframeWindow(iframe: HTMLIFrameElement): Window {
   return fakeWindow;
 }
 
+function widgetApi(): TestWidgetApi {
+  return window.DaoYuanTermWidget as TestWidgetApi;
+}
+
 function expectDaoTermControlFocused(term: HTMLElement): void {
   const button = term.shadowRoot!.querySelector<HTMLButtonElement>('button')!;
   expect(term.shadowRoot!.activeElement).toBe(button);
@@ -120,6 +132,164 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(instance.id).toMatch(/^dao-widget-/);
     expect(fetch).toHaveBeenCalledWith('https://daoyuan.mayuworld.com/widgets/term-index/v52.json');
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('auto-installs from latest.json and only targets Tavern assistant message bodies by default', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="user" class="mes" mesid="1" is_user="true" is_system="false">
+          <div class="mes_text">用户提到林雪</div>
+        </div>
+        <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+        <div id="system" class="mes" mesid="3" is_user="false" is_system="true">
+          <div class="mes_text">系统提到林雪</div>
+        </div>
+      </main>
+    `;
+
+    const instance = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+    });
+
+    expect(instance?.id).toMatch(/^dao-widget-/);
+    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3000/widgets/term-index/latest.json');
+    expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
+    expect(document.querySelector('#user dao-term')).toBeNull();
+    expect(document.querySelector('#system dao-term')).toBeNull();
+  });
+
+  it('auto-install is idempotent across repeated one-line imports', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+
+    const first = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://localhost:3000',
+    });
+    const second = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://localhost:3000',
+    });
+
+    expect(second?.id).toBe(first?.id);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('dao-term')).toHaveLength(1);
+  });
+
+  it('uses Tavern Helper metadata before DOM fallbacks when filtering messages', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="message-1" class="mes" mesid="1" is_user="false" is_system="false">
+          <div class="mes_text">用户伪装属性提到林雪</div>
+        </div>
+        <div id="message-2" class="mes" mesid="2" is_user="true" is_system="false">
+          <div class="mes_text">林雪是真正 AI 回复</div>
+        </div>
+      </main>
+    `;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const stop = jest.fn();
+    const tavernBridge = {
+      tavern_events: {
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_SWIPED: 'message_swiped',
+        MORE_MESSAGES_LOADED: 'more_messages_loaded',
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+      },
+      eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
+        return { stop };
+      }),
+      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+        length: 1,
+        get: () => document.querySelector(`#message-${messageId} .mes_text`),
+      })),
+      getChatMessages: jest.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
+        options.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
+          ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
+          : []
+      )),
+    };
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+      target: 'tavern-assistant-messages',
+      tavernBridge,
+    } as never);
+
+    expect(document.querySelector('#message-1 dao-term')).toBeNull();
+    expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
+    expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(2, { role: 'assistant', hide_state: 'unhidden' });
+    expect(tavernBridge.eventOn).toHaveBeenCalledWith('character_message_rendered', expect.any(Function));
+    expect(tavernBridge.eventOn).toHaveBeenCalledWith('message_updated', expect.any(Function));
+    expect(tavernBridge.eventOn).toHaveBeenCalledWith('message_swiped', expect.any(Function));
+    expect(tavernBridge.eventOn).toHaveBeenCalledWith('more_messages_loaded', expect.any(Function));
+    expect(tavernBridge.eventOn).toHaveBeenCalledWith('stream_token_received', expect.any(Function));
+  });
+
+  it('rescans only the Tavern Helper event message body', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="message-1" class="mes" mesid="1" is_user="false" is_system="false">
+          <div class="mes_text">没有术语</div>
+        </div>
+        <div id="message-2" class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">没有术语</div>
+        </div>
+      </main>
+    `;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const tavernBridge = {
+      tavern_events: {
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_SWIPED: 'message_swiped',
+        MORE_MESSAGES_LOADED: 'more_messages_loaded',
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+      },
+      eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
+        return { stop: jest.fn() };
+      }),
+      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+        length: 1,
+        get: () => document.querySelector(`#message-${messageId} .mes_text`),
+      })),
+      getChatMessages: jest.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
+        options.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
+          ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
+          : []
+      )),
+    };
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+      target: 'tavern-assistant-messages',
+      tavernBridge,
+    } as never);
+
+    document.querySelector('#message-1 .mes_text')!.append(document.createTextNode('，林雪'));
+    document.querySelector('#message-2 .mes_text')!.append(document.createTextNode('，林雪'));
+    listeners.get('character_message_rendered')?.(2);
+    await flushObserverMicrotasks();
+
+    expect(document.querySelector('#message-1 dao-term')).toBeNull();
+    expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
   });
 
   it('highlights matching text appended inside an already processed message root', async () => {

@@ -39,16 +39,25 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
   await page.goto('/widgets/fixture.html');
 
-  const message = page.locator('.mes_text').first();
+  const message = page.locator('#assistant .mes_text');
   await expect(message.locator('dao-term').first()).toBeVisible();
   const termTexts = await message.locator('dao-term').evaluateAll((terms) => (
     terms.map((term) => term.textContent?.trim() ?? '')
   ));
   expect(termTexts[0]).toBe('林雪');
   expect(termTexts).toEqual(expect.arrayContaining(['林雪', '境界']));
+  await expect(page.locator('#user dao-term')).toHaveCount(0);
+  await expect(page.locator('#system dao-term')).toHaveCount(0);
+  await expect(page.locator('#hidden dao-term')).toHaveCount(0);
   await expect(page.locator('pre.mes_text dao-term')).toHaveCount(0);
   await expect(page.locator('textarea.mes_text dao-term')).toHaveCount(0);
   await expect(page.locator('textarea.mes_text')).toHaveValue('林雪在输入框里不应被处理');
+
+  const initialTermCount = await message.locator('dao-term').count();
+  await page.evaluate(async () => {
+    await import('/widgets/daoyuan-term-widget.js?repeat=1');
+  });
+  await expect(message.locator('dao-term')).toHaveCount(initialTermCount);
 
   await message.locator('dao-term').first().click();
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
@@ -79,4 +88,33 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await expect(embedFrame.getByRole('button', { name: 'Close embed' })).toBeVisible();
   await embedFrame.getByRole('button', { name: 'Close embed' }).click();
   await expect(modalFrame).toHaveCount(0);
+});
+
+test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {
+  await page.goto('/widgets/fixture.html?no-auto=1');
+
+  await expect(page.locator('#assistant dao-term')).toHaveCount(0);
+
+  await page.evaluate(async () => {
+    const iframe = document.createElement('iframe');
+    iframe.hidden = true;
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument;
+    if (!iframeDocument) {
+      throw new Error('Missing iframe document');
+    }
+    iframeDocument.open();
+    iframeDocument.write(`<!doctype html>
+      <html>
+        <body>
+          <script type="module">
+            await import('/widgets/daoyuan-term-widget.js?iframe=1');
+          </script>
+        </body>
+      </html>`);
+    iframeDocument.close();
+  });
+
+  await expect(page.locator('#assistant dao-term').first()).toBeVisible();
+  await expect(page.locator('#user dao-term')).toHaveCount(0);
 });

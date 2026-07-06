@@ -7,12 +7,14 @@ describe('widget public headers', () => {
     const latestRuleIndex = source.indexOf("source: '/widgets/term-index/latest.json'");
     const versionRuleIndex = source.indexOf("source: '/widgets/term-index/:version(v\\\\d+).json'");
     const scriptRuleIndex = source.indexOf("source: '/widgets/daoyuan-term-widget.js'");
+    const runtimeScriptRuleIndex = source.indexOf("source: '/widgets/daoyuan-term-widget.runtime.js'");
     const fixtureRuleIndex = source.indexOf("source: '/widgets/fixture.html'");
 
     expect(sharedRuleIndex).toBeGreaterThanOrEqual(0);
     expect(latestRuleIndex).toBeGreaterThan(sharedRuleIndex);
     expect(versionRuleIndex).toBeGreaterThan(sharedRuleIndex);
     expect(scriptRuleIndex).toBeGreaterThan(sharedRuleIndex);
+    expect(runtimeScriptRuleIndex).toBeGreaterThan(sharedRuleIndex);
     expect(fixtureRuleIndex).toBeGreaterThan(sharedRuleIndex);
     expect(source).toContain("key: 'Access-Control-Allow-Origin'");
     expect(source).toContain("value: '*'");

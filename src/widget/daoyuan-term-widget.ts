@@ -10,6 +10,8 @@ export type InstallOptions = {
   origin?: string;
   maxMatchesPerRoot?: number;
   debug?: boolean;
+  target?: 'selector' | 'tavern-assistant-messages';
+  tavernBridge?: TavernBridge;
 };
 
 export type WidgetInstance = {
@@ -18,14 +20,26 @@ export type WidgetInstance = {
   refresh(): void;
 };
 
+export type TavernBridge = {
+  tavern_events?: Record<string, unknown>;
+  eventOn?: (eventName: string, listener: (...args: unknown[]) => void) => { stop?: () => void } | void;
+  retrieveDisplayedMessage?: (messageId: number) => unknown;
+  getChatMessages?: (
+    messageId: number,
+    options: { role: 'assistant'; hide_state: 'unhidden' },
+  ) => unknown;
+};
+
 type DaoYuanTermWidgetApi = {
   install(options?: InstallOptions): Promise<WidgetInstance>;
+  autoInstall(options?: InstallOptions): Promise<WidgetInstance | undefined>;
   uninstall(instanceId?: string): void;
 };
 
 type InternalWidgetInstance = WidgetInstance & {
   observer: MutationObserver;
   registryKeys: Set<string>;
+  eventStops: Array<() => void>;
   root: Document | DocumentFragment | Element;
   disposed: boolean;
 };
@@ -40,17 +54,36 @@ type WidgetState = {
   instances: Map<string, InternalWidgetInstance>;
   recordRegistry: Map<string, RegisteredTermRecord>;
   nextInstanceId: number;
+  defaultInstanceId?: string;
+  defaultInstallPromise?: Promise<WidgetInstance | undefined>;
+};
+
+type ScanContext = {
+  root: Document | DocumentFragment | Element;
+  selector: string | undefined;
+  target: 'selector' | 'tavern-assistant-messages';
+  tavernBridge?: TavernBridge;
+};
+
+type TavernEventHandlers = {
+  scanMessageById(messageId: number): void;
+  refreshVisibleMessages(): void;
+  scanLatestMessage(): void;
 };
 
 declare global {
   interface Window {
     DaoYuanTermWidget: DaoYuanTermWidgetApi;
     __DaoYuanTermWidgetState__?: WidgetState;
+    __DaoYuanTermWidgetTavernBridge__?: TavernBridge;
   }
 }
 
 const DEFAULT_VERSION = 'v52';
+const AUTO_INSTALL_VERSION = 'latest';
+const DEFAULT_TAVERN_MESSAGE_SELECTOR = '#chat > .mes:not([is_user="true"]):not([is_system="true"]) .mes_text';
 const STATE_KEY = '__DaoYuanTermWidgetState__';
+const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const TERM_ID_ATTRIBUTE = 'data-term-id';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
@@ -693,9 +726,16 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
 
   const version = options.version ?? DEFAULT_VERSION;
   const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
-  const indexUrl = options.indexUrl ?? `${origin}/widgets/term-index/${version}.json`;
+  const indexVersion = version === AUTO_INSTALL_VERSION ? AUTO_INSTALL_VERSION : version;
+  const indexUrl = options.indexUrl ?? `${origin}/widgets/term-index/${indexVersion}.json`;
   const root = normalizeRoot(options.root);
   validateSelector(root, options.messageSelector);
+  const scanContext: ScanContext = {
+    root,
+    selector: options.messageSelector,
+    target: options.target ?? 'selector',
+    tavernBridge: options.tavernBridge ?? resolveTavernBridge(),
+  };
   let index: TermIndex;
 
   try {
@@ -741,7 +781,7 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
       if (scanRoots) {
         scanElements(scanRoots, matcher, options.maxMatchesPerRoot, id);
       } else {
-        scanRoot(root, matcher, options.messageSelector, options.maxMatchesPerRoot, id);
+        scanRoot(root, matcher, scanContext, options.maxMatchesPerRoot, id);
       }
     } finally {
       observer.takeRecords();
@@ -776,7 +816,7 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   };
 
   const observer = new MutationObserver((mutationRecords) => {
-    const affectedRoots = collectAffectedScanRootsForMutations(root, options.messageSelector, mutationRecords);
+    const affectedRoots = collectAffectedScanRootsForMutations(root, scanContext, mutationRecords);
     if (affectedRoots.size > 0) {
       scheduleRefresh(affectedRoots);
     }
@@ -785,6 +825,7 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
     id,
     observer,
     registryKeys,
+    eventStops: [],
     root,
     disposed: false,
     refresh,
@@ -797,6 +838,34 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   try {
     observer.observe(root, observerOptions);
     instances.set(id, instance);
+    instance.eventStops.push(...subscribeTavernEvents(scanContext, {
+      scanMessageById(messageId) {
+        const currentInstance = instanceRef.current;
+        if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
+          return;
+        }
+        const messageRoot = findTavernMessageBodyById(scanContext, messageId);
+        if (messageRoot) {
+          messageRoot.removeAttribute(PROCESSED_ATTRIBUTE);
+          runScan(currentInstance, [messageRoot]);
+        }
+      },
+      refreshVisibleMessages() {
+        refresh();
+      },
+      scanLatestMessage() {
+        const currentInstance = instanceRef.current;
+        if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
+          return;
+        }
+        const roots = collectScanRoots(root, scanContext);
+        const latestRoot = roots.at(-1);
+        if (latestRoot) {
+          latestRoot.removeAttribute(PROCESSED_ATTRIBUTE);
+          runScan(currentInstance, [latestRoot]);
+        }
+      },
+    }));
     refresh();
   } catch (error) {
     rollbackInstall(instance);
@@ -810,6 +879,51 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   };
 }
 
+export async function autoInstall(options: InstallOptions = {}): Promise<WidgetInstance | undefined> {
+  if (!supportsWidgetRuntime()) {
+    return undefined;
+  }
+
+  const existingDefault = state.defaultInstanceId ? instances.get(state.defaultInstanceId) : undefined;
+  if (existingDefault && !existingDefault.disposed) {
+    existingDefault.refresh();
+    return existingDefault;
+  }
+
+  if (state.defaultInstallPromise) {
+    return state.defaultInstallPromise;
+  }
+
+  const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
+  const root = normalizeRoot(options.root);
+  if (!hasTavernChatSurface(root) && !options.messageSelector?.trim()) {
+    return undefined;
+  }
+
+  state.defaultInstallPromise = install({
+    ...options,
+    root,
+    origin,
+    version: options.version ?? AUTO_INSTALL_VERSION,
+    indexUrl: options.indexUrl ?? `${origin}/widgets/term-index/latest.json`,
+    messageSelector: options.messageSelector ?? DEFAULT_TAVERN_MESSAGE_SELECTOR,
+    target: options.target ?? 'tavern-assistant-messages',
+    tavernBridge: options.tavernBridge ?? resolveTavernBridge(),
+  }).then((instance) => {
+    state.defaultInstanceId = instance.id;
+    state.defaultInstallPromise = undefined;
+    return instance;
+  }).catch((error: unknown) => {
+    state.defaultInstallPromise = undefined;
+    if (options.debug) {
+      console.warn('DaoYuanTermWidget auto-install failed.', error);
+    }
+    return undefined;
+  });
+
+  return state.defaultInstallPromise;
+}
+
 export function uninstall(instanceId?: string): void {
   const ids = instanceId ? [instanceId] : Array.from(instances.keys());
   for (const id of ids) {
@@ -820,17 +934,26 @@ export function uninstall(instanceId?: string): void {
 
     instance.disposed = true;
     instance.observer.disconnect();
+    for (const stop of instance.eventStops) {
+      stop();
+    }
+    instance.eventStops = [];
     removeTransientElementsForInstance(id);
     unwrapTermElementsForInstance(instance.root, id);
     for (const registryKey of instance.registryKeys) {
       recordRegistry.delete(registryKey);
     }
     instances.delete(id);
+    if (state.defaultInstanceId === id) {
+      state.defaultInstanceId = undefined;
+    }
   }
 
   if (!instanceId || instances.size === 0) {
     removeTransientElements();
     recordRegistry.clear();
+    state.defaultInstanceId = undefined;
+    state.defaultInstallPromise = undefined;
   }
 }
 
@@ -865,6 +988,10 @@ function validateSelector(root: Document | DocumentFragment | Element, selector:
 function rollbackInstall(instance: InternalWidgetInstance): void {
   instance.disposed = true;
   instance.observer.disconnect();
+  for (const stop of instance.eventStops) {
+    stop();
+  }
+  instance.eventStops = [];
   removeTransientElementsForInstance(instance.id);
   unwrapTermElementsForInstance(instance.root, instance.id);
   for (const registryKey of instance.registryKeys) {
@@ -884,11 +1011,11 @@ async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
 function scanRoot(
   root: Document | DocumentFragment | Element,
   matcher: TermMatcher,
-  selector: string | undefined,
+  scanContext: ScanContext,
   maxMatchesPerRoot: number | undefined,
   instanceId: string,
 ): number {
-  return scanElements(collectScanRoots(root, selector), matcher, maxMatchesPerRoot, instanceId);
+  return scanElements(collectScanRoots(root, scanContext), matcher, maxMatchesPerRoot, instanceId);
 }
 
 function scanElements(
@@ -906,28 +1033,30 @@ function scanElements(
   return replacementCount;
 }
 
-function collectScanRoots(root: Document | DocumentFragment | Element, selector: string | undefined): Element[] {
+function collectScanRoots(root: Document | DocumentFragment | Element, scanContext: ScanContext): Element[] {
+  const selector = scanContext.selector;
   if (selector?.trim()) {
     const elements = new Set<Element>();
     if (root instanceof Element && root.matches(selector)) {
       elements.add(root);
     }
     root.querySelectorAll(selector).forEach((element) => elements.add(element));
-    return Array.from(elements);
+    return Array.from(elements).filter((element) => isEligibleScanRoot(element, scanContext));
   }
 
   if (root instanceof Element) {
-    return [root];
+    return isEligibleScanRoot(root, scanContext) ? [root] : [];
   }
   if (root instanceof Document) {
-    return root.body ? [root.body] : [root.documentElement];
+    const element = root.body ?? root.documentElement;
+    return isEligibleScanRoot(element, scanContext) ? [element] : [];
   }
-  return Array.from(root.children);
+  return Array.from(root.children).filter((element) => isEligibleScanRoot(element, scanContext));
 }
 
 function collectAffectedScanRootsForMutations(
   root: Document | DocumentFragment | Element,
-  selector: string | undefined,
+  scanContext: ScanContext,
   mutationRecords: MutationRecord[],
 ): Set<Element> {
   const roots = new Set<Element>();
@@ -937,10 +1066,10 @@ function collectAffectedScanRootsForMutations(
       continue;
     }
 
-    addAffectedScanRoot(roots, root, selector, mutationRecord.target);
+    addAffectedScanRoot(roots, root, scanContext, mutationRecord.target);
     mutationRecord.addedNodes.forEach((node) => {
-      addAffectedScanRoot(roots, root, selector, node);
-      addDescendantScanRoots(roots, root, selector, node);
+      addAffectedScanRoot(roots, root, scanContext, node);
+      addDescendantScanRoots(roots, root, scanContext, node);
     });
   }
 
@@ -951,7 +1080,7 @@ function collectAffectedScanRootsForMutations(
 function addAffectedScanRoot(
   roots: Set<Element>,
   root: Document | DocumentFragment | Element,
-  selector: string | undefined,
+  scanContext: ScanContext,
   node: Node,
 ): void {
   const element = node instanceof Element ? node : node.parentElement;
@@ -959,7 +1088,7 @@ function addAffectedScanRoot(
     return;
   }
 
-  const scanRoot = findScanRootForElement(root, selector, element);
+  const scanRoot = findScanRootForElement(root, scanContext, element);
   if (scanRoot) {
     roots.add(scanRoot);
   }
@@ -968,15 +1097,16 @@ function addAffectedScanRoot(
 function addDescendantScanRoots(
   roots: Set<Element>,
   root: Document | DocumentFragment | Element,
-  selector: string | undefined,
+  scanContext: ScanContext,
   node: Node,
 ): void {
+  const selector = scanContext.selector;
   if (!selector?.trim() || !(node instanceof Element)) {
     return;
   }
 
   node.querySelectorAll(selector).forEach((element) => {
-    if (rootContainsElement(root, element)) {
+    if (rootContainsElement(root, element) && isEligibleScanRoot(element, scanContext)) {
       roots.add(element);
     }
   });
@@ -1007,21 +1137,25 @@ function isWidgetOwnedNode(node: Node): boolean {
 
 function findScanRootForElement(
   root: Document | DocumentFragment | Element,
-  selector: string | undefined,
+  scanContext: ScanContext,
   element: Element,
 ): Element | undefined {
+  const selector = scanContext.selector;
   if (selector?.trim()) {
     const scanRoot = element.matches(selector) ? element : element.closest(selector);
-    return scanRoot && rootContainsElement(root, scanRoot) ? scanRoot : undefined;
+    return scanRoot && rootContainsElement(root, scanRoot) && isEligibleScanRoot(scanRoot, scanContext)
+      ? scanRoot
+      : undefined;
   }
 
   if (root instanceof Element) {
-    return root;
+    return isEligibleScanRoot(root, scanContext) ? root : undefined;
   }
   if (root instanceof Document) {
-    return root.body ?? root.documentElement;
+    const scanRoot = root.body ?? root.documentElement;
+    return isEligibleScanRoot(scanRoot, scanContext) ? scanRoot : undefined;
   }
-  return element;
+  return isEligibleScanRoot(element, scanContext) ? element : undefined;
 }
 
 function rootContainsElement(root: Document | DocumentFragment | Element, element: Element): boolean {
@@ -1032,6 +1166,188 @@ function rootContainsElement(root: Document | DocumentFragment | Element, elemen
     return root === element || root.contains(element);
   }
   return root.contains(element);
+}
+
+function isEligibleScanRoot(element: Element, scanContext: ScanContext): boolean {
+  if (scanContext.target !== 'tavern-assistant-messages') {
+    return true;
+  }
+
+  const messageElement = findTavernMessageElement(element);
+  if (!messageElement) {
+    return false;
+  }
+
+  const metadataEligibility = getMetadataMessageEligibility(messageElement, scanContext.tavernBridge);
+  if (metadataEligibility !== undefined) {
+    return metadataEligibility;
+  }
+
+  return isDomEligibleTavernMessage(messageElement);
+}
+
+function findTavernMessageElement(element: Element): Element | undefined {
+  const messageElement = element.closest('.mes');
+  return messageElement ?? undefined;
+}
+
+function getMetadataMessageEligibility(
+  messageElement: Element,
+  tavernBridge: TavernBridge | undefined,
+): boolean | undefined {
+  const messageId = messageIdForElement(messageElement);
+  if (messageId === undefined || typeof tavernBridge?.getChatMessages !== 'function') {
+    return undefined;
+  }
+
+  try {
+    const messages = tavernBridge.getChatMessages(messageId, { role: 'assistant', hide_state: 'unhidden' });
+    if (!Array.isArray(messages)) {
+      return false;
+    }
+
+    return messages.some((message) => (
+      isRecord(message)
+      && message.role === 'assistant'
+      && message.is_hidden !== true
+    ));
+  } catch {
+    return undefined;
+  }
+}
+
+function isDomEligibleTavernMessage(messageElement: Element): boolean {
+  return !hasTruthyAttribute(messageElement, 'is_user')
+    && !hasTruthyAttribute(messageElement, 'data-is-user')
+    && !hasTruthyAttribute(messageElement, 'is_system')
+    && !hasTruthyAttribute(messageElement, 'data-is-system')
+    && !messageElement.hasAttribute('hidden')
+    && messageElement.getAttribute('aria-hidden') !== 'true'
+    && !messageElement.classList.contains('displayNone');
+}
+
+function hasTruthyAttribute(element: Element, attribute: string): boolean {
+  const value = element.getAttribute(attribute);
+  return value === '' || value?.toLowerCase() === 'true' || value === '1';
+}
+
+function messageIdForElement(element: Element): number | undefined {
+  const rawValue = element.getAttribute('mesid')
+    ?? element.getAttribute('data-message-id')
+    ?? element.getAttribute('data-mesid');
+  if (!rawValue) {
+    return undefined;
+  }
+
+  const messageId = Number.parseInt(rawValue, 10);
+  return Number.isFinite(messageId) ? messageId : undefined;
+}
+
+function findTavernMessageBodyById(scanContext: ScanContext, messageId: number): Element | undefined {
+  const fromBridge = normalizeDisplayedMessage(scanContext.tavernBridge?.retrieveDisplayedMessage?.(messageId));
+  if (fromBridge && rootContainsElement(scanContext.root, fromBridge) && isEligibleScanRoot(fromBridge, scanContext)) {
+    return fromBridge;
+  }
+
+  const fallback = findTavernMessageBodyByDomId(scanContext.root, messageId);
+
+  return fallback && isEligibleScanRoot(fallback, scanContext) ? fallback : undefined;
+}
+
+function findTavernMessageBodyByDomId(root: Document | DocumentFragment | Element, messageId: number): Element | undefined {
+  const candidates = root instanceof Element && root.matches('.mes')
+    ? [root]
+    : Array.from(root.querySelectorAll('.mes'));
+  const message = candidates.find((element) => messageIdForElement(element) === messageId);
+  return message?.querySelector('.mes_text') ?? undefined;
+}
+
+function normalizeDisplayedMessage(value: unknown): Element | undefined {
+  if (value instanceof Element) {
+    return value;
+  }
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+
+  const maybeGet = (value as { get?: unknown }).get;
+  if (typeof maybeGet === 'function') {
+    const element = maybeGet.call(value, 0);
+    return element instanceof Element ? element : undefined;
+  }
+
+  const first = (value as { 0?: unknown })[0];
+  return first instanceof Element ? first : undefined;
+}
+
+function subscribeTavernEvents(scanContext: ScanContext, handlers: TavernEventHandlers): Array<() => void> {
+  const bridge = scanContext.tavernBridge;
+  if (typeof bridge?.eventOn !== 'function' || !bridge.tavern_events) {
+    return [];
+  }
+
+  const stops: Array<() => void> = [];
+  subscribeTavernEvent(stops, bridge, 'CHARACTER_MESSAGE_RENDERED', (messageId) => {
+    const normalizedId = normalizeMessageIdArg(messageId);
+    if (normalizedId !== undefined) {
+      handlers.scanMessageById(normalizedId);
+    }
+  });
+  subscribeTavernEvent(stops, bridge, 'MESSAGE_UPDATED', (messageId) => {
+    const normalizedId = normalizeMessageIdArg(messageId);
+    if (normalizedId !== undefined) {
+      handlers.scanMessageById(normalizedId);
+    }
+  });
+  subscribeTavernEvent(stops, bridge, 'MESSAGE_SWIPED', (messageId) => {
+    const normalizedId = normalizeMessageIdArg(messageId);
+    if (normalizedId !== undefined) {
+      handlers.scanMessageById(normalizedId);
+    }
+  });
+  subscribeTavernEvent(stops, bridge, 'MORE_MESSAGES_LOADED', () => {
+    handlers.refreshVisibleMessages();
+  });
+  subscribeTavernEvent(stops, bridge, 'STREAM_TOKEN_RECEIVED', () => {
+    handlers.scanLatestMessage();
+  });
+
+  return stops;
+}
+
+function subscribeTavernEvent(
+  stops: Array<() => void>,
+  bridge: TavernBridge,
+  eventKey: string,
+  listener: (...args: unknown[]) => void,
+): void {
+  const eventName = bridge.tavern_events?.[eventKey];
+  if (typeof eventName !== 'string') {
+    return;
+  }
+
+  const result = bridge.eventOn?.(eventName, listener);
+  if (result && typeof result.stop === 'function') {
+    stops.push(() => {
+      result.stop?.();
+    });
+  }
+}
+
+function normalizeMessageIdArg(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return undefined;
+  }
+
+  const messageId = typeof value === 'number' ? value : Number.parseInt(value, 10);
+  return Number.isFinite(messageId) ? messageId : undefined;
+}
+
+function hasTavernChatSurface(root: Document | DocumentFragment | Element): boolean {
+  if (root instanceof Element && root.matches('#chat')) {
+    return true;
+  }
+  return Boolean(root.querySelector('#chat'));
 }
 
 function unwrapTermElementsForInstance(root: Document | DocumentFragment | Element, instanceId: string): void {
@@ -1148,6 +1464,29 @@ function fallbackRegistryKeyForTerm(termElement: HTMLElement): string | undefine
 
 function normalizeRoot(root: InstallOptions['root']): Document | DocumentFragment | Element {
   return root ?? document.body ?? document.documentElement;
+}
+
+function resolveTavernBridge(): TavernBridge | undefined {
+  return window[TAVERN_BRIDGE_KEY] ?? bridgeFromWindow(window);
+}
+
+function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
+  const record = sourceWindow as Window & Record<string, unknown>;
+  const bridge: TavernBridge = {};
+  if (typeof record.eventOn === 'function') {
+    bridge.eventOn = record.eventOn as TavernBridge['eventOn'];
+  }
+  if (isRecord(record.tavern_events)) {
+    bridge.tavern_events = record.tavern_events;
+  }
+  if (typeof record.retrieveDisplayedMessage === 'function') {
+    bridge.retrieveDisplayedMessage = record.retrieveDisplayedMessage as TavernBridge['retrieveDisplayedMessage'];
+  }
+  if (typeof record.getChatMessages === 'function') {
+    bridge.getChatMessages = record.getChatMessages as TavernBridge['getChatMessages'];
+  }
+
+  return Object.keys(bridge).length > 0 ? bridge : undefined;
 }
 
 function kindLabelForRecord(record: TermRecord): string {
@@ -1346,6 +1685,10 @@ function supportsWidgetRuntime(): boolean {
     && typeof HTMLElement.prototype.attachShadow === 'function';
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => {
     switch (char) {
@@ -1381,6 +1724,6 @@ function getWidgetState(): WidgetState {
 }
 
 defineElements();
-window.DaoYuanTermWidget = { install, uninstall };
+window.DaoYuanTermWidget = { install, autoInstall, uninstall };
 
 export {};
