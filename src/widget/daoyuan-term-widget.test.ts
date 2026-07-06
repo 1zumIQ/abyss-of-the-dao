@@ -431,6 +431,49 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(thumbnail?.getAttribute('height')).toBe('320');
   });
 
+  it('renders generated CDN thumbnails but still blocks arbitrary thumbnail origins', async () => {
+    const cdnThumbnailIndex = termIndexWithRecord({
+      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
+    });
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(cdnThumbnailIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+
+    let popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
+    expect(popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]')?.getAttribute('src'))
+      .toBe('https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp');
+
+    window.DaoYuanTermWidget.uninstall();
+    document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
+    const evilThumbnailIndex = termIndexWithRecord({
+      imageThumb: 'https://evil.example/thumb.png',
+    });
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(evilThumbnailIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
+
+    expect(popoverRoot.querySelector('[data-thumbnail]')).toBeNull();
+  });
+
   it('does not render unsafe hrefs, thumbnails, embeds, or iframe src values', async () => {
     const unsafeIndex = termIndexWithRecord({
       href: 'javascript:alert(1)',
