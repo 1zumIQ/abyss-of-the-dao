@@ -1560,22 +1560,38 @@ function openTermPopover(termElement: HTMLElement): void {
 function positionPopover(popover: HTMLElement, anchor: Element): void {
   const doc = anchor.ownerDocument;
   const docElement = doc.documentElement;
+  const ownerView = doc.defaultView ?? window;
   const anchorRect = anchor.getBoundingClientRect();
-  const rootRem = parseFloat(getComputedStyle(docElement).fontSize) || 16;
-  const viewportWidth = window.innerWidth || docElement.clientWidth;
-  const viewportHeight = window.innerHeight || docElement.clientHeight;
+  const popoverRect = popover.getBoundingClientRect();
+  const rootRem = parseFloat(ownerView.getComputedStyle(docElement).fontSize) || 16;
+  const viewportWidth = ownerView.innerWidth || docElement.clientWidth;
+  const viewportHeight = ownerView.innerHeight || docElement.clientHeight;
   const viewportGutter = rootRem;
-  const maxPopoverWidth = Math.min(viewportWidth - viewportGutter * 2, rootRem * 22);
-  const maxPopoverHeight = Math.min(viewportHeight - viewportGutter * 2, rootRem * 32);
-  const left = clamp(anchorRect.left, viewportGutter, viewportWidth - maxPopoverWidth - viewportGutter);
-  let top = anchorRect.bottom + rootRem * 0.5;
+  const popoverWidth = measuredOrFallback(
+    popoverRect.width,
+    Math.min(viewportWidth - viewportGutter * 2, rootRem * 17.5),
+  );
+  const popoverHeight = measuredOrFallback(
+    popoverRect.height,
+    Math.min(viewportHeight - viewportGutter * 2, viewportHeight * 0.52, rootRem * 16),
+  );
+  const offset = rootRem * 0.5;
+  const left = clamp(anchorRect.left, viewportGutter, viewportWidth - popoverWidth - viewportGutter);
+  const belowTop = anchorRect.bottom + offset;
+  const aboveTop = anchorRect.top - popoverHeight - offset;
+  const maxTop = viewportHeight - popoverHeight - viewportGutter;
+  const spaceBelow = viewportHeight - viewportGutter - belowTop;
+  const spaceAbove = anchorRect.top - viewportGutter - offset;
+  const top = popoverHeight > spaceBelow && spaceAbove > spaceBelow
+    ? clamp(aboveTop, viewportGutter, maxTop)
+    : clamp(belowTop, viewportGutter, maxTop);
 
-  if (top + maxPopoverHeight > viewportHeight - viewportGutter) {
-    top = Math.max(viewportGutter, anchorRect.top - maxPopoverHeight - rootRem * 0.5);
-  }
+  popover.style.insetInlineStart = `${left}px`;
+  popover.style.insetBlockStart = `${top}px`;
+}
 
-  popover.style.insetInlineStart = `${Math.max(viewportGutter, left)}px`;
-  popover.style.insetBlockStart = `${Math.max(viewportGutter, top)}px`;
+function measuredOrFallback(measured: number, fallback: number): number {
+  return measured > 0 ? measured : Math.max(0, fallback);
 }
 
 function removeTransientElements(): void {

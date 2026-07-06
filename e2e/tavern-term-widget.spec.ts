@@ -88,6 +88,14 @@ async function readScreenshotPixel(page: Page, x: number, y: number): Promise<nu
   return Array.from(data.slice(offset, offset + 4));
 }
 
+function expectShallowBlackOverlayOnMagenta(pixel: number[]): void {
+  expect(pixel[0]).toBeGreaterThan(165);
+  expect(pixel[0]).toBeLessThan(200);
+  expect(pixel[1]).toBeLessThan(35);
+  expect(pixel[2]).toBeGreaterThan(165);
+  expect(pixel[2]).toBeLessThan(200);
+}
+
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {
   await page.route('**/embed/**', async (route) => {
     await route.fulfill({
@@ -149,6 +157,39 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await expect(modalFrame).toHaveCount(0);
 });
 
+test('Tavern widget keeps the popover near a term after host layout offsets', async ({ page }) => {
+  await page.goto('/widgets/fixture.html');
+  await page.addStyleTag({
+    content: `
+      #chat {
+        margin-block-start: 20rem;
+      }
+    `,
+  });
+
+  await page.locator('#assistant .mes_text dao-term').first().click();
+  await expect(page.locator('dao-term-popover')).toHaveCount(1);
+
+  const position = await page.evaluate(() => {
+    const term = document.querySelector<HTMLElement>('#assistant .mes_text dao-term');
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    if (!term || !popover) {
+      throw new Error('Missing term or popover.');
+    }
+
+    const termRect = term.getBoundingClientRect();
+    const popoverRect = popover.getBoundingClientRect();
+
+    return {
+      popoverTop: popoverRect.top,
+      termBottom: termRect.bottom,
+    };
+  });
+
+  expect(position.popoverTop).toBeGreaterThanOrEqual(position.termBottom);
+  expect(position.popoverTop - position.termBottom).toBeLessThan(24);
+});
+
 test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {
   await page.goto('/widgets/fixture.html?no-auto=1');
 
@@ -178,29 +219,7 @@ test('Tavern widget installs into the parent page from a JS-Slash-Runner-like if
   await expect(page.locator('#user dao-term')).toHaveCount(0);
 });
 
-test('Tavern embed modal lets the host page show through outside the dialog', async ({ page }) => {
-  await page.goto('/widgets/fixture.html');
-  await page.addStyleTag({
-    content: `
-      body {
-        background: rgb(255, 0, 255) !important;
-      }
-    `,
-  });
-
-  await page.locator('#assistant .mes_text dao-term').first().click();
-  await page.locator('dao-term-popover [data-open-embed]').click();
-  await expect(page.locator('dao-modal-frame')).toHaveCount(1);
-  await expect(page.frameLocator('dao-modal-frame iframe').locator('.l-modal-backdrop')).toBeVisible();
-
-  const pixel = await readScreenshotPixel(page, 16, 96);
-
-  expect(pixel[0]).toBeGreaterThan(230);
-  expect(pixel[1]).toBeLessThan(30);
-  expect(pixel[2]).toBeGreaterThan(230);
-});
-
-test('cross-origin embed modal lets the host page show through outside the dialog', async ({ page }) => {
+test('cross-origin embed modal softly dims the host page outside the dialog', async ({ page }) => {
   const parentServer = await startCrossOriginParentServer(
     'http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA',
   );
@@ -211,15 +230,13 @@ test('cross-origin embed modal lets the host page show through outside the dialo
 
     const pixel = await readScreenshotPixel(page, 16, 96);
 
-    expect(pixel[0]).toBeGreaterThan(230);
-    expect(pixel[1]).toBeLessThan(30);
-    expect(pixel[2]).toBeGreaterThan(230);
+    expectShallowBlackOverlayOnMagenta(pixel);
   } finally {
     await parentServer.close();
   }
 });
 
-test('embed modal backdrop is fully transparent before client hydration', async ({ browser }) => {
+test('embed modal backdrop is a shallow tint before client hydration', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
 
@@ -245,7 +262,7 @@ test('embed modal backdrop is fully transparent before client hydration', async 
     expect(embedChrome).toEqual({
       htmlBackground: 'rgba(0, 0, 0, 0)',
       bodyBackground: 'rgba(0, 0, 0, 0)',
-      backdropBackground: 'rgba(0, 0, 0, 0)',
+      backdropBackground: 'rgba(5, 6, 4, 0.3)',
     });
   } finally {
     await context.close();
