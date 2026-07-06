@@ -21,3 +21,6 @@ tsconfig.next.tsbuildinfo
 .env*.local
 .env*
 .DS_Store
+
+# 第三方工具
+third-party
