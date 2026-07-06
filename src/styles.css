@@ -895,7 +895,7 @@ img {
 
 .c-filter-panel__search [data-slot="input-group-control"] {
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: 1rem;
 }
 
 .c-filter-panel__search [data-slot="input-group-control"]::placeholder {
