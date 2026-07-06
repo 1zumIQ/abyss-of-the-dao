@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import {
   type CharacterRecord,
   type PortraitVariant,
 } from '../domain/character';
-import { characterPath, versionPath } from '../domain/characterRoute';
+import { characterPath } from '../domain/characterRoute';
 import {
   characterPathWithPortrait,
   replacePortraitSearchParam,
@@ -29,10 +29,9 @@ import {
 } from './modalPageScrollLock';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { ModalVersionSelect } from './ModalVersionSelect';
-import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
-import { useModalRouteSession } from './useModalRouteSession';
+import { useModalRouteSession, type ModalRouteNavigationAdapter } from './useModalRouteSession';
 import {
   clampModalMediaAspect,
   formatModalMediaAspect,
@@ -47,18 +46,11 @@ import {
   buildModalRoutePushPath,
   cleanModalRoutePath,
   resolveScopedModalRoute,
-  scheduleModalDisplayPath,
 } from '../navigation/modalRouteTargets';
-import {
-  clearModalCloseToPath,
-  clearModalNavigationState,
-  MODAL_ROUTE_NAVIGATION_OPTIONS,
-  readModalCloseToPath,
-  writeModalCloseToPath,
-} from '../navigation/modalHistory';
+import { resolveEmbedModalPath } from '../navigation/embedModalRoutes';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
-import { isShareEntryPath, queueShareModalPendingTarget } from '../navigation/shareModalNavigation';
+import { postEmbedClose } from './EmbedModalBridge';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
@@ -67,8 +59,6 @@ const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 const PORTRAIT_FALLBACK_RELEASE_MS = 220;
 const PORTRAIT_FRAME_TRANSITION_MS = 320;
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
 type PortraitFallbackLayer = {
   image: string;
   blurImage?: string;
@@ -88,6 +78,8 @@ type ModalAnimationState =
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
 
+type ModalShellRouteAdapter = 'embed';
+
 type CharacterModalShellProps = {
   character: CharacterRecord;
   version: VersionKey;
@@ -95,16 +87,27 @@ type CharacterModalShellProps = {
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
   initialImageSize?: ModalImageSize;
+  routeAdapter?: ModalShellRouteAdapter;
 };
 
 type MissingCharacterModalShellProps = {
   name: string;
   version: VersionKey;
   availableVersions: readonly VersionKey[];
+  routeAdapter?: ModalShellRouteAdapter;
+};
+
+const EMBED_MODAL_ROUTE_ADAPTER: ModalRouteNavigationAdapter = {
+  resolveHref: resolveEmbedModalPath,
+  onClose: postEmbedClose,
 };
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
+}
+
+function resolveModalShellRouteAdapter(routeAdapter: ModalShellRouteAdapter | undefined): ModalRouteNavigationAdapter | undefined {
+  return routeAdapter === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined;
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -149,98 +152,36 @@ export function MissingCharacterModalShell({
   name,
   version,
   availableVersions,
+  routeAdapter,
 }: MissingCharacterModalShellProps) {
-  const router = useRouter();
-  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
-  const { completeRouteModalOpen, isRouteModalOpeningCancelled } = useRouteModalCoordinator();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
-  const modalRouteScope = useMemo(() => (
-    modalInteraction.variant === 'changelog'
-      ? 'changelog'
-      : {
-        kind: 'gallery',
-        backgroundVersion: modalInteraction.navigationVersion ?? version,
-        backgroundSearch: modalInteraction.backgroundSearch,
-      } as const
-  ), [modalInteraction.backgroundSearch, modalInteraction.navigationVersion, modalInteraction.variant, version]);
-  const closeToPath = modalInteraction.closeToPath;
-  const closeStrategy = modalInteraction.closeStrategy;
-  const backgroundPath = versionPath(version);
-  const modalRouteTarget = useMemo(() => (
-    resolveScopedModalRoute(characterPath(version, name), modalRouteScope)
-  ), [modalRouteScope, name, version]);
-  const isOpeningCancelled = isRouteModalOpeningCancelled(
-    modalRouteTarget.href,
-    modalRouteTarget.displayPath,
-  );
-  const clearShareLanding = useCallback(() => {
-    if (!modalInteraction.shareLanding) return;
-    patchModalInteractionState({ shareLanding: undefined });
-  }, [modalInteraction.shareLanding, patchModalInteractionState]);
-
-  const closeModal = useCallback(() => {
-    clearShareLanding();
-    clearModalNavigationState();
-    const storedCloseToPath = closeToPath ?? readModalCloseToPath();
-    if (storedCloseToPath && closeStrategy !== 'history-first') {
-      clearModalCloseToPath();
-      router.replace(storedCloseToPath);
-      return;
-    }
-    if (window.history.length > 1) {
-      if (storedCloseToPath) clearModalCloseToPath();
-      router.back();
-      return;
-    }
-    if (storedCloseToPath) {
-      clearModalCloseToPath();
-      router.replace(storedCloseToPath);
-      return;
-    }
-    router.replace(backgroundPath);
-  }, [backgroundPath, clearShareLanding, closeStrategy, closeToPath, router]);
+  const canonicalPath = characterPath(version, name) as import('next').Route;
+  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
+  const {
+    modalNavigationDepth,
+    isOpeningCancelled,
+    clearShareLanding,
+    replaceModalRoute,
+    closeModal,
+    goBackToPreviousModalTarget,
+  } = useModalRouteSession({
+    version,
+    canonicalPath,
+    routeAdapter: resolvedRouteAdapter,
+  });
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
     if (!availableVersionSet.has(nextVersion)) return;
 
-    clearModalNavigationState();
     clearShareLanding();
-    const targetPath = characterPath(nextVersion, name);
-    if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname) && closeToPath) {
-      queueShareModalPendingTarget(targetPath);
-      router.replace(closeToPath);
-      return;
-    }
-    const targetRoute = resolveScopedModalRoute(targetPath, modalRouteScope);
-    router.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [availableVersionSet, clearShareLanding, closeToPath, modalRouteScope, name, router, version]);
-
-  useBrowserLayoutEffect(() => {
-    if (isOpeningCancelled) {
-      router.replace(backgroundPath);
-      return;
-    }
-
-    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-    patchModalInteractionState({
-      openingImageThumb: undefined,
-      openingImageSize: undefined,
-    });
-  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, patchModalInteractionState, router]);
-
-  useEffect(() => {
-    if (isOpeningCancelled) return;
-    if (typeof window !== 'undefined' && isShareEntryPath(window.location.pathname)) return;
-    scheduleModalDisplayPath(characterPath(version, name) as import('next').Route);
-  }, [isOpeningCancelled, name, version]);
+    replaceModalRoute(characterPath(nextVersion, name));
+  }, [availableVersionSet, clearShareLanding, name, replaceModalRoute, version]);
 
   useEffect(() => {
     if (isOpeningCancelled) return undefined;
-
-    writeModalCloseToPath(closeToPath);
 
     const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
 
@@ -258,7 +199,7 @@ export function MissingCharacterModalShell({
       document.removeEventListener('keydown', handleKeyDown);
       deferModalCleanup(cleanupRef, restorePageScroll);
     };
-  }, [closeModal, closeToPath, isOpeningCancelled]);
+  }, [closeModal, isOpeningCancelled]);
 
   if (isOpeningCancelled) return null;
 
@@ -285,6 +226,18 @@ export function MissingCharacterModalShell({
               <X aria-hidden="true" className="size-5" />
             </Button>
           </div>
+          {modalNavigationDepth > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
+              aria-label="返回上一角色"
+              onClick={goBackToPreviousModalTarget}
+            >
+              <ArrowLeft aria-hidden="true" className="size-5" />
+            </Button>
+          ) : null}
           <div className="c-character-modal__content c-character-modal__content--state">
             <section className="c-character-modal__state" role="status" data-tone="muted">
               <div className="c-character-modal__title-row">
@@ -311,6 +264,7 @@ export function CharacterModalShell({
   loreEntriesForLinks = [],
   availableVersions,
   initialImageSize,
+  routeAdapter,
 }: CharacterModalShellProps) {
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
@@ -383,6 +337,7 @@ export function CharacterModalShell({
   const [isZoomed, setIsZoomed] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
   const routeNavigationTimeoutRef = useRef<number | null>(null);
   const portraitFallbackReleaseFrameRef = useRef<number | null>(null);
   const portraitFallbackClearTimeoutRef = useRef<number | null>(null);
@@ -561,6 +516,7 @@ export function CharacterModalShell({
   } = useModalRouteSession({
     version,
     canonicalPath: characterRoutePath,
+    routeAdapter: resolvedRouteAdapter,
     onBeforeClose: resetRouteTransitionState,
     onBeforeReplace: clearRouteNavigationTimeout,
   });
@@ -701,18 +657,17 @@ export function CharacterModalShell({
     for (const target of [previousCharacter, nextCharacter]) {
       if (!target || (target.name === character.name && target.version === version)) continue;
       prefetchModalThumbnail(target.imageThumb);
-      routeTargets.add(buildModalRoutePushPath(
-        resolveScopedModalRoute(
-          characterPathWithPortrait(target.version, target.name, sharePortraitVariant),
-          modalRouteScope,
-        ).href,
-      ));
+      const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
+      const targetHref = resolvedRouteAdapter
+        ? resolvedRouteAdapter.resolveHref(targetPath)
+        : resolveScopedModalRoute(targetPath, modalRouteScope).href;
+      routeTargets.add(buildModalRoutePushPath(targetHref));
     }
 
     for (const routeTarget of routeTargets) {
       prefetchFullRoute(routerRef.current, routeTarget);
     }
-  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, sharePortraitVariant, version]);
+  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, resolvedRouteAdapter, sharePortraitVariant, version]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;

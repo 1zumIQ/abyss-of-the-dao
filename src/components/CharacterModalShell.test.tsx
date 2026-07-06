@@ -12,6 +12,7 @@ import { ModalInteractionProvider, useModalInteraction } from './ModalInteractio
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
+import { createEmbedCloseMessage } from '../widget/embed-messages';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -22,6 +23,7 @@ const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
 const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
@@ -136,6 +138,10 @@ function currentHuoModalPath() {
   return '/v51/modal/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
 }
 
+function currentHuoPath(version: VersionKey = 'v51') {
+  return `/${version}/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB`;
+}
+
 function versionedLinModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentLinModalPath()
@@ -155,6 +161,14 @@ function getPreloadedImageHref(href: string): HTMLLinkElement | null {
 function setModalNavigationSession(depth: number, currentPath: string) {
   window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
   window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, currentPath);
+}
+
+function setModalNavigationSessionWithStack(depth: number, currentPath: string, pathStack: string[]) {
+  window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
+  window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
+    currentPath,
+    pathStack,
+  }));
 }
 
 function setModalNavigationPending(path: string, ageMs = 0) {
@@ -187,6 +201,13 @@ function mockHistoryLength(length: number) {
     }
     Reflect.deleteProperty(window.history, 'length');
   };
+}
+
+function installParentPostMessage(postMessage: jest.Mock): void {
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    value: { postMessage } as unknown as Window,
+  });
 }
 
 function setViewportWidth(width: number) {
@@ -369,6 +390,7 @@ function renderShellElement({
   modalRouteScope,
   backgroundSearch,
   initialImageSize,
+  routeAdapter,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -381,6 +403,7 @@ function renderShellElement({
   modalRouteScope?: 'changelog';
   backgroundSearch?: string;
   initialImageSize?: { width: number; height: number };
+  routeAdapter?: 'embed';
 } = {}) {
   const sequenceVersion = navigationVersion ?? version;
   const navigationEntries = navigationCharacters.map((item) => ({
@@ -408,6 +431,7 @@ function renderShellElement({
             linkableCharacters={navigationCharacters}
             availableVersions={availableVersions}
             initialImageSize={initialImageSize}
+            routeAdapter={routeAdapter}
           />
         </ModalInteractionProvider>
       </UserPreferencesProvider>
@@ -457,10 +481,12 @@ function renderMissingShell({
   name = '璃宫花火',
   version = 'v49',
   availableVersions = ['v49', 'v51'],
+  routeAdapter,
 }: {
   name?: string;
   version?: VersionKey;
   availableVersions?: VersionKey[];
+  routeAdapter?: 'embed';
 } = {}) {
   return render(
     <UserPreferencesProvider initialVersion={version}>
@@ -469,6 +495,7 @@ function renderMissingShell({
           name={name}
           version={version}
           availableVersions={availableVersions}
+          routeAdapter={routeAdapter}
         />
       </ModalInteractionProvider>
     </UserPreferencesProvider>,
@@ -509,6 +536,9 @@ describe('CharacterModalShell', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     setViewportWidth(1024);
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
   });
 
   it('renders a dialog and closes the first modal layer with router.back', async () => {
@@ -1074,6 +1104,27 @@ describe('CharacterModalShell', () => {
     expect(getPreloadedImageHref('qiao-full.png')).toBeNull();
   });
 
+  it('prefetches previous and next character embed routes in embed mode', async () => {
+    const huoPreview = { ...huo, image: 'huo-full.png', imageThumb: 'huo-thumb.png' } satisfies CharacterRecord;
+    const qiaoPreview = { ...qiao, image: 'qiao-full.png', imageThumb: 'qiao-thumb.png' } satisfies CharacterRecord;
+
+    renderShell({
+      character: lin,
+      navigationCharacters: [huoPreview, lin, qiaoPreview],
+      routeAdapter: 'embed',
+    });
+    await waitForPreferenceHydration();
+
+    await waitFor(() => {
+      expect(prefetchMock).toHaveBeenCalledWith('/embed/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', { kind: 'full', onInvalidate: expect.any(Function) });
+      expect(prefetchMock).toHaveBeenCalledWith('/embed/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', { kind: 'full', onInvalidate: expect.any(Function) });
+    });
+    expect(prefetchMock).not.toHaveBeenCalledWith(currentHuoModalPath(), expect.anything());
+    expect(prefetchMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), expect.anything());
+    expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();
+    expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
+  });
+
   it('cleans all query parameters from modal route paths', () => {
     expect(cleanModalRoutePath('/v51/characters/林?foo=bar&share=x')).toBe('/v51/characters/林');
     expect(cleanModalRoutePath('/v51/characters/林?foo=bar&modalVersion=v49&modalSequenceVersion=v51&name=林&version=v49&shareExpired=1&fragment=a&message=b&rev=2&baz=qux')).toBe(
@@ -1270,6 +1321,51 @@ describe('CharacterModalShell', () => {
     });
     expect(document.body.style.position).toBe('relative');
     expect(document.body.style.top).toBe('1rem');
+  });
+
+  it('preserves linked modal depth and back affordance for missing-character modals', async () => {
+    const user = userEvent.setup();
+    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const missingPath = currentHuoPath('v49');
+    window.history.replaceState({}, '', missingPath);
+    setModalNavigationSessionWithStack(1, missingPath, [currentLinPath(), missingPath]);
+    setModalNavigationPending(missingPath);
+
+    try {
+      renderMissingShell({ version: 'v49' });
+      await waitForPreferenceHydration('v49');
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+        expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      });
+
+      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+
+      expect(backMock).toHaveBeenCalledTimes(1);
+      expect(goSpy).not.toHaveBeenCalled();
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
+      expect(readModalNavigationSessionPath()).toBe(currentLinPath());
+      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
+    } finally {
+      goSpy.mockRestore();
+    }
+  });
+
+  it('delegates missing-character embed close without navigating the iframe', async () => {
+    const user = userEvent.setup();
+    const postMessage = jest.fn();
+    installParentPostMessage(postMessage);
+
+    renderMissingShell({ version: 'v49', routeAdapter: 'embed' });
+    await waitForPreferenceHydration('v49');
+
+    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+    expect(postMessage).toHaveBeenCalledWith(createEmbedCloseMessage(), '*');
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 
   it('keeps the close and scroll effect stable when provider preferences hydrate from localStorage', async () => {
