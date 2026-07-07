@@ -567,7 +567,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.showFallback();
   };
 
-  private handleFallbackClick = (): void => {
+  private handleFallbackCloseClick = (): void => {
     this.closeModal();
   };
 
@@ -577,10 +577,6 @@ class DaoModalFrameElement extends HTMLElement {
 
   private get src(): string {
     return this.getAttribute('src') ?? '';
-  }
-
-  private get fallbackHref(): string {
-    return this.getAttribute('fallback-href') ?? '';
   }
 
   private requestClose(): void {
@@ -713,12 +709,8 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     const src = sanitizeHttpUrl(this.src);
-    const fallbackHref = safeFallbackHref(this.fallbackHref, src);
     const frameMarkup = src
       ? `<iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share"></iframe>`
-      : '';
-    const fallbackLink = fallbackHref
-      ? `<a href="${escapeHtml(fallbackHref)}" target="_blank" rel="noopener noreferrer">Open full page</a>`
       : '';
     const loadingMarkup = src && !this.iframeFailed
       ? `<div class="loading" data-frame-loading role="status" aria-live="polite">
@@ -729,8 +721,8 @@ class DaoModalFrameElement extends HTMLElement {
     const fallbackMarkup = this.iframeFailed
       ? `<div class="fallback" data-frame-fallback role="status">
           <p class="fallback__title">Embed could not load</p>
-          <p class="fallback__text">Open the full page instead.</p>
-          ${fallbackLink}
+          <p class="fallback__text">Close this panel and try again later.</p>
+          <button class="fallback__close" type="button" data-frame-fallback-close>Close</button>
         </div>`
       : '';
     this.shadowRoot.innerHTML = `
@@ -850,26 +842,33 @@ class DaoModalFrameElement extends HTMLElement {
           font-size: 1rem;
           font-weight: 700;
           margin: 0;
+          text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.92), 0 0 1rem rgba(0, 0, 0, 0.72), 0 0 2rem rgba(0, 0, 0, 0.48);
         }
 
         .fallback__text {
           font-size: 0.875rem;
           line-height: 1.5;
           margin-block: 0.5rem 1rem;
+          text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.9), 0 0 0.875rem rgba(0, 0, 0, 0.72), 0 0 1.5rem rgba(0, 0, 0, 0.48);
         }
 
-        .fallback a {
-          border: 0.0625rem solid rgba(228, 200, 120, 0.28);
+        .fallback__close {
+          appearance: none;
+          background: #e4c878;
+          border: 0.0625rem solid #f0db9b;
           border-radius: 0.375rem;
-          color: #e4c878;
+          box-shadow: 0 0.625rem 1.5rem rgba(0, 0, 0, 0.58), 0 0 2.25rem rgba(0, 0, 0, 0.42), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+          color: #17110a;
+          cursor: pointer;
           display: inline-flex;
+          font: inherit;
           font-size: 0.875rem;
           padding-block: 0.5rem;
           padding-inline: 0.75rem;
-          text-decoration: none;
+          text-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
         }
 
-        .fallback a:focus-visible {
+        .fallback__close:focus-visible {
           outline: 0.125rem solid rgba(228, 200, 120, 0.72);
           outline-offset: 0.125rem;
         }
@@ -909,10 +908,14 @@ class DaoModalFrameElement extends HTMLElement {
       this.clearFrameLoadTimeout();
     }
 
+    this.shadowRoot
+      .querySelector<HTMLButtonElement>('[data-frame-fallback-close]')
+      ?.addEventListener('click', this.handleFallbackCloseClick);
+
     if (this.iframeFailed) {
       this.shadowRoot
         .querySelector<HTMLElement>('[data-frame-dialog]')
-        ?.addEventListener('click', this.handleFallbackClick);
+        ?.addEventListener('click', this.handleFallbackCloseClick);
     }
 
     this.shadowRoot
@@ -1908,15 +1911,6 @@ function rebaseCanonicalRecordUrl(
   } catch {
     return trimmed;
   }
-}
-
-function safeFallbackHref(value: string, src: string | undefined): string | undefined {
-  const srcOrigin = src ? originForUrl(src) : '';
-  if (!srcOrigin) {
-    return sanitizeHttpUrl(value);
-  }
-
-  return sanitizeHttpUrl(value, { allowedOrigins: new Set([srcOrigin]) });
 }
 
 function scheduleEmbedDocumentPrefetch(doc: Document, href: string): void {

@@ -861,17 +861,26 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(loading?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('renders a canonical fallback link when the iframe fails to load', async () => {
+  it('renders a close button without full-page guidance when the iframe fails to load', async () => {
     const { frame, iframe } = await installAndOpenModal();
 
     iframe.dispatchEvent(new Event('error'));
 
     const fallback = frame.shadowRoot!.querySelector<HTMLElement>('[data-frame-fallback]');
     const link = fallback?.querySelector<HTMLAnchorElement>('a');
+    const closeButton = fallback?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]');
+    const styles = Array.from(frame.shadowRoot!.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
 
     expect(fallback).not.toBeNull();
-    expect(link?.getAttribute('href'))
-      .toBe('https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA');
+    expect(fallback?.textContent).not.toContain('Open the full page');
+    expect(link).toBeNull();
+    expect(closeButton).not.toBeNull();
+    expect(closeButton?.textContent).toBe('Close');
+    expect(styles).toMatch(/\.fallback__title\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
+    expect(styles).toMatch(/\.fallback__text\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
+    expect(styles).toMatch(/\.fallback__close\s*{[^}]*background:\s*#e4c878;[^}]*box-shadow:\s*0 0\.625rem 1\.5rem rgba\(0, 0, 0, 0\.58\),\s*0 0 2\.25rem rgba\(0, 0, 0, 0\.42\),\s*inset 0 0\.0625rem 0 rgba\(255, 255, 255, 0\.36\);/s);
   });
 
   it('closes embed error routes from a transparent host click surface', async () => {
@@ -899,13 +908,26 @@ describe('DaoYuanTermWidget browser API', () => {
     expectDaoTermControlFocused(term);
   });
 
-  it('closes the modal frame when the host-side iframe fallback is clicked', async () => {
+  it('closes the modal frame when the host-side iframe fallback close button is clicked', async () => {
     const { term, iframe } = await installAndOpenModal();
 
     iframe.dispatchEvent(new Event('error'));
     document.querySelector<HTMLElement>('dao-modal-frame')!
       .shadowRoot!
-      .querySelector<HTMLElement>('[data-frame-fallback]')!
+      .querySelector<HTMLButtonElement>('[data-frame-fallback-close]')!
+      .click();
+
+    expect(document.querySelector('dao-modal-frame')).toBeNull();
+    expectDaoTermControlFocused(term);
+  });
+
+  it('closes the modal frame when the host-side iframe fallback surface is clicked', async () => {
+    const { term, iframe } = await installAndOpenModal();
+
+    iframe.dispatchEvent(new Event('error'));
+    document.querySelector<HTMLElement>('dao-modal-frame')!
+      .shadowRoot!
+      .querySelector<HTMLElement>('[data-frame-dialog]')!
       .click();
 
     expect(document.querySelector('dao-modal-frame')).toBeNull();
