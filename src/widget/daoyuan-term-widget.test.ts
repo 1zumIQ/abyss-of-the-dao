@@ -270,6 +270,11 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(new Set(terms.map((term) => term.getAttribute('data-term-kind')))).toEqual(new Set(['character', 'lore']));
     for (const term of terms) {
       const styleText = term.shadowRoot?.querySelector('style')?.textContent ?? '';
+      expect(styleText).toContain('--dao-term-character-decoration: rgba(228, 200, 120, 0.56);');
+      expect(styleText).toContain('--dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);');
+      expect(styleText).toContain('--dao-term-lore-decoration: rgba(121, 205, 193, 0.64);');
+      expect(styleText).toContain('--dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);');
+      expect(styleText).toContain('text-decoration-thickness: 0.09375rem;');
       expect(styleText).not.toContain('--dao-term-character-color');
       expect(styleText).not.toContain('--dao-term-lore-color');
       expect(styleText).not.toContain('--dao-term-color');

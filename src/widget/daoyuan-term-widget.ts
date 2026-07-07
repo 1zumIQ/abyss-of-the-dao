@@ -140,11 +140,11 @@ class DaoTermElement extends HTMLElement {
     const label = escapeHtml(this.textContent ?? '');
     this.shadowRoot.innerHTML = `<style>
         :host {
-          --dao-term-character-decoration: rgba(228, 200, 120, 0.4);
-          --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.8);
+          --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
+          --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);
           --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
-          --dao-term-lore-decoration: rgba(121, 205, 193, 0.48);
-          --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.86);
+          --dao-term-lore-decoration: rgba(121, 205, 193, 0.64);
+          --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);
           --dao-term-decoration-color: var(--dao-term-lore-decoration);
           --dao-term-decoration-style: dotted;
           --dao-term-focus: rgba(121, 205, 193, 0.6);
@@ -181,7 +181,7 @@ class DaoTermElement extends HTMLElement {
           text-decoration: underline;
           text-decoration-color: var(--dao-term-decoration-color);
           text-decoration-style: var(--dao-term-decoration-style);
-          text-decoration-thickness: 0.0625rem;
+          text-decoration-thickness: 0.09375rem;
           text-underline-offset: 0.125rem;
           transition: background-color 140ms ease, text-decoration-color 140ms ease;
         }
