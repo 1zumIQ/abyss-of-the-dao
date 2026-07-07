@@ -143,6 +143,7 @@ type OpenAiCompatibleEnv = {
   DAOYUAN_OPENAI_API_KEY?: string;
   DAOYUAN_OPENAI_BASE_URL?: string;
   DAOYUAN_OPENAI_MODEL?: string;
+  DAOYUAN_OPENAI_REASONING_EFFORT?: string;
   DAOYUAN_OPENAI_DISABLE_RESPONSE_FORMAT?: string;
 };
 
@@ -389,9 +390,11 @@ export function openAiCompatibleLlmClient(
     const apiKey = requireEnv(env.DAOYUAN_OPENAI_API_KEY, 'DAOYUAN_OPENAI_API_KEY');
     const baseUrl = requireEnv(env.DAOYUAN_OPENAI_BASE_URL, 'DAOYUAN_OPENAI_BASE_URL').replace(/\/+$/, '');
     const model = requireEnv(env.DAOYUAN_OPENAI_MODEL, 'DAOYUAN_OPENAI_MODEL');
+    const reasoningEffort = env.DAOYUAN_OPENAI_REASONING_EFFORT?.trim() || 'xhigh';
     const body: Record<string, unknown> = {
       model,
       temperature: 0.2,
+      reasoning_effort: reasoningEffort,
       messages: [
         { role: 'system', content: TERM_SUMMARY_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify(llmUserPayload(request)) },

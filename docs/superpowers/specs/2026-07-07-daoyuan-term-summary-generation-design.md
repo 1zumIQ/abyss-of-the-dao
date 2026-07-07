@@ -350,8 +350,11 @@ DAOYUAN_OPENAI_MODEL
 Optional environment variable:
 
 ```text
+DAOYUAN_OPENAI_REASONING_EFFORT=xhigh
 DAOYUAN_OPENAI_DISABLE_RESPONSE_FORMAT=1
 ```
+
+`DAOYUAN_OPENAI_REASONING_EFFORT` defaults to `xhigh` when unset. It is sent as the OpenAI-compatible `reasoning_effort` request field.
 
 Default request shape:
 
@@ -359,6 +362,7 @@ Default request shape:
 {
   "model": "...",
   "temperature": 0.2,
+  "reasoning_effort": "xhigh",
   "messages": [
     { "role": "system", "content": "fixed system prompt" },
     { "role": "user", "content": "{single record JSON}" }
