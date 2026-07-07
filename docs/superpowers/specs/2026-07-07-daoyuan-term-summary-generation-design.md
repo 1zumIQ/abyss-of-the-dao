@@ -491,6 +491,20 @@ Default LLM processing:
 
 `--only-missing` processes only missing records and does not refresh stale records.
 
+Runtime output:
+
+- CLI runs print one terminal line per processed term record.
+- Each line includes version, processed count, total count, action, kind, title, summary, write status, changed count, and skipped count.
+- The command keeps the final per-version summary line after all records in that version complete.
+- The output must not include API keys, request headers, raw prompts, raw model responses, or full source text.
+
+Incremental writing:
+
+- Non-dry CLI runs write `data/term-summaries/<version>.json` incrementally after each processed record.
+- The file must remain valid formatted JSON after every incremental write.
+- Existing records for the same version may be seeded into the in-progress file so a failed long run preserves previous reviewable summaries.
+- `--dry-run` never writes incremental files.
+
 ## Environment Loading
 
 The generator and opt-in provider test may load environment variables from the project `.env` file.
@@ -635,6 +649,8 @@ Default tests should cover:
 - invalid mocked LLM output retrying at most 2 times
 - locked records skipping by default
 - `--force-locked` allowing locked rewrites
+- record-level progress events formatting as one terminal line
+- incremental writing after each processed record without touching real project data
 
 Provider tests are allowed but must be opt-in. They are never part of ordinary `pnpm test`.
 

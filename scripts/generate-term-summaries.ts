@@ -99,6 +99,47 @@ export type TermSummaryLlmResult = {
 
 export type TermSummaryLlmClient = (request: TermSummaryLlmRequest) => Promise<TermSummaryLlmResult>;
 
+export type TermSummaryProgressAction =
+  | 'baseline'
+  | 'generated'
+  | 'reused'
+  | 'skipped'
+  | 'locked'
+  | 'dry-run'
+  | 'unchanged';
+
+export type TermSummaryProgressEvent =
+  | {
+    type: 'version-start';
+    version: VersionKey;
+    outputPath: string;
+    total: number;
+  }
+  | {
+    type: 'record';
+    version: VersionKey;
+    outputPath: string;
+    recordId: string;
+    kind: TermRecord['kind'];
+    title: string;
+    index: number;
+    total: number;
+    action: TermSummaryProgressAction;
+    summary: string;
+    changedCount: number;
+    skippedCount: number;
+    written: boolean;
+  }
+  | {
+    type: 'version-complete';
+    version: VersionKey;
+    outputPath: string;
+    recordCount: number;
+    changedCount: number;
+    skippedCount: number;
+    written: boolean;
+  };
+
 export type GenerateTermSummariesOptions = {
   versions?: VersionKey[];
   noLlm?: boolean;
@@ -107,10 +148,12 @@ export type GenerateTermSummariesOptions = {
   forceLocked?: boolean;
   onlyMissing?: boolean;
   concurrency?: number;
+  progressiveWrite?: boolean;
   datasetRoot?: string;
   outputRoot?: string;
   now?: () => Date;
   llmClient?: TermSummaryLlmClient;
+  onProgress?: (event: TermSummaryProgressEvent) => void;
 };
 
 export type GenerateTermSummariesResult = {
@@ -135,6 +178,13 @@ type ExistingSummaryFile = Partial<Omit<TermSummaryFile, 'records'>> & {
   records?: Record<string, TermSummaryRecord>;
 };
 
+type ProcessedTermSummaryRecord = {
+  record: TermSummaryRecord;
+  action: TermSummaryProgressAction;
+  changed: boolean;
+  skipped: boolean;
+};
+
 type ParsedGenerateArgs = Required<Pick<GenerateTermSummariesOptions, 'noLlm' | 'dryRun' | 'force' | 'forceLocked' | 'onlyMissing' | 'concurrency'>> & {
   versions?: VersionKey[];
 };
@@ -152,6 +202,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
   const outputRoot = options.outputRoot ?? projectRoot;
   const noLlm = options.noLlm ?? false;
   const dryRun = options.dryRun ?? false;
+  const progressiveWrite = options.progressiveWrite ?? false;
   const now = options.now ?? (() => new Date());
   const versions = options.versions ?? [...CONCRETE_VERSION_KEYS];
   const contexts = versions.map((version) => buildTermSummaryContext(version, datasetRoot));
@@ -166,26 +217,40 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
   for (const context of contexts) {
     const existingFile = existingFiles.get(context.version) ?? {};
     const generatedAt = noLlm ? context.generatedAt : now().toISOString();
+    const outputPath = termSummaryOutputPath(outputRoot, context.version);
+    const recordIds = new Set(context.records.map((record) => record.id));
     const file: TermSummaryFile = {
       schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
       version: context.version,
       promptVersion: TERM_SUMMARY_PROMPT_VERSION,
       maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
       generatedAt,
-      records: {},
+      records: seedExistingRecords(existingFile.records, recordIds),
     };
     let changedCount = 0;
     let skippedCount = 0;
+    let completedCount = 0;
 
-    const processRecord = async (record: TermRecord): Promise<TermSummaryRecord> => {
+    options.onProgress?.({
+      type: 'version-start',
+      version: context.version,
+      outputPath,
+      total: context.records.length,
+    });
+
+    const processRecord = async (record: TermRecord): Promise<ProcessedTermSummaryRecord> => {
       const source = requireSource(context, record.id);
       const sourceHash = termSummarySourceHash(source);
       const existing = existingFile.records?.[record.id];
 
       if (noLlm) {
         const baseline = buildBaselineRecord(record, sourceHash, generatedAt);
-        if (!sameSummaryRecord(existing, baseline)) changedCount += 1;
-        return baseline;
+        return {
+          record: baseline,
+          action: sameSummaryRecord(existing, baseline) ? 'unchanged' : 'baseline',
+          changed: !sameSummaryRecord(existing, baseline),
+          skipped: false,
+        };
       }
 
       const existingSummary = existing?.summary?.trim() || record.summary.trim();
@@ -204,13 +269,21 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         if (stale || invalid) {
           throw new Error(`Locked summary is stale or invalid: ${context.version} ${record.id}`);
         }
-        skippedCount += 1;
-        return existing;
+        return {
+          record: existing,
+          action: 'locked',
+          changed: false,
+          skipped: true,
+        };
       }
 
       if (shouldSkip || (options.onlyMissing && !missing)) {
-        skippedCount += 1;
-        return existing;
+        return {
+          record: existing as TermSummaryRecord,
+          action: 'skipped',
+          changed: false,
+          skipped: true,
+        };
       }
 
       const reused = reuseCandidates.get(reuseKey({
@@ -220,21 +293,29 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         title: record.title,
       }));
       if (reused && reused.version !== context.version && !options.force) {
-        changedCount += 1;
         return {
-          ...reused.record,
-          kind: record.kind,
-          title: record.title,
-          sourceHash,
-          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-          copiedFrom: reused.version,
-          qualityIssues: diagnoseTermSummary(reused.record.summary, record.title),
+          record: {
+            ...reused.record,
+            kind: record.kind,
+            title: record.title,
+            sourceHash,
+            promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+            copiedFrom: reused.version,
+            qualityIssues: diagnoseTermSummary(reused.record.summary, record.title),
+          },
+          action: 'reused',
+          changed: true,
+          skipped: false,
         };
       }
 
       if (dryRun) {
-        skippedCount += 1;
-        return existing ?? buildBaselineRecord(record, sourceHash, generatedAt);
+        return {
+          record: existing ?? buildBaselineRecord(record, sourceHash, generatedAt),
+          action: 'dry-run',
+          changed: false,
+          skipped: true,
+        };
       }
 
       const llmClient = options.llmClient ?? openAiCompatibleLlmClient();
@@ -247,14 +328,45 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         generatedAt,
         llmClient,
       });
-      changedCount += 1;
-      return generated;
+      return {
+        record: generated,
+        action: 'generated',
+        changed: true,
+        skipped: false,
+      };
     };
 
     const processedRecords = await mapWithConcurrency(
       context.records,
       Math.max(1, options.concurrency ?? 4),
-      processRecord,
+      async (record) => {
+        const processed = await processRecord(record);
+        if (processed.changed) changedCount += 1;
+        if (processed.skipped) skippedCount += 1;
+        file.records[record.id] = processed.record;
+        file.records = sortRecordMap(file.records);
+        const written = !dryRun && progressiveWrite;
+        if (written) {
+          writeTermSummaryFile(outputPath, file);
+        }
+        completedCount += 1;
+        options.onProgress?.({
+          type: 'record',
+          version: context.version,
+          outputPath,
+          recordId: record.id,
+          kind: record.kind,
+          title: record.title,
+          index: completedCount,
+          total: context.records.length,
+          action: processed.action,
+          summary: processed.record.summary,
+          changedCount,
+          skippedCount,
+          written,
+        });
+        return processed.record;
+      },
     );
 
     context.records.forEach((record, index) => {
@@ -262,18 +374,21 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     });
     file.records = sortRecordMap(file.records);
 
-    const outputPath = termSummaryOutputPath(outputRoot, context.version);
     if (!dryRun) {
-      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-      fs.writeFileSync(outputPath, `${JSON.stringify(file, null, 2)}\n`);
+      writeTermSummaryFile(outputPath, file);
     }
-    result.versions.push({
+    const versionResult = {
       version: context.version,
       outputPath,
       recordCount: context.records.length,
       changedCount,
       skippedCount,
       written: !dryRun,
+    };
+    result.versions.push(versionResult);
+    options.onProgress?.({
+      type: 'version-complete',
+      ...versionResult,
     });
   }
 
@@ -282,6 +397,19 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
 
 export function termSummaryOutputPath(outputRoot: string, version: VersionKey): string {
   return path.join(outputRoot, 'data', 'term-summaries', `${version}.json`);
+}
+
+export function formatTermSummaryProgressLine(event: Extract<TermSummaryProgressEvent, { type: 'record' }>): string {
+  const writeStatus = event.written ? 'written' : 'pending-write';
+  return [
+    `${event.version} ${event.index}/${event.total}`,
+    event.action,
+    event.kind,
+    event.title,
+    '->',
+    event.summary,
+    `[${writeStatus}, changed=${event.changedCount}, skipped=${event.skippedCount}]`,
+  ].join(' ');
 }
 
 export function termSummarySourceHash(source: SourceRecord): string {
@@ -489,6 +617,24 @@ function readJson<T>(pathname: string): T {
 function readExistingSummaryFile(pathname: string): ExistingSummaryFile {
   if (!fs.existsSync(pathname)) return {};
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as ExistingSummaryFile;
+}
+
+function seedExistingRecords(
+  records: Record<string, TermSummaryRecord> | undefined,
+  allowedRecordIds: Set<string>,
+): Record<string, TermSummaryRecord> {
+  const seeded: Record<string, TermSummaryRecord> = {};
+  for (const [id, record] of Object.entries(records ?? {})) {
+    if (allowedRecordIds.has(id)) {
+      seeded[id] = record;
+    }
+  }
+  return sortRecordMap(seeded);
+}
+
+function writeTermSummaryFile(outputPath: string, file: TermSummaryFile): void {
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, `${JSON.stringify(file, null, 2)}\n`, 'utf8');
 }
 
 function buildBaselineRecord(record: TermRecord, sourceHash: string, updatedAt: string): TermSummaryRecord {
@@ -815,7 +961,15 @@ function printHelp(): void {
 async function main(): Promise<void> {
   const args = parseGenerateTermSummaryArgs(process.argv.slice(2));
   loadDaoyuanEnvFile(projectRoot);
-  const result = await generateTermSummaries(args);
+  const result = await generateTermSummaries({
+    ...args,
+    progressiveWrite: !args.dryRun,
+    onProgress: (event) => {
+      if (event.type === 'record') {
+        console.log(formatTermSummaryProgressLine(event));
+      }
+    },
+  });
   for (const versionResult of result.versions) {
     const action = versionResult.written ? 'wrote' : 'checked';
     console.log(`${action} ${versionResult.outputPath} (${versionResult.recordCount} records, ${versionResult.changedCount} changed, ${versionResult.skippedCount} skipped)`);
