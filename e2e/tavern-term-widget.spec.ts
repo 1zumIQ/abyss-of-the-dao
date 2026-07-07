@@ -218,6 +218,7 @@ test('Tavern widget inherits host text color while styling character and lore un
         textDecorationColor: style.textDecorationColor,
         textDecorationLine: style.textDecorationLine,
         textDecorationStyle: style.textDecorationStyle,
+        textDecorationThickness: style.textDecorationThickness,
       };
     })
   ));
@@ -236,16 +237,18 @@ test('Tavern widget inherits host text color while styling character and lore un
   expect(styleByText['林雪']).toMatchObject({
     kind: 'character',
     color: styleByText['林雪'].hostColor,
-    textDecorationColor: 'rgba(228, 200, 120, 0.4)',
+    textDecorationColor: 'rgba(228, 200, 120, 0.56)',
     textDecorationLine: 'underline',
     textDecorationStyle: 'solid',
+    textDecorationThickness: '1.5px',
   });
   expect(loreStyle).toMatchObject({
     kind: 'lore',
     color: loreStyle.hostColor,
-    textDecorationColor: 'rgba(121, 205, 193, 0.48)',
+    textDecorationColor: 'rgba(121, 205, 193, 0.64)',
     textDecorationLine: 'underline',
     textDecorationStyle: 'dotted',
+    textDecorationThickness: '1.5px',
   });
 });
 
