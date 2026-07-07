@@ -50,6 +50,11 @@ type RegisteredTermRecord = {
   safeEmbedHref?: string;
 };
 
+type NavigatorConnection = {
+  saveData?: boolean;
+  effectiveType?: string;
+};
+
 type WidgetState = {
   instances: Map<string, InternalWidgetInstance>;
   recordRegistry: Map<string, RegisteredTermRecord>;
@@ -91,10 +96,14 @@ const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
+const EMBED_PREFETCH_ATTRIBUTE = 'data-dao-embed-prefetch';
+const EMBED_PREFETCH_FALLBACK_DELAY_MS = 250;
+const EMBED_PREFETCH_IDLE_TIMEOUT_MS = 1500;
 
 const state = getWidgetState();
 const instances = state.instances;
 const recordRegistry = state.recordRegistry;
+const prefetchedEmbedHrefs = new Set<string>();
 
 class DaoTermElement extends HTMLElement {
   constructor() {
@@ -218,6 +227,7 @@ class DaoTermPopoverElement extends HTMLElement {
     if (this.anchor) {
       positionPopover(this, this.anchor);
     }
+    this.scheduleEmbedPrefetch();
   }
 
   disconnectedCallback(): void {
@@ -231,6 +241,9 @@ class DaoTermPopoverElement extends HTMLElement {
     this.registeredRecord = record;
     this.anchor = anchor instanceof HTMLElement ? anchor : undefined;
     this.render();
+    if (this.isConnected) {
+      this.scheduleEmbedPrefetch();
+    }
   }
 
   private handleOutsidePointerDown = (event: PointerEvent): void => {
@@ -267,6 +280,12 @@ class DaoTermPopoverElement extends HTMLElement {
     this.remove();
   };
 
+  private scheduleEmbedPrefetch(): void {
+    if (this.registeredRecord?.safeEmbedHref) {
+      scheduleEmbedDocumentPrefetch(this.ownerDocument, this.registeredRecord.safeEmbedHref);
+    }
+  }
+
   private close(): void {
     this.remove();
     if (this.anchor?.isConnected) {
@@ -285,9 +304,7 @@ class DaoTermPopoverElement extends HTMLElement {
       : '';
     const kindLabel = kindLabelForRecord(record);
     const embedButton = this.registeredRecord.safeEmbedHref
-      ? `<button class="action-button action-button--embed" type="button" data-open-embed aria-label="打开完整详情">
-          <span class="action-logo action-logo--embed" aria-hidden="true"></span>
-        </button>`
+      ? '<button class="action-button action-button--embed" type="button" data-open-embed aria-label="窥探天道">窥探天道</button>'
       : '';
 
     this.shadowRoot.innerHTML = `
@@ -298,8 +315,8 @@ class DaoTermPopoverElement extends HTMLElement {
           --dao-popover-border: rgba(242, 234, 216, 0.18);
           --dao-popover-border-strong: rgba(228, 200, 120, 0.36);
           --dao-popover-border-soft: rgba(242, 234, 216, 0.14);
-          --dao-popover-button-bg: rgba(7, 8, 6, 0.88);
-          --dao-popover-button-bg-hover: rgba(28, 30, 22, 0.96);
+          --dao-popover-button-bg: rgba(18, 20, 15, 0.72);
+          --dao-popover-button-bg-hover: rgba(31, 31, 22, 0.9);
           --dao-popover-text: #f2ead8;
           --dao-popover-muted: #aaa08c;
           --dao-popover-gold: #e4c878;
@@ -371,6 +388,7 @@ class DaoTermPopoverElement extends HTMLElement {
         .identity {
           align-items: baseline;
           display: flex;
+          flex: 1 1 auto;
           gap: 0.375rem;
           min-inline-size: 0;
         }
@@ -418,70 +436,37 @@ class DaoTermPopoverElement extends HTMLElement {
         .action-button {
           align-items: center;
           background: var(--dao-popover-button-bg);
-          border: 0.0625rem solid var(--dao-popover-border-soft);
-          border-radius: 999rem;
-          box-shadow:
-            inset 0 0.0625rem 0 rgba(242, 234, 216, 0.12),
-            0 0.125rem 0.375rem rgba(6, 7, 4, 0.25);
+          border: 0.0625rem solid rgba(228, 200, 120, 0.44);
+          border-radius: 0.3125rem;
           box-sizing: border-box;
           color: var(--dao-popover-gold);
           cursor: pointer;
           display: inline-flex;
-          font: inherit;
-          block-size: 1.75rem;
-          inline-size: 1.75rem;
+          font-family: inherit;
+          font-size: 0.6875rem;
+          font-weight: 700;
+          block-size: 1.375rem;
+          inline-size: auto;
           justify-content: center;
-          padding: 0;
+          letter-spacing: 0;
+          line-height: 1;
+          margin: 0;
+          min-inline-size: 0;
+          padding-block: 0;
+          padding-inline: 0.375rem;
           text-decoration: none;
-          transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease, transform 140ms ease;
+          transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+          white-space: nowrap;
         }
 
         .action-button:hover {
           background: var(--dao-popover-button-bg-hover);
-          border-color: var(--dao-popover-border-strong);
-          box-shadow:
-            inset 0 0.0625rem 0 rgba(242, 234, 216, 0.16),
-            0 0.1875rem 0.5rem rgba(6, 7, 4, 0.3);
+          border-color: rgba(228, 200, 120, 0.68);
           color: #f8e8aa;
         }
 
         .action-button:active {
           transform: translateY(0.0625rem) scale(0.98);
-        }
-
-        .action-logo--embed {
-          block-size: 0.9375rem;
-          border: 0.125rem solid currentColor;
-          border-radius: 0.1875rem;
-          box-sizing: border-box;
-          display: block;
-          inline-size: 0.9375rem;
-          position: relative;
-        }
-
-        .action-logo--embed::before {
-          background: currentColor;
-          block-size: 0.125rem;
-          border-radius: 999rem;
-          content: "";
-          inline-size: 0.625rem;
-          inset-block-start: 0.25rem;
-          inset-inline-end: -0.125rem;
-          position: absolute;
-          transform: rotate(-45deg);
-          transform-origin: center;
-        }
-
-        .action-logo--embed::after {
-          block-size: 0.375rem;
-          border-block-start: 0.125rem solid currentColor;
-          border-inline-end: 0.125rem solid currentColor;
-          box-sizing: border-box;
-          content: "";
-          inline-size: 0.375rem;
-          inset-block-start: -0.0625rem;
-          inset-inline-end: -0.0625rem;
-          position: absolute;
         }
 
         .action-button:focus-visible {
@@ -1741,6 +1726,55 @@ function safeFallbackHref(value: string, src: string | undefined): string | unde
   }
 
   return sanitizeHttpUrl(value, { allowedOrigins: new Set([srcOrigin]) });
+}
+
+function scheduleEmbedDocumentPrefetch(doc: Document, href: string): void {
+  const safeHref = sanitizeHttpUrl(href);
+  const view = doc.defaultView;
+  if (!safeHref || !view || prefetchedEmbedHrefs.has(safeHref) || shouldSkipEmbedPrefetch(view.navigator)) {
+    return;
+  }
+
+  const prefetch = () => appendEmbedPrefetchLink(doc, safeHref);
+  if (typeof view.requestIdleCallback === 'function') {
+    view.requestIdleCallback(prefetch, { timeout: EMBED_PREFETCH_IDLE_TIMEOUT_MS });
+    return;
+  }
+
+  view.setTimeout(prefetch, EMBED_PREFETCH_FALLBACK_DELAY_MS);
+}
+
+function appendEmbedPrefetchLink(doc: Document, href: string): void {
+  if (!doc.head) {
+    return;
+  }
+  if (hasEmbedPrefetchLink(doc, href)) {
+    prefetchedEmbedHrefs.add(href);
+    return;
+  }
+
+  prefetchedEmbedHrefs.add(href);
+  const link = doc.createElement('link');
+  link.rel = 'prefetch';
+  link.as = 'document';
+  link.href = href;
+  link.setAttribute(EMBED_PREFETCH_ATTRIBUTE, '');
+  link.setAttribute('fetchpriority', 'low');
+  doc.head.append(link);
+}
+
+function hasEmbedPrefetchLink(doc: Document, href: string): boolean {
+  return Array.from(doc.head?.querySelectorAll<HTMLLinkElement>(`link[${EMBED_PREFETCH_ATTRIBUTE}]`) ?? [])
+    .some((link) => link.href === href);
+}
+
+function shouldSkipEmbedPrefetch(navigator: Navigator): boolean {
+  const connection = (navigator as Navigator & { connection?: NavigatorConnection }).connection;
+  return Boolean(
+    connection?.saveData
+      || connection?.effectiveType === 'slow-2g'
+      || connection?.effectiveType === '2g',
+  );
 }
 
 function sanitizeHttpUrl(
