@@ -1136,6 +1136,7 @@ describe('CharacterModalShell', () => {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       expect(link).toHaveClass('c-icon-button');
+      expect(link).toHaveClass('c-character-modal__control-btn');
       expect(link.querySelector('svg')).toHaveClass('lucide-external-link');
       expect(link.textContent).toBe('');
     }

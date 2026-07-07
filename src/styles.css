@@ -2589,8 +2589,6 @@ img {
 }
 
 .c-embed-modal__wiki-link {
-  --icon-button-size: 2.125rem;
-  --icon-button-icon-size: 1.125rem;
   flex: 0 0 auto;
   text-decoration: none;
 }
@@ -3998,11 +3996,6 @@ img {
     margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));
     margin-right: calc(var(--modal-mobile-action-gap) * -1);
     margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);
-  }
-
-  .c-character-modal__mobile-action-menu .c-embed-modal__wiki-link {
-    --icon-button-size: var(--modal-mobile-action-size);
-    --icon-button-icon-size: 1rem;
   }
 
   .c-character-modal__mobile-action-drawer {

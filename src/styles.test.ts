@@ -432,6 +432,7 @@ describe('styles', () => {
     expect(readRule('.c-favorite-button.c-character-modal__control-btn')).toContain('width: var(--icon-button-size);');
     expect(readRule('.c-icon-button.c-character-modal__control-btn svg')).toContain('width: var(--icon-button-icon-size);');
     expect(readRule('.c-favorite-button.c-character-modal__control-btn svg')).toContain('width: var(--icon-button-icon-size);');
+    expect(readRule('.c-embed-modal__wiki-link')).not.toContain('--icon-button-icon-size: 1.125rem;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('position: relative;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('top: auto;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('right: auto;');
