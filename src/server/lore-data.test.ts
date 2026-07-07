@@ -56,6 +56,16 @@ describe('server lore data', () => {
     expect(entryData?.nextEntry).toEqual(expect.objectContaining({ title: '神识' }));
   });
 
+  it('resolves canonical lore entry routes whose source entry id is zero', async () => {
+    const entryData = await getLoreEntryRouteData('v52', '其它底层机制', '0-NPC人物生成规则');
+
+    expect(entryData).toMatchObject({
+      version: 'v52',
+      category: '其它底层机制',
+      entry: expect.objectContaining({ id: 0, title: 'NPC人物生成规则' }),
+    });
+  });
+
   it('returns null for non-canonical lore routes instead of redirecting', async () => {
     await expect(getLoreCategoryRouteData('v51', '不存在分类')).resolves.toBeNull();
     await expect(getLoreEntryRouteData('v51', '势力', '10-境界')).resolves.toBeNull();
