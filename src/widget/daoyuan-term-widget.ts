@@ -526,6 +526,7 @@ class DaoModalFrameElement extends HTMLElement {
     if (name === 'src') {
       this.iframeFailed = false;
       this.iframeReady = false;
+      this.setIframeCloseSurface(false);
     }
     this.render();
   }
@@ -552,6 +553,11 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
+    if (isEmbedRouteChangeMessage(event.data)) {
+      this.setIframeCloseSurface(isEmbedCloseSurfaceRoute(event.data.payload.path));
+      return;
+    }
+
     if (isEmbedCloseMessage(event.data)) {
       this.closeModal();
     }
@@ -559,6 +565,14 @@ class DaoModalFrameElement extends HTMLElement {
 
   private handleFrameError = (): void => {
     this.showFallback();
+  };
+
+  private handleFallbackClick = (): void => {
+    this.closeModal();
+  };
+
+  private handleIframeCloseSurfaceClick = (): void => {
+    this.closeModal();
   };
 
   private get src(): string {
@@ -671,6 +685,28 @@ class DaoModalFrameElement extends HTMLElement {
     loading.removeAttribute('aria-hidden');
   }
 
+  private setIframeCloseSurface(enabled: boolean): void {
+    if (enabled) {
+      this.setAttribute('data-frame-close-surface', 'true');
+    } else {
+      this.removeAttribute('data-frame-close-surface');
+    }
+
+    const surface = this.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-close-surface-button]');
+    if (!surface) {
+      return;
+    }
+
+    if (enabled) {
+      surface.removeAttribute('aria-hidden');
+      surface.removeAttribute('tabindex');
+      return;
+    }
+
+    surface.setAttribute('aria-hidden', 'true');
+    surface.tabIndex = -1;
+  }
+
   private render(): void {
     if (!this.shadowRoot) {
       return;
@@ -735,6 +771,24 @@ class DaoModalFrameElement extends HTMLElement {
           block-size: 100%;
           grid-area: 1 / 1;
           inline-size: 100%;
+        }
+
+        .iframe-close-catcher {
+          appearance: none;
+          background: transparent;
+          border: 0;
+          block-size: 100%;
+          grid-area: 1 / 1;
+          inline-size: 100%;
+          margin: 0;
+          padding: 0;
+          pointer-events: none;
+          z-index: 2;
+        }
+
+        :host([data-frame-close-surface="true"]) .iframe-close-catcher {
+          cursor: pointer;
+          pointer-events: auto;
         }
 
         .loading {
@@ -842,6 +896,7 @@ class DaoModalFrameElement extends HTMLElement {
         <section class="frame" data-frame-dialog role="dialog" aria-modal="true" aria-label="DaoYuan embed" aria-busy="${this.iframeReady && !this.iframeFailed ? 'false' : 'true'}">
           ${loadingMarkup}
           ${this.iframeFailed ? fallbackMarkup : frameMarkup}
+          <button class="iframe-close-catcher" type="button" data-frame-close-surface-button aria-label="Close embed" aria-hidden="true" tabindex="-1"></button>
         </section>
       </div>
     `;
@@ -854,6 +909,16 @@ class DaoModalFrameElement extends HTMLElement {
       this.clearFrameLoadTimeout();
     }
 
+    if (this.iframeFailed) {
+      this.shadowRoot
+        .querySelector<HTMLElement>('[data-frame-dialog]')
+        ?.addEventListener('click', this.handleFallbackClick);
+    }
+
+    this.shadowRoot
+      .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
+      ?.addEventListener('click', this.handleIframeCloseSurfaceClick);
+    this.setIframeCloseSurface(this.getAttribute('data-frame-close-surface') === 'true');
     this.syncLoadingState();
   }
 }
@@ -1949,7 +2014,20 @@ function isEmbedReadyMessage(value: unknown): boolean {
   return isEmbedMessageType(value, 'ready');
 }
 
-function isEmbedMessageType(value: unknown, type: 'close' | 'ready'): boolean {
+function isEmbedRouteChangeMessage(value: unknown): value is { payload: { path: string } } {
+  if (!isEmbedMessageType(value, 'route-change')) {
+    return false;
+  }
+
+  const message = value as { payload?: unknown };
+  return isRecord(message.payload) && typeof message.payload.path === 'string';
+}
+
+function isEmbedCloseSurfaceRoute(path: string): boolean {
+  return path === '/embed/not-found' || path === '/embed/error';
+}
+
+function isEmbedMessageType(value: unknown, type: 'close' | 'ready' | 'route-change'): boolean {
   if (!value || typeof value !== 'object') {
     return false;
   }

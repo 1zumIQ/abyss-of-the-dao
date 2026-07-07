@@ -874,6 +874,44 @@ describe('DaoYuanTermWidget browser API', () => {
       .toBe('https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA');
   });
 
+  it('closes embed error routes from a transparent host click surface', async () => {
+    const { term, frame, iframe } = await installAndOpenModal();
+    const iframeWindow = stubIframeWindow(iframe);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: {
+        source: 'daoyuan-embed',
+        version: 1,
+        type: 'route-change',
+        payload: { path: '/embed/not-found' },
+      },
+      origin: 'https://daoyuan.mayuworld.com',
+      source: iframeWindow,
+    }));
+
+    expect(frame.getAttribute('data-frame-close-surface')).toBe('true');
+
+    frame.shadowRoot!
+      .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')!
+      .click();
+
+    expect(document.querySelector('dao-modal-frame')).toBeNull();
+    expectDaoTermControlFocused(term);
+  });
+
+  it('closes the modal frame when the host-side iframe fallback is clicked', async () => {
+    const { term, iframe } = await installAndOpenModal();
+
+    iframe.dispatchEvent(new Event('error'));
+    document.querySelector<HTMLElement>('dao-modal-frame')!
+      .shadowRoot!
+      .querySelector<HTMLElement>('[data-frame-fallback]')!
+      .click();
+
+    expect(document.querySelector('dao-modal-frame')).toBeNull();
+    expectDaoTermControlFocused(term);
+  });
+
   it('renders a compact popover without record thumbnails', async () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
