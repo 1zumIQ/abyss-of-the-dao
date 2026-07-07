@@ -104,4 +104,25 @@ describe('buildTermIndex', () => {
       priority: 20,
     });
   });
+
+  it('uses curated summaries when a summary map is provided', () => {
+    const index = buildTermIndex({
+      version: 'v52',
+      generatedAt: '2026-07-06T00:00:00.000Z',
+      canonicalOrigin: 'https://daoyuan.mayuworld.com',
+      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      appOrigin: 'https://preview.daoyuan.example.com',
+      characters: [baseCharacter],
+      loreEntries: [baseLore],
+      summariesById: {
+        'character:林雪': '广寒宫圣女，剑道天才。',
+        'lore:境界体系:10': '修士修为阶位体系。',
+      },
+    });
+
+    expect(index.records.find((record) => record.id === 'character:林雪')?.summary)
+      .toBe('广寒宫圣女，剑道天才。');
+    expect(index.records.find((record) => record.id === 'lore:境界体系:10')?.summary)
+      .toBe('修士修为阶位体系。');
+  });
 });

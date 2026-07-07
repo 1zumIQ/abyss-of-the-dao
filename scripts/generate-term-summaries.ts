@@ -77,7 +77,7 @@ type LoreFile = {
   entry: LoreRecord;
 };
 
-type SourceRecord =
+export type SourceRecord =
   | { kind: 'character'; value: CharacterRecord }
   | { kind: 'lore'; value: LoreRecord };
 

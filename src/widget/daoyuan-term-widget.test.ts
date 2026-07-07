@@ -860,6 +860,9 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(styles).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.44);');
     expect(styles).toContain('border-radius: 0.3125rem;');
     expect(styles).toContain('font-size: 0.6875rem;');
+    expect(styles).toContain('display: -webkit-box;');
+    expect(styles).toContain('-webkit-line-clamp: 2;');
+    expect(styles).toContain('-webkit-box-orient: vertical;');
     expect(styles).toContain('block-size: 1.375rem;');
     expect(styles).toContain('padding-inline: 0.375rem;');
     expect(styles).toContain('white-space: nowrap;');

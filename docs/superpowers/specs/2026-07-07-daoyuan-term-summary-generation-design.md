@@ -728,7 +728,13 @@ Strict build rules:
 
 The default production path must fail fast if summaries are missing, stale, invalid, or baseline-only.
 
-If a temporary migration flag is needed, it must be explicit and noisy. It must not be the default for `pnpm build`, release commands, or CI.
+If a temporary migration flag is needed, it must be explicit and noisy. The implementation flag is:
+
+```text
+--allow-baseline-term-summaries
+```
+
+It must not be the default for `pnpm build`, release commands, or CI.
 
 ## Popover UI Integration
 

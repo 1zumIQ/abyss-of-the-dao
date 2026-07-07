@@ -4,7 +4,21 @@ import { fileURLToPath } from 'node:url';
 import { CONCRETE_VERSION_KEYS, DEFAULT_VERSION_KEY, type VersionKey } from '../src/config/versions';
 import type { CharacterRecord } from '../src/domain/character';
 import type { LoreRecord } from '../src/domain/lore';
-import { buildTermIndex } from '../src/widget/term-index';
+import { buildTermIndex, type TermRecord } from '../src/widget/term-index';
+import {
+  MAX_TERM_SUMMARY_CHARS,
+  TERM_SUMMARY_GENERATED_BY_BASELINE,
+  TERM_SUMMARY_GENERATED_BY_LLM,
+  TERM_SUMMARY_GENERATED_BY_MANUAL,
+  TERM_SUMMARY_SCHEMA_VERSION,
+  diagnoseTermSummary,
+  termSummaryOutputPath,
+  termSummarySourceHash,
+  type SourceRecord,
+  type TermSummaryFile,
+  type TermSummaryGeneratedBy,
+} from './generate-term-summaries';
+import { TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -62,6 +76,7 @@ export type ScriptReleaseManifest = {
 export type BuildScriptAssetsOptions = {
   outputRoot?: string;
   datasetRoot?: string;
+  summaryRoot?: string;
   channel?: ScriptChannel;
   releaseId?: string;
   gitSha?: string;
@@ -70,6 +85,7 @@ export type BuildScriptAssetsOptions = {
   appOrigin?: string;
   now?: () => Date;
   bundleWidget?: boolean;
+  allowBaselineTermSummaries?: boolean;
   bundleBuilder?: (options: {
     entryPoints: string[];
     outfile: string;
@@ -100,6 +116,11 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
 export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}): Promise<ScriptReleaseManifest> {
   const outputRoot = options.outputRoot ?? projectRoot;
   const datasetRoot = options.datasetRoot ?? projectRoot;
+  const summaryRoot = options.summaryRoot ?? projectRoot;
+  const allowBaselineTermSummaries = options.allowBaselineTermSummaries === true;
+  if (allowBaselineTermSummaries) {
+    console.warn('[build:script] warning: --allow-baseline-term-summaries is temporary and not release-safe.');
+  }
   const channel = options.channel ?? 'prod';
   const canonicalOrigin = normalizeOrigin(options.canonicalOrigin
     ?? configuredOrigin(process.env.NEXT_PUBLIC_CANONICAL_ORIGIN)
@@ -114,21 +135,42 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   const releaseId = options.releaseId ?? 'local';
   const gitSha = options.gitSha ?? 'local';
   const paths = getScriptOutputPaths(outputRoot, channel);
-
-  fs.rmSync(paths.channelRoot, { recursive: true, force: true });
-  fs.mkdirSync(paths.termIndexDir, { recursive: true });
+  const termIndexes: Array<{ version: VersionKey; serializedIndex: string }> = [];
 
   for (const version of CONCRETE_VERSION_KEYS) {
-    const index = buildTermIndex({
+    const characters = readCharacters(version, datasetRoot);
+    const loreEntries = readLoreEntries(version, datasetRoot);
+    const baseInput = {
       version,
       generatedAt: readGeneratedAt(version, datasetRoot),
       canonicalOrigin,
       assetOrigin,
       appOrigin,
-      characters: readCharacters(version, datasetRoot),
-      loreEntries: readLoreEntries(version, datasetRoot),
+      characters,
+      loreEntries,
+    };
+    const baseIndex = buildTermIndex(baseInput);
+    const summariesById = readStrictTermSummaries({
+      version,
+      summaryRoot,
+      records: baseIndex.records,
+      sourcesById: sourceRecordsById(characters, loreEntries),
+      allowBaselineTermSummaries,
     });
-    const serializedIndex = `${JSON.stringify(index, null, 2)}\n`;
+    const index = buildTermIndex({
+      ...baseInput,
+      summariesById,
+    });
+    termIndexes.push({
+      version,
+      serializedIndex: `${JSON.stringify(index, null, 2)}\n`,
+    });
+  }
+
+  fs.rmSync(paths.channelRoot, { recursive: true, force: true });
+  fs.mkdirSync(paths.termIndexDir, { recursive: true });
+
+  for (const { version, serializedIndex } of termIndexes) {
     fs.writeFileSync(path.join(paths.termIndexDir, `${version}.json`), serializedIndex);
 
     if (version === DEFAULT_VERSION_KEY) {
@@ -219,6 +261,116 @@ function readGeneratedAt(version: VersionKey, datasetRoot: string): string {
   return new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString();
 }
 
+function readStrictTermSummaries({
+  version,
+  summaryRoot,
+  records,
+  sourcesById,
+  allowBaselineTermSummaries,
+}: {
+  version: VersionKey;
+  summaryRoot: string;
+  records: readonly TermRecord[];
+  sourcesById: Map<string, SourceRecord>;
+  allowBaselineTermSummaries: boolean;
+}): Record<string, string> {
+  const pathname = termSummaryOutputPath(summaryRoot, version);
+  if (!fs.existsSync(pathname)) {
+    throw new Error(`missing term summary file: ${version} ${pathname}`);
+  }
+  const file = readJson<TermSummaryFile>(pathname);
+  validateTermSummaryFileHeader(file, version);
+
+  const expectedIds = new Set(records.map((record) => record.id));
+  for (const id of Object.keys(file.records)) {
+    if (!expectedIds.has(id)) {
+      throw new Error(`unknown term summary record: ${version} ${id}`);
+    }
+  }
+
+  const summaries: Record<string, string> = {};
+  for (const record of records) {
+    const summaryRecord = file.records[record.id];
+    if (!summaryRecord) {
+      throw new Error(`missing term summary: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.kind !== record.kind || summaryRecord.title !== record.title) {
+      throw new Error(`mismatched term summary record: ${version} ${record.id} ${record.title}`);
+    }
+
+    const source = sourcesById.get(record.id);
+    if (!source) {
+      throw new Error(`missing term summary source: ${version} ${record.id} ${record.title}`);
+    }
+    const currentSourceHash = termSummarySourceHash(source);
+    if (summaryRecord.sourceHash !== currentSourceHash) {
+      throw new Error(`stale term summary: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
+      throw new Error(`stale term summary prompt: ${version} ${record.id} ${record.title}`);
+    }
+    if (!isTermSummaryGeneratedBy(summaryRecord.generatedBy)) {
+      throw new Error(`invalid term summary generator: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.generatedBy === TERM_SUMMARY_GENERATED_BY_BASELINE && !allowBaselineTermSummaries) {
+      throw new Error(`baseline term summary rejected: ${version} ${record.id} ${record.title}`);
+    }
+    const qualityIssues = Array.isArray(summaryRecord.qualityIssues) ? summaryRecord.qualityIssues : [];
+    if (qualityIssues.length > 0) {
+      throw new Error(`invalid term summary quality issues: ${version} ${record.id} ${record.title} ${qualityIssues.join(', ')}`);
+    }
+    const diagnosticIssues = diagnoseTermSummary(summaryRecord.summary, record.title);
+    if (diagnosticIssues.length > 0) {
+      throw new Error(`invalid term summary: ${version} ${record.id} ${record.title} ${diagnosticIssues.join(', ')}`);
+    }
+    summaries[record.id] = summaryRecord.summary.trim();
+  }
+
+  return summaries;
+}
+
+function validateTermSummaryFileHeader(file: TermSummaryFile, version: VersionKey): void {
+  if (file.schemaVersion !== TERM_SUMMARY_SCHEMA_VERSION) {
+    throw new Error(`invalid term summary schema: ${version}`);
+  }
+  if (file.version !== version) {
+    throw new Error(`invalid term summary version: expected ${version}, received ${file.version}`);
+  }
+  if (file.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
+    throw new Error(`stale term summary file prompt: ${version}`);
+  }
+  if (file.maxSummaryChars !== MAX_TERM_SUMMARY_CHARS) {
+    throw new Error(`invalid term summary max chars: ${version}`);
+  }
+  if (!file.records || typeof file.records !== 'object') {
+    throw new Error(`invalid term summary records: ${version}`);
+  }
+}
+
+function sourceRecordsById(
+  characters: readonly CharacterRecord[],
+  loreEntries: readonly LoreRecord[],
+): Map<string, SourceRecord> {
+  const sourcesById = new Map<string, SourceRecord>();
+  for (const character of characters) {
+    if (character.enabled) {
+      sourcesById.set(`character:${character.name}`, { kind: 'character', value: character });
+    }
+  }
+  for (const entry of loreEntries) {
+    if (entry.enabled) {
+      sourcesById.set(`lore:${entry.category}:${entry.id}`, { kind: 'lore', value: entry });
+    }
+  }
+  return sourcesById;
+}
+
+function isTermSummaryGeneratedBy(value: string): value is TermSummaryGeneratedBy {
+  return value === TERM_SUMMARY_GENERATED_BY_BASELINE
+    || value === TERM_SUMMARY_GENERATED_BY_LLM
+    || value === TERM_SUMMARY_GENERATED_BY_MANUAL;
+}
+
 function readCharacters(version: VersionKey, datasetRoot: string): CharacterRecord[] {
   const index = readJson<DatasetIndex>(datasetPath(datasetRoot, version, 'index.json'));
   return index.characters.map((entry) => (
@@ -299,6 +451,8 @@ function parseArgs(argv: string[]): BuildScriptAssetsOptions {
       args.gitSha = requireValue(arg, argv[++index]);
     } else if (arg.startsWith('--git-sha=')) {
       args.gitSha = arg.slice('--git-sha='.length);
+    } else if (arg === '--allow-baseline-term-summaries') {
+      args.allowBaselineTermSummaries = true;
     } else if (arg === '--help' || arg === '-h') {
       printHelp();
       process.exit(0);
@@ -326,6 +480,7 @@ function requireValue(flag: string, value: string | undefined): string {
 function printHelp(): void {
   console.log(`Usage:
   pnpm build:script [--channel prod|preview] [--asset-origin URL] [--app-origin URL]
+  pnpm build:script --allow-baseline-term-summaries
 `);
 }
 

@@ -40,7 +40,10 @@ export type BuildTermIndexInput = {
   appOrigin: string;
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
+  summariesById?: TermSummaryOverrides;
 };
+
+export type TermSummaryOverrides = Readonly<Record<string, string>> | ReadonlyMap<string, string>;
 
 export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
   const canonicalOrigin = normalizeOrigin(input.canonicalOrigin);
@@ -48,10 +51,10 @@ export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
   const appOrigin = normalizeOrigin(input.appOrigin);
   const characterRecords = input.characters
     .filter((character) => character.enabled)
-    .map((character) => buildCharacterTermRecord(input.version, appOrigin, character));
+    .map((character) => buildCharacterTermRecord(input.version, appOrigin, character, input.summariesById));
   const loreRecords = input.loreEntries
     .filter((entry) => entry.enabled)
-    .map((entry) => buildLoreTermRecord(input.version, appOrigin, entry));
+    .map((entry) => buildLoreTermRecord(input.version, appOrigin, entry, input.summariesById));
 
   return {
     schemaVersion: 2,
@@ -64,14 +67,20 @@ export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
   };
 }
 
-function buildCharacterTermRecord(version: VersionKey, origin: string, character: CharacterRecord): TermRecord {
+function buildCharacterTermRecord(
+  version: VersionKey,
+  origin: string,
+  character: CharacterRecord,
+  summariesById: TermSummaryOverrides | undefined,
+): TermRecord {
   const path = characterPath(version, character.name);
+  const id = `character:${character.name}`;
   const record: TermRecord = {
-    id: `character:${character.name}`,
+    id,
     kind: 'character',
     title: character.name,
     terms: uniqueTerms([character.name, ...character.aliases]),
-    summary: characterCardSummary(character),
+    summary: summaryForRecord(id, characterCardSummary(character), summariesById),
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     priority: 10,
@@ -87,20 +96,45 @@ function buildCharacterTermRecord(version: VersionKey, origin: string, character
   return record;
 }
 
-function buildLoreTermRecord(version: VersionKey, origin: string, entry: LoreRecord): TermRecord {
+function buildLoreTermRecord(
+  version: VersionKey,
+  origin: string,
+  entry: LoreRecord,
+  summariesById: TermSummaryOverrides | undefined,
+): TermRecord {
   const path = loreEntryPath(version, entry);
+  const id = `lore:${entry.category}:${entry.id}`;
+  const fallbackSummary = `${entry.category} · ${markdownPlainTextSummary(firstMeaningfulLine(entry.rawText), 48)}`;
 
   return {
-    id: `lore:${entry.category}:${entry.id}`,
+    id,
     kind: 'lore',
     title: entry.title,
     terms: uniqueTerms([entry.title, ...entry.keys]),
-    summary: `${entry.category} · ${markdownPlainTextSummary(firstMeaningfulLine(entry.rawText), 48)}`,
+    summary: summaryForRecord(id, fallbackSummary, summariesById),
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     category: entry.category,
     priority: 20,
   };
+}
+
+function summaryForRecord(
+  id: string,
+  fallbackSummary: string,
+  summariesById: TermSummaryOverrides | undefined,
+): string {
+  if (!summariesById) {
+    return fallbackSummary;
+  }
+  if (isSummaryMap(summariesById)) {
+    return summariesById.get(id) ?? fallbackSummary;
+  }
+  return summariesById[id] ?? fallbackSummary;
+}
+
+function isSummaryMap(summariesById: TermSummaryOverrides): summariesById is ReadonlyMap<string, string> {
+  return typeof (summariesById as ReadonlyMap<string, string>).get === 'function';
 }
 
 function uniqueTerms(terms: readonly string[]): string[] {

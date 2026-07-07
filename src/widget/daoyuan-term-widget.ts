@@ -420,10 +420,14 @@ class DaoTermPopoverElement extends HTMLElement {
         }
 
         .summary {
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
           color: var(--dao-popover-muted);
           font-size: 0.8125rem;
           line-height: 1.45;
           margin: 0.375rem 0 0;
+          overflow: hidden;
         }
 
         .actions {
