@@ -855,9 +855,7 @@ function collectReuseCandidates(existingFiles: Map<VersionKey, ExistingSummaryFi
         kind: record.kind,
         title: record.title,
       });
-      if (!result.has(key)) {
-        result.set(key, { version, record });
-      }
+      result.set(key, { version, record });
     }
   }
   return result;
