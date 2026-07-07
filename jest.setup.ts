@@ -40,28 +40,30 @@ if (typeof resourceTimingPerformance.markResourceTiming !== 'function') {
   });
 }
 
-if (!HTMLElement.prototype.hasPointerCapture) {
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.hasPointerCapture) {
   HTMLElement.prototype.hasPointerCapture = () => false;
 }
 
-if (!HTMLElement.prototype.setPointerCapture) {
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.setPointerCapture) {
   HTMLElement.prototype.setPointerCapture = () => undefined;
 }
 
-if (!HTMLElement.prototype.releasePointerCapture) {
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.releasePointerCapture) {
   HTMLElement.prototype.releasePointerCapture = () => undefined;
 }
 
-if (!HTMLElement.prototype.scrollIntoView) {
+if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = () => undefined;
 }
 
-if (!Element.prototype.scrollTo) {
+if (typeof Element !== 'undefined' && !Element.prototype.scrollTo) {
   Element.prototype.scrollTo = () => undefined;
 }
 
-Object.defineProperty(window, 'scrollTo', {
-  configurable: true,
-  writable: true,
-  value: () => undefined,
-});
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, 'scrollTo', {
+    configurable: true,
+    writable: true,
+    value: () => undefined,
+  });
+}
