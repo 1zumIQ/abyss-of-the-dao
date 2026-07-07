@@ -7,6 +7,7 @@ import type { LoreRecord } from '../src/domain/lore';
 import type { VersionKey } from '../src/config/versions';
 import {
   diagnoseTermSummary,
+  formatTermSummaryProgressLine,
   generateTermSummaries,
   openAiCompatibleLlmClient,
   parseGenerateTermSummaryArgs,
@@ -221,6 +222,73 @@ describe('generateTermSummaries', () => {
       fs.rmSync(datasetRoot, { recursive: true, force: true });
       fs.rmSync(outputRoot, { recursive: true, force: true });
     }
+  });
+
+  it('reports each processed record and refreshes the output file incrementally', async () => {
+    const datasetRoot = makeTempRoot();
+    const outputRoot = makeTempRoot();
+    writeDataset(datasetRoot, 'v52');
+    const llmClient = jest.fn<TermSummaryLlmClient>()
+      .mockResolvedValueOnce({ summary: '天命中二病少女', model: 'mock-model' })
+      .mockResolvedValueOnce({ summary: '修士修为阶位体系', model: 'mock-model' });
+    const recordEvents: Array<{ recordId: string; action: string; written: boolean }> = [];
+    const snapshots: TermSummaryFile[] = [];
+
+    try {
+      await generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        now: () => fixtureNow,
+        concurrency: 1,
+        progressiveWrite: true,
+        onProgress: (event) => {
+          if (event.type !== 'record') return;
+          recordEvents.push({
+            recordId: event.recordId,
+            action: event.action,
+            written: event.written,
+          });
+          snapshots.push(readSummaryFile(outputRoot, 'v52'));
+        },
+      });
+
+      expect(recordEvents).toEqual([
+        { recordId: 'character:苏灿灿', action: 'generated', written: true },
+        { recordId: 'lore:境界体系:10', action: 'generated', written: true },
+      ]);
+      expect(snapshots[0].records['character:苏灿灿']).toMatchObject({
+        summary: '天命中二病少女',
+        generatedBy: 'llm',
+      });
+      expect(snapshots[0].records['lore:境界体系:10']).toBeUndefined();
+      expect(snapshots[1].records['lore:境界体系:10']).toMatchObject({
+        summary: '修士修为阶位体系',
+        generatedBy: 'llm',
+      });
+    } finally {
+      fs.rmSync(datasetRoot, { recursive: true, force: true });
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('formats record progress as a single terminal line', () => {
+    expect(formatTermSummaryProgressLine({
+      type: 'record',
+      version: 'v52',
+      outputPath: '/tmp/v52.json',
+      recordId: 'character:苏灿灿',
+      kind: 'character',
+      title: '苏灿灿',
+      index: 1,
+      total: 2,
+      action: 'generated',
+      summary: '天命中二病少女',
+      changedCount: 1,
+      skippedCount: 0,
+      written: true,
+    })).toBe('v52 1/2 generated character 苏灿灿 -> 天命中二病少女 [written, changed=1, skipped=0]');
   });
 
   it('retries invalid LLM summaries at most twice', async () => {
