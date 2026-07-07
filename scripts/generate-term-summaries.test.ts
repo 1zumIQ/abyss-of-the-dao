@@ -98,6 +98,19 @@ describe('parseGenerateTermSummaryArgs', () => {
   it('requires an explicit target for LLM generation', () => {
     expect(() => parseGenerateTermSummaryArgs([])).toThrow('LLM generation requires --all or --version');
   });
+
+  it('parses --ignore-existing-summaries', () => {
+    expect(parseGenerateTermSummaryArgs([
+      '--version',
+      'v52',
+      '--force',
+      '--ignore-existing-summaries',
+    ])).toMatchObject({
+      versions: ['v52'],
+      force: true,
+      ignoreExistingSummaries: true,
+    });
+  });
 });
 
 describe('term summary source hashes', () => {
@@ -365,6 +378,55 @@ describe('generateTermSummaries', () => {
       });
       expect(llmClient).toHaveBeenCalledTimes(1);
       expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿'].summary).toBe('散修少女，自称天命所归。');
+    } finally {
+      fs.rmSync(datasetRoot, { recursive: true, force: true });
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores prior summaries and locks when requested', async () => {
+    const datasetRoot = makeTempRoot();
+    const outputRoot = makeTempRoot();
+    writeDataset(datasetRoot, 'v52', [baseCharacter], []);
+    await generateTermSummaries({
+      versions: ['v52'],
+      noLlm: true,
+      datasetRoot,
+      outputRoot,
+      now: () => fixtureNow,
+    });
+    const file = readSummaryFile(outputRoot, 'v52');
+    file.records['character:苏灿灿'] = {
+      ...file.records['character:苏灿灿'],
+      generatedBy: 'manual',
+      locked: true,
+      summary: '人工锁定旧摘要',
+      qualityIssues: [],
+    };
+    fs.writeFileSync(termSummaryOutputPath(outputRoot, 'v52'), `${JSON.stringify(file, null, 2)}\n`);
+    const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
+      summary: '散修少女，自称天命所归。',
+      model: 'mock-model',
+    });
+
+    try {
+      await generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        ignoreExistingSummaries: true,
+        now: () => fixtureNow,
+      });
+
+      expect(llmClient).toHaveBeenCalledTimes(1);
+      expect(llmClient).toHaveBeenCalledWith(expect.objectContaining({
+        existingSummary: '天命中二病少女',
+      }));
+      expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿']).toMatchObject({
+        summary: '散修少女，自称天命所归。',
+        generatedBy: 'llm',
+      });
     } finally {
       fs.rmSync(datasetRoot, { recursive: true, force: true });
       fs.rmSync(outputRoot, { recursive: true, force: true });

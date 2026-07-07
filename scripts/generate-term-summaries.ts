@@ -149,6 +149,7 @@ export type GenerateTermSummariesOptions = {
   onlyMissing?: boolean;
   concurrency?: number;
   progressiveWrite?: boolean;
+  ignoreExistingSummaries?: boolean;
   datasetRoot?: string;
   outputRoot?: string;
   now?: () => Date;
@@ -185,7 +186,7 @@ type ProcessedTermSummaryRecord = {
   skipped: boolean;
 };
 
-type ParsedGenerateArgs = Required<Pick<GenerateTermSummariesOptions, 'noLlm' | 'dryRun' | 'force' | 'forceLocked' | 'onlyMissing' | 'concurrency'>> & {
+type ParsedGenerateArgs = Required<Pick<GenerateTermSummariesOptions, 'noLlm' | 'dryRun' | 'force' | 'forceLocked' | 'onlyMissing' | 'concurrency' | 'ignoreExistingSummaries'>> & {
   versions?: VersionKey[];
 };
 
@@ -203,15 +204,18 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
   const noLlm = options.noLlm ?? false;
   const dryRun = options.dryRun ?? false;
   const progressiveWrite = options.progressiveWrite ?? false;
+  const ignoreExistingSummaries = options.ignoreExistingSummaries ?? false;
   const now = options.now ?? (() => new Date());
   const versions = options.versions ?? [...CONCRETE_VERSION_KEYS];
   const contexts = versions.map((version) => buildTermSummaryContext(version, datasetRoot));
   const existingFiles = new Map<VersionKey, ExistingSummaryFile>();
-  for (const version of CONCRETE_VERSION_KEYS) {
-    existingFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
+  if (!ignoreExistingSummaries) {
+    for (const version of CONCRETE_VERSION_KEYS) {
+      existingFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
+    }
   }
 
-  const reuseCandidates = collectReuseCandidates(existingFiles);
+  const reuseCandidates = ignoreExistingSummaries ? new Map<string, { version: VersionKey; record: TermSummaryRecord }>() : collectReuseCandidates(existingFiles);
   const result: GenerateTermSummariesResult = { versions: [] };
 
   for (const context of contexts) {
@@ -225,7 +229,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
       promptVersion: TERM_SUMMARY_PROMPT_VERSION,
       maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
       generatedAt,
-      records: seedExistingRecords(existingFile.records, recordIds),
+      records: ignoreExistingSummaries ? {} : seedExistingRecords(existingFile.records, recordIds),
     };
     let changedCount = 0;
     let skippedCount = 0;
@@ -241,7 +245,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     const processRecord = async (record: TermRecord): Promise<ProcessedTermSummaryRecord> => {
       const source = requireSource(context, record.id);
       const sourceHash = termSummarySourceHash(source);
-      const existing = existingFile.records?.[record.id];
+      const existing = ignoreExistingSummaries ? undefined : existingFile.records?.[record.id];
 
       if (noLlm) {
         const baseline = buildBaselineRecord(record, sourceHash, generatedAt);
@@ -253,7 +257,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         };
       }
 
-      const existingSummary = existing?.summary?.trim() || record.summary.trim();
+      const existingSummary = ignoreExistingSummaries ? record.summary.trim() : existing?.summary?.trim() || record.summary.trim();
       const currentIssues = diagnoseTermSummary(existingSummary, record.title);
       const stale = !existing || existing.sourceHash !== sourceHash || existing.promptVersion !== TERM_SUMMARY_PROMPT_VERSION;
       const invalid = currentIssues.length > 0 || (existing?.qualityIssues?.length ?? 0) > 0;
@@ -446,6 +450,7 @@ export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs
     force: false,
     forceLocked: false,
     onlyMissing: false,
+    ignoreExistingSummaries: false,
     concurrency: 4,
   };
   let all = false;
@@ -469,6 +474,8 @@ export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs
       args.forceLocked = true;
     } else if (arg === '--only-missing') {
       args.onlyMissing = true;
+    } else if (arg === '--ignore-existing-summaries') {
+      args.ignoreExistingSummaries = true;
     } else if (arg === '--concurrency') {
       args.concurrency = parseConcurrency(requireValue(arg, argv[++index]));
     } else if (arg.startsWith('--concurrency=')) {
@@ -955,6 +962,7 @@ function printHelp(): void {
   pnpm generate:term-summaries --no-llm
   pnpm generate:term-summaries --all
   pnpm generate:term-summaries --version v52
+  pnpm generate:term-summaries --version v52 --ignore-existing-summaries
 `);
 }
 
