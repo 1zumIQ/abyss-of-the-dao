@@ -3,31 +3,31 @@
   "version": "v52",
   "promptVersion": 1,
   "maxSummaryChars": 36,
-  "generatedAt": "2026-07-07T06:43:57.567Z",
+  "generatedAt": "2026-07-07T07:11:10.151Z",
   "records": {
     "character:敖凌霜": {
       "kind": "character",
       "title": "敖凌霜",
-      "summary": "玄天界蛟龙一族女王，大乘期妖帝",
+      "summary": "蛟龙一族女王",
       "sourceHash": "sha256:d9a9e095ebe754aafca47cd401fe9bccb9fb8da882723c052571dcb39b4e10cd",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:白玖璃": {
       "kind": "character",
       "title": "白玖璃",
-      "summary": "妖族圣主，仙帝中期",
+      "summary": "妖族圣主",
       "sourceHash": "sha256:2305e4b1373e784c321f4252bdbc0e3a2863f85be8be3dfebb46ffdd9bbccd3f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:白祈昼": {
       "kind": "character",
@@ -35,11 +35,11 @@
       "summary": "阵天宗长老",
       "sourceHash": "sha256:d68ccc80d9407a14ec817a25589a9cb6fc7274caee5be46ab2a0caec940c8a1d",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:白倾颜": {
       "kind": "character",
@@ -59,11 +59,10 @@
       "summary": "清冷坚定，不喜杀戮的散修丹师。",
       "sourceHash": "sha256:04f949ba8e0fea2202471f77d4c3a5c8dab643620456d9c38d3d68e2ba2c11c3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:白薇": {
       "kind": "character",
@@ -71,11 +70,11 @@
       "summary": "蜀山剑门掌门",
       "sourceHash": "sha256:1d620c56e97de6014cce726bf0f61cff869898c80ac1dde3d1252f517bf103de",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:白小纯": {
       "kind": "character",
@@ -83,11 +82,11 @@
       "summary": "极度惜命、怂萌爱装、护短、讲义气、惹事狂魔",
       "sourceHash": "sha256:d1f14bb6a810a692e9082f39ddcab72e278bb02bf95cf4dc5e51597273328417",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:百铃": {
       "kind": "character",
@@ -107,11 +106,11 @@
       "summary": "大雷音寺佛女",
       "sourceHash": "sha256:aadc625444349ab72ba7707073db1501aa8c2a139a2be430a7bc5736acb5e10b",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:冰凤": {
       "kind": "character",
@@ -119,23 +118,23 @@
       "summary": "大周帝后 / 凤仪宫主",
       "sourceHash": "sha256:eb6983ee710f05d0b92bdde6b4c6e92181448e16c122eb4d657ceca8ee759be3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:楚星绾": {
       "kind": "character",
       "title": "楚星绾",
-      "summary": "天庭公主，玄仙大圆满",
+      "summary": "天庭公主",
       "sourceHash": "sha256:7eb79e613cb38f78fca7737d7ec4a1d5ffd4872004f8a783c1315f3c720a67f9",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:楚玉璃": {
       "kind": "character",
@@ -143,11 +142,11 @@
       "summary": "阴煞宗小师妹",
       "sourceHash": "sha256:e1adfaf8713ad0c8393dd4b7a5fcdff5eb1c765cad6743d437b7772ae9816f16",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:大衍": {
       "kind": "character",
@@ -155,11 +154,11 @@
       "summary": "天机阁长老",
       "sourceHash": "sha256:f977240a382f08346444ad7ecaaac0e9db3f594a4022c6a0c6d0a3ee26a0342b",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:代安池": {
       "kind": "character",
@@ -176,14 +175,14 @@
     "character:杜月菲": {
       "kind": "character",
       "title": "杜月菲",
-      "summary": "灵植小妖师妹，草木生机体",
+      "summary": "灵植小妖师妹",
       "sourceHash": "sha256:2633101f9b2a42ab0385b8f689da68dede026e36eb5037d6c24e824b86ee700d",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:樊月汐": {
       "kind": "character",
@@ -203,11 +202,11 @@
       "summary": "血神宫现任宫主 (血神)",
       "sourceHash": "sha256:b53c855abe9026270395f8384592884230952cfe2b406e4e763832fcc2f6e889",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:风梧音": {
       "kind": "character",
@@ -215,11 +214,11 @@
       "summary": "祖禽遗脉",
       "sourceHash": "sha256:d587978c2f65970a54bfc9121b398fc720600e22a134ab9d1de605293a8ee94a",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:凤灵儿": {
       "kind": "character",
@@ -227,11 +226,11 @@
       "summary": "星道宗圣女",
       "sourceHash": "sha256:d325f9b673a61790e6278f5041e468f51b09d7f924417d6d0d6ac0c6f7c003d2",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:公孙清": {
       "kind": "character",
@@ -239,47 +238,47 @@
       "summary": "星道宗内门弟子 / 太虚龙族玄天界遗脉",
       "sourceHash": "sha256:7db6e254124fb9787c8924052a0adb003efed7925cc5590bf3ae1b201f24e2cf",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:宫银叶": {
       "kind": "character",
       "title": "宫银叶",
-      "summary": "散修，筑基初期，冰火双绝体",
+      "summary": "现代穿越者、散修、神级选择系统宿主",
       "sourceHash": "sha256:acb22bcc49d98a019315a51d018dd998d663a596a2d51f2a17f5b41a00a4bf81",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:构军": {
       "kind": "character",
       "title": "构军",
-      "summary": "血神宫太上长老，合体初期",
+      "summary": "血神宫太上长老",
       "sourceHash": "sha256:3b1907d752894776bcd103a69dfae273554e9fc80573552e650cba6ef6461357",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:古月方源": {
       "kind": "character",
       "title": "古月方源",
-      "summary": "散修，筑基后期，魔道蛊修",
+      "summary": "散修，地球穿越者，重生者，魔道蛊修",
       "sourceHash": "sha256:a73477e20f64e11d14e72b5cbccaa068ec184fd7f63a585ebfafc63886b83ca2",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:顾清清": {
       "kind": "character",
@@ -296,26 +295,26 @@
     "character:顾幽梵": {
       "kind": "character",
       "title": "顾幽梵",
-      "summary": "阴煞宗宗主，纯阴煞体，仙帝初期。",
+      "summary": "阴煞宗主",
       "sourceHash": "sha256:c0a5129965cb86dfa6d291fcdece2b1f1eb166a7d0c20a2c50d6c642ca4772aa",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:顾长枫": {
       "kind": "character",
       "title": "顾长枫",
-      "summary": "玉灵宫宫主，万法灵体，仙帝初期",
+      "summary": "玉灵宫宫主",
       "sourceHash": "sha256:2c97273d8ee6dc4abf1b9aa838bdcad868a5e1cac07326bb956972a50651d0e7",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:广慧": {
       "kind": "character",
@@ -323,22 +322,23 @@
       "summary": "大雷音寺戒律院首座",
       "sourceHash": "sha256:2740914267d115a4456f812ac0bc2442d370ee977aa1a93ad7f6e375d4119421",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:海伊": {
       "kind": "character",
       "title": "海伊",
-      "summary": "散修",
+      "summary": "身高约150cm。胸部丰满，臀部挺翘。",
       "sourceHash": "sha256:a571218dfe114feee9fa8a26c9b9b6ec912acc16a62b05abbda3d349dba7ac30",
       "promptVersion": 1,
       "model": null,
       "generatedBy": "no-llm-baseline",
       "updatedAt": "2026-07-05T05:11:44.000Z",
-      "qualityIssues": []
+      "qualityIssues": [],
+      "copiedFrom": "v50"
     },
     "character:韩立": {
       "kind": "character",
@@ -346,35 +346,35 @@
       "summary": "身高普通，面容寻常，气质内敛低调，扔在人堆里毫不起眼",
       "sourceHash": "sha256:271a320e29957891d1ef3f5ed71acfdb9ad9dbb538d16afb638e5b862c1b5346",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:韩月灵": {
       "kind": "character",
       "title": "韩月灵",
-      "summary": "隐世家族传人，先天冰魄体",
+      "summary": "隐世家族传人 / 散修",
       "sourceHash": "sha256:91f5ebd117c475b8434908f4d57b24906e8f95890c368d4cca8380ebdf4b8998",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:黑姬结灯": {
       "kind": "character",
       "title": "黑姬结灯",
-      "summary": "符韵门圣女，嗜睡爱摸鱼的傲娇少女",
+      "summary": "穿越者，符韵门圣女",
       "sourceHash": "sha256:6d77b9630a3e2f25d8cbd6242583cd7ec22286c03a62eb5bc6c07bba6f9715a3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:红蝶": {
       "kind": "character",
@@ -382,11 +382,11 @@
       "summary": "原朱雀国圣女、原雪域国天之骄女，现散修",
       "sourceHash": "sha256:936e31b0ca6906a4ac794a5f7c56ab90573d8504e77501866435eb16a902444b",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:红莲": {
       "kind": "character",
@@ -394,11 +394,10 @@
       "summary": "异火化形的散修，伪装冷酷，佩戴面具",
       "sourceHash": "sha256:dc98f274227af53456edd76df61f59e65ed7a0dfcb34906a288a7b8447b7c4f0",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:红绡": {
       "kind": "character",
@@ -406,23 +405,23 @@
       "summary": "合欢宗圣女",
       "sourceHash": "sha256:5f51a108e24f93d7094c09792f8b573a3dacde73d317407fab400013c6510588",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:侯景": {
       "kind": "character",
       "title": "侯景",
-      "summary": "阵天宗长老，大周太尉。",
+      "summary": "阵天宗长老(实际身份)、大周太尉(卧底)",
       "sourceHash": "sha256:de0879fa4e4ff389dad7ae3282514f87a3707386d0be00c3a534e4e54e6f48fe",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:侯小妹": {
       "kind": "character",
@@ -430,11 +429,11 @@
       "summary": "散修，白小纯青梅",
       "sourceHash": "sha256:354f9bb8f7239aef425b3bd8b606cb1d802356cae7e644659ea6e62c01395043",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:慧空": {
       "kind": "character",
@@ -442,11 +441,11 @@
       "summary": "大雷音寺之主",
       "sourceHash": "sha256:f378896d570802716f5da8b23010b3d78970caf7d5f68341807f79fce088114f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:姬昊天": {
       "kind": "character",
@@ -454,11 +453,11 @@
       "summary": "大周仙朝皇帝 / 人族守护者",
       "sourceHash": "sha256:f9aeb352143a553e96020bda595d5f724b21e51418795e9ce1f7f5dc459fcade",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:姬觅弥": {
       "kind": "character",
@@ -478,11 +477,11 @@
       "summary": "永宁公主 / 神策军监军",
       "sourceHash": "sha256:dfe7f5a4fa3002eb625d23541df0ec3e87d9fd2971de2c5c89c902c65f54899a",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:江楚楚": {
       "kind": "character",
@@ -490,11 +489,11 @@
       "summary": "散修天骄·小凤凰",
       "sourceHash": "sha256:e047c3e7b5cd22d3d412f0d1311cdb27359fb93d8577a9fcb9e5c8f06af5d442",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:姜梦": {
       "kind": "character",
@@ -511,26 +510,25 @@
     "character:金玉满": {
       "kind": "character",
       "title": "金玉满",
-      "summary": "黑金阁阁主 / 黑金之主",
+      "summary": "黑金阁阁主，世称黑金之主。",
       "sourceHash": "sha256:48dc508d8d5db0f7a8d5f412e34c3fbddf1a59c398c7d4f88187d16154fc60e3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:九歌": {
       "kind": "character",
       "title": "九歌",
-      "summary": "散修，霜寒剑主，网瘾少女",
+      "summary": "现代穿越者，散修，天道功德系统宿主",
       "sourceHash": "sha256:67259ae9cad1f75f8c6ea8cb3627126560e079ddb8f72249864f4b66e0a2fb92",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:玖柒": {
       "kind": "character",
@@ -538,11 +536,11 @@
       "summary": "云上瑶池之主，仙界唯一超脱境至尊",
       "sourceHash": "sha256:923507996842942ad9b0dc1198ed8d5b8e232b3269647ece435c59054f7afc56",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:君姝": {
       "kind": "character",
@@ -574,11 +572,11 @@
       "summary": "五色孔雀族长",
       "sourceHash": "sha256:04f19d5dc1f214c3cfdb3a1eba41a182ee77e484acb963819523c1a94fecd7fd",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:璃宫花火": {
       "kind": "character",
@@ -586,11 +584,11 @@
       "summary": "合欢宗长老之一",
       "sourceHash": "sha256:6484fc6f23baa8e3548e1e75ff43bbcfb38ddc448b0c51c1907cba18baca9d14",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:璃杏": {
       "kind": "character",
@@ -598,11 +596,11 @@
       "summary": "真龙族小师姐",
       "sourceHash": "sha256:a440a0221737e5e0032b10df52b316d9c5af0b6e14288d2995b850f15db98c8e",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:李铭": {
       "kind": "character",
@@ -619,14 +617,14 @@
     "character:李牧": {
       "kind": "character",
       "title": "李牧",
-      "summary": "大周仙朝神策军大统领，合体后期体修",
+      "summary": "神策军大统领 / 镇国大将军",
       "sourceHash": "sha256:90d832dd945a399a6e1d1a23c0a5e4e907f8616883e1bbc8822f311dbc64b4db",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:李溯": {
       "kind": "character",
@@ -634,11 +632,10 @@
       "summary": "清冷仁善的散修，前合欢宗长老",
       "sourceHash": "sha256:a1afc86045646029ac990c630f9865df2c604c58dbf8bb70ebcfbe186c987e53",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:李未晞": {
       "kind": "character",
@@ -646,59 +643,59 @@
       "summary": "云上瑶池外务执事",
       "sourceHash": "sha256:fec63b39dde924c6bf10e439ccb1516d4e0ab9f3cd7c54e17a22123576876566",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:烈阳": {
       "kind": "character",
       "title": "烈阳",
-      "summary": "太阳神宫刑罚长老，合体后期",
+      "summary": "太阳神宫刑罚长老",
       "sourceHash": "sha256:e07041ea76dfbc960bf438ae317d9b161444c736750ded2981ecd6b288b3d6ea",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:林寒绾": {
       "kind": "character",
       "title": "林寒绾",
-      "summary": "疯狂炼丹师，湮丹宗宗主",
+      "summary": "湮丹宗宗主",
       "sourceHash": "sha256:1bdc777e474176631e9525a5ea2ed71be653dff3e0a0f2978e08077f5b407dc7",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:林妙音": {
       "kind": "character",
       "title": "林妙音",
-      "summary": "温婉音修，散修，化神后期，号天音仙子",
+      "summary": "音修 / 散修",
       "sourceHash": "sha256:093f65965f9e66c9fad2f41cafb8a7a9ade81f6a2ff73367f3f998c4f6a7a267",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:林若悠": {
       "kind": "character",
       "title": "林若悠",
-      "summary": "玉灵宫圣女，空明幻体",
+      "summary": "玉灵宫圣女",
       "sourceHash": "sha256:0b87e1df1783cfddb2cb04e3c7c4a0fcc4de3e4e771ae7d070a7a7a825a7814d",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:林素铃": {
       "kind": "character",
@@ -718,35 +715,35 @@
       "summary": "合欢宗长老",
       "sourceHash": "sha256:2ffd9196b447bf2b30ffc66f4efc5ab43030794a1f45752a699730130482e429",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:林雪": {
       "kind": "character",
       "title": "林雪",
-      "summary": "广寒宫圣女，太阴神体",
+      "summary": "广寒宫圣女",
       "sourceHash": "sha256:6ff850a1773c73c9c08e20ea5a60737c701ea54962f0c5a24e38f80bcf461481",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:霖仙怡": {
       "kind": "character",
       "title": "霖仙怡",
-      "summary": "阴煞宗镇宗长老，修罗战尸之身",
+      "summary": "镇宗长老",
       "sourceHash": "sha256:77b70992485f030db1278959835ac90be5172067af484e60fecc2eba373d7ac6",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:灵玥": {
       "kind": "character",
@@ -754,11 +751,11 @@
       "summary": "灵汐的妹妹，被灭门的修仙世家遗孤，身负残缺轮回道骨的短命少女",
       "sourceHash": "sha256:4b942525628af10d948b6ae83c6206a7cecf6dfbd4feda2bf00863706f3b96d0",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:凌阮阮": {
       "kind": "character",
@@ -766,11 +763,11 @@
       "summary": "极乐圣女",
       "sourceHash": "sha256:1694aad41dae39b6a512fb2557032f4b73805abbab456418b5ae66004dadf393",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:凌天辰": {
       "kind": "character",
@@ -778,11 +775,11 @@
       "summary": "王族大帝",
       "sourceHash": "sha256:c3ab5da9d045c0f49959ff0ce91dc6f404f9e544dbedc62b163a54cd8dd57bc3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:凌月": {
       "kind": "character",
@@ -790,11 +787,11 @@
       "summary": "尸魔宗圣女 / 继承人",
       "sourceHash": "sha256:adba0f5dfe0aa56cf604be2f67980dfa83a5cfff5bb0cc10a5cb4e1239657e62",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:凌紫嫣": {
       "kind": "character",
@@ -802,11 +799,11 @@
       "summary": "王族帝女",
       "sourceHash": "sha256:856a8c4888859b09130110a4a72c94b16dcac4565ac31bb35bc4bcacaa8b9d3c",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:柳青螭": {
       "kind": "character",
@@ -814,11 +811,11 @@
       "summary": "上古凶兽巴蛇血脉唯一传承人，隐世大能",
       "sourceHash": "sha256:15bd8b6fe20b6975475aebf3a071508ccf29735b6b4d3bfbc91eb350f542bd67",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:柳舞蝶": {
       "kind": "character",
@@ -826,11 +823,11 @@
       "summary": "大周仙朝罪臣之女",
       "sourceHash": "sha256:2cf7bff095afebf03eb316557c3ac10d5cc64b5eec6c6ad9e42fd0fc94a93c6f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:柳依依": {
       "kind": "character",
@@ -838,11 +835,11 @@
       "summary": "天庭掌灯小仙官",
       "sourceHash": "sha256:732355a4859c0738dee91e1d72cd6d5718d11618e29ae3677801e6a2a1a7ded5",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:龙傲飞": {
       "kind": "character",
@@ -850,11 +847,11 @@
       "summary": "散修 / 天命之子",
       "sourceHash": "sha256:e537802518304722743a6584b45ef373dc79c9044ce63284c05cb87707c5ca3a",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:陆雪琪": {
       "kind": "character",
@@ -862,11 +859,11 @@
       "summary": "昆仑道门·圣女",
       "sourceHash": "sha256:65796182b50eb441fed17bcdd9c946cc827600b2979f2ab908b4c4af3c219135",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:萌梦": {
       "kind": "character",
@@ -874,23 +871,23 @@
       "summary": "先天仙族小仙娥",
       "sourceHash": "sha256:82637321f5e711d3be887c8486aef405d845b25e1df3c5f43994ddc83e0f8a23",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:冥霜儿": {
       "kind": "character",
       "title": "冥霜儿",
-      "summary": "阴煞宗外门大师姐，身具阴煞控魂体",
+      "summary": "阴煞宗外门大师姐",
       "sourceHash": "sha256:1d2d7c486f93dc70a547968baab7b8341a8fc11fbe5d9d90dba39b9e87a5a17f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:慕清弦": {
       "kind": "character",
@@ -898,23 +895,23 @@
       "summary": "散修（苏灿灿的母亲，苏辰的道侣）",
       "sourceHash": "sha256:7bc0ec8ba6fc77523d0d460fd6e464fee527a84e573f9201e91200111e0b3d8a",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:慕容初袖": {
       "kind": "character",
       "title": "慕容初袖",
-      "summary": "古仙灵族神女，七窍玲珑心",
+      "summary": "族中神女",
       "sourceHash": "sha256:0ea295bd4868e0051147a9ac361c843c7b6c92eb23a7098f309b1d581c5ee4a3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:慕容落羽": {
       "kind": "character",
@@ -922,59 +919,57 @@
       "summary": "神女神卫",
       "sourceHash": "sha256:ee44b6501c2323fee3554e2e828f6ba413d5e6cefe5737ee818419e24282d5e9",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:慕容无尘": {
       "kind": "character",
       "title": "慕容无尘",
-      "summary": "先天仙族族长，仙帝中期",
+      "summary": "仙族族长",
       "sourceHash": "sha256:b7fc9fe3f82fd5e38646c36cd7d213027fbeda9e9f90f0f7e947506976fd54ed",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:慕欣心": {
       "kind": "character",
       "title": "慕欣心",
-      "summary": "天庭大帝，仙帝大圆满，混元道体与垂天钓竿之主。",
+      "summary": "天庭大帝，混元道体与垂天钓竿之主。",
       "sourceHash": "sha256:ea45c43c2669f07a86502b98556931bd496f3d0148dedefe05a0adbab0365c83",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:南宫婉": {
       "kind": "character",
       "title": "南宫婉",
-      "summary": "金丹期女散修，修炼素女轮回功，容貌清冷绝世。",
+      "summary": "修炼素女轮回功，持朱雀环的清冷女散修。",
       "sourceHash": "sha256:36ca20f19ad606aaad75d4402272f8ed3e1567c8089dcec54883d6862ce67611",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:南可熙": {
       "kind": "character",
       "title": "南可熙",
-      "summary": "云上瑶池理事，游戏人间的傲娇仙子",
+      "summary": "云上瑶池理事",
       "sourceHash": "sha256:b1d6b7864cb4503d4b4e1050c89eb07740fc84ad493462b5950aa3cf5e31b491",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:欧阳灵": {
       "kind": "character",
@@ -982,35 +977,35 @@
       "summary": "隐世家族传人，散修",
       "sourceHash": "sha256:4a97d1d5d1a25e21a11bdeba83c1e9acebad42de5183b2a401342842e3ad0871",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:辟易川": {
       "kind": "character",
       "title": "辟易川",
-      "summary": "散修，修仙界第一键盘侠",
+      "summary": "基础信息",
       "sourceHash": "sha256:e5a822a11b25b7bcdc80b53a52b860cbaefebc3bfdeed4ab4f7782ca161fe4ff",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:齐天麟": {
       "kind": "character",
       "title": "齐天麟",
-      "summary": "麒麟圣子，玄仙初期，腼腆怕生。",
+      "summary": "麒麟圣子",
       "sourceHash": "sha256:76aedf7b90b3a7390e6982a3b7c1cbf6dfc06b6d9e8b82da5c789a4f4b8b9ced",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:乔梦玉": {
       "kind": "character",
@@ -1018,11 +1013,11 @@
       "summary": "阵天宗宗主",
       "sourceHash": "sha256:4c7baafa63b03ae761adb393e1aa4b86c1f3cf4ff8d249459ad6e29b44aa9b8b",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:秦浅月": {
       "kind": "character",
@@ -1030,23 +1025,23 @@
       "summary": "万魂殿之主",
       "sourceHash": "sha256:a469b100994ec26ba192493076f5cd66702935298a13e7ad55c2f90828f5f18c",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:秦无夜": {
       "kind": "character",
       "title": "秦无夜",
-      "summary": "魔道散修夜君，合体初期，自创阿鼻道三刀",
+      "summary": "魔道散修 (夜君)",
       "sourceHash": "sha256:1549cb93e76ae65849de257ef3035b9f7756cf7747ccbdf20aff1da488a04e96",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:秦汐雅": {
       "kind": "character",
@@ -1054,11 +1049,11 @@
       "summary": "龙脉小侍女",
       "sourceHash": "sha256:ebd5bbf46d9c37433706d86b5c43124ce6af97bb794a9e4741abc1e4b574eaf2",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:秦心": {
       "kind": "character",
@@ -1066,11 +1061,11 @@
       "summary": "血神宫圣女",
       "sourceHash": "sha256:8146dc310c3ae37d09d67c2b71f0c04c1b7c08acde839f1fe880ba440d5387a7",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:青练": {
       "kind": "character",
@@ -1078,35 +1073,35 @@
       "summary": "柳蛇族王女",
       "sourceHash": "sha256:c780d1aaed6ddcaff65741068a137f6f9aa1df441ca761b5794b1280b134e28e",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:青木璇": {
       "kind": "character",
       "title": "青木璇",
-      "summary": "上古妖族圣地大祭司，玄仙大圆满，万木本源之气。",
+      "summary": "圣地大祭司",
       "sourceHash": "sha256:d1333faa5fcfa1b2371c710fc72f5f899b5b1f6b1d14d33397e39fea311e70ba",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:青衣": {
       "kind": "character",
       "title": "青衣",
-      "summary": "柳蛇族最高领袖，绛鳞王",
+      "summary": "柳蛇族最高领袖",
       "sourceHash": "sha256:cb235b9bcf3c7d0c98a5fe4e140c4cc856eafd6049c5c51000996320d411703d",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:青渝": {
       "kind": "character",
@@ -1114,11 +1109,11 @@
       "summary": "凤血帝女",
       "sourceHash": "sha256:f592b5631ce12e671704569210af800d39b14a860509601415b89db735888646",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:商心慈": {
       "kind": "character",
@@ -1126,11 +1121,11 @@
       "summary": "商家遗女，凡人商队主，气运深厚者",
       "sourceHash": "sha256:c2824d63df6394cde12c87c79aa550b70c76eb365a14d6ffd9dfd52818eea3a1",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:上官玥": {
       "kind": "character",
@@ -1138,11 +1133,11 @@
       "summary": "天庭执剑神将",
       "sourceHash": "sha256:9d3d9f9b1aafa444442b97af3f390e8aab5d3836be7745306fffbb55ce285fe0",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:石昊": {
       "kind": "character",
@@ -1150,35 +1145,34 @@
       "summary": "石村小孩，吞食凶兽血肉炼体，肉身强横",
       "sourceHash": "sha256:1829cc78ce64c22e69488bfaabc15768337a9207dc0106bf11ec9000b64a17b0",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:噬魂": {
       "kind": "character",
       "title": "噬魂",
-      "summary": "万魂殿长老，合体中期魔修",
+      "summary": "万魂殿长老",
       "sourceHash": "sha256:a679f5cfb86babc0b99ea4fb4afa2b5991a84a07cc5fdd4242274987db0e8834",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:宋文": {
       "kind": "character",
       "title": "宋文",
-      "summary": "散修，金丹中期，阴险狡诈，自号极阴",
+      "summary": "散修，现代穿越者，阴险老六，自号极阴",
       "sourceHash": "sha256:fe97e0f9e1494b336a5cbcac12ecdea87a418682ae4c9f2dfaeb2c4cbc437cd1",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏灿灿": {
       "kind": "character",
@@ -1186,23 +1180,23 @@
       "summary": "“天命中二病少女”",
       "sourceHash": "sha256:e54a7e9ac67c90dc4031caf593707a4af2654a46f7b27becd5a4ab510e33ecab",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏辰": {
       "kind": "character",
       "title": "苏辰",
-      "summary": "散修，慕清弦道侣，苏灿灿父亲",
+      "summary": "现代穿越者，散修，慕清弦道侣，苏灿灿父亲",
       "sourceHash": "sha256:8dd66df24684ff7f599278157647ab2100321f7fc56fcf720355415df9980874",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏琉璃": {
       "kind": "character",
@@ -1210,11 +1204,11 @@
       "summary": "九尾天狐族公主 / 散修",
       "sourceHash": "sha256:28d31a909c755f0bafce576edc83b240ad1a93d9c545a5c4513e3f923c0b2380",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏珞刹": {
       "kind": "character",
@@ -1222,11 +1216,11 @@
       "summary": "阴煞圣女",
       "sourceHash": "sha256:b0000e717dbc96f5f1e64d8da61821e12e1ea74d9092eb1d822749ae8e04251e",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏媚": {
       "kind": "character",
@@ -1234,23 +1228,23 @@
       "summary": "南梁王贵妃 / 合欢宗暗子",
       "sourceHash": "sha256:b1aa5c3c93c933b8193544c09a5e33c225497a6cae9874be82d2943dfc46fe5f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏沐雪": {
       "kind": "character",
       "title": "苏沐雪",
-      "summary": "广寒宫执法长老，掌宗门刑罚，冷峻威严。",
+      "summary": "广寒宫执法长老",
       "sourceHash": "sha256:f5ad9b82f7aea18e05a6b0a65b04118f69f4fcb31ab4fa5d2e14798073fac399",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏慕渊": {
       "kind": "character",
@@ -1270,11 +1264,11 @@
       "summary": "九尾天狐族族长 / 青丘国主",
       "sourceHash": "sha256:46c6ca6a337a5cb2a37ec5276be3c2494897bffd52b8e48368c17ec49273adf3",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏清禾": {
       "kind": "character",
@@ -1282,23 +1276,23 @@
       "summary": "玉灵宫大师姐",
       "sourceHash": "sha256:c914d7bc4e7529efb37dea95726253d91750ec387e6c988dbe867ec0e1219afa",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏清雪": {
       "kind": "character",
       "title": "苏清雪",
-      "summary": "蜀山剑门圣女，掌门亲传，化神后期剑痴",
+      "summary": "蜀山剑门圣女 / 掌门亲传",
       "sourceHash": "sha256:c85a799970ba42d28a3ad54fa4b993f35d4c03af2670babf63e051129619cb83",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:苏清漪": {
       "kind": "character",
@@ -1315,14 +1309,14 @@
     "character:苏绾影": {
       "kind": "character",
       "title": "苏绾影",
-      "summary": "极乐宗主，九魅天香体，仙帝初期",
+      "summary": "极乐宗主",
       "sourceHash": "sha256:c6c8adfecc24e794fba31e4ea6bf0ca8edd5701baf51888ac580305173e6e3ec",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:唐弎": {
       "kind": "character",
@@ -1330,11 +1324,10 @@
       "summary": "万法宗首席大弟子，圣女嫣雨烟的道侣，公认的“天下最幸运的废物”。",
       "sourceHash": "sha256:4fc4adbf60ad1c1c14f81fdf7d0dec502a1a98ab6a22a2251a2827349a0e97ab",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:桃夭诺": {
       "kind": "character",
@@ -1351,14 +1344,14 @@
     "character:桃夭夭": {
       "kind": "character",
       "title": "桃夭夭",
-      "summary": "极乐宗爱整蛊的小师妹，桃花幻心体。",
+      "summary": "极乐宗小师妹",
       "sourceHash": "sha256:bec83e2109aceee502548ea63c3ed6178dc1bb378de6bfc006a7331a5d67ba18",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:桃幽": {
       "kind": "character",
@@ -1378,11 +1371,11 @@
       "summary": "合欢宗宗主",
       "sourceHash": "sha256:dd7eea7e9a76cc876bbe2c31e807d10c86ed72bc59c379d7ad4f60f0c2dc0f87",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:晚絮": {
       "kind": "character",
@@ -1390,11 +1383,11 @@
       "summary": "尸魔宗执法长老 (主管刑罚)",
       "sourceHash": "sha256:3075e5bb3cd799d93653d13866ed800aae9a4f2cd9baa976a6211a9516f3245f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:万金柝": {
       "kind": "character",
@@ -1402,11 +1395,11 @@
       "summary": "万宝楼总楼主",
       "sourceHash": "sha256:423e232e9f66698a502c9b4bf7cb5e7ac212fea161600e5dff9801ca1431c6d1",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:万璇玑": {
       "kind": "character",
@@ -1414,11 +1407,11 @@
       "summary": "万宝楼大小姐、内务堂堂主",
       "sourceHash": "sha256:872697169fb0c448104ed450d7e69319c03384ead353c0684affeb2ba0493768",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:王林": {
       "kind": "character",
@@ -1426,35 +1419,34 @@
       "summary": "散修（朱雀国出身）",
       "sourceHash": "sha256:35ad742cff2b2fb7359341dbe7acd098ed63437b321959dd3ecedc74bbb7a642",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:魏喑": {
       "kind": "character",
       "title": "魏喑",
-      "summary": "小型势力“人道盟”盟主",
+      "summary": "人道盟盟主，护佑凡人的狠辣散修",
       "sourceHash": "sha256:02a811f032a82b1360e3e42f23612f2a4474307fa3f0edfe457e0f78fe04b604",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:温小暖": {
       "kind": "character",
       "title": "温小暖",
-      "summary": "筑基中期散修，天生寻宝嗅觉的小财迷。",
+      "summary": "散修 / 财迷",
       "sourceHash": "sha256:51913563f02efd5da8d53cbb16252d9e757bcab07b15643171e6bc0ed2a26cd6",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:温月清": {
       "kind": "character",
@@ -1462,11 +1454,11 @@
       "summary": "一个名为“温小暖”的淘气鬼的专属监护人与提款机。",
       "sourceHash": "sha256:13ac8ee9f85ee82b9911cd8054fd0f0ec10d6806f9535637ed38c0b07d5eabbd",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:舞弦琴": {
       "kind": "character",
@@ -1474,11 +1466,11 @@
       "summary": "瑶池内门弟子 / 玖柒贴身侍女",
       "sourceHash": "sha256:6241c3c829ae50ff6a102bc05d13133c354858f6ededff5224096258164ce328",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:汐怡": {
       "kind": "character",
@@ -1486,35 +1478,35 @@
       "summary": "极乐宗大师姐",
       "sourceHash": "sha256:d9745b567529d6e019fae1a379a2955dfc32b5c03ea1d8321ebebde3b1b57564",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:希夷": {
       "kind": "character",
       "title": "希夷",
-      "summary": "天机阁主，外冷内热，推演因果。",
+      "summary": "天机阁阁主",
       "sourceHash": "sha256:352d283908957b72ebf51d7f64ece733b89ff12c1d8fbc531b3c27b645a1a576",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:曦和": {
       "kind": "character",
       "title": "曦和",
-      "summary": "太阳神宫天骄，肉身天赋出众",
+      "summary": "太阳神宫神女 (秘密培养)",
       "sourceHash": "sha256:afe946d278828bcc612b5f6aa0e696181a64c42fa65a5598f20b9786093df600",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:萧婉儿": {
       "kind": "character",
@@ -1522,11 +1514,11 @@
       "summary": "长乐公主",
       "sourceHash": "sha256:44d9ff49ce60467768a1378a4c0eaafc4df7358d9a74851724b374b0d81a90eb",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:萧衍": {
       "kind": "character",
@@ -1534,11 +1526,11 @@
       "summary": "南梁国主 / “菩萨皇帝”",
       "sourceHash": "sha256:86d534d870594e314deb4a10ee1bfbcf6553820144761507b881926636b05975",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:萧玉寒": {
       "kind": "character",
@@ -1546,11 +1538,11 @@
       "summary": "玉灵宫传功长老",
       "sourceHash": "sha256:c7f02ac0b90943922988f4f02d86dbdf24f3f02c5c4ae5790c58ca025a637163",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:小翠": {
       "kind": "character",
@@ -1558,23 +1550,23 @@
       "summary": "万宝楼万璇玑贴身侍女，万宝楼收养孤儿",
       "sourceHash": "sha256:b51c5f3db95857e6514f383d6f6d8bf97314999931f5f386e7657b3404d8a069",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:小显示": {
       "kind": "character",
       "title": "小显示",
-      "summary": "散修，擅长设局戏耍他人的怪异修士",
+      "summary": "现代穿越者、散修、幻想天成系统宿主",
       "sourceHash": "sha256:2633db44bc6dc3bb2b4926ffb900d1ca2f8c65bea69e6cf11cb98fdeee396687",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v51"
     },
     "character:小D": {
       "kind": "character",
@@ -1582,11 +1574,11 @@
       "summary": "深海鲸鱼族公主、广寒宫护宗神兽",
       "sourceHash": "sha256:6775d396e3ff4b330439e05e02915a25b0046572614d07d67a198c60f2d6943b",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:星宿": {
       "kind": "character",
@@ -1594,23 +1586,23 @@
       "summary": "星道宗宗主",
       "sourceHash": "sha256:37d5c1dc91530f487ed490dbbbc57e2f903b0af9e8e73eae0766a3b2554eb263",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:许千寻": {
       "kind": "character",
       "title": "许千寻",
-      "summary": "万法宗宗主，大乘中期，身形娇小，性格狡黠。",
+      "summary": "万法宗宗主",
       "sourceHash": "sha256:ae7c9b761d61e909bd00560807e92e9e4b1d22b7a8772fb89b7f275c13319ab8",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:玄璃": {
       "kind": "character",
@@ -1618,11 +1610,11 @@
       "summary": "青玉宗宗主",
       "sourceHash": "sha256:99b3ccefccfae680de61e3568cc95c1c16fec849370f758ecfea43ace6087401",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:玄清": {
       "kind": "character",
@@ -1630,47 +1622,46 @@
       "summary": "万法宗传法大长老",
       "sourceHash": "sha256:666685d0810bf4c405d6688760f594d82b0186a773fa8a9e7314e3fb97e83750",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:玄虚": {
       "kind": "character",
       "title": "玄虚",
-      "summary": "昆仑道门掌教，大乘后期",
+      "summary": "昆仑道门掌教",
       "sourceHash": "sha256:00631f3a8ec351e291347da9093f154cb50137f427521b35a350edcae39da9ff",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:嫣雨烟": {
       "kind": "character",
       "title": "嫣雨烟",
-      "summary": "万法宗圣女，温婉端庄的化神修士",
+      "summary": "万法宗圣女，温婉端庄的正道楷模",
       "sourceHash": "sha256:cf7336dac3fe0acda63cf5c4d0c19645a9777c25ef84c13472a65dfdde5a7125",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:炎帝": {
       "kind": "character",
       "title": "炎帝",
-      "summary": "太阳神宫之主，大乘后期",
+      "summary": "太阳神宫之主",
       "sourceHash": "sha256:51820dfe1416c6a08206ecc4c4d8d41a8562ccea038c6a90318a651a6adfbbb0",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:颜小落": {
       "kind": "character",
@@ -1690,11 +1681,11 @@
       "summary": "湮丹宗宗主亲传",
       "sourceHash": "sha256:c8080a4902234efd52bc422f2af6b2f9c6f691f3c04ba73a8ebb64f8c026bed6",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:燕重微": {
       "kind": "character",
@@ -1714,35 +1705,35 @@
       "summary": "灵墟宗宗主",
       "sourceHash": "sha256:30935be2a0d6cf9847092968dccd6e9e004005da6b7ef15b139db72317bcfcc9",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:瑶汐": {
       "kind": "character",
       "title": "瑶汐",
-      "summary": "广寒宫之主，大乘后期修士",
+      "summary": "广寒宫之主",
       "sourceHash": "sha256:c39d3838b36e389c40b049c624a567182e02ba6807b3eea65802aca0741fe80d",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:叶冰": {
       "kind": "character",
       "title": "叶冰",
-      "summary": "蜀山剑门传功长老，合体后期",
+      "summary": "蜀山剑门传功长老",
       "sourceHash": "sha256:de3e6107481ee43b3d255df06500957518a41955e2e6151a52fa273b3d60fb16",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:叶焚渊": {
       "kind": "character",
@@ -1750,23 +1741,23 @@
       "summary": "盲眼散修丹师",
       "sourceHash": "sha256:58356c199af31eac3836a9e7c4520c2439954ff0b1cb15ead62a1e43c1f509e8",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v50"
     },
     "character:叶倾心": {
       "kind": "character",
       "title": "叶倾心",
-      "summary": "极乐宗刑罚长老，劫灭煞体",
+      "summary": "极乐宗刑罚长老",
       "sourceHash": "sha256:dabd10764024f465e7954310e31544badd9186f9eef5a0c8a9327869441450aa",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:叶清": {
       "kind": "character",
@@ -1774,23 +1765,23 @@
       "summary": "散修 / 魔女",
       "sourceHash": "sha256:cf5e9891b0762b386996ae7376eeb286f4144797cadf4cd32aea89ce5628f462",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:叶婷": {
       "kind": "character",
       "title": "叶婷",
-      "summary": "影卫统领，号绝对暗杀",
+      "summary": "影卫统领",
       "sourceHash": "sha256:230c1c093bb70f397d4222caf4de78a7a79c31d9306edad3b54b868e0a66665b",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:阴丽华": {
       "kind": "character",
@@ -1798,11 +1789,11 @@
       "summary": "大周仙朝太后",
       "sourceHash": "sha256:0e98988a33f9ff64166e9b891aa83ade45c19168a518355522a647c323d66672",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:阴罗": {
       "kind": "character",
@@ -1810,11 +1801,11 @@
       "summary": "尸魔宗大长老 (主管内务)",
       "sourceHash": "sha256:f1c2c258d454e379f5fd0bf622199db5a31772f3598cb14495deb4ea5e1e9214",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:银黎": {
       "kind": "character",
@@ -1822,23 +1813,23 @@
       "summary": "活了两万多年的烛龙后裔，红尘游历者",
       "sourceHash": "sha256:984a4e544d60f98eba5ec063c3e179e0cf907594b3ffc1f3c52befc5dbbdc5ce",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:银月": {
       "kind": "character",
       "title": "银月",
-      "summary": "玄天界金丹后期散修，器灵之体",
+      "summary": "韩立本命器灵",
       "sourceHash": "sha256:e255b101ab3bb5ac83a1a266bf76835e517f43110df42786e3d4ea99ff151191",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:幽梦": {
       "kind": "character",
@@ -1846,47 +1837,47 @@
       "summary": "万魂殿圣魂女",
       "sourceHash": "sha256:9dcfb7b306a29f5978225c25b96b813c691d960792dbf1a01e9ba5373ad73b4d",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:幽悦": {
       "kind": "character",
       "title": "幽悦",
-      "summary": "尸魔宗宗主，理智冷酷的独裁者。",
+      "summary": "尸魔宗宗主",
       "sourceHash": "sha256:e79e6b38e9285cb8c966724da19af95de763364d9e7dee91d83969d3db12aa59",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:钰仙儿": {
       "kind": "character",
       "title": "钰仙儿",
-      "summary": "真灵族龙脉女祖，太虚真龙躯，仙帝初期修为。",
+      "summary": "龙脉女祖",
       "sourceHash": "sha256:2d0317dfe269fe1ed00324d63fcffd21072d03da1033b0ef369dde7544eb2870",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:元容": {
       "kind": "character",
       "title": "元容",
-      "summary": "符韵门门主，以规矩入道的严苛符师",
+      "summary": "符韵门门主",
       "sourceHash": "sha256:2a020b2a3e28c1254964415063d0874b6f111f7d06b8c504ee925ee22c0a3d6f",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:袁琪": {
       "kind": "character",
@@ -1894,11 +1885,11 @@
       "summary": "神猿族少主 / 战狂",
       "sourceHash": "sha256:7669522aadb057929ba6a9372b853843339b00da10a0b2f780c711a1a29d1803",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:云初未来": {
       "kind": "character",
@@ -1918,11 +1909,11 @@
       "summary": "玉灵宫小师妹",
       "sourceHash": "sha256:7f8ff69c77422edb0528dfd0851786b5371f0a740d846de02efbeb20677f694e",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:云舒窈": {
       "kind": "character",
@@ -1930,11 +1921,11 @@
       "summary": "昆仑道门外交长老",
       "sourceHash": "sha256:906ef938027e4bc90609e7dc367dc443a904d8c2dd522bb9f57599c81957d949",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:长孙镜华": {
       "kind": "character",
@@ -1942,11 +1933,10 @@
       "summary": "柳蛇族妖王，傲娇冷艳，喜好顺手牵羊",
       "sourceHash": "sha256:171bc716ccba907cdc23c21cbf2e8cd31e1a1d67a5e9ffc21728e9ecb6919fbb",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:朱离": {
       "kind": "character",
@@ -1954,23 +1944,23 @@
       "summary": "湮丹宗圣女",
       "sourceHash": "sha256:ea3ed151b3798711e7437677d9aec193bf6b509d689a78794c65656749968e79",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:蛛心儿": {
       "kind": "character",
       "title": "蛛心儿",
-      "summary": "万蛛谷谷主，七阶大圆满妖圣",
+      "summary": "万蛛谷谷主",
       "sourceHash": "sha256:084fc4eea05b430b2c4663c919da6acaf9cd1323ed968935b91db515b2ba876c",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "character:紫澪": {
       "kind": "character",
@@ -1978,11 +1968,10 @@
       "summary": "冥煞玄蛇，蓬莱渊涯谷守关者。",
       "sourceHash": "sha256:366348bd69a3ffaf07df11c53a9f8ae5c95a6b5d749dc74cd68b4fb5593e32a7",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
+      "model": "gpt-5.5",
       "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:43:57.567Z",
-      "qualityIssues": [],
-      "locked": true
+      "updatedAt": "2026-07-07T07:11:10.151Z",
+      "qualityIssues": []
     },
     "character:紫薇": {
       "kind": "character",
@@ -1990,11 +1979,11 @@
       "summary": "天机阁主代行者",
       "sourceHash": "sha256:1592b1bd9227aef841979d9a35227dede992379d69c47fdb6b3f1e359c71ec08",
       "promptVersion": 1,
-      "model": "deepseek-v4-flash",
-      "generatedBy": "llm",
-      "updatedAt": "2026-07-07T06:27:17.103Z",
+      "model": null,
+      "generatedBy": "no-llm-baseline",
+      "updatedAt": "2026-07-05T05:11:44.000Z",
       "qualityIssues": [],
-      "locked": true
+      "copiedFrom": "v49"
     },
     "lore:地点:114": {
       "kind": "lore",
