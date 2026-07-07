@@ -384,7 +384,7 @@ describe('generateTermSummaries', () => {
     }
   });
 
-  it('ignores prior summaries and locks when requested', async () => {
+  it('ignores prior summaries, locks, and baseline context when requested', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52', [baseCharacter], []);
@@ -421,7 +421,7 @@ describe('generateTermSummaries', () => {
 
       expect(llmClient).toHaveBeenCalledTimes(1);
       expect(llmClient).toHaveBeenCalledWith(expect.objectContaining({
-        existingSummary: '天命中二病少女',
+        existingSummary: '',
       }));
       expect(readSummaryFile(outputRoot, 'v52').records['character:苏灿灿']).toMatchObject({
         summary: '散修少女，自称天命所归。',
