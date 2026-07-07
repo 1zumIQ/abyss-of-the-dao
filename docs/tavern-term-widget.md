@@ -8,7 +8,7 @@ This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a 
 await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
 
-That single import is the standard JS-Slash-Runner / Tavern Helper integration. The loader auto-installs into the real Tavern page, including when the script runs inside JS-Slash-Runner's hidden iframe.
+That single import is the standard JS-Slash-Runner / Tavern Helper integration. The loader auto-installs into the real Tavern page. When the script runs inside JS-Slash-Runner's hidden iframe, it captures the Tavern APIs from that iframe and injects the runtime into the parent Tavern page so the widget installs in the correct browser realm.
 
 For local development, import the same path from the local server:
 
@@ -24,12 +24,19 @@ When loaded from localhost or `127.0.0.1`, the widget uses local term indexes an
 - `root`: DOM root to observe. Defaults to `document.body`.
 - `version`: Daoyuan data version. Defaults to `v52`.
 - `messageSelector`: selector for assistant message containers.
-- `indexUrl`: custom term-index URL.
-- `origin`: Daoyuan origin. Defaults to the script URL origin.
+- `indexUrl`: custom term-index URL. When omitted, the runtime resolves it relative to the loader package.
+- `origin`: optional script asset origin override used to derive the default `indexUrl`. Defaults to the loader script URL origin.
 - `maxMatchesPerRoot`: maximum replacements per scanned message root.
 - `debug`: enables concise console warnings.
 
 `autoInstall()` is called by the public loader. `install()` remains available for advanced overrides and resolves to an instance with `uninstall()` for repeated injection or hot reload cleanup.
+
+## Origin Model
+
+- `assetOrigin` is where the loader, runtime bundle, and default term-index JSON are loaded from. By default this comes from the loader script URL, or from the explicit `origin` override.
+- `appOrigin` is read from the loaded term index and is used for Daoyuan detail links and `/embed/...` iframe pages.
+- In local development, both origins may point at `127.0.0.1` or `localhost`.
+- In CDN releases, static assets can load from `https://cdn.daoyuan.mayuworld.com` while embed pages open from `https://daoyuan.mayuworld.com`.
 
 ## Privacy
 
