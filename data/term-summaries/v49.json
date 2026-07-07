@@ -3,7 +3,7 @@
   "version": "v49",
   "promptVersion": 1,
   "maxSummaryChars": 36,
-  "generatedAt": "2026-07-07T08:40:06.444Z",
+  "generatedAt": "2026-07-07T08:42:35.844Z",
   "records": {
     "character:敖凌霜": {
       "kind": "character",
@@ -931,12 +931,12 @@
     "character:石昊": {
       "kind": "character",
       "title": "石昊",
-      "summary": "石村小孩，（未来荒天帝，天生至尊）",
+      "summary": "石村人宠护的小不点，天真护短，气力远胜常人。",
       "sourceHash": "sha256:7fef6fc0b53f2e9b0ed68937178e1f095808bc1b57c81cd80795249012261ad5",
       "promptVersion": 1,
-      "model": null,
-      "generatedBy": "no-llm-baseline",
-      "updatedAt": "2026-07-05T05:11:44.000Z",
+      "model": "gpt-5.5",
+      "generatedBy": "llm",
+      "updatedAt": "2026-07-07T08:40:38.860Z",
       "qualityIssues": [],
       "copiedFrom": "v51"
     },
