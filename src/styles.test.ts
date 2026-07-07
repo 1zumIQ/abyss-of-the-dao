@@ -287,6 +287,15 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('max-height: 94dvh;');
   });
 
+  it('gives route modal dialogs a restrained custom focus ring', () => {
+    expect(readRule('.c-character-modal')).toContain('outline: none;');
+
+    const focusRule = readRulesWithSelectorPrefix('.c-character-modal:focus').join('\n');
+    expect(styles).toContain('.c-character-modal:focus,\n.c-character-modal:focus-visible');
+    expect(focusRule).toContain('outline: 0.0625rem solid rgba(228, 200, 120, 0.24);');
+    expect(focusRule).toContain('outline-offset: 0.125rem;');
+  });
+
   it('keeps modal route loading on the real modal frame', () => {
     const loadingModalRule = readRule('.c-character-modal--loading');
     const loadingMediaRule = readRule('.c-character-modal__media--loading');
