@@ -190,18 +190,23 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
   expect(position.popoverTop - position.termBottom).toBeLessThan(24);
 });
 
-test('Tavern widget matches site markdown link styles for character and lore terms', async ({ page }) => {
+test('Tavern widget inherits host text color while styling character and lore underlines', async ({ page }) => {
   await page.goto('/scripts/fixture.html');
   await expect(page.locator('#assistant .mes_text dao-term').first()).toBeVisible();
 
   const styles = await page.locator('#assistant .mes_text dao-term').evaluateAll((terms) => (
     terms.map((term) => {
       const button = term.shadowRoot?.querySelector('button');
+      const hostMessage = term.closest('.mes_text');
       if (!button) {
         throw new Error('Missing term shadow button.');
       }
+      if (!hostMessage) {
+        throw new Error('Missing host message.');
+      }
 
       const style = term.ownerDocument.defaultView!.getComputedStyle(button);
+      const hostStyle = term.ownerDocument.defaultView!.getComputedStyle(hostMessage);
       return {
         text: term.textContent?.trim() ?? '',
         kind: term.getAttribute('data-term-kind'),
@@ -209,6 +214,7 @@ test('Tavern widget matches site markdown link styles for character and lore ter
           .filter((node) => node.nodeType === Node.TEXT_NODE)
           .map((node) => node.textContent),
         color: style.color,
+        hostColor: hostStyle.color,
         textDecorationColor: style.textDecorationColor,
         textDecorationLine: style.textDecorationLine,
         textDecorationStyle: style.textDecorationStyle,
@@ -221,16 +227,22 @@ test('Tavern widget matches site markdown link styles for character and lore ter
   for (const style of styles) {
     expect(style.directShadowText).toEqual([]);
   }
+  if (!styleByText['林雪']) {
+    throw new Error('Missing character term style.');
+  }
+  if (!loreStyle) {
+    throw new Error('Missing lore term style.');
+  }
   expect(styleByText['林雪']).toMatchObject({
     kind: 'character',
-    color: 'rgb(228, 200, 120)',
+    color: styleByText['林雪'].hostColor,
     textDecorationColor: 'rgba(228, 200, 120, 0.4)',
     textDecorationLine: 'underline',
     textDecorationStyle: 'solid',
   });
   expect(loreStyle).toMatchObject({
     kind: 'lore',
-    color: 'rgb(158, 216, 207)',
+    color: loreStyle.hostColor,
     textDecorationColor: 'rgba(121, 205, 193, 0.48)',
     textDecorationLine: 'underline',
     textDecorationStyle: 'dotted',

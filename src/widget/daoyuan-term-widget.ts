@@ -140,19 +140,15 @@ class DaoTermElement extends HTMLElement {
     const label = escapeHtml(this.textContent ?? '');
     this.shadowRoot.innerHTML = `<style>
         :host {
-          --dao-term-character-color: var(--gold-bright, #e4c878);
           --dao-term-character-decoration: rgba(228, 200, 120, 0.4);
           --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.8);
           --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
-          --dao-term-lore-color: #9ed8cf;
           --dao-term-lore-decoration: rgba(121, 205, 193, 0.48);
           --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.86);
-          --dao-term-color: var(--dao-term-lore-color);
           --dao-term-decoration-color: var(--dao-term-lore-decoration);
           --dao-term-decoration-style: dotted;
           --dao-term-focus: rgba(121, 205, 193, 0.6);
           --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
-          --dao-term-hover-color: #c4eee7;
           --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
           --dao-term-font: inherit;
           display: inline;
@@ -160,29 +156,24 @@ class DaoTermElement extends HTMLElement {
         }
 
         :host([data-term-kind="character"]) {
-          --dao-term-color: var(--dao-term-character-color);
           --dao-term-decoration-color: var(--dao-term-character-decoration);
           --dao-term-decoration-style: solid;
           --dao-term-focus: var(--dao-term-character-focus);
           --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
-          --dao-term-hover-color: #f0d891;
           --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
         }
 
         :host([data-term-kind="lore"]) {
-          --dao-term-color: var(--dao-term-lore-color);
           --dao-term-decoration-color: var(--dao-term-lore-decoration);
           --dao-term-decoration-style: dotted;
           --dao-term-focus: rgba(121, 205, 193, 0.6);
           --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
-          --dao-term-hover-color: #c4eee7;
           --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
         }
 
         button {
           all: unset;
           border-radius: 0.125rem;
-          color: var(--dao-term-color);
           cursor: pointer;
           display: inline;
           font: inherit;
@@ -192,12 +183,11 @@ class DaoTermElement extends HTMLElement {
           text-decoration-style: var(--dao-term-decoration-style);
           text-decoration-thickness: 0.0625rem;
           text-underline-offset: 0.125rem;
-          transition: color 140ms ease, background-color 140ms ease, text-decoration-color 140ms ease;
+          transition: background-color 140ms ease, text-decoration-color 140ms ease;
         }
 
         button:hover {
           background-color: var(--dao-term-hover-bg);
-          color: var(--dao-term-hover-color);
           text-decoration-color: var(--dao-term-hover-decoration-color);
         }
 

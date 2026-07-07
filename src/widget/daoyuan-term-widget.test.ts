@@ -238,6 +238,46 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(kindByText.get('境界体系')).toBe('lore');
   });
 
+  it('keeps host text color for character and lore term links', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪提到境界体系</div></main>';
+    const mixedIndex = termIndexWithRecords([
+      termIndex.records[0],
+      {
+        id: 'lore:境界体系:10-境界',
+        kind: 'lore',
+        title: '境界体系',
+        terms: ['境界体系'],
+        summary: '境界体系 · 修炼层次',
+        href: 'https://daoyuan.mayuworld.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        category: '境界体系',
+        priority: 20,
+      },
+    ]);
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(mixedIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
+
+    expect(new Set(terms.map((term) => term.getAttribute('data-term-kind')))).toEqual(new Set(['character', 'lore']));
+    for (const term of terms) {
+      const styleText = term.shadowRoot?.querySelector('style')?.textContent ?? '';
+      expect(styleText).not.toContain('--dao-term-character-color');
+      expect(styleText).not.toContain('--dao-term-lore-color');
+      expect(styleText).not.toContain('--dao-term-color');
+      expect(styleText).not.toContain('--dao-term-hover-color');
+      expect(styleText).not.toMatch(/^\s*color:/m);
+    }
+  });
+
   it('does not render shadow whitespace around inline term labels', async () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
