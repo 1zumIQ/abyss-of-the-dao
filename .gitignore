@@ -11,6 +11,7 @@ node_modules/
 .next/
 next-env.d.ts
 tsconfig.next.tsbuildinfo
+public/scripts/*/latest/
 
 # Virtual environments
 .venv

@@ -743,16 +743,20 @@ describe('DaoYuanTermWidget browser API', () => {
       .toBe('https://preview.daoyuan.example.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
   });
 
-  it('focuses the iframe, posts parent requests, and restores focus on parent modal close', async () => {
+  it('does not focus the host iframe, posts parent requests, and restores focus on parent modal close', async () => {
     const iframeFocusSpy = jest.spyOn(HTMLIFrameElement.prototype, 'focus');
     const { iframeWindow, restore } = stubContentWindowForCreatedFrames();
     try {
-      const { term, iframe } = await installAndOpenModal();
+      const { term } = await installAndOpenModal();
 
-      expect(iframeFocusSpy).toHaveBeenCalled();
+      expect(iframeFocusSpy).not.toHaveBeenCalled();
       expect(iframeWindow.postMessage).not.toHaveBeenCalled();
 
-      iframe.dispatchEvent(new Event('load'));
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+        origin: 'https://daoyuan.mayuworld.com',
+        source: iframeWindow,
+      }));
 
       expect(iframeWindow.postMessage).toHaveBeenCalledWith(
         { source: 'daoyuan-embed', version: 1, type: 'focus-request' },
@@ -770,6 +774,46 @@ describe('DaoYuanTermWidget browser API', () => {
     } finally {
       restore();
     }
+  });
+
+  it('keeps host-side loading chrome visible until the iframe sends ready', async () => {
+    const { frame, iframe } = await installAndOpenModal();
+    const iframeWindow = stubIframeWindow(iframe);
+    const dialog = frame.shadowRoot!.querySelector<HTMLElement>('[data-frame-dialog]');
+    const loading = frame.shadowRoot!.querySelector<HTMLElement>('[data-frame-loading]');
+
+    expect(frame.getAttribute('data-frame-ready')).toBeNull();
+    expect(dialog?.getAttribute('aria-busy')).toBe('true');
+    expect(loading).not.toBeNull();
+    expect(loading?.getAttribute('aria-hidden')).toBeNull();
+
+    iframe.dispatchEvent(new Event('load'));
+    expect(frame.getAttribute('data-frame-ready')).toBeNull();
+    expect(dialog?.getAttribute('aria-busy')).toBe('true');
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+      origin: 'https://evil.example',
+      source: iframeWindow,
+    }));
+    expect(frame.getAttribute('data-frame-ready')).toBeNull();
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+      origin: 'https://daoyuan.mayuworld.com',
+      source: window,
+    }));
+    expect(frame.getAttribute('data-frame-ready')).toBeNull();
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+      origin: 'https://daoyuan.mayuworld.com',
+      source: iframeWindow,
+    }));
+
+    expect(frame.getAttribute('data-frame-ready')).toBe('true');
+    expect(dialog?.getAttribute('aria-busy')).toBe('false');
+    expect(loading?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('renders a canonical fallback link when the iframe fails to load', async () => {
@@ -819,6 +863,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(styles).toContain('block-size: 1.375rem;');
     expect(styles).toContain('padding-inline: 0.375rem;');
     expect(styles).toContain('white-space: nowrap;');
+    expect(styles).not.toContain('.action-button__spinner');
+    expect(styles).not.toContain('dao-popover-spin');
     expect(styles).not.toContain('linear-gradient');
     expect(styles).not.toContain('action-logo');
     expect(styles).not.toContain('0 0.125rem 0.375rem rgba(6, 7, 4, 0.25)');
