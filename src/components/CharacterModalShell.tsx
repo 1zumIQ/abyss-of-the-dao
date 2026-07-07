@@ -310,8 +310,8 @@ export function CharacterModalShell({
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
   ), [character.name, sharePortraitVariant, version]);
-  const characterWikiPath = useMemo(
-    () => characterPath(version, character.name),
+  const characterWikiPath = useMemo<import('next').Route>(
+    () => characterPath(version, character.name) as import('next').Route,
     [character.name, version],
   );
   const isEmbedRoute = routeAdapter === 'embed';

@@ -10,10 +10,12 @@ type TestWidgetApi = typeof window.DaoYuanTermWidget & {
 };
 
 const termIndex: TermIndex = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   sourceVersion: 'v52',
   generatedAt: '2026-07-06T00:00:00.000Z',
   canonicalOrigin: 'https://daoyuan.mayuworld.com',
+  assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+  appOrigin: 'https://daoyuan.mayuworld.com',
   records: [
     {
       id: 'character:林雪',
@@ -198,7 +200,7 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     expect(instance.id).toMatch(/^dao-widget-/);
-    expect(fetch).toHaveBeenCalledWith('https://daoyuan.mayuworld.com/widgets/term-index/v52.json');
+    expect(fetch).toHaveBeenCalledWith('https://daoyuan.mayuworld.com/scripts/prod/latest/term-index/v52.json');
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
@@ -273,7 +275,7 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     expect(instance?.id).toMatch(/^dao-widget-/);
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3000/widgets/term-index/latest.json');
+    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3000/scripts/prod/latest/term-index/latest.json');
     expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
     expect(document.querySelector('#user dao-term')).toBeNull();
     expect(document.querySelector('#system dao-term')).toBeNull();
@@ -713,12 +715,20 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-modal-frame')).toBe(frame);
   });
 
-  it('rebases embed record links to the configured local widget origin', async () => {
+  it('rebases canonical record links to the app origin from the term index', async () => {
+    global.fetch = jest.fn(async () => new Response(JSON.stringify({
+      ...termIndex,
+      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      appOrigin: 'https://preview.daoyuan.example.com',
+    }), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
       messageSelector: '.mes_text',
-      origin: 'http://127.0.0.1:3000',
+      origin: 'https://cdn.daoyuan.mayuworld.com',
     });
 
     document.querySelector<HTMLElement>('dao-term')!.click();
@@ -730,7 +740,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
-      .toBe('http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+      .toBe('https://preview.daoyuan.example.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
   });
 
   it('focuses the iframe, posts parent requests, and restores focus on parent modal close', async () => {

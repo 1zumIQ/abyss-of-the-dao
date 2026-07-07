@@ -1,0 +1,143 @@
+import { jest } from '@jest/globals';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { buildScriptAssets, getScriptOutputPaths } from './build-script-assets';
+
+describe('buildScriptAssets', () => {
+  afterEach(() => {
+    unstubAllEnvs();
+  });
+
+  it('writes the channel latest package with schema v2 term indexes and release manifest', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        channel: 'preview',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        canonicalOrigin: 'https://daoyuan.mayuworld.com',
+        assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+        appOrigin: 'https://daoyuan-preview.example.com',
+        bundleWidget: false,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'preview');
+      for (const version of ['v49', 'v50', 'v51', 'v52']) {
+        expect(fs.existsSync(path.join(paths.termIndexDir, `${version}.json`))).toBe(true);
+      }
+
+      const latest = JSON.parse(fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8')) as {
+        schemaVersion?: number;
+        sourceVersion?: string;
+        assetOrigin?: string;
+        appOrigin?: string;
+        records?: unknown[];
+      };
+      expect(latest.schemaVersion).toBe(2);
+      expect(latest.sourceVersion).toBe('v52');
+      expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
+      expect(latest.appOrigin).toBe('https://daoyuan-preview.example.com');
+      expect(latest.records?.length).toBeGreaterThan(0);
+
+      const manifest = JSON.parse(fs.readFileSync(paths.manifest, 'utf8')) as {
+        schemaVersion?: number;
+        channel?: string;
+        releaseId?: string;
+        gitSha?: string;
+        files?: Record<string, unknown>;
+      };
+      expect(manifest).toMatchObject({
+        schemaVersion: 1,
+        channel: 'preview',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+      });
+      expect(manifest.files).toMatchObject({
+        loader: 'daoyuan-term-widget.js',
+        loaderMin: 'daoyuan-term-widget.min.js',
+        runtime: 'daoyuan-term-widget.runtime.js',
+        runtimeMin: 'daoyuan-term-widget.runtime.min.js',
+        termIndexLatest: 'term-index/latest.json',
+      });
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const build = jest.fn(async (options: { outfile: string; minify: boolean }) => {
+      let contents: string;
+      if (options.outfile.endsWith('daoyuan-term-widget.runtime.min.js')) {
+        contents = 'min runtime bundle with autoInstall';
+      } else if (options.outfile.endsWith('daoyuan-term-widget.runtime.js')) {
+        contents = 'runtime bundle with autoInstall';
+      } else if (options.outfile.endsWith('daoyuan-term-widget.min.js')) {
+        contents = 'min loader bundle with daoyuan-term-widget.runtime.min.js';
+      } else {
+        contents = 'loader bundle with daoyuan-term-widget.runtime.js';
+      }
+      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
+      fs.writeFileSync(options.outfile, contents);
+    });
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        canonicalOrigin: 'https://daoyuan.mayuworld.com',
+        assetOrigin: 'http://127.0.0.1:3000',
+        appOrigin: 'http://127.0.0.1:3000',
+        bundleBuilder: build,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      expect(fs.existsSync(paths.loaderBundle)).toBe(true);
+      expect(fs.existsSync(paths.loaderMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.runtimeBundle)).toBe(true);
+      expect(fs.existsSync(paths.runtimeMinBundle)).toBe(true);
+      expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.js');
+      expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.min.js');
+      expect(fs.readFileSync(paths.runtimeBundle, 'utf8')).toContain('autoInstall');
+      expect(fs.readFileSync(paths.runtimeMinBundle, 'utf8')).toContain('autoInstall');
+      expect(build).toHaveBeenCalledTimes(4);
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.loaderBundle,
+        minify: false,
+      }));
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.loaderMinBundle,
+        minify: true,
+      }));
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('uses production app and CDN origins for Vercel production website builds', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    stubEnv('VERCEL_ENV', 'production');
+    stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        bundleWidget: false,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      const latest = JSON.parse(fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8')) as {
+        assetOrigin?: string;
+        appOrigin?: string;
+      };
+      expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
+      expect(latest.appOrigin).toBe('https://daoyuan.mayuworld.com');
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+});

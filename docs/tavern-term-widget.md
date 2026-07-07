@@ -5,7 +5,7 @@ This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a 
 ## Injection Snippet
 
 ```js
-await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
+await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
 
 That single import is the standard JS-Slash-Runner / Tavern Helper integration. The loader auto-installs into the real Tavern page, including when the script runs inside JS-Slash-Runner's hidden iframe.
@@ -13,8 +13,8 @@ That single import is the standard JS-Slash-Runner / Tavern Helper integration. 
 For local development, import the same path from the local server:
 
 ```js
-await import('http://127.0.0.1:3000/widgets/daoyuan-term-widget.js');
-await import('http://localhost:3000/widgets/daoyuan-term-widget.js');
+await import('http://127.0.0.1:3000/scripts/prod/latest/daoyuan-term-widget.min.js');
+await import('http://localhost:3000/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
 
 When loaded from localhost or `127.0.0.1`, the widget uses local term indexes and local embed pages by default.

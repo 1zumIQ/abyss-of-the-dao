@@ -36,7 +36,7 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: '/widgets/:path*',
+        source: '/scripts/:path*',
         headers: [
           {
             key: 'Access-Control-Allow-Origin',
@@ -53,7 +53,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/widgets/term-index/latest.json',
+        source: '/scripts/:channel(prod|preview)/latest/:path*',
         headers: [
           {
             key: 'Cache-Control',
@@ -62,7 +62,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/widgets/term-index/:version(v\\d+).json',
+        source: '/scripts/:channel(prod|preview)/releases/:releaseId/:path*',
         headers: [
           {
             key: 'Cache-Control',
@@ -71,25 +71,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/widgets/daoyuan-term-widget.js',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
-          },
-        ],
-      },
-      {
-        source: '/widgets/daoyuan-term-widget.runtime.js',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
-          },
-        ],
-      },
-      {
-        source: '/widgets/fixture.html',
+        source: '/scripts/fixture.html',
         headers: [
           {
             key: 'Cache-Control',

@@ -769,9 +769,10 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   defineElements();
 
   const version = options.version ?? DEFAULT_VERSION;
+  const hasExplicitOrigin = Boolean(options.origin);
   const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
   const indexVersion = version === AUTO_INSTALL_VERSION ? AUTO_INSTALL_VERSION : version;
-  const indexUrl = options.indexUrl ?? `${origin}/widgets/term-index/${indexVersion}.json`;
+  const indexUrl = options.indexUrl ?? defaultTermIndexUrl(indexVersion, origin, hasExplicitOrigin);
   const root = normalizeRoot(options.root);
   validateSelector(root, options.messageSelector);
   const scanContext: ScanContext = {
@@ -792,13 +793,15 @@ export async function install(options: InstallOptions = {}): Promise<WidgetInsta
   }
 
   const id = `dao-widget-${state.nextInstanceId += 1}`;
-  const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin);
+  const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
+  const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin, appOrigin, index.assetOrigin);
   const registryKeys = registerRecords(
     id,
     index.records,
     allowedOrigins,
     origin,
     index.canonicalOrigin,
+    appOrigin,
   );
   const matcher = createTermMatcher(index);
   let scanScheduled = false;
@@ -939,6 +942,7 @@ export async function autoInstall(options: InstallOptions = {}): Promise<WidgetI
   }
 
   const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
+  const hasExplicitOrigin = Boolean(options.origin);
   const root = normalizeRoot(options.root);
   if (!hasTavernChatSurface(root) && !options.messageSelector?.trim()) {
     return undefined;
@@ -949,7 +953,7 @@ export async function autoInstall(options: InstallOptions = {}): Promise<WidgetI
     root,
     origin,
     version: options.version ?? AUTO_INSTALL_VERSION,
-    indexUrl: options.indexUrl ?? `${origin}/widgets/term-index/latest.json`,
+    indexUrl: options.indexUrl ?? defaultTermIndexUrl(AUTO_INSTALL_VERSION, origin, hasExplicitOrigin),
     messageSelector: options.messageSelector ?? DEFAULT_TAVERN_MESSAGE_SELECTOR,
     target: options.target ?? 'tavern-assistant-messages',
     tavernBridge: options.tavernBridge ?? resolveTavernBridge(),
@@ -1511,6 +1515,7 @@ function registerRecords(
   allowedOrigins: ReadonlySet<string>,
   origin: string,
   canonicalOrigin: string,
+  appOrigin: string,
 ): Set<string> {
   const registryKeys = new Set<string>();
 
@@ -1518,8 +1523,8 @@ function registerRecords(
     const key = registryKey(instanceId, record.id);
     recordRegistry.set(key, {
       record,
-      safeHref: sanitizeRecordLink(record.href, origin, canonicalOrigin, allowedOrigins),
-      safeEmbedHref: sanitizeRecordLink(record.embedHref, origin, canonicalOrigin, allowedOrigins),
+      safeHref: sanitizeRecordLink(record.href, appOrigin, canonicalOrigin, allowedOrigins),
+      safeEmbedHref: sanitizeRecordLink(record.embedHref, appOrigin, canonicalOrigin, allowedOrigins),
     });
     registryKeys.add(key);
   }
@@ -1657,6 +1662,19 @@ function removeTransientElementsForInstance(instanceId: string): void {
   });
 }
 
+function defaultTermIndexUrl(indexVersion: string, origin: string, hasExplicitOrigin: boolean): string {
+  if (hasExplicitOrigin) {
+    return `${origin}/scripts/prod/latest/term-index/${indexVersion}.json`;
+  }
+
+  const url = new URL(import.meta.url);
+  url.pathname = url.pathname.replace(
+    /\/daoyuan-term-widget(?:\.runtime)?(?:\.min)?\.js$/,
+    `/term-index/${indexVersion}.json`,
+  );
+  return url.href;
+}
+
 function copyOwnershipAttributes(source: Element, target: Element): void {
   for (const attribute of [WIDGET_ID_ATTRIBUTE, REGISTRY_KEY_ATTRIBUTE]) {
     const value = source.getAttribute(attribute);
@@ -1666,10 +1684,19 @@ function copyOwnershipAttributes(source: Element, target: Element): void {
   }
 }
 
-function allowedRecordOrigins(origin: string, canonicalOrigin: string): ReadonlySet<string> {
+function allowedRecordOrigins(
+  origin: string,
+  canonicalOrigin: string,
+  appOrigin: string,
+  assetOrigin?: string,
+): ReadonlySet<string> {
   const origins = new Set<string>();
   addAllowedOrigin(origins, origin);
   addAllowedOrigin(origins, canonicalOrigin);
+  addAllowedOrigin(origins, appOrigin);
+  if (assetOrigin) {
+    addAllowedOrigin(origins, assetOrigin);
+  }
   return origins;
 }
 

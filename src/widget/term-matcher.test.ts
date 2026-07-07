@@ -3,10 +3,12 @@ import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from './term-index';
 
 const termIndex: TermIndex = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   sourceVersion: 'v52',
   generatedAt: '2026-07-06T00:00:00.000Z',
   canonicalOrigin: 'https://daoyuan.mayuworld.com',
+  assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+  appOrigin: 'https://daoyuan.mayuworld.com',
   records: [
     {
       id: 'character:林雪',
