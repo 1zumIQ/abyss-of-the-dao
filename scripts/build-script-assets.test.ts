@@ -4,6 +4,39 @@ import os from 'node:os';
 import path from 'node:path';
 import { stubEnv, unstubAllEnvs } from '#test/helpers';
 import { buildScriptAssets, getScriptOutputPaths } from './build-script-assets';
+import {
+  type TermSummaryFile,
+  generateTermSummaries,
+  termSummaryOutputPath,
+} from './generate-term-summaries';
+
+const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
+
+function makeStrictSummaryRoot(): string {
+  const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
+  for (const version of concreteVersions) {
+    const source = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'data', 'term-summaries', `${version}.json`), 'utf8'),
+    ) as TermSummaryFile;
+    const strictFile: TermSummaryFile = {
+      ...source,
+      records: Object.fromEntries(Object.entries(source.records).map(([id, record]) => [
+        id,
+        {
+          ...record,
+          summary: record.kind === 'character' ? '道渊公开角色词条' : '道渊公开设定词条',
+          model: null,
+          generatedBy: 'manual',
+          qualityIssues: [],
+        },
+      ])),
+    };
+    const outputPath = termSummaryOutputPath(summaryRoot, version);
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, `${JSON.stringify(strictFile, null, 2)}\n`);
+  }
+  return summaryRoot;
+}
 
 describe('buildScriptAssets', () => {
   afterEach(() => {
@@ -12,10 +45,12 @@ describe('buildScriptAssets', () => {
 
   it('writes the channel latest package with schema v2 term indexes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
 
     try {
       await buildScriptAssets({
         outputRoot,
+        summaryRoot,
         channel: 'preview',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
@@ -35,13 +70,17 @@ describe('buildScriptAssets', () => {
         sourceVersion?: string;
         assetOrigin?: string;
         appOrigin?: string;
-        records?: unknown[];
+        records?: Array<{ kind?: string; summary?: string }>;
       };
       expect(latest.schemaVersion).toBe(2);
       expect(latest.sourceVersion).toBe('v52');
       expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
       expect(latest.appOrigin).toBe('https://daoyuan-preview.example.com');
       expect(latest.records?.length).toBeGreaterThan(0);
+      expect(latest.records?.find((record) => record.kind === 'character')?.summary)
+        .toBe('道渊公开角色词条');
+      expect(latest.records?.find((record) => record.kind === 'lore')?.summary)
+        .toBe('道渊公开设定词条');
 
       const manifest = JSON.parse(fs.readFileSync(paths.manifest, 'utf8')) as {
         schemaVersion?: number;
@@ -65,11 +104,13 @@ describe('buildScriptAssets', () => {
       });
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
     const build = jest.fn(async (options: { outfile: string; minify: boolean }) => {
       let contents: string;
       if (options.outfile.endsWith('daoyuan-term-widget.runtime.min.js')) {
@@ -87,6 +128,7 @@ describe('buildScriptAssets', () => {
     try {
       await buildScriptAssets({
         outputRoot,
+        summaryRoot,
         canonicalOrigin: 'https://daoyuan.mayuworld.com',
         assetOrigin: 'http://127.0.0.1:3000',
         appOrigin: 'http://127.0.0.1:3000',
@@ -113,11 +155,13 @@ describe('buildScriptAssets', () => {
       }));
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('uses production app and CDN origins for Vercel production website builds', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
     stubEnv('VERCEL_ENV', 'production');
     stubEnv('NEXT_PUBLIC_SITE_URL', '');
     stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
@@ -126,6 +170,7 @@ describe('buildScriptAssets', () => {
     try {
       await buildScriptAssets({
         outputRoot,
+        summaryRoot,
         bundleWidget: false,
       });
 
@@ -138,6 +183,50 @@ describe('buildScriptAssets', () => {
       expect(latest.appOrigin).toBe('https://daoyuan.mayuworld.com');
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects no-llm baseline summaries by default', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-baseline-'));
+
+    try {
+      await generateTermSummaries({
+        noLlm: true,
+        outputRoot: summaryRoot,
+      });
+
+      await expect(buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      })).rejects.toThrow('baseline term summary');
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects stale term summaries before writing term-index assets', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    const summaryPath = termSummaryOutputPath(summaryRoot, 'v52');
+    const summaryFile = JSON.parse(fs.readFileSync(summaryPath, 'utf8')) as TermSummaryFile;
+    const firstRecordId = Object.keys(summaryFile.records)[0];
+    summaryFile.records[firstRecordId].sourceHash = 'sha256:stale';
+    fs.writeFileSync(summaryPath, `${JSON.stringify(summaryFile, null, 2)}\n`);
+
+    try {
+      await expect(buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      })).rejects.toThrow('stale term summary');
+      expect(fs.existsSync(path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'term-index'))).toBe(false);
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 });
