@@ -61,6 +61,19 @@ type LocalPackageFile = {
   contentType: ScriptUpload['contentType'];
 };
 
+type TermIndexFile = {
+  assetOrigin?: string;
+  appOrigin?: string;
+  records?: Array<TermIndexRecord>;
+  [key: string]: unknown;
+};
+
+type TermIndexRecord = {
+  href?: string;
+  embedHref?: string;
+  [key: string]: unknown;
+};
+
 export function parsePublishScriptArgs(argv: string[]): PublishScriptArgs {
   const args: PublishScriptArgs = {
     channel: undefined as unknown as ScriptChannel,
@@ -194,7 +207,10 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     assetOrigin,
     appOrigin,
   });
-  const filesWithManifest = replaceManifestFile(files, manifest);
+  const filesWithManifest = replaceManifestFile(
+    rewriteTermIndexFiles(files, { assetOrigin, appOrigin }),
+    manifest,
+  );
 
   await uploadReleasePackage({
     channel,
@@ -398,6 +414,76 @@ function replaceManifestFile(files: LocalPackageFile[], manifest: ScriptReleaseM
       ? { ...file, bytes: manifestBytes }
       : file
   ));
+}
+
+function rewriteTermIndexFiles(
+  files: LocalPackageFile[],
+  {
+    assetOrigin,
+    appOrigin,
+  }: {
+    assetOrigin: string;
+    appOrigin: string;
+  },
+): LocalPackageFile[] {
+  return files.map((file) => (
+    isTermIndexFile(file.relativePath)
+      ? {
+        ...file,
+        bytes: Buffer.from(rewriteTermIndexJson(file.bytes.toString('utf8'), { assetOrigin, appOrigin })),
+      }
+      : file
+  ));
+}
+
+function isTermIndexFile(relativePath: string): boolean {
+  return relativePath.startsWith('term-index/') && relativePath.endsWith('.json');
+}
+
+function rewriteTermIndexJson(
+  source: string,
+  {
+    assetOrigin,
+    appOrigin,
+  }: {
+    assetOrigin: string;
+    appOrigin: string;
+  },
+): string {
+  const termIndex = JSON.parse(source) as TermIndexFile;
+  const rewritten: TermIndexFile = {
+    ...termIndex,
+    assetOrigin,
+    appOrigin,
+  };
+
+  if (Array.isArray(termIndex.records)) {
+    rewritten.records = termIndex.records.map((record) => rewriteTermIndexRecord(record, appOrigin));
+  }
+
+  return `${JSON.stringify(rewritten, null, 2)}\n`;
+}
+
+function rewriteTermIndexRecord(record: TermIndexRecord, appOrigin: string): TermIndexRecord {
+  return {
+    ...record,
+    href: rebaseSameSiteUrl(record.href, appOrigin),
+    embedHref: rebaseSameSiteUrl(record.embedHref, appOrigin),
+  };
+}
+
+function rebaseSameSiteUrl(value: string | undefined, appOrigin: string): string | undefined {
+  if (!value) {
+    return value;
+  }
+
+  try {
+    const url = new URL(value);
+    const nextOrigin = new URL(appOrigin).origin;
+    return `${nextOrigin}${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return value;
+  }
 }
 
 function manifestFilePaths(manifest: Partial<ScriptReleaseManifest>): string[] {
