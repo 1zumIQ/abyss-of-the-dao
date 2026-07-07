@@ -17,7 +17,126 @@
       color: #f5f0e8;
       margin: 0;
       min-block-size: 100dvh;
-      padding: 2rem;
+      padding: clamp(1rem, 4vw, 2.5rem);
+    }
+
+    a {
+      color: #8dd3c7;
+      text-decoration-color: rgba(141, 211, 199, 0.56);
+      text-underline-offset: 0.125rem;
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 0.125rem solid rgba(228, 200, 120, 0.72);
+      outline-offset: 0.125rem;
+    }
+
+    .c-fixture {
+      display: grid;
+      gap: 1.5rem;
+      inline-size: min(100%, 72rem);
+    }
+
+    .c-fixture__header {
+      display: grid;
+      gap: 0.375rem;
+    }
+
+    .c-fixture__title {
+      font-size: 1.25rem;
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .c-fixture__note {
+      color: #aaa08c;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      margin: 0;
+      max-inline-size: 50rem;
+    }
+
+    .c-fixture__layout {
+      align-items: start;
+      display: grid;
+      gap: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    }
+
+    .c-fixture__panel {
+      border: 0.0625rem solid rgba(255, 255, 255, 0.14);
+      border-radius: 0.5rem;
+      box-sizing: border-box;
+      display: grid;
+      gap: 1rem;
+      padding: 1rem;
+    }
+
+    .c-fixture__panel-title {
+      color: #f2ead8;
+      font-size: 1rem;
+      line-height: 1.3;
+      margin: 0;
+    }
+
+    .c-fixture__group {
+      display: grid;
+      gap: 0.625rem;
+    }
+
+    .c-fixture__group-title {
+      color: #e4c878;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0;
+      line-height: 1.3;
+      margin: 0;
+    }
+
+    .c-fixture__link-list,
+    .c-fixture__button-list {
+      display: grid;
+      gap: 0.5rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .c-fixture__link {
+      overflow-wrap: anywhere;
+    }
+
+    .c-fixture__button {
+      align-items: center;
+      background: rgba(18, 20, 15, 0.72);
+      border: 0.0625rem solid rgba(228, 200, 120, 0.4);
+      border-radius: 0.375rem;
+      box-sizing: border-box;
+      color: #e4c878;
+      cursor: pointer;
+      display: inline-flex;
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      inline-size: fit-content;
+      justify-content: center;
+      letter-spacing: 0;
+      line-height: 1.2;
+      min-block-size: 2rem;
+      padding-block: 0.375rem;
+      padding-inline: 0.625rem;
+      text-align: start;
+    }
+
+    .c-fixture__button:hover {
+      background: rgba(31, 31, 22, 0.9);
+      border-color: rgba(228, 200, 120, 0.68);
+      color: #f8e8aa;
+    }
+
+    .c-fixture__button:active {
+      transform: translateY(0.0625rem);
     }
 
     #chat {
@@ -54,26 +173,243 @@
 </head>
 
 <body>
-  <div id="chat">
-    <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
-      <div class="mes_text">林雪来到广寒宫，随后提到了境界体系。</div>
+  <main class="c-fixture">
+    <header class="c-fixture__header">
+      <h1 class="c-fixture__title">Tavern fixture</h1>
+      <p class="c-fixture__note">Static entrypoints, target routes, and iframe states for widget automation.</p>
+    </header>
+
+    <div class="c-fixture__layout">
+      <section class="c-fixture__panel" aria-labelledby="fixture-chat-title">
+        <h2 id="fixture-chat-title" class="c-fixture__panel-title">Chat surface</h2>
+        <div id="chat">
+          <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
+            <div class="mes_text">林雪来到广寒宫，随后提到了境界体系。</div>
+          </div>
+          <div id="assistant-alt" class="mes" mesid="5" is_user="false" is_system="false">
+            <div class="mes_text">王林来到广寒宫，随后提到了境界体系。</div>
+          </div>
+          <div id="user" class="mes" mesid="1" is_user="true" is_system="false">
+            <div class="mes_text">用户提到林雪不应被处理。</div>
+          </div>
+          <div id="system" class="mes" mesid="3" is_user="false" is_system="true">
+            <div class="mes_text">系统提到林雪不应被处理。</div>
+          </div>
+          <div id="hidden" class="mes" mesid="4" is_user="false" is_system="false" hidden>
+            <div class="mes_text">隐藏消息提到林雪不应被处理。</div>
+          </div>
+          <pre class="mes_text">林雪在代码块里不应被处理</pre>
+          <textarea class="mes_text">林雪在输入框里不应被处理</textarea>
+        </div>
+      </section>
+
+      <section class="c-fixture__panel" aria-labelledby="fixture-controls-title">
+        <h2 id="fixture-controls-title" class="c-fixture__panel-title">Iframe buttons</h2>
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Success</h3>
+          <ul class="c-fixture__button-list">
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="character-success"
+                data-fixture-src="/embed/v52/characters/%E6%9E%97%E9%9B%AA"
+                data-fixture-fallback-href="/v52/characters/%E6%9E%97%E9%9B%AA">
+                Open 林雪 embed
+              </button>
+            </li>
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="lore-success"
+                data-fixture-src="/embed/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB"
+                data-fixture-fallback-href="/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB">
+                Open 广寒宫 embed
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">404 and fallback</h3>
+          <ul class="c-fixture__button-list">
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="character-404"
+                data-fixture-src="/embed/v52/characters/%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E8%A7%92%E8%89%B2"
+                data-fixture-fallback-href="/v52/characters/%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E8%A7%92%E8%89%B2">
+                Open character 404 embed
+              </button>
+            </li>
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="lore-404"
+                data-fixture-src="/embed/v52/lore/%E5%8A%BF%E5%8A%9B/999-%E4%B8%8D%E5%AD%98%E5%9C%A8"
+                data-fixture-fallback-href="/v52/lore/%E5%8A%BF%E5%8A%9B/999-%E4%B8%8D%E5%AD%98%E5%9C%A8">
+                Open lore 404 embed
+              </button>
+            </li>
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="invalid-version-404"
+                data-fixture-src="/embed/not-a-version/characters/%E6%9E%97%E9%9B%AA"
+                data-fixture-fallback-href="/not-a-version/characters/%E6%9E%97%E9%9B%AA">
+                Open version 404 embed
+              </button>
+            </li>
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="forced-iframe-error"
+                data-fixture-src="/scripts/__missing-embed.html"
+                data-fixture-fallback-href="/scripts/__missing-embed.html"
+                data-fixture-force-error="true">
+                Force iframe error fallback
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Runner iframe</h3>
+          <button class="c-fixture__button" type="button" data-fixture-open-runner>Install from hidden iframe</button>
+        </div>
+      </section>
     </div>
-    <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
-      <div class="mes_text">王林来到广寒宫，随后提到了境界体系。</div>
-    </div>
-    <div id="user" class="mes" mesid="1" is_user="true" is_system="false">
-      <div class="mes_text">用户提到林雪不应被处理。</div>
-    </div>
-    <div id="system" class="mes" mesid="3" is_user="false" is_system="true">
-      <div class="mes_text">系统提到林雪不应被处理。</div>
-    </div>
-    <div id="hidden" class="mes" mesid="4" is_user="false" is_system="false" hidden>
-      <div class="mes_text">隐藏消息提到林雪不应被处理。</div>
-    </div>
-    <pre class="mes_text">林雪在代码块里不应被处理</pre>
-    <textarea class="mes_text">林雪在输入框里不应被处理</textarea>
-  </div>
+
+    <section class="c-fixture__panel" aria-labelledby="fixture-links-title">
+      <h2 id="fixture-links-title" class="c-fixture__panel-title">Links</h2>
+      <div class="c-fixture__layout">
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Fixture modes</h3>
+          <ul class="c-fixture__link-list">
+            <li><a class="c-fixture__link" href="/scripts/fixture.html" data-fixture-link>Auto install fixture</a></li>
+            <li><a class="c-fixture__link" href="/scripts/fixture.html?no-auto=1" data-fixture-link>No-auto fixture</a></li>
+          </ul>
+        </div>
+
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Prod script assets</h3>
+          <ul class="c-fixture__link-list">
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-term-widget.js" data-fixture-link>prod loader</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-term-widget.min.js" data-fixture-link>prod loader min</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-term-widget.runtime.js" data-fixture-link>prod runtime</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-term-widget.runtime.min.js" data-fixture-link>prod runtime min</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/manifest.json" data-fixture-link>prod manifest</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/term-index/latest.json" data-fixture-link>prod term-index latest</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/term-index/v49.json" data-fixture-link>prod term-index v49</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/term-index/v50.json" data-fixture-link>prod term-index v50</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/term-index/v51.json" data-fixture-link>prod term-index v51</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/term-index/v52.json" data-fixture-link>prod term-index v52</a></li>
+          </ul>
+        </div>
+
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Preview script assets</h3>
+          <ul class="c-fixture__link-list">
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-term-widget.js" data-fixture-link>preview loader</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-term-widget.min.js" data-fixture-link>preview loader min</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-term-widget.runtime.js" data-fixture-link>preview runtime</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-term-widget.runtime.min.js" data-fixture-link>preview runtime min</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/manifest.json" data-fixture-link>preview manifest</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/term-index/latest.json" data-fixture-link>preview term-index latest</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/term-index/v49.json" data-fixture-link>preview term-index v49</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/term-index/v50.json" data-fixture-link>preview term-index v50</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/term-index/v51.json" data-fixture-link>preview term-index v51</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/term-index/v52.json" data-fixture-link>preview term-index v52</a></li>
+          </ul>
+        </div>
+
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Widget term targets</h3>
+          <ul class="c-fixture__link-list">
+            <li><a class="c-fixture__link" href="/v52/characters/%E6%9E%97%E9%9B%AA" data-fixture-link>林雪 full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/v52/characters/%E6%9E%97%E9%9B%AA" data-fixture-link>林雪 embed page</a></li>
+            <li><a class="c-fixture__link" href="/v52/characters/%E7%8E%8B%E6%9E%97" data-fixture-link>王林 full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/v52/characters/%E7%8E%8B%E6%9E%97" data-fixture-link>王林 embed page</a></li>
+            <li><a class="c-fixture__link" href="/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB" data-fixture-link>广寒宫 full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB" data-fixture-link>广寒宫 embed page</a></li>
+            <li><a class="c-fixture__link" href="/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C" data-fixture-link>境界 full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C" data-fixture-link>境界 embed page</a></li>
+          </ul>
+        </div>
+
+        <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">404 targets</h3>
+          <ul class="c-fixture__link-list">
+            <li><a class="c-fixture__link" href="/v52/characters/%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E8%A7%92%E8%89%B2" data-fixture-link>missing character full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/v52/characters/%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E8%A7%92%E8%89%B2" data-fixture-link>missing character embed page</a></li>
+            <li><a class="c-fixture__link" href="/v52/lore/%E5%8A%BF%E5%8A%9B/999-%E4%B8%8D%E5%AD%98%E5%9C%A8" data-fixture-link>missing lore full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/v52/lore/%E5%8A%BF%E5%8A%9B/999-%E4%B8%8D%E5%AD%98%E5%9C%A8" data-fixture-link>missing lore embed page</a></li>
+            <li><a class="c-fixture__link" href="/not-a-version/characters/%E6%9E%97%E9%9B%AA" data-fixture-link>invalid version full page</a></li>
+            <li><a class="c-fixture__link" href="/embed/not-a-version/characters/%E6%9E%97%E9%9B%AA" data-fixture-link>invalid version embed page</a></li>
+            <li><a class="c-fixture__link" href="/scripts/__missing-embed.html" data-fixture-link>missing static iframe page</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
   <script type="module">
+    const runtimeModuleUrl = '/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?fixture-controls=1';
+    let runtimeLoadPromise;
+
+    function absoluteFixtureUrl(value) {
+      return new URL(value, window.location.href).href;
+    }
+
+    async function ensureFrameElement() {
+      runtimeLoadPromise ??= import(runtimeModuleUrl);
+      await runtimeLoadPromise;
+    }
+
+    function removeOpenFrames() {
+      document.querySelectorAll('dao-modal-frame').forEach((frame) => frame.remove());
+    }
+
+    function forceFrameError(frame) {
+      requestAnimationFrame(() => {
+        frame.shadowRoot?.querySelector('iframe')?.dispatchEvent(new Event('error'));
+      });
+    }
+
+    document.querySelectorAll('[data-fixture-open-embed]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        await ensureFrameElement();
+        removeOpenFrames();
+
+        const frame = document.createElement('dao-modal-frame');
+        frame.setAttribute('src', absoluteFixtureUrl(button.dataset.fixtureSrc));
+        frame.setAttribute('fallback-href', absoluteFixtureUrl(button.dataset.fixtureFallbackHref));
+        frame.setAttribute('data-fixture-scenario', button.dataset.fixtureScenario);
+        if (typeof frame.setReturnFocusElement === 'function') {
+          frame.setReturnFocusElement(button);
+        }
+        document.body.append(frame);
+
+        if (button.dataset.fixtureForceError === 'true') {
+          forceFrameError(frame);
+        }
+      });
+    });
+
+    document.querySelector('[data-fixture-open-runner]')?.addEventListener('click', () => {
+      const iframe = document.createElement('iframe');
+      iframe.hidden = true;
+      iframe.title = 'DaoYuan hidden runner fixture';
+      document.body.append(iframe);
+
+      const iframeDocument = iframe.contentDocument;
+      if (!iframeDocument) {
+        return;
+      }
+
+      iframeDocument.open();
+      iframeDocument.write(`<!doctype html>
+        <html>
+          <body>
+            <script type="module">
+              await import('/scripts/prod/latest/daoyuan-term-widget.min.js?runner-fixture=${Date.now()}');
+            <\/script>
+          </body>
+        </html>`);
+      iframeDocument.close();
+    });
+
     if (!new URLSearchParams(window.location.search).has('no-auto')) {
       const widgetUrl = new URL('/scripts/prod/latest/daoyuan-term-widget.min.js', window.location.href);
       widgetUrl.searchParams.set('fixture', String(Date.now()));
