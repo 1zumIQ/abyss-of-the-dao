@@ -348,10 +348,12 @@ describe('openAiCompatibleLlmClient', () => {
     }));
     const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as {
       model?: string;
+      reasoning_effort?: unknown;
       response_format?: unknown;
       messages?: Array<{ role: string; content: string }>;
     };
     expect(body.model).toBe('mock-model');
+    expect(body.reasoning_effort).toBe('xhigh');
     expect(body.response_format).toEqual({ type: 'json_object' });
     expect(body.messages?.[0]?.role).toBe('system');
     expect(body.messages?.[1]?.role).toBe('user');
@@ -360,5 +362,43 @@ describe('openAiCompatibleLlmClient', () => {
       title: '苏灿灿',
       existingSummary: '天命中二病少女',
     });
+  });
+
+  it('allows DAOYUAN_OPENAI_REASONING_EFFORT to override the default effort', async () => {
+    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: 'mock-model',
+        choices: [{ message: { content: '{"summary":"修士修为阶位体系"}' } }],
+      }),
+    } as Response);
+    const client = openAiCompatibleLlmClient({
+      DAOYUAN_OPENAI_API_KEY: 'secret-key',
+      DAOYUAN_OPENAI_BASE_URL: 'https://llm.example.com',
+      DAOYUAN_OPENAI_MODEL: 'mock-model',
+      DAOYUAN_OPENAI_REASONING_EFFORT: 'high',
+    }, fetchMock);
+
+    await client({
+      version: 'v52',
+      record: {
+        id: 'lore:境界体系:10',
+        kind: 'lore',
+        title: '境界',
+        terms: ['境界'],
+        summary: '修士修为阶位体系',
+        href: 'https://example.com',
+        embedHref: 'https://example.com/embed',
+      },
+      existingSummary: '境界体系 · 核心规则：境界序列',
+      publicContext: { category: '境界体系' },
+      fullDetailSource: '境界体系用于描述修为层次。',
+      attempt: 0,
+    });
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as {
+      reasoning_effort?: unknown;
+    };
+    expect(body.reasoning_effort).toBe('high');
   });
 });
