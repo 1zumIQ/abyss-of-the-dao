@@ -257,7 +257,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
         };
       }
 
-      const existingSummary = ignoreExistingSummaries ? record.summary.trim() : existing?.summary?.trim() || record.summary.trim();
+      const existingSummary = ignoreExistingSummaries ? '' : existing?.summary?.trim() || record.summary.trim();
       const currentIssues = diagnoseTermSummary(existingSummary, record.title);
       const stale = !existing || existing.sourceHash !== sourceHash || existing.promptVersion !== TERM_SUMMARY_PROMPT_VERSION;
       const invalid = currentIssues.length > 0 || (existing?.qualityIssues?.length ?? 0) > 0;
