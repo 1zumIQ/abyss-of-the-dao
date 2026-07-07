@@ -465,6 +465,7 @@ Supported options:
 --force-locked
 --dry-run
 --only-missing
+--ignore-existing-summaries
 ```
 
 Target selection:
@@ -490,6 +491,13 @@ Default LLM processing:
 `--dry-run` prints records that would change and reasons for change, then exits without writing.
 
 `--only-missing` processes only missing records and does not refresh stale records.
+
+`--ignore-existing-summaries` runs generation without consulting prior `data/term-summaries/*.json` records. In this mode the generator:
+
+- passes the current term-index baseline as `existingSummary`
+- does not skip because of prior valid, locked, manual, or LLM records
+- does not reuse cross-version prior records
+- does not seed incremental output files from prior summary files
 
 Runtime output:
 
