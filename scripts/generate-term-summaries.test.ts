@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { CharacterRecord } from '../src/domain/character';
 import type { LoreRecord } from '../src/domain/lore';
 import type { VersionKey } from '../src/config/versions';
+import { TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
 import {
   diagnoseTermSummary,
   formatTermSummaryProgressLine,
@@ -201,7 +202,7 @@ describe('generateTermSummaries', () => {
       expect(file).toMatchObject({
         schemaVersion: 1,
         version: 'v52',
-        promptVersion: 1,
+        promptVersion: TERM_SUMMARY_PROMPT_VERSION,
         maxSummaryChars: 36,
         generatedAt: '2026-07-05T05:11:44.000Z',
       });
