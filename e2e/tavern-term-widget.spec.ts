@@ -104,7 +104,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
     });
   });
 
-  await page.goto('/widgets/fixture.html');
+  await page.goto('/scripts/fixture.html');
 
   const message = page.locator('#assistant .mes_text');
   await expect(message.locator('dao-term').first()).toBeVisible();
@@ -122,7 +122,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
   const initialTermCount = await message.locator('dao-term').count();
   await page.evaluate(async () => {
-    await import('/widgets/daoyuan-term-widget.js?repeat=1');
+    await import('/scripts/prod/latest/daoyuan-term-widget.min.js?repeat=1');
   });
   await expect(message.locator('dao-term')).toHaveCount(initialTermCount);
 
@@ -158,7 +158,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 });
 
 test('Tavern widget keeps the popover near a term after host layout offsets', async ({ page }) => {
-  await page.goto('/widgets/fixture.html');
+  await page.goto('/scripts/fixture.html');
   await page.addStyleTag({
     content: `
       #chat {
@@ -191,7 +191,7 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
 });
 
 test('Tavern widget matches site markdown link styles for character and lore terms', async ({ page }) => {
-  await page.goto('/widgets/fixture.html');
+  await page.goto('/scripts/fixture.html');
   await expect(page.locator('#assistant .mes_text dao-term').first()).toBeVisible();
 
   const styles = await page.locator('#assistant .mes_text dao-term').evaluateAll((terms) => (
@@ -238,7 +238,7 @@ test('Tavern widget matches site markdown link styles for character and lore ter
 });
 
 test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {
-  await page.goto('/widgets/fixture.html?no-auto=1');
+  await page.goto('/scripts/fixture.html?no-auto=1');
 
   await expect(page.locator('#assistant dao-term')).toHaveCount(0);
 
@@ -255,7 +255,7 @@ test('Tavern widget installs into the parent page from a JS-Slash-Runner-like if
       <html>
         <body>
           <script type="module">
-            await import('/widgets/daoyuan-term-widget.js?iframe=1');
+            await import('/scripts/prod/latest/daoyuan-term-widget.min.js?iframe=1');
           </script>
         </body>
       </html>`);

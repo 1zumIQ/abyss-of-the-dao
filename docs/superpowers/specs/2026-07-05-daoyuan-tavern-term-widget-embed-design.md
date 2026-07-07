@@ -6,6 +6,8 @@ Updated: 2026-07-06
 
 This spec is the source of truth for adding a Daoyuan widget that can be injected into Tavern-style chat pages. If implementation details conflict with this document, update the spec first or stop for product clarification.
 
+Publishing update: `docs/superpowers/specs/2026-07-07-daoyuan-term-widget-script-release-design.md` supersedes this document's public widget publishing path details. The widget is now published under `/scripts`, not `/widgets`; this document still owns the product architecture and embed/modal behavior.
+
 ## Background
 
 The current site already has two related pieces of behavior:
@@ -85,13 +87,13 @@ This keeps the Tavern integration native and lightweight while preserving exact 
 The site exposes a browser script:
 
 ```text
-/widgets/daoyuan-term-widget.js
+/scripts/prod/latest/daoyuan-term-widget.min.js
 ```
 
 The script must be usable from a userscript manager or Tavern injection area:
 
 ```js
-await import('https://daoyuan.mayuworld.com/widgets/daoyuan-term-widget.js');
+await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
 
 That import is the default complete integration. Tavern users should not need to call `install()` manually for the standard SillyTavern / JS-Slash-Runner case.
@@ -99,11 +101,11 @@ That import is the default complete integration. Tavern users should not need to
 The same one-line contract must work in local development:
 
 ```js
-await import('http://127.0.0.1:3000/widgets/daoyuan-term-widget.js');
-await import('http://localhost:3000/widgets/daoyuan-term-widget.js');
+await import('http://127.0.0.1:3000/scripts/prod/latest/daoyuan-term-widget.min.js');
+await import('http://localhost:3000/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
 
-The script origin is inferred with `new URL(import.meta.url).origin`. Production origin must not be written as the default runtime origin. When the script is loaded from `127.0.0.1` or `localhost`, the default term index and embed URLs must also point at that same local origin.
+The static script asset origin is inferred with `new URL(import.meta.url).origin`. Production app origin must not be written as the default runtime origin. When the script is loaded from `127.0.0.1` or `localhost`, the default term index and embed URLs may point at that same local origin. CDN releases must read `appOrigin` from the term index so static assets can load from CDN while embed pages load from the Daoyuan app origin.
 
 The script defines:
 
@@ -135,10 +137,10 @@ The implementation should not depend on this selector alone. It must prefer Tave
 The site exposes generated JSON:
 
 ```text
-${assetOrigin}/widgets/term-index/v52.json
-${assetOrigin}/widgets/term-index/latest.json
-https://daoyuan.mayuworld.com/widgets/term-index/v52.json
-https://daoyuan.mayuworld.com/widgets/term-index/latest.json
+${assetOrigin}/scripts/prod/latest/term-index/v52.json
+${assetOrigin}/scripts/prod/latest/term-index/latest.json
+https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/term-index/v52.json
+https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/term-index/latest.json
 ```
 
 `latest.json` points at the default public version and may have a short cache lifetime. Versioned indexes are immutable and may use long-lived cache headers.
@@ -147,10 +149,12 @@ Schema:
 
 ```ts
 type TermIndex = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   sourceVersion: 'v49' | 'v50' | 'v51' | 'v52';
   generatedAt: string;
   canonicalOrigin: 'https://daoyuan.mayuworld.com';
+  assetOrigin: string;
+  appOrigin: string;
   records: TermRecord[];
 };
 
@@ -194,10 +198,10 @@ The index is generated from the same generated datasets that power the site. It 
 Runtime URL resolution rules:
 
 1. `assetOrigin` defaults to `new URL(import.meta.url).origin`.
-2. `indexUrl` defaults to `${assetOrigin}/widgets/term-index/latest.json` for auto-install.
-3. Versioned manual installs may use `${assetOrigin}/widgets/term-index/${version}.json`.
-4. Relative `href` and `embedHref` values resolve against `assetOrigin`.
-5. Absolute URLs whose origin equals `canonicalOrigin` are rebased to `assetOrigin` when they point at same-site Daoyuan routes.
+2. `indexUrl` defaults to a package-relative `/term-index/latest.json` path for auto-install.
+3. Versioned manual installs may use the package-relative `/term-index/${version}.json` path.
+4. Relative `href` and `embedHref` values resolve against `appOrigin`.
+5. Absolute URLs whose origin equals `canonicalOrigin` are rebased to `appOrigin` when they point at same-site Daoyuan routes.
 6. The production origin may remain an allowlisted canonical origin for security checks, but it must not be the default fetch or iframe origin when the widget script was loaded locally.
 
 This contract lets development use local widget assets, local term indexes, and local embed pages without production deployment.

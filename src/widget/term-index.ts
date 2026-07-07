@@ -9,10 +9,12 @@ import { markdownPlainTextSummary } from '../domain/markdownSummary';
 export type TermKind = 'character' | 'lore';
 
 export type TermIndex = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   sourceVersion: VersionKey;
   generatedAt: string;
   canonicalOrigin: string;
+  assetOrigin: string;
+  appOrigin: string;
   records: TermRecord[];
 };
 
@@ -34,24 +36,30 @@ export type BuildTermIndexInput = {
   version: VersionKey;
   generatedAt: string;
   canonicalOrigin: string;
+  assetOrigin: string;
+  appOrigin: string;
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
 };
 
 export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
   const canonicalOrigin = normalizeOrigin(input.canonicalOrigin);
+  const assetOrigin = normalizeOrigin(input.assetOrigin);
+  const appOrigin = normalizeOrigin(input.appOrigin);
   const characterRecords = input.characters
     .filter((character) => character.enabled)
-    .map((character) => buildCharacterTermRecord(input.version, canonicalOrigin, character));
+    .map((character) => buildCharacterTermRecord(input.version, appOrigin, character));
   const loreRecords = input.loreEntries
     .filter((entry) => entry.enabled)
-    .map((entry) => buildLoreTermRecord(input.version, canonicalOrigin, entry));
+    .map((entry) => buildLoreTermRecord(input.version, appOrigin, entry));
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sourceVersion: input.version,
     generatedAt: input.generatedAt,
     canonicalOrigin,
+    assetOrigin,
+    appOrigin,
     records: [...characterRecords, ...loreRecords],
   };
 }

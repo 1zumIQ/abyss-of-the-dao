@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "channel": "prod",
+  "releaseId": "local",
+  "gitSha": "local",
+  "sourceVersion": "v52",
+  "generatedAt": "2026-07-07T02:56:02.050Z",
+  "assetOrigin": "http://127.0.0.1:3000",
+  "appOrigin": "http://127.0.0.1:3000",
+  "cache": {
+    "latest": "public, max-age=60, s-maxage=300, stale-while-revalidate=86400",
+    "release": "public, max-age=31536000, immutable"
+  },
+  "files": {
+    "loader": "daoyuan-term-widget.js",
+    "loaderMin": "daoyuan-term-widget.min.js",
+    "runtime": "daoyuan-term-widget.runtime.js",
+    "runtimeMin": "daoyuan-term-widget.runtime.min.js",
+    "termIndexLatest": "term-index/latest.json",
+    "termIndexes": [
+      "term-index/v49.json",
+      "term-index/v50.json",
+      "term-index/v51.json",
+      "term-index/v52.json"
+    ]
+  }
+}

@@ -9,6 +9,15 @@ type PackageJson = {
 const packageJson = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as PackageJson;
 
 describe('package scripts', () => {
+  it('uses script build and publish commands for the external term widget release flow', () => {
+    expect(packageJson.scripts?.['build:script']).toBe('tsx scripts/build-script-assets.ts');
+    expect(packageJson.scripts?.['publish:script']).toBe('tsx scripts/publish-script-assets.ts');
+    expect(packageJson.scripts?.['release:script:prod']).toBe('tsx scripts/release-script-assets.ts --channel prod');
+    expect(packageJson.scripts?.['release:script:preview']).toBe('tsx scripts/release-script-assets.ts --channel preview');
+    expect(packageJson.scripts?.build).toContain('pnpm build:script');
+    expect(packageJson.scripts?.build).not.toContain('build:widget');
+  });
+
   it('provides a clean Vercel dev restart for stale Next dev cache', () => {
     const script = packageJson.scripts?.['dev:clean'] ?? '';
 
