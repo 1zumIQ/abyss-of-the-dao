@@ -25,6 +25,10 @@ describe('lore route helpers', () => {
 
   it('parses and validates canonical category and entry segments strictly', () => {
     expect(decodeLoreRouteSegment('%E5%A2%83%E7%95%8C')).toBe('境界');
+    expect(parseLoreEntrySlug('0-NPC%E4%BA%BA%E7%89%A9%E7%94%9F%E6%88%90%E8%A7%84%E5%88%99')).toEqual({
+      id: 0,
+      title: 'NPC人物生成规则',
+    });
     expect(parseLoreEntrySlug('10-%E5%A2%83%E7%95%8C')).toEqual({ id: 10, title: '境界' });
     expect(parseLoreEntrySlug('abc-境界')).toBeNull();
     expect(parseLoreEntrySlug('10')).toBeNull();

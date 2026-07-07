@@ -40,7 +40,7 @@ export function parseLoreEntrySlug(value: string): { id: number; title: string }
   if (separatorIndex <= 0 || separatorIndex === decoded.length - 1) return null;
 
   const id = Number.parseInt(decoded.slice(0, separatorIndex), 10);
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  if (!Number.isSafeInteger(id) || id < 0) return null;
 
   return {
     id,
