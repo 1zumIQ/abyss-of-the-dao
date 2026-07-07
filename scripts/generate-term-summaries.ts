@@ -142,6 +142,7 @@ export type TermSummaryProgressEvent =
 
 export type GenerateTermSummariesOptions = {
   versions?: VersionKey[];
+  recordIds?: string[];
   noLlm?: boolean;
   dryRun?: boolean;
   force?: boolean;
@@ -188,6 +189,7 @@ type ProcessedTermSummaryRecord = {
 
 type ParsedGenerateArgs = Required<Pick<GenerateTermSummariesOptions, 'noLlm' | 'dryRun' | 'force' | 'forceLocked' | 'onlyMissing' | 'concurrency' | 'ignoreExistingSummaries'>> & {
   versions?: VersionKey[];
+  recordIds: string[];
 };
 
 type OpenAiCompatibleEnv = {
@@ -207,6 +209,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
   const ignoreExistingSummaries = options.ignoreExistingSummaries ?? false;
   const now = options.now ?? (() => new Date());
   const versions = options.versions ?? [...CONCRETE_VERSION_KEYS];
+  const requestedRecordIds = Array.from(new Set((options.recordIds ?? []).map((recordId) => recordId.trim()).filter(Boolean)));
   const contexts = versions.map((version) => buildTermSummaryContext(version, datasetRoot));
   const existingFiles = new Map<VersionKey, ExistingSummaryFile>();
   if (!ignoreExistingSummaries) {
@@ -214,22 +217,55 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
       existingFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
     }
   }
+  const preservationFiles = new Map<VersionKey, ExistingSummaryFile>();
+  if (requestedRecordIds.length > 0) {
+    for (const version of versions) {
+      preservationFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
+    }
+  }
+
+  const remainingRequestedRecordIds = new Set(requestedRecordIds);
+  const recordsByVersion = new Map<VersionKey, TermRecord[]>();
+  for (const context of contexts) {
+    const selectedRecords = requestedRecordIds.length === 0
+      ? context.records
+      : context.records.filter((record) => requestedRecordIds.includes(record.id));
+    for (const record of selectedRecords) {
+      remainingRequestedRecordIds.delete(record.id);
+    }
+    recordsByVersion.set(context.version, selectedRecords);
+  }
+  if (remainingRequestedRecordIds.size > 0) {
+    throw new Error(`Unknown record ids for selected versions: ${Array.from(remainingRequestedRecordIds).join(', ')}`);
+  }
 
   const reuseCandidates = ignoreExistingSummaries ? new Map<string, { version: VersionKey; record: TermSummaryRecord }>() : collectReuseCandidates(existingFiles);
   const result: GenerateTermSummariesResult = { versions: [] };
 
   for (const context of contexts) {
+    const selectedRecords = recordsByVersion.get(context.version) ?? [];
+    if (selectedRecords.length === 0) {
+      continue;
+    }
     const existingFile = existingFiles.get(context.version) ?? {};
+    const preservationFile = preservationFiles.get(context.version) ?? existingFile;
     const generatedAt = noLlm ? context.generatedAt : now().toISOString();
     const outputPath = termSummaryOutputPath(outputRoot, context.version);
-    const recordIds = new Set(context.records.map((record) => record.id));
+    const allRecordIds = new Set(context.records.map((record) => record.id));
+    if (requestedRecordIds.length > 0 && !preservationFile.records) {
+      throw new Error(`Scoped record reruns require an existing summary file: ${outputPath}`);
+    }
     const file: TermSummaryFile = {
       schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
       version: context.version,
       promptVersion: TERM_SUMMARY_PROMPT_VERSION,
       maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
       generatedAt,
-      records: ignoreExistingSummaries ? {} : seedExistingRecords(existingFile.records, recordIds),
+      records: requestedRecordIds.length > 0
+        ? seedExistingRecords(preservationFile.records, allRecordIds)
+        : ignoreExistingSummaries
+          ? {}
+          : seedExistingRecords(existingFile.records, allRecordIds),
     };
     let changedCount = 0;
     let skippedCount = 0;
@@ -239,7 +275,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
       type: 'version-start',
       version: context.version,
       outputPath,
-      total: context.records.length,
+      total: selectedRecords.length,
     });
 
     const processRecord = async (record: TermRecord): Promise<ProcessedTermSummaryRecord> => {
@@ -341,7 +377,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     };
 
     const processedRecords = await mapWithConcurrency(
-      context.records,
+      selectedRecords,
       Math.max(1, options.concurrency ?? 4),
       async (record) => {
         const processed = await processRecord(record);
@@ -362,7 +398,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
           kind: record.kind,
           title: record.title,
           index: completedCount,
-          total: context.records.length,
+          total: selectedRecords.length,
           action: processed.action,
           summary: processed.record.summary,
           changedCount,
@@ -373,7 +409,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
       },
     );
 
-    context.records.forEach((record, index) => {
+    selectedRecords.forEach((record, index) => {
       file.records[record.id] = processedRecords[index];
     });
     file.records = sortRecordMap(file.records);
@@ -384,7 +420,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     const versionResult = {
       version: context.version,
       outputPath,
-      recordCount: context.records.length,
+      recordCount: selectedRecords.length,
       changedCount,
       skippedCount,
       written: !dryRun,
@@ -452,6 +488,7 @@ export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs
     onlyMissing: false,
     ignoreExistingSummaries: false,
     concurrency: 4,
+    recordIds: [],
   };
   let all = false;
   const versions: VersionKey[] = [];
@@ -464,6 +501,10 @@ export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs
       versions.push(parseVersion(requireValue(arg, argv[++index])));
     } else if (arg.startsWith('--version=')) {
       versions.push(parseVersion(arg.slice('--version='.length)));
+    } else if (arg === '--record-id') {
+      args.recordIds.push(parseRecordId(requireValue(arg, argv[++index])));
+    } else if (arg.startsWith('--record-id=')) {
+      args.recordIds.push(parseRecordId(arg.slice('--record-id='.length)));
     } else if (arg === '--no-llm') {
       args.noLlm = true;
     } else if (arg === '--dry-run') {
@@ -498,6 +539,7 @@ export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs
   } else if (!args.noLlm) {
     throw new Error('LLM generation requires --all or --version');
   }
+  args.recordIds = Array.from(new Set(args.recordIds));
 
   return args;
 }
@@ -946,6 +988,14 @@ function requireValue(flag: string, value: string | undefined): string {
   return value;
 }
 
+function parseRecordId(value: string): string {
+  const recordId = value.trim();
+  if (!recordId) {
+    throw new Error(`Invalid record id: ${value}`);
+  }
+  return recordId;
+}
+
 function requireEnv(value: string | undefined, key: string): string {
   if (!value?.trim()) {
     throw new Error(`Missing ${key}`);
@@ -963,6 +1013,7 @@ function printHelp(): void {
   pnpm generate:term-summaries --all
   pnpm generate:term-summaries --version v52
   pnpm generate:term-summaries --version v52 --ignore-existing-summaries
+  pnpm generate:term-summaries --version v52 --record-id character:海伊 --record-id lore:功法神通:162
 `);
 }
 

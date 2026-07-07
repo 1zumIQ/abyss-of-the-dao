@@ -51,6 +51,24 @@ const baseLore: LoreRecord = {
   rawText: '境界体系用于描述修为层次。\n\n第二段不应进入短摘要。',
 };
 
+const secondCharacter: CharacterRecord = {
+  ...baseCharacter,
+  id: 2,
+  name: '海伊',
+  aliases: [],
+  description: '广寒宫弟子，寡言而谨慎。',
+  rawText: '海伊，广寒宫弟子，寡言而谨慎。',
+};
+
+const secondLore: LoreRecord = {
+  ...baseLore,
+  id: 27,
+  category: '地点',
+  title: '中央神州',
+  keys: ['中央神州'],
+  rawText: '中央神州是玄天界中央的人族大陆。\n\n第二段不应进入短摘要。',
+};
+
 function makeTempRoot(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-term-summary-'));
 }
@@ -109,6 +127,19 @@ describe('parseGenerateTermSummaryArgs', () => {
       versions: ['v52'],
       force: true,
       ignoreExistingSummaries: true,
+    });
+  });
+
+  it('parses repeated --record-id values', () => {
+    expect(parseGenerateTermSummaryArgs([
+      '--version',
+      'v52',
+      '--record-id',
+      'character:海伊',
+      '--record-id=lore:功法神通:162',
+    ])).toMatchObject({
+      versions: ['v52'],
+      recordIds: ['character:海伊', 'lore:功法神通:162'],
     });
   });
 });
@@ -427,6 +458,83 @@ describe('generateTermSummaries', () => {
         summary: '散修少女，自称天命所归。',
         generatedBy: 'llm',
       });
+    } finally {
+      fs.rmSync(datasetRoot, { recursive: true, force: true });
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('processes only selected record ids and preserves the rest of the file', async () => {
+    const datasetRoot = makeTempRoot();
+    const outputRoot = makeTempRoot();
+    writeDataset(datasetRoot, 'v52', [baseCharacter, secondCharacter], [baseLore, secondLore]);
+    await generateTermSummaries({
+      versions: ['v52'],
+      noLlm: true,
+      datasetRoot,
+      outputRoot,
+      now: () => fixtureNow,
+    });
+    const llmClient = jest.fn<TermSummaryLlmClient>()
+      .mockResolvedValueOnce({ summary: '散修少女，自称天命所归。', model: 'mock-model' })
+      .mockResolvedValueOnce({ summary: '玄天界中央的人族大陆', model: 'mock-model' });
+
+    try {
+      await generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        recordIds: ['character:苏灿灿', 'lore:地点:27'],
+        now: () => fixtureNow,
+      });
+
+      expect(llmClient).toHaveBeenCalledTimes(2);
+      expect(llmClient).toHaveBeenNthCalledWith(1, expect.objectContaining({
+        record: expect.objectContaining({ id: 'character:苏灿灿' }),
+      }));
+      expect(llmClient).toHaveBeenNthCalledWith(2, expect.objectContaining({
+        record: expect.objectContaining({ id: 'lore:地点:27' }),
+      }));
+
+      const file = readSummaryFile(outputRoot, 'v52');
+      expect(Object.keys(file.records)).toHaveLength(4);
+      expect(file.records['character:苏灿灿']).toMatchObject({
+        summary: '散修少女，自称天命所归。',
+        generatedBy: 'llm',
+      });
+      expect(file.records['lore:地点:27']).toMatchObject({
+        summary: '玄天界中央的人族大陆',
+        generatedBy: 'llm',
+      });
+      expect(file.records['character:海伊']).toMatchObject({
+        summary: '广寒宫弟子，寡言而谨慎。',
+        generatedBy: 'no-llm-baseline',
+      });
+      expect(file.records['lore:境界体系:10']).toMatchObject({
+        summary: '境界体系 · 境界体系用于描述修为层次。',
+        generatedBy: 'no-llm-baseline',
+      });
+    } finally {
+      fs.rmSync(datasetRoot, { recursive: true, force: true });
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when a requested record id is missing from the selected versions', async () => {
+    const datasetRoot = makeTempRoot();
+    const outputRoot = makeTempRoot();
+    writeDataset(datasetRoot, 'v52');
+
+    try {
+      await expect(generateTermSummaries({
+        versions: ['v52'],
+        datasetRoot,
+        outputRoot,
+        recordIds: ['character:不存在'],
+        llmClient: jest.fn<TermSummaryLlmClient>(),
+        now: () => fixtureNow,
+      })).rejects.toThrow('Unknown record ids for selected versions: character:不存在');
     } finally {
       fs.rmSync(datasetRoot, { recursive: true, force: true });
       fs.rmSync(outputRoot, { recursive: true, force: true });
