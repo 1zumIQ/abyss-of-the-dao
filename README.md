@@ -1,6 +1,6 @@
 # 维护手册
 
-站点运行时的人物 / 设定 / 运势数据只来自 `src/gen/datasets`。但“新增版本维护”现在不只是一条 `build:data` 链路，还同时涉及：
+站点运行时的人物 / 设定 / 运势数据只来自 `src/gen/datasets`。维护新版本时，同时要处理以下几类文件和产物：
 
 - 原始输入：`data/《道渊》X.Y版本.json`
 - 图片 sidecar manifest：`data/image-assets.json`
@@ -8,7 +8,7 @@
 - 站点运行时输出：`src/gen/datasets/<version>`
 - widget / script 本地镜像输出：`public/scripts/<channel>/latest`（构建产物，默认不提交）
 
-下面的流程面向“新增一个未来版本”。示例统一使用 `5.3` / `v53`。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
+下面的流程统一用 `5.3` / `v53` 举例。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
 
 ## 新版本接入流程
 
@@ -31,7 +31,7 @@
    - 如果不打算立刻把它设为默认版本，就不要改 `LATEST_CONCRETE_VERSION`。这会直接影响根路由默认版本，以及 `/scripts/*/term-index/latest.json` 指向的默认数据版本。
    - 不要随手改 `LEGACY_SHARE_VERSION_KEY`；它是旧分享 payload 缺版本时的兼容 fallback，只有产品明确决定迁移旧分享语义时才改。
 
-3. 补齐显式版本映射和固定对象形状。
+3. 维护显式版本映射和固定对象形状。
 
    更新 `scripts/build-data.ts`：
 
@@ -117,7 +117,7 @@
 
 7. 生成并维护术语摘要文件。
 
-   `pnpm build:script` 和 `pnpm build` 现在会严格依赖 `data/term-summaries/<version>.json`。新增版本后，至少要补出：
+   `pnpm build:script` 和 `pnpm build` 严格依赖 `data/term-summaries/<version>.json`。维护 `v53` 时，至少要准备：
 
    ```bash
    data/term-summaries/v53.json
@@ -185,7 +185,7 @@
 
 9. 验证。
 
-   新增版本后，至少跑下面这些命令：
+   维护 `v53` 时，至少跑下面这些命令：
 
    ```bash
    pnpm build:data
@@ -224,7 +224,7 @@
 
 10. 提交和部署。
 
-   新版本通常需要提交：
+   维护 `v53` 时，通常需要提交：
 
    - `data/《道渊》5.3版本.json`
    - `data/image-assets.json`
