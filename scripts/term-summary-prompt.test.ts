@@ -1,6 +1,22 @@
 import { TERM_SUMMARY_SYSTEM_PROMPT } from './term-summary-prompt';
 
 describe('TERM_SUMMARY_SYSTEM_PROMPT', () => {
+  it('frames summaries for Tavern RP term jumps instead of wiki authors', () => {
+    const goodExamples = TERM_SUMMARY_SYSTEM_PROMPT.split('## 好例子：')[1]?.split('## 坏例子：')[0] ?? '';
+    const badExamples = TERM_SUMMARY_SYSTEM_PROMPT.split('## 坏例子：')[1] ?? '';
+
+    expect(TERM_SUMMARY_SYSTEM_PROMPT).toContain('酒馆 RP 文本里的跳转词条');
+    expect(TERM_SUMMARY_SYSTEM_PROMPT).toContain('读者是正在 RP 道渊的用户');
+    expect(TERM_SUMMARY_SYSTEM_PROMPT).toContain('不要从创作者、设定维护者或 wiki 编写者角度写');
+    expect(goodExamples).toContain('死亡 -> 身死多难挽回，行险前需留好退路。');
+    expect(goodExamples).toContain('功法生成 -> 自创功法需契合本源、品阶与用途。');
+    expect(goodExamples).not.toContain('死亡 -> 无主角光环庇护，死亡通常不可逆。');
+    expect(goodExamples).not.toContain('功法生成 -> 按品阶、本源与用途创设功法神通。');
+
+    expect(badExamples).toContain('死亡 -> 无主角光环庇护，死亡通常不可逆。');
+    expect(badExamples).toContain('功法生成 -> 按品阶、本源与用途创设功法神通。');
+  });
+
   it('guides rule and mechanism summaries toward content instead of title expansion', () => {
     const goodExamples = TERM_SUMMARY_SYSTEM_PROMPT.split('## 好例子：')[1]?.split('## 坏例子：')[0] ?? '';
     const badExamples = TERM_SUMMARY_SYSTEM_PROMPT.split('## 坏例子：')[1] ?? '';
