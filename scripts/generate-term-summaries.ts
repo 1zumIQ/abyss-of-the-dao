@@ -934,7 +934,7 @@ function containsMarkdownOrHtml(value: string): boolean {
 }
 
 function possiblySensitiveOrSpoiler(value: string): boolean {
-  return /情趣|内衣|性交|性奴|双修|炉鼎|露骨|私下|隐藏身份|真实身份|实为|傀儡|背后|真相|守节|活寡妇/.test(value);
+  return /情趣|内衣|性交|性奴|双修|炉鼎|露骨|私下|隐藏身份|真实身份|实为|背后|真相|守节|活寡妇/.test(value);
 }
 
 function looksLikeTitleExpansion(value: string, title: string): boolean {

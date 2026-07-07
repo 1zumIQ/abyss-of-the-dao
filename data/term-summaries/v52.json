@@ -3,7 +3,7 @@
   "version": "v52",
   "promptVersion": 1,
   "maxSummaryChars": 36,
-  "generatedAt": "2026-07-07T07:23:53.111Z",
+  "generatedAt": "2026-07-07T07:52:55.873Z",
   "records": {
     "character:敖凌霜": {
       "kind": "character",
@@ -305,14 +305,13 @@
     "character:海伊": {
       "kind": "character",
       "title": "海伊",
-      "summary": "身高约150cm。胸部丰满，臀部挺翘。",
+      "summary": "天品冰灵根散修，擅使玄冰傀儡。",
       "sourceHash": "sha256:a571218dfe114feee9fa8a26c9b9b6ec912acc16a62b05abbda3d349dba7ac30",
       "promptVersion": 1,
-      "model": null,
-      "generatedBy": "no-llm-baseline",
-      "updatedAt": "2026-07-05T05:11:44.000Z",
-      "qualityIssues": [],
-      "copiedFrom": "v50"
+      "model": "gpt-5.5",
+      "generatedBy": "llm",
+      "updatedAt": "2026-07-07T07:52:55.873Z",
+      "qualityIssues": []
     },
     "character:韩立": {
       "kind": "character",
@@ -2110,15 +2109,13 @@
     "lore:功法神通:162": {
       "kind": "lore",
       "title": "替死傀儡术",
-      "summary": "功法神通 · 替死傀儡术 · 宋文专属设定",
+      "summary": "以傀儡代受致命伤并助主人脱身的保命秘术",
       "sourceHash": "sha256:a87ddbfa814dc7eab3058450766caffb9e4d4ffcb149e58456a5c878d6ab2512",
       "promptVersion": 1,
-      "model": null,
-      "generatedBy": "no-llm-baseline",
-      "updatedAt": "2026-07-05T05:11:44.000Z",
-      "qualityIssues": [
-        "possibly_sensitive_or_spoiler"
-      ]
+      "model": "gpt-5.5",
+      "generatedBy": "llm",
+      "updatedAt": "2026-07-07T07:52:55.873Z",
+      "qualityIssues": []
     },
     "lore:功法神通:163": {
       "kind": "lore",
