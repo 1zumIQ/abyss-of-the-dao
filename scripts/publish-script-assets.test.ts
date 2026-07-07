@@ -51,6 +51,48 @@ function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
   return root;
 }
 
+function makePackageRootWithLocalhostTermIndex(channel: 'prod' | 'preview' = 'prod'): string {
+  const root = makePackageRoot(channel);
+  const packageRoot = path.join(root, 'public', 'scripts', channel, 'latest');
+  const termIndex = {
+    schemaVersion: 2,
+    sourceVersion: 'v52',
+    generatedAt: '2026-07-07T00:00:00.000Z',
+    canonicalOrigin: 'https://daoyuan.mayuworld.com',
+    assetOrigin: 'http://127.0.0.1:3000',
+    appOrigin: 'http://127.0.0.1:3000',
+    records: [
+      {
+        id: 'character:林雪',
+        kind: 'character',
+        title: '林雪',
+        terms: ['林雪'],
+        summary: '广寒宫圣女',
+        href: 'http://127.0.0.1:3000/v52/characters/%E6%9E%97%E9%9B%AA',
+        embedHref: 'http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+        priority: 10,
+      },
+      {
+        id: 'lore:境界体系:10',
+        kind: 'lore',
+        title: '境界',
+        terms: ['境界'],
+        summary: '境界体系 · 一阶',
+        href: 'http://127.0.0.1:3000/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        embedHref: 'http://127.0.0.1:3000/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        category: '境界体系',
+        priority: 20,
+      },
+    ],
+  };
+
+  for (const relativePath of ['term-index/latest.json', 'term-index/v52.json']) {
+    fs.writeFileSync(path.join(packageRoot, relativePath), JSON.stringify(termIndex));
+  }
+
+  return root;
+}
+
 describe('parsePublishScriptArgs', () => {
   it('requires an explicit preview app origin', () => {
     expect(() => parsePublishScriptArgs(['--channel', 'preview'])).toThrow(
@@ -166,6 +208,49 @@ describe('publishScriptAssets', () => {
     expect(uploads.every((upload) => upload.key.startsWith('scripts/preview/'))).toBe(true);
     expect(uploads.some((upload) => upload.key.startsWith('scripts/prod/'))).toBe(false);
     expect(purge).not.toHaveBeenCalled();
+  });
+
+  it('rewrites uploaded term index origins and same-site record URLs to the publish-time origins', async () => {
+    const outputRoot = makePackageRootWithLocalhostTermIndex();
+    const uploads = new Map<string, string>();
+
+    try {
+      await publishScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        appOrigin: 'https://daoyuan.mayuworld.com',
+        assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        purge: false,
+        getGitStatus: async () => '',
+        uploadObject: async (upload) => {
+          uploads.set(upload.key, upload.bytes.toString('utf8'));
+        },
+        objectExists: async (key) => uploads.has(key),
+      });
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+
+    const latestIndex = JSON.parse(uploads.get('scripts/prod/latest/term-index/latest.json') ?? 'null') as {
+      assetOrigin?: string;
+      appOrigin?: string;
+      records?: Array<{ href?: string; embedHref?: string }>;
+    };
+
+    expect(latestIndex.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
+    expect(latestIndex.appOrigin).toBe('https://daoyuan.mayuworld.com');
+    expect(latestIndex.records).toEqual([
+      expect.objectContaining({
+        href: 'https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+      }),
+      expect.objectContaining({
+        href: 'https://daoyuan.mayuworld.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+      }),
+    ]);
   });
 
   it('logs a dry-run plan without uploading or purging', async () => {
