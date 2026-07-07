@@ -11,6 +11,7 @@ const packageJson = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json
 describe('package scripts', () => {
   it('uses script build and publish commands for the external term widget release flow', () => {
     expect(packageJson.scripts?.['build:script']).toBe('tsx scripts/build-script-assets.ts');
+    expect(packageJson.scripts?.['generate:term-summaries']).toBe('tsx scripts/generate-term-summaries.ts');
     expect(packageJson.scripts?.['publish:script']).toBe('tsx scripts/publish-script-assets.ts');
     expect(packageJson.scripts?.['release:script:prod']).toBe('tsx scripts/release-script-assets.ts --channel prod');
     expect(packageJson.scripts?.['release:script:preview']).toBe('tsx scripts/release-script-assets.ts --channel preview');
@@ -25,5 +26,14 @@ describe('package scripts', () => {
     expect(script).toContain('mv .next/dev "/tmp/daoyuan-next-dev-$(date +%Y%m%d%H%M%S)"');
     expect(script).toContain('pnpm exec vercel dev --listen 127.0.0.1:3000');
     expect(script).not.toContain('rm -rf');
+  });
+
+  it('keeps real term-summary provider tests opt-in', () => {
+    const script = packageJson.scripts?.['test:term-summaries:provider'] ?? '';
+
+    expect(script).toContain('DAOYUAN_TEST_OPENAI_PROVIDER=1');
+    expect(script).toContain('scripts/generate-term-summaries.provider.test.ts');
+    expect(packageJson.scripts?.test).not.toContain('DAOYUAN_TEST_OPENAI_PROVIDER');
+    expect(packageJson.scripts?.test).not.toContain('generate-term-summaries.provider');
   });
 });

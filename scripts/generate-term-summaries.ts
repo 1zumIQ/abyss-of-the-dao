@@ -1,0 +1,827 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CONCRETE_VERSION_KEYS, type VersionKey } from '../src/config/versions';
+import type { CharacterRecord } from '../src/domain/character';
+import type { LoreRecord } from '../src/domain/lore';
+import { buildTermIndex, type TermRecord } from '../src/widget/term-index';
+import {
+  TERM_SUMMARY_PROMPT_VERSION,
+  TERM_SUMMARY_SYSTEM_PROMPT,
+} from './term-summary-prompt';
+
+const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+export const TERM_SUMMARY_SCHEMA_VERSION = 1;
+export const MAX_TERM_SUMMARY_CHARS = 36;
+export const TERM_SUMMARY_GENERATED_BY_BASELINE = 'no-llm-baseline';
+export const TERM_SUMMARY_GENERATED_BY_LLM = 'llm';
+export const TERM_SUMMARY_GENERATED_BY_MANUAL = 'manual';
+
+export type TermSummaryGeneratedBy =
+  | typeof TERM_SUMMARY_GENERATED_BY_BASELINE
+  | typeof TERM_SUMMARY_GENERATED_BY_LLM
+  | typeof TERM_SUMMARY_GENERATED_BY_MANUAL;
+
+export type TermSummaryQualityIssue =
+  | 'empty_summary'
+  | 'over_max_chars'
+  | 'contains_newline'
+  | 'contains_markdown_or_html'
+  | 'contains_template_syntax'
+  | 'contains_system_prompt_text'
+  | 'possibly_sensitive_or_spoiler'
+  | 'looks_like_title_expansion'
+  | 'vague_wiki_summary'
+  | 'repeats_title_without_value';
+
+export type TermSummaryRecord = {
+  kind: 'character' | 'lore';
+  title: string;
+  summary: string;
+  sourceHash: string;
+  promptVersion: number;
+  model: string | null;
+  generatedBy: TermSummaryGeneratedBy;
+  locked?: boolean;
+  copiedFrom?: VersionKey;
+  updatedAt: string;
+  qualityIssues: TermSummaryQualityIssue[];
+};
+
+export type TermSummaryFile = {
+  schemaVersion: typeof TERM_SUMMARY_SCHEMA_VERSION;
+  version: VersionKey;
+  promptVersion: typeof TERM_SUMMARY_PROMPT_VERSION;
+  maxSummaryChars: typeof MAX_TERM_SUMMARY_CHARS;
+  generatedAt: string;
+  records: Record<string, TermSummaryRecord>;
+};
+
+type DatasetIndex = {
+  generatedAt: string;
+  characters: Array<{ id: number }>;
+};
+
+type LoreIndex = {
+  generatedAt: string;
+  entries: Array<{ id: number }>;
+};
+
+type CharacterFile = {
+  character: CharacterRecord;
+};
+
+type LoreFile = {
+  entry: LoreRecord;
+};
+
+type SourceRecord =
+  | { kind: 'character'; value: CharacterRecord }
+  | { kind: 'lore'; value: LoreRecord };
+
+export type TermSummaryLlmRequest = {
+  version: VersionKey;
+  record: TermRecord;
+  existingSummary: string;
+  publicContext: Record<string, unknown>;
+  fullDetailSource: string;
+  attempt: number;
+  previousSummary?: string;
+  validationIssues?: TermSummaryQualityIssue[];
+};
+
+export type TermSummaryLlmResult = {
+  summary: string;
+  model?: string;
+};
+
+export type TermSummaryLlmClient = (request: TermSummaryLlmRequest) => Promise<TermSummaryLlmResult>;
+
+export type GenerateTermSummariesOptions = {
+  versions?: VersionKey[];
+  noLlm?: boolean;
+  dryRun?: boolean;
+  force?: boolean;
+  forceLocked?: boolean;
+  onlyMissing?: boolean;
+  concurrency?: number;
+  datasetRoot?: string;
+  outputRoot?: string;
+  now?: () => Date;
+  llmClient?: TermSummaryLlmClient;
+};
+
+export type GenerateTermSummariesResult = {
+  versions: Array<{
+    version: VersionKey;
+    outputPath: string;
+    recordCount: number;
+    changedCount: number;
+    skippedCount: number;
+    written: boolean;
+  }>;
+};
+
+type TermSummaryBuildContext = {
+  version: VersionKey;
+  generatedAt: string;
+  records: TermRecord[];
+  sourcesById: Map<string, SourceRecord>;
+};
+
+type ExistingSummaryFile = Partial<Omit<TermSummaryFile, 'records'>> & {
+  records?: Record<string, TermSummaryRecord>;
+};
+
+type ParsedGenerateArgs = Required<Pick<GenerateTermSummariesOptions, 'noLlm' | 'dryRun' | 'force' | 'forceLocked' | 'onlyMissing' | 'concurrency'>> & {
+  versions?: VersionKey[];
+};
+
+type OpenAiCompatibleEnv = {
+  DAOYUAN_OPENAI_API_KEY?: string;
+  DAOYUAN_OPENAI_BASE_URL?: string;
+  DAOYUAN_OPENAI_MODEL?: string;
+  DAOYUAN_OPENAI_DISABLE_RESPONSE_FORMAT?: string;
+};
+
+export async function generateTermSummaries(options: GenerateTermSummariesOptions = {}): Promise<GenerateTermSummariesResult> {
+  const datasetRoot = options.datasetRoot ?? projectRoot;
+  const outputRoot = options.outputRoot ?? projectRoot;
+  const noLlm = options.noLlm ?? false;
+  const dryRun = options.dryRun ?? false;
+  const now = options.now ?? (() => new Date());
+  const versions = options.versions ?? [...CONCRETE_VERSION_KEYS];
+  const contexts = versions.map((version) => buildTermSummaryContext(version, datasetRoot));
+  const existingFiles = new Map<VersionKey, ExistingSummaryFile>();
+  for (const version of CONCRETE_VERSION_KEYS) {
+    existingFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
+  }
+
+  const reuseCandidates = collectReuseCandidates(existingFiles);
+  const result: GenerateTermSummariesResult = { versions: [] };
+
+  for (const context of contexts) {
+    const existingFile = existingFiles.get(context.version) ?? {};
+    const generatedAt = noLlm ? context.generatedAt : now().toISOString();
+    const file: TermSummaryFile = {
+      schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
+      version: context.version,
+      promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+      maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
+      generatedAt,
+      records: {},
+    };
+    let changedCount = 0;
+    let skippedCount = 0;
+
+    const processRecord = async (record: TermRecord): Promise<TermSummaryRecord> => {
+      const source = requireSource(context, record.id);
+      const sourceHash = termSummarySourceHash(source);
+      const existing = existingFile.records?.[record.id];
+
+      if (noLlm) {
+        const baseline = buildBaselineRecord(record, sourceHash, generatedAt);
+        if (!sameSummaryRecord(existing, baseline)) changedCount += 1;
+        return baseline;
+      }
+
+      const existingSummary = existing?.summary?.trim() || record.summary.trim();
+      const currentIssues = diagnoseTermSummary(existingSummary, record.title);
+      const stale = !existing || existing.sourceHash !== sourceHash || existing.promptVersion !== TERM_SUMMARY_PROMPT_VERSION;
+      const invalid = currentIssues.length > 0 || (existing?.qualityIssues?.length ?? 0) > 0;
+      const missing = !existing;
+      const shouldSkip = !options.force
+        && !options.forceLocked
+        && !missing
+        && !stale
+        && !invalid
+        && existing.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE;
+
+      if (existing?.locked && !options.forceLocked) {
+        if (stale || invalid) {
+          throw new Error(`Locked summary is stale or invalid: ${context.version} ${record.id}`);
+        }
+        skippedCount += 1;
+        return existing;
+      }
+
+      if (shouldSkip || (options.onlyMissing && !missing)) {
+        skippedCount += 1;
+        return existing;
+      }
+
+      const reused = reuseCandidates.get(reuseKey({
+        sourceHash,
+        promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+        kind: record.kind,
+        title: record.title,
+      }));
+      if (reused && reused.version !== context.version && !options.force) {
+        changedCount += 1;
+        return {
+          ...reused.record,
+          kind: record.kind,
+          title: record.title,
+          sourceHash,
+          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+          copiedFrom: reused.version,
+          qualityIssues: diagnoseTermSummary(reused.record.summary, record.title),
+        };
+      }
+
+      if (dryRun) {
+        skippedCount += 1;
+        return existing ?? buildBaselineRecord(record, sourceHash, generatedAt);
+      }
+
+      const llmClient = options.llmClient ?? openAiCompatibleLlmClient();
+      const generated = await generateRecordWithRetries({
+        version: context.version,
+        record,
+        source,
+        sourceHash,
+        existingSummary,
+        generatedAt,
+        llmClient,
+      });
+      changedCount += 1;
+      return generated;
+    };
+
+    const processedRecords = await mapWithConcurrency(
+      context.records,
+      Math.max(1, options.concurrency ?? 4),
+      processRecord,
+    );
+
+    context.records.forEach((record, index) => {
+      file.records[record.id] = processedRecords[index];
+    });
+    file.records = sortRecordMap(file.records);
+
+    const outputPath = termSummaryOutputPath(outputRoot, context.version);
+    if (!dryRun) {
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      fs.writeFileSync(outputPath, `${JSON.stringify(file, null, 2)}\n`);
+    }
+    result.versions.push({
+      version: context.version,
+      outputPath,
+      recordCount: context.records.length,
+      changedCount,
+      skippedCount,
+      written: !dryRun,
+    });
+  }
+
+  return result;
+}
+
+export function termSummaryOutputPath(outputRoot: string, version: VersionKey): string {
+  return path.join(outputRoot, 'data', 'term-summaries', `${version}.json`);
+}
+
+export function termSummarySourceHash(source: SourceRecord): string {
+  const hashInput = source.kind === 'character'
+    ? characterHashInput(source.value)
+    : loreHashInput(source.value);
+  return `sha256:${crypto.createHash('sha256').update(stableJsonStringify(hashInput)).digest('hex')}`;
+}
+
+export function diagnoseTermSummary(summary: string, title: string, maxChars = MAX_TERM_SUMMARY_CHARS): TermSummaryQualityIssue[] {
+  const value = summary.trim();
+  const issues: TermSummaryQualityIssue[] = [];
+  if (!value) issues.push('empty_summary');
+  if (Array.from(value).length > maxChars) issues.push('over_max_chars');
+  if (/[\r\n]/.test(value)) issues.push('contains_newline');
+  if (containsMarkdownOrHtml(value)) issues.push('contains_markdown_or_html');
+  if (/{{[\s\S]*?}}|<%[\s\S]*?%>/.test(value)) issues.push('contains_template_syntax');
+  if (/系统强制指令|强制准则|system note|rule_type_describe|核心规则[:：]/i.test(value)) {
+    issues.push('contains_system_prompt_text');
+  }
+  if (possiblySensitiveOrSpoiler(value)) issues.push('possibly_sensitive_or_spoiler');
+  if (looksLikeTitleExpansion(value, title)) issues.push('looks_like_title_expansion');
+  if (/入门说明|简要说明|相关内容|基本介绍|概述|用于描述|关于.+说明/.test(value)) {
+    issues.push('vague_wiki_summary');
+  }
+  if (repeatsTitleWithoutValue(value, title)) issues.push('repeats_title_without_value');
+  return uniqueIssues(issues);
+}
+
+export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs {
+  const args: ParsedGenerateArgs = {
+    noLlm: false,
+    dryRun: false,
+    force: false,
+    forceLocked: false,
+    onlyMissing: false,
+    concurrency: 4,
+  };
+  let all = false;
+  const versions: VersionKey[] = [];
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--all') {
+      all = true;
+    } else if (arg === '--version') {
+      versions.push(parseVersion(requireValue(arg, argv[++index])));
+    } else if (arg.startsWith('--version=')) {
+      versions.push(parseVersion(arg.slice('--version='.length)));
+    } else if (arg === '--no-llm') {
+      args.noLlm = true;
+    } else if (arg === '--dry-run') {
+      args.dryRun = true;
+    } else if (arg === '--force') {
+      args.force = true;
+    } else if (arg === '--force-locked') {
+      args.forceLocked = true;
+    } else if (arg === '--only-missing') {
+      args.onlyMissing = true;
+    } else if (arg === '--concurrency') {
+      args.concurrency = parseConcurrency(requireValue(arg, argv[++index]));
+    } else if (arg.startsWith('--concurrency=')) {
+      args.concurrency = parseConcurrency(arg.slice('--concurrency='.length));
+    } else if (arg === '--help' || arg === '-h') {
+      printHelp();
+      process.exit(0);
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+
+  if (all && versions.length > 0) {
+    throw new Error('Use either --all or --version, not both');
+  }
+  if (all || (args.noLlm && versions.length === 0)) {
+    args.versions = [...CONCRETE_VERSION_KEYS];
+  } else if (versions.length > 0) {
+    args.versions = Array.from(new Set(versions));
+  } else if (!args.noLlm) {
+    throw new Error('LLM generation requires --all or --version');
+  }
+
+  return args;
+}
+
+export function loadDaoyuanEnvFile(root = projectRoot, filename = '.env'): void {
+  const envPath = path.join(root, filename);
+  if (!fs.existsSync(envPath)) return;
+  const contents = fs.readFileSync(envPath, 'utf8');
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (!match) continue;
+    const key = match[1];
+    if (process.env[key] !== undefined) continue;
+    process.env[key] = parseEnvValue(match[2]);
+  }
+}
+
+export function openAiCompatibleLlmClient(
+  env: OpenAiCompatibleEnv = process.env as OpenAiCompatibleEnv,
+  fetchImpl: typeof fetch = fetch,
+): TermSummaryLlmClient {
+  return async (request) => {
+    const apiKey = requireEnv(env.DAOYUAN_OPENAI_API_KEY, 'DAOYUAN_OPENAI_API_KEY');
+    const baseUrl = requireEnv(env.DAOYUAN_OPENAI_BASE_URL, 'DAOYUAN_OPENAI_BASE_URL').replace(/\/+$/, '');
+    const model = requireEnv(env.DAOYUAN_OPENAI_MODEL, 'DAOYUAN_OPENAI_MODEL');
+    const body: Record<string, unknown> = {
+      model,
+      temperature: 0.2,
+      messages: [
+        { role: 'system', content: TERM_SUMMARY_SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify(llmUserPayload(request)) },
+      ],
+    };
+    if (env.DAOYUAN_OPENAI_DISABLE_RESPONSE_FORMAT !== '1') {
+      body.response_format = { type: 'json_object' };
+    }
+
+    const response = await fetchImpl(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      throw new Error(`OpenAI-compatible summary request failed with ${response.status}: ${errorText.slice(0, 500)}`);
+    }
+    const json = await response.json() as {
+      model?: string;
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = json.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new Error('OpenAI-compatible summary response did not include message content');
+    }
+    const parsed = JSON.parse(content) as { summary?: unknown };
+    if (typeof parsed.summary !== 'string') {
+      throw new Error('OpenAI-compatible summary response did not include a string summary');
+    }
+    return {
+      summary: parsed.summary,
+      model: json.model ?? model,
+    };
+  };
+}
+
+function buildTermSummaryContext(version: VersionKey, datasetRoot: string): TermSummaryBuildContext {
+  const characters = readCharacters(version, datasetRoot);
+  const loreEntries = readLoreEntries(version, datasetRoot);
+  const generatedAt = readGeneratedAt(version, datasetRoot);
+  const records = buildTermIndex({
+    version,
+    generatedAt,
+    canonicalOrigin: 'https://daoyuan.mayuworld.com',
+    assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+    appOrigin: 'https://daoyuan.mayuworld.com',
+    characters,
+    loreEntries,
+  }).records;
+  const sourcesById = new Map<string, SourceRecord>();
+  for (const character of characters.filter((item) => item.enabled)) {
+    sourcesById.set(`character:${character.name}`, { kind: 'character', value: character });
+  }
+  for (const entry of loreEntries.filter((item) => item.enabled)) {
+    sourcesById.set(`lore:${entry.category}:${entry.id}`, { kind: 'lore', value: entry });
+  }
+  return { version, generatedAt, records, sourcesById };
+}
+
+function readGeneratedAt(version: VersionKey, datasetRoot: string): string {
+  const characterIndex = readJson<DatasetIndex>(datasetPath(datasetRoot, version, 'index.json'));
+  const loreIndex = readJson<LoreIndex>(datasetPath(datasetRoot, version, 'lore', 'index.json'));
+  return new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString();
+}
+
+function readCharacters(version: VersionKey, datasetRoot: string): CharacterRecord[] {
+  const index = readJson<DatasetIndex>(datasetPath(datasetRoot, version, 'index.json'));
+  return index.characters.map((entry) => (
+    readJson<CharacterFile>(datasetPath(datasetRoot, version, 'characters', `${entry.id}.json`)).character
+  ));
+}
+
+function readLoreEntries(version: VersionKey, datasetRoot: string): LoreRecord[] {
+  const index = readJson<LoreIndex>(datasetPath(datasetRoot, version, 'lore', 'index.json'));
+  return index.entries.map((entry) => (
+    readJson<LoreFile>(datasetPath(datasetRoot, version, 'lore', `${entry.id}.json`)).entry
+  ));
+}
+
+function datasetPath(datasetRoot: string, version: VersionKey, ...segments: string[]): string {
+  return path.join(datasetRoot, 'src', 'gen', 'datasets', version, ...segments);
+}
+
+function readJson<T>(pathname: string): T {
+  return JSON.parse(fs.readFileSync(pathname, 'utf8')) as T;
+}
+
+function readExistingSummaryFile(pathname: string): ExistingSummaryFile {
+  if (!fs.existsSync(pathname)) return {};
+  return JSON.parse(fs.readFileSync(pathname, 'utf8')) as ExistingSummaryFile;
+}
+
+function buildBaselineRecord(record: TermRecord, sourceHash: string, updatedAt: string): TermSummaryRecord {
+  const summary = record.summary.trim();
+  return {
+    kind: record.kind,
+    title: record.title,
+    summary,
+    sourceHash,
+    promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+    model: null,
+    generatedBy: TERM_SUMMARY_GENERATED_BY_BASELINE,
+    updatedAt,
+    qualityIssues: diagnoseTermSummary(summary, record.title),
+  };
+}
+
+async function generateRecordWithRetries({
+  version,
+  record,
+  source,
+  sourceHash,
+  existingSummary,
+  generatedAt,
+  llmClient,
+}: {
+  version: VersionKey;
+  record: TermRecord;
+  source: SourceRecord;
+  sourceHash: string;
+  existingSummary: string;
+  generatedAt: string;
+  llmClient: TermSummaryLlmClient;
+}): Promise<TermSummaryRecord> {
+  let previousSummary: string | undefined;
+  let validationIssues: TermSummaryQualityIssue[] | undefined;
+  for (let attempt = 0; attempt <= 2; attempt += 1) {
+    const result = await llmClient({
+      version,
+      record,
+      existingSummary,
+      publicContext: publicContextForSource(source),
+      fullDetailSource: fullDetailSourceForSource(source),
+      attempt,
+      previousSummary,
+      validationIssues,
+    });
+    const summary = result.summary.trim();
+    const issues = diagnoseTermSummary(summary, record.title);
+    if (issues.length === 0) {
+      return {
+        kind: record.kind,
+        title: record.title,
+        summary,
+        sourceHash,
+        promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+        model: result.model ?? null,
+        generatedBy: TERM_SUMMARY_GENERATED_BY_LLM,
+        updatedAt: generatedAt,
+        qualityIssues: [],
+      };
+    }
+    previousSummary = summary;
+    validationIssues = issues;
+  }
+  throw new Error(`LLM summary failed validation after retries: ${version} ${record.id} ${validationIssues?.join(', ') ?? ''}`);
+}
+
+function requireSource(context: TermSummaryBuildContext, id: string): SourceRecord {
+  const source = context.sourcesById.get(id);
+  if (!source) {
+    throw new Error(`Missing source record for ${context.version} ${id}`);
+  }
+  return source;
+}
+
+function characterHashInput(character: CharacterRecord): Record<string, unknown> {
+  return pickFields(character, [
+    'name',
+    'aliases',
+    'enabled',
+    'description',
+    'identity',
+    'position',
+    'appearance',
+    'personality',
+    'ability',
+    'deeds',
+    'affiliation',
+    'gender',
+    'world',
+    'realm',
+    'realmTier',
+    'rawText',
+  ]);
+}
+
+function loreHashInput(entry: LoreRecord): Record<string, unknown> {
+  return pickFields(entry, [
+    'id',
+    'category',
+    'title',
+    'keys',
+    'enabled',
+    'sourceComment',
+    'rawText',
+  ]);
+}
+
+function pickFields(value: object, fields: readonly string[]): Record<string, unknown> {
+  const source = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const field of fields) {
+    result[field] = source[field];
+  }
+  return result;
+}
+
+function publicContextForSource(source: SourceRecord): Record<string, unknown> {
+  if (source.kind === 'character') {
+    return pickFields(source.value as unknown as Record<string, unknown>, [
+      'aliases',
+      'affiliation',
+      'gender',
+      'world',
+      'realm',
+      'realmTier',
+      'identity',
+      'position',
+    ]);
+  }
+  return pickFields(source.value as unknown as Record<string, unknown>, [
+    'category',
+    'keys',
+    'sourceComment',
+  ]);
+}
+
+function fullDetailSourceForSource(source: SourceRecord): string {
+  return source.kind === 'character' ? source.value.rawText : source.value.rawText;
+}
+
+function llmUserPayload(request: TermSummaryLlmRequest): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    version: request.version,
+    kind: request.record.kind,
+    title: request.record.title,
+    terms: request.record.terms,
+    publicContext: request.publicContext,
+    existingSummary: request.existingSummary,
+    fullDetailSource: request.fullDetailSource,
+  };
+  if (request.previousSummary !== undefined) {
+    payload.previousSummary = request.previousSummary;
+    payload.validationIssues = request.validationIssues ?? [];
+  }
+  return payload;
+}
+
+function collectReuseCandidates(existingFiles: Map<VersionKey, ExistingSummaryFile>): Map<string, { version: VersionKey; record: TermSummaryRecord }> {
+  const result = new Map<string, { version: VersionKey; record: TermSummaryRecord }>();
+  for (const [version, file] of existingFiles) {
+    for (const record of Object.values(file.records ?? {})) {
+      if (!record || record.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) continue;
+      if (record.qualityIssues.length > 0) continue;
+      const key = reuseKey({
+        sourceHash: record.sourceHash,
+        promptVersion: record.promptVersion,
+        kind: record.kind,
+        title: record.title,
+      });
+      if (!result.has(key)) {
+        result.set(key, { version, record });
+      }
+    }
+  }
+  return result;
+}
+
+function reuseKey({
+  sourceHash,
+  promptVersion,
+  kind,
+  title,
+}: {
+  sourceHash: string;
+  promptVersion: number;
+  kind: string;
+  title: string;
+}): string {
+  return `${sourceHash}\0${promptVersion}\0${kind}\0${title}`;
+}
+
+function stableJsonStringify(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableJsonStringify(item)).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value as Record<string, unknown>).sort().map((key) => (
+      `${JSON.stringify(key)}:${stableJsonStringify((value as Record<string, unknown>)[key])}`
+    )).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function sameSummaryRecord(left: TermSummaryRecord | undefined, right: TermSummaryRecord): boolean {
+  if (!left) return false;
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function sortRecordMap(records: Record<string, TermSummaryRecord>): Record<string, TermSummaryRecord> {
+  const sorted: Record<string, TermSummaryRecord> = {};
+  for (const key of Object.keys(records).sort(compareRecordIds)) {
+    sorted[key] = records[key];
+  }
+  return sorted;
+}
+
+function compareRecordIds(left: string, right: string): number {
+  const leftKind = left.startsWith('character:') ? 0 : 1;
+  const rightKind = right.startsWith('character:') ? 0 : 1;
+  if (leftKind !== rightKind) return leftKind - rightKind;
+  return left.localeCompare(right, 'zh-Hans-CN');
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  mapper: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await mapper(items[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function containsMarkdownOrHtml(value: string): boolean {
+  return /<\/?[a-zA-Z][^>]*>/.test(value)
+    || /[`*_#]/.test(value)
+    || /\[[^\]]+]\([^)]+\)/.test(value);
+}
+
+function possiblySensitiveOrSpoiler(value: string): boolean {
+  return /情趣|内衣|性交|性奴|双修|炉鼎|露骨|私下|隐藏身份|真实身份|实为|傀儡|背后|真相|守节|活寡妇/.test(value);
+}
+
+function looksLikeTitleExpansion(value: string, title: string): boolean {
+  const escapedTitle = escapeRegExp(title.trim());
+  if (!escapedTitle) return false;
+  return new RegExp(`^(关于)?${escapedTitle}(体系)?(的)?(说明|介绍|内容|相关内容|设定|概述)[。.!！]?$`).test(value)
+    || /相关(的)?(内容|说明|介绍)/.test(value)
+    || /体系介绍[。.!！]?$/.test(value);
+}
+
+function repeatsTitleWithoutValue(value: string, title: string): boolean {
+  const normalizedValue = value.replace(/[：:，,。.!！\s]/g, '');
+  const normalizedTitle = title.replace(/[：:，,。.!！\s]/g, '');
+  return normalizedValue === normalizedTitle || normalizedValue === `${normalizedTitle}体系`;
+}
+
+function uniqueIssues(issues: TermSummaryQualityIssue[]): TermSummaryQualityIssue[] {
+  return Array.from(new Set(issues));
+}
+
+function parseVersion(value: string): VersionKey {
+  if (CONCRETE_VERSION_KEYS.includes(value as VersionKey)) {
+    return value as VersionKey;
+  }
+  throw new Error(`Invalid version: ${value}`);
+}
+
+function parseConcurrency(value: string): number {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    throw new Error(`Invalid concurrency: ${value}`);
+  }
+  return parsed;
+}
+
+function parseEnvValue(rawValue: string): string {
+  const value = rawValue.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"'))
+    || (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
+  }
+  return value;
+}
+
+function requireValue(flag: string, value: string | undefined): string {
+  if (!value) {
+    throw new Error(`Missing value for ${flag}`);
+  }
+  return value;
+}
+
+function requireEnv(value: string | undefined, key: string): string {
+  if (!value?.trim()) {
+    throw new Error(`Missing ${key}`);
+  }
+  return value.trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function printHelp(): void {
+  console.log(`Usage:
+  pnpm generate:term-summaries --no-llm
+  pnpm generate:term-summaries --all
+  pnpm generate:term-summaries --version v52
+`);
+}
+
+async function main(): Promise<void> {
+  const args = parseGenerateTermSummaryArgs(process.argv.slice(2));
+  loadDaoyuanEnvFile(projectRoot);
+  const result = await generateTermSummaries(args);
+  for (const versionResult of result.versions) {
+    const action = versionResult.written ? 'wrote' : 'checked';
+    console.log(`${action} ${versionResult.outputPath} (${versionResult.recordCount} records, ${versionResult.changedCount} changed, ${versionResult.skippedCount} skipped)`);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

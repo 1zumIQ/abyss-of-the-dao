@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build:data": "tsx scripts/build-data.ts",
+    "generate:term-summaries": "tsx scripts/generate-term-summaries.ts",
     "build:script": "tsx scripts/build-script-assets.ts",
     "sync:images:r2": "tsx scripts/sync-r2-images.ts",
     "publish:script": "tsx scripts/publish-script-assets.ts",
@@ -15,6 +16,7 @@
     "build": "pnpm build:data && pnpm build:script && next build",
     "preview": "next start --hostname 127.0.0.1",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:term-summaries:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 NODE_OPTIONS=--experimental-vm-modules jest --runInBand --runTestsByPath scripts/generate-term-summaries.provider.test.ts",
     "test:e2e": "playwright test",
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
     "typecheck": "tsc -b",
