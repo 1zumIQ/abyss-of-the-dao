@@ -1,52 +1,63 @@
 # 维护手册
 
-这个项目的运行时数据源只有 `src/gen/datasets`。维护新版本时，原始 JSON 放在 `data/` 作为输入，R2 图片资产记录在 `data/image-assets.json` 作为 sidecar manifest，然后统一通过 `pnpm build:data` 生成提交用的数据集。
+站点运行时的人物 / 设定 / 运势数据只来自 `src/gen/datasets`。但“新增版本维护”现在不只是一条 `build:data` 链路，还同时涉及：
+
+- 原始输入：`data/《道渊》X.Y版本.json`
+- 图片 sidecar manifest：`data/image-assets.json`
+- 术语摘要输入：`data/term-summaries/<version>.json`
+- 站点运行时输出：`src/gen/datasets/<version>`
+- widget / script 本地镜像输出：`public/scripts/<channel>/latest`（构建产物，默认不提交）
+
+下面的流程面向“新增一个未来版本”。示例统一使用 `5.3` / `v53`。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
 
 ## 新版本接入流程
-
-以下示例假设新增版本是 `5.2`，代码 key 是 `v52`。如果只是修补已有版本，把命令里的 `v52` 换成目标版本即可。
 
 1. 放入原始数据文件。
 
    ```bash
-   data/《道渊》5.2版本.json
+   data/《道渊》5.3版本.json
    ```
 
-   原始 JSON 是事实来源，不要为了图片 CDN、缩略图或生成字段去改它。人物例外修正继续放在 `data/character-overrides.json`，并优先使用窄范围、按角色名的修正。
+   原始 JSON 是事实来源，不要为了图片 CDN、缩略图、术语摘要或生成字段去改它。人物例外修正继续放在 `data/character-overrides.json`，并优先使用窄范围、按角色名的修正。
 
 2. 注册版本 key。
 
    更新 `src/config/versions.ts`：
 
-   - 在 `CONCRETE_VERSION_KEYS` 加入 `v52`。
+   - 在 `CONCRETE_VERSION_KEYS` 加入 `v53`。
    - 在 `VERSION_SELECTOR_ORDER` 中放入展示顺序，通常新版本排第一。
-   - 在 `VERSION_LABELS` 加入 `v52: '5.2'`。
+   - 在 `VERSION_LABELS` 加入 `v53: '5.3'`。
    - 如果新版本要成为默认版本，更新 `LATEST_CONCRETE_VERSION`。
+   - 如果不打算立刻把它设为默认版本，就不要改 `LATEST_CONCRETE_VERSION`。这会直接影响根路由默认版本，以及 `/scripts/*/term-index/latest.json` 指向的默认数据版本。
    - 不要随手改 `LEGACY_SHARE_VERSION_KEY`；它是旧分享 payload 缺版本时的兼容 fallback，只有产品明确决定迁移旧分享语义时才改。
 
-3. 注册数据构建脚本的源文件映射。
+3. 补齐显式版本映射和固定对象形状。
 
    更新 `scripts/build-data.ts`：
 
-   - 在 `sourceJsonPaths` 加入 `v52: path.join(root, 'data/《道渊》5.2版本.json')`。
-   - 在 `imageMapsForVersion()` 加入 `v52` 分支，确保每个版本只消费自己的图片表。
+   - 在 `sourceJsonPaths` 加入 `v53: path.join(root, 'data/《道渊》5.3版本.json')`。
+   - 在 `imageMapsForVersion()` 加入 `v53` 分支，确保每个版本只消费自己的图片表。
+   - 如果新版本沿用 `v52+` 的女立绘能力，保持它排在 `v52` 之后，`supportsPortraitVariantsForVersion()` 会自动继续消费 `charPortraitsFemale`。
 
    更新 `scripts/sync-r2-images.ts`：
 
-   - 在 `sourcePathForVersion()` 加入 `v52: '《道渊》5.2版本.json'`。
+   - 在 `sourcePathForVersion()` 加入 `v53: '《道渊》5.3版本.json'`。
 
-   如果 TypeScript 或测试提示缺少 `v52`，按提示同步测试 fixture 和版本枚举断言。
+   如果 TypeScript 或测试提示缺少 `v53`，优先 grep 固定版本对象形状并同步补齐，尤其注意：
+
+   - `src/domain/character.ts` 这类手写 `v49/v50/v51/v52` 键的类型。
+   - `scripts/*.test.ts` 里的版本枚举断言和 fixture。
 
 4. 先 dry-run R2 图片同步。
 
    ```bash
-   pnpm sync:images:r2 --versions v52 --dry-run
+   pnpm sync:images:r2 --versions v53 --dry-run
    ```
 
-   dry-run 会下载源图并生成 `portrait` / `thumb` 输出，但不会上传 R2，也不会写 `data/image-assets.json`。如果怀疑远端图片 URL 没变但内容变了，增加内容校验：
+   dry-run 会下载源图并生成 `portrait` / `thumb` / `og` 输出，但不会上传 R2，也不会写 `data/image-assets.json`。如果怀疑远端图片 URL 没变但内容变了，增加内容校验：
 
    ```bash
-   pnpm sync:images:r2 --versions v52 --dry-run --verify-content
+   pnpm sync:images:r2 --versions v53 --dry-run --verify-content
    ```
 
 5. 上传 R2 图片并更新 manifest。
@@ -54,7 +65,7 @@
    dry-run 成功后再执行真实上传：
 
    ```bash
-   pnpm sync:images:r2 --versions v52
+   pnpm sync:images:r2 --versions v53
    ```
 
    这一步会上传到 `daoyuan` R2 bucket，并写入 `data/image-assets.json`。公开 URL 使用 `https://cdn.daoyuan.mayuworld.com`。
@@ -70,14 +81,19 @@
    ```text
    characters/images/苏千媚.portrait.a13f9c.webp
    characters/images/苏千媚.thumb.91b72d.webp
+   characters/images/苏千媚.og.4f21aa.jpg
    ```
 
-   `portrait` 是完整大图，使用无损 WebP，保留原始宽高，不降采样。`thumb` 是画廊卡片预览图，按当前卡片 2:3、居中 `cover` 规则预裁剪，目标是只传输卡片实际会展示的像素。
+   其中：
+
+   - `portrait` 是完整大图，使用无损 WebP，保留原始宽高，不降采样。
+   - `thumb` 是画廊卡片预览图，按当前卡片 2:3、居中 `cover` 规则预裁剪。
+   - `og` 是分享 / OG 使用的 JPEG 变体。
 
    如果源 URL 没变但需要重编码或重新上传，使用：
 
    ```bash
-   pnpm sync:images:r2 --versions v52 --force
+   pnpm sync:images:r2 --versions v53 --force
    ```
 
 6. 生成数据集。
@@ -94,12 +110,82 @@
    - `character.imageSize`：完整图宽高。
    - `character.imageThumb`：画廊 `thumb` URL。
    - `character.imageThumbSize`：缩略图宽高。
+   - `character.imageOg`：OG 图 URL。
+   - `character.imageOgSize`：OG 图宽高。
 
-   画廊卡片使用 `imageThumb ?? image`，详情页、modal、分享和 OG 继续使用完整 `image`。
+   画廊卡片使用 `imageThumb ?? image`，详情页、modal、分享和 OG 继续使用完整 `image` / `imageOg`。
 
-7. 验证。
+7. 生成并维护术语摘要文件。
 
-   最少跑下面四个命令：
+   `pnpm build:script` 和 `pnpm build` 现在会严格依赖 `data/term-summaries/<version>.json`。新增版本后，至少要补出：
+
+   ```bash
+   data/term-summaries/v53.json
+   ```
+
+   常见做法有两种：
+
+   - 本地基线快照：
+
+     ```bash
+     pnpm generate:term-summaries --version v53 --no-llm
+     ```
+
+     这会把当前 `buildTermIndex()` 的摘要快照写成 baseline 文件，适合初始化、人工 review 或临时本地联调。
+
+   - 正式可发布摘要：
+
+     ```bash
+     pnpm generate:term-summaries --version v53
+     ```
+
+     这需要 `.env` 里准备 `DAOYUAN_OPENAI_API_KEY`、`DAOYUAN_OPENAI_BASE_URL`、`DAOYUAN_OPENAI_MODEL`。生成器会优先复用其它版本中 `sourceHash` 未变化的摘要，只补真正新增或变化的记录。
+
+   维护要点：
+
+   - `data/term-summaries/v53.json` 是版本控制中的输入文件，不是临时缓存。
+   - 可以人工编辑；优秀条目可以标记为 `locked: true`。
+   - `--ignore-existing-summaries` 只在你明确要重跑而不复用旧摘要时使用。
+   - baseline 摘要默认不允许进入正式 `build:script` / 发布链路；`pnpm build:script --allow-baseline-term-summaries` 只用于临时本地验证，不是 release-safe 流程。
+
+8. 构建 script / widget 资产。
+
+   如果当前已经准备好了正式可发布摘要，运行：
+
+   ```bash
+   pnpm build:script
+   ```
+
+   如果当前只是 baseline 本地联调，还没有正式摘要，可以临时运行：
+
+   ```bash
+   pnpm build:script --allow-baseline-term-summaries
+   ```
+
+   这一步会生成：
+
+   - `public/scripts/prod/latest/term-index/v53.json`
+   - `public/scripts/prod/latest/term-index/latest.json`（仅当 `v53` 已成为 `DEFAULT_VERSION_KEY` / 默认版本时会切到它）
+   - `public/scripts/prod/latest/daoyuan-term-widget*.js`
+   - `public/scripts/prod/latest/manifest.json`
+
+   注意：
+
+   - `public/scripts/*/latest/` 是构建产物，默认被 `.gitignore` 忽略，不要当成源码提交。
+   - `pnpm build` 已经包含 `pnpm build:data && pnpm build:script && next build`，所以如果 `build:script` 过不了，站点构建也会失败。
+
+   如果这次新版本还需要对外更新 Tavern widget / CDN 脚本，再执行远端发布：
+
+   ```bash
+   pnpm release:script:preview --app-origin https://<your-preview>.vercel.app
+   pnpm release:script:prod
+   ```
+
+   其中 preview 发布必须显式传 `--app-origin`，否则 term-index 中的 `href` / `embedHref` 会指向错误的站点 origin。
+
+9. 验证。
+
+   新增版本后，至少跑下面这些命令：
 
    ```bash
    pnpm build:data
@@ -108,37 +194,65 @@
    pnpm lint
    ```
 
-   发布前建议再跑：
+   然后根据当前摘要状态补一条构建验证：
+
+   - 只有 baseline 摘要时，本地临时验证：
+
+     ```bash
+     pnpm build:script --allow-baseline-term-summaries
+     ```
+
+   - 正式可发布状态：
+
+     ```bash
+     pnpm build:script
+     ```
+
+   正式发布前建议再跑：
 
    ```bash
+   pnpm build:script
    pnpm build
    ```
 
-   检查 `pnpm build:data` 输出摘要，重点看新版本的 `missing image` 和 `missing image size` 是否为 `none`。同时确认没有 `public/data` 变更。
+   重点检查：
 
-8. 提交和部署。
+   - `pnpm build:data` 输出里，新版本的 `missing image` 和 `missing image size` 是否为 `none`。
+   - `pnpm build:script` 是否报 `missing term summary`、`stale term summary` 或 `baseline term summary rejected`。
+   - 没有 `public/data` 产物回流。
+   - 没有误把 `public/scripts/*/latest` 当源码加入提交。
+
+10. 提交和部署。
 
    新版本通常需要提交：
 
-   - `data/《道渊》5.2版本.json`
+   - `data/《道渊》5.3版本.json`
    - `data/image-assets.json`
+   - `data/term-summaries/v53.json`
    - `src/config/versions.ts`
    - `scripts/build-data.ts`
    - `scripts/sync-r2-images.ts`
+   - 其它被新版本 key 触发的类型 / 测试更新
    - `src/gen/datasets/**`
-   - 对应测试更新
 
-   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production。日常新版本先推 `dev` 看 preview，确认后再合入或推向 `main` 发布生产。
+   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production。日常新版本先推 `dev` 看 preview，确认后再合入或推向 `main` 发布生产。外部 widget script 如果也要同步上线，先做 preview channel，再做 prod channel。
 
 ## 常用命令
 
 ```bash
-pnpm sync:images:r2 --versions v51 --dry-run
-pnpm sync:images:r2 --versions v51
-pnpm sync:images:r2 --versions v51 --force
-pnpm sync:images:r2 --versions v51 --dry-run --verify-content
+pnpm sync:images:r2 --versions v53 --dry-run
+pnpm sync:images:r2 --versions v53 --dry-run --verify-content
+pnpm sync:images:r2 --versions v53
+pnpm sync:images:r2 --versions v53 --force
 pnpm build:data
+pnpm generate:term-summaries --version v53 --no-llm
+pnpm generate:term-summaries --version v53
+pnpm build:script
+pnpm build:script --allow-baseline-term-summaries
+pnpm release:script:preview --app-origin https://<your-preview>.vercel.app
+pnpm release:script:prod
 pnpm test --runInBand
 pnpm typecheck
 pnpm lint
+pnpm build
 ```
