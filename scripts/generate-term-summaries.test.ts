@@ -465,6 +465,56 @@ describe('generateTermSummaries', () => {
     }
   });
 
+  it('prefers the later version reuse candidate over the current-version baseline', async () => {
+    const datasetRoot = makeTempRoot();
+    const outputRoot = makeTempRoot();
+    writeDataset(datasetRoot, 'v49', [baseCharacter], []);
+    writeDataset(datasetRoot, 'v52', [baseCharacter], []);
+    await generateTermSummaries({
+      versions: ['v49', 'v52'],
+      noLlm: true,
+      datasetRoot,
+      outputRoot,
+      now: () => fixtureNow,
+    });
+
+    const v52File = readSummaryFile(outputRoot, 'v52');
+    v52File.records['character:苏灿灿'] = {
+      ...v52File.records['character:苏灿灿'],
+      summary: '散修少女，自称天命所归。',
+      model: 'mock-model',
+      generatedBy: 'llm',
+      updatedAt: fixtureNow.toISOString(),
+      qualityIssues: [],
+    };
+    fs.writeFileSync(termSummaryOutputPath(outputRoot, 'v52'), `${JSON.stringify(v52File, null, 2)}\n`);
+
+    const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
+      summary: '不应触发',
+      model: 'unexpected-model',
+    });
+
+    try {
+      await generateTermSummaries({
+        versions: ['v49'],
+        datasetRoot,
+        outputRoot,
+        llmClient,
+        now: () => fixtureNow,
+      });
+
+      expect(llmClient).not.toHaveBeenCalled();
+      expect(readSummaryFile(outputRoot, 'v49').records['character:苏灿灿']).toMatchObject({
+        summary: '散修少女，自称天命所归。',
+        generatedBy: 'llm',
+        copiedFrom: 'v52',
+      });
+    } finally {
+      fs.rmSync(datasetRoot, { recursive: true, force: true });
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
   it('processes only selected record ids and preserves the rest of the file', async () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
