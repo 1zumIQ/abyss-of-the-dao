@@ -306,7 +306,7 @@
       "kind": "character",
       "title": "海伊",
       "summary": "常在坊市隐修的冰灵根散修，擅使玄冰傀儡。",
-      "sourceHash": "sha256:a571218dfe114feee9fa8a26c9b9b6ec912acc16a62b05abbda3d349dba7ac30",
+      "sourceHash": "sha256:04beebcef1af1f2c12762f584553c23c7a2bce6082b142c0b534b22366f5c368",
       "promptVersion": 1,
       "model": "gpt-5.5",
       "generatedBy": "llm",
