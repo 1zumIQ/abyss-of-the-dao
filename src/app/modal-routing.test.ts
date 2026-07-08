@@ -25,6 +25,8 @@ describe('modal route navigation', () => {
     const rootModalCatchAllPath = resolve(process.cwd(), 'src/app/@modal/[...catchAll]/page.tsx');
     const rootModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/page.tsx');
     const rootModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx');
+    const versionCatchAllPath = resolve(process.cwd(), 'src/app/[version]/[...catchAll]/page.tsx');
+    const versionLoreCatchAllPath = resolve(process.cwd(), 'src/app/[version]/lore/[...catchAll]/page.tsx');
     const versionLayoutPath = resolve(process.cwd(), 'src/app/[version]/layout.tsx');
     const versionModalBackgroundHelperPath = resolve(process.cwd(), 'src/app/[version]/modal/ModalBackgroundGallery.tsx');
     const versionModalBackgroundCharacterPath = resolve(process.cwd(), 'src/app/[version]/modal/[modalVersion]/characters/[name]/page.tsx');
@@ -42,10 +44,12 @@ describe('modal route navigation', () => {
     expect(readFileSync(rootModalPagePath, 'utf8')).toContain('CharacterModalShell');
     expect(readFileSync(rootModalPagePath, 'utf8')).toContain('generateStaticParams');
     expect(readFileSync(rootModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
+    expect(existsSync(versionCatchAllPath)).toBe(false);
+    expect(existsSync(versionLoreCatchAllPath)).toBe(true);
     expect(readFileSync(versionLayoutPath, 'utf8')).toContain('modal');
-    expect(readFileSync(versionModalBackgroundHelperPath, 'utf8')).toContain('VersionGallery');
-    expect(readFileSync(versionModalBackgroundCharacterPath, 'utf8')).toContain('ModalBackgroundGallery');
-    expect(readFileSync(versionModalBackgroundLorePath, 'utf8')).toContain('ModalBackgroundGallery');
+    expect(existsSync(versionModalBackgroundHelperPath)).toBe(false);
+    expect(existsSync(versionModalBackgroundCharacterPath)).toBe(false);
+    expect(existsSync(versionModalBackgroundLorePath)).toBe(false);
     expect(existsSync(versionModalDefaultPath)).toBe(true);
     expect(existsSync(versionModalCatchAllPath)).toBe(true);
     expect(readFileSync(versionModalPagePath, 'utf8')).toContain('generateCharacterStaticParams');

@@ -42,6 +42,9 @@ type RouteModalCoordinatorValue = {
   cancelRouteModalOpen: () => void;
   completeRouteModalOpen: (...targets: Array<string | undefined>) => boolean;
   isRouteModalOpeningCancelled: (...targets: Array<string | undefined>) => boolean;
+  trackMountedRouteModal: (...targets: Array<string | undefined>) => () => void;
+  isRouteModalOpening: boolean;
+  hasActiveRouteModal: boolean;
 };
 
 const noopCoordinator: RouteModalCoordinatorValue = {
@@ -49,6 +52,9 @@ const noopCoordinator: RouteModalCoordinatorValue = {
   cancelRouteModalOpen: () => undefined,
   completeRouteModalOpen: () => true,
   isRouteModalOpeningCancelled: () => false,
+  trackMountedRouteModal: () => () => undefined,
+  isRouteModalOpening: false,
+  hasActiveRouteModal: false,
 };
 
 const RouteModalCoordinatorContext = createContext<RouteModalCoordinatorValue>(noopCoordinator);
@@ -72,6 +78,16 @@ function routeMatches(cancelled: CancelledRouteModal | null, targets: Array<stri
     .some((target) => cancelledTargets.has(target));
 }
 
+function routeModalPresenceKey(targets: Array<string | undefined>): string | null {
+  const cleanTargets = targets
+    .map(cleanRouteTarget)
+    .filter((target): target is string => Boolean(target));
+
+  if (cleanTargets.length === 0) return null;
+
+  return Array.from(new Set(cleanTargets)).sort().join('\0');
+}
+
 function currentCleanPath(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
@@ -85,6 +101,7 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
   const router = useRouter();
   const { patchModalInteractionState } = useModalInteraction();
   const [opening, setOpening] = useState<OpeningRouteModal | null>(null);
+  const [activeRouteModalKeys, setActiveRouteModalKeys] = useState<Set<string>>(() => new Set());
   const openingRef = useRef<OpeningRouteModal | null>(null);
   const cancelledRef = useRef<CancelledRouteModal | null>(null);
   const sequenceRef = useRef(0);
@@ -157,6 +174,27 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
     routeMatches(cancelledRef.current, targets)
   ), []);
 
+  const trackMountedRouteModal = useCallback<RouteModalCoordinatorValue['trackMountedRouteModal']>((...targets) => {
+    const presenceKey = routeModalPresenceKey(targets);
+    if (!presenceKey) return () => undefined;
+
+    setActiveRouteModalKeys((current) => {
+      if (current.has(presenceKey)) return current;
+      const next = new Set(current);
+      next.add(presenceKey);
+      return next;
+    });
+
+    return () => {
+      setActiveRouteModalKeys((current) => {
+        if (!current.has(presenceKey)) return current;
+        const next = new Set(current);
+        next.delete(presenceKey);
+        return next;
+      });
+    };
+  }, []);
+
   const completeRouteModalOpen = useCallback<RouteModalCoordinatorValue['completeRouteModalOpen']>((...targets) => {
     if (routeMatches(cancelledRef.current, targets)) {
       return false;
@@ -175,7 +213,18 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
     cancelRouteModalOpen,
     completeRouteModalOpen,
     isRouteModalOpeningCancelled,
-  }), [cancelRouteModalOpen, completeRouteModalOpen, isRouteModalOpeningCancelled, openRouteModal]);
+    trackMountedRouteModal,
+    isRouteModalOpening: opening !== null,
+    hasActiveRouteModal: activeRouteModalKeys.size > 0,
+  }), [
+    activeRouteModalKeys.size,
+    cancelRouteModalOpen,
+    completeRouteModalOpen,
+    isRouteModalOpeningCancelled,
+    openRouteModal,
+    opening,
+    trackMountedRouteModal,
+  ]);
 
   return (
     <RouteModalCoordinatorContext.Provider value={value}>

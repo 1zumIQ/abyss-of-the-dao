@@ -15,6 +15,7 @@ import { loreIndexPath } from '../domain/loreRoute';
 import { type VersionKey } from '../config/versions';
 import { useUserPreferences } from './UserPreferencesProvider';
 import { useModalInteraction } from './ModalInteractionProvider';
+import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
 import { useGalleryFilters } from './gallery/useGalleryFilters';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
@@ -32,6 +33,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const searchParams = useSearchParams();
   const fromHome = searchParams.get('fromHome');
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
+  const { hasActiveRouteModal, isRouteModalOpening } = useRouteModalCoordinator();
   const {
     favoriteNames,
     toggleFavorite,
@@ -44,6 +46,10 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   const [shareToastMessage, setShareToastMessage] = useState(initialShareToastMessage ?? '');
   const version = initialVersion;
   const data = initialData;
+  const galleryPath = versionPath(version);
+  const isGalleryModalPath = pathname.startsWith(`${galleryPath}/modal/`);
+  const freezeGridMeasurements = modalInteraction.variant === 'gallery'
+    && (isRouteModalOpening || hasActiveRouteModal || isGalleryModalPath);
   const {
     query,
     setQuery,
@@ -222,6 +228,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
               onPrefetch={prefetchCharacterRoute}
               portraitVariant={defaultPortraitVariant}
               getRouteTarget={buildCharacterRouteTarget}
+              freezeMeasurements={freezeGridMeasurements}
             />
           )}
         </div>

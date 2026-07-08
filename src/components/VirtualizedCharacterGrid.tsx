@@ -13,6 +13,7 @@ interface VirtualizedCharacterGridProps {
   onToggleFavorite: (name: string) => void;
   onOpen: (character: CharacterRecord) => void;
   onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
+  freezeMeasurements?: boolean;
   portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: CharacterRecord) => {
     href: import('next').Route;
@@ -40,6 +41,7 @@ const DEFAULT_CARD_BODY_HEIGHT_REM = 8.5;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const gridMetricsCache = new Map<VersionKey, GridMetrics>();
 
 function subscribeToHydration(): () => void {
   return () => undefined;
@@ -110,7 +112,10 @@ function measureGrid(element: HTMLElement): GridMetrics {
   const bodyHeightPx = readCssLength(style, '--character-card-body-height', DEFAULT_CARD_BODY_HEIGHT_REM);
   const columns = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
   const cardWidth = Math.max(cardMinPx, (width - gapPx * (columns - 1)) / columns);
-  const rowHeightPx = cardWidth * CARD_IMAGE_HEIGHT_RATIO + bodyHeightPx;
+  const measuredCardHeight = element.querySelector<HTMLElement>('.c-character-card')?.getBoundingClientRect().height;
+  const rowHeightPx = measuredCardHeight && measuredCardHeight > 0
+    ? measuredCardHeight
+    : cardWidth * CARD_IMAGE_HEIGHT_RATIO + bodyHeightPx;
   const scrollMargin = element.getBoundingClientRect().top + window.scrollY;
 
   return {
@@ -128,24 +133,27 @@ export function VirtualizedCharacterGrid({
   onToggleFavorite,
   onOpen,
   onPrefetch,
+  freezeMeasurements = false,
   portraitVariant,
   getRouteTarget,
 }: VirtualizedCharacterGridProps) {
   const gridRef = useRef<HTMLElement | null>(null);
   const hydrated = useHydrated();
+  const cachedMetrics = freezeMeasurements ? gridMetricsCache.get(version) : undefined;
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
-    columns: 1,
-    gapPx: DEFAULT_GRID_GAP_REM * 16,
-    rowHeightPx: (DEFAULT_GRID_CARD_MIN_REM * CARD_IMAGE_HEIGHT_RATIO + DEFAULT_CARD_BODY_HEIGHT_REM) * 16,
-    scrollMargin: 0,
+    columns: cachedMetrics?.columns ?? 1,
+    gapPx: cachedMetrics?.gapPx ?? DEFAULT_GRID_GAP_REM * 16,
+    rowHeightPx: cachedMetrics?.rowHeightPx ?? (DEFAULT_GRID_CARD_MIN_REM * CARD_IMAGE_HEIGHT_RATIO + DEFAULT_CARD_BODY_HEIGHT_REM) * 16,
+    scrollMargin: cachedMetrics?.scrollMargin ?? 0,
   }));
 
   useBrowserLayoutEffect(() => {
-    if (!hydrated || !gridRef.current) return undefined;
+    if (freezeMeasurements || !hydrated || !gridRef.current) return undefined;
     const element = gridRef.current;
 
     const updateMetrics = () => {
       const next = measureGrid(element);
+      gridMetricsCache.set(version, next);
       setMetrics((current) => (hasMetricChanged(current, next) ? next : current));
     };
 
@@ -162,7 +170,7 @@ export function VirtualizedCharacterGrid({
       observer?.disconnect();
       window.removeEventListener('resize', updateMetrics);
     };
-  }, [characters.length, hydrated]);
+  }, [characters.length, freezeMeasurements, hydrated, version]);
 
   const rows = useMemo(() => chunkCharacters(characters, metrics.columns), [characters, metrics.columns]);
   const shouldVirtualize = hydrated && characters.length > VIRTUALIZATION_THRESHOLD;
@@ -177,9 +185,9 @@ export function VirtualizedCharacterGrid({
   });
 
   useEffect(() => {
+    if (freezeMeasurements) return;
     rowVirtualizer.measure();
-  }, [metrics.columns, metrics.gapPx, metrics.rowHeightPx, rowVirtualizer]);
-
+  }, [freezeMeasurements, metrics.columns, metrics.gapPx, metrics.rowHeightPx, rowVirtualizer]);
   const gridStyle: VirtualGridStyle = {
     '--virtual-grid-columns': String(metrics.columns),
   };
@@ -223,7 +231,7 @@ export function VirtualizedCharacterGrid({
           return (
             <div
               key={virtualRow.key}
-              ref={rowVirtualizer.measureElement}
+              ref={freezeMeasurements ? undefined : rowVirtualizer.measureElement}
               className="c-character-virtual-grid__row"
               data-index={virtualRow.index}
               style={rowStyle}
