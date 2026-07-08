@@ -1,5 +1,9 @@
 import { scanElementForTerms } from './dom-scanner';
 import { createTermMatcher, type TermMatcher } from './term-matcher';
+import {
+  resetEmbedDocumentPrefetchState,
+  scheduleEmbedDocumentPrefetch,
+} from './embed-document-prefetch';
 import type { TermIndex, TermRecord } from './term-index';
 
 export type InstallOptions = {
@@ -50,11 +54,6 @@ type RegisteredTermRecord = {
   safeEmbedHref?: string;
 };
 
-type NavigatorConnection = {
-  saveData?: boolean;
-  effectiveType?: string;
-};
-
 type WidgetState = {
   instances: Map<string, InternalWidgetInstance>;
   recordRegistry: Map<string, RegisteredTermRecord>;
@@ -96,14 +95,10 @@ const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
-const EMBED_PREFETCH_ATTRIBUTE = 'data-dao-embed-prefetch';
-const EMBED_PREFETCH_FALLBACK_DELAY_MS = 250;
-const EMBED_PREFETCH_IDLE_TIMEOUT_MS = 1500;
 
 const state = getWidgetState();
 const instances = state.instances;
 const recordRegistry = state.recordRegistry;
-const prefetchedEmbedHrefs = new Set<string>();
 
 class DaoTermElement extends HTMLElement {
   constructor() {
@@ -1167,6 +1162,7 @@ export function uninstall(instanceId?: string): void {
   if (!instanceId || instances.size === 0) {
     removeTransientElements();
     recordRegistry.clear();
+    resetEmbedDocumentPrefetchState();
     state.defaultInstanceId = undefined;
     state.defaultInstallPromise = undefined;
   }
@@ -1911,55 +1907,6 @@ function rebaseCanonicalRecordUrl(
   } catch {
     return trimmed;
   }
-}
-
-function scheduleEmbedDocumentPrefetch(doc: Document, href: string): void {
-  const safeHref = sanitizeHttpUrl(href);
-  const view = doc.defaultView;
-  if (!safeHref || !view || prefetchedEmbedHrefs.has(safeHref) || shouldSkipEmbedPrefetch(view.navigator)) {
-    return;
-  }
-
-  const prefetch = () => appendEmbedPrefetchLink(doc, safeHref);
-  if (typeof view.requestIdleCallback === 'function') {
-    view.requestIdleCallback(prefetch, { timeout: EMBED_PREFETCH_IDLE_TIMEOUT_MS });
-    return;
-  }
-
-  view.setTimeout(prefetch, EMBED_PREFETCH_FALLBACK_DELAY_MS);
-}
-
-function appendEmbedPrefetchLink(doc: Document, href: string): void {
-  if (!doc.head) {
-    return;
-  }
-  if (hasEmbedPrefetchLink(doc, href)) {
-    prefetchedEmbedHrefs.add(href);
-    return;
-  }
-
-  prefetchedEmbedHrefs.add(href);
-  const link = doc.createElement('link');
-  link.rel = 'prefetch';
-  link.as = 'document';
-  link.href = href;
-  link.setAttribute(EMBED_PREFETCH_ATTRIBUTE, '');
-  link.setAttribute('fetchpriority', 'low');
-  doc.head.append(link);
-}
-
-function hasEmbedPrefetchLink(doc: Document, href: string): boolean {
-  return Array.from(doc.head?.querySelectorAll<HTMLLinkElement>(`link[${EMBED_PREFETCH_ATTRIBUTE}]`) ?? [])
-    .some((link) => link.href === href);
-}
-
-function shouldSkipEmbedPrefetch(navigator: Navigator): boolean {
-  const connection = (navigator as Navigator & { connection?: NavigatorConnection }).connection;
-  return Boolean(
-    connection?.saveData
-      || connection?.effectiveType === 'slow-2g'
-      || connection?.effectiveType === '2g',
-  );
 }
 
 function sanitizeHttpUrl(

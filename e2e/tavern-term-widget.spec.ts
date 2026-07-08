@@ -157,6 +157,43 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await expect(modalFrame).toHaveCount(0);
 });
 
+test('Tavern widget prefetches the embed path as a document before opening the iframe', async ({ page }) => {
+  const embedRequestHeaders: Array<Record<string, string>> = [];
+  const cdp = await page.context().newCDPSession(page);
+  const requestUrls = new Map<string, string>();
+  const requestExtraHeaders = new Map<string, Record<string, string>>();
+  const maybeCaptureEmbedRequest = (requestId: string) => {
+    const url = requestUrls.get(requestId);
+    const headers = requestExtraHeaders.get(requestId);
+    if (url?.includes('/embed/') && headers) {
+      embedRequestHeaders.push(headers);
+    }
+  };
+
+  await cdp.send('Network.enable');
+  cdp.on('Network.requestWillBeSent', (event) => {
+    requestUrls.set(event.requestId, event.request.url);
+    maybeCaptureEmbedRequest(event.requestId);
+  });
+  cdp.on('Network.requestWillBeSentExtraInfo', (event) => {
+    requestExtraHeaders.set(event.requestId, Object.fromEntries(
+      Object.entries(event.headers).map(([key, value]) => [key.toLowerCase(), String(value)]),
+    ));
+    maybeCaptureEmbedRequest(event.requestId);
+  });
+
+  await page.goto('/scripts/fixture.html');
+  await page.locator('#assistant .mes_text dao-term').first().click();
+  await expect(page.locator('dao-term-popover')).toHaveCount(1);
+  await expect(page.locator('dao-modal-frame')).toHaveCount(0);
+
+  await expect.poll(() => embedRequestHeaders.some((headers) => (
+    headers['sec-purpose']?.includes('prefetch')
+      && headers['sec-fetch-dest'] === 'document'
+      && headers['sec-fetch-mode'] === 'navigate'
+  ))).toBe(true);
+});
+
 test('Tavern widget keeps the popover near a term after host layout offsets', async ({ page }) => {
   await page.goto('/scripts/fixture.html');
   await page.addStyleTag({
