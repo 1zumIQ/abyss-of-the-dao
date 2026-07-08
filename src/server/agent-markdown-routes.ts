@@ -3,11 +3,12 @@ import 'server-only';
 import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey } from '../config/versions';
 import { characterPath, isCanonicalRouteName } from '../domain/characterRoute';
-import { loreEntryPath } from '../domain/loreRoute';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../domain/loreRoute';
 import {
   absoluteAgentUrl,
   characterMarkdownPath,
   createMarkdownDetailResponse,
+  loreMarkdownPath,
   renderCharacterMarkdown,
   renderLoreMarkdown,
 } from './agent-markdown';
@@ -77,6 +78,11 @@ export async function handleLoreMarkdownRoute(
 
   const routeData = await getLoreEntryRouteData(version, rawCategory, rawEntry);
   if (!routeData) notFound();
+  if (!isCanonicalLoreCategory(rawCategory, routeData.category) || !isCanonicalLoreEntrySlug(rawEntry, routeData.entry)) {
+    redirect(mode === 'direct'
+      ? loreMarkdownPath(version, routeData.entry)
+      : loreEntryPath(version, routeData.entry));
+  }
 
   const markdown = await renderLoreMarkdown({
     version,

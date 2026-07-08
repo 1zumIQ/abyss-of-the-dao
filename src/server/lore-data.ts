@@ -4,9 +4,8 @@ import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../
 import { LORE_CATEGORIES, type LoreCategory, type LoreRecord } from '../domain/lore';
 import {
   decodeLoreRouteSegment,
-  isCanonicalLoreCategory,
-  isCanonicalLoreEntrySlug,
   loreEntrySlug,
+  matchesLoreEntrySlug,
   parseLoreEntrySlug,
   type LoreCategoryRouteParams,
   type LoreEntryRouteParams,
@@ -83,7 +82,7 @@ export async function getLoreCategoryRouteData(
 ): Promise<LoreCategoryRouteData | null> {
   const indexData = await getLoreIndexRouteData(versionValue);
   const category = resolveLoreCategory(rawCategory);
-  if (!category || !isCanonicalLoreCategory(rawCategory, category)) return null;
+  if (!category) return null;
 
   const categoryIndexEntries = indexData.entries.filter((entry) => entry.category === category);
   if (categoryIndexEntries.length === 0) return null;
@@ -109,7 +108,7 @@ export async function getLoreEntryRouteData(
 ): Promise<LoreEntryRouteData | null> {
   const indexData = await getLoreIndexRouteData(versionValue);
   const category = resolveLoreCategory(rawCategory);
-  if (!category || !isCanonicalLoreCategory(rawCategory, category)) return null;
+  if (!category) return null;
 
   const parsed = parseLoreEntrySlug(rawEntry);
   if (!parsed) return null;
@@ -118,7 +117,7 @@ export async function getLoreEntryRouteData(
   if (!indexEntry || indexEntry.category !== category || indexEntry.title !== parsed.title) return null;
 
   const file = await loadLoreEntry(indexData.version, indexEntry.id);
-  if (file.entry.category !== category || !isCanonicalLoreEntrySlug(rawEntry, file.entry)) return null;
+  if (file.entry.category !== category || !matchesLoreEntrySlug(rawEntry, file.entry)) return null;
 
   const categoryEntries = indexData.entries.filter((entry) => entry.category === category);
   const entryIndex = categoryEntries.findIndex((entry) => entry.id === file.entry.id);

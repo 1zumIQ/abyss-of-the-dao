@@ -167,4 +167,24 @@ describe('agent Markdown rendering', () => {
     expect(markdown).toContain('[神识](https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86)');
     expect(markdown).not.toContain('[境界](https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
   });
+
+  it('renders slash-containing lore canonicals with stable route encoding', async () => {
+    const entry: LoreRecord = {
+      id: 1,
+      category: '其它底层机制',
+      title: '秘境/遗迹生成',
+      keys: [],
+      enabled: true,
+      sourceComment: 'source',
+      rawText: '秘境/遗迹生成规则。',
+    };
+    const markdown = await renderLoreMarkdown({
+      version: 'v52',
+      entry,
+      characterLinks: [],
+      loreEntriesForLinks: [],
+    });
+
+    expect(markdown).toContain('canonical: "https://dao.example.com/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90"');
+  });
 });

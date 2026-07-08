@@ -4,7 +4,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import type { LoreCategory } from '../domain/lore';
-import { decodeLoreRouteSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug } from '../domain/loreRoute';
+import { decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug } from '../domain/loreRoute';
 import { withLoreSearchQuery } from '../domain/loreSearchRoute';
 import { filterLoreGroups } from '../domain/filterLore';
 import { normalizeSearchQuery } from '../domain/searchText';
@@ -234,7 +234,7 @@ function currentLoreRoute(pathname: string): { category?: LoreCategory; entryId?
   if (segments[1] !== 'lore') return {};
 
   const rawCategory = segments[2];
-  const category = rawCategory ? decodeLoreRouteSegment(rawCategory) as LoreCategory : undefined;
+  const category = rawCategory ? decodeLorePathSegment(rawCategory) as LoreCategory : undefined;
   const rawEntry = segments[3];
   const entry = rawEntry ? parseLoreEntrySlug(rawEntry) : null;
 

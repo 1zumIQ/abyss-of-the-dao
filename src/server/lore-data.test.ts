@@ -37,6 +37,11 @@ describe('server lore data', () => {
       category: '境界体系',
       entry: '10-境界',
     });
+    await expect(getAllLoreEntryRouteParams()).resolves.toContainEqual({
+      version: 'v52',
+      category: '其它底层机制',
+      entry: '1-秘境~2F遗迹生成',
+    });
   });
 
   it('resolves canonical category and entry route data', async () => {

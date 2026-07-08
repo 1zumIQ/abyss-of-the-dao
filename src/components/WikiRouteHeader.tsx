@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '../config/versions';
 import { decodeCharacterRouteName, versionPath } from '../domain/characterRoute';
 import { fortuneIndexPath } from '../domain/fortuneRoute';
-import { decodeLoreRouteSegment, loreIndexPath } from '../domain/loreRoute';
+import { decodeLorePathSegment, loreIndexPath } from '../domain/loreRoute';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
 import {
   Breadcrumb,
@@ -171,11 +171,11 @@ function currentLoreRoute(pathname: string): { category?: string; entryTitle?: s
   const rawCategory = segments[2];
   if (!rawCategory) return {};
 
-  const category = decodeLoreRouteSegment(rawCategory);
+  const category = decodeLorePathSegment(rawCategory);
   const rawEntry = segments[3];
   if (!rawEntry) return { category };
 
-  const entrySlug = decodeLoreRouteSegment(rawEntry);
+  const entrySlug = decodeLorePathSegment(rawEntry);
   const separatorIndex = entrySlug.indexOf('-');
   const entryTitle = separatorIndex > 0 ? entrySlug.slice(separatorIndex + 1) : entrySlug;
   return { category, entryTitle };

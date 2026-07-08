@@ -1,8 +1,8 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { EmbedModalBridge } from '../../../../../../components/EmbedModalBridge';
 import { LoreModalShell } from '../../../../../../components/LoreModalShell';
 import { normalizeVersionKey } from '../../../../../../config/versions';
-import { loreEntryPath } from '../../../../../../domain/loreRoute';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../../../../../../domain/loreRoute';
 import { getAllKnownLoreCharacterLinks, getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../../server/lore-data';
 
 type LoreEmbedPageParams = {
@@ -28,6 +28,9 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
   if (!data) notFound();
 
   const canonicalPath = loreEntryPath(version, data.entry);
+  if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
+    redirect(`/embed${canonicalPath}` as `/embed/${string}`);
+  }
 
   return (
     <EmbedModalBridge canonicalPath={canonicalPath}>

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey, VERSION_LABELS } from '../../../../../config/versions';
 import { LoreEntryPage } from '../../../../../components/LorePages';
 import { markdownPlainTextSummary } from '../../../../../domain/markdownSummary';
-import { loreEntryPath } from '../../../../../domain/loreRoute';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../../../../../domain/loreRoute';
 import { absoluteAgentUrl, loreMarkdownPath } from '../../../../../server/agent-markdown';
 import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../server/lore-data';
 
@@ -55,6 +55,9 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
 
   const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
   if (!data) notFound();
+  if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
+    redirect(loreEntryPath(version, data.entry));
+  }
 
   return (
     <LoreEntryPage
