@@ -26,6 +26,9 @@ describe('modal route navigation', () => {
     const rootModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/page.tsx');
     const rootModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx');
     const versionLayoutPath = resolve(process.cwd(), 'src/app/[version]/layout.tsx');
+    const versionModalBackgroundHelperPath = resolve(process.cwd(), 'src/app/[version]/modal/ModalBackgroundGallery.tsx');
+    const versionModalBackgroundCharacterPath = resolve(process.cwd(), 'src/app/[version]/modal/[modalVersion]/characters/[name]/page.tsx');
+    const versionModalBackgroundLorePath = resolve(process.cwd(), 'src/app/[version]/modal/[modalVersion]/lore/[category]/[entry]/page.tsx');
     const versionModalDefaultPath = resolve(process.cwd(), 'src/app/[version]/@modal/default.tsx');
     const versionModalCatchAllPath = resolve(process.cwd(), 'src/app/[version]/@modal/[...catchAll]/page.tsx');
     const versionModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/characters/[name]/page.tsx');
@@ -40,6 +43,9 @@ describe('modal route navigation', () => {
     expect(readFileSync(rootModalPagePath, 'utf8')).toContain('generateStaticParams');
     expect(readFileSync(rootModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
     expect(readFileSync(versionLayoutPath, 'utf8')).toContain('modal');
+    expect(readFileSync(versionModalBackgroundHelperPath, 'utf8')).toContain('VersionGallery');
+    expect(readFileSync(versionModalBackgroundCharacterPath, 'utf8')).toContain('ModalBackgroundGallery');
+    expect(readFileSync(versionModalBackgroundLorePath, 'utf8')).toContain('ModalBackgroundGallery');
     expect(existsSync(versionModalDefaultPath)).toBe(true);
     expect(existsSync(versionModalCatchAllPath)).toBe(true);
     expect(readFileSync(versionModalPagePath, 'utf8')).toContain('generateCharacterStaticParams');

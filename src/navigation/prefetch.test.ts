@@ -1,4 +1,4 @@
-import { prefetchFullRoute, prefetchModalThumbnail, prefetchRoute, resetPrefetchedRoutes } from './prefetch';
+import { prefetchFullModalRoute, prefetchFullRoute, prefetchModalThumbnail, prefetchRoute, resetPrefetchedRoutes } from './prefetch';
 
 describe('prefetchFullRoute', () => {
   beforeEach(() => {
@@ -70,6 +70,41 @@ describe('prefetchFullRoute', () => {
 
   it('is a no-op when the router cannot prefetch', () => {
     expect(() => prefetchFullRoute({}, '/v51/modal/v51/characters/林若悠')).not.toThrow();
+  });
+});
+
+describe('prefetchFullModalRoute', () => {
+  beforeEach(() => {
+    resetPrefetchedRoutes();
+  });
+
+  it('deduplicates non-gallery modal hrefs that only differ by client-only query or hash state', () => {
+    const prefetch = jest.fn();
+    const router = { prefetch };
+
+    prefetchFullModalRoute(router, '/v51/characters/%E6%9E%97?portrait=female#bio');
+    prefetchFullModalRoute(router, '/v51/characters/%E6%9E%97?share=x#portrait');
+    prefetchFullModalRoute(router, '/v51/characters/%E6%9E%97');
+
+    expect(prefetch).toHaveBeenCalledTimes(1);
+    expect(prefetch).toHaveBeenCalledWith(
+      '/v51/characters/%E6%9E%97',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
+  });
+
+  it('preserves gallery background search when prefetching hidden modal routes', () => {
+    const prefetch = jest.fn();
+    const router = { prefetch };
+
+    prefetchFullModalRoute(router, '/v51/modal/v51/characters/%E6%9E%97?q=%E7%8E%89&share=x#bio');
+    prefetchFullModalRoute(router, '/v51/modal/v51/characters/%E6%9E%97?q=%E7%8E%89#portrait');
+
+    expect(prefetch).toHaveBeenCalledTimes(1);
+    expect(prefetch).toHaveBeenCalledWith(
+      '/v51/modal/v51/characters/%E6%9E%97?q=%E7%8E%89',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
   });
 });
 

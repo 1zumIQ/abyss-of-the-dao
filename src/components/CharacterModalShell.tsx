@@ -44,13 +44,12 @@ import {
   type ModalMediaStyle,
 } from './modalMedia';
 import {
-  buildModalRoutePushPath,
   cleanModalRoutePath,
   resolveScopedModalRoute,
 } from '../navigation/modalRouteTargets';
 import { resolveEmbedModalPath } from '../navigation/embedModalRoutes';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
-import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
+import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { postEmbedClose } from './EmbedModalBridge';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -515,6 +514,7 @@ export function CharacterModalShell({
     modalNavigationDepth,
     isOpeningCancelled,
     clearShareLanding,
+    prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     replaceModalRoute,
     closeModal,
@@ -618,6 +618,16 @@ export function CharacterModalShell({
     pushLinkedModalRoute(link.href);
   }, [clearShareLanding, pushLinkedModalRoute]);
 
+  const prefetchCharacterLink = useCallback((name: string) => {
+    const target = canonicalCharacterForName(linkableCharacters, name);
+    if (!target || target.name === character.name) return;
+    prefetchLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
+  }, [character.name, linkableCharacters, prefetchLinkedModalRoute, sharePortraitVariant, version]);
+
+  const prefetchLoreLink = useCallback((link: ModalTermLink) => {
+    prefetchLinkedModalRoute(link.href);
+  }, [prefetchLinkedModalRoute]);
+
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
     if (nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
@@ -659,7 +669,6 @@ export function CharacterModalShell({
   useEffect(() => {
     if (!canNavigateCharacters) return;
 
-    const routeTargets = new Set<import('next').Route>();
     for (const target of [previousCharacter, nextCharacter]) {
       if (!target || (target.name === character.name && target.version === version)) continue;
       prefetchModalThumbnail(target.imageThumb);
@@ -667,11 +676,7 @@ export function CharacterModalShell({
       const targetHref = resolvedRouteAdapter
         ? resolvedRouteAdapter.resolveHref(targetPath)
         : resolveScopedModalRoute(targetPath, modalRouteScope).href;
-      routeTargets.add(buildModalRoutePushPath(targetHref));
-    }
-
-    for (const routeTarget of routeTargets) {
-      prefetchFullRoute(routerRef.current, routeTarget);
+      prefetchFullModalRoute(routerRef.current, targetHref);
     }
   }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, resolvedRouteAdapter, sharePortraitVariant, version]);
 
@@ -1360,6 +1365,8 @@ export function CharacterModalShell({
             availableVersions={availableVersions}
             onNavigate={navigateToCharacter}
             onNavigateLoreLink={navigateToLoreLink}
+            onIntentPrefetchCharacter={prefetchCharacterLink}
+            onIntentPrefetchLoreLink={prefetchLoreLink}
             loreLinks={loreLinks}
             shareLanding={shareLanding}
             onFragmentSelectionChange={setSelectedShareFragment}

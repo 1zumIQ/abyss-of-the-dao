@@ -7,7 +7,7 @@ import { useModalInteraction } from './ModalInteractionProvider';
 import { CharacterModalLoadingState, LoreModalLoadingState } from './LoadingViews';
 import type { ModalImageSize } from './modalMedia';
 import { cleanModalRoutePath, type RouteModalTarget, type ScopedModalRouteTarget } from '../navigation/modalRouteTargets';
-import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
+import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
 type RouteModalNavigationMode = 'push' | 'replace';
@@ -125,7 +125,7 @@ export function RouteModalCoordinatorProvider({ children }: { children: ReactNod
       });
     }
     prefetchModalThumbnail(input.imageThumb);
-    prefetchFullRoute(router, input.targetRoute.href);
+    prefetchFullModalRoute(router, input.targetRoute.href);
     setOpeningState(nextOpening);
 
     if (input.navigate === 'replace') {

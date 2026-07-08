@@ -35,6 +35,9 @@ export interface MarkdownSectionProps {
   onNavigate?: (name: string) => void;
   onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
   onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  onIntentPrefetchCharacter?: (name: string) => void;
+  onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
+  onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
   linkCharacters?: boolean;
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
@@ -73,9 +76,32 @@ const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
 type MarkdownAnchorProps = ComponentPropsWithoutRef<'a'> & {
   node?: unknown;
 };
+type MarkdownAnchorIntentHandlers = Pick<MarkdownAnchorProps, 'onFocus' | 'onMouseEnter' | 'onTouchStart'>;
 
 function characterUrlTransform(url: string): string {
   return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(LORE_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
+}
+
+function intentPrefetchHandlers(
+  anchorProps: MarkdownAnchorIntentHandlers,
+  onIntentPrefetch: (() => void) | undefined,
+): MarkdownAnchorIntentHandlers {
+  if (!onIntentPrefetch) return {};
+
+  return {
+    onFocus: (event) => {
+      onIntentPrefetch();
+      anchorProps.onFocus?.(event);
+    },
+    onMouseEnter: (event) => {
+      onIntentPrefetch();
+      anchorProps.onMouseEnter?.(event);
+    },
+    onTouchStart: (event) => {
+      onIntentPrefetch();
+      anchorProps.onTouchStart?.(event);
+    },
+  };
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -118,6 +144,9 @@ export function MarkdownSection({
   excludeLoreTerms = [],
   onNavigateCharacterLink,
   onNavigateLoreLink,
+  onIntentPrefetchCharacter,
+  onIntentPrefetchCharacterLink,
+  onIntentPrefetchLoreLink,
   termLinkNavigation = 'client',
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
@@ -182,6 +211,7 @@ export function MarkdownSection({
                   {...anchorProps}
                   href={characterLink.href}
                   className="c-character-link"
+                  {...intentPrefetchHandlers(anchorProps, onIntentPrefetchCharacterLink ? () => onIntentPrefetchCharacterLink(characterLink, name) : undefined)}
                   onClick={(event) => {
                     event.preventDefault();
                     onNavigateCharacterLink(characterLink, name);
@@ -210,6 +240,7 @@ export function MarkdownSection({
               className="c-character-link"
               role="button"
               tabIndex={0}
+              {...intentPrefetchHandlers(anchorProps, onIntentPrefetchCharacter ? () => onIntentPrefetchCharacter(name) : undefined)}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate(name);
@@ -235,6 +266,7 @@ export function MarkdownSection({
                   {...anchorProps}
                   href={loreLink.href}
                   className="c-lore-link"
+                  {...intentPrefetchHandlers(anchorProps, onIntentPrefetchLoreLink ? () => onIntentPrefetchLoreLink(loreLink, term) : undefined)}
                   onClick={(event) => {
                     event.preventDefault();
                     onNavigateLoreLink(loreLink, term);
@@ -261,7 +293,19 @@ export function MarkdownSection({
         return <a {...anchorProps} href={href}>{children}</a>;
       },
     }),
-    [characterLinkByTerm, loreLinkByTerm, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, sharedMessage, sharedMessageDismissSignal, termLinkNavigation],
+    [
+      characterLinkByTerm,
+      loreLinkByTerm,
+      onIntentPrefetchCharacter,
+      onIntentPrefetchCharacterLink,
+      onIntentPrefetchLoreLink,
+      onNavigate,
+      onNavigateCharacterLink,
+      onNavigateLoreLink,
+      sharedMessage,
+      sharedMessageDismissSignal,
+      termLinkNavigation,
+    ],
   );
 
   const updateFragmentSelection = useCallback(() => {

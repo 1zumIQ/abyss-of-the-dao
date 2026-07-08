@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import type { ModalImageSize } from './modalMedia';
-import { prefetchFullRoute, prefetchModalThumbnail } from '../navigation/prefetch';
+import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 
 type ChangelogCharacterLinkProps = Omit<ComponentProps<typeof Link>, 'href' | 'as' | 'onNavigate' | 'prefetch'> & {
   href: import('next').Route;
@@ -41,7 +41,7 @@ export function ChangelogCharacterLink({
     if (prefetchedRef.current) return;
     prefetchedRef.current = true;
     prefetchModalThumbnail(imageThumb);
-    prefetchFullRoute(router, modalHref);
+    prefetchFullModalRoute(router, modalHref);
   }, [imageThumb, modalHref, router]);
 
   useEffect(() => {

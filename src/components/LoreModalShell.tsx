@@ -108,6 +108,7 @@ export function LoreModalShell({
     modalNavigationDepth,
     isOpeningCancelled,
     clearShareLanding,
+    prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     closeModal,
     goBackToPreviousModalTarget,
@@ -127,6 +128,11 @@ export function LoreModalShell({
     clearShareLanding();
     pushLinkedModalRoute(link.href);
   }, [canonicalPath, clearShareLanding, pushLinkedModalRoute]);
+
+  const prefetchModalLink = useCallback((link: ModalTermLink) => {
+    if (link.href === canonicalPath) return;
+    prefetchLinkedModalRoute(link.href);
+  }, [canonicalPath, prefetchLinkedModalRoute]);
 
   useEffect(() => {
     if (isOpeningCancelled) return undefined;
@@ -244,6 +250,8 @@ export function LoreModalShell({
               excludeLoreTerms={[entry.title, ...entry.keys]}
               onNavigateCharacterLink={navigateToModalLink}
               onNavigateLoreLink={navigateToModalLink}
+              onIntentPrefetchCharacterLink={prefetchModalLink}
+              onIntentPrefetchLoreLink={prefetchModalLink}
             />
           </div>
         </section>

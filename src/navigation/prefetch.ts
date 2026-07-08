@@ -1,3 +1,5 @@
+import { resolveModalRoutePrefetchTarget } from './modalRouteTargets';
+
 type FullRoutePrefetchOptions = {
   kind: 'full';
   onInvalidate: () => void;
@@ -19,6 +21,7 @@ export type RoutePrefetchKind = 'auto' | 'full';
 
 type PrefetchRouteOptions = {
   kind?: RoutePrefetchKind;
+  dedupeKey?: string;
 };
 
 const MODAL_IMAGE_PREFETCH_ATTRIBUTE = 'data-daoyuan-modal-prefetch';
@@ -62,14 +65,14 @@ export function resetPrefetchedRoutes() {
   prefetchedRoutes.clear();
 }
 
-function prefetchedRouteKey(kind: RoutePrefetchKind, href: string): string {
-  return `${kind}:${href}`;
+function prefetchedRouteKey(kind: RoutePrefetchKind, key: string): string {
+  return `${kind}:${key}`;
 }
 
 export function prefetchRoute(router: PrefetchRouter, href: string, options: PrefetchRouteOptions = {}) {
   if (typeof router.prefetch !== 'function') return;
   const kind = options.kind ?? 'auto';
-  const routeKey = prefetchedRouteKey(kind, href);
+  const routeKey = prefetchedRouteKey(kind, options.dedupeKey ?? href);
   if (prefetchedRoutes.has(routeKey)) return;
   prefetchedRoutes.add(routeKey);
 
@@ -87,6 +90,15 @@ export function prefetchRoute(router: PrefetchRouter, href: string, options: Pre
 
 export function prefetchFullRoute(router: PrefetchRouter, href: string) {
   prefetchRoute(router, href, { kind: 'full' });
+}
+
+export function prefetchModalRoute(router: PrefetchRouter, href: string, options: PrefetchRouteOptions = {}) {
+  const target = resolveModalRoutePrefetchTarget(href);
+  prefetchRoute(router, target.href, { ...options, dedupeKey: target.dedupeKey });
+}
+
+export function prefetchFullModalRoute(router: PrefetchRouter, href: string) {
+  prefetchModalRoute(router, href, { kind: 'full' });
 }
 
 export function prefetchModalThumbnail(href: string | undefined) {

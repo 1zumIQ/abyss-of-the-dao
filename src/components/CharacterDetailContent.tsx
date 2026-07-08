@@ -31,6 +31,8 @@ export interface CharacterDetailContentProps {
   availableVersions?: readonly VersionKey[];
   onNavigate?: (name: string) => void;
   onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  onIntentPrefetchCharacter?: (name: string) => void;
+  onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
   loreLinks?: readonly MarkdownTermLink[];
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
@@ -78,6 +80,8 @@ export function CharacterDetailContent({
   availableVersions,
   onNavigate = noopNavigate,
   onNavigateLoreLink,
+  onIntentPrefetchCharacter,
+  onIntentPrefetchLoreLink,
   loreLinks,
   shareLanding,
   onFragmentSelectionChange,
@@ -251,6 +255,8 @@ export function CharacterDetailContent({
           excludeNames={currentExcludeNames}
           onNavigate={onNavigate}
           onNavigateLoreLink={onNavigateLoreLink}
+          onIntentPrefetchCharacter={onIntentPrefetchCharacter}
+          onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
           linkCharacters={linkCharacters}
           loreLinks={loreLinks}
           onFragmentSelectionChange={onFragmentSelectionChange}
