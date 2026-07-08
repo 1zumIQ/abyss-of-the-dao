@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey, VERSION_LABELS } from '../../../../config/versions';
 import { LoreCategoryPage } from '../../../../components/LorePages';
 import { markdownPlainTextSummary } from '../../../../domain/markdownSummary';
-import { loreCategoryPath } from '../../../../domain/loreRoute';
+import { isCanonicalLoreCategory, loreCategoryPath } from '../../../../domain/loreRoute';
 import { getAllLoreCategoryRouteParams, getLoreCategoryRouteData } from '../../../../server/lore-data';
 
 type LoreCategoryPageParams = {
@@ -51,6 +51,9 @@ export default async function LoreCategoryRoutePage({ params }: { params: Promis
 
   const data = await getLoreCategoryRouteData(version, rawCategory);
   if (!data) notFound();
+  if (!isCanonicalLoreCategory(rawCategory, data.category)) {
+    redirect(loreCategoryPath(version, data.category));
+  }
 
   return (
     <LoreCategoryPage
