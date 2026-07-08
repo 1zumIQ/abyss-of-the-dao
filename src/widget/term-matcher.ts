@@ -145,6 +145,11 @@ function matchLength(match: TermMatch): number {
 }
 
 function compareCandidate(a: TermCandidate, b: TermCandidate): number {
+  const titleDelta = titleMatchRank(a) - titleMatchRank(b);
+  if (titleDelta !== 0) {
+    return titleDelta;
+  }
+
   const priorityDelta = priorityValue(a.record.priority) - priorityValue(b.record.priority);
   if (priorityDelta !== 0) {
     return priorityDelta;
@@ -156,6 +161,10 @@ function compareCandidate(a: TermCandidate, b: TermCandidate): number {
   }
 
   return a.record.id.localeCompare(b.record.id);
+}
+
+function titleMatchRank(candidate: TermCandidate): number {
+  return candidate.term === candidate.record.title ? 0 : 1;
 }
 
 function priorityValue(priority: number | undefined): number {
