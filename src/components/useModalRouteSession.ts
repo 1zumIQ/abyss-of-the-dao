@@ -87,7 +87,7 @@ export function useModalRouteSession({
   const router = useRouter();
   const routerRef = useRef(router);
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
-  const { completeRouteModalOpen, isRouteModalOpeningCancelled } = useRouteModalCoordinator();
+  const { completeRouteModalOpen, isRouteModalOpeningCancelled, trackMountedRouteModal } = useRouteModalCoordinator();
   const modalNavigationDepthRef = useRef(0);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const closeToPath = modalInteraction.closeToPath;
@@ -132,12 +132,27 @@ export function useModalRouteSession({
       return;
     }
 
+    const releaseMountedRouteModal = trackMountedRouteModal(
+      modalRouteTarget.href,
+      modalRouteTarget.displayPath,
+    );
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
     patchModalInteractionState({
       openingImageThumb: undefined,
       openingImageSize: undefined,
     });
-  }, [backgroundPath, completeRouteModalOpen, isOpeningCancelled, modalRouteTarget.displayPath, modalRouteTarget.href, patchModalInteractionState, router]);
+
+    return releaseMountedRouteModal;
+  }, [
+    backgroundPath,
+    completeRouteModalOpen,
+    isOpeningCancelled,
+    modalRouteTarget.displayPath,
+    modalRouteTarget.href,
+    patchModalInteractionState,
+    router,
+    trackMountedRouteModal,
+  ]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;

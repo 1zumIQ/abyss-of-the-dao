@@ -67,17 +67,23 @@ jest.mock('./VirtualizedCharacterGrid', () => ({
   VirtualizedCharacterGrid: ({
     characters,
     portraitVariant,
+    freezeMeasurements,
     getRouteTarget,
     onOpen,
     onPrefetch,
   }: {
     characters: CharacterRecord[];
     portraitVariant?: 'male' | 'female';
+    freezeMeasurements?: boolean;
     getRouteTarget?: (character: CharacterRecord) => { href: string; displayPath?: string };
     onOpen: (character: CharacterRecord) => void;
     onPrefetch?: (character: CharacterRecord, trigger: 'viewport' | 'intent') => void;
   }) => (
-    <ul data-testid="character-grid" data-portrait-variant={portraitVariant}>
+    <ul
+      data-testid="character-grid"
+      data-portrait-variant={portraitVariant}
+      data-freeze-measurements={freezeMeasurements ? 'true' : 'false'}
+    >
       {characters.map((character) => (
         <li key={character.id}>
           <button
@@ -333,6 +339,30 @@ describe('GalleryClient', () => {
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(pushMock).toHaveBeenCalledWith(href, { scroll: false });
+  });
+
+  it('freezes background grid measurement as soon as a route modal starts opening', async () => {
+    const user = userEvent.setup();
+
+    renderGallery();
+
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'false');
+
+    await user.click(screen.getByTestId('open-林若悠'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');
+    });
+  });
+
+  it('keeps background grid measurement frozen while a gallery modal route is active', async () => {
+    window.history.replaceState({}, '', '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97');
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');
+    });
   });
 
   it('keeps portrait default outside reset filters', async () => {
