@@ -30,6 +30,7 @@ import {
   type ModalRouteScope,
   type ScopedModalRouteTarget,
 } from '../navigation/modalRouteTargets';
+import { prefetchFullModalRoute } from '../navigation/prefetch';
 import { isShareEntryPath, writeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
@@ -55,6 +56,7 @@ export type UseModalRouteSessionResult = {
   modalNavigationDepth: number;
   isOpeningCancelled: boolean;
   clearShareLanding: () => void;
+  prefetchLinkedModalRoute: (path: string) => void;
   pushLinkedModalRoute: (path: string) => void;
   replaceModalRoute: (
     path: string,
@@ -218,6 +220,11 @@ export function useModalRouteSession({
     routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
   }, [detourShareEntryModalNavigation, reconcilePendingNavigation, resolveNavigationTarget]);
 
+  const prefetchLinkedModalRoute = useCallback((path: string) => {
+    const targetRoute = resolveNavigationTarget(path);
+    prefetchFullModalRoute(routerRef.current, targetRoute.href);
+  }, [resolveNavigationTarget]);
+
   const replaceModalRoute = useCallback<UseModalRouteSessionResult['replaceModalRoute']>((path, options) => {
     if (detourShareEntryModalNavigation(path)) return;
 
@@ -372,6 +379,7 @@ export function useModalRouteSession({
     modalNavigationDepth,
     isOpeningCancelled,
     clearShareLanding,
+    prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     replaceModalRoute,
     closeModal,

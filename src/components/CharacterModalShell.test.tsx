@@ -13,6 +13,7 @@ import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
 import { createEmbedCloseMessage } from '../widget/embed-messages';
+import type { LoreTermLinkSource } from '../navigation/modalTermLinks';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -391,6 +392,7 @@ function renderShellElement({
   backgroundSearch,
   initialImageSize,
   routeAdapter,
+  loreEntriesForLinks,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -404,6 +406,7 @@ function renderShellElement({
   backgroundSearch?: string;
   initialImageSize?: { width: number; height: number };
   routeAdapter?: 'embed';
+  loreEntriesForLinks?: LoreTermLinkSource[];
 } = {}) {
   const sequenceVersion = navigationVersion ?? version;
   const navigationEntries = navigationCharacters.map((item) => ({
@@ -429,6 +432,7 @@ function renderShellElement({
             character={character}
             version={version}
             linkableCharacters={navigationCharacters}
+            loreEntriesForLinks={loreEntriesForLinks}
             availableVersions={availableVersions}
             initialImageSize={initialImageSize}
             routeAdapter={routeAdapter}
@@ -2050,6 +2054,69 @@ describe('CharacterModalShell', () => {
     expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
+  });
+
+  it('prefetches character markdown modal routes on intent and deduplicates repeated events', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E7%8E%89&gender=%E5%A5%B3&share=frag123xyz',
+    );
+    renderShell({
+      character: {
+        ...lin,
+        rawText: '相关人物：阵天宗宗主',
+      },
+      navigationCharacters: [qiao],
+      backgroundSearch: '?q=%E7%8E%89&gender=%E5%A5%B3&share=frag123xyz',
+    });
+    await waitForPreferenceHydration();
+
+    const link = screen.getByRole('button', { name: '阵天宗宗主' });
+
+    fireEvent.mouseEnter(link);
+    fireEvent.focus(link);
+    fireEvent.touchStart(link);
+
+    expect(prefetchMock).toHaveBeenCalledTimes(1);
+    expect(prefetchMock).toHaveBeenCalledWith(
+      `${currentQiaoModalPath()}?q=%E7%8E%89&gender=%E5%A5%B3`,
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('prefetches lore markdown modal routes on intent and deduplicates repeated events', async () => {
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({
+      character: {
+        ...lin,
+        rawText: '相关设定：炼气期',
+      },
+      navigationCharacters: [lin],
+      loreEntriesForLinks: [
+        {
+          id: 98,
+          category: '境界体系',
+          title: '炼气期',
+          keys: ['炼气'],
+        },
+      ],
+    });
+    await waitForPreferenceHydration();
+
+    const link = screen.getByRole('link', { name: '炼气期' });
+
+    fireEvent.mouseEnter(link);
+    fireEvent.focus(link);
+    fireEvent.touchStart(link);
+
+    expect(prefetchMock).toHaveBeenCalledTimes(1);
+    expect(prefetchMock).toHaveBeenCalledWith(
+      '/v51/modal/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it('ignores stale stored modal navigation depth from another modal path', async () => {

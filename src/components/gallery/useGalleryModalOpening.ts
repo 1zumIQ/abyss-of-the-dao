@@ -15,7 +15,7 @@ import {
   resolveScopedModalRoute,
   type ModalRouteScope,
 } from '../../navigation/modalRouteTargets';
-import { prefetchFullRoute, prefetchModalThumbnail, prefetchRoute } from '../../navigation/prefetch';
+import { prefetchFullModalRoute, prefetchModalRoute, prefetchModalThumbnail } from '../../navigation/prefetch';
 import { useModalInteraction } from '../ModalInteractionProvider';
 import { useRouteModalCoordinator } from '../RouteModalCoordinator';
 import type { CharacterPrefetchTrigger } from '../CharacterCard';
@@ -144,10 +144,10 @@ export function useGalleryModalOpening({
     prefetchModalThumbnail(asset.imageThumb ?? character.imageThumb);
     const targetHref = buildCharacterRouteTarget(character).href;
     if (trigger === 'viewport') {
-      prefetchRoute(router, targetHref, { kind: 'auto' });
+      prefetchModalRoute(router, targetHref, { kind: 'auto' });
       return;
     }
-    prefetchFullRoute(router, targetHref);
+    prefetchFullModalRoute(router, targetHref);
   }, [buildCharacterRouteTarget, defaultPortraitVariant, router]);
 
   return {

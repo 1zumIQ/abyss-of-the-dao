@@ -7,6 +7,7 @@ import type { CharacterData, CharacterRecord } from '../domain/character';
 import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
 import { GalleryClient } from './GalleryClient';
 import { ModalInteractionProvider } from './ModalInteractionProvider';
+import { RouteModalCoordinatorProvider } from './RouteModalCoordinator';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
 
@@ -192,7 +193,9 @@ function renderGallery(backgroundSearch?: string) {
             navigationEntries: [],
           }}
         >
-          <GalleryClient initialData={data} initialVersion="v51" />
+          <RouteModalCoordinatorProvider>
+            <GalleryClient initialData={data} initialVersion="v51" />
+          </RouteModalCoordinatorProvider>
         </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>,
@@ -311,6 +314,25 @@ describe('GalleryClient', () => {
     expect(prefetchMock).toHaveBeenCalledTimes(2);
     expect(prefetchMock).toHaveBeenNthCalledWith(1, href, { onInvalidate: expect.any(Function) });
     expect(prefetchMock).toHaveBeenNthCalledWith(2, href, { kind: 'full', onInvalidate: expect.any(Function) });
+  });
+
+  it('prefetches the exact gallery modal href before opening from a filtered background', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?q=%E6%9E%97');
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    });
+    await user.click(screen.getByTestId('open-林若悠'));
+
+    const href = '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97';
+    expect(prefetchMock).toHaveBeenCalledWith(
+      href,
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
+    expect(pushMock).toHaveBeenCalledWith(href, { scroll: false });
   });
 
   it('keeps portrait default outside reset filters', async () => {

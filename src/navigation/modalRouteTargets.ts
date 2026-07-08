@@ -15,6 +15,11 @@ export type ScopedModalRouteTarget = {
   displayPath?: import('next').Route;
 };
 
+export type ModalRoutePrefetchTarget = {
+  href: import('next').Route;
+  dedupeKey: string;
+};
+
 export type CharacterModalTarget = {
   kind: 'character';
   version: VersionKey;
@@ -58,13 +63,27 @@ export function resolveScopedModalTarget(
   return resolveScopedModalRoute(routeModalTargetPath(target), scope);
 }
 
-export function cleanModalRoutePath(path: string): string {
+function splitRoutePath(path: string): {
+  pathname: string;
+  search: string;
+  hash: string;
+} {
   const hashIndex = path.indexOf('#');
   const hash = hashIndex === -1 ? '' : path.slice(hashIndex);
   const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
   const queryIndex = pathWithSearch.indexOf('?');
 
-  return `${queryIndex === -1 ? pathWithSearch : pathWithSearch.slice(0, queryIndex)}${hash}`;
+  return {
+    pathname: queryIndex === -1 ? pathWithSearch : pathWithSearch.slice(0, queryIndex),
+    search: queryIndex === -1 ? '' : pathWithSearch.slice(queryIndex + 1),
+    hash,
+  };
+}
+
+export function cleanModalRoutePath(path: string): string {
+  const { pathname, hash } = splitRoutePath(path);
+
+  return `${pathname}${hash}`;
 }
 
 export function buildModalRoutePushPath(path: string): import('next').Route {
@@ -102,14 +121,11 @@ function splitModalRoutePath(path: string): {
   params: URLSearchParams;
   hash: string;
 } {
-  const hashIndex = path.indexOf('#');
-  const hash = hashIndex === -1 ? '' : path.slice(hashIndex);
-  const pathWithSearch = hashIndex === -1 ? path : path.slice(0, hashIndex);
-  const queryIndex = pathWithSearch.indexOf('?');
+  const { pathname, search, hash } = splitRoutePath(path);
 
   return {
-    pathname: queryIndex === -1 ? pathWithSearch : pathWithSearch.slice(0, queryIndex),
-    params: queryIndex === -1 ? new URLSearchParams() : new URLSearchParams(pathWithSearch.slice(queryIndex + 1)),
+    pathname,
+    params: search ? new URLSearchParams(search) : new URLSearchParams(),
     hash,
   };
 }
@@ -117,6 +133,29 @@ function splitModalRoutePath(path: string): {
 function pathWithParams(pathname: string, params: URLSearchParams, hash: string): string {
   const query = params.toString();
   return `${pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
+function isGalleryBackgroundModalPath(pathname: string): boolean {
+  return /^\/[^/]+\/modal\/[^/]+\/(?:characters|lore)\//.test(pathname);
+}
+
+export function resolveModalRoutePrefetchTarget(path: string): ModalRoutePrefetchTarget {
+  const { pathname, params } = splitModalRoutePath(path);
+
+  if (isGalleryBackgroundModalPath(pathname)) {
+    const backgroundSearch = buildGalleryModalBackgroundSearch(params) ?? '';
+    const href = `${pathname}${backgroundSearch}` as import('next').Route;
+    return {
+      href,
+      dedupeKey: href,
+    };
+  }
+
+  // Other modal query/hash state is client display state; prefetch the shared RSC route.
+  return {
+    href: pathname as import('next').Route,
+    dedupeKey: pathname,
+  };
 }
 
 function buildCharacterDisplayParams(params: URLSearchParams): URLSearchParams {
