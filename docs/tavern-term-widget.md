@@ -8,6 +8,7 @@ The iframe embed reuses the real Daoyuan modal surface, but it is intentionally 
 
 - It keeps content-level behavior: version switching, image preview, favorites, sharing, markdown term links, and modal-internal back navigation after following a character or lore link.
 - It keeps the popover-layer lightweight embed document prefetch used to improve iframe open latency.
+- It prefers a CSP-safe `speculationrules` document prefetch when the host page exposes a reusable script nonce, and otherwise falls back to a standard document prefetch link.
 - It does not expose previous/next character sequence controls in the iframe.
 - It does not auto-prefetch adjacent character thumbnails or adjacent full modal routes after the iframe first opens.
 

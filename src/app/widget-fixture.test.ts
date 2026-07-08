@@ -13,6 +13,14 @@ function anchorHrefs(document: Document): string[] {
 }
 
 describe('script fixture', () => {
+  it('exposes a reusable host nonce for CSP-sensitive widget automation paths', () => {
+    const document = fixtureDocument();
+
+    const nonceScript = document.querySelector<HTMLScriptElement>('script[data-fixture-host-nonce]');
+    expect(nonceScript).not.toBeNull();
+    expect(nonceScript?.nonce).toBe('fixture-host-csp-nonce');
+  });
+
   it('exposes every static script asset and widget target route as crawlable links', () => {
     const document = fixtureDocument();
 
