@@ -110,6 +110,15 @@ describe('server character data', () => {
         aliases: expect.any(Array),
       }),
     );
+    expect(routeData.loreEntriesForLinks.length).toBeGreaterThan(1);
+    expect(routeData.loreEntriesForLinks[0]).toEqual(
+      expect.objectContaining({
+        id: expect.any(Number),
+        category: expect.any(String),
+        title: expect.any(String),
+        keys: expect.any(Array),
+      }),
+    );
   });
 
   it('resolves aliases to canonical detail route data without adding alias navigation entries', async () => {

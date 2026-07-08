@@ -15,7 +15,6 @@ import {
 import {
   getAllCharacterRouteParams,
   getCharacterDetailRouteData,
-  getCharacterLoreLinkEntries,
 } from './character-data';
 import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from './lore-data';
 
@@ -59,7 +58,6 @@ export async function handleCharacterMarkdownRoute(
 
   const markdown = await renderCharacterMarkdown({
     ...routeData,
-    loreEntriesForLinks: await getCharacterLoreLinkEntries(version),
   });
   const canonicalUrl = absoluteAgentUrl(characterPath(version, routeData.canonicalName));
 

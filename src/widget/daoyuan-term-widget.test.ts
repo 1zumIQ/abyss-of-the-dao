@@ -785,6 +785,57 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.shadowRoot!.querySelector('[data-close]')).toBeNull();
   });
 
+  it('switches duplicate term alternatives before opening the selected embed', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">东极青木域出现</div></main>';
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndexWithRecords([
+      {
+        ...termIndex.records[0],
+        id: 'character:苏琉璃',
+        title: '苏琉璃',
+        terms: ['苏琉璃', '东极青木域'],
+        href: 'https://daoyuan.mayuworld.com/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+        priority: 10,
+      },
+      {
+        id: 'lore:地点:89',
+        kind: 'lore',
+        title: '东极青木域',
+        terms: ['东极青木域'],
+        summary: '地点 · 青木灵气汇聚之地',
+        href: 'https://daoyuan.mayuworld.com/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+        category: '地点',
+        priority: 20,
+      },
+    ])), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+
+    const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
+    expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+
+    popoverRoot
+      .querySelector<HTMLButtonElement>('[data-alternative-id="character:苏琉璃"]')!
+      .click();
+    expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
+
+    popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]')!.click();
+
+    const frame = document.querySelector('dao-modal-frame')!;
+    expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
+      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+  });
+
   it('does not close the embed frame when the overlay receives a synthetic click', async () => {
     const { frame } = await installAndOpenModal();
     const overlay = frame.shadowRoot!.querySelector<HTMLElement>('.overlay')!;
@@ -987,13 +1038,13 @@ describe('DaoYuanTermWidget browser API', () => {
     const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
 
     expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('Character');
-    expect(popoverRoot.querySelector('.title')?.textContent).toBe('林雪');
-    expect(popoverRoot.querySelector('.summary')?.textContent).toBe('广寒宫圣女');
+    expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('林雪');
+    expect(popoverRoot.querySelector('[data-term-popover-summary]')?.textContent).toBe('广寒宫圣女');
     expect(thumbnail).toBeNull();
     expect(fullPageLink).toBeNull();
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(styles).toContain('.popover-shell::before');
-    expect(styles).toContain(':host([data-placement="bottom"]) .popover-shell::before');
+    expect(styles).toContain('.c-term-popover__shell::before');
+    expect(styles).toContain(':host([data-placement="bottom"]) .c-term-popover__shell::before');
     expect(styles).toContain('0 0.875rem 2rem rgba(6, 7, 4, 0.36)');
     expect(styles).toContain('transform: translateY(0.0625rem) scale(0.98);');
     expect(styles).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.44);');
@@ -1005,7 +1056,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(styles).toContain('block-size: 1.375rem;');
     expect(styles).toContain('padding-inline: 0.375rem;');
     expect(styles).toContain('white-space: nowrap;');
-    expect(styles).not.toContain('.action-button__spinner');
+    expect(styles).not.toContain('.c-term-popover__action-button-spinner');
     expect(styles).not.toContain('dao-popover-spin');
     expect(styles).not.toContain('linear-gradient');
     expect(styles).not.toContain('action-logo');
@@ -1303,16 +1354,41 @@ describe('DaoYuanTermWidget browser API', () => {
     const term = document.querySelector<HTMLElement>('dao-term')!;
     term.getBoundingClientRect = jest.fn(() => rectWithSize(160, 300, 40, 20));
     const popover = document.createElement('dao-term-popover') as HTMLElement & {
-      setRecord(record: { record: TermRecord; safeHref?: string; safeEmbedHref?: string }, anchor: Element): void;
+      configure(config: {
+        anchor: Element;
+        actionLabel: string;
+        records: {
+          primary: {
+            id: string;
+            kind: TermRecord['kind'];
+            title: string;
+            href: string;
+            embedHref?: string;
+            summary?: string;
+            badgeLabel: string;
+          };
+          alternatives: [];
+        };
+      }): void;
     };
     popover.getBoundingClientRect = jest.fn(() => rectWithSize(0, 0, 280, 128));
-    popover.setRecord({
-      record: termIndex.records[0],
-      safeHref: termIndex.records[0].href,
-      safeEmbedHref: termIndex.records[0].embedHref,
-    }, term);
-
     document.body.append(popover);
+    popover.configure({
+      anchor: term,
+      actionLabel: '窥探天道',
+      records: {
+        primary: {
+          id: termIndex.records[0].id,
+          kind: termIndex.records[0].kind,
+          title: termIndex.records[0].title,
+          href: termIndex.records[0].href,
+          embedHref: termIndex.records[0].embedHref,
+          summary: termIndex.records[0].summary,
+          badgeLabel: 'Character',
+        },
+        alternatives: [],
+      },
+    });
 
     expect(popover.style.insetBlockStart).toBe('328px');
     expect(popover.getAttribute('data-placement')).toBe('bottom');

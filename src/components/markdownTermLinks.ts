@@ -2,55 +2,165 @@ import type { PhrasingContent, Root, Text } from 'mdast';
 import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import type { ModalTermLink } from '../navigation/modalTermLinks';
+import {
+  type ResolvedTermMatcher,
+  type TermResolutionCandidate,
+} from '../domain/term-resolution';
 
 export const CHARACTER_LINK_PROTOCOL = 'character://';
 export const LORE_LINK_PROTOCOL = 'lore://';
 export const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
+export const TERM_LINK_PROTOCOL = 'term://';
 
 export type MarkdownTermLink = ModalTermLink;
+export type MarkdownTermCandidate = TermResolutionCandidate & {
+  linkKind: 'character' | 'lore';
+  link: MarkdownTermLink;
+  badgeLabel: string;
+};
 
-export function buildNamePattern(names: string[]): RegExp | null {
-  const unique = [...new Set(names.filter(Boolean))];
-  if (unique.length === 0) return null;
-  const sorted = unique.sort((a, b) => b.length - a.length);
-  const escaped = sorted.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return new RegExp(`(${escaped.join('|')})`, 'g');
+export type BuildMarkdownTermMatcherInput = {
+  characterNames: readonly string[];
+  characterLinks?: readonly MarkdownTermLink[];
+  loreLinks?: readonly MarkdownTermLink[];
+  excludeCharacterTerms: ReadonlySet<string>;
+  excludeLoreTerms: ReadonlySet<string>;
+};
+
+export function buildMarkdownTermCandidates(input: BuildMarkdownTermMatcherInput): MarkdownTermCandidate[] {
+  return [
+    ...characterCandidates(input.characterLinks, input.characterNames, input.excludeCharacterTerms),
+    ...loreCandidates(input.loreLinks, input.excludeLoreTerms),
+  ];
 }
 
-export function remarkTermLinks(namePattern: RegExp, excludeNames: ReadonlySet<string>, protocol: string): Plugin<[], Root, Root> {
+export function remarkResolvedTermLinks(matcher: ResolvedTermMatcher<MarkdownTermCandidate>): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     visit(tree, 'text', (node: Text, index, parent) => {
       if (!parent || index == null) return;
       if (parent.type === 'link') return;
-      const text = node.value;
-      namePattern.lastIndex = 0;
+      const matches = matcher.findMatches(node.value);
+      if (matches.length === 0) return;
+
       const parts: PhrasingContent[] = [];
       let lastIndex = 0;
-      let match: RegExpExecArray | null;
 
-      while ((match = namePattern.exec(text)) !== null) {
-        const name = match[1];
-        if (excludeNames.has(name)) continue;
-        const start = match.index;
-        if (start > lastIndex) {
-          parts.push({ type: 'text', value: text.slice(lastIndex, start) });
+      for (const match of matches) {
+        if (match.start > lastIndex) {
+          parts.push({ type: 'text', value: node.value.slice(lastIndex, match.start) });
         }
         parts.push({
           type: 'link',
-          url: `${protocol}${encodeURIComponent(name)}`,
-          children: [{ type: 'text', value: name }],
+          url: `${TERM_LINK_PROTOCOL}${encodeURIComponent(match.primary.id)}?term=${encodeURIComponent(match.text)}`,
+          children: [{ type: 'text', value: match.text }],
         });
-        lastIndex = start + name.length;
+        lastIndex = match.end;
       }
 
-      if (parts.length === 0) return;
-      if (lastIndex < text.length) {
-        parts.push({ type: 'text', value: text.slice(lastIndex) });
+      if (lastIndex < node.value.length) {
+        parts.push({ type: 'text', value: node.value.slice(lastIndex) });
       }
+
       parent.children.splice(index, 1, ...parts);
       return [SKIP, index + parts.length];
     });
   };
+}
+
+function characterCandidates(
+  characterLinks: readonly MarkdownTermLink[] | undefined,
+  characterNames: readonly string[],
+  excludeTerms: ReadonlySet<string>,
+): MarkdownTermCandidate[] {
+  const candidates: MarkdownTermCandidate[] = [];
+
+  for (const link of characterLinks ?? []) {
+    const title = link.target?.kind === 'character' ? link.target.name : firstTerm(link.terms);
+    const terms = link.terms.map((term) => term.trim()).filter((term) => term && !excludeTerms.has(term));
+    if (!title || terms.length === 0) continue;
+
+    candidates.push({
+      id: characterCandidateId(link, title),
+      kind: 'character',
+      linkKind: 'character',
+      title,
+      terms,
+      href: link.href,
+      priority: 10,
+      link,
+      badgeLabel: '角色',
+    });
+  }
+
+  if (candidates.length > 0) {
+    return candidates;
+  }
+
+  for (const name of characterNames) {
+    const cleaned = name.trim();
+    if (!cleaned || excludeTerms.has(cleaned)) continue;
+
+    candidates.push({
+      id: `character:${encodeURIComponent(cleaned)}`,
+      kind: 'character',
+      linkKind: 'character',
+      title: cleaned,
+      terms: [cleaned],
+      href: '',
+      priority: 10,
+      link: { terms: [cleaned], href: '' },
+      badgeLabel: '角色',
+    });
+  }
+
+  return candidates;
+}
+
+function loreCandidates(
+  loreLinks: readonly MarkdownTermLink[] | undefined,
+  excludeTerms: ReadonlySet<string>,
+): MarkdownTermCandidate[] {
+  const candidates: MarkdownTermCandidate[] = [];
+
+  for (const link of loreLinks ?? []) {
+    const title = link.target?.kind === 'lore' ? link.target.entry.title : firstTerm(link.terms);
+    const category = link.target?.kind === 'lore' ? link.target.entry.category : undefined;
+    const terms = link.terms.map((term) => term.trim()).filter((term) => term && !excludeTerms.has(term));
+    if (!title || terms.length === 0) continue;
+
+    candidates.push({
+      id: loreCandidateId(link, title),
+      kind: 'lore',
+      linkKind: 'lore',
+      title,
+      terms,
+      href: link.href,
+      category,
+      priority: 20,
+      link,
+      badgeLabel: category ? `设定 - ${category}` : '设定',
+    });
+  }
+
+  return candidates;
+}
+
+function firstTerm(terms: readonly string[]): string {
+  return terms.find((term) => term.trim())?.trim() ?? '';
+}
+
+function characterCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
+  if (link.target?.kind === 'character') {
+    return `character:${link.target.version}:${encodeURIComponent(link.target.name)}`;
+  }
+  return `character:${encodeURIComponent(link.href || fallbackTitle)}`;
+}
+
+function loreCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
+  if (link.target?.kind === 'lore') {
+    return `lore:${link.target.version}:${link.target.entry.id}`;
+  }
+  return `lore:${encodeURIComponent(link.href || fallbackTitle)}`;
 }
 
 function stripShareFragmentMarkdown(text: string): string {

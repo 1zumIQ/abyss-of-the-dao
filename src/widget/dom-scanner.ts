@@ -173,6 +173,9 @@ function replaceTextNode(textNode: Text, matches: readonly TermMatch[]): void {
 
     const termElement = ownerDocument.createElement('dao-term');
     termElement.setAttribute('data-term-id', match.recordId);
+    if (match.records.length > 1) {
+      termElement.setAttribute('data-term-candidate-ids', match.records.map((record) => record.id).join('\n'));
+    }
     termElement.textContent = text.slice(match.start, match.end);
     fragment.append(termElement);
     cursor = match.end;

@@ -19,6 +19,16 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["scripts", "src/config", "src/domain", "src/gen", "src/server", "src/types", "src/widget"],
+  "include": [
+    "scripts",
+    "src/config",
+    "src/domain",
+    "src/gen",
+    "src/server",
+    "src/types",
+    "src/widget",
+    "src/components/term-popover-element.ts",
+    "src/components/TermPopoverHost.tsx"
+  ],
   "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "src/**/*.test.tsx"]
 }

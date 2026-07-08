@@ -94,6 +94,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
           rawText: '',
           image: '',
         }))}
+        loreEntriesForLinks={routeData.loreEntriesForLinks}
       />
     </>
   );

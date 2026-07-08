@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
@@ -118,8 +118,66 @@ describe('CharacterDetailContent', () => {
     await user.click(favoriteButton);
     expect(onToggleFavorite).toHaveBeenCalledWith('林若悠');
 
-    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    const characterLink = screen.getByRole('link', { name: '乔梦玉' });
+    expect(characterLink).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+
+    await user.click(characterLink);
     expect(onNavigate).toHaveBeenCalledWith('乔梦玉');
+  });
+
+  it('resolves character aliases against lore titles through the shared popover', () => {
+    const onNavigate = jest.fn();
+    const onNavigateLoreLink = jest.fn();
+    const su = {
+      ...qiao,
+      id: 4,
+      name: '苏琉璃',
+      aliases: ['东极青木域'],
+      rawText: '苏琉璃 东极青木域',
+    } satisfies CharacterRecord;
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+
+    render(
+      <CharacterDetailContent
+        character={{ ...lin, rawText: '相关：东极青木域' }}
+        version="v51"
+        navigationCharacters={[lin, su]}
+        favorite={false}
+        onNavigate={onNavigate}
+        onNavigateLoreLink={onNavigateLoreLink}
+        loreLinks={[loreLink]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '东极青木域' });
+    expect(link).toHaveAttribute('href', loreLink.href);
+    expect(link).toHaveClass('c-lore-link');
+
+    fireEvent.click(link);
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(onNavigate).toHaveBeenCalledWith('苏琉璃');
+    expect(onNavigateLoreLink).not.toHaveBeenCalled();
   });
 
   it('renders a compact portrait switch for male characters with female variants', async () => {

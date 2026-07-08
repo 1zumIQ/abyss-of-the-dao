@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
-import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useMemo } from 'react';
+import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useCallback, useMemo } from 'react';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
@@ -17,6 +17,7 @@ import { MarkdownSection, type MarkdownTermLink } from './MarkdownSection';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
+import { buildCharacterModalTermLinks } from '../navigation/modalTermLinks';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -120,6 +121,18 @@ export function CharacterDetailContent({
     }
     return names;
   }, [effectiveLinkableCharacters]);
+  const characterMarkdownLinks = useMemo(
+    () => buildCharacterModalTermLinks(version, effectiveLinkableCharacters),
+    [effectiveLinkableCharacters, version],
+  );
+  const navigateCharacterMarkdownLink = useCallback((link: MarkdownTermLink, term: string) => {
+    const targetName = link.target?.kind === 'character' ? link.target.name : term;
+    onNavigate(targetName);
+  }, [onNavigate]);
+  const prefetchCharacterMarkdownLink = useCallback((link: MarkdownTermLink, term: string) => {
+    const targetName = link.target?.kind === 'character' ? link.target.name : term;
+    onIntentPrefetchCharacter?.(targetName);
+  }, [onIntentPrefetchCharacter]);
 
   const currentExcludeNames = useMemo(
     () => new Set([character.name, ...character.aliases.filter(Boolean)]),
@@ -254,10 +267,13 @@ export function CharacterDetailContent({
           characterNames={allMatchableNames}
           excludeNames={currentExcludeNames}
           onNavigate={onNavigate}
+          onNavigateCharacterLink={navigateCharacterMarkdownLink}
           onNavigateLoreLink={onNavigateLoreLink}
           onIntentPrefetchCharacter={onIntentPrefetchCharacter}
+          onIntentPrefetchCharacterLink={onIntentPrefetchCharacter ? prefetchCharacterMarkdownLink : undefined}
           onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
           linkCharacters={linkCharacters}
+          characterLinks={characterMarkdownLinks}
           loreLinks={loreLinks}
           onFragmentSelectionChange={onFragmentSelectionChange}
           isFragmentShareOpen={isFragmentShareOpen}
