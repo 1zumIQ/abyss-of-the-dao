@@ -143,6 +143,12 @@ function currentHuoPath(version: VersionKey = 'v51') {
   return `/${version}/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB`;
 }
 
+function versionedQiaoPath(version: VersionKey) {
+  return version === 'v51'
+    ? currentQiaoPath()
+    : `/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
+}
+
 function versionedLinModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentLinModalPath()
@@ -153,6 +159,12 @@ function versionedQiaoModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentQiaoModalPath()
     : `/v51/modal/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
+}
+
+function getCharacterMarkdownLink(name: string): HTMLAnchorElement {
+  const link = screen.getByRole('link', { name });
+  expect(link).toHaveClass('c-character-link');
+  return link as HTMLAnchorElement;
 }
 
 function getPreloadedImageHref(href: string): HTMLLinkElement | null {
@@ -1030,6 +1042,45 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
+  it('closes an open term popover on Escape without closing the parent modal', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell({
+      character: {
+        ...lin,
+        rawText: '相关：东极青木域',
+      },
+      navigationCharacters: [
+        lin,
+        {
+          ...qiao,
+          id: 9,
+          name: '苏琉璃',
+          aliases: ['东极青木域'],
+        },
+      ],
+      loreEntriesForLinks: [
+        {
+          id: 89,
+          category: '地点',
+          title: '东极青木域',
+          keys: [],
+        },
+      ],
+    });
+    await waitForPreferenceHydration();
+
+    await user.click(screen.getByRole('link', { name: '东极青木域' }));
+    expect(document.querySelector('dao-term-popover')).not.toBeNull();
+
+    await user.keyboard('{Escape}');
+
+    expect(document.querySelector('dao-term-popover')).toBeNull();
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
   it('falls back to the route version path when the modal has no prior history entry', async () => {
     const user = userEvent.setup();
     const restoreHistoryLength = mockHistoryLength(1);
@@ -1723,7 +1774,8 @@ describe('CharacterModalShell', () => {
       characterSequenceVersion: 'v51',
     }));
 
-    const linkedButton = screen.getByRole('button', { name: '阵天宗宗主' });
+    const linkedButton = getCharacterMarkdownLink('阵天宗宗主');
+    expect(linkedButton).toHaveAttribute('href', versionedQiaoPath('v49'));
     fireEvent.click(linkedButton);
 
     await waitFor(() => {
@@ -1841,7 +1893,7 @@ describe('CharacterModalShell', () => {
       const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+      await user.click(getCharacterMarkdownLink('乔梦玉'));
       expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
@@ -1881,7 +1933,7 @@ describe('CharacterModalShell', () => {
     const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    await user.click(getCharacterMarkdownLink('乔梦玉'));
     expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
@@ -1905,7 +1957,7 @@ describe('CharacterModalShell', () => {
     const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    await user.click(getCharacterMarkdownLink('乔梦玉'));
     expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -1982,7 +2034,7 @@ describe('CharacterModalShell', () => {
       renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+      await user.click(getCharacterMarkdownLink('乔梦玉'));
       expect(pushMock).toHaveBeenLastCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
@@ -2008,7 +2060,7 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    const link = screen.getByRole('button', { name: '乔梦玉' });
+    const link = getCharacterMarkdownLink('乔梦玉');
     fireEvent.click(link);
     fireEvent.click(link);
 
@@ -2027,7 +2079,7 @@ describe('CharacterModalShell', () => {
     setModalNavigationSession(1, currentQiaoPath());
     setModalNavigationPending(currentQiaoPath(), 60_000);
 
-    fireEvent.click(screen.getByRole('button', { name: '乔梦玉' }));
+    fireEvent.click(getCharacterMarkdownLink('乔梦玉'));
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
@@ -2052,7 +2104,9 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('button', { name: '阵天宗宗主' }));
+    const link = getCharacterMarkdownLink('阵天宗宗主');
+    expect(link).toHaveAttribute('href', currentQiaoPath());
+    await user.click(link);
 
     expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
@@ -2075,7 +2129,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration();
 
-    const link = screen.getByRole('button', { name: '阵天宗宗主' });
+    const link = getCharacterMarkdownLink('阵天宗宗主');
 
     fireEvent.mouseEnter(link);
     fireEvent.focus(link);
@@ -2216,7 +2270,7 @@ describe('CharacterModalShell', () => {
       const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+      await user.click(getCharacterMarkdownLink('乔梦玉'));
       firstRender.unmount();
       window.history.replaceState({}, '', currentQiaoPath());
       renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
@@ -2250,7 +2304,7 @@ describe('CharacterModalShell', () => {
       const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
       await waitForPreferenceHydration();
 
-      await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+      await user.click(getCharacterMarkdownLink('乔梦玉'));
       firstRender.unmount();
       window.history.replaceState({}, '', currentQiaoPath());
       renderShell({ character: qiao, navigationCharacters: [lin, qiao] });
@@ -2279,7 +2333,7 @@ describe('CharacterModalShell', () => {
     const firstRender = renderShell({ character: lin, navigationCharacters: [lin, qiao, huo] });
     await waitForPreferenceHydration();
 
-    await user.click(screen.getByRole('button', { name: '乔梦玉' }));
+    await user.click(getCharacterMarkdownLink('乔梦玉'));
     firstRender.unmount();
     window.history.replaceState({}, '', currentQiaoPath());
     const linkedRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, huo] });

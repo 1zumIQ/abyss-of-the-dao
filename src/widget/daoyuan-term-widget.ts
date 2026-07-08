@@ -1457,11 +1457,11 @@ function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
 
 function kindLabelForRecord(record: TermRecord): string {
   if (record.kind === 'character') {
-    return 'Character';
+    return '角色';
   }
 
   const category = record.category?.trim();
-  return category ? `Lore - ${category}` : 'Lore';
+  return category || '设定';
 }
 
 function openTermPopover(termElement: HTMLElement): void {

@@ -39,6 +39,7 @@ function configuredPopover() {
           kind: 'character',
           title: '苏琉璃',
           href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+          summary: '青木域修士，擅长阵法。',
           badgeLabel: '角色',
         }),
       ],
@@ -62,11 +63,34 @@ describe('dao-term-popover element', () => {
     expect(root?.querySelector('[data-term-popover-summary]')?.textContent).toBe('地点 · 青木灵气汇聚之地');
     expect(root?.querySelector<HTMLButtonElement>('[data-open-record]')?.textContent).toBe('打开词条');
 
+    const relatedButtons = Array.from(root?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? []);
+    expect(relatedButtons.map((button) => button.dataset.kind)).toEqual(['lore', 'character']);
+    expect(relatedButtons.map((button) => button.getAttribute('aria-current'))).toEqual(['true', 'false']);
+
     root?.querySelector<HTMLButtonElement>('[data-alternative-id="character:苏琉璃"]')?.click();
 
     expect(root?.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
     expect(root?.querySelector('[data-kind-badge]')?.textContent).toBe('角色');
-    expect(root?.querySelector('[data-term-popover-summary]')).toBeNull();
+    expect(root?.querySelector('[data-term-popover-summary]')?.textContent).toBe('青木域修士，擅长阵法。');
+  });
+
+  it('uses compact related chips with type-specific project colors', () => {
+    const { popover } = configuredPopover();
+    const root = popover.shadowRoot;
+    const styles = root?.querySelector('style')?.textContent ?? '';
+    const relatedList = root?.querySelector('.c-term-popover__related-list');
+    const relatedButtons = Array.from(root?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? []);
+
+    expect(root?.querySelector('[data-kind-badge]')?.getAttribute('data-kind')).toBe('lore');
+    expect(relatedList).not.toBeNull();
+    expect(relatedButtons.map((button) => button.dataset.kind)).toEqual(['lore', 'character']);
+    expect(styles).toContain('--dao-popover-gold: #e4c878;');
+    expect(styles).toContain('--dao-popover-lore: #9ed8cf;');
+    expect(styles).toMatch(/\.c-term-popover__related-list\s*{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);
+    expect(styles).toMatch(/\.c-term-popover__related-button\s*{[^}]*border-radius:\s*999rem;/s);
+    expect(styles).toContain('.c-term-popover__related-button[data-kind="character"]');
+    expect(styles).toContain('.c-term-popover__related-button[data-kind="lore"]');
+    expect(styles).toContain('outline-color: var(--dao-popover-related-color);');
   });
 
   it('dispatches open events with the current selected record', () => {
