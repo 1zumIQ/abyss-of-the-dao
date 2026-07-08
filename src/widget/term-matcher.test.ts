@@ -181,4 +181,69 @@ describe('createTermMatcher', () => {
       }),
     ]);
   });
+
+  it('prefers the record whose title matches the term over a lower priority number', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[0],
+          id: 'character:苏琉璃',
+          title: '苏琉璃',
+          terms: ['苏琉璃', '东极青木域'],
+          priority: 10,
+        },
+        {
+          ...termIndex.records[1],
+          id: 'lore:地点:89',
+          title: '东极青木域',
+          terms: ['东极青木域'],
+          priority: 20,
+        },
+      ],
+    });
+
+    expect(matcher.findMatches('东极青木域')).toEqual([
+      expect.objectContaining({
+        text: '东极青木域',
+        recordId: 'lore:地点:89',
+      }),
+    ]);
+
+    expect(matcher.findMatches('苏琉璃')).toEqual([
+      expect.objectContaining({
+        text: '苏琉璃',
+        recordId: 'character:苏琉璃',
+      }),
+    ]);
+  });
+
+  it('falls back to priority when neither record title matches the term', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[0],
+          id: 'character:紫澪',
+          title: '紫澪',
+          terms: ['冥煞玄蛇'],
+          priority: 10,
+        },
+        {
+          ...termIndex.records[1],
+          id: 'lore:秘境:175',
+          title: '蓬莱仙岛',
+          terms: ['冥煞玄蛇'],
+          priority: 20,
+        },
+      ],
+    });
+
+    expect(matcher.findMatches('冥煞玄蛇')).toEqual([
+      expect.objectContaining({
+        text: '冥煞玄蛇',
+        recordId: 'character:紫澪',
+      }),
+    ]);
+  });
 });
