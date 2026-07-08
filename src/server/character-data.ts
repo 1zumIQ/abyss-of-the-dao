@@ -22,10 +22,11 @@ export type CharacterDetailRouteData = CharacterRouteResolution & {
   version: VersionKey;
   versionsWithCharacter: VersionKey[];
   charactersForNavigation: CharacterNavigationEntry[];
+  loreEntriesForLinks: CharacterModalLoreLinkEntry[];
 };
 
 export type ModalCharacterRouteData =
-  | ({ kind: 'found'; loreEntriesForLinks: CharacterModalLoreLinkEntry[] } & CharacterDetailRouteData)
+  | ({ kind: 'found' } & CharacterDetailRouteData)
   | {
     kind: 'missing-in-version';
     version: VersionKey;
@@ -95,7 +96,10 @@ export async function getCharacterDetailRouteData(
   const entry = index.characters.find((item) => item.name === decodedName || item.aliases.includes(decodedName));
   if (!entry) return null;
 
-  const file = await loadDatasetCharacter(version, entry.id);
+  const [file, loreEntriesForLinks] = await Promise.all([
+    loadDatasetCharacter(version, entry.id),
+    getCharacterModalLoreLinkEntries(version),
+  ]);
   return {
     version,
     character: file.character,
@@ -107,6 +111,7 @@ export async function getCharacterDetailRouteData(
       name: item.name,
       aliases: [...item.aliases],
     })),
+    loreEntriesForLinks,
   };
 }
 
@@ -119,7 +124,6 @@ export async function getModalCharacterRouteData(
   if (detailRouteData) {
     return {
       kind: 'found',
-      loreEntriesForLinks: await getCharacterModalLoreLinkEntries(version),
       ...detailRouteData,
     };
   }

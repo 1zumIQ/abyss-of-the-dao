@@ -6,6 +6,7 @@ import { LoreDirectory } from './LoreDirectory';
 import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
+import { navigateDocumentHref } from './TermPopoverHost';
 import { WikiRouteHeader } from './WikiRouteHeader';
 import type { CharacterRecord } from '../domain/character';
 import type { LoreCategoryGroup, LoreIndexEntry } from '../server/lore-data';
@@ -18,6 +19,14 @@ jest.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
   useSearchParams: () => mockUseSearchParams(),
 }));
+
+jest.mock('./TermPopoverHost', () => {
+  const actual = jest.requireActual<typeof import('./TermPopoverHost')>('./TermPopoverHost');
+  return {
+    ...actual,
+    navigateDocumentHref: jest.fn(),
+  };
+});
 
 jest.mock('next/link', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -119,6 +128,66 @@ describe('MarkdownSection detail route prefetching', () => {
     expect(link).not.toHaveClass('c-lore-link');
   });
 
+  it('opens a shared popover for duplicate markdown terms and delegates the selected action', () => {
+    const onNavigateCharacterLink = jest.fn();
+    const onNavigateLoreLink = jest.fn();
+    const characterLink = {
+      terms: ['苏琉璃', '东极青木域'],
+      href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+      target: {
+        kind: 'character' as const,
+        version: 'v51' as const,
+        name: '苏琉璃',
+      },
+    };
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+    render(
+      <MarkdownSection
+        value="相关：东极青木域"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+        onNavigateCharacterLink={onNavigateCharacterLink}
+        onNavigateLoreLink={onNavigateLoreLink}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '东极青木域' });
+    expect(link).toHaveAttribute('href', loreLink.href);
+    expect(link).toHaveClass('c-lore-link');
+
+    fireEvent.click(link);
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+    expect(onNavigateLoreLink).not.toHaveBeenCalled();
+    expect(onNavigateCharacterLink).not.toHaveBeenCalled();
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
+
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(onNavigateCharacterLink).toHaveBeenCalledWith(characterLink, '东极青木域');
+    expect(onNavigateLoreLink).not.toHaveBeenCalled();
+  });
+
   it('renders lore links with the lore link treatment', () => {
     render(
       <MarkdownSection
@@ -168,6 +237,57 @@ describe('MarkdownSection detail route prefetching', () => {
     const loreLink = screen.getByRole('link', { name: '境界' });
     expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
     expect(loreLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for duplicate term popover actions on standalone pages', () => {
+    const characterLink = {
+      terms: ['苏琉璃', '东极青木域'],
+      href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+      target: {
+        kind: 'character' as const,
+        version: 'v51' as const,
+        name: '苏琉璃',
+      },
+    };
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+
+    const mockNavigateDocumentHref = navigateDocumentHref as jest.MockedFunction<typeof navigateDocumentHref>;
+    mockNavigateDocumentHref.mockReset();
+
+    render(
+      <MarkdownSection
+        value="相关：东极青木域"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+        termLinkNavigation="document"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
   });
 });
 
@@ -246,6 +366,49 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     const link = within(markdown as HTMLElement).getByRole('link', { name: '乔梦玉' });
     expect(link).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
     expect(link).not.toHaveAttribute('data-next-link');
+  });
+
+  it('opens the shared popover for duplicate terms on standalone character pages', () => {
+    const linkedCharacter = {
+      ...baseCharacter,
+      id: 4,
+      name: '苏琉璃',
+      aliases: ['东极青木域'],
+      image: 'su.png',
+    } satisfies CharacterRecord;
+    const mockNavigateDocumentHref = navigateDocumentHref as jest.MockedFunction<typeof navigateDocumentHref>;
+    mockNavigateDocumentHref.mockReset();
+
+    render(
+      <StandaloneCharacterPage
+        character={{
+          ...baseCharacter,
+          rawText: '相关：东极青木域',
+        }}
+        version="v51"
+        navigationCharacters={[baseCharacter, linkedCharacter]}
+        loreEntriesForLinks={[
+          {
+            id: 89,
+            category: '地点',
+            title: '东极青木域',
+            keys: [],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
   });
 });
 

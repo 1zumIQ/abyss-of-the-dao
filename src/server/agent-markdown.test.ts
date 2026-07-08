@@ -107,6 +107,29 @@ describe('agent Markdown rendering', () => {
     expect(markdown).toContain('`境界`');
   });
 
+  it('links duplicate terms to exact lore titles before character aliases', async () => {
+    const markdown = await renderCharacterMarkdown({
+      version: 'v52',
+      character: {
+        ...baseCharacter,
+        name: '旁白',
+        aliases: [],
+        rawText: '东极青木域是重要地点。',
+      },
+      canonicalName: '旁白',
+      charactersForNavigation: [
+        { id: 1, name: '旁白', aliases: [] },
+        { id: 4, name: '苏琉璃', aliases: ['东极青木域'] },
+      ],
+      loreEntriesForLinks: [
+        { id: 89, category: '地点', title: '东极青木域', keys: [] },
+      ],
+    });
+
+    expect(markdown).toContain('[东极青木域](https://dao.example.com/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F)');
+    expect(markdown).not.toContain('[东极青木域](https://dao.example.com/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83)');
+  });
+
   it('omits empty fields but preserves explicit unknown values', async () => {
     const unknownCharacter: CharacterRecord = {
       ...baseCharacter,

@@ -4,6 +4,10 @@ import {
   resetEmbedDocumentPrefetchState,
   scheduleEmbedDocumentPrefetch,
 } from './embed-document-prefetch';
+import {
+  type TermPopoverRecord,
+} from '../components/term-popover-element';
+import { mountTermPopover, removeMountedTermPopovers } from '../components/TermPopoverHost';
 import type { TermIndex, TermRecord } from './term-index';
 
 export type InstallOptions = {
@@ -90,6 +94,7 @@ const STATE_KEY = '__DaoYuanTermWidgetState__';
 const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const TERM_ID_ATTRIBUTE = 'data-term-id';
+const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
@@ -191,297 +196,6 @@ class DaoTermElement extends HTMLElement {
           outline-offset: 0.0625rem;
         }
       </style><button type="button" aria-haspopup="dialog">${label}</button>`;
-  }
-}
-
-class DaoTermPopoverElement extends HTMLElement {
-  private registeredRecord?: RegisteredTermRecord;
-  private anchor?: HTMLElement;
-
-  constructor() {
-    super();
-    this.attachShadow({ mode: 'open' });
-  }
-
-  connectedCallback(): void {
-    this.render();
-    this.ownerDocument.addEventListener('pointerdown', this.handleOutsidePointerDown, true);
-    this.ownerDocument.addEventListener('keydown', this.handleKeyDown);
-    this.ownerDocument.defaultView?.addEventListener('resize', this.handleViewportChange);
-    this.ownerDocument.defaultView?.addEventListener('scroll', this.handleViewportChange, true);
-    if (this.anchor) {
-      positionPopover(this, this.anchor);
-    }
-    this.scheduleEmbedPrefetch();
-  }
-
-  disconnectedCallback(): void {
-    this.ownerDocument.removeEventListener('pointerdown', this.handleOutsidePointerDown, true);
-    this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
-    this.ownerDocument.defaultView?.removeEventListener('resize', this.handleViewportChange);
-    this.ownerDocument.defaultView?.removeEventListener('scroll', this.handleViewportChange, true);
-  }
-
-  setRecord(record: RegisteredTermRecord, anchor: Element): void {
-    this.registeredRecord = record;
-    this.anchor = anchor instanceof HTMLElement ? anchor : undefined;
-    this.render();
-    if (this.isConnected) {
-      this.scheduleEmbedPrefetch();
-    }
-  }
-
-  private handleOutsidePointerDown = (event: PointerEvent): void => {
-    if (!event.composedPath().includes(this)) {
-      this.close();
-    }
-  };
-
-  private handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      this.close();
-    }
-  };
-
-  private handleViewportChange = (): void => {
-    if (this.anchor) {
-      positionPopover(this, this.anchor);
-    }
-  };
-
-  private handleOpenEmbed = (): void => {
-    if (!this.registeredRecord?.safeEmbedHref) {
-      return;
-    }
-
-    const frame = this.ownerDocument.createElement('dao-modal-frame') as DaoModalFrameElement;
-    frame.setAttribute('src', this.registeredRecord.safeEmbedHref);
-    if (this.registeredRecord.safeHref) {
-      frame.setAttribute('fallback-href', this.registeredRecord.safeHref);
-    }
-    frame.setReturnFocusElement(this.anchor);
-    copyOwnershipAttributes(this, frame);
-    this.ownerDocument.body.append(frame);
-    this.remove();
-  };
-
-  private scheduleEmbedPrefetch(): void {
-    if (this.registeredRecord?.safeEmbedHref) {
-      scheduleEmbedDocumentPrefetch(this.ownerDocument, this.registeredRecord.safeEmbedHref);
-    }
-  }
-
-  private close(): void {
-    this.remove();
-    if (this.anchor?.isConnected) {
-      this.anchor.focus({ preventScroll: true });
-    }
-  }
-
-  private render(): void {
-    if (!this.shadowRoot || !this.registeredRecord) {
-      return;
-    }
-
-    const { record } = this.registeredRecord;
-    const summary = record.summary?.trim()
-      ? `<p class="summary">${escapeHtml(record.summary.trim())}</p>`
-      : '';
-    const kindLabel = kindLabelForRecord(record);
-    const embedButton = this.registeredRecord.safeEmbedHref
-      ? '<button class="action-button action-button--embed" type="button" data-open-embed aria-label="窥探天道">窥探天道</button>'
-      : '';
-
-    this.shadowRoot.innerHTML = `
-      <style>
-        :host {
-          --dao-popover-bg: rgba(18, 20, 15, 0.98);
-          --dao-popover-bg-solid: rgb(18, 20, 15);
-          --dao-popover-border: rgba(242, 234, 216, 0.18);
-          --dao-popover-border-strong: rgba(228, 200, 120, 0.36);
-          --dao-popover-border-soft: rgba(242, 234, 216, 0.14);
-          --dao-popover-button-bg: rgba(18, 20, 15, 0.72);
-          --dao-popover-button-bg-hover: rgba(31, 31, 22, 0.9);
-          --dao-popover-text: #f2ead8;
-          --dao-popover-muted: #aaa08c;
-          --dao-popover-gold: #e4c878;
-          --dao-popover-jade: #85ad95;
-          --dao-popover-arrow-inline: 1.5rem;
-          box-sizing: border-box;
-          color: var(--dao-popover-text);
-          font-family: var(--dao-term-font, ui-sans-serif, system-ui, sans-serif);
-          inline-size: min(calc(100dvw - 1.5rem), 17.5rem);
-          max-inline-size: min(calc(100dvw - 1.5rem), 17.5rem);
-          position: fixed;
-          z-index: 2147483646;
-        }
-
-        .popover-shell {
-          isolation: isolate;
-          position: relative;
-        }
-
-        .popover-shell::before {
-          background: var(--dao-popover-bg-solid);
-          block-size: 0.625rem;
-          border: 0.0625rem solid var(--dao-popover-border);
-          box-sizing: border-box;
-          content: "";
-          inline-size: 0.625rem;
-          inset-inline-start: var(--dao-popover-arrow-inline);
-          position: absolute;
-          transform: translateX(-50%) rotate(45deg);
-          z-index: 0;
-        }
-
-        :host([data-placement="bottom"]) .popover-shell::before {
-          border-block-end: 0;
-          border-inline-end: 0;
-          inset-block-start: -0.3125rem;
-        }
-
-        :host([data-placement="top"]) .popover-shell::before {
-          border-block-start: 0;
-          border-inline-start: 0;
-          inset-block-end: -0.3125rem;
-        }
-
-        .card {
-          background: var(--dao-popover-bg);
-          border: 0.0625rem solid var(--dao-popover-border);
-          border-radius: 0.5rem;
-          box-shadow:
-            0 0.875rem 2rem rgba(6, 7, 4, 0.36),
-            0 0.25rem 0.75rem rgba(6, 7, 4, 0.24),
-            inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.055);
-          box-sizing: border-box;
-          max-block-size: min(52dvh, 16rem);
-          overflow: auto;
-          padding: 0.5625rem;
-          position: relative;
-          scrollbar-width: thin;
-          z-index: 1;
-        }
-
-        .header {
-          align-items: center;
-          display: flex;
-          gap: 0.5rem;
-          justify-content: space-between;
-        }
-
-        .identity {
-          align-items: baseline;
-          display: flex;
-          flex: 1 1 auto;
-          gap: 0.375rem;
-          min-inline-size: 0;
-        }
-
-        .kind {
-          background: rgba(200, 164, 90, 0.12);
-          border: 0.0625rem solid rgba(228, 200, 120, 0.2);
-          border-radius: 999rem;
-          color: var(--dao-popover-gold);
-          flex: 0 0 auto;
-          font-size: 0.6875rem;
-          font-weight: 700;
-          line-height: 1.2;
-          padding-block: 0.125rem;
-          padding-inline: 0.375rem;
-        }
-
-        .title {
-          color: var(--dao-popover-text);
-          flex: 1 1 auto;
-          font-size: 0.875rem;
-          font-weight: 700;
-          line-height: 1.3;
-          margin: 0;
-          min-inline-size: 0;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .summary {
-          display: -webkit-box;
-          -webkit-box-orient: vertical;
-          -webkit-line-clamp: 2;
-          color: var(--dao-popover-muted);
-          font-size: 0.8125rem;
-          line-height: 1.45;
-          margin: 0.375rem 0 0;
-          overflow: hidden;
-        }
-
-        .actions {
-          align-items: center;
-          display: flex;
-          flex: 0 0 auto;
-          gap: 0.375rem;
-        }
-
-        .action-button {
-          align-items: center;
-          background: var(--dao-popover-button-bg);
-          border: 0.0625rem solid rgba(228, 200, 120, 0.44);
-          border-radius: 0.3125rem;
-          box-sizing: border-box;
-          color: var(--dao-popover-gold);
-          cursor: pointer;
-          display: inline-flex;
-          font-family: inherit;
-          font-size: 0.6875rem;
-          font-weight: 700;
-          block-size: 1.375rem;
-          inline-size: auto;
-          justify-content: center;
-          letter-spacing: 0;
-          line-height: 1;
-          margin: 0;
-          min-inline-size: 0;
-          padding-block: 0;
-          padding-inline: 0.375rem;
-          text-decoration: none;
-          transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
-          white-space: nowrap;
-        }
-
-        .action-button:hover {
-          background: var(--dao-popover-button-bg-hover);
-          border-color: rgba(228, 200, 120, 0.68);
-          color: #f8e8aa;
-        }
-
-        .action-button:active {
-          transform: translateY(0.0625rem) scale(0.98);
-        }
-
-        .action-button:focus-visible {
-          outline: 0.125rem solid rgba(228, 200, 120, 0.72);
-          outline-offset: 0.125rem;
-        }
-      </style>
-      <div class="popover-shell">
-        <article class="card" role="dialog" aria-label="${escapeHtml(record.title)}">
-          <div class="header">
-            <div class="identity">
-              <h2 class="title">${escapeHtml(record.title)}</h2>
-              <span class="kind" data-kind-badge>${escapeHtml(kindLabel)}</span>
-            </div>
-            <div class="actions">
-              ${embedButton}
-            </div>
-          </div>
-          ${summary}
-        </article>
-      </div>
-    `;
-
-    this.shadowRoot
-      .querySelector<HTMLButtonElement>('[data-open-embed]')
-      ?.addEventListener('click', this.handleOpenEmbed);
   }
 }
 
@@ -1174,7 +888,6 @@ function defineElements(): void {
   }
 
   defineElement('dao-term', DaoTermElement);
-  defineElement('dao-term-popover', DaoTermPopoverElement);
   defineElement('dao-modal-frame', DaoModalFrameElement);
   defineElement('dao-term-widget', DaoTermWidgetElement);
 }
@@ -1759,62 +1472,105 @@ function openTermPopover(termElement: HTMLElement): void {
     return;
   }
 
-  termElement.ownerDocument.querySelectorAll('dao-term-popover').forEach((popover) => popover.remove());
-
-  const popover = termElement.ownerDocument.createElement('dao-term-popover') as DaoTermPopoverElement;
+  const registeredRecords = registeredRecordsForTerm(termElement, registeredRecord);
+  const popover = mountTermPopover({
+    anchor: termElement,
+    actionLabel: '窥探天道',
+    records: {
+      primary: termPopoverRecord(registeredRecord),
+      alternatives: registeredRecords
+        .filter((record) => record.record.id !== registeredRecord.record.id)
+        .map(termPopoverRecord),
+    },
+    onOpenRecord: (record, activePopover) => {
+      openEmbedFromPopoverRecord(record, termElement, activePopover);
+    },
+  });
   popover.setAttribute(REGISTRY_KEY_ATTRIBUTE, registryKey);
   const widgetId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
   if (widgetId) {
     popover.setAttribute(WIDGET_ID_ATTRIBUTE, widgetId);
   }
-  popover.setRecord(registeredRecord, termElement);
-  termElement.ownerDocument.body.append(popover);
+  schedulePopoverEmbedPrefetch(termElement.ownerDocument, registeredRecords);
 }
 
-function positionPopover(popover: HTMLElement, anchor: Element): void {
-  const doc = anchor.ownerDocument;
-  const docElement = doc.documentElement;
-  const ownerView = doc.defaultView ?? window;
-  const anchorRect = anchor.getBoundingClientRect();
-  const popoverRect = popover.getBoundingClientRect();
-  const rootRem = parseFloat(ownerView.getComputedStyle(docElement).fontSize) || 16;
-  const viewportWidth = ownerView.innerWidth || docElement.clientWidth;
-  const viewportHeight = ownerView.innerHeight || docElement.clientHeight;
-  const viewportGutter = rootRem;
-  const popoverWidth = measuredOrFallback(
-    popoverRect.width,
-    Math.min(viewportWidth - viewportGutter * 2, rootRem * 17.5),
-  );
-  const popoverHeight = measuredOrFallback(
-    popoverRect.height,
-    Math.min(viewportHeight - viewportGutter * 2, viewportHeight * 0.52, rootRem * 16),
-  );
-  const offset = rootRem * 0.5;
-  const left = clamp(anchorRect.left, viewportGutter, viewportWidth - popoverWidth - viewportGutter);
-  const belowTop = anchorRect.bottom + offset;
-  const aboveTop = anchorRect.top - popoverHeight - offset;
-  const maxTop = viewportHeight - popoverHeight - viewportGutter;
-  const spaceBelow = viewportHeight - viewportGutter - belowTop;
-  const spaceAbove = anchorRect.top - viewportGutter - offset;
-  const placeAbove = popoverHeight > spaceBelow && spaceAbove > spaceBelow;
-  const top = placeAbove
-    ? clamp(aboveTop, viewportGutter, maxTop)
-    : clamp(belowTop, viewportGutter, maxTop);
-  const anchorCenter = anchorRect.left + anchorRect.width / 2;
-  const arrowInline = clamp(anchorCenter - left, rootRem * 0.75, popoverWidth - rootRem * 0.75);
+function registeredRecordsForTerm(
+  termElement: HTMLElement,
+  primaryRecord: RegisteredTermRecord,
+): RegisteredTermRecord[] {
+  const instanceId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
+  const candidateIds = termElement.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE)
+    ?.split('\n')
+    .map((id) => id.trim())
+    .filter(Boolean) ?? [];
+  const records: RegisteredTermRecord[] = [];
 
-  popover.setAttribute('data-placement', placeAbove ? 'top' : 'bottom');
-  popover.style.insetInlineStart = `${left}px`;
-  popover.style.insetBlockStart = `${top}px`;
-  popover.style.setProperty('--dao-popover-arrow-inline', `${arrowInline}px`);
+  for (const candidateId of candidateIds) {
+    const key = instanceId ? registryKey(instanceId, candidateId) : undefined;
+    const record = key ? recordRegistry.get(key) : undefined;
+    if (record) {
+      records.push(record);
+    }
+  }
+
+  if (!records.some((record) => record.record.id === primaryRecord.record.id)) {
+    records.unshift(primaryRecord);
+  }
+
+  return uniqueRegisteredRecords(records.length > 0 ? records : [primaryRecord]);
 }
 
-function measuredOrFallback(measured: number, fallback: number): number {
-  return measured > 0 ? measured : Math.max(0, fallback);
+function uniqueRegisteredRecords(records: readonly RegisteredTermRecord[]): RegisteredTermRecord[] {
+  const recordsById = new Map<string, RegisteredTermRecord>();
+  for (const record of records) {
+    if (!recordsById.has(record.record.id)) {
+      recordsById.set(record.record.id, record);
+    }
+  }
+  return Array.from(recordsById.values());
+}
+
+function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverRecord {
+  return {
+    id: registeredRecord.record.id,
+    kind: registeredRecord.record.kind,
+    title: registeredRecord.record.title,
+    href: registeredRecord.safeHref ?? registeredRecord.record.href,
+    embedHref: registeredRecord.safeEmbedHref,
+    summary: registeredRecord.record.summary,
+    category: registeredRecord.record.category,
+    badgeLabel: kindLabelForRecord(registeredRecord.record),
+    actionAvailable: Boolean(registeredRecord.safeEmbedHref),
+  };
+}
+
+function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLElement, popover: HTMLElement): void {
+  if (!record.embedHref) {
+    return;
+  }
+
+  const frame = popover.ownerDocument.createElement('dao-modal-frame') as DaoModalFrameElement;
+  frame.setAttribute('src', record.embedHref);
+  if (record.href) {
+    frame.setAttribute('fallback-href', record.href);
+  }
+  frame.setReturnFocusElement(anchor);
+  copyOwnershipAttributes(popover, frame);
+  popover.ownerDocument.body.append(frame);
+  popover.remove();
+}
+
+function schedulePopoverEmbedPrefetch(doc: Document, records: readonly RegisteredTermRecord[]): void {
+  for (const record of records) {
+    if (record.safeEmbedHref) {
+      scheduleEmbedDocumentPrefetch(doc, record.safeEmbedHref);
+    }
+  }
 }
 
 function removeTransientElements(): void {
-  document.querySelectorAll('dao-term-popover, dao-modal-frame').forEach((element) => element.remove());
+  removeMountedTermPopovers(document);
+  document.querySelectorAll('dao-modal-frame').forEach((element) => element.remove());
 }
 
 function removeTransientElementsForInstance(instanceId: string): void {
@@ -1977,10 +1733,6 @@ function isEmbedMessageType(value: unknown, type: 'close' | 'ready' | 'route-cha
   return message.source === EMBED_MESSAGE_SOURCE
     && message.version === 1
     && message.type === type;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
 function supportsWidgetRuntime(): boolean {

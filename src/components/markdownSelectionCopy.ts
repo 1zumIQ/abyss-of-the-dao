@@ -22,6 +22,7 @@ import {
   CHARACTER_LINK_PROTOCOL,
   LORE_LINK_PROTOCOL,
   SHARE_HIGHLIGHT_PROTOCOL,
+  TERM_LINK_PROTOCOL,
 } from './markdownTermLinks';
 
 const COPY_NODE_ID_ATTR = 'data-markdown-copy-node-id';
@@ -262,6 +263,7 @@ function generatedLinkUrl(url: string): boolean {
   return (
     url.startsWith(CHARACTER_LINK_PROTOCOL)
     || url.startsWith(LORE_LINK_PROTOCOL)
+    || url.startsWith(TERM_LINK_PROTOCOL)
     || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)
   );
 }

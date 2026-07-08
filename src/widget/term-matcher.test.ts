@@ -218,6 +218,37 @@ describe('createTermMatcher', () => {
     ]);
   });
 
+  it('exposes alternative records for the same matched term', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[0],
+          id: 'character:苏琉璃',
+          title: '苏琉璃',
+          terms: ['苏琉璃', '东极青木域'],
+          priority: 10,
+        },
+        {
+          ...termIndex.records[1],
+          id: 'lore:地点:89',
+          title: '东极青木域',
+          terms: ['东极青木域'],
+          priority: 20,
+        },
+      ],
+    });
+
+    const [match] = matcher.findMatches('东极青木域');
+
+    expect(match.recordId).toBe('lore:地点:89');
+    expect(match.records.map((record) => record.id)).toEqual([
+      'lore:地点:89',
+      'character:苏琉璃',
+    ]);
+    expect(match.alternatives.map((record) => record.id)).toEqual(['character:苏琉璃']);
+  });
+
   it('falls back to priority when neither record title matches the term', () => {
     const matcher = createTermMatcher({
       ...termIndex,

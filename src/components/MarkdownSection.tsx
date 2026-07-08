@@ -12,19 +12,26 @@ import {
   CHARACTER_LINK_PROTOCOL,
   LORE_LINK_PROTOCOL,
   SHARE_HIGHLIGHT_PROTOCOL,
-  buildNamePattern,
+  TERM_LINK_PROTOCOL,
+  buildMarkdownTermCandidates,
   linkMapFromTerms,
   normalizeMarkdown,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
   remarkShareHighlight,
-  remarkTermLinks,
+  remarkResolvedTermLinks,
+  type MarkdownTermCandidate,
   type MarkdownTermLink,
 } from './markdownTermLinks';
 import {
   copyMarkdownSelectionToClipboard,
   createMarkdownSelectionCopyState,
 } from './markdownSelectionCopy';
+import {
+  type TermPopoverRecord,
+} from './term-popover-element';
+import { mountTermPopover, navigateDocumentHref } from './TermPopoverHost';
+import { createResolvedTermMatcher, resolveTermCandidates } from '../domain/term-resolution';
 
 export type { MarkdownTermLink } from './markdownTermLinks';
 
@@ -79,7 +86,12 @@ type MarkdownAnchorProps = ComponentPropsWithoutRef<'a'> & {
 type MarkdownAnchorIntentHandlers = Pick<MarkdownAnchorProps, 'onFocus' | 'onMouseEnter' | 'onTouchStart'>;
 
 function characterUrlTransform(url: string): string {
-  return url.startsWith(CHARACTER_LINK_PROTOCOL) || url.startsWith(LORE_LINK_PROTOCOL) || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL) ? url : defaultUrlTransform(url);
+  return (
+    url.startsWith(CHARACTER_LINK_PROTOCOL)
+    || url.startsWith(LORE_LINK_PROTOCOL)
+    || url.startsWith(TERM_LINK_PROTOCOL)
+    || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)
+  ) ? url : defaultUrlTransform(url);
 }
 
 function intentPrefetchHandlers(
@@ -101,6 +113,41 @@ function intentPrefetchHandlers(
       onIntentPrefetch();
       anchorProps.onTouchStart?.(event);
     },
+  };
+}
+
+function parseTermLinkHref(href: string): { id: string; term: string } | null {
+  if (!href.startsWith(TERM_LINK_PROTOCOL)) return null;
+  const value = href.slice(TERM_LINK_PROTOCOL.length);
+  const queryStart = value.indexOf('?');
+  const encodedId = queryStart === -1 ? value : value.slice(0, queryStart);
+  const query = queryStart === -1 ? '' : value.slice(queryStart + 1);
+  const params = new URLSearchParams(query);
+  const term = params.get('term') ?? '';
+
+  try {
+    return {
+      id: decodeURIComponent(encodedId),
+      term,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function termLinkClassName(candidate: MarkdownTermCandidate): string {
+  return candidate.linkKind === 'character' ? 'c-character-link' : 'c-lore-link';
+}
+
+function termPopoverRecord(candidate: MarkdownTermCandidate): TermPopoverRecord {
+  return {
+    id: candidate.id,
+    kind: candidate.kind,
+    title: candidate.title,
+    href: candidate.href,
+    category: candidate.category,
+    summary: candidate.summary,
+    badgeLabel: candidate.badgeLabel,
   };
 }
 
@@ -163,23 +210,104 @@ export function MarkdownSection({
     [excludeNames],
   );
   const loreExcludeNames = useMemo(() => new Set(excludeLoreTerms), [excludeLoreTerms]);
-  const namePattern = useMemo(() => buildNamePattern(characterTermNames), [characterTermNames]);
-  const loreNamePattern = useMemo(() => buildNamePattern(Array.from(loreLinkByTerm.keys())), [loreLinkByTerm]);
+  const markdownTermCandidates = useMemo(() => buildMarkdownTermCandidates({
+    characterNames: linkCharacters ? characterTermNames : [],
+    characterLinks: linkCharacters ? characterLinks : undefined,
+    loreLinks,
+    excludeCharacterTerms: characterExcludeNames,
+    excludeLoreTerms: loreExcludeNames,
+  }), [characterExcludeNames, characterLinks, characterTermNames, linkCharacters, loreExcludeNames, loreLinks]);
+  const markdownTermCandidateById = useMemo(
+    () => new Map(markdownTermCandidates.map((candidate) => [candidate.id, candidate])),
+    [markdownTermCandidates],
+  );
+  const markdownTermMatcher = useMemo(
+    () => (markdownTermCandidates.length > 0 ? createResolvedTermMatcher(markdownTermCandidates) : null),
+    [markdownTermCandidates],
+  );
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
     if (shareHighlightCandidates.length > 0) {
       plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
-    if (linkCharacters && namePattern) {
-      plugins.push(remarkTermLinks(namePattern, characterExcludeNames, CHARACTER_LINK_PROTOCOL));
-    }
-    if (loreNamePattern) {
-      plugins.push(remarkTermLinks(loreNamePattern, loreExcludeNames, LORE_LINK_PROTOCOL));
+    if (markdownTermMatcher) {
+      plugins.push(remarkResolvedTermLinks(markdownTermMatcher));
     }
     plugins.push(markdownCopyState.plugin);
     return plugins;
-  }, [characterExcludeNames, linkCharacters, loreExcludeNames, loreNamePattern, markdownCopyState, namePattern, shareHighlightCandidates]);
+  }, [markdownCopyState, markdownTermMatcher, shareHighlightCandidates]);
+
+  const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
+    if (candidate.linkKind === 'character') {
+      if (onNavigateCharacterLink && candidate.link.href) {
+        onNavigateCharacterLink(candidate.link, term);
+        return;
+      }
+      if (termLinkNavigation === 'document' && candidate.href) {
+        navigateDocumentHref(candidate.href);
+        return;
+      }
+      onNavigate(term);
+      return;
+    }
+
+    if (onNavigateLoreLink) {
+      onNavigateLoreLink(candidate.link, term);
+      return;
+    }
+    if (termLinkNavigation === 'document' && candidate.href) {
+      navigateDocumentHref(candidate.href);
+    }
+  }, [onNavigate, onNavigateCharacterLink, onNavigateLoreLink, termLinkNavigation]);
+
+  const prefetchTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
+    if (candidate.linkKind === 'character') {
+      if (onIntentPrefetchCharacterLink && candidate.link.href) {
+        onIntentPrefetchCharacterLink(candidate.link, term);
+        return;
+      }
+      onIntentPrefetchCharacter?.(term);
+      return;
+    }
+
+    onIntentPrefetchLoreLink?.(candidate.link, term);
+  }, [
+    onIntentPrefetchCharacter,
+    onIntentPrefetchCharacterLink,
+    onIntentPrefetchLoreLink,
+  ]);
+
+  const openTermPopover = useCallback((
+    anchor: HTMLElement,
+    candidate: MarkdownTermCandidate,
+    term: string,
+  ) => {
+    const resolution = resolveTermCandidates(term, markdownTermCandidates);
+    if (!resolution || resolution.candidates.length <= 1) {
+      activateTermCandidate(candidate, term);
+      return;
+    }
+
+    mountTermPopover({
+      anchor,
+      actionLabel: '打开词条',
+      records: {
+        primary: termPopoverRecord(resolution.primary),
+        alternatives: resolution.alternatives.map(termPopoverRecord),
+      },
+      onOpenRecord: (record, popover) => {
+        const selectedCandidate = markdownTermCandidateById.get(record.id);
+        if (!selectedCandidate) return;
+        activateTermCandidate(selectedCandidate, term);
+        popover.remove();
+      },
+    });
+  }, [
+    activateTermCandidate,
+    markdownTermCandidateById,
+    markdownTermCandidates,
+  ]);
 
   const components = useMemo<Components>(
     () => ({
@@ -199,6 +327,120 @@ export function MarkdownSection({
             >
               {children}
             </SharedFragmentHighlight>
+          );
+        }
+        if (href?.startsWith(TERM_LINK_PROTOCOL)) {
+          const parsed = parseTermLinkHref(href);
+          const candidate = parsed ? markdownTermCandidateById.get(parsed.id) : undefined;
+          if (!parsed || !candidate) {
+            return <a {...anchorProps} href={href}>{children}</a>;
+          }
+
+          const resolution = resolveTermCandidates(parsed.term, markdownTermCandidates);
+          const className = termLinkClassName(candidate);
+          const intentHandlers = intentPrefetchHandlers(
+            anchorProps,
+            () => prefetchTermCandidate(candidate, parsed.term),
+          );
+
+          if (resolution && resolution.candidates.length > 1) {
+            return (
+              <a
+                {...anchorProps}
+                href={candidate.href || '#'}
+                className={className}
+                {...intentHandlers}
+                onClick={(event) => {
+                  event.preventDefault();
+                  openTermPopover(event.currentTarget, candidate, parsed.term);
+                }}
+              >
+                {children}
+              </a>
+            );
+          }
+
+          if (candidate.linkKind === 'character') {
+            if (onNavigateCharacterLink && candidate.link.href) {
+              return (
+                <a
+                  {...anchorProps}
+                  href={candidate.href}
+                  className={className}
+                  {...intentHandlers}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    activateTermCandidate(candidate, parsed.term);
+                  }}
+                >
+                  {children}
+                </a>
+              );
+            }
+            if (termLinkNavigation === 'document' && candidate.href) {
+              return (
+                <a {...anchorProps} href={candidate.href} className={className}>
+                  {children}
+                </a>
+              );
+            }
+            if (candidate.href) {
+              return (
+                <IntentPrefetchLink {...anchorProps} href={candidate.href as import('next').Route} className={className}>
+                  {children}
+                </IntentPrefetchLink>
+              );
+            }
+            return (
+              <a
+                {...anchorProps}
+                className={className}
+                role="button"
+                tabIndex={0}
+                {...intentHandlers}
+                onClick={(event) => {
+                  event.preventDefault();
+                  activateTermCandidate(candidate, parsed.term);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    activateTermCandidate(candidate, parsed.term);
+                  }
+                }}
+              >
+                {children}
+              </a>
+            );
+          }
+
+          if (onNavigateLoreLink) {
+            return (
+              <a
+                {...anchorProps}
+                href={candidate.href}
+                className={className}
+                {...intentHandlers}
+                onClick={(event) => {
+                  event.preventDefault();
+                  activateTermCandidate(candidate, parsed.term);
+                }}
+              >
+                {children}
+              </a>
+            );
+          }
+          if (termLinkNavigation === 'document') {
+            return (
+              <a {...anchorProps} href={candidate.href} className={className}>
+                {children}
+              </a>
+            );
+          }
+          return (
+            <IntentPrefetchLink {...anchorProps} href={candidate.href as import('next').Route} className={className}>
+              {children}
+            </IntentPrefetchLink>
           );
         }
         if (href?.startsWith(CHARACTER_LINK_PROTOCOL)) {
@@ -294,14 +536,19 @@ export function MarkdownSection({
       },
     }),
     [
+      activateTermCandidate,
       characterLinkByTerm,
       loreLinkByTerm,
+      markdownTermCandidateById,
+      markdownTermCandidates,
       onIntentPrefetchCharacter,
       onIntentPrefetchCharacterLink,
       onIntentPrefetchLoreLink,
       onNavigate,
       onNavigateCharacterLink,
       onNavigateLoreLink,
+      openTermPopover,
+      prefetchTermCandidate,
       sharedMessage,
       sharedMessageDismissSignal,
       termLinkNavigation,

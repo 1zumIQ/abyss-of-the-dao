@@ -18,6 +18,11 @@ import {
 import { characterPath } from '../domain/characterRoute';
 import { LORE_CATEGORIES, type LoreRecord } from '../domain/lore';
 import { loreEntryPath } from '../domain/loreRoute';
+import {
+  createResolvedTermMatcher,
+  type ResolvedTermMatcher,
+  type TermResolutionCandidate,
+} from '../domain/term-resolution';
 import type { CharacterNavigationEntry, CharacterModalLoreLinkEntry } from './character-data';
 import { loadDatasetIndex, loadLoreIndex } from './dataset';
 import type { LoreCharacterLink, LoreIndexEntry } from './lore-data';
@@ -40,11 +45,7 @@ type LoreMarkdownData = {
   loreEntriesForLinks: readonly LoreIndexEntry[];
 };
 
-type AutoLinkTarget = {
-  kind: 'character' | 'lore';
-  terms: readonly string[];
-  href: string;
-};
+type AutoLinkTarget = TermResolutionCandidate;
 
 type DetailResponseOptions = {
   varyAccept?: boolean;
@@ -336,67 +337,37 @@ function characterTargets(
   characters: readonly Pick<CharacterNavigationEntry, 'name' | 'aliases'>[],
 ): AutoLinkTarget[] {
   return characters.map((character) => ({
+    id: `character:${character.name}`,
     kind: 'character',
+    title: character.name,
     terms: [character.name, ...character.aliases].filter(Boolean),
     href: absoluteAgentUrl(characterPath(version, character.name)),
+    priority: 10,
   }));
 }
 
 function loreTargets(version: VersionKey, entries: readonly Pick<LoreIndexEntry, 'id' | 'category' | 'title' | 'keys'>[]): AutoLinkTarget[] {
   return entries.map((entry) => ({
+    id: `lore:${entry.category}:${entry.id}`,
     kind: 'lore',
+    title: entry.title,
     terms: [entry.title, ...entry.keys].filter(Boolean),
     href: absoluteAgentUrl(loreEntryPath(version, entry)),
+    category: entry.category,
+    priority: 20,
   }));
-}
-
-function buildTermPattern(targets: readonly AutoLinkTarget[], excludeTerms: ReadonlySet<string>): {
-  pattern: RegExp;
-  hrefByTerm: Map<string, string>;
-} | null {
-  const terms: Array<{ term: string; kind: AutoLinkTarget['kind']; href: string }> = [];
-  const hrefByTerm = new Map<string, string>();
-
-  for (const target of targets) {
-    for (const term of target.terms) {
-      const cleaned = term.trim();
-      if (!cleaned || excludeTerms.has(cleaned)) continue;
-      const existingHref = hrefByTerm.get(cleaned);
-      if (existingHref && target.kind !== 'character') continue;
-
-      hrefByTerm.set(cleaned, target.href);
-      terms.push({ term: cleaned, kind: target.kind, href: target.href });
-    }
-  }
-
-  const uniqueTerms = Array.from(new Map(terms.map((item) => [item.term, item])).values());
-  if (uniqueTerms.length === 0) return null;
-
-  uniqueTerms.sort((a, b) => {
-    const lengthDelta = b.term.length - a.term.length;
-    if (lengthDelta !== 0) return lengthDelta;
-    if (a.kind !== b.kind) return a.kind === 'character' ? -1 : 1;
-    return a.term.localeCompare(b.term, 'zh-CN');
-  });
-
-  const escaped = uniqueTerms.map((item) => escapeRegExp(item.term));
-  return {
-    pattern: new RegExp(`(${escaped.join('|')})`, 'g'),
-    hrefByTerm,
-  };
 }
 
 async function linkMarkdownTerms(markdown: string, options: {
   targets: readonly AutoLinkTarget[];
   excludeTerms: ReadonlySet<string>;
 }): Promise<string> {
-  const matcher = buildTermPattern(options.targets, options.excludeTerms);
-  if (!matcher) return markdown.trim();
+  const matcher = createResolvedTermMatcher(linkableTargets(options.targets, options.excludeTerms));
 
   const processor = unified()
     .use(remarkParse)
     .use(() => (tree: Root) => {
-      linkTextNodes(tree, matcher.pattern, matcher.hrefByTerm);
+      linkTextNodes(tree, matcher);
     })
     .use(remarkStringify, {
       bullet: '-',
@@ -408,7 +379,18 @@ async function linkMarkdownTerms(markdown: string, options: {
   return String(file).trim();
 }
 
-function linkTextNodes(tree: Root, pattern: RegExp, hrefByTerm: ReadonlyMap<string, string>) {
+function linkableTargets(targets: readonly AutoLinkTarget[], excludeTerms: ReadonlySet<string>): AutoLinkTarget[] {
+  return targets
+    .map((target) => ({
+      ...target,
+      terms: target.terms
+        .map((term) => term.trim())
+        .filter((term) => term && !excludeTerms.has(term)),
+    }))
+    .filter((target) => target.terms.length > 0);
+}
+
+function linkTextNodes(tree: Root, matcher: ResolvedTermMatcher<AutoLinkTarget>) {
   visit(tree, (node, index, parent) => {
     if (node.type === 'link' || node.type === 'linkReference' || node.type === 'code' || node.type === 'inlineCode') {
       return SKIP;
@@ -416,7 +398,7 @@ function linkTextNodes(tree: Root, pattern: RegExp, hrefByTerm: ReadonlyMap<stri
 
     if (node.type !== 'text' || !parent || index == null || !Array.isArray(parent.children)) return;
 
-    const parts = splitTextNode(node, pattern, hrefByTerm);
+    const parts = splitTextNode(node, matcher);
     if (!parts) return;
 
     parent.children.splice(index, 1, ...parts);
@@ -424,30 +406,26 @@ function linkTextNodes(tree: Root, pattern: RegExp, hrefByTerm: ReadonlyMap<stri
   });
 }
 
-function splitTextNode(node: Text, pattern: RegExp, hrefByTerm: ReadonlyMap<string, string>): PhrasingContent[] | null {
-  pattern.lastIndex = 0;
+function splitTextNode(node: Text, matcher: ResolvedTermMatcher<AutoLinkTarget>): PhrasingContent[] | null {
+  const matches = matcher.findMatches(node.value);
+  if (matches.length === 0) return null;
+
   const parts: PhrasingContent[] = [];
   let lastIndex = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = pattern.exec(node.value)) !== null) {
-    const term = match[1];
-    const href = hrefByTerm.get(term);
-    if (!href) continue;
-
-    const start = match.index;
+  for (const match of matches) {
+    const start = match.start;
     if (start > lastIndex) {
       parts.push({ type: 'text', value: node.value.slice(lastIndex, start) });
     }
     parts.push({
       type: 'link',
-      url: href,
-      children: [{ type: 'text', value: term }],
+      url: match.primary.href,
+      children: [{ type: 'text', value: match.text }],
     });
-    lastIndex = start + term.length;
+    lastIndex = match.end;
   }
 
-  if (parts.length === 0) return null;
   if (lastIndex < node.value.length) {
     parts.push({ type: 'text', value: node.value.slice(lastIndex) });
   }
@@ -485,8 +463,4 @@ function markdownListLink(label: string, href: string, description?: string): st
 
 function escapeMarkdownLinkLabel(value: string): string {
   return value.replace(/([\\[\]])/g, '\\$1');
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
