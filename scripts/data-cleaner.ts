@@ -72,6 +72,7 @@ const KNOWN_FACTIONS_STATIC = AFFILIATIONS;
 export interface CharacterOverlay {
   name?: string;
   aliases?: string[];
+  description?: string;
   affiliation?: string;
   affiliations?: string[];
   gender?: Gender;
@@ -762,6 +763,7 @@ export function applyCharacterOverlay(
     ...character,
     name: overlay.name ?? character.name,
     aliases: overlay.aliases ?? character.aliases,
+    description: overlay.description ?? character.description,
     affiliation,
     affiliations,
     gender: overlay.gender ?? character.gender,
@@ -909,7 +911,7 @@ function parseCharacterOverlay(value: Record<string, unknown>, label: string): C
     overlay.affiliations = uniqueStrings(value.affiliations.map(normalizeInlineText).filter(Boolean));
   }
 
-  for (const field of ['name', 'affiliation', 'realm'] as const) {
+  for (const field of ['name', 'description', 'affiliation', 'realm'] as const) {
     if (field in value) {
       const text = readOverlayString(value[field], `${label}.${field}`);
       overlay[field] = field === 'realm' ? normalizeRealmValue(text) : text;

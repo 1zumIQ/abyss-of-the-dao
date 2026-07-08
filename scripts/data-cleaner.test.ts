@@ -717,6 +717,21 @@ describe('parseVersionedCharacterOverlayMap', () => {
     });
   });
 
+  it('parses description overlay', () => {
+    const parsed = parseVersionedCharacterOverlayMap(
+      {
+        $all: {
+          测试角色: { description: '这是一个自定义简介' },
+        },
+      },
+      'test overrides',
+    );
+
+    expect(parsed.all).toEqual({
+      测试角色: { description: '这是一个自定义简介' },
+    });
+  });
+
   it('parses source image overrides separately from character overlays', () => {
     const parsed = parseVersionedCharacterOverlayMap(
       {
