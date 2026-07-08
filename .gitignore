@@ -25,3 +25,6 @@ public/scripts/*/latest/
 
 # 第三方工具
 third-party
+
+# Agent
+scratch/
