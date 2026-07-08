@@ -4,23 +4,18 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { VersionKey } from '../config/versions';
 import type { ShareLandingPayload } from '../domain/share';
 import type { ModalImageSize } from './modalMedia';
+import type { ModalCharacterSequenceEntry } from './modalCharacterSequence';
 
 export type ModalInteractionVariant = 'gallery' | 'changelog';
 export type ModalCloseStrategy = 'history-first' | 'replace';
-
-export type ModalRouteNavigationEntry = {
-  version: VersionKey;
-  name: string;
-  imageThumb?: string;
-};
 
 export type ModalInteractionState = {
   variant: ModalInteractionVariant;
   backgroundSearch?: string;
   closeToPath?: import('next').Route;
   closeStrategy?: ModalCloseStrategy;
-  navigationEntries: readonly ModalRouteNavigationEntry[];
-  navigationVersion?: VersionKey;
+  characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
+  characterSequenceVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
   /** Thumbnail URL for the currently-opening modal, used by loading.tsx shells. */
   openingImageThumb?: string;
@@ -40,7 +35,7 @@ type ModalInteractionContextValue = {
 
 const defaultModalInteractionState: ModalInteractionState = {
   variant: 'gallery',
-  navigationEntries: [],
+  characterSequenceEntries: [],
 };
 
 const ModalInteractionContext = createContext<ModalInteractionContextValue | null>(null);
@@ -64,7 +59,7 @@ export function ModalInteractionProvider({
   const [state, setState] = useState<ModalInteractionState>({
     ...defaultModalInteractionState,
     ...initialState,
-    navigationEntries: initialState?.navigationEntries ?? defaultModalInteractionState.navigationEntries,
+    characterSequenceEntries: initialState?.characterSequenceEntries ?? defaultModalInteractionState.characterSequenceEntries,
   });
 
   const patchModalInteractionState = useCallback<ModalInteractionContextValue['patchModalInteractionState']>((patch) => {

@@ -89,7 +89,7 @@ describe('modal route navigation', () => {
 
     expect(changelogLayoutSource).toContain('modal');
     expect(changelogLayoutSource).not.toContain('getChangelogCharacterNavigationEntries');
-    expect(changelogLayoutSource).not.toContain('navigationEntries');
+    expect(changelogLayoutSource).not.toContain('characterSequenceEntries');
     expect(changelogLayoutSource).not.toContain('ModalInteractionProvider');
     expect(changelogLayoutSource).not.toContain('RouteModalCoordinatorProvider');
     expect(existsSync(changelogModalDefaultPath)).toBe(true);

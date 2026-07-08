@@ -2,6 +2,15 @@
 
 This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a compact popover, and opens the full Daoyuan detail modal in an iframe.
 
+## Embed Surface Contract
+
+The iframe embed reuses the real Daoyuan modal surface, but it is intentionally not a gallery-style sequential browser.
+
+- It keeps content-level behavior: version switching, image preview, favorites, sharing, markdown term links, and modal-internal back navigation after following a character or lore link.
+- It keeps the popover-layer lightweight embed document prefetch used to improve iframe open latency.
+- It does not expose previous/next character sequence controls in the iframe.
+- It does not auto-prefetch adjacent character thumbnails or adjacent full modal routes after the iframe first opens.
+
 ## Injection Snippet
 
 ```js

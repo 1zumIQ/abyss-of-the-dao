@@ -13,7 +13,7 @@ Publishing update: `docs/superpowers/specs/2026-07-07-daoyuan-term-widget-script
 The current site already has two related pieces of behavior:
 
 - Markdown detail text can automatically link known character and lore terms.
-- Character and lore detail modals already provide the rich user experience the widget should reuse: version switching, image preview, favorites, sharing, markdown internal links, mobile folding behavior, keyboard close, and modal navigation history.
+- Character and lore detail modals already provide the rich user experience the widget should reuse: version switching, image preview, favorites, sharing, markdown internal links, mobile folding behavior, keyboard close, and modal-internal history.
 
 The new target environment is different from the Daoyuan site itself. The widget will be loaded into a third-party Tavern assistant page and should enhance assistant responses by highlighting Daoyuan terms. Third-party pages must not maintain the term dictionary, reimplement Daoyuan modal UI, or import project source code.
 
@@ -25,6 +25,13 @@ The product decision is:
 - Full modal content, text, images, and scripts may load online from the widget asset origin.
 
 Therefore the full modal must be served by the Daoyuan app origin that provided the widget script, not rewritten as a native DOM clone inside the userscript.
+
+### Current embed surface contract
+
+- The iframe embed keeps content-level modal behavior: version switching, image preview, favorites, sharing, markdown internal links, and modal-internal back navigation after following those links.
+- The iframe embed does not expose gallery-style previous/next character sequence navigation.
+- The iframe embed does not auto-prefetch adjacent character thumbnails or adjacent modal routes on first open.
+- The host widget may still use a lightweight embed document prefetch before opening the iframe.
 
 ## Goals
 
@@ -358,6 +365,7 @@ Embed pages must:
 - include the same modal content and client behavior as the first-party modal
 - avoid rendering gallery, wiki route header, or standalone page chrome
 - expose canonical links in metadata where appropriate
+- explicitly choose an embed-only modal surface preset instead of inferring behavior from iframe context
 
 The initial implementation may introduce small adapter components around the current modal shells, but it must not fork modal UI. Acceptable adapter responsibilities:
 
@@ -366,6 +374,7 @@ The initial implementation may introduce small adapter components around the cur
 - bridge close events to `window.parent.postMessage`
 - bridge route changes to the parent when useful
 - avoid first-party background route assumptions that do not exist inside the iframe
+- apply the embed surface policy that disables gallery-style sequential character navigation while preserving content-level modal navigation
 
 The embed adapter may add optional props or hook inputs to the existing modal shell path when needed, but normal site modal behavior must remain unchanged.
 

@@ -11,8 +11,8 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('../../../../../../components/LoreModalShell', () => ({
-  LoreModalShell: ({ entry, routeAdapter }: { entry: { title: string }; routeAdapter: unknown }) => (
-    <div data-testid="lore-modal" data-has-adapter={routeAdapter ? 'true' : 'false'}>
+  LoreModalShell: ({ entry, surface }: { entry: { title: string }; surface: string }) => (
+    <div data-testid="lore-modal" data-surface={surface}>
       {entry.title}
     </div>
   ),
@@ -57,6 +57,6 @@ describe('LoreEmbedPage', () => {
       'data-canonical-path',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
     );
-    expect(screen.getByTestId('lore-modal')).toHaveAttribute('data-has-adapter', 'true');
+    expect(screen.getByTestId('lore-modal')).toHaveAttribute('data-surface', 'embed');
   });
 });

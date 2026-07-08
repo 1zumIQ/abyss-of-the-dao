@@ -16,13 +16,13 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('../../../../../components/CharacterModalShell', () => ({
-  CharacterModalShell: ({ character, routeAdapter }: { character: { name: string }; routeAdapter: unknown }) => (
-    <div data-testid="character-modal" data-has-adapter={routeAdapter ? 'true' : 'false'}>
+  CharacterModalShell: ({ character, surface }: { character: { name: string }; surface: string }) => (
+    <div data-testid="character-modal" data-surface={surface}>
       {character.name}
     </div>
   ),
-  MissingCharacterModalShell: ({ name, routeAdapter }: { name: string; routeAdapter: unknown }) => (
-    <div data-testid="missing-character-modal" data-has-adapter={routeAdapter ? 'true' : 'false'}>
+  MissingCharacterModalShell: ({ name, surface }: { name: string; surface: string }) => (
+    <div data-testid="missing-character-modal" data-surface={surface}>
       {name}
     </div>
   ),
@@ -61,7 +61,7 @@ describe('CharacterEmbedPage', () => {
       'data-canonical-path',
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
-    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-has-adapter', 'true');
+    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-surface', 'embed');
   });
 
   it('redirects alias embed URLs to canonical embed paths', async () => {
@@ -78,6 +78,6 @@ describe('CharacterEmbedPage', () => {
     render(ui);
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByTestId('missing-character-modal')).toHaveAttribute('data-has-adapter', 'true');
+    expect(screen.getByTestId('missing-character-modal')).toHaveAttribute('data-surface', 'embed');
   });
 });

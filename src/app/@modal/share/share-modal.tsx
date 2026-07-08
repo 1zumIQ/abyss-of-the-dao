@@ -7,7 +7,7 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
   const routeData = await getModalCharacterRouteData(result.version, result.character.name);
   if (!routeData) return null;
 
-  const navigationEntries = routeData.kind === 'found'
+  const characterSequenceEntries = routeData.kind === 'found'
     ? routeData.charactersForNavigation.map((item) => ({
       version: result.version,
       name: item.name,
@@ -15,8 +15,8 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
     : [];
   const interactionState = {
     closeToPath: result.modalClosePath,
-    navigationVersion: result.version,
-    navigationEntries,
+    characterSequenceVersion: result.version,
+    characterSequenceEntries,
     shareLanding: result.shareLanding,
   };
 
@@ -28,6 +28,7 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
           name={routeData.canonicalName}
           version={result.version}
           availableVersions={routeData.versionsWithCharacter}
+          surface="default"
         />
       </>
     );
@@ -43,6 +44,7 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
         loreEntriesForLinks={routeData.loreEntriesForLinks}
         availableVersions={routeData.versionsWithCharacter}
         initialImageSize={routeData.character.imageSize}
+        surface="default"
       />
     </>
   );

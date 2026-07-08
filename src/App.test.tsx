@@ -384,12 +384,12 @@ describe('App', () => {
     await waitFor(() => {
       const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
         variant?: string;
-        navigationVersion?: string;
-        navigationEntries?: { version: string; name: string }[];
+        characterSequenceVersion?: string;
+        characterSequenceEntries?: { version: string; name: string }[];
       };
       expect(state.variant).toBe('gallery');
-      expect(state.navigationVersion).toBe('v51');
-      expect(state.navigationEntries).toEqual([{ version: 'v51', name: '乔梦玉' }]);
+      expect(state.characterSequenceVersion).toBe('v51');
+      expect(state.characterSequenceEntries).toEqual([{ version: 'v51', name: '乔梦玉' }]);
     });
 
     await user.clear(searchbox);

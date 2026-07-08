@@ -99,7 +99,7 @@ function ModalInteractionSnapshot() {
         variant: state.variant,
         closeToPath: state.closeToPath,
         closeStrategy: state.closeStrategy,
-        navigationEntries: state.navigationEntries,
+        characterSequenceEntries: state.characterSequenceEntries,
       })}
     </output>
   );
@@ -236,7 +236,7 @@ describe('ChangelogTimeline', () => {
       variant: 'changelog',
       closeToPath: '/changelog',
       closeStrategy: 'history-first',
-      navigationEntries: [
+      characterSequenceEntries: [
         { version: 'v51', name: '新增角色0' },
         { version: 'v50', name: '下线角色0' },
         { version: 'v51', name: '更新角色0' },

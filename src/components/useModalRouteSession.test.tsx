@@ -103,7 +103,7 @@ type SessionProbeProps = {
   backgroundSearch?: string;
   closeToPath?: import('next').Route;
   closeStrategy?: 'history-first' | 'replace';
-  navigationVersion?: VersionKey;
+  characterSequenceVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
   routeAdapter?: {
     resolveHref: (path: string) => import('next').Route;
@@ -163,8 +163,8 @@ function renderSessionProbe(props: SessionProbeProps = {}) {
         backgroundSearch: props.backgroundSearch,
         closeToPath: props.closeToPath,
         closeStrategy: props.closeStrategy,
-        navigationVersion: props.navigationVersion,
-        navigationEntries: [],
+        characterSequenceVersion: props.characterSequenceVersion,
+        characterSequenceEntries: [],
         shareLanding: props.shareLanding,
       }}
     >
@@ -228,7 +228,7 @@ describe('useModalRouteSession', () => {
     window.history.replaceState({}, '', currentQiaoPath());
     render(
       <StrictMode>
-        <ModalInteractionProvider initialState={{ variant: 'gallery', navigationEntries: [] }}>
+        <ModalInteractionProvider initialState={{ variant: 'gallery', characterSequenceEntries: [] }}>
           <SessionProbe canonicalPath={currentQiaoPath() as import('next').Route} />
         </ModalInteractionProvider>
       </StrictMode>,

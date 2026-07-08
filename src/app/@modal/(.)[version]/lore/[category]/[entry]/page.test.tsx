@@ -46,7 +46,7 @@ describe('intercepted lore modal route', () => {
     expect(source).toContain('getLoreEntryRouteData');
     expect(source).not.toContain('searchParams');
     expect(source).not.toContain('shareLanding');
-    expect(source).not.toContain('navigationEntries');
+    expect(source).not.toContain('characterSequenceEntries');
   });
 
   it('renders a route-level modal for a canonical lore entry', async () => {

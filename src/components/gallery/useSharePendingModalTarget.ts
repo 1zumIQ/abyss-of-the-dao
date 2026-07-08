@@ -9,7 +9,7 @@ import {
   type ModalRouteScope,
 } from '../../navigation/modalRouteTargets';
 import { consumeShareModalPendingTarget } from '../../navigation/shareModalNavigation';
-import type { ModalRouteNavigationEntry } from '../ModalInteractionProvider';
+import type { ModalCharacterSequenceEntry } from '../modalCharacterSequence';
 import { useRouteModalCoordinator } from '../RouteModalCoordinator';
 import {
   modalOpeningPortraitAsset,
@@ -21,7 +21,7 @@ type GalleryModalRouteScope = Extract<ModalRouteScope, { kind: 'gallery' }>;
 type UseSharePendingModalTargetInput = {
   version: VersionKey;
   characters: readonly CharacterRecord[];
-  modalNavigationEntries: readonly ModalRouteNavigationEntry[];
+  characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   getGalleryModalRouteScope: () => GalleryModalRouteScope;
 };
 
@@ -58,7 +58,7 @@ function modalTargetKindFromPath(path: string): 'character' | 'lore' {
 export function useSharePendingModalTarget({
   version,
   characters,
-  modalNavigationEntries,
+  characterSequenceEntries,
   getGalleryModalRouteScope,
 }: UseSharePendingModalTargetInput) {
   const { openRouteModal } = useRouteModalCoordinator();
@@ -88,8 +88,8 @@ export function useSharePendingModalTarget({
         backgroundSearch: modalRouteScope.backgroundSearch,
         closeToPath: undefined,
         closeStrategy: undefined,
-        navigationVersion: version,
-        navigationEntries: modalNavigationEntries,
+        characterSequenceVersion: version,
+        characterSequenceEntries,
         shareLanding: undefined,
       },
       imageThumb: targetKind === 'character'
@@ -102,5 +102,5 @@ export function useSharePendingModalTarget({
         ? (targetLoreTitle ? `正在打开 ${targetLoreTitle}` : '正在打开设定词条')
         : (targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情'),
     });
-  }, [characters, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
+  }, [characterSequenceEntries, characters, getGalleryModalRouteScope, openRouteModal, version]);
 }

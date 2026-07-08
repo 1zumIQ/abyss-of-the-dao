@@ -40,7 +40,7 @@ export default async function CharacterEmbedPage({ params }: CharacterEmbedPageP
           name={routeData.canonicalName}
           version={version}
           availableVersions={routeData.versionsWithCharacter}
-          routeAdapter="embed"
+          surface="embed"
         />
       ) : (
         <CharacterModalShell
@@ -50,7 +50,7 @@ export default async function CharacterEmbedPage({ params }: CharacterEmbedPageP
           loreEntriesForLinks={routeData.loreEntriesForLinks}
           availableVersions={routeData.versionsWithCharacter}
           initialImageSize={routeData.character.imageSize}
-          routeAdapter="embed"
+          surface="embed"
         />
       )}
     </EmbedModalBridge>
