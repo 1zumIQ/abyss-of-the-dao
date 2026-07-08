@@ -13,7 +13,8 @@ import {
 } from 'react';
 import { useWindowVirtualizer, type ReactVirtualizer } from '@tanstack/react-virtual';
 import { ChangelogCharacterLink } from './ChangelogCharacterLink';
-import { useModalInteraction, type ModalRouteNavigationEntry } from './ModalInteractionProvider';
+import { useModalInteraction } from './ModalInteractionProvider';
+import type { ModalCharacterSequenceEntry } from './modalCharacterSequence';
 import {
   CONCRETE_VERSION_KEYS,
   VERSION_LABELS,
@@ -201,8 +202,8 @@ function getPreviousVersionKey(version: string): VersionKey | undefined {
   return undefined;
 }
 
-function addChangelogNavigationEntry(
-  entries: ModalRouteNavigationEntry[],
+function addChangelogCharacterSequenceEntry(
+  entries: ModalCharacterSequenceEntry[],
   seen: Set<string>,
   version: VersionKey | undefined,
   character: { name: string } | undefined,
@@ -218,8 +219,8 @@ function addChangelogNavigationEntry(
   entries.push({ version, name });
 }
 
-function buildChangelogModalNavigationEntries(items: ChangelogItem[]): ModalRouteNavigationEntry[] {
-  const entries: ModalRouteNavigationEntry[] = [];
+function buildChangelogCharacterSequenceEntries(items: ChangelogItem[]): ModalCharacterSequenceEntry[] {
+  const entries: ModalCharacterSequenceEntry[] = [];
   const seen = new Set<string>();
 
   for (const item of items) {
@@ -229,15 +230,15 @@ function buildChangelogModalNavigationEntries(items: ChangelogItem[]): ModalRout
     const previousVersion = version ? getPreviousVersionKey(version) : undefined;
 
     for (const character of item.added) {
-      addChangelogNavigationEntry(entries, seen, version, character);
+      addChangelogCharacterSequenceEntry(entries, seen, version, character);
     }
 
     for (const character of item.removed) {
-      addChangelogNavigationEntry(entries, seen, previousVersion, character);
+      addChangelogCharacterSequenceEntry(entries, seen, previousVersion, character);
     }
 
     for (const character of item.updated) {
-      addChangelogNavigationEntry(entries, seen, version, character);
+      addChangelogCharacterSequenceEntry(entries, seen, version, character);
     }
   }
 
@@ -246,7 +247,7 @@ function buildChangelogModalNavigationEntries(items: ChangelogItem[]): ModalRout
 
 function ChangelogModalNavigationState({ items }: { items: ChangelogItem[] }) {
   const { patchModalInteractionState } = useModalInteraction();
-  const navigationEntries = useMemo(() => buildChangelogModalNavigationEntries(items), [items]);
+  const characterSequenceEntries = useMemo(() => buildChangelogCharacterSequenceEntries(items), [items]);
 
   useEffect(() => {
     patchModalInteractionState({
@@ -254,11 +255,11 @@ function ChangelogModalNavigationState({ items }: { items: ChangelogItem[] }) {
       backgroundSearch: undefined,
       closeToPath: '/changelog',
       closeStrategy: 'history-first',
-      navigationEntries,
-      navigationVersion: undefined,
+      characterSequenceEntries,
+      characterSequenceVersion: undefined,
       shareLanding: undefined,
     });
-  }, [navigationEntries, patchModalInteractionState]);
+  }, [characterSequenceEntries, patchModalInteractionState]);
 
   return null;
 }

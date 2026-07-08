@@ -81,7 +81,7 @@ export function useGalleryModalOpening({
   const router = useRouter();
   const { patchModalInteractionState } = useModalInteraction();
   const { openRouteModal } = useRouteModalCoordinator();
-  const modalNavigationEntries = useMemo(() => (
+  const characterSequenceEntries = useMemo(() => (
     filteredCharacters.map((character) => {
       const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
       const asset = characterPortraitAssetFor(character, portraitVariant);
@@ -100,12 +100,12 @@ export function useGalleryModalOpening({
       backgroundSearch: previous.shareLanding
         ? previous.backgroundSearch
         : galleryBackgroundSearch,
-      navigationVersion: previous.shareLanding ? previous.navigationVersion : version,
-      navigationEntries: previous.shareLanding ? previous.navigationEntries : modalNavigationEntries,
+      characterSequenceVersion: previous.shareLanding ? previous.characterSequenceVersion : version,
+      characterSequenceEntries: previous.shareLanding ? previous.characterSequenceEntries : characterSequenceEntries,
       closeToPath: previous.variant === 'gallery' ? previous.closeToPath : undefined,
       closeStrategy: previous.shareLanding ? previous.closeStrategy : undefined,
     }));
-  }, [galleryBackgroundSearch, modalNavigationEntries, patchModalInteractionState, version]);
+  }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, version]);
 
   const selectCharacter = useCallback((character: CharacterRecord) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
@@ -122,15 +122,15 @@ export function useGalleryModalOpening({
         backgroundSearch: modalRouteScope.backgroundSearch,
         closeToPath: undefined,
         closeStrategy: undefined,
-        navigationVersion: version,
-        navigationEntries: modalNavigationEntries,
+        characterSequenceVersion: version,
+        characterSequenceEntries,
         shareLanding: undefined,
       },
       imageThumb: portraitAsset.imageThumb ?? character.imageThumb,
       imageSize: modalOpeningImageSize(character, portraitVariant),
       label: `正在打开 ${character.name} 详情`,
     });
-  }, [defaultPortraitVariant, getGalleryModalRouteScope, modalNavigationEntries, openRouteModal, version]);
+  }, [characterSequenceEntries, defaultPortraitVariant, getGalleryModalRouteScope, openRouteModal, version]);
 
   const buildCharacterRouteTarget = useCallback((character: CharacterRecord) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
@@ -151,7 +151,7 @@ export function useGalleryModalOpening({
   }, [buildCharacterRouteTarget, defaultPortraitVariant, router]);
 
   return {
-    modalNavigationEntries,
+    characterSequenceEntries,
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,

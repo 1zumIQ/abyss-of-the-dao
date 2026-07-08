@@ -52,7 +52,7 @@ describe('changelog intercepted character modal route', () => {
               variant: 'changelog',
               closeToPath: '/changelog',
               closeStrategy: 'history-first',
-              navigationEntries: [
+              characterSequenceEntries: [
                 { version: 'v51', name: '许千寻' },
                 { version: 'v50', name: '璃宫花火' },
                 { version: 'v51', name: '林若悠' },

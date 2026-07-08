@@ -31,6 +31,7 @@ export default async function ModalLorePage({ params }: ModalLorePageProps) {
       entry={data.entry}
       loreEntries={data.entries}
       characterLinks={await getAllKnownLoreCharacterLinks()}
+      surface="default"
     />
   );
 }

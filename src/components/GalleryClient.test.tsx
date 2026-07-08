@@ -195,8 +195,8 @@ function renderGallery(backgroundSearch?: string) {
           initialState={{
             variant: 'gallery',
             backgroundSearch,
-            navigationVersion: 'v51',
-            navigationEntries: [],
+            characterSequenceVersion: 'v51',
+            characterSequenceEntries: [],
           }}
         >
           <RouteModalCoordinatorProvider>

@@ -32,7 +32,7 @@ import { useModalInteraction } from './ModalInteractionProvider';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from './ShareButton';
 import { useUserPreferences } from './UserPreferencesProvider';
-import { useModalRouteSession, type ModalRouteNavigationAdapter } from './useModalRouteSession';
+import { useModalRouteSession } from './useModalRouteSession';
 import {
   clampModalMediaAspect,
   formatModalMediaAspect,
@@ -47,10 +47,10 @@ import {
   cleanModalRoutePath,
   resolveScopedModalRoute,
 } from '../navigation/modalRouteTargets';
-import { resolveEmbedModalPath } from '../navigation/embedModalRoutes';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
-import { postEmbedClose } from './EmbedModalBridge';
+import { resolveModalCharacterSequence } from './modalCharacterSequence';
+import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
@@ -78,8 +78,6 @@ type ModalAnimationState =
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
 
-type ModalShellRouteAdapter = 'embed';
-
 type CharacterModalShellProps = {
   character: CharacterRecord;
   version: VersionKey;
@@ -87,27 +85,18 @@ type CharacterModalShellProps = {
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
   initialImageSize?: ModalImageSize;
-  routeAdapter?: ModalShellRouteAdapter;
+  surface: ModalSurfaceName;
 };
 
 type MissingCharacterModalShellProps = {
   name: string;
   version: VersionKey;
   availableVersions: readonly VersionKey[];
-  routeAdapter?: ModalShellRouteAdapter;
-};
-
-const EMBED_MODAL_ROUTE_ADAPTER: ModalRouteNavigationAdapter = {
-  resolveHref: resolveEmbedModalPath,
-  onClose: postEmbedClose,
+  surface: ModalSurfaceName;
 };
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
-}
-
-function resolveModalShellRouteAdapter(routeAdapter: ModalShellRouteAdapter | undefined): ModalRouteNavigationAdapter | undefined {
-  return routeAdapter === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined;
 }
 
 function getMobileModalMaxWidthPx(): number {
@@ -152,13 +141,13 @@ export function MissingCharacterModalShell({
   name,
   version,
   availableVersions,
-  routeAdapter,
+  surface,
 }: MissingCharacterModalShellProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
   const canonicalPath = characterPath(version, name) as import('next').Route;
-  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
+  const { routeAdapter } = resolveModalSurface(surface);
   const {
     modalNavigationDepth,
     isOpeningCancelled,
@@ -169,7 +158,7 @@ export function MissingCharacterModalShell({
   } = useModalRouteSession({
     version,
     canonicalPath,
-    routeAdapter: resolvedRouteAdapter,
+    routeAdapter,
   });
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
@@ -232,7 +221,7 @@ export function MissingCharacterModalShell({
               variant="ghost"
               size="icon"
               className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
-              aria-label="返回上一角色"
+              aria-label="返回上一项"
               onClick={goBackToPreviousModalTarget}
             >
               <ArrowLeft aria-hidden="true" className="size-5" />
@@ -264,7 +253,7 @@ export function CharacterModalShell({
   loreEntriesForLinks = [],
   availableVersions,
   initialImageSize,
-  routeAdapter,
+  surface,
 }: CharacterModalShellProps) {
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
@@ -313,7 +302,7 @@ export function CharacterModalShell({
     () => characterPath(version, character.name) as import('next').Route,
     [character.name, version],
   );
-  const isEmbedRoute = routeAdapter === 'embed';
+  const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const loreLinks = useMemo(
     () => buildLoreModalTermLinks(version, loreEntriesForLinks),
     [loreEntriesForLinks, version],
@@ -342,7 +331,7 @@ export function CharacterModalShell({
   const [isZoomed, setIsZoomed] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
-  const resolvedRouteAdapter = resolveModalShellRouteAdapter(routeAdapter);
+  const { routeAdapter, policy: surfacePolicy } = modalSurface;
   const routeNavigationTimeoutRef = useRef<number | null>(null);
   const portraitFallbackReleaseFrameRef = useRef<number | null>(null);
   const portraitFallbackClearTimeoutRef = useRef<number | null>(null);
@@ -522,7 +511,7 @@ export function CharacterModalShell({
   } = useModalRouteSession({
     version,
     canonicalPath: characterRoutePath,
-    routeAdapter: resolvedRouteAdapter,
+    routeAdapter,
     onBeforeClose: resetRouteTransitionState,
     onBeforeReplace: clearRouteNavigationTimeout,
   });
@@ -635,50 +624,32 @@ export function CharacterModalShell({
     replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
   }, [availableVersionSet, clearShareLanding, replaceModalRoute, sharePortraitVariant, version]);
 
-  const routeNavigationEntries = modalInteraction.navigationEntries;
-
-  const currentNavigationIndex = useMemo(
-    () => {
-      const exactIndex = routeNavigationEntries.findIndex((item) => (
-        item.name === character.name && item.version === version
-      ));
-      if (exactIndex !== -1) return exactIndex;
-      return routeNavigationEntries.findIndex((item) => item.name === character.name);
-    },
-    [character.name, routeNavigationEntries, version],
-  );
-
-  const canNavigateCharacters = routeNavigationEntries.length > 1 && modalNavigationDepth === 0;
-
-  const previousCharacter = useMemo(() => {
-    if (routeNavigationEntries.length === 0) return undefined;
-    if (currentNavigationIndex === -1) {
-      return routeNavigationEntries[routeNavigationEntries.length - 1];
-    }
-    return routeNavigationEntries[(currentNavigationIndex - 1 + routeNavigationEntries.length) % routeNavigationEntries.length];
-  }, [routeNavigationEntries, currentNavigationIndex]);
-
-  const nextCharacter = useMemo(() => {
-    if (routeNavigationEntries.length === 0) return undefined;
-    if (currentNavigationIndex === -1) {
-      return routeNavigationEntries[0];
-    }
-    return routeNavigationEntries[(currentNavigationIndex + 1) % routeNavigationEntries.length];
-  }, [routeNavigationEntries, currentNavigationIndex]);
+  const {
+    canNavigate: canNavigateCharacters,
+    previousEntry: previousCharacter,
+    nextEntry: nextCharacter,
+  } = useMemo(() => resolveModalCharacterSequence({
+    currentName: character.name,
+    currentVersion: version,
+    characterSequenceEntries: modalInteraction.characterSequenceEntries,
+    modalNavigationDepth,
+    supportsSequentialCharacterNavigation: surfacePolicy.supportsSequentialCharacterNavigation,
+  }), [character.name, modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation, version]);
 
   useEffect(() => {
+    if (!surfacePolicy.prefetchAdjacentCharacterSequenceTargets) return;
     if (!canNavigateCharacters) return;
 
     for (const target of [previousCharacter, nextCharacter]) {
       if (!target || (target.name === character.name && target.version === version)) continue;
       prefetchModalThumbnail(target.imageThumb);
       const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
-      const targetHref = resolvedRouteAdapter
-        ? resolvedRouteAdapter.resolveHref(targetPath)
+      const targetHref = routeAdapter
+        ? routeAdapter.resolveHref(targetPath)
         : resolveScopedModalRoute(targetPath, modalRouteScope).href;
       prefetchFullModalRoute(routerRef.current, targetHref);
     }
-  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, resolvedRouteAdapter, sharePortraitVariant, version]);
+  }, [canNavigateCharacters, character.name, modalRouteScope, nextCharacter, previousCharacter, routeAdapter, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
@@ -1248,7 +1219,7 @@ export function CharacterModalShell({
   ].filter(Boolean).join(' ');
   const mobileActionMenu = (
     <div className="c-character-modal__mobile-action-menu">
-      {isEmbedRoute ? <EmbedWikiLink href={characterWikiPath} /> : null}
+      {surfacePolicy.showWikiLink ? <EmbedWikiLink href={characterWikiPath} /> : null}
       <ActionDrawer
         key={characterFrameStateKey}
         id="c-character-modal__action-drawer"
@@ -1303,7 +1274,7 @@ export function CharacterModalShell({
           tabIndex={0}
         >
           <div className="c-character-modal__absolute-controls">
-            {isEmbedRoute ? (
+            {surfacePolicy.showWikiLink ? (
               <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
                 <EmbedWikiLink href={characterWikiPath} />
               </span>
@@ -1349,7 +1320,7 @@ export function CharacterModalShell({
               variant="ghost"
               size="icon"
               className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
-              aria-label="返回上一角色"
+              aria-label="返回上一项"
               onClick={goBackToPreviousModalTarget}
             >
               <ArrowLeft aria-hidden="true" className="size-5" />
@@ -1392,28 +1363,32 @@ export function CharacterModalShell({
             portraitFallbackLayer={portraitFallbackLayer}
           />
         </section>
-        <button
-          type="button"
-          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
-          onClick={navigateToPreviousCharacter}
-          disabled={!canNavigateCharacters}
-          aria-label="上一个角色"
-          aria-hidden={desktopNavigationHidden}
-          tabIndex={desktopNavigationHidden ? -1 : 0}
-        >
-          <ChevronLeft aria-hidden="true" className="w-6 h-6" />
-        </button>
-        <button
-          type="button"
-          className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
-          onClick={navigateToNextCharacter}
-          disabled={!canNavigateCharacters}
-          aria-label="下一个角色"
-          aria-hidden={desktopNavigationHidden}
-          tabIndex={desktopNavigationHidden ? -1 : 0}
-        >
-          <ChevronRight aria-hidden="true" className="w-6 h-6" />
-        </button>
+        {surfacePolicy.supportsSequentialCharacterNavigation ? (
+          <>
+            <button
+              type="button"
+              className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
+              onClick={navigateToPreviousCharacter}
+              disabled={!canNavigateCharacters}
+              aria-label="上一个角色"
+              aria-hidden={desktopNavigationHidden}
+              tabIndex={desktopNavigationHidden ? -1 : 0}
+            >
+              <ChevronLeft aria-hidden="true" className="w-6 h-6" />
+            </button>
+            <button
+              type="button"
+              className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
+              onClick={navigateToNextCharacter}
+              disabled={!canNavigateCharacters}
+              aria-label="下一个角色"
+              aria-hidden={desktopNavigationHidden}
+              tabIndex={desktopNavigationHidden ? -1 : 0}
+            >
+              <ChevronRight aria-hidden="true" className="w-6 h-6" />
+            </button>
+          </>
+        ) : null}
       </div>
       {!isCollapsed ? (
         <button

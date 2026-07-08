@@ -35,6 +35,7 @@ export default async function ModalCharacterPage({ params }: ModalCharacterPageP
         name={routeData.canonicalName}
         version={version}
         availableVersions={routeData.versionsWithCharacter}
+        surface="default"
       />
     );
   }
@@ -47,6 +48,7 @@ export default async function ModalCharacterPage({ params }: ModalCharacterPageP
       loreEntriesForLinks={routeData.loreEntriesForLinks}
       availableVersions={routeData.versionsWithCharacter}
       initialImageSize={routeData.character.imageSize}
+      surface="default"
     />
   );
 }

@@ -383,7 +383,7 @@ function renderShellElement({
   character = lin,
   navigationCharacters = [lin, qiao],
   version = 'v51',
-  navigationVersion,
+  characterSequenceVersion,
   initialVersion = 'v51',
   availableVersions,
   shareLanding,
@@ -391,13 +391,13 @@ function renderShellElement({
   modalRouteScope,
   backgroundSearch,
   initialImageSize,
-  routeAdapter,
+  surface = 'default',
   loreEntriesForLinks,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
   version?: VersionKey;
-  navigationVersion?: VersionKey;
+  characterSequenceVersion?: VersionKey;
   initialVersion?: VersionKey;
   availableVersions?: VersionKey[];
   shareLanding?: ShareLandingPayload;
@@ -405,11 +405,11 @@ function renderShellElement({
   modalRouteScope?: 'changelog';
   backgroundSearch?: string;
   initialImageSize?: { width: number; height: number };
-  routeAdapter?: 'embed';
+  surface?: 'default' | 'embed';
   loreEntriesForLinks?: LoreTermLinkSource[];
 } = {}) {
-  const sequenceVersion = navigationVersion ?? version;
-  const navigationEntries = navigationCharacters.map((item) => ({
+  const sequenceVersion = characterSequenceVersion ?? version;
+  const characterSequenceEntries = navigationCharacters.map((item) => ({
     version: sequenceVersion,
     name: item.name,
     imageThumb: item.imageThumb,
@@ -423,8 +423,8 @@ function renderShellElement({
             variant: modalRouteScope === 'changelog' ? 'changelog' : 'gallery',
             backgroundSearch,
             closeToPath,
-            navigationVersion,
-            navigationEntries,
+            characterSequenceVersion,
+            characterSequenceEntries,
             shareLanding,
           }}
         >
@@ -435,7 +435,7 @@ function renderShellElement({
             loreEntriesForLinks={loreEntriesForLinks}
             availableVersions={availableVersions}
             initialImageSize={initialImageSize}
-            routeAdapter={routeAdapter}
+            surface={surface}
           />
         </ModalInteractionProvider>
       </UserPreferencesProvider>
@@ -462,8 +462,8 @@ function renderShellWithInitialImageSize(initialImageSize: { width: number; heig
         <ModalInteractionProvider
           initialState={{
             variant: 'gallery',
-            navigationVersion: 'v51',
-            navigationEntries: [
+            characterSequenceVersion: 'v51',
+            characterSequenceEntries: [
               { version: 'v51', name: lin.name },
               { version: 'v51', name: qiao.name },
             ],
@@ -474,6 +474,7 @@ function renderShellWithInitialImageSize(initialImageSize: { width: number; heig
             version="v51"
             linkableCharacters={[lin, qiao]}
             initialImageSize={initialImageSize}
+            surface="default"
           />
         </ModalInteractionProvider>
       </UserPreferencesProvider>
@@ -485,12 +486,12 @@ function renderMissingShell({
   name = '璃宫花火',
   version = 'v49',
   availableVersions = ['v49', 'v51'],
-  routeAdapter,
+  surface = 'default',
 }: {
   name?: string;
   version?: VersionKey;
   availableVersions?: VersionKey[];
-  routeAdapter?: 'embed';
+  surface?: 'default' | 'embed';
 } = {}) {
   return render(
     <UserPreferencesProvider initialVersion={version}>
@@ -499,7 +500,7 @@ function renderMissingShell({
           name={name}
           version={version}
           availableVersions={availableVersions}
-          routeAdapter={routeAdapter}
+          surface={surface}
         />
       </ModalInteractionProvider>
     </UserPreferencesProvider>,
@@ -587,8 +588,8 @@ describe('CharacterModalShell', () => {
             <ModalInteractionProvider
               initialState={{
                 variant: 'gallery',
-                navigationVersion: 'v51',
-                navigationEntries: [
+                characterSequenceVersion: 'v51',
+                characterSequenceEntries: [
                   { version: 'v51', name: lin.name },
                   { version: 'v51', name: qiao.name },
                 ],
@@ -598,13 +599,14 @@ describe('CharacterModalShell', () => {
                 character={lin}
                 version="v51"
                 linkableCharacters={[lin, qiao]}
+                surface="default"
               />
             </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>,
       );
 
-      expect(markup).not.toContain('返回上一角色');
+      expect(markup).not.toContain('返回上一项');
       expect(getItemSpy).not.toHaveBeenCalledWith(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
     } finally {
       getItemSpy.mockRestore();
@@ -1108,29 +1110,26 @@ describe('CharacterModalShell', () => {
     expect(getPreloadedImageHref('qiao-full.png')).toBeNull();
   });
 
-  it('prefetches previous and next character embed routes in embed mode', async () => {
+  it('does not enable sequential character navigation or adjacent prefetch in embed mode even with a sequence context', async () => {
     const huoPreview = { ...huo, image: 'huo-full.png', imageThumb: 'huo-thumb.png' } satisfies CharacterRecord;
     const qiaoPreview = { ...qiao, image: 'qiao-full.png', imageThumb: 'qiao-thumb.png' } satisfies CharacterRecord;
 
     renderShell({
       character: lin,
       navigationCharacters: [huoPreview, lin, qiaoPreview],
-      routeAdapter: 'embed',
+      surface: 'embed',
     });
     await waitForPreferenceHydration();
 
-    await waitFor(() => {
-      expect(prefetchMock).toHaveBeenCalledWith('/embed/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', { kind: 'full', onInvalidate: expect.any(Function) });
-      expect(prefetchMock).toHaveBeenCalledWith('/embed/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', { kind: 'full', onInvalidate: expect.any(Function) });
-    });
-    expect(prefetchMock).not.toHaveBeenCalledWith(currentHuoModalPath(), expect.anything());
-    expect(prefetchMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), expect.anything());
-    expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();
-    expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
+    expect(prefetchMock).not.toHaveBeenCalled();
+    expect(getPreloadedImageHref('huo-thumb.png')).toBeNull();
+    expect(getPreloadedImageHref('qiao-thumb.png')).toBeNull();
+    expect(screen.queryByRole('button', { name: '上一个角色' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '下一个角色' })).not.toBeInTheDocument();
   });
 
   it('renders a WIKI hyperlink to the canonical character path in embed mode', async () => {
-    renderShell({ character: lin, routeAdapter: 'embed' });
+    renderShell({ character: lin, surface: 'embed' });
     await waitForPreferenceHydration();
 
     const wikiLinks = screen.getAllByRole('link', { name: '在道渊 WIKI 中打开' });
@@ -1364,12 +1363,12 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration('v49');
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+      await user.click(screen.getByRole('button', { name: '返回上一项' }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(goSpy).not.toHaveBeenCalled();
@@ -1386,7 +1385,7 @@ describe('CharacterModalShell', () => {
     const postMessage = jest.fn();
     installParentPostMessage(postMessage);
 
-    renderMissingShell({ version: 'v49', routeAdapter: 'embed' });
+    renderMissingShell({ version: 'v49', surface: 'embed' });
     await waitForPreferenceHydration('v49');
 
     await user.click(screen.getByRole('button', { name: '关闭详情' }));
@@ -1497,8 +1496,8 @@ describe('CharacterModalShell', () => {
           <ModalInteractionProvider
             initialState={{
               variant: 'gallery',
-              navigationVersion: 'v51',
-              navigationEntries: [
+              characterSequenceVersion: 'v51',
+              characterSequenceEntries: [
                 { version: 'v51', name: lin.name },
                 { version: 'v51', name: qiao.name },
               ],
@@ -1508,11 +1507,13 @@ describe('CharacterModalShell', () => {
               character={lin}
               version="v51"
               linkableCharacters={[lin, qiao]}
+              surface="default"
             />
             <CharacterModalShell
               character={qiao}
               version="v51"
               linkableCharacters={[lin, qiao]}
+              surface="default"
             />
           </ModalInteractionProvider>
         </UserPreferencesProvider>
@@ -1583,8 +1584,8 @@ describe('CharacterModalShell', () => {
           <ModalInteractionProvider
             initialState={{
               variant: 'gallery',
-              navigationVersion: 'v51',
-              navigationEntries: [
+              characterSequenceVersion: 'v51',
+              characterSequenceEntries: [
                 { version: 'v51', name: lin.name },
                 { version: 'v51', name: qiao.name },
               ],
@@ -1602,6 +1603,7 @@ describe('CharacterModalShell', () => {
               version="v51"
               linkableCharacters={[lin, qiao]}
               availableVersions={['v49', 'v51']}
+              surface="default"
             />
             <ModalInteractionSnapshot />
           </ModalInteractionProvider>
@@ -1626,7 +1628,7 @@ describe('CharacterModalShell', () => {
       character: lin,
       navigationCharacters: [lin, qiao],
       version: 'v51',
-      navigationVersion: 'v51',
+      characterSequenceVersion: 'v51',
       closeToPath: '/v51',
       shareLanding: {
         name: lin.name,
@@ -1679,7 +1681,7 @@ describe('CharacterModalShell', () => {
     replaceMock.mockClear();
     rendered.unmount();
     window.history.replaceState({}, '', '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v49', navigationVersion: 'v51' });
+    renderShell({ character: lin, navigationCharacters: [lin, qiao], version: 'v49', characterSequenceVersion: 'v51' });
     await waitForPreferenceHydration();
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
@@ -1701,7 +1703,7 @@ describe('CharacterModalShell', () => {
       },
       navigationCharacters: [lin, qiao],
       version: 'v51',
-      navigationVersion: 'v51',
+      characterSequenceVersion: 'v51',
     });
     await waitForPreferenceHydration();
 
@@ -1718,7 +1720,7 @@ describe('CharacterModalShell', () => {
       },
       navigationCharacters: [lin, qiao],
       version: 'v49',
-      navigationVersion: 'v51',
+      characterSequenceVersion: 'v51',
     }));
 
     const linkedButton = screen.getByRole('button', { name: '阵天宗宗主' });
@@ -1852,7 +1854,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
@@ -1891,7 +1893,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     });
@@ -1917,8 +1919,8 @@ describe('CharacterModalShell', () => {
             <ModalInteractionProvider
               initialState={{
                 variant: 'gallery',
-                navigationVersion: 'v51',
-                navigationEntries: [
+                characterSequenceVersion: 'v51',
+                characterSequenceEntries: [
                   { version: 'v51', name: lin.name },
                   { version: 'v51', name: qiao.name },
                 ],
@@ -1928,6 +1930,7 @@ describe('CharacterModalShell', () => {
                 character={qiao}
                 version="v51"
                 linkableCharacters={[lin, qiao]}
+                surface="default"
               />
             </ModalInteractionProvider>
           </UserPreferencesProvider>
@@ -1937,13 +1940,13 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
     });
 
-    await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+    await user.click(screen.getByRole('button', { name: '返回上一项' }));
 
     expect(backMock).toHaveBeenCalledTimes(1);
     expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
@@ -1961,7 +1964,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
@@ -2131,7 +2134,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
       });
@@ -2158,7 +2161,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
@@ -2187,7 +2190,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: '返回上一角色' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '返回上一项' })).not.toBeInTheDocument();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
@@ -2220,7 +2223,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
@@ -2257,7 +2260,7 @@ describe('CharacterModalShell', () => {
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: '返回上一角色' }));
+      await user.click(screen.getByRole('button', { name: '返回上一项' }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
@@ -2282,7 +2285,7 @@ describe('CharacterModalShell', () => {
     const linkedRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, huo] });
     await waitForPreferenceHydration();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '返回上一角色' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '返回上一项' })).toBeInTheDocument();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     });
 

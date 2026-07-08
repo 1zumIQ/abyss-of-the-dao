@@ -39,7 +39,7 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
         entry={data.entry}
         loreEntries={data.entries}
         characterLinks={await getAllKnownLoreCharacterLinks()}
-        routeAdapter="embed"
+        surface="embed"
       />
     </EmbedModalBridge>
   );

@@ -32,20 +32,16 @@ import {
 } from '../navigation/modalRouteTargets';
 import { prefetchFullModalRoute } from '../navigation/prefetch';
 import { isShareEntryPath, writeShareModalPendingTarget } from '../navigation/shareModalNavigation';
+import type { ModalSurfaceRouteAdapter } from './modalSurface';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export type ModalRouteNavigationAdapter = {
-  resolveHref: (canonicalPath: string) => import('next').Route;
-  onClose?: () => void;
-};
-
 export type UseModalRouteSessionInput = {
   version: VersionKey;
   canonicalPath: import('next').Route;
-  routeAdapter?: ModalRouteNavigationAdapter;
+  routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
 };
@@ -92,17 +88,17 @@ export function useModalRouteSession({
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const closeToPath = modalInteraction.closeToPath;
   const closeStrategy = modalInteraction.closeStrategy;
-  const modalSequenceVersion = modalInteraction.navigationVersion ?? version;
+  const characterSequenceVersion = modalInteraction.characterSequenceVersion ?? version;
   const modalRouteScope = useMemo<ModalRouteScope>(() => (
     modalInteraction.variant === 'changelog'
       ? 'changelog'
       : {
         kind: 'gallery',
-        backgroundVersion: modalSequenceVersion,
+        backgroundVersion: characterSequenceVersion,
         backgroundSearch: modalInteraction.backgroundSearch,
       }
-  ), [modalInteraction.backgroundSearch, modalInteraction.variant, modalSequenceVersion]);
-  const backgroundPath = versionPath(modalSequenceVersion);
+  ), [characterSequenceVersion, modalInteraction.backgroundSearch, modalInteraction.variant]);
+  const backgroundPath = versionPath(characterSequenceVersion);
   const backgroundPathRef = useRef(backgroundPath);
   const modalRouteTarget = useMemo(() => (
     resolveScopedModalRoute(canonicalPath, modalRouteScope)

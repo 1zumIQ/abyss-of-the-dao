@@ -84,7 +84,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     },
   });
   const {
-    modalNavigationEntries,
+    characterSequenceEntries,
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
@@ -99,7 +99,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
   useSharePendingModalTarget({
     version,
     characters: data.characters,
-    modalNavigationEntries,
+    characterSequenceEntries,
     getGalleryModalRouteScope,
   });
 

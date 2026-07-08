@@ -4,15 +4,15 @@ import { useLayoutEffect } from 'react';
 import {
   useModalInteraction,
   type ModalInteractionState,
-  type ModalRouteNavigationEntry,
 } from '../../components/ModalInteractionProvider';
+import type { ModalCharacterSequenceEntry } from '../../components/modalCharacterSequence';
 import type { VersionKey } from '../../config/versions';
 import type { ShareLandingPayload } from '../../domain/share';
 
 export type ShareLandingInteractionState = {
   closeToPath: import('next').Route;
-  navigationVersion: VersionKey;
-  navigationEntries: readonly ModalRouteNavigationEntry[];
+  characterSequenceVersion: VersionKey;
+  characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   shareLanding: ShareLandingPayload;
 };
 
@@ -25,8 +25,8 @@ export function ShareLandingInteractionInitializer({ state }: { state: ShareLand
       variant: 'gallery',
       closeToPath: state.closeToPath,
       closeStrategy: undefined,
-      navigationVersion: state.navigationVersion,
-      navigationEntries: state.navigationEntries,
+      characterSequenceVersion: state.characterSequenceVersion,
+      characterSequenceEntries: state.characterSequenceEntries,
       shareLanding: state.shareLanding,
     }));
   }, [patchModalInteractionState, state]);
