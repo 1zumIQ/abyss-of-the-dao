@@ -50,7 +50,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
   connectedCallback(): void {
     this.render();
     this.ownerDocument.addEventListener('pointerdown', this.handleOutsidePointerDown, true);
-    this.ownerDocument.addEventListener('keydown', this.handleKeyDown);
+    this.ownerDocument.addEventListener('keydown', this.handleKeyDown, true);
     this.ownerDocument.defaultView?.addEventListener('resize', this.handleViewportChange);
     this.ownerDocument.defaultView?.addEventListener('scroll', this.handleViewportChange, true);
     this.position();
@@ -58,7 +58,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
 
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('pointerdown', this.handleOutsidePointerDown, true);
-    this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
+    this.ownerDocument.removeEventListener('keydown', this.handleKeyDown, true);
     this.ownerDocument.defaultView?.removeEventListener('resize', this.handleViewportChange);
     this.ownerDocument.defaultView?.removeEventListener('scroll', this.handleViewportChange, true);
   }
@@ -84,6 +84,8 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
 
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
       this.close();
     }
   };
@@ -209,7 +211,9 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           --dao-popover-text: #f2ead8;
           --dao-popover-muted: #aaa08c;
           --dao-popover-gold: #e4c878;
-          --dao-popover-jade: #85ad95;
+          --dao-popover-gold-hover: #f8e8aa;
+          --dao-popover-lore: #9ed8cf;
+          --dao-popover-lore-hover: #c4eee7;
           --dao-popover-arrow-inline: 1.5rem;
           box-sizing: border-box;
           color: var(--dao-popover-text);
@@ -283,16 +287,31 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__kind {
-          background: rgba(200, 164, 90, 0.12);
-          border: 0.0625rem solid rgba(228, 200, 120, 0.2);
+          --dao-popover-kind-bg: rgba(200, 164, 90, 0.12);
+          --dao-popover-kind-border: rgba(228, 200, 120, 0.2);
+          --dao-popover-kind-color: var(--dao-popover-gold);
+          background: var(--dao-popover-kind-bg);
+          border: 0.0625rem solid var(--dao-popover-kind-border);
           border-radius: 999rem;
-          color: var(--dao-popover-gold);
+          color: var(--dao-popover-kind-color);
           flex: 0 0 auto;
           font-size: 0.6875rem;
           font-weight: 700;
           line-height: 1.2;
           padding-block: 0.125rem;
           padding-inline: 0.375rem;
+        }
+
+        .c-term-popover__kind[data-kind="character"] {
+          --dao-popover-kind-bg: rgba(228, 200, 120, 0.12);
+          --dao-popover-kind-border: rgba(228, 200, 120, 0.24);
+          --dao-popover-kind-color: var(--dao-popover-gold);
+        }
+
+        .c-term-popover__kind[data-kind="lore"] {
+          --dao-popover-kind-bg: rgba(121, 205, 193, 0.1);
+          --dao-popover-kind-border: rgba(121, 205, 193, 0.26);
+          --dao-popover-kind-color: var(--dao-popover-lore);
         }
 
         .c-term-popover__title {
@@ -360,7 +379,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         .c-term-popover__related-button:hover {
           background: var(--dao-popover-button-bg-hover);
           border-color: rgba(228, 200, 120, 0.68);
-          color: #f8e8aa;
+          color: var(--dao-popover-gold-hover);
         }
 
         .c-term-popover__action-button:active,
@@ -376,8 +395,8 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
 
         .c-term-popover__related {
           border-block-start: 0.0625rem solid var(--dao-popover-border-soft);
-          margin-block-start: 0.5rem;
-          padding-block-start: 0.5rem;
+          margin-block-start: 0.4375rem;
+          padding-block-start: 0.4375rem;
         }
 
         .c-term-popover__related-label {
@@ -390,24 +409,67 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__related-list {
-          display: grid;
-          gap: 0.3125rem;
+          align-items: center;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.25rem;
         }
 
         .c-term-popover__related-button {
-          block-size: auto;
-          gap: 0.375rem;
+          --dao-popover-related-bg: rgba(121, 205, 193, 0.08);
+          --dao-popover-related-bg-hover: rgba(121, 205, 193, 0.13);
+          --dao-popover-related-border: rgba(121, 205, 193, 0.32);
+          --dao-popover-related-border-hover: rgba(121, 205, 193, 0.58);
+          --dao-popover-related-color: var(--dao-popover-lore);
+          --dao-popover-related-color-hover: var(--dao-popover-lore-hover);
+          --dao-popover-related-divider: rgba(121, 205, 193, 0.24);
+          background: var(--dao-popover-related-bg);
+          border-color: var(--dao-popover-related-border);
+          border-radius: 999rem;
+          color: var(--dao-popover-related-color);
+          gap: 0.3125rem;
           justify-content: flex-start;
-          min-block-size: 1.625rem;
+          max-inline-size: 100%;
+          min-block-size: 1.375rem;
           overflow: hidden;
-          padding-block: 0.25rem;
+          padding-block: 0.1875rem;
           padding-inline: 0.375rem;
           text-align: start;
         }
 
+        .c-term-popover__related-button[data-kind="character"] {
+          --dao-popover-related-bg: rgba(228, 200, 120, 0.1);
+          --dao-popover-related-bg-hover: rgba(228, 200, 120, 0.16);
+          --dao-popover-related-border: rgba(228, 200, 120, 0.34);
+          --dao-popover-related-border-hover: rgba(228, 200, 120, 0.62);
+          --dao-popover-related-color: var(--dao-popover-gold);
+          --dao-popover-related-color-hover: var(--dao-popover-gold-hover);
+          --dao-popover-related-divider: rgba(228, 200, 120, 0.26);
+        }
+
+        .c-term-popover__related-button[data-kind="lore"] {
+          --dao-popover-related-bg: rgba(121, 205, 193, 0.08);
+          --dao-popover-related-bg-hover: rgba(121, 205, 193, 0.13);
+          --dao-popover-related-border: rgba(121, 205, 193, 0.32);
+          --dao-popover-related-border-hover: rgba(121, 205, 193, 0.58);
+          --dao-popover-related-color: var(--dao-popover-lore);
+          --dao-popover-related-color-hover: var(--dao-popover-lore-hover);
+          --dao-popover-related-divider: rgba(121, 205, 193, 0.24);
+        }
+
+        .c-term-popover__related-button:hover {
+          background: var(--dao-popover-related-bg-hover);
+          border-color: var(--dao-popover-related-border-hover);
+          color: var(--dao-popover-related-color-hover);
+        }
+
+        .c-term-popover__related-button:focus-visible {
+          outline-color: var(--dao-popover-related-color);
+        }
+
         .c-term-popover__related-button[aria-current="true"] {
-          background: rgba(228, 200, 120, 0.16);
-          border-color: rgba(228, 200, 120, 0.62);
+          background: var(--dao-popover-related-bg-hover);
+          border-color: var(--dao-popover-related-border-hover);
           color: var(--dao-popover-text);
           cursor: default;
         }
@@ -420,9 +482,12 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__related-kind {
-          color: var(--dao-popover-muted);
+          border-inline-start: 0.0625rem solid var(--dao-popover-related-divider);
+          color: var(--dao-popover-related-color);
           flex: 0 0 auto;
           font-size: 0.625rem;
+          line-height: 1;
+          padding-inline-start: 0.3125rem;
         }
       </style>
       <div class="c-term-popover__shell">
@@ -430,7 +495,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           <div class="c-term-popover__header">
             <div class="c-term-popover__identity">
               <h2 class="c-term-popover__title" data-term-popover-title>${escapeHtml(record.title)}</h2>
-              <span class="c-term-popover__kind" data-kind-badge>${escapeHtml(record.badgeLabel)}</span>
+              <span class="c-term-popover__kind" data-kind="${escapeHtml(record.kind)}" data-kind-badge>${escapeHtml(record.badgeLabel)}</span>
             </div>
             <div class="c-term-popover__actions">
               ${actionButton}
@@ -456,6 +521,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
       <button
         class="c-term-popover__related-button"
         type="button"
+        data-kind="${escapeHtml(record.kind)}"
         data-alternative-id="${escapeHtml(record.id)}"
         aria-current="${isCurrent ? 'true' : 'false'}"
       >

@@ -823,11 +823,15 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
     expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+    expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('地点');
+    expect(Array.from(popoverRoot.querySelectorAll('.c-term-popover__related-kind'))
+      .map((element) => element.textContent)).toEqual(['地点', '角色']);
 
     popoverRoot
       .querySelector<HTMLButtonElement>('[data-alternative-id="character:苏琉璃"]')!
       .click();
     expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
+    expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('角色');
 
     popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]')!.click();
 
@@ -1037,7 +1041,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const fullPageLink = popoverRoot.querySelector<HTMLAnchorElement>('[data-open-page]');
     const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
 
-    expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('Character');
+    expect(popoverRoot.querySelector('[data-kind-badge]')?.textContent).toBe('角色');
     expect(popoverRoot.querySelector('[data-term-popover-title]')?.textContent).toBe('林雪');
     expect(popoverRoot.querySelector('[data-term-popover-summary]')?.textContent).toBe('广寒宫圣女');
     expect(thumbnail).toBeNull();

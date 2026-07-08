@@ -289,6 +289,48 @@ describe('MarkdownSection detail route prefetching', () => {
 
     expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
   });
+
+  it('removes a mounted shared popover when the markdown host unmounts', () => {
+    const characterLink = {
+      terms: ['苏琉璃', '东极青木域'],
+      href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+      target: {
+        kind: 'character' as const,
+        version: 'v51' as const,
+        name: '苏琉璃',
+      },
+    };
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+
+    const view = render(
+      <MarkdownSection
+        value="相关：东极青木域"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
+    expect(document.querySelector('dao-term-popover')).not.toBeNull();
+
+    view.unmount();
+
+    expect(document.querySelector('dao-term-popover')).toBeNull();
+  });
 });
 
 const baseCharacter = {

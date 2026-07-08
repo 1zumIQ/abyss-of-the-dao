@@ -30,7 +30,11 @@ import {
 import {
   type TermPopoverRecord,
 } from './term-popover-element';
-import { mountTermPopover, navigateDocumentHref } from './TermPopoverHost';
+import {
+  createTermPopoverOwner,
+  navigateDocumentHref,
+  type TermPopoverOwner,
+} from './TermPopoverHost';
 import { createResolvedTermMatcher, resolveTermCandidates } from '../domain/term-resolution';
 
 export type { MarkdownTermLink } from './markdownTermLinks';
@@ -175,6 +179,21 @@ function selectionWithinElement(selection: Selection, element: HTMLElement): boo
   return Boolean(start && end && element.contains(start) && element.contains(end));
 }
 
+function useTermPopoverOwner(): TermPopoverOwner | null {
+  const owner = useMemo(
+    () => (typeof document !== 'undefined' ? createTermPopoverOwner(document) : null),
+    [],
+  );
+
+  useEffect(() => (
+    () => {
+      owner?.remove();
+    }
+  ), [owner]);
+
+  return owner;
+}
+
 export function MarkdownSection({
   value,
   characterNames,
@@ -197,6 +216,7 @@ export function MarkdownSection({
   termLinkNavigation = 'client',
 }: MarkdownSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
+  const termPopoverOwner = useTermPopoverOwner();
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
   const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
@@ -289,7 +309,10 @@ export function MarkdownSection({
       return;
     }
 
-    mountTermPopover({
+    const activeOwner = termPopoverOwner;
+    if (!activeOwner) return;
+
+    activeOwner.mount({
       anchor,
       actionLabel: '打开词条',
       records: {
@@ -307,6 +330,7 @@ export function MarkdownSection({
     activateTermCandidate,
     markdownTermCandidateById,
     markdownTermCandidates,
+    termPopoverOwner,
   ]);
 
   const components = useMemo<Components>(
