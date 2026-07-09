@@ -8,6 +8,8 @@ This spec is the source of truth for adding a Daoyuan widget that can be injecte
 
 Publishing update: `docs/superpowers/specs/2026-07-07-daoyuan-term-widget-script-release-design.md` supersedes this document's public widget publishing path details. The widget is now published under `/scripts`, not `/widgets`; this document still owns the product architecture and embed/modal behavior.
 
+Streaming incremental scan behavior is now owned by `docs/superpowers/specs/2026-07-09-daoyuan-streaming-incremental-scan-design.md`. This document still owns the product architecture, host/embed split, and modal behavior.
+
 ## Background
 
 The current site already has two related pieces of behavior:
