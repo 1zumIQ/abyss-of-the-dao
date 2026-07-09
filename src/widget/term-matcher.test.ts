@@ -67,6 +67,29 @@ describe('createTermMatcher', () => {
     ]);
   });
 
+  it('exposes matcher capabilities derived from the term set', () => {
+    const matcher = createTermMatcher(termIndex);
+
+    expect(matcher.capabilities).toEqual({
+      maxTermLength: 5,
+      unstableSuffixLength: 4,
+      matchingMode: 'longest-non-overlap',
+    });
+  });
+
+  it('exposes zero-length capabilities for an empty term set', () => {
+    const matcher = createTermMatcher({
+      ...termIndex,
+      records: [],
+    });
+
+    expect(matcher.capabilities).toEqual({
+      maxTermLength: 0,
+      unstableSuffixLength: 0,
+      matchingMode: 'longest-non-overlap',
+    });
+  });
+
   it('respects maxMatches', () => {
     const matcher = createTermMatcher(termIndex);
 

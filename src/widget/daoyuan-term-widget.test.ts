@@ -557,7 +557,8 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector('.mes_text')!.append(document.createTextNode('，林雪回头'));
     await flushObserverMicrotasks();
 
-    expect(document.querySelectorAll('dao-term')).toHaveLength(2);
+    // Message-level match budget is a hard cap across reconciles, not a per-pass allowance.
+    expect(document.querySelectorAll('dao-term')).toHaveLength(1);
   });
 
   it('ignores widget-owned transient UI mutations for broad root installs', async () => {

@@ -51,6 +51,7 @@ export function collectAffectedScanRootsForMutations(
     });
   }
 
+  // Processed markers are migration-shim only; the streaming pipeline keys state by messageId.
   roots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
   return roots;
 }

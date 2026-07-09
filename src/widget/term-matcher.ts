@@ -14,13 +14,21 @@ export type TermMatch = {
   records: TermRecord[];
 };
 
+export type TermMatcherCapabilities = {
+  maxTermLength: number;
+  unstableSuffixLength: number;
+  matchingMode: 'longest-non-overlap';
+};
+
 export type TermMatcher = {
   findMatches(text: string, options?: { maxMatches?: number }): TermMatch[];
   getRecord(recordId: string): TermRecord | undefined;
+  capabilities: TermMatcherCapabilities;
 };
 
 export function createTermMatcher(index: TermIndex): TermMatcher {
   const matcher = createResolvedTermMatcher(index.records);
+  const capabilities = computeTermMatcherCapabilities(index.records);
 
   return {
     findMatches(text, options) {
@@ -29,6 +37,28 @@ export function createTermMatcher(index: TermIndex): TermMatcher {
     getRecord(recordId) {
       return matcher.getCandidate(recordId);
     },
+    capabilities,
+  };
+}
+
+export function computeTermMatcherCapabilities(
+  records: readonly Pick<TermRecord, 'terms'>[],
+): TermMatcherCapabilities {
+  let maxTermLength = 0;
+
+  for (const record of records) {
+    for (const term of record.terms) {
+      const normalized = term.trim();
+      if (normalized.length > maxTermLength) {
+        maxTermLength = normalized.length;
+      }
+    }
+  }
+
+  return {
+    maxTermLength,
+    unstableSuffixLength: Math.max(0, maxTermLength - 1),
+    matchingMode: 'longest-non-overlap',
   };
 }
 
