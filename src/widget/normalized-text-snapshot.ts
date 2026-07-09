@@ -72,6 +72,11 @@ type MutableSegment = {
   locator?: TextNodeLocator;
 };
 
+type SnapshotWalkState = {
+  segments: MutableSegment[];
+  characterCount: number;
+};
+
 /**
  * Extract a scanner-visible normalized snapshot from a message root.
  * Applies the same skip semantics as root scanning, with dao-term treated as transparent.
@@ -89,12 +94,15 @@ export function extractNormalizedTextSnapshot(
     return { status: 'skipped', reason: 'root-skipped' };
   }
 
-  const rawSegments: MutableSegment[] = [];
+  const walkState: SnapshotWalkState = {
+    segments: [],
+    characterCount: 0,
+  };
   const walkResult = walkForSegments(
     root,
     root,
     options.scanRules,
-    rawSegments,
+    walkState,
     budget,
     'transparent',
     options.widgetId,
@@ -105,7 +113,7 @@ export function extractNormalizedTextSnapshot(
 
   const segments: NormalizedTextSegment[] = [];
   let offset = 0;
-  for (const segment of rawSegments) {
+  for (const segment of walkState.segments) {
     const start = offset;
     const end = start + segment.text.length;
     segments.push({
@@ -145,11 +153,12 @@ function walkForSegments(
   root: Element,
   node: Node,
   scanRules: CompiledScanRules,
-  segments: MutableSegment[],
+  walkState: SnapshotWalkState,
   budget: HighlightSafetyBudget,
   entryBoundary: SnapshotBoundaryKind,
   widgetId?: string,
 ): 'ok' | SnapshotExtractionResult {
+  const { segments } = walkState;
   if (segments.length > budget.maxSegmentsPerSnapshot) {
     return { status: 'budget-exceeded', reason: 'max-segments-per-snapshot' };
   }
@@ -172,12 +181,11 @@ function walkForSegments(
       return 'ok';
     }
 
-    const currentChars = segments.reduce((sum, segment) => sum + segment.text.length, 0);
-    if (currentChars >= budget.maxCharactersPerSnapshot) {
+    if (walkState.characterCount >= budget.maxCharactersPerSnapshot) {
       return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
     }
 
-    const remaining = budget.maxCharactersPerSnapshot - currentChars;
+    const remaining = budget.maxCharactersPerSnapshot - walkState.characterCount;
     const text = value.length > remaining ? value.slice(0, remaining) : value;
     segments.push({
       text,
@@ -185,6 +193,7 @@ function walkForSegments(
       boundaryAfter: 'transparent',
       locator: { kind: 'text-node', node: textNode },
     });
+    walkState.characterCount += text.length;
 
     if (value.length > remaining) {
       return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
@@ -204,7 +213,7 @@ function walkForSegments(
   if (element !== root) {
     // Own term hosts are transparent; foreign dao-* hosts are already skipped above.
     if (isOwnWidgetTerm(element, widgetId)) {
-      return walkChildren(root, element, scanRules, segments, budget, entryBoundary, widgetId);
+      return walkChildren(root, element, scanRules, walkState, budget, entryBoundary, widgetId);
     }
 
     const elementBoundary = classifyElementBoundary(element);
@@ -219,7 +228,7 @@ function walkForSegments(
 
     if (elementBoundary === undefined) {
       // Transparent host: walk children without introducing a boundary.
-      return walkChildren(root, element, scanRules, segments, budget, entryBoundary, widgetId);
+      return walkChildren(root, element, scanRules, walkState, budget, entryBoundary, widgetId);
     }
 
     // Semantic host: children form their own boundary-delimited region.
@@ -228,7 +237,7 @@ function walkForSegments(
       last.boundaryAfter = strongerBoundary(last.boundaryAfter, elementBoundary);
     }
 
-    const childResult = walkChildren(root, element, scanRules, segments, budget, elementBoundary, widgetId);
+    const childResult = walkChildren(root, element, scanRules, walkState, budget, elementBoundary, widgetId);
     if (childResult !== 'ok') {
       return childResult;
     }
@@ -240,25 +249,26 @@ function walkForSegments(
     return 'ok';
   }
 
-  return walkChildren(root, element, scanRules, segments, budget, entryBoundary, widgetId);
+  return walkChildren(root, element, scanRules, walkState, budget, entryBoundary, widgetId);
 }
 
 function walkChildren(
   root: Element,
   element: Element,
   scanRules: CompiledScanRules,
-  segments: MutableSegment[],
+  walkState: SnapshotWalkState,
   budget: HighlightSafetyBudget,
   entryBoundary: SnapshotBoundaryKind,
   widgetId?: string,
 ): 'ok' | SnapshotExtractionResult {
+  const { segments } = walkState;
   let nextEntryBoundary = entryBoundary;
   for (const child of Array.from(element.childNodes)) {
     const beforeCount = segments.length;
     const boundaryAfterBefore = segments.length > 0
       ? segments[segments.length - 1].boundaryAfter
       : undefined;
-    const result = walkForSegments(root, child, scanRules, segments, budget, nextEntryBoundary, widgetId);
+    const result = walkForSegments(root, child, scanRules, walkState, budget, nextEntryBoundary, widgetId);
     if (result !== 'ok') {
       return result;
     }

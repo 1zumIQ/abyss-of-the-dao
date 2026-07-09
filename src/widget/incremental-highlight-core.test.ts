@@ -270,7 +270,7 @@ describe('advanceHighlightState', () => {
     ]);
   });
 
-  it('forces needsApply on pure append when version token changes even if spans are unchanged', () => {
+  it('keeps needsApply false on pure append when committed spans are unchanged', () => {
     const shortMatcher = createTermMatcher({
       ...termIndex,
       records: [{
@@ -305,8 +305,9 @@ describe('advanceHighlightState', () => {
     expect(appended.spans).toEqual([
       expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
     ]);
-    // Host-safe: token mismatch must force reapply under Tavern innerHTML rewrite.
-    expect(appended.needsApply).toBe(true);
+    // Host safety belongs to the live-DOM proof in the controller; the pure
+    // state machine should not force a full unwrap/reapply on text growth alone.
+    expect(appended.needsApply).toBe(false);
   });
 
   it('returns needsApply false for identical re-advance after markHighlightApplied', () => {

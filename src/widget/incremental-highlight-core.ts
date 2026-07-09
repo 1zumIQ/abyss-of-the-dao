@@ -369,10 +369,13 @@ function computeNeedsApply(
     // Empty initial message: no spans → nothing to write (avoid unwrap-only no-op thrash).
     return spans.length > 0;
   }
-  if (previous.lastAppliedVersionToken !== next.lastSnapshot.versionToken) {
+  if (!committedSpansEqual(previous.committedSpans, spans)) {
     return true;
   }
-  if (!committedSpansEqual(previous.committedSpans, spans)) {
+  if (reason === 'incremental-append') {
+    return false;
+  }
+  if (previous.lastAppliedVersionToken !== next.lastSnapshot.versionToken) {
     return true;
   }
   if (reason === 'final-flush' || reason === 'reconcile' || reason === 'dom-drift-reapply') {

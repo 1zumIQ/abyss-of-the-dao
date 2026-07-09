@@ -588,6 +588,101 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('skips DOM reapply on pure append when live terms still match', () => {
+    const { bridge } = createBridgeWithListeners();
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪'],
+      }],
+    });
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    let domWrites = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-pure-append-noop',
+      root: document.body,
+      scanRules,
+      matcher: shortMatcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      withDomWrite: (write) => {
+        domWrites += 1;
+        return write();
+      },
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪说了';
+    controller.processRoots([root], 'streaming');
+    const termNode = root.querySelector('dao-term');
+    expect(termNode?.textContent).toBe('林雪');
+    const writesAfterFirst = domWrites;
+    expect(writesAfterFirst).toBeGreaterThan(0);
+
+    root.append(document.createTextNode('很久'));
+    controller.processRoots([root], 'streaming');
+
+    expect(root.querySelector('dao-term')).toBe(termNode);
+    expect(root.textContent).toBe('林雪说了很久');
+    expect(domWrites).toBe(writesAfterFirst);
+
+    controller.dispose();
+  });
+
+  it('skips DOM reapply on identical reconcile when live terms already match', () => {
+    const { bridge } = createBridgeWithListeners();
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪'],
+      }],
+    });
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    let domWrites = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-reconcile-noop',
+      root: document.body,
+      scanRules,
+      matcher: shortMatcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      withDomWrite: (write) => {
+        domWrites += 1;
+        return write();
+      },
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪说了很久';
+    controller.processRoots([root], 'reconcile');
+    const termNode = root.querySelector('dao-term');
+    expect(termNode?.textContent).toBe('林雪');
+    const writesAfterFirst = domWrites;
+    expect(writesAfterFirst).toBeGreaterThan(0);
+
+    controller.processRoots([root], 'reconcile');
+
+    expect(root.querySelector('dao-term')).toBe(termNode);
+    expect(root.textContent).toBe('林雪说了很久');
+    expect(domWrites).toBe(writesAfterFirst);
+
+    controller.dispose();
+  });
+
   it('reapplies identical committed spans after a same-text host rewrite drops live terms', () => {
     const { bridge } = createBridgeWithListeners();
     const shortMatcher = createTermMatcher({

@@ -27,6 +27,37 @@ export type ApplyCommittedSpansOptions = {
 };
 
 type StaticPoint = { node: Node; offset: number };
+type SpanApplyPlan = {
+  span: CommittedTermSpan;
+  run: MatchableTextRun;
+  absoluteStart: number;
+  absoluteEnd: number;
+};
+
+type TextNodeSpanPlan = SpanApplyPlan & {
+  textNode: Text;
+  startOffset: number;
+  endOffset: number;
+};
+
+type TextNodeApplyOperation = {
+  kind: 'text-node';
+  absoluteStart: number;
+  spans: TextNodeSpanPlan[];
+};
+
+type RangeApplyOperation = {
+  kind: 'range';
+  absoluteStart: number;
+  plan: SpanApplyPlan;
+};
+
+type ApplyOperation = TextNodeApplyOperation | RangeApplyOperation;
+type ApplyOperationResult =
+  | { status: 'applied'; appliedSpanCount: number }
+  | { status: 'reapply-needed'; reason: string }
+  | { status: 'fallback-needed'; reason: string }
+  | { status: 'skipped'; reason: string };
 
 /**
  * Idempotent region unwrap/reapply that preserves host HTML structure.
@@ -43,6 +74,11 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
     ...DEFAULT_HIGHLIGHT_SAFETY_BUDGET,
     ...options.budget,
   };
+  const planResult = resolveSpanApplyPlans(options.snapshot, options.spans);
+  if (planResult.status !== 'ok') {
+    return planResult;
+  }
+  const applyOperations = createApplyOperations(options.snapshot, planResult.plans);
   let operations = 0;
 
   // Constructive unwrap of existing terms (budgeted).
@@ -72,60 +108,25 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
     };
   }
 
-  // Reverse absolute document order so earlier offsets remain stable while we mutate.
-  const ordered = [...options.spans].sort((left, right) =>
-    compareSpansForApply(options.snapshot, left, right));
-
   let applied = 0;
-  for (const span of ordered) {
-    if (operations >= budget.maxApplyOperationsPerMessage) {
+  for (const operation of applyOperations) {
+    const operationCost = applyOperationCost(operation);
+    if (operations + operationCost > budget.maxApplyOperationsPerMessage) {
       forceCleanupWidgetTerms(options.root, options.widgetId);
       return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
     }
 
-    const run = options.snapshot.matchableRuns.find((item) => item.id === span.runId);
-    if (!run) {
+    const operationResult = applyOperation(operation, {
+      root: options.root,
+      snapshot: options.snapshot,
+      widgetId: options.widgetId,
+    });
+    if (operationResult.status !== 'applied') {
       forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { status: 'fallback-needed', reason: 'missing-run' };
+      return operationResult;
     }
-
-    if (span.start < 0 || span.end > run.text.length || span.start >= span.end) {
-      forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { status: 'fallback-needed', reason: 'invalid-span-range' };
-    }
-
-    const expected = run.text.slice(span.start, span.end);
-    if (expected !== span.text) {
-      forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { status: 'fallback-needed', reason: 'span-text-mismatch' };
-    }
-
-    const rangeResult = resolveSpanRange(options.snapshot, run, span.start, span.end);
-    if (rangeResult.status !== 'ok') {
-      forceCleanupWidgetTerms(options.root, options.widgetId);
-      return {
-        status: rangeResult.status === 'semantic-cross' ? 'fallback-needed' : 'reapply-needed',
-        reason: rangeResult.reason,
-      };
-    }
-
-    try {
-      const term = wrapRangeWithTerm(rangeResult.range, {
-        recordId: span.recordId,
-        candidateIds: span.candidateIds,
-        widgetId: options.widgetId,
-        restoreRoot: options.root,
-      });
-      if (!term) {
-        forceCleanupWidgetTerms(options.root, options.widgetId);
-        return { status: 'fallback-needed', reason: 'wrap-failed' };
-      }
-      operations += 1;
-      applied += 1;
-    } catch {
-      forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { status: 'fallback-needed', reason: 'wrap-exception' };
-    }
+    operations += operationCost;
+    applied += operationResult.appliedSpanCount;
   }
 
   return {
@@ -133,6 +134,198 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
     versionToken: options.snapshot.versionToken,
     appliedSpanCount: applied,
   };
+}
+
+function resolveSpanApplyPlans(
+  snapshot: NormalizedTextSnapshot,
+  spans: readonly CommittedTermSpan[],
+): { status: 'ok'; plans: SpanApplyPlan[] } | { status: 'fallback-needed'; reason: string } {
+  const runsById = new Map(snapshot.matchableRuns.map((run) => [run.id, run]));
+  const plans: SpanApplyPlan[] = [];
+
+  for (const span of spans) {
+    const run = runsById.get(span.runId);
+    if (!run) {
+      return { status: 'fallback-needed', reason: 'missing-run' };
+    }
+    if (span.start < 0 || span.end > run.text.length || span.start >= span.end) {
+      return { status: 'fallback-needed', reason: 'invalid-span-range' };
+    }
+
+    const expected = run.text.slice(span.start, span.end);
+    if (expected !== span.text) {
+      return { status: 'fallback-needed', reason: 'span-text-mismatch' };
+    }
+
+    plans.push({
+      span,
+      run,
+      absoluteStart: run.start + span.start,
+      absoluteEnd: run.start + span.end,
+    });
+  }
+
+  return { status: 'ok', plans };
+}
+
+function createApplyOperations(
+  snapshot: NormalizedTextSnapshot,
+  plans: readonly SpanApplyPlan[],
+): ApplyOperation[] {
+  const textNodeOperations = new Map<Text, TextNodeApplyOperation>();
+  const operations: ApplyOperation[] = [];
+
+  for (const plan of plans) {
+    const textNodePlan = resolveSingleTextNodePlan(snapshot, plan);
+    if (!textNodePlan) {
+      operations.push({
+        kind: 'range',
+        absoluteStart: plan.absoluteStart,
+        plan,
+      });
+      continue;
+    }
+
+    const existing = textNodeOperations.get(textNodePlan.textNode);
+    if (existing) {
+      existing.spans.push(textNodePlan);
+      existing.absoluteStart = Math.min(existing.absoluteStart, textNodePlan.absoluteStart);
+    } else {
+      const operation: TextNodeApplyOperation = {
+        kind: 'text-node',
+        absoluteStart: textNodePlan.absoluteStart,
+        spans: [textNodePlan],
+      };
+      textNodeOperations.set(textNodePlan.textNode, operation);
+      operations.push(operation);
+    }
+  }
+
+  for (const operation of textNodeOperations.values()) {
+    operation.spans.sort((left, right) => left.startOffset - right.startOffset || left.endOffset - right.endOffset);
+  }
+
+  return operations.sort((left, right) => right.absoluteStart - left.absoluteStart);
+}
+
+function resolveSingleTextNodePlan(
+  snapshot: NormalizedTextSnapshot,
+  plan: SpanApplyPlan,
+): TextNodeSpanPlan | undefined {
+  for (const segmentIndex of plan.run.segmentIndexes) {
+    const segment = snapshot.segments[segmentIndex];
+    if (
+      plan.absoluteStart < segment.start
+      || plan.absoluteEnd > segment.end
+      || segment.locator?.kind !== 'text-node'
+    ) {
+      continue;
+    }
+
+    return {
+      ...plan,
+      textNode: segment.locator.node,
+      startOffset: plan.absoluteStart - segment.start,
+      endOffset: plan.absoluteEnd - segment.start,
+    };
+  }
+
+  return undefined;
+}
+
+function applyOperationCost(operation: ApplyOperation): number {
+  return operation.kind === 'text-node' ? operation.spans.length : 1;
+}
+
+function applyOperation(
+  operation: ApplyOperation,
+  options: {
+    root: Element;
+    snapshot: NormalizedTextSnapshot;
+    widgetId: string;
+  },
+): ApplyOperationResult {
+  return operation.kind === 'text-node'
+    ? applyTextNodeOperation(operation, options.widgetId)
+    : applyRangeOperation(operation, options);
+}
+
+function applyTextNodeOperation(
+  operation: TextNodeApplyOperation,
+  widgetId: string,
+): ApplyOperationResult {
+  const textNode = operation.spans[0]?.textNode;
+  const parent = textNode?.parentNode;
+  if (!textNode || !parent || !textNode.isConnected) {
+    return { status: 'reapply-needed', reason: 'stale-locator' };
+  }
+
+  const text = textNode.nodeValue ?? '';
+  const ownerDocument = textNode.ownerDocument;
+  const fragment = ownerDocument.createDocumentFragment();
+  let cursor = 0;
+
+  for (const plan of operation.spans) {
+    if (plan.startOffset < cursor || plan.endOffset > text.length) {
+      return { status: 'fallback-needed', reason: 'overlapping-text-node-spans' };
+    }
+    if (text.slice(plan.startOffset, plan.endOffset) !== plan.span.text) {
+      return { status: 'reapply-needed', reason: 'span-text-mismatch' };
+    }
+    if (plan.startOffset > cursor) {
+      fragment.append(ownerDocument.createTextNode(text.slice(cursor, plan.startOffset)));
+    }
+
+    const term = createTermElement(ownerDocument, plan.span, widgetId);
+    term.textContent = text.slice(plan.startOffset, plan.endOffset);
+    fragment.append(term);
+    cursor = plan.endOffset;
+  }
+
+  if (cursor < text.length) {
+    fragment.append(ownerDocument.createTextNode(text.slice(cursor)));
+  }
+
+  try {
+    parent.replaceChild(fragment, textNode);
+  } catch {
+    return { status: 'fallback-needed', reason: 'text-node-replace-failed' };
+  }
+
+  return { status: 'applied', appliedSpanCount: operation.spans.length };
+}
+
+function applyRangeOperation(
+  operation: RangeApplyOperation,
+  options: {
+    root: Element;
+    snapshot: NormalizedTextSnapshot;
+    widgetId: string;
+  },
+): ApplyOperationResult {
+  const { plan } = operation;
+  const rangeResult = resolveSpanRange(options.snapshot, plan.run, plan.span.start, plan.span.end);
+  if (rangeResult.status !== 'ok') {
+    return {
+      status: rangeResult.status === 'semantic-cross' ? 'fallback-needed' : 'reapply-needed',
+      reason: rangeResult.reason,
+    };
+  }
+
+  try {
+    const term = wrapRangeWithTerm(rangeResult.range, {
+      recordId: plan.span.recordId,
+      candidateIds: plan.span.candidateIds,
+      widgetId: options.widgetId,
+      restoreRoot: options.root,
+    });
+    if (!term) {
+      return { status: 'fallback-needed', reason: 'wrap-failed' };
+    }
+    return { status: 'applied', appliedSpanCount: 1 };
+  } catch {
+    return { status: 'fallback-needed', reason: 'wrap-exception' };
+  }
 }
 
 /**
@@ -375,6 +568,20 @@ function findPreviousSegment(
   return undefined;
 }
 
+function createTermElement(
+  ownerDocument: Document,
+  span: Pick<CommittedTermSpan, 'recordId' | 'candidateIds'>,
+  widgetId: string,
+): HTMLElement {
+  const term = ownerDocument.createElement(TERM_TAG);
+  term.setAttribute(TERM_ID_ATTRIBUTE, span.recordId);
+  term.setAttribute(WIDGET_ID_ATTRIBUTE, widgetId);
+  if (span.candidateIds && span.candidateIds.length > 1) {
+    term.setAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE, span.candidateIds.join('\n'));
+  }
+  return term;
+}
+
 function wrapRangeWithTerm(
   range: Range,
   meta: {
@@ -390,12 +597,7 @@ function wrapRangeWithTerm(
     return undefined;
   }
 
-  const term = ownerDocument.createElement(TERM_TAG);
-  term.setAttribute(TERM_ID_ATTRIBUTE, meta.recordId);
-  term.setAttribute(WIDGET_ID_ATTRIBUTE, meta.widgetId);
-  if (meta.candidateIds && meta.candidateIds.length > 1) {
-    term.setAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE, meta.candidateIds.join('\n'));
-  }
+  const term = createTermElement(ownerDocument, meta, meta.widgetId);
 
   // Capture durable restore anchors BEFORE extractContents (cloneRange alone is unsafe).
   const startAnchor = capturePoint(range.startContainer, range.startOffset);

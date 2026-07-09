@@ -4,7 +4,7 @@ import {
   WIDGET_ID_ATTRIBUTE,
 } from './highlight-dom-applier';
 import type { CommittedTermSpan } from './incremental-highlight-core';
-import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
+import type { MatchableTextRun, NormalizedTextSnapshot } from './normalized-text-snapshot';
 
 export type HighlightDomStateOptions = {
   root: Element;
@@ -31,12 +31,51 @@ export function rootMatchesCommittedSpans(options: HighlightDomStateOptions): bo
       term.getAttribute(WIDGET_ID_ATTRIBUTE) !== options.widgetId
       || term.getAttribute(TERM_ID_ATTRIBUTE) !== span.recordId
       || term.textContent !== span.text
+      || !termOwnsSpanText(options.snapshot, span, term)
     ) {
       return false;
     }
   }
 
   return true;
+}
+
+function termOwnsSpanText(
+  snapshot: NormalizedTextSnapshot,
+  span: CommittedTermSpan,
+  term: Element,
+): boolean {
+  const run = snapshot.matchableRuns.find((item) => item.id === span.runId);
+  if (!run) {
+    return false;
+  }
+
+  const absoluteStart = run.start + span.start;
+  const absoluteEnd = run.start + span.end;
+  if (absoluteStart >= absoluteEnd) {
+    return false;
+  }
+
+  const touched = touchedSegments(snapshot, run, absoluteStart, absoluteEnd);
+  if (touched.length === 0) {
+    return false;
+  }
+
+  return touched.every((segment) => {
+    const textNode = segment.locator?.kind === 'text-node' ? segment.locator.node : undefined;
+    return Boolean(textNode && textNode.isConnected && term.contains(textNode));
+  });
+}
+
+function touchedSegments(
+  snapshot: NormalizedTextSnapshot,
+  run: MatchableTextRun,
+  absoluteStart: number,
+  absoluteEnd: number,
+) {
+  return run.segmentIndexes
+    .map((segmentIndex) => snapshot.segments[segmentIndex])
+    .filter((segment) => segment.end > absoluteStart && segment.start < absoluteEnd);
 }
 
 function orderSpansForDomComparison(
