@@ -70,6 +70,24 @@ export function advanceHighlightState(input: HighlightAdvanceInput): HighlightAd
   const capabilities = matcher.capabilities;
   const summary = toSnapshotSummary(snapshot);
 
+  // Tail-only final flush only when pure-append (or equal text/runs) holds.
+  // Same aggregate + same run *count* alone is not enough: re-partitioned runs
+  // can keep stale run-local offsets — fall through to fullReconcile.
+  if (
+    mode === 'final-flush'
+    && previous
+    && detectPureAppend(previous.lastSnapshot, summary)
+  ) {
+    return tailOnlyFinalFlush({
+      messageId,
+      previous,
+      summary,
+      matcher,
+      maxMatches,
+      capabilities,
+    });
+  }
+
   const canIncrement = Boolean(
     previous
     && previous.streamingActive
@@ -202,7 +220,89 @@ function incrementalAppend(args: {
   maxMatches: number;
   capabilities: TermMatcherCapabilities;
 }): HighlightAdvanceResult {
+  const { spans, stableBoundaries, pendingTail } = rematchFromUnstableSuffix({
+    previous: args.previous,
+    summary: args.summary,
+    matcher: args.matcher,
+    maxMatches: args.maxMatches,
+    capabilities: args.capabilities,
+    commitUnstable: false,
+  });
+
+  const state: HighlightMessageState = {
+    messageId: args.messageId,
+    streamingActive: true,
+    lastSnapshot: args.summary,
+    committedSpans: spans,
+    pendingTail,
+    lastStableBoundaryByRunId: stableBoundaries,
+    lastAppliedVersionToken: args.previous.lastAppliedVersionToken,
+    lastFallbackReason: args.previous.lastFallbackReason,
+  };
+
+  return {
+    state,
+    spans,
+    needsApply: computeNeedsApply(args.previous, state, spans, 'incremental-append'),
+    reason: 'incremental-append',
+  };
+}
+
+/**
+ * Final-flush rematch confined to the unstable suffix of the previous stream state.
+ * Retains stable committed spans; commits matches that extend into the former tail.
+ */
+function tailOnlyFinalFlush(args: {
+  messageId: number;
+  previous: HighlightMessageState;
+  summary: SnapshotSummary;
+  matcher: Pick<TermMatcher, 'findMatches' | 'capabilities'>;
+  maxMatches: number;
+  capabilities: TermMatcherCapabilities;
+}): HighlightAdvanceResult {
+  const { spans, stableBoundaries } = rematchFromUnstableSuffix({
+    previous: args.previous,
+    summary: args.summary,
+    matcher: args.matcher,
+    maxMatches: args.maxMatches,
+    capabilities: args.capabilities,
+    commitUnstable: true,
+  });
+
+  const state: HighlightMessageState = {
+    messageId: args.messageId,
+    streamingActive: false,
+    lastSnapshot: args.summary,
+    committedSpans: spans,
+    pendingTail: undefined,
+    lastStableBoundaryByRunId: stableBoundaries,
+    lastAppliedVersionToken: args.previous.lastAppliedVersionToken,
+    lastFallbackReason: args.previous.lastFallbackReason,
+  };
+
+  return {
+    state,
+    spans,
+    needsApply: computeNeedsApply(args.previous, state, spans, 'final-flush'),
+    reason: 'final-flush',
+  };
+}
+
+function rematchFromUnstableSuffix(args: {
+  previous: HighlightMessageState;
+  summary: SnapshotSummary;
+  matcher: Pick<TermMatcher, 'findMatches' | 'capabilities'>;
+  maxMatches: number;
+  capabilities: TermMatcherCapabilities;
+  /** When true, accept matches that extend into the former unstable tail (final flush). */
+  commitUnstable: boolean;
+}): {
+  spans: CommittedTermSpan[];
+  stableBoundaries: Record<string, number>;
+  pendingTail?: PendingTail;
+} {
   const unstable = args.capabilities.unstableSuffixLength;
+  const maxTermLength = args.capabilities.maxTermLength;
   const retained: CommittedTermSpan[] = [];
 
   for (const span of args.previous.committedSpans) {
@@ -215,8 +315,10 @@ function incrementalAppend(args: {
     if (!nextRun || !previousRun) {
       continue;
     }
-    const rematchStart = Math.max(0, previousRun.text.length - unstable);
-    if (span.end <= rematchStart) {
+    // Retention uses the unexpanded stable boundary so max-length terms already
+    // committed stay kept even when search expands further left.
+    const retainBefore = computeRetainBefore(previousRun.text.length, unstable);
+    if (span.end <= retainBefore) {
       retained.push({
         ...span,
         runId: nextRun.id,
@@ -232,31 +334,35 @@ function incrementalAppend(args: {
     const nextRun = args.summary.matchableRuns[runIndex];
     const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
     const fullText = nextRun.text;
-    const stableEnd = Math.max(0, fullText.length - unstable);
+    const stableEnd = args.commitUnstable
+      ? fullText.length
+      : Math.max(0, fullText.length - unstable);
     stableBoundaries[nextRun.id] = stableEnd;
 
-    const rematchStart = previousRun
-      ? Math.max(0, previousRun.text.length - unstable)
+    // Search expands left by maxTermLength-1 so terms that end past retainBefore
+    // but start earlier are still found (streaming promote + final-flush tail).
+    const searchFrom = previousRun
+      ? computeSearchFrom(previousRun.text.length, unstable, maxTermLength)
       : 0;
 
     const budget = Math.max(0, args.maxMatches - nextSpans.length);
-    if (budget > 0 && rematchStart < fullText.length) {
-      const rematchText = fullText.slice(rematchStart);
+    if (budget > 0 && searchFrom < fullText.length) {
+      const rematchText = fullText.slice(searchFrom);
       const matches = args.matcher.findMatches(rematchText, { maxMatches: budget });
       for (const match of matches) {
-        const start = rematchStart + match.start;
-        const end = rematchStart + match.end;
-        if (end > stableEnd) {
+        const start = searchFrom + match.start;
+        const end = searchFrom + match.end;
+        if (!args.commitUnstable && end > stableEnd) {
           continue;
         }
         if (nextSpans.some((span) => span.runId === nextRun.id && rangesOverlap(span.start, span.end, start, end))) {
           continue;
         }
-        nextSpans.push(matchToSpan(nextRun.id, match, rematchStart));
+        nextSpans.push(matchToSpan(nextRun.id, match, searchFrom));
       }
     }
 
-    if (stableEnd < fullText.length) {
+    if (!args.commitUnstable && stableEnd < fullText.length) {
       pendingTail = {
         runId: nextRun.id,
         start: stableEnd,
@@ -266,24 +372,27 @@ function incrementalAppend(args: {
   }
 
   nextSpans.sort(compareSpans);
+  return { spans: nextSpans, stableBoundaries, pendingTail };
+}
 
-  const state: HighlightMessageState = {
-    messageId: args.messageId,
-    streamingActive: true,
-    lastSnapshot: args.summary,
-    committedSpans: nextSpans,
-    pendingTail,
-    lastStableBoundaryByRunId: stableBoundaries,
-    lastAppliedVersionToken: args.previous.lastAppliedVersionToken,
-    lastFallbackReason: args.previous.lastFallbackReason,
-  };
+/** Unexpanded stable boundary: previousLen - unstable. Used for retention only. */
+function computeRetainBefore(previousRunLength: number, unstable: number): number {
+  return Math.max(0, previousRunLength - unstable);
+}
 
-  return {
-    state,
-    spans: nextSpans,
-    needsApply: computeNeedsApply(args.previous, state, nextSpans, 'incremental-append'),
-    reason: 'incremental-append',
-  };
+/**
+ * Rematch search start: retainBefore expanded left by (maxTermLength - 1) so
+ * matches that end in the unstable/promote zone but start earlier are found.
+ * Used for both streaming incremental append and tail-only final-flush.
+ */
+function computeSearchFrom(
+  previousRunLength: number,
+  unstable: number,
+  maxTermLength: number,
+): number {
+  const retainBefore = computeRetainBefore(previousRunLength, unstable);
+  const expand = Math.max(0, maxTermLength > 0 ? maxTermLength - 1 : unstable);
+  return Math.max(0, retainBefore - expand);
 }
 
 function matchSnapshot(args: {
@@ -378,7 +487,9 @@ function computeNeedsApply(
   if (previous.lastAppliedVersionToken !== next.lastSnapshot.versionToken) {
     return true;
   }
-  if (reason === 'final-flush' || reason === 'reconcile' || reason === 'dom-drift-reapply') {
+  // final-flush: only needs apply when the committed set actually changed
+  // (tail resolution). Equal spans → controller DOM proof is the durable gate.
+  if (reason === 'reconcile' || reason === 'dom-drift-reapply') {
     return true;
   }
   return false;

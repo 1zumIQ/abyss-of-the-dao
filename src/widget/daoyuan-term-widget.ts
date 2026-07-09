@@ -9,7 +9,11 @@ import {
 } from '../components/term-popover-element';
 import { mountTermPopover, removeMountedTermPopovers } from '../components/TermPopoverHost';
 import type { TermIndex, TermRecord } from './term-index';
-import { unwrapWidgetTerms, WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE } from './highlight-dom-applier';
+import {
+  TERM_TAG,
+  unwrapWidgetTerms,
+  WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE,
+} from './highlight-dom-applier';
 import { createMessageBindingResolver } from './message-binding-resolver';
 import { createTavernEventBridge } from './tavern-event-bridge';
 import {
@@ -916,8 +920,8 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     maxMatchesPerRoot: options.maxMatchesPerRoot,
     debug: options.debug,
     withDomWrite,
-    stampTerms(scanRoot) {
-      stampTermElements(scanRoot, id);
+    stampTerms(scanRoot, createdTerms) {
+      stampTermElements(scanRoot, id, createdTerms);
     },
   });
 
@@ -1090,31 +1094,56 @@ function unwrapTermElementsForInstance(root: Document | DocumentFragment | Eleme
   unwrapWidgetTerms(root, instanceId);
 }
 
-function stampTermElements(root: Element, instanceId: string): void {
-  const termElements = root.matches('dao-term')
-    ? [root]
-    : Array.from(root.querySelectorAll('dao-term'));
+function stampTermElements(
+  root: Element,
+  instanceId: string,
+  createdTerms?: readonly Element[],
+): void {
+  // Prefer the apply-created set for the hot path, then self-heal any live
+  // widget terms still missing registry/kind attrs (keep-only / prior stamp throw).
+  if (createdTerms) {
+    for (const termElement of createdTerms) {
+      stampOneTermElement(termElement, instanceId);
+    }
+  }
 
-  for (const termElement of termElements) {
+  const candidates: Element[] = [];
+  if (root instanceof Element && root.matches(TERM_TAG) && root.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+    candidates.push(root);
+  }
+  root.querySelectorAll(TERM_TAG).forEach((element) => {
+    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+      candidates.push(element);
+    }
+  });
+
+  for (const termElement of candidates) {
     if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
       continue;
     }
-
-    const recordId = termElement.getAttribute(TERM_ID_ATTRIBUTE);
-    if (!recordId) {
-      continue;
-    }
-
-    const key = registryKey(instanceId, recordId);
-    const registeredRecord = recordRegistry.get(key);
-    if (!registeredRecord) {
-      continue;
-    }
-
-    termElement.setAttribute(REGISTRY_KEY_ATTRIBUTE, key);
-    termElement.setAttribute(WIDGET_ID_ATTRIBUTE, instanceId);
-    termElement.setAttribute(TERM_KIND_ATTRIBUTE, registeredRecord.record.kind);
+    stampOneTermElement(termElement, instanceId);
   }
+}
+
+function stampOneTermElement(termElement: Element, instanceId: string): void {
+  if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
+    return;
+  }
+
+  const recordId = termElement.getAttribute(TERM_ID_ATTRIBUTE);
+  if (!recordId) {
+    return;
+  }
+
+  const key = registryKey(instanceId, recordId);
+  const registeredRecord = recordRegistry.get(key);
+  if (!registeredRecord) {
+    return;
+  }
+
+  termElement.setAttribute(REGISTRY_KEY_ATTRIBUTE, key);
+  termElement.setAttribute(WIDGET_ID_ATTRIBUTE, instanceId);
+  termElement.setAttribute(TERM_KIND_ATTRIBUTE, registeredRecord.record.kind);
 }
 
 function registerRecords(
