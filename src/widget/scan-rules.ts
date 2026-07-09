@@ -53,10 +53,6 @@ export const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
       match: { type: 'selector', value: '#chat > .mes .mes_text' },
       eligibility: 'tavern-assistant-message',
     },
-    {
-      match: { type: 'selector', value: 'span.npc-name' },
-      eligibility: 'any',
-    },
   ],
   skip: [
     {

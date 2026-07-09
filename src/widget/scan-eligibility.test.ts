@@ -8,7 +8,7 @@ import {
 
 describe('scan eligibility', () => {
   it('allows roots with any eligibility without Tavern filtering', () => {
-    document.body.innerHTML = '<span id="root" class="npc-name">林雪</span>';
+    document.body.innerHTML = '<div id="root">林雪</div>';
     const root = document.querySelector('#root');
 
     expect(root).toBeInstanceOf(HTMLElement);

@@ -48,17 +48,6 @@ describe('scanElementForTerms', () => {
     expect(root?.textContent).toBe('林雪说话');
   });
 
-  it('scans span.npc-name roots with the same compiled rule set', () => {
-    document.body.innerHTML = '<span id="npc" class="npc-name">林雪</span>';
-    const root = document.querySelector('#npc');
-
-    expect(root).toBeInstanceOf(HTMLElement);
-    const result = scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules });
-
-    expect(result.replacementCount).toBe(1);
-    expect(root?.querySelector('dao-term')?.textContent).toBe('林雪');
-  });
-
   it('uses the provided compiled skip rules instead of hardcoded skip defaults', () => {
     document.body.innerHTML = '<a id="message" href="#">林雪</a>';
     const root = document.querySelector('#message');

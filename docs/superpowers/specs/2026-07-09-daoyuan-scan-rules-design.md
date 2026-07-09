@@ -22,7 +22,6 @@ The immediate product need is:
 
 - keep the existing one-line loader import contract unchanged
 - keep current loader and runtime behavior safe for live userscripts
-- add `span.npc-name` to the default auto-install scan scope
 - replace the old `messageSelector` and `target` API with a single durable DOM rule model
 
 ## Goals
@@ -30,11 +29,10 @@ The immediate product need is:
 1. Replace the current mixed scan configuration with a single `scanRules` contract.
 2. Support both scan-root selection and subtree skip rules inside that same contract.
 3. Keep the public loader auto-install path unchanged for existing one-line imports.
-4. Add `span.npc-name` to the default auto-install scan roots.
-5. Remove the old `messageSelector` and `target` runtime API instead of carrying long-term compatibility glue.
-6. Preserve current scan safety guarantees for hidden, editable, interactive, and widget-owned DOM.
-7. Preserve current Tavern Helper metadata preference for assistant-message eligibility.
-8. Refactor the runtime into smaller, clearer modules so future DOM-rule additions do not require editing the full widget runtime file.
+4. Remove the old `messageSelector` and `target` runtime API instead of carrying long-term compatibility glue.
+5. Preserve current scan safety guarantees for hidden, editable, interactive, and widget-owned DOM.
+6. Preserve current Tavern Helper metadata preference for assistant-message eligibility.
+7. Refactor the runtime into smaller, clearer modules so future DOM-rule additions do not require editing the full widget runtime file.
 
 ## Non-Goals
 
@@ -143,6 +141,11 @@ Rule semantics:
 - `mode: 'self'` applies only to the current element.
 - `mode: 'closest-ancestor'` applies when the current element or any ancestor up to the scan boundary matches the rule.
 
+Current-state note:
+
+- the `scanRules` contract still supports `eligibility: 'any'` for explicit `install({ scanRules })` callers
+- the built-in default auto-install rules do not use `eligibility: 'any'`
+
 Invalid selector values must fail during install-time validation rather than failing later during scanning.
 
 ## Default Auto-Install Rules
@@ -155,10 +158,6 @@ const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
     {
       match: { type: 'selector', value: '#chat > .mes .mes_text' },
       eligibility: 'tavern-assistant-message',
-    },
-    {
-      match: { type: 'selector', value: 'span.npc-name' },
-      eligibility: 'any',
     },
   ],
   skip: [
@@ -186,8 +185,8 @@ const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
 
 Product decision:
 
-- `span.npc-name` is part of the default loader-driven auto-install behavior.
 - This default rule set replaces the older implicit combination of `messageSelector`, `target`, and hardcoded skip checks.
+- This default rule set intentionally contains only Tavern assistant-message roots.
 
 ## Runtime Architecture
 
@@ -282,7 +281,7 @@ Neither Tavern event handlers nor the `MutationObserver` path should directly kn
 
 ## Eligibility Rules
 
-Root eligibility behavior is:
+Root eligibility behavior for the contract is:
 
 1. Roots with `eligibility: 'any'` are scanned when matched.
 2. Roots with `eligibility: 'tavern-assistant-message'` require assistant eligibility.
@@ -295,7 +294,7 @@ Root eligibility behavior is:
    - not hidden
    - attached to a visible `.mes` element
 
-`span.npc-name` uses `eligibility: 'any'`. Tavern assistant eligibility must not block it.
+For the current built-in default auto-install path, only rule type `eligibility: 'tavern-assistant-message'` is used.
 
 ## Skip Rules
 
@@ -325,7 +324,7 @@ Implementation order:
 3. add `scan-root-resolver.ts`
 4. add `scan-eligibility.ts`
 5. update `daoyuan-term-widget.ts` to use `scanRules` and remove `messageSelector` and `target`
-6. update docs and fixture coverage for `span.npc-name`
+6. update docs and fixture coverage for the final default auto-install contract
 
 The loader and runtime are both project-owned entry points. They may be updated together in the same change.
 
@@ -336,7 +335,6 @@ Implementation is not complete unless all of the following are covered.
 ### `scan-rules` unit tests
 
 - default auto-install rules include `#chat > .mes .mes_text`
-- default auto-install rules include `span.npc-name`
 - selector rules compile correctly
 - tag-prefix rules compile correctly
 - invalid selectors fail during install-time validation
@@ -344,7 +342,6 @@ Implementation is not complete unless all of the following are covered.
 ### `dom-scanner` unit tests
 
 - existing skip behavior remains intact
-- a `span.npc-name` root can be scanned
 - `dao-*`, ignored, hidden, and editable regions are skipped through compiled rules
 - `TreeWalker` text-node and character budget behavior remains intact
 - skipped roots are not incorrectly marked as processed
@@ -353,14 +350,13 @@ Implementation is not complete unless all of the following are covered.
 
 - explicit `install({ scanRules })` works with the new API
 - `autoInstall()` without explicit rules uses the default rule set
-- default auto-install highlights both Tavern `.mes_text` content and `span.npc-name`
 - Tavern assistant eligibility applies only to rules that request it
-- `span.npc-name` remains scannable even when it is outside Tavern assistant-message eligibility
+- default auto-install highlights only Tavern `.mes_text` assistant content
 
 ### Playwright / fixture coverage
 
-- `public/scripts/fixture.html` includes a real `span.npc-name` target
-- one-line loader import highlights the fixture `span.npc-name`
+- `public/scripts/fixture.html` exposes only Tavern chat scan targets for default auto-install
+- one-line loader import highlights the fixture Tavern assistant content
 - current user/system/hidden/pre/textarea protections do not regress
 
 ## Documentation Requirements
@@ -372,7 +368,7 @@ Required documentation changes:
 - `scanRules` is the runtime scan configuration contract
 - `install()` requires explicit `scanRules`
 - `autoInstall()` uses default rules when none are supplied
-- default auto-install behavior includes `span.npc-name`
+- default auto-install behavior targets Tavern assistant message bodies
 - the public loader import remains unchanged
 
 ## Acceptance Criteria
@@ -382,7 +378,7 @@ This change is complete when all of the following are true:
 1. the public loader one-line import still auto-installs successfully
 2. the runtime no longer exposes `messageSelector` or `target`
 3. `install()` uses explicit `scanRules`
-4. default `autoInstall()` highlights `span.npc-name`
+4. default `autoInstall()` highlights Tavern assistant message bodies
 5. current skip and assistant-filter behavior does not regress
 6. the runtime scanning logic is split into dedicated scan-rules, root-resolution, and eligibility modules
 7. docs and fixture coverage match the implemented contract

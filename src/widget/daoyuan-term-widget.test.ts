@@ -343,7 +343,6 @@ describe('DaoYuanTermWidget browser API', () => {
           <div class="mes_text">系统提到林雪</div>
         </div>
       </main>
-      <span id="npc-root" class="npc-name">林雪</span>
     `;
 
     const instance = await widgetApi().autoInstall({
@@ -356,7 +355,6 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
     expect(document.querySelector('#user dao-term')).toBeNull();
     expect(document.querySelector('#system dao-term')).toBeNull();
-    expect(document.querySelector('#npc-root dao-term')?.textContent).toBe('林雪');
   });
 
   it('auto-install is idempotent across repeated one-line imports', async () => {

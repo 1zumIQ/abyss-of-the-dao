@@ -11,7 +11,7 @@ import type { TavernBridge } from './scan-eligibility';
 const scanRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
 
 describe('scan root resolver', () => {
-  it('collects eligible Tavern roots and npc names from compiled scan rules', () => {
+  it('collects eligible Tavern roots from compiled scan rules', () => {
     document.body.innerHTML = `
       <main id="chat">
         <div id="user" class="mes" mesid="1" is_user="true" is_system="false">
@@ -21,12 +21,11 @@ describe('scan root resolver', () => {
           <div id="assistant-root" class="mes_text">林雪出现</div>
         </div>
       </main>
-      <span id="npc-root" class="npc-name">林雪</span>
     `;
 
     const roots = collectScanRoots(document.body, scanRules);
 
-    expect(roots.map((element) => element.id)).toEqual(['assistant-root', 'npc-root']);
+    expect(roots.map((element) => element.id)).toEqual(['assistant-root']);
   });
 
   it('maps mutations back to existing and descendant scan roots while skipping widget-owned nodes', () => {
@@ -36,14 +35,19 @@ describe('scan root resolver', () => {
           <div id="assistant-root" class="mes_text"><span id="target">没有术语</span></div>
         </div>
       </main>
-      <section id="appended-wrapper"></section>
     `;
 
     const assistantRoot = document.querySelector('#assistant-root')!;
     assistantRoot.setAttribute('data-daoyuan-term-processed', 'true');
 
-    const appendedWrapper = document.querySelector('#appended-wrapper')!;
-    appendedWrapper.innerHTML = '<span id="npc-root" class="npc-name" data-daoyuan-term-processed="true">林雪</span>';
+    const chat = document.querySelector('#chat')!;
+    const appendedMessage = document.createElement('div');
+    appendedMessage.className = 'mes';
+    appendedMessage.setAttribute('mesid', '4');
+    appendedMessage.setAttribute('is_user', 'false');
+    appendedMessage.setAttribute('is_system', 'false');
+    appendedMessage.innerHTML = '<div id="appended-assistant-root" class="mes_text" data-daoyuan-term-processed="true">林雪</div>';
+    chat.append(appendedMessage);
     const widgetPopover = document.createElement('dao-term-popover');
     widgetPopover.setAttribute('data-dao-widget-id', 'dao-widget-1');
 
@@ -56,17 +60,17 @@ describe('scan root resolver', () => {
       },
       {
         type: 'childList',
-        target: appendedWrapper,
-        addedNodes: [appendedWrapper, widgetPopover],
+        target: chat,
+        addedNodes: [appendedMessage, widgetPopover],
         removedNodes: [],
       },
     ] as unknown as MutationRecord[];
 
     const roots = collectAffectedScanRootsForMutations(document.body, scanRules, mutationRecords);
 
-    expect(Array.from(roots).map((element) => element.id).sort()).toEqual(['assistant-root', 'npc-root']);
+    expect(Array.from(roots).map((element) => element.id).sort()).toEqual(['appended-assistant-root', 'assistant-root']);
     expect(assistantRoot.hasAttribute('data-daoyuan-term-processed')).toBe(false);
-    expect(document.querySelector('#npc-root')?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
+    expect(document.querySelector('#appended-assistant-root')?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
 
   it('finds the closest eligible scan root for a changed descendant element', () => {

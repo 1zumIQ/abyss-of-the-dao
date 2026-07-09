@@ -116,8 +116,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await expect(page.locator('#user dao-term')).toHaveCount(0);
   await expect(page.locator('#system dao-term')).toHaveCount(0);
   await expect(page.locator('#hidden dao-term')).toHaveCount(0);
-  await expect(page.locator('#fixture-npc-name dao-term')).toHaveCount(1);
-  await expect(page.locator('#fixture-npc-name dao-term')).toContainText('林雪');
+  await expect(page.locator('#fixture-npc-name')).toHaveCount(0);
   await expect(page.locator('pre.mes_text dao-term')).toHaveCount(0);
   await expect(page.locator('textarea.mes_text dao-term')).toHaveCount(0);
   await expect(page.locator('textarea.mes_text')).toHaveValue('林雪在输入框里不应被处理');

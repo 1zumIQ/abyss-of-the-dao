@@ -45,7 +45,6 @@ When loaded from localhost or `127.0.0.1`, the widget uses local term indexes an
 `install()` now requires a full `scanRules` object. `autoInstall()` is still called by the public loader and may omit `scanRules`; when omitted it uses the built-in defaults:
 
 - `#chat > .mes .mes_text` with Tavern assistant-message eligibility
-- `span.npc-name` with no Tavern role filtering
 
 The default skip rules still protect interactive elements, editable regions, hidden regions, and existing `dao-*` widget DOM.
 
