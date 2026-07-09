@@ -4,6 +4,11 @@ export type Stop = () => void;
 
 export type StreamEventBridge = {
   onToken(listener: () => void): Stop;
+  /**
+   * Host started a new generation (e.g. SillyTavern `GENERATION_STARTED`).
+   * Dry-run starts must not invoke the listener.
+   */
+  onGenerationStarted(listener: () => void): Stop;
   onEnded(listener: (messageId: number) => void): Stop;
   onStopped(listener: () => void): Stop;
   onMessageInvalidated(listener: (messageId: number) => void): Stop;
@@ -46,6 +51,15 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
   return {
     onToken(listener) {
       return subscribe('STREAM_TOKEN_RECEIVED', () => {
+        listener();
+      });
+    },
+    onGenerationStarted(listener) {
+      // ST emits (type, option, dryRun). Dry runs must not re-open streaming.
+      return subscribe('GENERATION_STARTED', (...args: unknown[]) => {
+        if (args[2] === true) {
+          return;
+        }
         listener();
       });
     },

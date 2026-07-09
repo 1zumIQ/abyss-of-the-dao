@@ -1,0 +1,246 @@
+import {
+  TERM_ID_ATTRIBUTE,
+  WIDGET_ID_ATTRIBUTE,
+} from './highlight-dom-attributes';
+import type { CommittedTermSpan } from './incremental-highlight-core';
+import type { MatchableTextRun, NormalizedTextSnapshot } from './normalized-text-snapshot';
+
+/**
+ * Differential DOM apply plan: keep stable live terms, unwrap stale ones,
+ * wrap only missing desired spans. Falls back to full when matching is ambiguous.
+ */
+export type HighlightDiffPlan =
+  | {
+    mode: 'full';
+    reason: string;
+    desiredSpans: readonly CommittedTermSpan[];
+  }
+  | {
+    mode: 'differential';
+    keep: readonly KeptTermSpan[];
+    remove: readonly Element[];
+    insert: readonly CommittedTermSpan[];
+    desiredSpans: readonly CommittedTermSpan[];
+  };
+
+export type KeptTermSpan = {
+  span: CommittedTermSpan;
+  term: Element;
+};
+
+export type PlanHighlightDiffOptions = {
+  /** Live widget-scoped dao-term elements in document order. */
+  liveTerms: readonly Element[];
+  snapshot: NormalizedTextSnapshot;
+  spans: readonly CommittedTermSpan[];
+  widgetId: string;
+};
+
+/**
+ * Build a keep/remove/insert plan by matching live dao-term nodes to desired spans.
+ *
+ * Matching is greedy in document / absolute-offset order:
+ * - same widgetId, recordId, and visible text
+ * - snapshot locators for the span still live under the term element
+ *
+ * Falls back to full reapply when live terms cannot be confidently classified.
+ */
+export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightDiffPlan {
+  const liveTerms = options.liveTerms;
+  const desired = orderSpansByAbsoluteOffset(options.snapshot, options.spans);
+
+  // Empty live DOM: pure constructive apply (no unwrap).
+  if (liveTerms.length === 0) {
+    return {
+      mode: 'differential',
+      keep: [],
+      remove: [],
+      insert: desired,
+      desiredSpans: desired,
+    };
+  }
+
+  // Empty desired with live terms: unwrap-only differential.
+  if (desired.length === 0) {
+    return {
+      mode: 'differential',
+      keep: [],
+      remove: [...liveTerms],
+      insert: [],
+      desiredSpans: desired,
+    };
+  }
+
+  // Exact ordered zip when counts match and every pair owns correctly.
+  if (liveTerms.length === desired.length) {
+    let exact = true;
+    for (let index = 0; index < desired.length; index += 1) {
+      if (!termMatchesSpan(options.snapshot, options.widgetId, liveTerms[index], desired[index])) {
+        exact = false;
+        break;
+      }
+    }
+    if (exact) {
+      return {
+        mode: 'differential',
+        keep: desired.map((span, index) => ({ span, term: liveTerms[index] })),
+        remove: [],
+        insert: [],
+        desiredSpans: desired,
+      };
+    }
+  }
+
+  const keep: KeptTermSpan[] = [];
+  const usedTerms = new Set<Element>();
+  const usedSpanIndexes = new Set<number>();
+
+  // Greedy match: for each desired span, find the earliest unused live term that owns it.
+  for (let spanIndex = 0; spanIndex < desired.length; spanIndex += 1) {
+    const span = desired[spanIndex];
+    let matched: Element | undefined;
+    for (const term of liveTerms) {
+      if (usedTerms.has(term)) {
+        continue;
+      }
+      if (termMatchesSpan(options.snapshot, options.widgetId, term, span)) {
+        matched = term;
+        break;
+      }
+    }
+    if (matched) {
+      keep.push({ span, term: matched });
+      usedTerms.add(matched);
+      usedSpanIndexes.add(spanIndex);
+    }
+  }
+
+  const remove = liveTerms.filter((term) => !usedTerms.has(term));
+  const insert = desired.filter((_, index) => !usedSpanIndexes.has(index));
+
+  // No reusable terms: full unwrap+reapply is equally cheap and simpler.
+  if (keep.length === 0 && remove.length === liveTerms.length && insert.length === desired.length) {
+    return {
+      mode: 'full',
+      reason: 'no-reusable-live-terms',
+      desiredSpans: desired,
+    };
+  }
+
+  // Mixed remove+insert can invalidate snapshot locators when unwrap merges text
+  // nodes. Prefer a single full rebuild over a risky partial path.
+  if (remove.length > 0 && insert.length > 0) {
+    return {
+      mode: 'full',
+      reason: 'mixed-remove-insert',
+      desiredSpans: desired,
+    };
+  }
+
+  // Kept ranges must not overlap insert ranges (ambiguous ownership / double-wrap risk).
+  if (insert.length > 0 && keep.length > 0) {
+    const keepRanges = keep.map((item) => absoluteSpanRange(options.snapshot, item.span));
+    for (const span of insert) {
+      const range = absoluteSpanRange(options.snapshot, span);
+      if (!range) {
+        return { mode: 'full', reason: 'insert-range-unmapped', desiredSpans: desired };
+      }
+      for (const kept of keepRanges) {
+        if (kept && rangesOverlap(kept.start, kept.end, range.start, range.end)) {
+          return { mode: 'full', reason: 'keep-insert-overlap', desiredSpans: desired };
+        }
+      }
+    }
+  }
+
+  return {
+    mode: 'differential',
+    keep,
+    remove,
+    insert,
+    desiredSpans: desired,
+  };
+}
+
+export function orderSpansByAbsoluteOffset(
+  snapshot: NormalizedTextSnapshot,
+  spans: readonly CommittedTermSpan[],
+): CommittedTermSpan[] {
+  const runStarts = new Map(snapshot.matchableRuns.map((run) => [run.id, run.start]));
+  return [...spans].sort((left, right) => {
+    const leftStart = (runStarts.get(left.runId) ?? 0) + left.start;
+    const rightStart = (runStarts.get(right.runId) ?? 0) + right.start;
+    if (leftStart !== rightStart) {
+      return leftStart - rightStart;
+    }
+    return left.end - right.end;
+  });
+}
+
+export function termMatchesSpan(
+  snapshot: NormalizedTextSnapshot,
+  widgetId: string,
+  term: Element,
+  span: CommittedTermSpan,
+): boolean {
+  return term.getAttribute(WIDGET_ID_ATTRIBUTE) === widgetId
+    && term.getAttribute(TERM_ID_ATTRIBUTE) === span.recordId
+    && term.textContent === span.text
+    && termOwnsSpanText(snapshot, span, term);
+}
+
+export function termOwnsSpanText(
+  snapshot: NormalizedTextSnapshot,
+  span: CommittedTermSpan,
+  term: Element,
+): boolean {
+  const run = snapshot.matchableRuns.find((item) => item.id === span.runId);
+  if (!run) {
+    return false;
+  }
+
+  const absoluteStart = run.start + span.start;
+  const absoluteEnd = run.start + span.end;
+  if (absoluteStart >= absoluteEnd) {
+    return false;
+  }
+
+  const touched = touchedSegments(snapshot, run, absoluteStart, absoluteEnd);
+  if (touched.length === 0) {
+    return false;
+  }
+
+  return touched.every((segment) => {
+    const textNode = segment.locator?.kind === 'text-node' ? segment.locator.node : undefined;
+    return Boolean(textNode && textNode.isConnected && term.contains(textNode));
+  });
+}
+
+function touchedSegments(
+  snapshot: NormalizedTextSnapshot,
+  run: MatchableTextRun,
+  absoluteStart: number,
+  absoluteEnd: number,
+) {
+  return run.segmentIndexes
+    .map((segmentIndex) => snapshot.segments[segmentIndex])
+    .filter((segment) => segment.end > absoluteStart && segment.start < absoluteEnd);
+}
+
+function absoluteSpanRange(
+  snapshot: NormalizedTextSnapshot,
+  span: CommittedTermSpan,
+): { start: number; end: number } | undefined {
+  const run = snapshot.matchableRuns.find((item) => item.id === span.runId);
+  if (!run) {
+    return undefined;
+  }
+  return {
+    start: run.start + span.start,
+    end: run.start + span.end,
+  };
+}
+
+function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}

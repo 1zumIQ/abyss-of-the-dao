@@ -1,4 +1,11 @@
 import type { CommittedTermSpan } from './incremental-highlight-core';
+import {
+  TERM_CANDIDATE_IDS_ATTRIBUTE,
+  TERM_ID_ATTRIBUTE,
+  TERM_TAG,
+  WIDGET_ID_ATTRIBUTE,
+} from './highlight-dom-attributes';
+import { planHighlightDiff } from './highlight-dom-diff';
 import type {
   HighlightSafetyBudget,
   MatchableTextRun,
@@ -7,13 +14,21 @@ import type {
 } from './normalized-text-snapshot';
 import { DEFAULT_HIGHLIGHT_SAFETY_BUDGET } from './normalized-text-snapshot';
 
-export const TERM_TAG = 'dao-term';
-export const TERM_ID_ATTRIBUTE = 'data-term-id';
-export const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
-export const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
+export {
+  TERM_CANDIDATE_IDS_ATTRIBUTE,
+  TERM_ID_ATTRIBUTE,
+  TERM_TAG,
+  WIDGET_ID_ATTRIBUTE,
+} from './highlight-dom-attributes';
 
 export type ApplyResult =
-  | { status: 'applied'; versionToken: string; appliedSpanCount: number }
+  | {
+    status: 'applied';
+    versionToken: string;
+    appliedSpanCount: number;
+    /** Newly created dao-term elements from this apply (for stamp/enrichment). */
+    createdTerms: Element[];
+  }
   | { status: 'reapply-needed'; reason: string }
   | { status: 'fallback-needed'; reason: string }
   | { status: 'skipped'; reason: string };
@@ -24,6 +39,12 @@ export type ApplyCommittedSpansOptions = {
   spans: readonly CommittedTermSpan[];
   widgetId: string;
   budget?: Partial<HighlightSafetyBudget>;
+  /**
+   * When true (default), reuse live dao-term nodes that still match desired spans
+   * and only unwrap/insert the delta. Falls back to full unwrap+reapply when the
+   * planner cannot classify live terms safely.
+   */
+  preferDifferential?: boolean;
 };
 
 type StaticPoint = { node: Node; offset: number };
@@ -63,23 +84,143 @@ type ApplyOperationResult =
  * Idempotent region unwrap/reapply that preserves host HTML structure.
  * Uses DOM Range extraction so transparent wrappers (e.g. stream fade spans) stay intact.
  *
+ * Prefers differential apply: keep stable live dao-term nodes, unwrap only stale
+ * terms, and wrap only missing spans. Falls back to full unwrap+reapply when the
+ * diff planner cannot classify live terms safely (mode: full only).
+ *
+ * Recovery contract after differential failure:
+ * Do NOT rebuild with the same snapshot — insert mutations detach locator text
+ * nodes, so a same-snapshot full rebuild often fails again. Return
+ * reapply-needed / fallback-needed and let the controller re-extract + retry.
+ *
  * Atomicity contract (I3):
- * On any non-applied return after mutations began:
+ * On any non-applied return after *constructive insert* mutations began:
  *   1) root has zero widgetId-scoped dao-term descendants
  *   2) no host text remains detached from failed extractContents
- * Constructive wraps are budgeted; failure cleanup unwraps collected terms fully.
+ * Pre-insert failures (plan resolve) preserve kept terms; removes already applied
+ * stay unwrapped. Controller re-snapshot is the durable recovery path.
+ * Constructive wraps are budgeted; post-insert failure cleanup unwraps fully.
  */
 export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyResult {
   const budget = {
     ...DEFAULT_HIGHLIGHT_SAFETY_BUDGET,
     ...options.budget,
   };
+  const preferDifferential = options.preferDifferential !== false;
+
+  if (preferDifferential) {
+    const liveTerms = collectWidgetTerms(options.root, options.widgetId);
+    const diff = planHighlightDiff({
+      liveTerms,
+      snapshot: options.snapshot,
+      spans: options.spans,
+      widgetId: options.widgetId,
+    });
+
+    if (diff.mode === 'differential') {
+      // Never escalate differential failure into same-snapshot full rebuild.
+      return applyDifferentialPlan({
+        root: options.root,
+        snapshot: options.snapshot,
+        widgetId: options.widgetId,
+        budget,
+        remove: diff.remove,
+        insert: diff.insert,
+        keptCount: diff.keep.length,
+      });
+    }
+  }
+
+  return applyFullRebuild(options, budget);
+}
+
+function applyDifferentialPlan(args: {
+  root: Element;
+  snapshot: NormalizedTextSnapshot;
+  widgetId: string;
+  budget: HighlightSafetyBudget;
+  remove: readonly Element[];
+  insert: readonly CommittedTermSpan[];
+  keptCount: number;
+}): ApplyResult {
+  let operations = 0;
+  const createdTerms: Element[] = [];
+
+  // Unwrap only stale terms (budgeted). Kept terms stay in place.
+  try {
+    for (let index = args.remove.length - 1; index >= 0; index -= 1) {
+      if (operations >= args.budget.maxApplyOperationsPerMessage) {
+        forceCleanupWidgetTerms(args.root, args.widgetId);
+        return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
+      }
+      unwrapTermElement(args.remove[index]);
+      operations += 1;
+    }
+  } catch {
+    forceCleanupWidgetTerms(args.root, args.widgetId);
+    return { status: 'fallback-needed', reason: 'unwrap-failed' };
+  }
+
+  if (args.insert.length === 0) {
+    return {
+      status: 'applied',
+      versionToken: args.snapshot.versionToken,
+      appliedSpanCount: args.keptCount,
+      createdTerms,
+    };
+  }
+
+  const planResult = resolveSpanApplyPlans(args.snapshot, args.insert);
+  if (planResult.status !== 'ok') {
+    // No insert mutation yet — preserve kept terms; controller re-extracts.
+    return planResult;
+  }
+
+  const applyOperations = createApplyOperations(args.snapshot, planResult.plans);
+  let inserted = 0;
+
+  for (const operation of applyOperations) {
+    const operationCost = applyOperationCost(operation);
+    if (operations + operationCost > args.budget.maxApplyOperationsPerMessage) {
+      forceCleanupWidgetTerms(args.root, args.widgetId);
+      return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
+    }
+
+    const operationResult = applyOperation(operation, {
+      root: args.root,
+      snapshot: args.snapshot,
+      widgetId: args.widgetId,
+      createdTerms,
+    });
+    if (operationResult.status !== 'applied') {
+      // Insert path may have partially mutated DOM even when status is non-applied
+      // (e.g. extractContents + restore). Always clean widget terms after an insert attempt.
+      forceCleanupWidgetTerms(args.root, args.widgetId);
+      return operationResult;
+    }
+    operations += operationCost;
+    inserted += operationResult.appliedSpanCount;
+  }
+
+  return {
+    status: 'applied',
+    versionToken: args.snapshot.versionToken,
+    appliedSpanCount: args.keptCount + inserted,
+    createdTerms,
+  };
+}
+
+function applyFullRebuild(
+  options: ApplyCommittedSpansOptions,
+  budget: HighlightSafetyBudget,
+): ApplyResult {
   const planResult = resolveSpanApplyPlans(options.snapshot, options.spans);
   if (planResult.status !== 'ok') {
     return planResult;
   }
   const applyOperations = createApplyOperations(options.snapshot, planResult.plans);
   let operations = 0;
+  const createdTerms: Element[] = [];
 
   // Constructive unwrap of existing terms (budgeted).
   try {
@@ -105,6 +246,7 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
       status: 'applied',
       versionToken: options.snapshot.versionToken,
       appliedSpanCount: 0,
+      createdTerms,
     };
   }
 
@@ -120,6 +262,7 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
       root: options.root,
       snapshot: options.snapshot,
       widgetId: options.widgetId,
+      createdTerms,
     });
     if (operationResult.status !== 'applied') {
       forceCleanupWidgetTerms(options.root, options.widgetId);
@@ -133,6 +276,7 @@ export function applyCommittedSpans(options: ApplyCommittedSpansOptions): ApplyR
     status: 'applied',
     versionToken: options.snapshot.versionToken,
     appliedSpanCount: applied,
+    createdTerms,
   };
 }
 
@@ -243,16 +387,18 @@ function applyOperation(
     root: Element;
     snapshot: NormalizedTextSnapshot;
     widgetId: string;
+    createdTerms: Element[];
   },
 ): ApplyOperationResult {
   return operation.kind === 'text-node'
-    ? applyTextNodeOperation(operation, options.widgetId)
+    ? applyTextNodeOperation(operation, options.widgetId, options.createdTerms)
     : applyRangeOperation(operation, options);
 }
 
 function applyTextNodeOperation(
   operation: TextNodeApplyOperation,
   widgetId: string,
+  createdTerms: Element[],
 ): ApplyOperationResult {
   const textNode = operation.spans[0]?.textNode;
   const parent = textNode?.parentNode;
@@ -264,6 +410,7 @@ function applyTextNodeOperation(
   const ownerDocument = textNode.ownerDocument;
   const fragment = ownerDocument.createDocumentFragment();
   let cursor = 0;
+  const newTerms: Element[] = [];
 
   for (const plan of operation.spans) {
     if (plan.startOffset < cursor || plan.endOffset > text.length) {
@@ -279,6 +426,7 @@ function applyTextNodeOperation(
     const term = createTermElement(ownerDocument, plan.span, widgetId);
     term.textContent = text.slice(plan.startOffset, plan.endOffset);
     fragment.append(term);
+    newTerms.push(term);
     cursor = plan.endOffset;
   }
 
@@ -292,6 +440,7 @@ function applyTextNodeOperation(
     return { status: 'fallback-needed', reason: 'text-node-replace-failed' };
   }
 
+  createdTerms.push(...newTerms);
   return { status: 'applied', appliedSpanCount: operation.spans.length };
 }
 
@@ -301,6 +450,7 @@ function applyRangeOperation(
     root: Element;
     snapshot: NormalizedTextSnapshot;
     widgetId: string;
+    createdTerms: Element[];
   },
 ): ApplyOperationResult {
   const { plan } = operation;
@@ -322,6 +472,7 @@ function applyRangeOperation(
     if (!term) {
       return { status: 'fallback-needed', reason: 'wrap-failed' };
     }
+    options.createdTerms.push(term);
     return { status: 'applied', appliedSpanCount: 1 };
   } catch {
     return { status: 'fallback-needed', reason: 'wrap-exception' };

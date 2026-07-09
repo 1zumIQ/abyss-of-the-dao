@@ -235,6 +235,32 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
+  it('self-heals missing registry/kind attrs on kept terms during refresh', async () => {
+    const instance = await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const term = document.querySelector<HTMLElement>('dao-term');
+    expect(term?.textContent).toBe('林雪');
+    expect(term?.getAttribute('data-dao-registry-key')).toBeTruthy();
+    expect(term?.getAttribute('data-term-kind')).toBe('character');
+
+    // Simulate enrichment stripped after a successful apply (kept node).
+    term?.removeAttribute('data-dao-registry-key');
+    term?.removeAttribute('data-term-kind');
+    expect(term?.hasAttribute('data-dao-registry-key')).toBe(false);
+
+    // Keep-only reprocess (root already matches) must re-stamp via self-heal.
+    instance.refresh();
+
+    expect(document.querySelector('dao-term')).toBe(term);
+    expect(term?.getAttribute('data-dao-registry-key')).toBeTruthy();
+    expect(term?.getAttribute('data-term-kind')).toBe('character');
+  });
+
   it('marks highlighted terms with their record kind for site-matched link styling', async () => {
     document.body.innerHTML = '<main><div class="mes_text">林雪提到境界体系</div></main>';
     const mixedIndex = termIndexWithRecords([

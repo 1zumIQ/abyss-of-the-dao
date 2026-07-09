@@ -361,7 +361,7 @@ describe('advanceHighlightState', () => {
     expect(identicalStreaming.needsApply).toBe(false);
   });
 
-  it('forces needsApply for final-flush even when spans and token match', () => {
+  it('skips needsApply on tail-only final-flush when spans and token match', () => {
     const first = advanceHighlightState({
       messageId: 23,
       snapshot: snapshotFromText('林雪', 'v'),
@@ -380,6 +380,47 @@ describe('advanceHighlightState', () => {
       maxMatches: 10,
     });
 
+    // Equal committed set → no forced DOM write; controller root proof is the gate.
+    expect(flushed.reason).toBe('final-flush');
+    expect(flushed.needsApply).toBe(false);
+    expect(flushed.state.streamingActive).toBe(false);
+  });
+
+  it('tail-only final-flush commits unstable suffix without dropping stable spans', () => {
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪'],
+      }, termIndex.records[1]],
+    });
+
+    let state = advanceHighlightState({
+      messageId: 27,
+      snapshot: snapshotFromText('林雪说了境界', 's1'),
+      matcher: shortMatcher,
+      mode: 'streaming',
+      maxMatches: 10,
+    }).state;
+    state = markHighlightApplied({ ...state, streamingActive: true }, 's1');
+
+    // 林雪 should be stable; 境界 may still be in the unstable window.
+    expect(state.committedSpans.some((span) => span.text === '林雪')).toBe(true);
+
+    const flushed = advanceHighlightState({
+      messageId: 27,
+      previous: state,
+      snapshot: snapshotFromText('林雪说了境界体系', 's2'),
+      matcher: shortMatcher,
+      mode: 'final-flush',
+      maxMatches: 10,
+    });
+
+    expect(flushed.reason).toBe('final-flush');
+    expect(flushed.state.streamingActive).toBe(false);
+    expect(flushed.state.pendingTail).toBeUndefined();
+    expect(flushed.spans.some((span) => span.text === '林雪')).toBe(true);
+    expect(flushed.spans.some((span) => span.text === '境界体系')).toBe(true);
     expect(flushed.needsApply).toBe(true);
   });
 
@@ -499,6 +540,198 @@ describe('advanceHighlightState', () => {
     expect(appended.reason).toBe('incremental-append');
     expect(appended.spans.some((span) => span.text === '林雪')).toBe(true);
     expect(appended.needsApply).toBe(true);
+  });
+
+  it('promotes 林雪 mid-stream on pure-append once stableEnd passes term end', () => {
+    // maxTermLength=2 → unstable=1; "林雪" ends at 2 so needs length >= 3 to commit.
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪'],
+      }],
+    });
+
+    let state = advanceHighlightState({
+      messageId: 28,
+      snapshot: snapshotFromText('林雪', 't0'),
+      matcher: shortMatcher,
+      mode: 'streaming',
+      maxMatches: 10,
+    }).state;
+    expect(state.committedSpans).toHaveLength(0);
+
+    state = markHighlightApplied({ ...state, streamingActive: true }, 't0');
+    const promoted = advanceHighlightState({
+      messageId: 28,
+      previous: state,
+      snapshot: snapshotFromText('林雪说', 't1'),
+      matcher: shortMatcher,
+      mode: 'streaming',
+      maxMatches: 10,
+    });
+
+    expect(promoted.reason).toBe('incremental-append');
+    expect(promoted.spans).toEqual([
+      expect.objectContaining({ text: '林雪', start: 0, end: 2 }),
+    ]);
+    expect(promoted.needsApply).toBe(true);
+  });
+
+  it('retains early max-length stable term through tail-only final-flush with filler', () => {
+    // maxTermLength=5 (广寒宫圣女), unstable=4. Commit term then grow with trailing filler.
+    let state = advanceHighlightState({
+      messageId: 29,
+      snapshot: snapshotFromText('广寒宫圣女完了完了完', 'f1'),
+      matcher,
+      mode: 'streaming',
+      maxMatches: 10,
+    }).state;
+    // With expanded search, term ending at 5 should commit when length=9 (stableEnd=5).
+    expect(state.committedSpans).toEqual([
+      expect.objectContaining({ text: '广寒宫圣女', start: 0, end: 5 }),
+    ]);
+    state = markHighlightApplied({ ...state, streamingActive: true }, 'f1');
+
+    const flushed = advanceHighlightState({
+      messageId: 29,
+      previous: state,
+      snapshot: snapshotFromText('广寒宫圣女完了完了完', 'f1'),
+      matcher,
+      mode: 'final-flush',
+      maxMatches: 10,
+    });
+
+    expect(flushed.reason).toBe('final-flush');
+    expect(flushed.spans).toEqual([
+      expect.objectContaining({ text: '广寒宫圣女', start: 0, end: 5 }),
+    ]);
+  });
+
+  it('falls through to full reconcile when aggregate matches but run texts re-partition', () => {
+    // Same aggregate + same run *count* but different per-run texts.
+    // detectPureAppend is false; the old weak OR would have wrongly taken tail-only
+    // and retained a stale 境界@0-2 on a run that is now only "界呀".
+    // maxTermLength=2 → unstable=1 so retainBefore on len-3 runs keeps early spans.
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        {
+          ...termIndex.records[0],
+          terms: ['林雪'],
+        },
+        {
+          ...termIndex.records[1],
+          terms: ['境界'],
+        },
+      ],
+    });
+
+    const first = advanceHighlightState({
+      messageId: 30,
+      snapshot: {
+        aggregateText: '林雪啊境界呀',
+        segments: [
+          {
+            text: '林雪啊',
+            start: 0,
+            end: 3,
+            boundaryBefore: 'transparent',
+            boundaryAfter: 'forced-break',
+          },
+          {
+            text: '境界呀',
+            start: 3,
+            end: 6,
+            boundaryBefore: 'forced-break',
+            boundaryAfter: 'transparent',
+          },
+        ],
+        matchableRuns: [
+          {
+            id: 'run-0',
+            text: '林雪啊',
+            start: 0,
+            end: 3,
+            segmentIndexes: [0],
+          },
+          {
+            id: 'run-1',
+            text: '境界呀',
+            start: 3,
+            end: 6,
+            segmentIndexes: [1],
+          },
+        ],
+        versionToken: 'split-a',
+      },
+      matcher: shortMatcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    expect(first.spans).toEqual(expect.arrayContaining([
+      expect.objectContaining({ text: '林雪', runId: 'run-0', start: 0, end: 2 }),
+      expect.objectContaining({ text: '境界', runId: 'run-1', start: 0, end: 2 }),
+    ]));
+    const applied = markHighlightApplied({
+      ...first.state,
+      streamingActive: true,
+      committedSpans: first.spans,
+    }, 'split-a');
+
+    const resegmented = advanceHighlightState({
+      messageId: 30,
+      previous: applied,
+      snapshot: {
+        aggregateText: '林雪啊境界呀',
+        segments: [
+          {
+            text: '林雪啊境',
+            start: 0,
+            end: 4,
+            boundaryBefore: 'transparent',
+            boundaryAfter: 'forced-break',
+          },
+          {
+            text: '界呀',
+            start: 4,
+            end: 6,
+            boundaryBefore: 'forced-break',
+            boundaryAfter: 'transparent',
+          },
+        ],
+        matchableRuns: [
+          {
+            id: 'run-0',
+            text: '林雪啊境',
+            start: 0,
+            end: 4,
+            segmentIndexes: [0],
+          },
+          {
+            id: 'run-1',
+            text: '界呀',
+            start: 4,
+            end: 6,
+            segmentIndexes: [1],
+          },
+        ],
+        versionToken: 'split-b',
+      },
+      matcher: shortMatcher,
+      mode: 'final-flush',
+      maxMatches: 10,
+    });
+
+    // Full reconcile path (not tail-only with stale run-local offsets).
+    expect(resegmented.reason).toBe('final-flush');
+    expect(resegmented.state.streamingActive).toBe(false);
+    // 林雪 still matches inside the first re-partitioned run.
+    expect(resegmented.spans.some((span) => span.text === '林雪' && span.runId === 'run-0')).toBe(true);
+    // Discriminator: tail-only would retain stale 境界@0-2 on run-1 ("界呀").
+    // Full rematch must drop it — "界呀" does not contain 境界.
+    expect(resegmented.spans.some((span) => span.text === '境界')).toBe(false);
+    expect(resegmented.spans.some((span) => span.runId === 'run-1')).toBe(false);
   });
 
   it('does not need apply for empty initial snapshot', () => {

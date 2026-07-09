@@ -60,8 +60,9 @@ export type StreamingHighlightControllerOptions = {
   withDomWrite?<T>(write: () => T): T;
   /**
    * Enrich newly created dao-term nodes (registry keys, kind attributes, …).
+   * When `createdTerms` is provided, only those nodes need stamping.
    */
-  stampTerms?(root: Element): void;
+  stampTerms?(root: Element, createdTerms?: readonly Element[]): void;
   /**
    * Optional apply implementation (defaults to applyCommittedSpans).
    * Minimal seam for tests that need forced fail-then-succeed apply sequences.
@@ -92,7 +93,42 @@ export function createStreamingHighlightController(
   const rootsByMessageId = new Map<number, Element>();
   let nextAnonId = ANON_MESSAGE_ID_BASE;
   let activeStreamingMessageId: number | undefined;
+  /**
+   * Message ids that completed generation final-flush.
+   * Tokens for these ids are ignored until a real generation restart signal:
+   * - host GENERATION_STARTED
+   * - streamingProcessor idle after *this* id's end, then set again to this id
+   * - explicit processRoots(..., 'streaming')
+   * Never cleared merely because processor still holds the finished id.
+   */
+  const generationEndedMessageIds = new Set<number>();
+  /**
+   * Per-message idle-restart eligibility: ids that observed processor idle
+   * after *their* final-flush (or while still ended). Global sticky flags are
+   * unsafe when msg1 ends idle and msg2 ends with a stuck processor.
+   */
+  const processorIdleEligibleMessageIds = new Set<number>();
   let disposed = false;
+
+  const markGenerationEnded = (messageId: number): void => {
+    generationEndedMessageIds.add(messageId);
+    if (options.binding.activeStreamingMessageId() === undefined) {
+      processorIdleEligibleMessageIds.add(messageId);
+    } else {
+      // Stuck processor at end: this id is not idle-eligible until idle is observed later.
+      processorIdleEligibleMessageIds.delete(messageId);
+    }
+  };
+
+  const reopenGeneration = (messageId?: number): void => {
+    if (messageId === undefined) {
+      generationEndedMessageIds.clear();
+      processorIdleEligibleMessageIds.clear();
+      return;
+    }
+    generationEndedMessageIds.delete(messageId);
+    processorIdleEligibleMessageIds.delete(messageId);
+  };
 
   const budget: HighlightSafetyBudget = {
     ...DEFAULT_HIGHLIGHT_SAFETY_BUDGET,
@@ -203,6 +239,12 @@ export function createStreamingHighlightController(
       spans: advanced.spans,
       widgetId: options.widgetId,
     })) {
+      // Keep-only / no-op DOM path: still allow stamp self-heal for missing registry attrs.
+      try {
+        options.stampTerms?.(root, []);
+      } catch {
+        // Enrichment must not block state commit.
+      }
       commitWithoutApply(messageId, extraction.snapshot.versionToken, advanced.state, mode);
       return;
     }
@@ -220,7 +262,8 @@ export function createStreamingHighlightController(
       });
       if (result.status === 'applied') {
         try {
-          options.stampTerms?.(root);
+          // Prefer stamping only newly created terms (differential insert path).
+          options.stampTerms?.(root, result.createdTerms);
         } catch {
           // Enrichment must not undo a successful apply; state still commits below.
         }
@@ -302,6 +345,8 @@ export function createStreamingHighlightController(
   const processRoot = (root: Element, mode: HighlightAdvanceMode, reason: string): void => {
     const messageId = resolveMessageIdForRoot(root);
     if (mode === 'streaming') {
+      // Explicit stream start re-opens the message after a prior generation end.
+      reopenGeneration(messageId);
       activeStreamingMessageId = messageId;
     }
     processMessage(messageId, root, mode, reason);
@@ -331,6 +376,7 @@ export function createStreamingHighlightController(
       // End stream bookkeeping before process so terminal I6 cannot re-promote
       // streamingActive after generation ended (sticky-streaming bug).
       endStreamingBookkeeping(messageId);
+      markGenerationEnded(messageId);
       const root = resolveRootForMessageId(messageId)
         ?? options.binding.latestEligibleRoot();
       if (!root) {
@@ -341,6 +387,7 @@ export function createStreamingHighlightController(
       processMessage(messageId, root, 'final-flush', 'generation-ended');
       // Canonical final-flush always ends streaming, even if process re-set flags.
       endStreamingBookkeeping(messageId);
+      markGenerationEnded(messageId);
     },
     onRootReconcile(root, reason) {
       processRoot(root, 'reconcile', reason);
@@ -349,6 +396,14 @@ export function createStreamingHighlightController(
 
   const stopToken = options.eventBridge.onToken(() => {
     const fromProcessor = options.binding.activeStreamingMessageId();
+
+    // Processor idle: every currently ended id becomes eligible for idle→active re-open.
+    if (fromProcessor === undefined && generationEndedMessageIds.size > 0) {
+      for (const endedId of generationEndedMessageIds) {
+        processorIdleEligibleMessageIds.add(endedId);
+      }
+    }
+
     const messageId = fromProcessor
       ?? activeStreamingMessageId
       ?? (() => {
@@ -360,10 +415,28 @@ export function createStreamingHighlightController(
       return;
     }
 
+    if (generationEndedMessageIds.has(messageId)) {
+      // True late token: this id never observed idle after its end (stuck processor) → ignore.
+      // Real restart: this id is idle-eligible and processor is set to it again → re-open.
+      // (GENERATION_STARTED also clears the ended set; processRoots streaming too.)
+      const restartViaProcessorEdge =
+        processorIdleEligibleMessageIds.has(messageId)
+        && fromProcessor === messageId;
+      if (!restartViaProcessorEdge) {
+        return;
+      }
+      reopenGeneration(messageId);
+    }
+
     activeStreamingMessageId = messageId;
     // Bookkeeping only — actual snapshot waits for DOM commit (MutationObserver).
     // Still schedule a soft after-dom so hosts without mutations can settle on microtask.
     scheduler.requestAfterDomCommit(messageId, 'stream-token');
+  });
+
+  const stopGenerationStarted = options.eventBridge.onGenerationStarted(() => {
+    // Host began a new generation — allow token-driven streaming for previously ended ids.
+    reopenGeneration();
   });
 
   const stopEnded = options.eventBridge.onEnded((messageId) => {
@@ -439,6 +512,7 @@ export function createStreamingHighlightController(
     dispose() {
       disposed = true;
       stopToken();
+      stopGenerationStarted();
       stopEnded();
       stopStopped();
       stopInvalidated();
@@ -446,6 +520,8 @@ export function createStreamingHighlightController(
       scheduler.dispose();
       states.clear();
       rootsByMessageId.clear();
+      generationEndedMessageIds.clear();
+      processorIdleEligibleMessageIds.clear();
       withDomWrite(() => {
         unwrapWidgetTerms(options.root, options.widgetId);
       });
