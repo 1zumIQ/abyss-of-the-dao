@@ -33,13 +33,23 @@ When loaded from localhost or `127.0.0.1`, the widget uses local term indexes an
 
 - `root`: DOM root to observe. Defaults to `document.body`.
 - `version`: Daoyuan data version. Defaults to `v52`.
-- `messageSelector`: selector for assistant message containers.
 - `indexUrl`: custom term-index URL. When omitted, the runtime resolves it relative to the loader package.
 - `origin`: optional script asset origin override used to derive the default `indexUrl`. Defaults to the loader script URL origin.
 - `maxMatchesPerRoot`: maximum replacements per scanned message root.
 - `debug`: enables concise console warnings.
+- `scanRules`: declarative DOM scan contract for manual `install()`. It defines both:
+  - `roots`: which elements are scan roots
+  - `skip`: which elements or ancestor regions must be ignored during text scanning
+- `tavernBridge`: optional Tavern Helper bridge override for advanced embedding or tests.
 
-`autoInstall()` is called by the public loader. `install()` remains available for advanced overrides and resolves to an instance with `uninstall()` for repeated injection or hot reload cleanup.
+`install()` now requires a full `scanRules` object. `autoInstall()` is still called by the public loader and may omit `scanRules`; when omitted it uses the built-in defaults:
+
+- `#chat > .mes .mes_text` with Tavern assistant-message eligibility
+- `span.npc-name` with no Tavern role filtering
+
+The default skip rules still protect interactive elements, editable regions, hidden regions, and existing `dao-*` widget DOM.
+
+`install()` and `autoInstall()` both resolve to an instance with `uninstall()` for repeated injection or hot reload cleanup.
 
 ## Origin Model
 

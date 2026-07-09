@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, jest } from '@jest/globals';
+import { DEFAULT_AUTO_INSTALL_SCAN_RULES, type ScanRules } from './scan-rules';
 import type { TermIndex, TermRecord } from './term-index';
 
 type TestWidgetApi = typeof window.DaoYuanTermWidget & {
@@ -48,6 +49,42 @@ function termIndexWithRecords(records: TermRecord[]): TermIndex {
   return {
     ...termIndex,
     records,
+  };
+}
+
+function messageBodyScanRules(selector = '.mes_text'): ScanRules {
+  return {
+    roots: [
+      {
+        match: { type: 'selector', value: selector },
+        eligibility: 'any',
+      },
+    ],
+    skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
+  };
+}
+
+function tavernMessageBodyScanRules(selector = '.mes_text'): ScanRules {
+  return {
+    roots: [
+      {
+        match: { type: 'selector', value: selector },
+        eligibility: 'tavern-assistant-message',
+      },
+    ],
+    skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
+  };
+}
+
+function rootScanRules(selector: string): ScanRules {
+  return {
+    roots: [
+      {
+        match: { type: 'selector', value: selector },
+        eligibility: 'any',
+      },
+    ],
+    skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
   };
 }
 
@@ -153,7 +190,7 @@ async function installAndOpenModal(): Promise<{
   await window.DaoYuanTermWidget.install({
     root: document.body,
     version: 'v52',
-    messageSelector: '.mes_text',
+    scanRules: messageBodyScanRules(),
     origin: 'https://daoyuan.mayuworld.com',
   });
 
@@ -189,7 +226,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const instance = await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -221,7 +258,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -255,7 +292,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -281,7 +318,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -306,6 +343,7 @@ describe('DaoYuanTermWidget browser API', () => {
           <div class="mes_text">系统提到林雪</div>
         </div>
       </main>
+      <span id="npc-root" class="npc-name">林雪</span>
     `;
 
     const instance = await widgetApi().autoInstall({
@@ -318,6 +356,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
     expect(document.querySelector('#user dao-term')).toBeNull();
     expect(document.querySelector('#system dao-term')).toBeNull();
+    expect(document.querySelector('#npc-root dao-term')?.textContent).toBe('林雪');
   });
 
   it('auto-install is idempotent across repeated one-line imports', async () => {
@@ -382,9 +421,8 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: tavernMessageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
-      target: 'tavern-assistant-messages',
       tavernBridge,
     } as never);
 
@@ -427,9 +465,8 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: tavernMessageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
-      target: 'tavern-assistant-messages',
       tavernBridge,
     } as never);
 
@@ -477,9 +514,8 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: tavernMessageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
-      target: 'tavern-assistant-messages',
       tavernBridge,
     } as never);
 
@@ -496,7 +532,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -512,7 +548,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
       maxMatchesPerRoot: 1,
     });
@@ -532,6 +568,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
+      scanRules: rootScanRules('body'),
       origin: 'https://daoyuan.mayuworld.com',
       maxMatchesPerRoot: 1,
     });
@@ -557,7 +594,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -580,7 +617,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -597,7 +634,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const instance = await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
     const message = document.querySelector<HTMLElement>('.mes_text')!;
@@ -618,7 +655,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -629,7 +666,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const instance = await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -643,7 +680,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const nextInstance = await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -664,7 +701,15 @@ describe('DaoYuanTermWidget browser API', () => {
     await expect(window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '[',
+      scanRules: {
+        roots: [
+          {
+            match: { type: 'selector', value: '[' },
+            eligibility: 'any',
+          },
+        ],
+        skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
+      },
       origin: 'https://daoyuan.mayuworld.com',
     })).rejects.toThrow();
 
@@ -675,7 +720,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -703,11 +748,13 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.querySelector('#first')!,
       version: 'v52',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
     await window.DaoYuanTermWidget.install({
       root: document.querySelector('#second')!,
       version: 'v52',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -725,7 +772,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -775,7 +822,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -821,7 +868,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://cdn.daoyuan.mayuworld.com',
     });
 
@@ -987,7 +1034,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1033,7 +1080,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1049,7 +1096,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1072,7 +1119,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1099,7 +1146,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1115,7 +1162,7 @@ describe('DaoYuanTermWidget browser API', () => {
       await window.DaoYuanTermWidget.install({
         root: document.body,
         version: 'v52',
-        messageSelector: '.mes_text',
+        scanRules: messageBodyScanRules(),
         origin: 'https://daoyuan.mayuworld.com',
       });
 
@@ -1138,7 +1185,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1159,7 +1206,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1182,7 +1229,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1207,7 +1254,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1220,7 +1267,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1243,7 +1290,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
     Object.defineProperty(window, 'innerWidth', {
@@ -1303,7 +1350,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
-      messageSelector: '.mes_text',
+      scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
 
@@ -1376,7 +1423,7 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
       await expect(window.DaoYuanTermWidget.install({
         root: document.body,
         version: 'v52',
-        messageSelector: '.mes_text',
+        scanRules: messageBodyScanRules(),
         origin: 'https://daoyuan.mayuworld.com',
       })).rejects.toThrow('DaoYuanTermWidget is not supported');
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { scanElementForTerms } from './dom-scanner';
+import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import type { TermMatcher } from './term-matcher';
 import type { TermIndex } from './term-index';
@@ -29,13 +30,15 @@ function createMatcher() {
   return createTermMatcher(termIndex);
 }
 
+const scanRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
+
 describe('scanElementForTerms', () => {
   it('wraps matched text with dao-term metadata', () => {
     document.body.innerHTML = '<div id="message">林雪说话</div>';
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    const result = scanElementForTerms(root as HTMLElement, createMatcher());
+    const result = scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules });
     const term = root?.querySelector('dao-term');
 
     expect(result.replacementCount).toBe(1);
@@ -43,6 +46,32 @@ describe('scanElementForTerms', () => {
     expect(term?.textContent).toBe('林雪');
     expect(term?.getAttribute('data-term-id')).toBe('character:林雪');
     expect(root?.textContent).toBe('林雪说话');
+  });
+
+  it('scans span.npc-name roots with the same compiled rule set', () => {
+    document.body.innerHTML = '<span id="npc" class="npc-name">林雪</span>';
+    const root = document.querySelector('#npc');
+
+    expect(root).toBeInstanceOf(HTMLElement);
+    const result = scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules });
+
+    expect(result.replacementCount).toBe(1);
+    expect(root?.querySelector('dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('uses the provided compiled skip rules instead of hardcoded skip defaults', () => {
+    document.body.innerHTML = '<a id="message" href="#">林雪</a>';
+    const root = document.querySelector('#message');
+    const customScanRules = compileScanRules({
+      roots: [],
+      skip: [],
+    });
+
+    expect(root).toBeInstanceOf(HTMLElement);
+    const result = scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules: customScanRules });
+
+    expect(result.replacementCount).toBe(1);
+    expect(root?.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
   it('skips interactive, code, ignored, generated, and hidden regions', () => {
@@ -70,7 +99,7 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    const result = scanElementForTerms(root as HTMLElement, createMatcher());
+    const result = scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules });
 
     expect(result.replacementCount).toBe(0);
     expect(root?.querySelectorAll('dao-term')).toHaveLength(1);
@@ -90,7 +119,7 @@ describe('scanElementForTerms', () => {
       const root = document.querySelector(`#${rootId}`);
 
       expect(root).toBeInstanceOf(HTMLElement);
-      expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+      expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
       expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
     }
 
@@ -102,7 +131,7 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
     expect(root?.querySelectorAll('dao-term')).toHaveLength(0);
     expect(root?.textContent).toBe('林雪');
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
@@ -124,7 +153,7 @@ describe('scanElementForTerms', () => {
       const root = document.querySelector(`#${rootId}`);
 
       expect(root).toBeInstanceOf(HTMLElement);
-      expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+      expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
       expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
     }
   });
@@ -134,7 +163,10 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { maxMatchesPerRoot: 0 }).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), {
+      scanRules,
+      maxMatchesPerRoot: 0,
+    }).replacementCount).toBe(0);
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
 
@@ -152,7 +184,10 @@ describe('scanElementForTerms', () => {
       getRecord: jest.fn(() => undefined),
     };
 
-    const result = scanElementForTerms(root as HTMLElement, matcher, { maxTextNodesPerRoot: 5 });
+    const result = scanElementForTerms(root as HTMLElement, matcher, {
+      scanRules,
+      maxTextNodesPerRoot: 5,
+    });
 
     expect(result.replacementCount).toBe(0);
     expect(matcher.findMatches).toHaveBeenCalledTimes(5);
@@ -168,7 +203,10 @@ describe('scanElementForTerms', () => {
       getRecord: jest.fn(() => undefined),
     };
 
-    const result = scanElementForTerms(root as HTMLElement, matcher, { maxTextCharactersPerRoot: 4 });
+    const result = scanElementForTerms(root as HTMLElement, matcher, {
+      scanRules,
+      maxTextCharactersPerRoot: 4,
+    });
 
     expect(result.replacementCount).toBe(0);
     expect(matcher.findMatches).toHaveBeenCalledWith('0123', { maxMatches: 100 });
@@ -180,7 +218,7 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
     expect(root?.querySelectorAll('dao-term')).toHaveLength(0);
     expect(root?.textContent).toBe('林雪');
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
@@ -191,7 +229,7 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
     expect(root?.querySelectorAll('dao-term')).toHaveLength(0);
     expect(root?.textContent).toBe('林雪');
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
@@ -202,7 +240,7 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
     expect(root?.textContent).toBe('没有术语');
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
@@ -212,10 +250,10 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
     root?.append(document.createTextNode('林雪'));
 
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(1);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(1);
     expect(root?.querySelectorAll('dao-term')).toHaveLength(1);
     expect(root?.querySelector('dao-term')?.textContent).toBe('林雪');
   });
@@ -225,9 +263,9 @@ describe('scanElementForTerms', () => {
     const root = document.querySelector('#message');
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(1);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(1);
     expect(root?.getAttribute('data-daoyuan-term-processed')).toBe('true');
-    expect(scanElementForTerms(root as HTMLElement, createMatcher()).replacementCount).toBe(0);
+    expect(scanElementForTerms(root as HTMLElement, createMatcher(), { scanRules }).replacementCount).toBe(0);
     expect(root?.querySelectorAll('dao-term')).toHaveLength(1);
   });
 });

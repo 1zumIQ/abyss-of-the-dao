@@ -109,4 +109,13 @@ describe('script fixture', () => {
       }),
     ]));
   });
+
+  it('exposes a standalone npc-name host target for default auto-install scanning', () => {
+    const document = fixtureDocument();
+    const npcName = document.querySelector<HTMLElement>('span.npc-name');
+
+    expect(npcName).not.toBeNull();
+    expect(npcName?.id).toBe('fixture-npc-name');
+    expect(npcName?.textContent).toContain('林雪');
+  });
 });
