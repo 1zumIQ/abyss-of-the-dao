@@ -159,18 +159,20 @@ describe('scanElementForTerms', () => {
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
 
-  it('stops scanning before every text node when the text node budget is reached', () => {
+  it('stops before matching when the segment budget is exceeded', () => {
     document.body.innerHTML = '<div id="message"></div>';
     const root = document.querySelector('#message');
     expect(root).toBeInstanceOf(HTMLElement);
     for (let index = 0; index < 40; index += 1) {
       const span = document.createElement('span');
+      span.className = 'text_segment';
       span.textContent = `普通文本 ${index}`;
       root!.append(span);
     }
     const matcher: TermMatcher = {
       findMatches: jest.fn(() => []),
       getRecord: jest.fn(() => undefined),
+      capabilities: { maxTermLength: 0, unstableSuffixLength: 0, matchingMode: 'longest-non-overlap' },
     };
 
     const result = scanElementForTerms(root as HTMLElement, matcher, {
@@ -179,17 +181,18 @@ describe('scanElementForTerms', () => {
     });
 
     expect(result.replacementCount).toBe(0);
-    expect(matcher.findMatches).toHaveBeenCalledTimes(5);
+    expect(matcher.findMatches).not.toHaveBeenCalled();
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
 
-  it('truncates matcher input when the text character budget is reached', () => {
+  it('stops before matching when the character budget is exceeded', () => {
     document.body.innerHTML = '<div id="message">0123456789</div>';
     const root = document.querySelector('#message');
     expect(root).toBeInstanceOf(HTMLElement);
     const matcher: TermMatcher = {
       findMatches: jest.fn(() => []),
       getRecord: jest.fn(() => undefined),
+      capabilities: { maxTermLength: 0, unstableSuffixLength: 0, matchingMode: 'longest-non-overlap' },
     };
 
     const result = scanElementForTerms(root as HTMLElement, matcher, {
@@ -198,7 +201,7 @@ describe('scanElementForTerms', () => {
     });
 
     expect(result.replacementCount).toBe(0);
-    expect(matcher.findMatches).toHaveBeenCalledWith('0123', { maxMatches: 100 });
+    expect(matcher.findMatches).not.toHaveBeenCalled();
     expect(root?.hasAttribute('data-daoyuan-term-processed')).toBe(false);
   });
 

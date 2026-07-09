@@ -1,17 +1,21 @@
-import { scanElementForTerms } from './dom-scanner';
 import type { TavernBridge as ImportedTavernBridge } from './scan-eligibility';
 import {
-  collectAffectedScanRootsForMutations as resolveAffectedScanRootsForMutations,
   collectScanRoots as resolveScanRoots,
-  findTavernMessageBodyById as resolveTavernMessageBodyById,
 } from './scan-root-resolver';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules, type CompiledScanRules, type ScanRules } from './scan-rules';
-import { createTermMatcher, type TermMatcher } from './term-matcher';
+import { createTermMatcher } from './term-matcher';
 import {
   type TermPopoverRecord,
 } from '../components/term-popover-element';
 import { mountTermPopover, removeMountedTermPopovers } from '../components/TermPopoverHost';
 import type { TermIndex, TermRecord } from './term-index';
+import { unwrapWidgetTerms, WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE } from './highlight-dom-applier';
+import { createMessageBindingResolver } from './message-binding-resolver';
+import { createTavernEventBridge } from './tavern-event-bridge';
+import {
+  createStreamingHighlightController,
+  type StreamingHighlightController,
+} from './streaming-highlight-controller';
 
 export type InstallOptions = {
   root?: Document | DocumentFragment | Element;
@@ -53,6 +57,7 @@ type InternalWidgetInstance = WidgetInstance & {
   eventStops: Array<() => void>;
   root: Document | DocumentFragment | Element;
   disposed: boolean;
+  highlightController?: StreamingHighlightController;
 };
 
 type RegisteredTermRecord = {
@@ -74,12 +79,6 @@ type ScanContext = {
   tavernBridge?: TavernBridge;
 };
 
-type TavernEventHandlers = {
-  scanMessageById(messageId: number): void;
-  refreshVisibleMessages(): void;
-  scanLatestMessage(): void;
-};
-
 declare global {
   interface Window {
     DaoYuanTermWidget: DaoYuanTermWidgetApi;
@@ -92,12 +91,11 @@ const DEFAULT_VERSION = 'v52';
 const AUTO_INSTALL_VERSION = 'latest';
 const STATE_KEY = '__DaoYuanTermWidgetState__';
 const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
-const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const TERM_ID_ATTRIBUTE = 'data-term-id';
 const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
-const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
+const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
 const FRAME_LOAD_TIMEOUT_MS = 12000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
@@ -133,12 +131,16 @@ class DaoTermElement extends HTMLElement {
     openTermPopover(this);
   };
 
+  private handleSlotChange = (): void => {
+    this.syncAccessibilityLabel();
+  };
+
   private render(): void {
     if (!this.shadowRoot) {
       return;
     }
 
-    const label = escapeHtml(this.textContent ?? '');
+    // Light DOM holds the lifted host region; shadow chrome is a slotted button proxy.
     this.shadowRoot.innerHTML = `<style>
         :host {
           --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
@@ -196,7 +198,25 @@ class DaoTermElement extends HTMLElement {
           outline: 0.125rem solid var(--dao-term-focus);
           outline-offset: 0.0625rem;
         }
-      </style><button type="button" aria-haspopup="dialog">${label}</button>`;
+      </style><button type="button" aria-haspopup="dialog"><slot></slot></button>`;
+
+    const slot = this.shadowRoot.querySelector('slot');
+    slot?.addEventListener('slotchange', this.handleSlotChange);
+    this.syncAccessibilityLabel();
+  }
+
+  private syncAccessibilityLabel(): void {
+    const button = this.shadowRoot?.querySelector('button');
+    if (!button) {
+      return;
+    }
+
+    const label = (this.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (label) {
+      button.setAttribute('aria-label', label);
+    } else {
+      button.removeAttribute('aria-label');
+    }
   }
 }
 
@@ -846,8 +866,6 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     appOrigin,
   );
   const matcher = createTermMatcher(index);
-  let scanScheduled = false;
-  const pendingScanRoots = new Set<Element>();
   const instanceRef: { current?: InternalWidgetInstance } = {};
   const observerOptions: MutationObserverInit = {
     childList: true,
@@ -855,73 +873,68 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     subtree: true,
   };
 
-  const refresh = (): void => {
+  const observer = new MutationObserver((mutationRecords) => {
     const currentInstance = instanceRef.current;
     if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
       return;
     }
+    currentInstance.highlightController?.handleMutations(mutationRecords);
+  });
 
-    runScan(currentInstance);
-  };
-
-  const runScan = (currentInstance: InternalWidgetInstance, scanRoots?: Iterable<Element>): void => {
+  const withDomWrite = <T>(write: () => T): T => {
     observer.disconnect();
     try {
-      if (scanRoots) {
-        scanElements(scanRoots, matcher, scanContext.scanRules, options.maxMatchesPerRoot, id);
-      } else {
-        scanRoot(root, matcher, scanContext, options.maxMatchesPerRoot, id);
-      }
+      return write();
     } finally {
       observer.takeRecords();
-      if (!currentInstance.disposed && instances.has(id)) {
+      const currentInstance = instanceRef.current;
+      if (currentInstance && !currentInstance.disposed && instances.has(id)) {
         observer.observe(root, observerOptions);
       }
     }
   };
 
-  const scheduleRefresh = (scanRoots: Iterable<Element>): void => {
-    for (const scanRoot of scanRoots) {
-      pendingScanRoots.add(scanRoot);
-    }
-    if (pendingScanRoots.size === 0) {
+  const eventBridge = createTavernEventBridge(scanContext.tavernBridge);
+  const binding = createMessageBindingResolver({
+    root,
+    scanRules: scanContext.scanRules,
+    tavernBridge: scanContext.tavernBridge,
+  });
+
+  const highlightController = createStreamingHighlightController({
+    widgetId: id,
+    root,
+    scanRules: scanContext.scanRules,
+    matcher,
+    tavernBridge: scanContext.tavernBridge,
+    binding,
+    eventBridge,
+    maxMatchesPerRoot: options.maxMatchesPerRoot,
+    debug: options.debug,
+    withDomWrite,
+    stampTerms(scanRoot) {
+      stampTermElements(scanRoot, id);
+    },
+  });
+
+  const refresh = (): void => {
+    const currentInstance = instanceRef.current;
+    if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
       return;
     }
-    if (scanScheduled) {
-      return;
-    }
-    scanScheduled = true;
-    queueMicrotask(() => {
-      scanScheduled = false;
-      const currentInstance = instanceRef.current;
-      if (currentInstance && !currentInstance.disposed && instances.has(id)) {
-        const scanRoots = Array.from(pendingScanRoots);
-        pendingScanRoots.clear();
-        runScan(currentInstance, scanRoots);
-      } else {
-        pendingScanRoots.clear();
-      }
-    });
+    highlightController.refreshAll();
   };
 
-  const observer = new MutationObserver((mutationRecords) => {
-    const affectedRoots = resolveAffectedScanRootsForMutations(
-      root,
-      scanContext.scanRules,
-      mutationRecords,
-      scanContext.tavernBridge,
-    );
-    if (affectedRoots.size > 0) {
-      scheduleRefresh(affectedRoots);
-    }
-  });
   const instance: InternalWidgetInstance = {
     id,
     observer,
     registryKeys,
-    eventStops: [],
+    eventStops: [() => {
+      eventBridge.dispose();
+    }],
     root,
     disposed: false,
+    highlightController,
     refresh,
     uninstall() {
       uninstall(id);
@@ -932,39 +945,6 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   try {
     observer.observe(root, observerOptions);
     instances.set(id, instance);
-    instance.eventStops.push(...subscribeTavernEvents(scanContext, {
-      scanMessageById(messageId) {
-        const currentInstance = instanceRef.current;
-        if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
-          return;
-        }
-        const messageRoot = resolveTavernMessageBodyById(
-          root,
-          scanContext.scanRules,
-          messageId,
-          scanContext.tavernBridge,
-        );
-        if (messageRoot) {
-          messageRoot.removeAttribute(PROCESSED_ATTRIBUTE);
-          runScan(currentInstance, [messageRoot]);
-        }
-      },
-      refreshVisibleMessages() {
-        refresh();
-      },
-      scanLatestMessage() {
-        const currentInstance = instanceRef.current;
-        if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
-          return;
-        }
-        const roots = resolveScanRoots(root, scanContext.scanRules, scanContext.tavernBridge);
-        const latestRoot = roots.at(-1);
-        if (latestRoot) {
-          latestRoot.removeAttribute(PROCESSED_ATTRIBUTE);
-          runScan(currentInstance, [latestRoot]);
-        }
-      },
-    }));
     refresh();
   } catch (error) {
     rollbackInstall(instance);
@@ -1036,6 +1016,8 @@ export function uninstall(instanceId?: string): void {
 
     instance.disposed = true;
     instance.observer.disconnect();
+    instance.highlightController?.dispose();
+    instance.highlightController = undefined;
     for (const stop of instance.eventStops) {
       stop();
     }
@@ -1078,6 +1060,8 @@ function defineElement(name: string, constructor: CustomElementConstructor): voi
 function rollbackInstall(instance: InternalWidgetInstance): void {
   instance.disposed = true;
   instance.observer.disconnect();
+  instance.highlightController?.dispose();
+  instance.highlightController = undefined;
   for (const stop of instance.eventStops) {
     stop();
   }
@@ -1098,154 +1082,8 @@ async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
   return await response.json() as TermIndex;
 }
 
-function scanRoot(
-  root: Document | DocumentFragment | Element,
-  matcher: TermMatcher,
-  scanContext: ScanContext,
-  maxMatchesPerRoot: number | undefined,
-  instanceId: string,
-): number {
-  return scanElements(
-    resolveScanRoots(root, scanContext.scanRules, scanContext.tavernBridge),
-    matcher,
-    scanContext.scanRules,
-    maxMatchesPerRoot,
-    instanceId,
-  );
-}
-
-function scanElements(
-  elements: Iterable<Element>,
-  matcher: TermMatcher,
-  scanRules: CompiledScanRules,
-  maxMatchesPerRoot: number | undefined,
-  instanceId: string,
-): number {
-  let replacementCount = 0;
-  for (const element of elements) {
-    const result = scanElementForTerms(element, matcher, { scanRules, maxMatchesPerRoot });
-    replacementCount += result.replacementCount;
-    stampTermElements(element, instanceId);
-  }
-  return replacementCount;
-}
-
-function rootContainsElement(root: Document | DocumentFragment | Element, element: Element): boolean {
-  if (root instanceof Document) {
-    return root.documentElement.contains(element);
-  }
-  if (root instanceof Element) {
-    return root === element || root.contains(element);
-  }
-  return root.contains(element);
-}
-
-function subscribeTavernEvents(scanContext: ScanContext, handlers: TavernEventHandlers): Array<() => void> {
-  const bridge = scanContext.tavernBridge;
-  if (typeof bridge?.eventOn !== 'function' || !bridge.tavern_events) {
-    return [];
-  }
-
-  const stops: Array<() => void> = [];
-  subscribeTavernEvent(stops, bridge, 'CHARACTER_MESSAGE_RENDERED', (messageId) => {
-    const normalizedId = normalizeMessageIdArg(messageId);
-    if (normalizedId !== undefined) {
-      handlers.scanMessageById(normalizedId);
-    }
-  });
-  subscribeTavernEvent(stops, bridge, 'MESSAGE_UPDATED', (messageId) => {
-    const normalizedId = normalizeMessageIdArg(messageId);
-    if (normalizedId !== undefined) {
-      handlers.scanMessageById(normalizedId);
-    }
-  });
-  subscribeTavernEvent(stops, bridge, 'MESSAGE_SWIPED', (messageId) => {
-    const normalizedId = normalizeMessageIdArg(messageId);
-    if (normalizedId !== undefined) {
-      handlers.scanMessageById(normalizedId);
-    }
-  });
-  subscribeTavernEvent(stops, bridge, 'MORE_MESSAGES_LOADED', () => {
-    handlers.refreshVisibleMessages();
-  });
-  subscribeTavernEvent(stops, bridge, 'STREAM_TOKEN_RECEIVED', () => {
-    handlers.scanLatestMessage();
-  });
-
-  return stops;
-}
-
-function subscribeTavernEvent(
-  stops: Array<() => void>,
-  bridge: TavernBridge,
-  eventKey: string,
-  listener: (...args: unknown[]) => void,
-): void {
-  const eventName = bridge.tavern_events?.[eventKey];
-  if (typeof eventName !== 'string') {
-    return;
-  }
-
-  const result = bridge.eventOn?.(eventName, listener);
-  if (result && typeof result.stop === 'function') {
-    stops.push(() => {
-      result.stop?.();
-    });
-  }
-}
-
-function normalizeMessageIdArg(value: unknown): number | undefined {
-  if (typeof value !== 'number' && typeof value !== 'string') {
-    return undefined;
-  }
-
-  const messageId = typeof value === 'number' ? value : Number.parseInt(value, 10);
-  return Number.isFinite(messageId) ? messageId : undefined;
-}
-
 function unwrapTermElementsForInstance(root: Document | DocumentFragment | Element, instanceId: string): void {
-  const affectedRoots = new Set<Element>();
-
-  for (const termElement of collectDaoTermElements(root)) {
-    if (termElement.getAttribute(WIDGET_ID_ATTRIBUTE) !== instanceId) {
-      continue;
-    }
-
-    const processedRoot = findClosestProcessedRoot(termElement, root);
-    if (processedRoot) {
-      affectedRoots.add(processedRoot);
-    }
-
-    termElement.replaceWith(termElement.ownerDocument.createTextNode(termElement.textContent ?? ''));
-  }
-
-  affectedRoots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
-}
-
-function collectDaoTermElements(root: Document | DocumentFragment | Element): HTMLElement[] {
-  const termElements: HTMLElement[] = [];
-  if (root instanceof Element && root.tagName.toLowerCase() === 'dao-term') {
-    termElements.push(root as HTMLElement);
-  }
-  root.querySelectorAll('dao-term').forEach((element) => {
-    termElements.push(element as HTMLElement);
-  });
-  return termElements;
-}
-
-function findClosestProcessedRoot(element: Element, boundary: Document | DocumentFragment | Element): Element | undefined {
-  let current: Element | null = element.parentElement;
-  while (current && rootContainsElement(boundary, current)) {
-    if (current.hasAttribute(PROCESSED_ATTRIBUTE)) {
-      return current;
-    }
-    if (current === boundary) {
-      break;
-    }
-    current = current.parentElement;
-  }
-
-  return boundary instanceof Element && boundary.hasAttribute(PROCESSED_ATTRIBUTE) ? boundary : undefined;
+  unwrapWidgetTerms(root, instanceId);
 }
 
 function stampTermElements(root: Element, instanceId: string): void {

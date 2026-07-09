@@ -224,6 +224,173 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
   expect(position.popoverTop - position.termBottom).toBeLessThan(24);
 });
 
+test('Tavern widget stream path highlights after DOM commit with fade wrappers and rollback', async ({ page }) => {
+  await page.goto('/scripts/fixture.html?no-auto=1');
+
+  await page.evaluate(async () => {
+    const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+    const bridge = {
+      tavern_events: {
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+        GENERATION_ENDED: 'generation_ended',
+        GENERATION_STOPPED: 'generation_stopped',
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_EDITED: 'message_edited',
+        MESSAGE_SWIPED: 'message_swiped',
+        MORE_MESSAGES_LOADED: 'more_messages_loaded',
+      },
+      eventOn(event: string, listener: (...args: unknown[]) => void) {
+        const set = listeners.get(event) ?? new Set();
+        set.add(listener);
+        listeners.set(event, set);
+        return {
+          stop() {
+            set.delete(listener);
+          },
+        };
+      },
+      retrieveDisplayedMessage(messageId: number) {
+        const body = document.querySelector(`#stream-mes[mesid="${messageId}"] .mes_text`);
+        return {
+          length: body ? 1 : 0,
+          get: () => body,
+        };
+      },
+      getChatMessages(messageId: number, options?: { role?: string; hide_state?: string }) {
+        if (messageId !== 99) {
+          return [];
+        }
+        if (options?.role === 'assistant') {
+          return [{ message_id: 99, role: 'assistant', is_hidden: false }];
+        }
+        return [{ message_id: 99, role: 'assistant', is_hidden: false }];
+      },
+      emit(event: string, ...args: unknown[]) {
+        for (const listener of listeners.get(event) ?? []) {
+          listener(...args);
+        }
+      },
+    };
+
+    (window as unknown as { __DaoYuanTermWidgetTavernBridge__: typeof bridge }).__DaoYuanTermWidgetTavernBridge__ = bridge;
+    (window as unknown as { __streamFixtureBridge__: typeof bridge }).__streamFixtureBridge__ = bridge;
+    (window as unknown as { SillyTavern: { getContext: () => { streamingProcessor: { messageId: number } } } }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 99 } }),
+    };
+
+    const chat = document.querySelector('#chat') ?? document.body;
+    const mes = document.createElement('div');
+    mes.id = 'stream-mes';
+    mes.className = 'mes';
+    mes.setAttribute('mesid', '99');
+    mes.setAttribute('is_user', 'false');
+    mes.setAttribute('is_system', 'false');
+    const body = document.createElement('div');
+    body.className = 'mes_text';
+    body.textContent = '';
+    mes.append(body);
+    chat.append(mes);
+
+    await import('/scripts/prod/latest/daoyuan-term-widget.runtime.min.js');
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      origin: window.location.origin,
+      scanRules: {
+        roots: [{
+          match: { type: 'selector', value: '#stream-mes .mes_text' },
+          eligibility: 'any',
+        }],
+        skip: [
+          {
+            match: {
+              type: 'selector',
+              value: 'a, button, code, input, kbd, noscript, option, pre, samp, script, select, style, textarea',
+            },
+            mode: 'closest-ancestor',
+          },
+          {
+            match: {
+              type: 'selector',
+              value: '[data-daoyuan-term-ignore], [aria-hidden="true"], [contenteditable]:not([contenteditable="false"])',
+            },
+            mode: 'closest-ancestor',
+          },
+          {
+            match: { type: 'tag-prefix', value: 'dao-' },
+            mode: 'closest-ancestor',
+          },
+        ],
+      },
+      tavernBridge: bridge,
+    });
+  });
+
+  const emit = async (event: string, ...args: unknown[]) => {
+    await page.evaluate(([eventName, eventArgs]) => {
+      (window as unknown as { __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void } })
+        .__streamFixtureBridge__
+        .emit(eventName, ...eventArgs);
+    }, [event, args] as const);
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      queueMicrotask(() => resolve());
+    }));
+  };
+
+  // Token before DOM write: bookkeeping only, no highlight yet.
+  await emit('stream_token_received');
+  await expect(page.locator('#stream-mes dao-term')).toHaveCount(0);
+
+  // Incomplete cross-token alias (广寒 → 广寒宫圣女) with fade wrappers must stay uncommitted.
+  await page.evaluate(() => {
+    const body = document.querySelector('#stream-mes .mes_text');
+    if (!body) {
+      throw new Error('Missing stream message body');
+    }
+    body.innerHTML = '<span class="text_segment">广</span><span class="text_segment">寒</span>';
+  });
+  await emit('stream_token_received');
+  await expect.poll(async () => page.locator('#stream-mes dao-term').count()).toBe(0);
+
+  // Complete the longer term across fade wrappers + trailing text so the capability-derived stable window can commit mid-stream.
+  await page.evaluate(() => {
+    const body = document.querySelector('#stream-mes .mes_text');
+    if (!body) {
+      throw new Error('Missing stream message body');
+    }
+    const filler = '。'.repeat(20);
+    body.innerHTML = [
+      '<span class="text_segment">广</span>',
+      '<span class="text_segment">寒</span>',
+      '<span class="text_segment">宫</span>',
+      '<span class="text_segment">圣</span>',
+      '<span class="text_segment">女</span>',
+      `<span class="text_segment">${filler}</span>`,
+    ].join('');
+  });
+  await emit('stream_token_received');
+
+  // Visible streaming highlight before generation end.
+  await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女', { timeout: 5000 });
+  await expect(page.locator('#stream-mes dao-term span.text_segment').first()).toBeVisible();
+
+  await emit('generation_ended', 99);
+  await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女');
+
+  // Non-pure-append rollback rewrites the message root only.
+  await page.evaluate(() => {
+    const body = document.querySelector('#stream-mes .mes_text');
+    if (!body) {
+      throw new Error('Missing stream message body');
+    }
+    body.innerHTML = '林雪出现';
+  });
+  await emit('message_updated', 99);
+  await expect(page.locator('#stream-mes dao-term')).toHaveCount(1);
+  await expect(page.locator('#stream-mes dao-term').first()).toHaveText('林雪');
+});
+
 test('Tavern widget inherits host text color while styling character and lore underlines', async ({ page }) => {
   await page.goto('/scripts/fixture.html');
   await expect(page.locator('#assistant .mes_text dao-term').first()).toBeVisible();
