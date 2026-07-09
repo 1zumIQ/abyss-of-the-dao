@@ -233,7 +233,8 @@ function materializeSmokeServeRoot(): string {
 
 function resolveWidgetSourceDir(): string {
   const candidates = [
-    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'feat-streaming-incremental-scan'),
+    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'local-main'),
+    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'origin-main'),
     path.join(projectRoot, 'public', 'scripts', 'prod', 'latest'),
     path.join(projectRoot, '..', 'daoyuan', 'public', 'scripts', 'prod', 'latest'),
   ];
@@ -252,7 +253,8 @@ function resolveTermIndexSource(): string {
   const candidates = [
     path.join(projectRoot, 'public', 'scripts', 'prod', 'latest', 'term-index'),
     path.join(projectRoot, '..', 'daoyuan', 'public', 'scripts', 'prod', 'latest', 'term-index'),
-    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'feat-streaming-incremental-scan', 'term-index'),
+    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'local-main', 'term-index'),
+    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'origin-main', 'term-index'),
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(path.join(candidate, 'latest.json'))) {

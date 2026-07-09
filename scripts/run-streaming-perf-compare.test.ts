@@ -8,6 +8,7 @@ import {
   parsePositiveInt,
   renderReport,
   stats,
+  VARIANTS,
   type RunResult,
 } from './run-streaming-perf-compare';
 
@@ -136,9 +137,15 @@ describe('run-streaming-perf-compare helpers', () => {
       expect(md).toContain('## Failures');
       expect(md).toContain('broken');
       expect(md).toContain('pnpm perf:streaming-compare');
-      expect(md).not.toContain('/workspace/streaming-checkout');
+      expect(md).toContain('# from a clean main checkout that includes this script');
+      expect(md).not.toContain('feat/streaming-incremental-scan');
       expect(md).toContain('awaited `STREAM_TOKEN_RECEIVED` listeners only');
       expect(md).toContain('esbuild');
+    });
+
+    it('compares only origin/main and local main variants', () => {
+      expect(VARIANTS.map((variant) => variant.id)).toEqual(['origin-main', 'local-main']);
+      expect(VARIANTS.map((variant) => variant.ref)).toEqual(['origin/main', 'main']);
     });
   });
 });
