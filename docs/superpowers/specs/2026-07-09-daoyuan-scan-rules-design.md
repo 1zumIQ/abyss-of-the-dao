@@ -7,6 +7,8 @@ This spec is the source of truth for refactoring the Daoyuan Tavern term widget 
 
 This document supersedes the widget scanning API details in `docs/superpowers/specs/2026-07-05-daoyuan-tavern-term-widget-embed-design.md`. The loader injection model, native host-page highlight/popover layer, and Daoyuan-owned iframe embed layer from the older spec still apply.
 
+Streaming incremental highlight behavior is now owned by `docs/superpowers/specs/2026-07-09-daoyuan-streaming-incremental-scan-design.md`. This document still owns `scanRules`, root resolution, and skip semantics.
+
 ## Background
 
 The current widget runtime already works in production, but the DOM targeting contract is split across multiple implementation details:
