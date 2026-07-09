@@ -332,6 +332,40 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('cleans existing highlights and drops state when a root becomes skipped', () => {
+    const { bridge } = createBridgeWithListeners();
+    const matcher = createTermMatcher(termIndex);
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-skip-existing',
+      root: document.body,
+      scanRules,
+      matcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪';
+    controller.processRoots([root], 'reconcile');
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    expect(controller.getMessageState(1)?.committedSpans.length).toBeGreaterThan(0);
+
+    root.setAttribute('contenteditable', 'true');
+    controller.processRoots([root], 'reconcile');
+
+    expect(root.querySelector('dao-term')).toBeNull();
+    expect(controller.getMessageState(1)).toBeUndefined();
+
+    controller.dispose();
+  });
+
   it('on streaming apply failure retries once then terminals clean mid-stream (I6)', () => {
     const { bridge } = createBridgeWithListeners();
     // Short terms so streaming commits a span that apply must wrap (and will fail on budget 0).
@@ -550,6 +584,52 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.processRoots([root], 'streaming');
     expect(root.querySelector('dao-term')).toBe(termNode);
     expect(domWrites).toBe(writesAfterFirst);
+
+    controller.dispose();
+  });
+
+  it('reapplies identical committed spans after a same-text host rewrite drops live terms', () => {
+    const { bridge } = createBridgeWithListeners();
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪'],
+      }],
+    });
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    let domWrites = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-same-text-rewrite',
+      root: document.body,
+      scanRules,
+      matcher: shortMatcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      withDomWrite: (write) => {
+        domWrites += 1;
+        return write();
+      },
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪说了很久';
+    controller.processRoots([root], 'streaming');
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    const writesAfterFirst = domWrites;
+
+    root.innerHTML = '林雪说了很久';
+    controller.processRoots([root], 'streaming');
+
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    expect(root.textContent).toBe('林雪说了很久');
+    expect(domWrites).toBeGreaterThan(writesAfterFirst);
 
     controller.dispose();
   });

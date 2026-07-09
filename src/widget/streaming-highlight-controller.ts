@@ -11,6 +11,10 @@ import {
   type ApplyResult,
 } from './highlight-dom-applier';
 import {
+  hasWidgetTerms,
+  rootMatchesCommittedSpans,
+} from './highlight-dom-state';
+import {
   createHighlightSnapshotScheduler,
   type SnapshotScheduler,
 } from './highlight-snapshot-scheduler';
@@ -118,6 +122,28 @@ export function createStreamingHighlightController(
     }
   };
 
+  const clearMessageRoot = (messageId: number, root: Element): void => {
+    if (hasWidgetTerms(root, options.widgetId)) {
+      withDomWrite(() => {
+        unwrapWidgetTerms(root, options.widgetId);
+      });
+    }
+    states.delete(messageId);
+  };
+
+  const commitWithoutApply = (
+    messageId: number,
+    versionToken: string,
+    state: HighlightMessageState,
+    mode: HighlightAdvanceMode,
+  ): void => {
+    let nextState = state;
+    if (isStreamStillLive(mode, messageId)) {
+      nextState = { ...nextState, streamingActive: true };
+    }
+    states.set(messageId, markHighlightApplied(nextState, versionToken));
+  };
+
   const processMessage = (
     messageId: number,
     root: Element,
@@ -138,10 +164,7 @@ export function createStreamingHighlightController(
 
     // Phase A failure — diagnostic-only state updates (I2).
     if (extraction.status === 'skipped') {
-      const previous = states.get(messageId);
-      if (previous) {
-        states.set(messageId, { ...previous, lastSkipReason: extraction.reason });
-      }
+      clearMessageRoot(messageId, root);
       return;
     }
 
@@ -177,13 +200,13 @@ export function createStreamingHighlightController(
     // keeps aggregate/run shape yields needsApply false here — accepted design tradeoff;
     // pure-append growth still force-applies. Do not reintroduce token-blind pure-append skip.
     // Optional later: live-DOM proof before no-op (deferred RFC).
-    if (!advanced.needsApply) {
-      let nextState = advanced.state;
-      if (isStreamStillLive(mode, messageId)) {
-        nextState = { ...nextState, streamingActive: true };
-      }
-      nextState = markHighlightApplied(nextState, extraction.snapshot.versionToken);
-      states.set(messageId, nextState);
+    if (!advanced.needsApply && rootMatchesCommittedSpans({
+      root,
+      snapshot: extraction.snapshot,
+      spans: advanced.spans,
+      widgetId: options.widgetId,
+    })) {
+      commitWithoutApply(messageId, extraction.snapshot.versionToken, advanced.state, mode);
       return;
     }
 
@@ -210,12 +233,7 @@ export function createStreamingHighlightController(
 
     if (applyResult.status === 'applied') {
       // I4: commit barrier first — live terms already match advanced.spans.
-      let nextState = markHighlightApplied(advanced.state, applyResult.versionToken);
-      // Stream-still-live includes successful reconcile retry mid-stream (Issue 4).
-      if (isStreamStillLive(mode, messageId)) {
-        nextState = { ...nextState, streamingActive: true };
-      }
-      states.set(messageId, nextState);
+      commitWithoutApply(messageId, applyResult.versionToken, advanced.state, mode);
       return;
     }
 

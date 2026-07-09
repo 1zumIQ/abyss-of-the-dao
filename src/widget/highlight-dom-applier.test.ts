@@ -284,7 +284,7 @@ describe('highlight-dom-applier', () => {
       },
     });
 
-    Range.prototype.insertNode = function insertNode(this: Range, node: Node) {
+    Range.prototype.insertNode = function insertNode(this: Range, _node: Node) {
       // After extract, pretend range anchors disconnected so restore must use parent/root.
       forceDisconnectAnchors = true;
       throw new Error('simulated multi-node insert failure');

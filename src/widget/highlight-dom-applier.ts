@@ -233,7 +233,7 @@ export function unwrapTermElement(termElement: Element): void {
   parent.replaceChild(fragment, termElement);
 }
 
-function collectWidgetTerms(
+export function collectWidgetTerms(
   root: Document | DocumentFragment | Element,
   widgetId?: string,
 ): Element[] {
