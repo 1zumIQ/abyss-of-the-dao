@@ -11,15 +11,11 @@ function defaultSkipRules(): ScanRules['skip'] {
 }
 
 describe('scan rules', () => {
-  it('includes Tavern message bodies and npc names in the default auto-install roots', () => {
+  it('only includes Tavern message bodies in the default auto-install roots', () => {
     expect(DEFAULT_AUTO_INSTALL_SCAN_RULES.roots).toEqual([
       {
         match: { type: 'selector', value: '#chat > .mes .mes_text' },
         eligibility: 'tavern-assistant-message',
-      },
-      {
-        match: { type: 'selector', value: 'span.npc-name' },
-        eligibility: 'any',
       },
     ]);
   });
@@ -31,7 +27,6 @@ describe('scan rules', () => {
           <div class="mes_text">林雪</div>
         </div>
       </main>
-      <span class="npc-name">林雪</span>
       <div data-daoyuan-term-ignore><span id="ignored-child">林雪</span></div>
       <dao-term id="existing-term">林雪</dao-term>
     `;
@@ -41,13 +36,10 @@ describe('scan rules', () => {
       if (element.classList.contains('mes_text')) {
         return '.mes_text';
       }
-      if (element.classList.contains('npc-name')) {
-        return 'span.npc-name';
-      }
       return element.tagName.toLowerCase();
     });
 
-    expect(rootMatches).toEqual(expect.arrayContaining(['.mes_text', 'span.npc-name']));
+    expect(rootMatches).toEqual(['.mes_text']);
     expect(compiled.shouldSkipClosestAncestor(document.querySelector('#existing-term')!, document.body)).toBe(true);
     expect(compiled.shouldSkipClosestAncestor(document.querySelector('#ignored-child')!, document.body)).toBe(true);
   });
