@@ -137,6 +137,38 @@ describe('extractNormalizedTextSnapshot', () => {
     expect(result.status).toBe('budget-exceeded');
   });
 
+  it('tracks character budget incrementally for fragmented text', () => {
+    document.body.innerHTML = '';
+    const root = document.createElement('div');
+    for (let index = 0; index < 20; index += 1) {
+      const span = document.createElement('span');
+      span.className = 'text_segment';
+      span.textContent = index % 2 === 0 ? '林雪' : '出现';
+      root.append(span);
+    }
+    document.body.append(root);
+
+    const originalReduce = Object.getOwnPropertyDescriptor(Array.prototype, 'reduce');
+    let reduceCalls = 0;
+    Object.defineProperty(Array.prototype, 'reduce', {
+      configurable: true,
+      value(this: unknown[], ...args: unknown[]) {
+        reduceCalls += 1;
+        return Reflect.apply(originalReduce?.value as (...reduceArgs: unknown[]) => unknown, this, args);
+      },
+    });
+
+    try {
+      const result = extractNormalizedTextSnapshot(root, { scanRules });
+      expect(result.status).toBe('ok');
+      expect(reduceCalls).toBe(0);
+    } finally {
+      if (originalReduce) {
+        Object.defineProperty(Array.prototype, 'reduce', originalReduce);
+      }
+    }
+  });
+
   it('skips roots that match skip rules', () => {
     document.body.innerHTML = '<div id="message" contenteditable="true">林雪</div>';
     const root = document.querySelector('#message')!;

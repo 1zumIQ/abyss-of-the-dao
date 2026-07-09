@@ -194,13 +194,10 @@ export function createStreamingHighlightController(
       maxMatches: budget.maxMatchesPerMessage,
     });
 
-    // Phase C — No-op commit when DOM already matches desired spans (I4a / Issue 5).
-    // Branch only on needsApply — never skip apply solely because spans.length === 0.
-    // Residual (run-based versionToken): same-text host wipe that destroys dao-term but
-    // keeps aggregate/run shape yields needsApply false here — accepted design tradeoff;
-    // pure-append growth still force-applies. Do not reintroduce token-blind pure-append skip.
-    // Optional later: live-DOM proof before no-op (deferred RFC).
-    if (!advanced.needsApply && rootMatchesCommittedSpans({
+    // Phase C — No-op commit when live DOM already proves the desired spans.
+    // Reconcile/final-flush may request confirmation even when state is current; use the
+    // DOM proof as the durable gate so refresh/repeated import does not unwrap/reapply.
+    if (rootMatchesCommittedSpans({
       root,
       snapshot: extraction.snapshot,
       spans: advanced.spans,

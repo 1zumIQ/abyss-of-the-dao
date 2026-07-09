@@ -77,6 +77,60 @@ describe('highlight-dom-applier', () => {
     expect(root.textContent).toBe('林雪出现');
   });
 
+  it('wraps multiple same-text-node spans with one batched text replacement', () => {
+    document.body.innerHTML = '<div id="message">林雪境界体系林雪</div>';
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    const advanced = advanceHighlightState({
+      messageId: 1,
+      snapshot: extraction.snapshot,
+      matcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    expect(advanced.spans).toHaveLength(3);
+
+    const originalInsertNode = Range.prototype.insertNode;
+    const originalReplaceChild = Node.prototype.replaceChild;
+    let insertNodeCalls = 0;
+    let replaceChildCalls = 0;
+    Range.prototype.insertNode = function insertNode(this: Range, node: Node) {
+      insertNodeCalls += 1;
+      return originalInsertNode.call(this, node);
+    };
+    Node.prototype.replaceChild = function replaceChild<T extends Node>(
+      this: Node,
+      newChild: Node,
+      oldChild: T,
+    ): T {
+      replaceChildCalls += 1;
+      return originalReplaceChild.call(this, newChild, oldChild) as T;
+    };
+
+    try {
+      const applied = applyCommittedSpans({
+        root,
+        snapshot: extraction.snapshot,
+        spans: advanced.spans,
+        widgetId: 'w1',
+      });
+
+      expect(applied.status).toBe('applied');
+      expect(root.querySelectorAll('dao-term')).toHaveLength(3);
+      expect(root.textContent).toBe('林雪境界体系林雪');
+      expect(insertNodeCalls).toBe(0);
+      expect(replaceChildCalls).toBe(1);
+    } finally {
+      Range.prototype.insertNode = originalInsertNode;
+      Node.prototype.replaceChild = originalReplaceChild;
+    }
+  });
+
   it('lifts transparent stream-fade wrappers into one dao-term without flattening', () => {
     document.body.innerHTML = `
       <div id="message">
@@ -207,7 +261,11 @@ describe('highlight-dom-applier', () => {
   });
 
   it('restores host text when insertNode fails after extractContents', () => {
-    document.body.innerHTML = '<div id="message">林雪出现</div>';
+    document.body.innerHTML = `
+      <div id="message">
+        <span class="text_segment">林</span><span class="text_segment">雪</span>出现
+      </div>
+    `;
     const root = document.querySelector('#message')!;
     const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
     expect(extraction.status).toBe('ok');
@@ -243,7 +301,7 @@ describe('highlight-dom-applier', () => {
 
       expect(applied.status).toBe('fallback-needed');
       expect(root.querySelector('dao-term')).toBeNull();
-      expect(root.textContent).toBe('林雪出现');
+      expect((root.textContent ?? '').replace(/\s+/g, '')).toBe('林雪出现');
     } finally {
       Range.prototype.insertNode = originalInsertNode;
     }
