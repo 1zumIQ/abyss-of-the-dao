@@ -395,12 +395,15 @@ Required shape:
 
 ```ts
 type SnapshotScheduler = {
-  markStreaming(messageId: number): void;
   requestAfterDomCommit(messageId: number, reason: string): void;
   requestReconcile(messageId: number, reason: string): void;
   requestFinalFlush(messageId: number): void;
+  requestRootReconcile(root: Element, reason: string): void;
+  dispose(): void;
 };
 ```
+
+> **Errata (2026-07-09):** `markStreaming` / `clearStreaming` were removed from the scheduler API. Stream bookkeeping lives on the controller (`activeStreamingMessageId` + `state.streamingActive`). The scheduler only batches after-DOM / reconcile / final-flush work.
 
 Rules:
 

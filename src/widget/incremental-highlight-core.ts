@@ -366,7 +366,8 @@ function computeNeedsApply(
   reason: string,
 ): boolean {
   if (!previous) {
-    return spans.length > 0 || reason === 'initial';
+    // Empty initial message: no spans → nothing to write (avoid unwrap-only no-op thrash).
+    return spans.length > 0;
   }
   if (previous.lastAppliedVersionToken !== next.lastSnapshot.versionToken) {
     return true;

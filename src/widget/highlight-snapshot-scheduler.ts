@@ -1,11 +1,9 @@
 export type SnapshotScheduler = {
-  markStreaming(messageId: number): void;
   requestAfterDomCommit(messageId: number, reason: string): void;
   requestReconcile(messageId: number, reason: string): void;
   requestFinalFlush(messageId: number): void;
   /** Compatibility path for roots without a durable message id. */
   requestRootReconcile(root: Element, reason: string): void;
-  clearStreaming(messageId?: number): void;
   dispose(): void;
 };
 
@@ -26,11 +24,12 @@ type PendingMessageWork = {
 /**
  * Batches after-DOM snapshot work per message id and de-duplicates ticks.
  * Event handlers schedule work here; they never patch DOM directly.
+ * Stream-mode bookkeeping lives on the controller (`activeStreamingMessageId`
+ * + `state.streamingActive`), not on the scheduler.
  */
 export function createHighlightSnapshotScheduler(
   handlers: SnapshotSchedulerHandlers,
 ): SnapshotScheduler {
-  const streamingIds = new Set<number>();
   const pendingByMessageId = new Map<number, PendingMessageWork>();
   const pendingRoots = new Set<Element>();
   let rootReasons = new Map<Element, string>();
@@ -98,9 +97,6 @@ export function createHighlightSnapshotScheduler(
   };
 
   return {
-    markStreaming(messageId) {
-      streamingIds.add(messageId);
-    },
     requestAfterDomCommit(messageId, reason) {
       enqueueMessage(messageId, 'after-dom', reason);
     },
@@ -108,7 +104,6 @@ export function createHighlightSnapshotScheduler(
       enqueueMessage(messageId, 'reconcile', reason);
     },
     requestFinalFlush(messageId) {
-      streamingIds.delete(messageId);
       enqueueMessage(messageId, 'final-flush', 'generation-ended');
     },
     requestRootReconcile(root, reason) {
@@ -119,16 +114,8 @@ export function createHighlightSnapshotScheduler(
       rootReasons.set(root, reason);
       schedule();
     },
-    clearStreaming(messageId) {
-      if (messageId === undefined) {
-        streamingIds.clear();
-        return;
-      }
-      streamingIds.delete(messageId);
-    },
     dispose() {
       disposed = true;
-      streamingIds.clear();
       pendingByMessageId.clear();
       pendingRoots.clear();
       rootReasons = new Map();
