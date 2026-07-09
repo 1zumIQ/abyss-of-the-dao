@@ -36,4 +36,11 @@ describe('package scripts', () => {
     expect(packageJson.scripts?.test).not.toContain('DAOYUAN_TEST_OPENAI_PROVIDER');
     expect(packageJson.scripts?.test).not.toContain('generate-term-summaries.provider');
   });
+
+  it('exposes streaming perf compare and isolated harness e2e scripts', () => {
+    expect(packageJson.scripts?.['perf:streaming-compare']).toBe('tsx scripts/run-streaming-perf-compare.ts');
+    expect(packageJson.scripts?.['test:e2e:streaming-perf']).toBe(
+      'playwright test -c playwright.streaming-perf.config.ts',
+    );
+  });
 });

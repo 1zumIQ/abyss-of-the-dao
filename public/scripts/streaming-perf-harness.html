@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Local/dev perf tool: noindex. Served under public/scripts for Next static access;
+       not a product surface — do not link from production UI. -->
+  <meta name="robots" content="noindex,nofollow">
+  <title>Daoyuan streaming perf harness (local)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+    }
+
+    body {
+      background: #151515;
+      color: #f5f0e8;
+      margin: 0;
+      min-block-size: 100dvh;
+      padding: clamp(1rem, 4vw, 2.5rem);
+    }
+
+    .c-perf {
+      display: grid;
+      gap: 1rem;
+      inline-size: min(100%, 48rem);
+    }
+
+    .c-perf__title {
+      font-size: 1.25rem;
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .c-perf__note {
+      color: #aaa08c;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .c-perf__status {
+      border: 0.0625rem solid rgba(255, 255, 255, 0.14);
+      border-radius: 0.5rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      line-height: 1.5;
+      margin: 0;
+      max-block-size: 18rem;
+      overflow: auto;
+      padding: 0.75rem;
+      white-space: pre-wrap;
+    }
+
+    #chat {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .mes {
+      display: block;
+    }
+
+    .mes_block {
+      display: block;
+    }
+
+    .mes_text {
+      border: 0.0625rem solid rgba(255, 255, 255, 0.16);
+      border-radius: 0.5rem;
+      box-sizing: border-box;
+      line-height: 1.8;
+      margin: 0;
+      padding: 0.875rem 1rem;
+    }
+
+    .mes[is_user="true"] .mes_text {
+      border-color: rgba(141, 211, 199, 0.28);
+    }
+
+    .text_segment {
+      display: inline;
+    }
+
+    .c-perf__controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .c-perf__button {
+      background: rgba(18, 20, 15, 0.72);
+      border: 0.0625rem solid rgba(228, 200, 120, 0.4);
+      border-radius: 0.375rem;
+      color: #e4c878;
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 700;
+      min-block-size: 2rem;
+      padding-block: 0.375rem;
+      padding-inline: 0.625rem;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="c-perf">
+    <header>
+      <h1 class="c-perf__title">SillyTavern-like streaming perf harness</h1>
+      <p class="c-perf__note">
+        Local performance tool (noindex). Renders historical AI messages, then streams the latest
+        assistant reply with STREAM_TOKEN_RECEIVED before each .mes_text rewrite (SillyTavern order).
+        Bridge stubs: Tavern Helper APIs + SillyTavern.getContext().streamingProcessor.messageId.
+      </p>
+    </header>
+
+    <div class="c-perf__controls">
+      <button class="c-perf__button" type="button" id="run-once" data-perf-run>Run stream once</button>
+      <button class="c-perf__button" type="button" id="reset-chat" data-perf-reset>Reset chat</button>
+    </div>
+
+    <pre class="c-perf__status" id="status" data-perf-status>idle</pre>
+    <div id="chat" data-perf-chat></div>
+  </main>
+
+  <script type="module">
+    /**
+     * SillyTavern-like streaming perf harness (local / automation only).
+     *
+     * ST references (third-party/SillyTavern):
+     * - Message DOM: #chat > .mes[mesid][is_user][is_system] > .mes_block > .mes_text
+     * - STREAM_TOKEN_RECEIVED emits before messageTextDom.innerHTML rewrite
+     * - stream_fade_in wraps text in span.text_segment via morphdom-style replace
+     *
+     * Deploy surface: intentionally under public/scripts for Next static serve during local
+     * verification; meta robots=noindex. Do not link from product pages.
+     */
+
+    const params = new URLSearchParams(window.location.search);
+
+    const config = {
+      widgetUrl: params.get('widget') || '/scripts/prod/latest/daoyuan-term-widget.min.js',
+      historyCount: clampInt(params.get('history'), 8, 0, 40),
+      chunkSize: clampInt(params.get('chunk'), 12, 1, 200),
+      intervalMs: clampInt(params.get('interval'), 16, 0, 500),
+      streamTargetChars: clampInt(params.get('chars'), 1800, 200, 20000),
+      fadeIn: params.get('fade') === '1' || params.get('fade') === 'true',
+      autoRun: !params.has('no-auto'),
+      settleMs: clampInt(params.get('settle'), 120, 0, 5000),
+      label: params.get('label') || 'default',
+    };
+
+    /** Term-dense prose inspired by daoyuan lore (matches real term index titles). */
+    const TERM_PHRASES = [
+      '林雪踏入广寒宫时，瑶汐与白薇正在论剑，太阴神体与蜀山剑门的剑意在月下交织。',
+      '王林从东极青木域赶来，路过万魂殿与中央神州，听闻血神宫与合欢宗近日不和。',
+      '炼气期修士若想筑基，往往要备下筑基丹，再凝金丹、结金丹，迈向金丹期与元婴初期。',
+      '天机阁紫薇拨动命运丝线，大衍天机算揭示太阳神宫曦和与血神绯月的因果。',
+      '南离火洲的葬仙坡与北冥雪原交界，尸魔宗幽悦与凌月施展玄阴炼尸诀。',
+      '大周仙朝神武大帝姬昊天颁布禁武令，神策军李牧率军镇压宗门草寇。',
+      '青丘国九尾天狐苏琉璃施展神通狐嫁，万蛛谷蛛心儿与神猿族袁琪对峙。',
+      '大雷音寺慧空镇压上古大魔，般若与广慧共护镇魔塔，韩月灵以先天冰魄体抚琴。',
+      '昆仑道门玄虚掌教与陆雪琪论道，云舒窈往来外交，烈阳长老以大日不灭身护法。',
+      '坊市客栈中有人闲谈澪之果、传国玉玺与五色孔雀，又提蛟龙一族与覆海王族敖凌霜。',
+    ];
+
+    const FILLER = '夜色沉沉，灯火如豆，远处山影如墨，风过松涛阵阵，仿佛有人低声诵念道法。';
+
+    const chatEl = document.getElementById('chat');
+    const statusEl = document.getElementById('status');
+
+    /** @type {Map<string, Set<Function>>} */
+    const listeners = new Map();
+
+    const tavern_events = {
+      STREAM_TOKEN_RECEIVED: 'stream_token_received',
+      GENERATION_ENDED: 'generation_ended',
+      GENERATION_STOPPED: 'generation_stopped',
+      CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+      MESSAGE_UPDATED: 'message_updated',
+      MESSAGE_EDITED: 'message_edited',
+      MESSAGE_SWIPED: 'message_swiped',
+      MORE_MESSAGES_LOADED: 'more_messages_loaded',
+    };
+
+    /**
+     * Active streaming message id for SillyTavern.getContext().streamingProcessor.
+     * Must be `undefined` when idle — message-binding-resolver treats any finite number
+     * (including -1) as a real stream id via nullish checks, not falsy checks.
+     * @type {number | undefined}
+     */
+    let activeStreamingMessageId = undefined;
+
+    function eventOn(eventName, listener) {
+      let set = listeners.get(eventName);
+      if (!set) {
+        set = new Set();
+        listeners.set(eventName, set);
+      }
+      set.add(listener);
+      return {
+        stop() {
+          set?.delete(listener);
+        },
+      };
+    }
+
+    async function emit(eventName, ...args) {
+      const set = listeners.get(eventName);
+      if (!set) {
+        return;
+      }
+      for (const listener of [...set]) {
+        // ST's eventSource.emit awaits listeners; heavy work delays DOM writes.
+        await listener(...args);
+      }
+    }
+
+    function retrieveDisplayedMessage(messageId) {
+      const root = document.querySelector(`#chat .mes[mesid="${messageId}"] .mes_text`);
+      return {
+        length: root ? 1 : 0,
+        get() {
+          return root ?? null;
+        },
+      };
+    }
+
+    function getChatMessages(messageId, options = {}) {
+      const mes = document.querySelector(`#chat .mes[mesid="${messageId}"]`);
+      if (!mes) {
+        return [];
+      }
+      const isUser = mes.getAttribute('is_user') === 'true';
+      const isSystem = mes.getAttribute('is_system') === 'true';
+      const isHidden = mes.hasAttribute('hidden');
+      const role = isSystem ? 'system' : isUser ? 'user' : 'assistant';
+      if (options.role === 'assistant' && role !== 'assistant') {
+        return [];
+      }
+      if (options.hide_state === 'unhidden' && isHidden) {
+        return [];
+      }
+      return [{ message_id: Number(messageId), role, is_hidden: isHidden }];
+    }
+
+    // Exposed for widget autoInstall via window bridge / TAVERN_BRIDGE_KEY.
+    window.eventOn = eventOn;
+    window.tavern_events = tavern_events;
+    window.retrieveDisplayedMessage = retrieveDisplayedMessage;
+    window.getChatMessages = getChatMessages;
+    window.__DaoYuanTermWidgetTavernBridge__ = {
+      eventOn,
+      tavern_events,
+      retrieveDisplayedMessage,
+      getChatMessages,
+    };
+    // Widget message-binding may read SillyTavern.getContext().streamingProcessor.messageId.
+    window.SillyTavern = {
+      getContext() {
+        return {
+          streamingProcessor: {
+            get messageId() {
+              return activeStreamingMessageId;
+            },
+          },
+        };
+      },
+    };
+
+    const metricsState = createMetricsState();
+    /** @type {'idle' | 'historical' | 'stream' | 'postStream'} */
+    let mutationPhase = 'idle';
+    let longTaskObserveSupported = false;
+    let widgetLoadPromise = null;
+
+    window.__daoyuanStreamingPerf__ = {
+      config,
+      ready: false,
+      running: false,
+      done: false,
+      error: null,
+      metrics: null,
+      async run() {
+        return runBenchmark();
+      },
+      reset() {
+        return resetChat();
+      },
+    };
+
+    document.getElementById('run-once')?.addEventListener('click', () => {
+      void runBenchmark();
+    });
+    document.getElementById('reset-chat')?.addEventListener('click', () => {
+      resetChat();
+    });
+
+    function createMetricsState() {
+      return {
+        longTasks: [],
+        frameDeltas: [],
+        mutationCount: 0,
+        mutationHistoricalInstall: 0,
+        mutationDuringStream: 0,
+        mutationPostStream: 0,
+        forcedReflowMs: 0,
+        forcedReflowSamples: 0,
+        tokenListenerMs: 0,
+        postWriteSettleMs: 0,
+        streamStartedAt: 0,
+        streamEndedAt: 0,
+        tokenEvents: 0,
+        chunkCount: 0,
+        streamChars: 0,
+      };
+    }
+
+    function resetChat() {
+      stopObservers();
+      try {
+        window.DaoYuanTermWidget?.uninstall?.();
+      } catch {
+        // Best-effort cleanup for multi-run-in-one-page scenarios.
+      }
+      widgetLoadPromise = null;
+      activeStreamingMessageId = undefined;
+      mutationPhase = 'idle';
+      chatEl.replaceChildren();
+      Object.assign(metricsState, createMetricsState());
+      window.__daoyuanStreamingPerf__.metrics = null;
+      window.__daoyuanStreamingPerf__.done = false;
+      window.__daoyuanStreamingPerf__.error = null;
+      window.__daoyuanStreamingPerf__.ready = true;
+      setStatus('chat reset');
+    }
+
+    async function runBenchmark() {
+      if (window.__daoyuanStreamingPerf__.running) {
+        return window.__daoyuanStreamingPerf__.metrics;
+      }
+
+      window.__daoyuanStreamingPerf__.running = true;
+      window.__daoyuanStreamingPerf__.done = false;
+      window.__daoyuanStreamingPerf__.error = null;
+      Object.assign(metricsState, createMetricsState());
+      mutationPhase = 'idle';
+
+      try {
+        buildHistoricalChat();
+        startObservers();
+
+        // Historical install mutations only (not counted as duringStream).
+        mutationPhase = 'historical';
+        setStatus('loading widget…');
+        await loadWidget(config.widgetUrl);
+
+        // Let historical scan settle before streaming.
+        await waitForPaint();
+        await sleep(config.settleMs);
+
+        const historicalTermCount = countTerms();
+        const streamText = buildStreamText(config.streamTargetChars);
+        const streamMesId = String(config.historyCount * 2);
+        ensureStreamingMessage(streamMesId);
+        activeStreamingMessageId = Number(streamMesId);
+
+        setStatus(`streaming ${streamText.length} chars…`);
+        metricsState.streamStartedAt = performance.now();
+        // Strict stream-only mutation window.
+        mutationPhase = 'stream';
+        await streamMessage(streamMesId, streamText, {
+          chunkSize: config.chunkSize,
+          intervalMs: config.intervalMs,
+          fadeIn: config.fadeIn,
+        });
+        metricsState.streamEndedAt = performance.now();
+        mutationPhase = 'postStream';
+
+        // ST emits GENERATION_ENDED with message id after stream completes.
+        await emit(tavern_events.GENERATION_ENDED, Number(streamMesId));
+        activeStreamingMessageId = undefined;
+        await sleep(config.settleMs);
+        await waitForPaint();
+
+        stopObservers();
+        mutationPhase = 'idle';
+
+        const metrics = finalizeMetrics({
+          historicalTermCount,
+          streamMesId,
+          streamTextLength: streamText.length,
+        });
+        window.__daoyuanStreamingPerf__.metrics = metrics;
+        window.__daoyuanStreamingPerf__.done = true;
+        window.__daoyuanStreamingPerf__.ready = true;
+        setStatus(JSON.stringify(metrics, null, 2));
+        return metrics;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        window.__daoyuanStreamingPerf__.error = message;
+        window.__daoyuanStreamingPerf__.done = true;
+        setStatus(`error: ${message}`);
+        throw error;
+      } finally {
+        // Always restore idle binding state (mid-stream throws leave a finite id otherwise).
+        activeStreamingMessageId = undefined;
+        window.__daoyuanStreamingPerf__.running = false;
+        mutationPhase = 'idle';
+        stopObservers();
+      }
+    }
+
+    function buildHistoricalChat() {
+      chatEl.replaceChildren();
+      let mesid = 0;
+      for (let i = 0; i < config.historyCount; i += 1) {
+        appendMessage({
+          mesid: String(mesid++),
+          isUser: true,
+          isSystem: false,
+          html: escapeHtml(`继续讲述第${i + 1}段见闻。`),
+        });
+        appendMessage({
+          mesid: String(mesid++),
+          isUser: false,
+          isSystem: false,
+          html: formatMessageHtml(buildHistoryParagraph(i)),
+        });
+      }
+    }
+
+    function buildHistoryParagraph(index) {
+      const parts = [];
+      for (let i = 0; i < 3; i += 1) {
+        parts.push(TERM_PHRASES[(index + i) % TERM_PHRASES.length]);
+      }
+      parts.push(FILLER);
+      return parts.join('');
+    }
+
+    function buildStreamText(targetChars) {
+      const parts = [];
+      let i = 0;
+      while (parts.join('').length < targetChars) {
+        parts.push(TERM_PHRASES[i % TERM_PHRASES.length]);
+        if (i % 2 === 1) {
+          parts.push(FILLER);
+        }
+        i += 1;
+      }
+      return parts.join('').slice(0, targetChars);
+    }
+
+    function ensureStreamingMessage(mesid) {
+      let mes = document.querySelector(`#chat .mes[mesid="${mesid}"]`);
+      if (!mes) {
+        appendMessage({
+          mesid,
+          isUser: false,
+          isSystem: false,
+          html: '',
+        });
+        mes = document.querySelector(`#chat .mes[mesid="${mesid}"]`);
+      }
+      return mes;
+    }
+
+    function appendMessage({ mesid, isUser, isSystem, html }) {
+      const mes = document.createElement('div');
+      mes.className = 'mes';
+      mes.id = `message-${mesid}`;
+      mes.setAttribute('mesid', mesid);
+      mes.setAttribute('is_user', isUser ? 'true' : 'false');
+      mes.setAttribute('is_system', isSystem ? 'true' : 'false');
+      mes.setAttribute('ch_name', isUser ? 'User' : 'DaoYuan');
+
+      const block = document.createElement('div');
+      block.className = 'mes_block';
+
+      const text = document.createElement('div');
+      text.className = 'mes_text';
+      text.innerHTML = html;
+
+      block.append(text);
+      mes.append(block);
+      chatEl.append(mes);
+    }
+
+    /**
+     * Mimic ST StreamingProcessor order:
+     * 1) emit STREAM_TOKEN_RECEIVED(fullTextSoFar)
+     * 2) rewrite .mes_text.innerHTML (or fade-in segments)
+     */
+    async function streamMessage(mesid, fullText, { chunkSize, intervalMs, fadeIn }) {
+      const mesText = document.querySelector(`#chat .mes[mesid="${mesid}"] .mes_text`);
+      if (!(mesText instanceof HTMLElement)) {
+        throw new Error(`missing stream mes_text for mesid=${mesid}`);
+      }
+
+      let cursor = 0;
+      while (cursor < fullText.length) {
+        cursor = Math.min(fullText.length, cursor + chunkSize);
+        const partial = fullText.slice(0, cursor);
+        metricsState.tokenEvents += 1;
+        metricsState.chunkCount += 1;
+        metricsState.streamChars = partial.length;
+
+        // 1) Token event first (listeners can delay the host write).
+        // Measures only awaited STREAM_TOKEN_RECEIVED listener time — not full pipeline CPU.
+        const tokenStart = performance.now();
+        await emit(tavern_events.STREAM_TOKEN_RECEIVED, partial);
+        metricsState.tokenListenerMs += performance.now() - tokenStart;
+
+        // 2) Host DOM rewrite with full formatted partial (ST style).
+        const formatted = formatMessageHtml(partial);
+        const reflowStart = performance.now();
+        if (fadeIn) {
+          applyStreamFadeIn(mesText, formatted);
+        } else {
+          mesText.innerHTML = formatted;
+        }
+        void mesText.getBoundingClientRect();
+        metricsState.forcedReflowMs += performance.now() - reflowStart;
+        metricsState.forcedReflowSamples += 1;
+
+        // 3) Let MutationObserver + widget after-dom pipeline run, measure settle cost.
+        // Includes double-rAF frame pacing — not pure CPU.
+        const settleStart = performance.now();
+        await Promise.resolve();
+        await waitForPaint();
+        metricsState.postWriteSettleMs += performance.now() - settleStart;
+
+        if (intervalMs > 0 && cursor < fullText.length) {
+          await sleep(intervalMs);
+        }
+      }
+    }
+
+    function formatMessageHtml(text) {
+      return escapeHtml(text).replace(/\n/g, '<br>');
+    }
+
+    /** Approximate ST applyStreamFadeIn without morphdom dependency. */
+    function applyStreamFadeIn(messageTextElement, htmlContent) {
+      const target = /** @type {HTMLElement} */ (messageTextElement.cloneNode());
+      target.innerHTML = htmlContent;
+      segmentTextInElement(target);
+      messageTextElement.replaceChildren(...target.childNodes);
+    }
+
+    function segmentTextInElement(htmlElement) {
+      if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') {
+        return;
+      }
+      const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+      const textNodes = [];
+      const walker = document.createTreeWalker(htmlElement, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const textNode = /** @type {Text} */ (walker.currentNode);
+        if (textNode.parentElement?.closest('pre, code')) {
+          continue;
+        }
+        if (/^\s*$/.test(textNode.data)) {
+          continue;
+        }
+        textNodes.push(textNode);
+      }
+      for (const textNode of textNodes) {
+        const fragment = document.createDocumentFragment();
+        for (const { segment } of segmenter.segment(textNode.data)) {
+          const span = document.createElement('span');
+          span.className = 'text_segment';
+          span.textContent = segment;
+          fragment.append(span);
+        }
+        textNode.replaceWith(fragment);
+      }
+    }
+
+    async function loadWidget(widgetUrl) {
+      // Single install path per page lifetime:
+      // 1) Import loader (or runtime) once — loader side-effect autoInstalls.
+      // 2) Only call autoInstall if highlights never appear (runtime-direct import).
+      if (!widgetLoadPromise) {
+        const url = new URL(widgetUrl, window.location.href);
+        url.searchParams.set('perf', String(Date.now()));
+        widgetLoadPromise = import(url.href).then(async () => {
+          // Brief wait for loader autoInstall race before optional fallback.
+          await waitForPaint();
+          await sleep(30);
+          if (countTerms() === 0 && window.DaoYuanTermWidget?.autoInstall) {
+            await window.DaoYuanTermWidget.autoInstall({
+              tavernBridge: window.__DaoYuanTermWidgetTavernBridge__,
+            });
+          }
+        });
+      }
+      await widgetLoadPromise;
+
+      await waitForPaint();
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline) {
+        if (countTerms() > 0) {
+          break;
+        }
+        await sleep(50);
+      }
+      if (countTerms() === 0) {
+        throw new Error('widget installed but no dao-term highlights on historical messages');
+      }
+    }
+
+    let mutationObserver;
+    let longTaskObserver;
+    let rafId = 0;
+    let lastFrameTs = 0;
+
+    function startObservers() {
+      stopObservers();
+      lastFrameTs = 0;
+      longTaskObserveSupported = false;
+
+      mutationObserver = new MutationObserver((records) => {
+        metricsState.mutationCount += records.length;
+        if (mutationPhase === 'historical') {
+          metricsState.mutationHistoricalInstall += records.length;
+        } else if (mutationPhase === 'stream') {
+          metricsState.mutationDuringStream += records.length;
+        } else if (mutationPhase === 'postStream') {
+          metricsState.mutationPostStream += records.length;
+        }
+      });
+      mutationObserver.observe(chatEl, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+
+      if (typeof PerformanceObserver !== 'undefined') {
+        try {
+          longTaskObserver = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              metricsState.longTasks.push({
+                duration: entry.duration,
+                startTime: entry.startTime,
+              });
+            }
+          });
+          longTaskObserver.observe({ entryTypes: ['longtask'] });
+          longTaskObserveSupported = true;
+        } catch {
+          longTaskObserver = undefined;
+          longTaskObserveSupported = false;
+        }
+      }
+
+      const sampleFrame = (ts) => {
+        if (lastFrameTs > 0) {
+          metricsState.frameDeltas.push(ts - lastFrameTs);
+        }
+        lastFrameTs = ts;
+        rafId = requestAnimationFrame(sampleFrame);
+      };
+      rafId = requestAnimationFrame(sampleFrame);
+    }
+
+    function stopObservers() {
+      mutationObserver?.disconnect();
+      mutationObserver = undefined;
+      longTaskObserver?.disconnect();
+      longTaskObserver = undefined;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+
+    function finalizeMetrics({ historicalTermCount, streamMesId, streamTextLength }) {
+      const streamDurationMs = metricsState.streamEndedAt - metricsState.streamStartedAt;
+      const longTaskDurations = metricsState.longTasks.map((t) => t.duration);
+      const frames = [...metricsState.frameDeltas].sort((a, b) => a - b);
+      const streamTermCount = document.querySelectorAll(
+        `#chat .mes[mesid="${streamMesId}"] .mes_text dao-term`,
+      ).length;
+      const finalTermCount = countTerms();
+
+      return {
+        label: config.label,
+        widgetUrl: config.widgetUrl,
+        config: {
+          historyCount: config.historyCount,
+          chunkSize: config.chunkSize,
+          intervalMs: config.intervalMs,
+          streamTargetChars: config.streamTargetChars,
+          streamTextLength,
+          fadeIn: config.fadeIn,
+          settleMs: config.settleMs,
+        },
+        stream: {
+          durationMs: round(streamDurationMs),
+          tokenEvents: metricsState.tokenEvents,
+          chunkCount: metricsState.chunkCount,
+          chars: metricsState.streamChars,
+        },
+        widgetWork: {
+          // Awaited STREAM_TOKEN_RECEIVED listener time only (ST blocks DOM write on emit).
+          // Does NOT include post-write MO/highlight pipeline CPU.
+          tokenListenerTotalMs: round(metricsState.tokenListenerMs),
+          tokenListenerAvgMs: round(
+            metricsState.tokenEvents ? metricsState.tokenListenerMs / metricsState.tokenEvents : 0,
+          ),
+          // Includes double-rAF frame pacing — dominated by paint yield when interval=0.
+          postWriteSettleTotalMs: round(metricsState.postWriteSettleMs),
+          postWriteSettleAvgMs: round(
+            metricsState.chunkCount ? metricsState.postWriteSettleMs / metricsState.chunkCount : 0,
+          ),
+          // Not a pure CPU total: settle half is rAF-bound. Prefer tokenListenerTotalMs for ST blocking cost.
+          combinedWorkTotalMs: round(metricsState.tokenListenerMs + metricsState.postWriteSettleMs),
+        },
+        longTasks: {
+          supported: longTaskObserveSupported,
+          count: longTaskDurations.length,
+          totalDurationMs: round(sum(longTaskDurations)),
+          maxDurationMs: round(max(longTaskDurations)),
+        },
+        frames: {
+          samples: frames.length,
+          avgFrameMs: round(avg(frames)),
+          p50FrameMs: round(percentile(frames, 0.5)),
+          p95FrameMs: round(percentile(frames, 0.95)),
+          maxFrameMs: round(max(frames)),
+          jankOver32ms: frames.filter((d) => d > 32).length,
+          jankOver50ms: frames.filter((d) => d > 50).length,
+        },
+        mutations: {
+          total: metricsState.mutationCount,
+          historicalInstall: metricsState.mutationHistoricalInstall,
+          duringStream: metricsState.mutationDuringStream,
+          postStream: metricsState.mutationPostStream,
+        },
+        layout: {
+          forcedReflowSamples: metricsState.forcedReflowSamples,
+          forcedReflowTotalMs: round(metricsState.forcedReflowMs),
+          forcedReflowAvgMs: round(
+            metricsState.forcedReflowSamples
+              ? metricsState.forcedReflowMs / metricsState.forcedReflowSamples
+              : 0,
+          ),
+        },
+        highlights: {
+          historicalTermCount,
+          streamTermCount,
+          finalTermCount,
+        },
+        timing: {
+          measuredAt: new Date().toISOString(),
+          userAgent: navigator.userAgent,
+        },
+      };
+    }
+
+    function countTerms() {
+      return document.querySelectorAll('#chat dao-term').length;
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function clampInt(value, fallback, min, max) {
+      const n = Number.parseInt(String(value ?? ''), 10);
+      if (!Number.isFinite(n)) {
+        return fallback;
+      }
+      return Math.min(max, Math.max(min, n));
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => {
+        window.setTimeout(resolve, ms);
+      });
+    }
+
+    function waitForPaint() {
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    }
+
+    function sum(values) {
+      return values.reduce((acc, v) => acc + v, 0);
+    }
+
+    function avg(values) {
+      return values.length ? sum(values) / values.length : 0;
+    }
+
+    function max(values) {
+      return values.length ? Math.max(...values) : 0;
+    }
+
+    function percentile(sorted, p) {
+      if (!sorted.length) {
+        return 0;
+      }
+      const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1));
+      return sorted[index];
+    }
+
+    function round(n) {
+      return Math.round(n * 100) / 100;
+    }
+
+    // Boot after all bindings are initialized (avoid TDZ on observer state).
+    try {
+      resetChat();
+      if (config.autoRun) {
+        await runBenchmark();
+      } else {
+        setStatus('ready (no-auto)');
+        window.__daoyuanStreamingPerf__.ready = true;
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      window.__daoyuanStreamingPerf__.error = message;
+      window.__daoyuanStreamingPerf__.done = true;
+      setStatus(`error: ${message}`);
+    }
+  </script>
+</body>
+
+</html>
