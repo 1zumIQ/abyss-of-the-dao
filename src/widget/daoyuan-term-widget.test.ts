@@ -124,46 +124,8 @@ function expectDaoTermControlFocused(term: HTMLElement): void {
   expect(document.activeElement).toBe(term);
 }
 
-function embedDocumentPrefetchLinks(): HTMLLinkElement[] {
-  return Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[data-dao-embed-prefetch]'));
-}
-
-function embedDocumentPrefetchScripts(): HTMLScriptElement[] {
-  return Array.from(document.head.querySelectorAll<HTMLScriptElement>('script[type="speculationrules"][data-dao-embed-prefetch]'));
-}
-
-function embedDocumentPrefetchHints(): Element[] {
-  return Array.from(document.head.querySelectorAll('[data-dao-embed-prefetch]'));
-}
-
-function appendHostNonceScript(nonce = 'host-csp-nonce'): HTMLScriptElement {
-  const script = document.createElement('script');
-  script.nonce = nonce;
-  script.setAttribute('data-test-host-nonce', '');
-  document.head.append(script);
-  return script;
-}
-
-function overrideSpeculationRulesSupport(supported: boolean): () => void {
-  const descriptor = Object.getOwnPropertyDescriptor(window.HTMLScriptElement, 'supports');
-  Object.defineProperty(window.HTMLScriptElement, 'supports', {
-    configurable: true,
-    value: jest.fn((type: string) => type === 'speculationrules' && supported),
-  });
-
-  return () => {
-    if (descriptor) {
-      Object.defineProperty(window.HTMLScriptElement, 'supports', descriptor);
-      return;
-    }
-
-    delete (window.HTMLScriptElement as { supports?: unknown }).supports;
-  };
-}
-
-async function runScheduledTimers(): Promise<void> {
-  jest.runOnlyPendingTimers();
-  await Promise.resolve();
+function warmedEmbedFrame(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('dao-modal-frame[data-frame-warming="true"]');
 }
 
 function overrideNavigatorConnection(connection: { saveData?: boolean; effectiveType?: string }): () => void {
@@ -220,8 +182,6 @@ describe('DaoYuanTermWidget browser API', () => {
   afterEach(() => {
     delete (global as { fetch?: typeof fetch }).fetch;
     window.DaoYuanTermWidget?.uninstall();
-    document.head.querySelectorAll('[data-dao-embed-prefetch]').forEach((hint) => hint.remove());
-    document.head.querySelectorAll('script[data-test-host-nonce]').forEach((script) => script.remove());
     jest.restoreAllMocks();
   });
 
@@ -1069,144 +1029,87 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(embedButton?.textContent?.trim()).toBe('窥探天道');
   });
 
-  it('prefetches the safe embed document with speculation rules after opening a popover without opening the iframe modal', async () => {
-    const restoreSpeculationRules = overrideSpeculationRulesSupport(true);
-    try {
-      appendHostNonceScript();
-      await window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
-        messageSelector: '.mes_text',
-        origin: 'https://daoyuan.mayuworld.com',
-      });
+  it('warms a hidden embed frame after opening a popover without showing the modal yet', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
 
-      jest.useFakeTimers();
-      document.querySelector<HTMLElement>('dao-term')!.click();
+    document.querySelector<HTMLElement>('dao-term')!.click();
 
-      expect(embedDocumentPrefetchHints()).toHaveLength(0);
-      expect(document.querySelector('dao-modal-frame')).toBeNull();
-
-      await runScheduledTimers();
-
-      const scripts = embedDocumentPrefetchScripts();
-      expect(scripts).toHaveLength(1);
-      expect(JSON.parse(scripts[0].textContent ?? '{}')).toEqual({
-        prefetch: [
-          {
-            source: 'list',
-            urls: ['https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA'],
-          },
-        ],
-      });
-      expect(scripts[0].nonce).toBe('host-csp-nonce');
-      expect(embedDocumentPrefetchLinks()).toHaveLength(0);
-      expect(document.querySelector('dao-modal-frame')).toBeNull();
-
-      document.querySelector<HTMLElement>('dao-term')!.click();
-      await runScheduledTimers();
-
-      expect(embedDocumentPrefetchScripts()).toHaveLength(1);
-    } finally {
-      restoreSpeculationRules();
-      jest.useRealTimers();
-    }
+    const frame = warmedEmbedFrame();
+    expect(frame).not.toBeNull();
+    expect(frame?.getAttribute('src')).toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+    expect(document.querySelector('dao-term-popover')).not.toBeNull();
   });
 
-  it('falls back to a legacy link prefetch when speculation rules support is present but no host nonce can be reused', async () => {
-    const restoreSpeculationRules = overrideSpeculationRulesSupport(true);
-    const fallbackEmbedHref = 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E6%9C%88';
-    try {
-      global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndexWithRecord({
-        embedHref: fallbackEmbedHref,
-      })), {
-        headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
+  it('promotes the warmed embed frame instead of creating a second frame on first open', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
 
-      await window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
-        messageSelector: '.mes_text',
-        origin: 'https://daoyuan.mayuworld.com',
-      });
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    const frame = warmedEmbedFrame();
 
-      jest.useFakeTimers();
-      document.querySelector<HTMLElement>('dao-term')!.click();
-      await runScheduledTimers();
+    expect(frame).not.toBeNull();
 
-      const links = embedDocumentPrefetchLinks();
-      expect(links).toHaveLength(1);
-      expect(links[0].rel).toBe('prefetch');
-      expect(links[0].as).toBe('document');
-      expect(links[0].href).toBe(fallbackEmbedHref);
-      expect(embedDocumentPrefetchScripts()).toHaveLength(0);
-    } finally {
-      restoreSpeculationRules();
-      jest.useRealTimers();
-    }
+    document.querySelector<HTMLElement>('dao-term-popover')!
+      .shadowRoot!
+      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+      .click();
+
+    expect(document.querySelectorAll('dao-modal-frame')).toHaveLength(1);
+    expect(document.querySelector('dao-modal-frame')).toBe(frame);
+    expect(document.querySelector('dao-modal-frame')?.getAttribute('data-frame-warming')).toBeNull();
   });
 
-  it('falls back to a legacy link prefetch when speculation rules are unavailable', async () => {
-    const restoreSpeculationRules = overrideSpeculationRulesSupport(false);
-    const fallbackEmbedHref = 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9C%9C';
-    try {
-      global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndexWithRecord({
-        embedHref: fallbackEmbedHref,
-      })), {
-        headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
+  it('promotes the first warmed-frame without any extra activation state', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
 
-      await window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
-        messageSelector: '.mes_text',
-        origin: 'https://daoyuan.mayuworld.com',
-      });
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(warmedEmbedFrame()).not.toBeNull();
 
-      jest.useFakeTimers();
-      document.querySelector<HTMLElement>('dao-term')!.click();
-      await runScheduledTimers();
+    document.querySelector<HTMLElement>('dao-term-popover')!
+      .shadowRoot!
+      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+      .click();
 
-      const links = embedDocumentPrefetchLinks();
-      expect(links).toHaveLength(1);
-      expect(links[0].rel).toBe('prefetch');
-      expect(links[0].as).toBe('document');
-      expect(links[0].href).toBe(fallbackEmbedHref);
-      expect(links[0].getAttribute('fetchpriority')).toBe('low');
-      expect(embedDocumentPrefetchScripts()).toHaveLength(0);
-    } finally {
-      restoreSpeculationRules();
-      jest.useRealTimers();
-    }
+    const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
+    expect(frame.getAttribute('data-frame-activating')).toBeNull();
   });
 
-  it('does not prefetch unsafe embed documents', async () => {
-    try {
-      const unsafeIndex = termIndexWithRecord({
-        embedHref: 'data:text/html,<script>alert(2)</script>',
-      });
-      global.fetch = jest.fn(async () => new Response(JSON.stringify(unsafeIndex), {
-        headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
+  it('does not warm unsafe embed documents', async () => {
+    const unsafeIndex = termIndexWithRecord({
+      embedHref: 'data:text/html,<script>alert(2)</script>',
+    });
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(unsafeIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
 
-      await window.DaoYuanTermWidget.install({
-        root: document.body,
-        version: 'v52',
-        messageSelector: '.mes_text',
-        origin: 'https://daoyuan.mayuworld.com',
-      });
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      messageSelector: '.mes_text',
+      origin: 'https://daoyuan.mayuworld.com',
+    });
 
-      jest.useFakeTimers();
-      document.querySelector<HTMLElement>('dao-term')!.click();
-      await runScheduledTimers();
+    document.querySelector<HTMLElement>('dao-term')!.click();
 
-      expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
-      expect(embedDocumentPrefetchHints()).toHaveLength(0);
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
+    expect(warmedEmbedFrame()).toBeNull();
   });
 
-  it('skips embed document prefetch when Data Saver is enabled', async () => {
+  it('skips hidden embed warmup when Data Saver is enabled', async () => {
     const restoreConnection = overrideNavigatorConnection({ saveData: true });
     try {
       await window.DaoYuanTermWidget.install({
@@ -1216,14 +1119,11 @@ describe('DaoYuanTermWidget browser API', () => {
         origin: 'https://daoyuan.mayuworld.com',
       });
 
-      jest.useFakeTimers();
       document.querySelector<HTMLElement>('dao-term')!.click();
-      await runScheduledTimers();
 
-      expect(embedDocumentPrefetchHints()).toHaveLength(0);
+      expect(warmedEmbedFrame()).toBeNull();
     } finally {
       restoreConnection();
-      jest.useRealTimers();
     }
   });
 
