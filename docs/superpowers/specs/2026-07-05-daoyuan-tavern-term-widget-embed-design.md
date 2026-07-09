@@ -33,7 +33,7 @@ Therefore the full modal must be served by the Daoyuan app origin that provided 
 - The iframe embed keeps content-level modal behavior: version switching, image preview, favorites, sharing, markdown internal links, and modal-internal back navigation after following those links.
 - The iframe embed does not expose gallery-style previous/next character sequence navigation.
 - The iframe embed does not auto-prefetch adjacent character thumbnails or adjacent modal routes on first open.
-- The host widget may still use a lightweight embed document prefetch before opening the iframe.
+- The host widget may warm a hidden `dao-modal-frame` iframe while a term popover is open so the first embed open reuses an already-loading document. Warm-up is skipped under `navigator.connection.saveData` or slow effective types (`2g` / `slow-2g`).
 
 ## Goals
 

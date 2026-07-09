@@ -17,6 +17,7 @@ import { MarkdownSection } from './MarkdownSection';
 import { EmbedWikiLink } from './EmbedWikiLink';
 import { useModalRouteSession } from './useModalRouteSession';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
+import { shouldDeferModalEscapeToOverlay } from './term-popover-element';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
@@ -142,6 +143,7 @@ export function LoreModalShell({
 
     function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (shouldDeferModalEscapeToOverlay(event)) return;
         event.preventDefault();
         closeModal();
         return;

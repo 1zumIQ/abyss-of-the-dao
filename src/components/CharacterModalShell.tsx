@@ -48,6 +48,7 @@ import {
   resolveScopedModalRoute,
 } from '../navigation/modalRouteTargets';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
+import { shouldDeferModalEscapeToOverlay } from './term-popover-element';
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { resolveModalCharacterSequence } from './modalCharacterSequence';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
@@ -178,6 +179,7 @@ export function MissingCharacterModalShell({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
+      if (shouldDeferModalEscapeToOverlay(event)) return;
       event.preventDefault();
       closeModal();
     }
@@ -1140,6 +1142,7 @@ export function CharacterModalShell({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (shouldDeferModalEscapeToOverlay(event)) return;
         event.preventDefault();
         if (isPreviewOpenRef.current) {
           closePreview();

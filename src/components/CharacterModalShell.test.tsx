@@ -1081,6 +1081,103 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
+  it('ignores Escape when defaultPrevented even without a connected popover capture handler', async () => {
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const preventEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener('keydown', preventEscape, true);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }));
+    } finally {
+      document.removeEventListener('keydown', preventEscape, true);
+    }
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+  });
+
+  it('ignores Escape while a mount-owned dao-term-popover is present without capture handlers', async () => {
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell();
+    await waitForPreferenceHydration();
+
+    // Mount-owned open attribute (not a bare orphan tag).
+    const openPopover = document.createElement('dao-term-popover');
+    openPopover.setAttribute('data-dao-term-popover-open', 'true');
+    document.body.append(openPopover);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    }));
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+
+    openPopover.remove();
+  });
+
+  it('MissingCharacterModalShell ignores Escape when defaultPrevented', async () => {
+    window.history.pushState({}, '', '/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB');
+    renderMissingShell();
+    await waitForPreferenceHydration('v49');
+
+    const preventEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener('keydown', preventEscape, true);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }));
+    } finally {
+      document.removeEventListener('keydown', preventEscape, true);
+    }
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('MissingCharacterModalShell ignores Escape while a mount-owned term popover is open', async () => {
+    window.history.pushState({}, '', '/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB');
+    renderMissingShell();
+    await waitForPreferenceHydration('v49');
+
+    const openPopover = document.createElement('dao-term-popover');
+    openPopover.setAttribute('data-dao-term-popover-open', 'true');
+    document.body.append(openPopover);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    }));
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    openPopover.remove();
+  });
+
   it('falls back to the route version path when the modal has no prior history entry', async () => {
     const user = userEvent.setup();
     const restoreHistoryLength = mockHistoryLength(1);

@@ -1,7 +1,10 @@
 import {
   DAO_TERM_POPOVER_CHANGE_EVENT,
   DAO_TERM_POPOVER_CLOSE_EVENT,
+  DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE,
+  hasMountedTermPopoverOverlay,
   registerDaoTermPopoverElement,
+  shouldDeferModalEscapeToOverlay,
   type DaoTermPopoverElement,
   type TermPopoverRecord,
 } from './term-popover-element';
@@ -139,5 +142,26 @@ describe('dao-term-popover element', () => {
     expect(document.activeElement).toBe(anchor);
     expect(document.querySelector('dao-term-popover')).toBeNull();
     expect(popover.isConnected).toBe(false);
+  });
+
+  it('reports only mount-owned open popovers for modal Escape gating', () => {
+    expect(hasMountedTermPopoverOverlay()).toBe(false);
+    expect(shouldDeferModalEscapeToOverlay({ defaultPrevented: false })).toBe(false);
+    expect(shouldDeferModalEscapeToOverlay({ defaultPrevented: true })).toBe(true);
+
+    // Bare orphan tag without open-state attribute must not swallow Escape.
+    const orphan = document.createElement('dao-term-popover');
+    document.body.append(orphan);
+    expect(hasMountedTermPopoverOverlay()).toBe(false);
+    expect(shouldDeferModalEscapeToOverlay({ defaultPrevented: false })).toBe(false);
+    orphan.remove();
+
+    const { popover } = configuredPopover();
+    expect(popover.getAttribute(DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE)).toBe('true');
+    expect(hasMountedTermPopoverOverlay()).toBe(true);
+    expect(shouldDeferModalEscapeToOverlay({ defaultPrevented: false })).toBe(true);
+
+    popover.remove();
+    expect(hasMountedTermPopoverOverlay()).toBe(false);
   });
 });

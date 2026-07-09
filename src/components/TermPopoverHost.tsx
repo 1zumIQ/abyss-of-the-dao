@@ -64,9 +64,19 @@ export function createTermPopoverOwner(ownerDocument: Document, ownerId = nextOw
   };
 }
 
+/**
+ * Remove mounted popovers. Dispatches the close event before detach so host
+ * cleanup (e.g. warm embed frames) always runs — bare `remove()` skips `onClose`.
+ */
 export function removeMountedTermPopovers(ownerDocument: Document, ownerId?: string): void {
   ownerDocument.querySelectorAll<HTMLElement>(DAO_TERM_POPOVER_TAG_NAME).forEach((popover) => {
     if (!ownerId || popover.getAttribute(TERM_POPOVER_OWNER_ATTRIBUTE) === ownerId) {
+      if (popover.isConnected) {
+        popover.dispatchEvent(new CustomEvent(DAO_TERM_POPOVER_CLOSE_EVENT, {
+          bubbles: true,
+          composed: true,
+        }));
+      }
       popover.remove();
     }
   });

@@ -4,6 +4,33 @@ export const DAO_TERM_POPOVER_TAG_NAME = 'dao-term-popover';
 export const DAO_TERM_POPOVER_OPEN_EVENT = 'dao-term-popover-open';
 export const DAO_TERM_POPOVER_CLOSE_EVENT = 'dao-term-popover-close';
 export const DAO_TERM_POPOVER_CHANGE_EVENT = 'dao-term-popover-change';
+/** Set only by configure()/mount while a configured popover is live. */
+export const DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE = 'data-dao-term-popover-open';
+
+/**
+ * True when a mount-owned term popover overlay is present.
+ * Bare/orphan tags without the mount open attribute do not count.
+ */
+export function hasMountedTermPopoverOverlay(doc: ParentNode = document): boolean {
+  return Boolean(
+    doc.querySelector(`${DAO_TERM_POPOVER_TAG_NAME}[${DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE}]`),
+  );
+}
+
+/**
+ * Whether a modal should defer Escape handling to a higher-priority overlay.
+ *
+ * - `defaultPrevented`: another handler already claimed Escape (happy path when
+ *   the popover's capture-phase handler ran first).
+ * - Mounted open popover: defense in depth if an opener omitted preventDefault /
+ *   stopPropagation. Only mount-owned popovers count — empty orphan tags do not.
+ */
+export function shouldDeferModalEscapeToOverlay(
+  event: Pick<KeyboardEvent, 'defaultPrevented'>,
+  doc: ParentNode = document,
+): boolean {
+  return event.defaultPrevented || hasMountedTermPopoverOverlay(doc);
+}
 
 export type TermPopoverRecord = {
   id: string;
@@ -57,6 +84,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.removeAttribute(DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE);
     this.ownerDocument.removeEventListener('pointerdown', this.handleOutsidePointerDown, true);
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown, true);
     this.ownerDocument.defaultView?.removeEventListener('resize', this.handleViewportChange);
@@ -68,6 +96,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     this.actionLabel = config.actionLabel;
     this.records = uniqueRecords([config.records.primary, ...config.records.alternatives]);
     this.currentRecordId = config.records.primary.id;
+    this.setAttribute(DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE, 'true');
     this.render();
     this.position();
   }
