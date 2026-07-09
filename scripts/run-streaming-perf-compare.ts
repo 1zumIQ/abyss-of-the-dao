@@ -1,6 +1,7 @@
 /**
- * Build daoyuan-term-widget.min from three git refs and benchmark them under the
- * SillyTavern-like streaming harness (public/scripts/streaming-perf-harness.html).
+ * Build daoyuan-term-widget.min from local `main` and `origin/main`, then benchmark
+ * them under the SillyTavern-like streaming harness
+ * (public/scripts/streaming-perf-harness.html).
  *
  * Usage:
  *   pnpm perf:streaming-compare
@@ -103,12 +104,6 @@ export const VARIANTS: Variant[] = [
     ref: 'main',
     preferredEnv: 'DAOYUAN_PERF_MAIN_ROOT',
   },
-  {
-    id: 'feat-streaming-incremental-scan',
-    label: 'feat/streaming-incremental-scan',
-    ref: 'HEAD',
-    preferredEnv: 'DAOYUAN_PERF_FEAT_ROOT',
-  },
 ];
 
 export function parsePositiveInt(flag: string, raw: string | undefined, options: {
@@ -205,7 +200,6 @@ Options:
 Env overrides for preferred checkouts (must be clean + matching SHA):
   DAOYUAN_PERF_ORIGIN_MAIN_ROOT
   DAOYUAN_PERF_MAIN_ROOT
-  DAOYUAN_PERF_FEAT_ROOT
 `);
 }
 
@@ -342,7 +336,7 @@ export function renderReport(payload: {
   lines.push('## How to re-run');
   lines.push('');
   lines.push('```bash');
-  lines.push('# from the feat/streaming-incremental-scan worktree (or any checkout with this script)');
+  lines.push('# from a clean main checkout that includes this script');
   lines.push('pnpm install   # if needed');
   lines.push('pnpm build:script -- --allow-baseline-term-summaries   # ensures a term-index exists');
   lines.push('pnpm perf:streaming-compare');
@@ -592,18 +586,16 @@ async function buildVariant(
 async function resolveSourceRoot(variant: Variant): Promise<{ sourceRoot: string; isTemp: boolean }> {
   const wantedSha = runCapture('git', ['-C', projectRoot, 'rev-parse', variant.ref]).trim();
 
-  // Prefer env override, then this project root for HEAD/feat only.
+  // Prefer env override, then any clean checkout already at the wanted SHA
+  // (usually this worktree for local main), then optional sibling checkout.
   const preferredCandidates: string[] = [];
   if (variant.preferredEnv && process.env[variant.preferredEnv]) {
     preferredCandidates.push(path.resolve(process.env[variant.preferredEnv]!));
   }
-  if (variant.ref === 'HEAD' || variant.id === 'feat-streaming-incremental-scan') {
-    preferredCandidates.push(projectRoot);
-  }
-  // Optional sibling checkout for local main (not required).
+  preferredCandidates.push(projectRoot);
   if (variant.ref === 'main') {
     const sibling = path.resolve(projectRoot, '..', 'daoyuan');
-    if (fs.existsSync(path.join(sibling, '.git')) || fs.existsSync(sibling)) {
+    if (sibling !== projectRoot && (fs.existsSync(path.join(sibling, '.git')) || fs.existsSync(sibling))) {
       preferredCandidates.push(sibling);
     }
   }
