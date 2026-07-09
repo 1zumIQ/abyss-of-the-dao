@@ -684,6 +684,168 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('controller-owned recovery re-applies when same-text rewrite drops live terms', async () => {
+    const { bridge } = createBridgeWithListeners();
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪'],
+      }],
+    });
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    let applies = 0;
+    let hostWrites = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-structural-recover',
+      root: document.body,
+      scanRules,
+      matcher: shortMatcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      applySpans: (opts) => {
+        applies += 1;
+        return applyCommittedSpans(opts);
+      },
+      withDomWrite: (write) => {
+        const result = write();
+        hostWrites += 1;
+        // Same visible text, but destroy dao-term nodes (Tavern-style restamp).
+        if (hostWrites === 1) {
+          const live = document.querySelector('#message-1 .mes_text')!;
+          live.innerHTML = '林雪说了很久';
+        }
+        return result;
+      },
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪说了很久';
+    controller.processRoots([root], 'streaming');
+    await flush();
+
+    expect(hostWrites).toBeGreaterThanOrEqual(1);
+    expect(applies).toBeGreaterThanOrEqual(2);
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+
+    controller.dispose();
+  });
+
+  it('controller-owned withDomWrite recovery re-snapshots when host text diverges during apply', async () => {
+    const { bridge } = createBridgeWithListeners();
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪', '境界'],
+      }],
+    });
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    let applies = 0;
+    let hostWrites = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-after-dom-write',
+      root: document.body,
+      scanRules,
+      matcher: shortMatcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      applySpans: (opts) => {
+        applies += 1;
+        return applyCommittedSpans(opts);
+      },
+      withDomWrite: (write) => {
+        const result = write();
+        hostWrites += 1;
+        // Concurrent host rewrite while the stream observer would be paused.
+        // Trailing stable text keeps 林雪 committed during the first stream apply.
+        if (hostWrites === 1) {
+          document.querySelector('#message-1 .mes_text')!.textContent = '林雪与境界相关说了很久';
+        }
+        return result;
+      },
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    // Enough trailing text so streaming mode commits 林雪 (not only pendingTail).
+    root.textContent = '林雪说了很久';
+    controller.processRoots([root], 'streaming');
+    await flush();
+
+    // Recovery must drive at least one more apply for the rewritten stream text.
+    expect(hostWrites).toBeGreaterThanOrEqual(1);
+    expect(applies).toBeGreaterThanOrEqual(2);
+    expect(root.textContent).toContain('境界');
+    const terms = Array.from(root.querySelectorAll('dao-term')).map((el) => el.textContent);
+    expect(terms).toEqual(expect.arrayContaining(['林雪', '境界']));
+
+    controller.dispose();
+  });
+
+  it('idle reconcile does not stream-recover concurrent host rewrite during apply', async () => {
+    const { bridge } = createBridgeWithListeners();
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪', '境界'],
+      }],
+    });
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    let applies = 0;
+    let hostWrites = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-idle-no-recover',
+      root: document.body,
+      scanRules,
+      matcher: shortMatcher,
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      applySpans: (opts) => {
+        applies += 1;
+        return applyCommittedSpans(opts);
+      },
+      withDomWrite: (write) => {
+        const result = write();
+        hostWrites += 1;
+        if (hostWrites === 1) {
+          document.querySelector('#message-1 .mes_text')!.textContent = '林雪与境界相关说了很久';
+        }
+        return result;
+      },
+    });
+
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.textContent = '林雪说了很久';
+    controller.processRoots([root], 'reconcile');
+    await flush();
+
+    // Without an active stream, text divergence must not schedule recovery applies.
+    expect(applies).toBe(1);
+    expect(root.textContent).toBe('林雪与境界相关说了很久');
+    expect(root.querySelector('dao-term')).toBeNull();
+
+    controller.dispose();
+  });
+
   it('reapplies identical committed spans after a same-text host rewrite drops live terms', () => {
     const { bridge } = createBridgeWithListeners();
     const shortMatcher = createTermMatcher({

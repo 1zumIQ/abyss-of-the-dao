@@ -406,6 +406,411 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
   });
 
+  it('auto-installs on an empty #chat surface with zero eligible roots', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+
+    const instance = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+    });
+
+    expect(instance?.id).toMatch(/^dao-widget-/);
+    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3000/scripts/prod/latest/term-index/latest.json');
+    expect(document.querySelectorAll('dao-term')).toHaveLength(0);
+
+    // Later assistant messages are observed once the install is live.
+    const chat = document.querySelector('#chat')!;
+    const assistant = document.createElement('div');
+    assistant.className = 'mes';
+    assistant.setAttribute('mesid', '2');
+    assistant.setAttribute('is_user', 'false');
+    assistant.setAttribute('is_system', 'false');
+    assistant.innerHTML = '<div class="mes_text">林雪出现</div>';
+    chat.append(assistant);
+    await flushObserverMicrotasks();
+
+    expect(document.querySelector('#chat dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('auto-installs when a bridge returns empty arrays and keeps observers live for later eligibility', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="assistant" class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    const tavernBridge = {
+      getChatMessages: jest.fn(() => []),
+    };
+
+    const instance = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+      tavernBridge,
+    });
+
+    expect(instance?.id).toMatch(/^dao-widget-/);
+    // Empty bridge arrays make metadata eligibility false → no initial highlights.
+    expect(document.querySelector('#assistant dao-term')).toBeNull();
+
+    // Restore DOM-assistant path by removing the bridge override via refresh after
+    // bridge starts returning unknown (non-array) so DOM eligibility can apply.
+    tavernBridge.getChatMessages = jest.fn(() => {
+      throw new Error('bridge unavailable');
+    });
+    instance?.refresh();
+    await flushObserverMicrotasks();
+
+    expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('skips default auto-install when the Tavern chat surface is absent', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
+
+    const instance = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+    });
+
+    expect(instance).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('auto-installs with explicit scanRules even without #chat', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
+
+    const instance = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+      scanRules: messageBodyScanRules(),
+    });
+
+    expect(instance?.id).toMatch(/^dao-widget-/);
+    expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('install withDomWrite path highlights after stream token + DOM commit', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="message-1" class="mes" mesid="1" is_user="false" is_system="false">
+          <div class="mes_text">提到</div>
+        </div>
+      </main>
+    `;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const tavernBridge = {
+      tavern_events: {
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+        GENERATION_STARTED: 'generation_started',
+        GENERATION_ENDED: 'generation_ended',
+        GENERATION_STOPPED: 'generation_stopped',
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_EDITED: 'message_edited',
+        MESSAGE_SWIPED: 'message_swiped',
+        MORE_MESSAGES_LOADED: 'more_messages_loaded',
+      },
+      eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
+        return { stop: jest.fn() };
+      }),
+      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+        length: 1,
+        get: () => document.querySelector(`#message-${messageId} .mes_text`),
+      })),
+      getChatMessages: jest.fn((messageId: number) => (
+        messageId === 1 ? [{ message_id: 1, role: 'assistant', is_hidden: false }] : []
+      )),
+    };
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+
+    try {
+      await window.DaoYuanTermWidget.install({
+        root: document.body,
+        version: 'v52',
+        scanRules: tavernMessageBodyScanRules('#chat > .mes .mes_text'),
+        origin: 'https://daoyuan.mayuworld.com',
+        tavernBridge,
+      });
+
+      // Token schedules after-dom; subsequent message_updated forces a real apply write.
+      listeners.get('stream_token_received')?.();
+      document.querySelector('#message-1 .mes_text')!.textContent = '提到林雪说了很久';
+      listeners.get('message_updated')?.(1);
+      await flushObserverMicrotasks();
+
+      expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+      // Warm/open path still uses sealed allowlist iframe attrs.
+      document.querySelector<HTMLElement>('dao-term')!.click();
+      const warm = warmedEmbedFrame();
+      expect(warm?.hasAttribute('inert')).toBe(true);
+      const iframe = warm?.shadowRoot?.querySelector('iframe');
+      expect(iframe?.getAttribute('referrerpolicy')).toBe('no-referrer');
+      expect(iframe?.getAttribute('sandbox')).toContain('allow-scripts');
+      expect(iframe?.getAttribute('sandbox')).not.toMatch(/allow-top-navigation/);
+      expect(iframe?.getAttribute('tabindex')).toBe('-1');
+    } finally {
+      delete (globalThis as { SillyTavern?: unknown }).SillyTavern;
+    }
+  });
+
+  it('withDomWrite drains pending MutationObserver records into handleMutations', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="m1" class="mes" mesid="1" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+
+    const instance = await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: tavernMessageBodyScanRules('#chat > .mes .mes_text'),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+    expect(document.querySelector('#m1 dao-term')?.textContent).toBe('林雪');
+
+    const chat = document.querySelector('#chat')!;
+    const m2 = document.createElement('div');
+    m2.id = 'm2';
+    m2.className = 'mes';
+    m2.setAttribute('mesid', '2');
+    m2.setAttribute('is_user', 'false');
+    m2.setAttribute('is_system', 'false');
+    m2.innerHTML = '<div class="mes_text">又见林雪</div>';
+
+    // Inject a synthetic pending mutation during takeRecords (withDomWrite drain).
+    // m2 is not present when refreshAll collects roots — only drain can discover it.
+    const originalTakeRecords = MutationObserver.prototype.takeRecords;
+    MutationObserver.prototype.takeRecords = function takeRecordsWithSynthetic(
+      this: MutationObserver,
+    ) {
+      const real = originalTakeRecords.call(this);
+      if (!m2.isConnected) {
+        chat.append(m2);
+      }
+      const synthetic = {
+        type: 'childList',
+        target: chat,
+        addedNodes: [m2] as unknown as NodeList,
+        removedNodes: [] as unknown as NodeList,
+        previousSibling: null,
+        nextSibling: null,
+        attributeName: null,
+        attributeNamespace: null,
+        oldValue: null,
+      } as MutationRecord;
+      return [...real, synthetic];
+    };
+
+    try {
+      // Force an apply write path so withDomWrite runs takeRecords drain.
+      document.querySelector('#m1 .mes_text')!.textContent = '林雪更新了';
+      instance.refresh();
+      await flushObserverMicrotasks();
+
+      expect(document.querySelector('#m2 dao-term')?.textContent).toBe('林雪');
+    } finally {
+      MutationObserver.prototype.takeRecords = originalTakeRecords;
+    }
+  });
+
+  it('clears prior warm frame when remounting via mount path onto a term without trusted embed', async () => {
+    const dualIndex = termIndexWithRecords([
+      termIndex.records[0],
+      {
+        id: 'character:无嵌',
+        kind: 'character',
+        title: '无嵌',
+        terms: ['无嵌'],
+        summary: 'no trusted embed',
+        href: 'javascript:alert(1)',
+        embedHref: 'data:text/html,<p>nope</p>',
+        priority: 20,
+      },
+    ]);
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(dualIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+    document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
+    const lin = terms.find((el) => el.textContent === '林雪');
+    const bare = terms.find((el) => el.textContent === '无嵌');
+    expect(lin).toBeTruthy();
+    expect(bare).toBeTruthy();
+
+    const closeEvents: Event[] = [];
+    const onClose = (event: Event) => {
+      closeEvents.push(event);
+    };
+    document.addEventListener('dao-term-popover-close', onClose);
+
+    try {
+      // Term A: trusted embed → warm frame present.
+      lin!.click();
+      expect(warmedEmbedFrame()?.getAttribute('src')).toContain('%E6%9E%97%E9%9B%AA');
+      expect(document.querySelector('dao-term-popover')).not.toBeNull();
+
+      // Term B: no safe embed. Real mount path calls removeMountedTermPopovers
+      // (close-dispatch before detach → onClose clear warm) then openTermPopover
+      // else-clears when trusted primary is absent.
+      bare!.click();
+
+      expect(closeEvents.length).toBeGreaterThanOrEqual(1);
+      expect(document.querySelector('dao-term-popover')).not.toBeNull();
+      expect(
+        document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]'),
+      ).toBeNull();
+      expect(warmedEmbedFrame()).toBeNull();
+      expect(document.querySelectorAll('dao-modal-frame[data-frame-warming="true"]')).toHaveLength(0);
+    } finally {
+      document.removeEventListener('dao-term-popover-close', onClose);
+    }
+  });
+
+  it('open-path else clears orphan warm when opening a term without trusted embed after bare remove', async () => {
+    const dualIndex = termIndexWithRecords([
+      termIndex.records[0],
+      {
+        id: 'character:无嵌',
+        kind: 'character',
+        title: '无嵌',
+        terms: ['无嵌'],
+        summary: 'no trusted embed',
+        href: 'javascript:alert(1)',
+        embedHref: 'data:text/html,<p>nope</p>',
+        priority: 20,
+      },
+    ]);
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(dualIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+    document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    const terms = Array.from(document.querySelectorAll<HTMLElement>('dao-term'));
+    const lin = terms.find((el) => el.textContent === '林雪');
+    const bare = terms.find((el) => el.textContent === '无嵌');
+    expect(lin).toBeTruthy();
+    expect(bare).toBeTruthy();
+
+    // Warm term A.
+    lin!.click();
+    expect(warmedEmbedFrame()).not.toBeNull();
+
+    // Bare remove skips close/onClose — warm frame intentionally orphaned.
+    document.querySelector('dao-term-popover')?.remove();
+    expect(document.querySelector('dao-term-popover')).toBeNull();
+    expect(warmedEmbedFrame()).not.toBeNull();
+
+    // Open term B with no trusted embed. removeMountedTermPopovers finds nothing
+    // (popover already gone), so only open-path else clearWarmedEmbedFrame can clean up.
+    bare!.click();
+
+    expect(document.querySelector('dao-term-popover')).not.toBeNull();
+    expect(
+      document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]'),
+    ).toBeNull();
+    expect(warmedEmbedFrame()).toBeNull();
+    expect(document.querySelectorAll('dao-modal-frame[data-frame-warming="true"]')).toHaveLength(0);
+  });
+
+  it('does not permanently seal hostile install origins into the embed allowlist', async () => {
+    const hostileIndex = termIndexWithRecord({
+      embedHref: 'https://evil.example/embed/v52/characters/x',
+      href: 'https://evil.example/v52/characters/x',
+    });
+    hostileIndex.appOrigin = 'https://evil.example';
+    hostileIndex.canonicalOrigin = 'https://evil.example';
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(hostileIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://evil.example',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
+    expect(warmedEmbedFrame()).toBeNull();
+
+    const frame = document.createElement('dao-modal-frame') as HTMLElement;
+    document.body.append(frame);
+    frame.setAttribute('src', 'https://evil.example/pwn');
+    await flushObserverMicrotasks();
+    expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
+    frame.remove();
+
+    window.DaoYuanTermWidget.uninstall();
+
+    // After full uninstall the seal is cleared; product install must still work.
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+    document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(warmedEmbedFrame()?.getAttribute('src')).toContain('daoyuan.mayuworld.com');
+  });
+
+  it('rejects poisoned index appOrigin for embeds while keeping product allowlist', async () => {
+    const poisoned = termIndexWithRecord({
+      embedHref: 'https://evil.example/embed/v52/characters/x',
+      href: 'https://evil.example/v52/characters/x',
+    });
+    // Index claims attacker as appOrigin.
+    poisoned.appOrigin = 'https://evil.example';
+    poisoned.canonicalOrigin = 'https://evil.example';
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(poisoned), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://cdn.daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(document.querySelector('dao-term-popover')!.shadowRoot!.querySelector('[data-open-embed]')).toBeNull();
+    expect(warmedEmbedFrame()).toBeNull();
+
+    // Forged attribute src on a frame must not load under sealed allowlist.
+    const frame = document.createElement('dao-modal-frame') as HTMLElement;
+    document.body.append(frame);
+    frame.setAttribute('src', 'https://evil.example/pwn');
+    await flushObserverMicrotasks();
+    expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
+    frame.remove();
+  });
+
   it('uses Tavern Helper metadata before DOM fallbacks when filtering messages', async () => {
     document.body.innerHTML = `
       <main id="chat">
@@ -1158,6 +1563,38 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     expect(frame.getAttribute('data-frame-activating')).toBeNull();
+  });
+
+  it('clears a mismatched warmed frame when opening a different embed', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    const warmed = warmedEmbedFrame();
+    expect(warmed).not.toBeNull();
+    expect(warmed?.getAttribute('src')).toBe(
+      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+    );
+
+    // Force a src mismatch so consume fails; open must discard the orphan warm frame
+    // instead of leaving an opacity-0 iframe in document.body.
+    warmed!.setAttribute('src', 'https://daoyuan.mayuworld.com/embed/v52/characters/stale');
+    document.querySelector<HTMLElement>('dao-term-popover')!
+      .shadowRoot!
+      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+      .click();
+
+    expect(document.querySelectorAll('dao-modal-frame[data-frame-warming="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('dao-modal-frame')).toHaveLength(1);
+    const openFrame = document.querySelector('dao-modal-frame');
+    expect(openFrame?.getAttribute('data-frame-warming')).toBeNull();
+    expect(openFrame?.getAttribute('src')).toBe(
+      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+    );
   });
 
   it('does not warm unsafe embed documents', async () => {

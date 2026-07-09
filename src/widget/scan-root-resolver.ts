@@ -1,8 +1,6 @@
 import type { TavernBridge } from './scan-eligibility';
 import { isEligibleScanRoot, messageIdForElement } from './scan-eligibility';
-import type { CompiledRootMatch, CompiledScanRules } from './scan-rules';
-
-type ScanBoundary = Document | DocumentFragment | Element;
+import type { CompiledRootMatch, CompiledScanRules, ScanBoundary } from './scan-rules';
 
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';

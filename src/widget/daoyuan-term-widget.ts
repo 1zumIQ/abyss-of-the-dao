@@ -1,7 +1,10 @@
 import type { TavernBridge as ImportedTavernBridge } from './scan-eligibility';
+import { shouldAutoInstallOnSurface } from './auto-install-surface';
 import {
-  collectScanRoots as resolveScanRoots,
-} from './scan-root-resolver';
+  allowedRecordOrigins,
+  isAdmissibleDeclaredOrigin,
+  isTrustedProductOrigin,
+} from './embed-origin-policy';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules, type CompiledScanRules, type ScanRules } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import {
@@ -76,6 +79,11 @@ type WidgetState = {
   nextInstanceId: number;
   defaultInstanceId?: string;
   defaultInstallPromise?: Promise<WidgetInstance | undefined>;
+  /**
+   * Sealed embed allowlist lives on window state so custom elements registered
+   * once still observe later installs after module re-evaluation (tests / HMR).
+   */
+  sealedTrustedEmbedOrigins: Set<string>;
 };
 
 type ScanContext = {
@@ -276,8 +284,49 @@ class DaoModalFrameElement extends HTMLElement {
     this.returnFocusElement = element;
   }
 
+  /**
+   * Trusted load entry: only allowlisted http(s) URLs become iframe src.
+   * Prefer this over setting the raw `src` attribute from untrusted input.
+   */
+  loadTrusted(
+    src: string,
+    options?: { fallbackHref?: string; returnFocus?: HTMLElement },
+  ): boolean {
+    const safeSrc = trustedEmbedSrc(src);
+    if (!safeSrc) {
+      this.iframeFailed = true;
+      this.iframeReady = false;
+      this.removeAttribute('src');
+      this.removeAttribute('fallback-href');
+      if (this.isConnected) {
+        this.render();
+      }
+      return false;
+    }
+
+    if (options?.returnFocus) {
+      this.returnFocusElement = options.returnFocus;
+      this.focusRestored = false;
+    }
+
+    const safeFallback = options?.fallbackHref
+      ? trustedEmbedSrc(options.fallbackHref)
+      : undefined;
+    if (safeFallback) {
+      this.setAttribute('fallback-href', safeFallback);
+    } else {
+      this.removeAttribute('fallback-href');
+    }
+
+    this.iframeFailed = false;
+    this.iframeReady = false;
+    this.setAttribute('src', safeSrc);
+    return true;
+  }
+
   warm(): void {
     this.setAttribute('data-frame-warming', 'true');
+    this.setAttribute('inert', '');
     this.syncPresentationState();
   }
 
@@ -287,6 +336,7 @@ class DaoModalFrameElement extends HTMLElement {
       this.focusRestored = false;
     }
     this.removeAttribute('data-frame-warming');
+    this.removeAttribute('inert');
     this.syncPresentationState();
     if (this.iframeReady && !this.iframeFailed) {
       this.postEmbedMessage('focus-request');
@@ -303,9 +353,9 @@ class DaoModalFrameElement extends HTMLElement {
   };
 
   private handleMessage = (event: MessageEvent): void => {
-    const sourceOrigin = originForUrl(sanitizeHttpUrl(this.src) ?? '');
+    const sourceOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
     const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
-    if (event.origin !== sourceOrigin || event.source !== frameWindow) {
+    if (!sourceOrigin || event.origin !== sourceOrigin || event.source !== frameWindow) {
       return;
     }
 
@@ -354,7 +404,7 @@ class DaoModalFrameElement extends HTMLElement {
   }
 
   private postEmbedMessage(type: 'close-request' | 'focus-request'): void {
-    const targetOrigin = originForUrl(sanitizeHttpUrl(this.src) ?? '');
+    const targetOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
     const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
     if (!targetOrigin || !frameWindow) {
       return;
@@ -491,9 +541,18 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    const src = sanitizeHttpUrl(this.src);
+    // Fail closed: only sealed allowlist origins may load under DaoYuan chrome.
+    const src = trustedEmbedSrc(this.src);
+    const warming = this.isWarming();
+    if (warming) {
+      this.setAttribute('inert', '');
+    } else {
+      this.removeAttribute('inert');
+    }
+    // Sandbox omits allow-top-navigation by default (blocks top-level nav).
+    const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
     const frameMarkup = src
-      ? `<iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share"></iframe>`
+      ? `<iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
       : '';
     const loadingMarkup = src && !this.iframeFailed
       ? `<div class="loading" data-frame-loading role="status" aria-live="polite">
@@ -501,7 +560,7 @@ class DaoModalFrameElement extends HTMLElement {
           <span class="loading__label">Loading DaoYuan</span>
         </div>`
       : '';
-    const fallbackMarkup = this.iframeFailed
+    const fallbackMarkup = this.iframeFailed || (!src && this.src)
       ? `<div class="fallback" data-frame-fallback role="status">
           <p class="fallback__title">Embed could not load</p>
           <p class="fallback__text">Close this panel and try again later.</p>
@@ -742,29 +801,29 @@ class DaoTermWidgetElement extends HTMLElement {}
 
 const warmedEmbedFrames = new WeakMap<Document, DaoModalFrameElement>();
 
-function warmEmbedFrameForRecord(source: Element, record: TermPopoverRecord): void {
+type TrustedEmbedTarget = {
+  embedHref: string;
+  href?: string;
+};
+
+function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): void {
   const doc = source.ownerDocument;
-  if (!record.embedHref || shouldSkipEmbedFrameWarmup(doc.defaultView?.navigator)) {
+  if (!target.embedHref || shouldSkipEmbedFrameWarmup(doc.defaultView?.navigator)) {
     clearWarmedEmbedFrame(doc);
     return;
   }
 
   const existingFrame = getWarmedEmbedFrame(doc);
-  if (existingFrame && existingFrame.getAttribute('src') === record.embedHref) {
-    if (record.href) {
-      existingFrame.setAttribute('fallback-href', record.href);
-    } else {
-      existingFrame.removeAttribute('fallback-href');
-    }
+  if (existingFrame && existingFrame.getAttribute('src') === target.embedHref) {
+    applyTrustedFallbackHref(existingFrame, target.href);
     copyOwnershipAttributes(source, existingFrame);
     return;
   }
 
   clearWarmedEmbedFrame(doc);
   const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
-  frame.setAttribute('src', record.embedHref);
-  if (record.href) {
-    frame.setAttribute('fallback-href', record.href);
+  if (!frame.loadTrusted(target.embedHref, { fallbackHref: target.href })) {
+    return;
   }
   copyOwnershipAttributes(source, frame);
   frame.warm();
@@ -772,37 +831,44 @@ function warmEmbedFrameForRecord(source: Element, record: TermPopoverRecord): vo
   warmedEmbedFrames.set(doc, frame);
 }
 
-function consumeWarmedEmbedFrame(
+/**
+ * Total consume: always clears the document warm map entry.
+ * Returns the frame only when src matches; otherwise removes the orphan.
+ */
+function takeWarmedEmbedFrame(
   source: Element,
-  record: TermPopoverRecord,
+  target: TrustedEmbedTarget,
   returnFocusElement: HTMLElement,
 ): DaoModalFrameElement | undefined {
   const doc = source.ownerDocument;
   const frame = getWarmedEmbedFrame(doc);
-  if (!frame || frame.getAttribute('src') !== record.embedHref) {
+  // Always release map ownership first (total consume).
+  warmedEmbedFrames.delete(doc);
+
+  if (!frame) {
     return undefined;
   }
 
-  warmedEmbedFrames.delete(doc);
-  if (record.href) {
-    frame.setAttribute('fallback-href', record.href);
-  } else {
-    frame.removeAttribute('fallback-href');
+  if (frame.getAttribute('src') !== target.embedHref) {
+    frame.remove();
+    return undefined;
   }
+
+  applyTrustedFallbackHref(frame, target.href);
   copyOwnershipAttributes(source, frame);
   frame.activate(returnFocusElement);
   return frame;
 }
 
 function clearWarmedEmbedFrame(doc: Document): void {
-  const frame = getWarmedEmbedFrame(doc);
+  const frame = warmedEmbedFrames.get(doc);
+  warmedEmbedFrames.delete(doc);
   if (!frame) {
-    warmedEmbedFrames.delete(doc);
     return;
   }
-
-  warmedEmbedFrames.delete(doc);
-  frame.remove();
+  if (frame.isConnected && frame.getAttribute('data-frame-warming') === 'true') {
+    frame.remove();
+  }
 }
 
 function getWarmedEmbedFrame(doc: Document): DaoModalFrameElement | undefined {
@@ -815,6 +881,31 @@ function getWarmedEmbedFrame(doc: Document): DaoModalFrameElement | undefined {
     return undefined;
   }
   return frame;
+}
+
+function applyTrustedFallbackHref(frame: Element, href: string | undefined): void {
+  const safeHref = href ? trustedEmbedSrc(href) : undefined;
+  if (safeHref) {
+    frame.setAttribute('fallback-href', safeHref);
+  } else {
+    frame.removeAttribute('fallback-href');
+  }
+}
+
+/** Central popover/frame surface teardown — always clears warm ownership for the document. */
+function removeTermPopoverSurface(popover: HTMLElement): void {
+  clearWarmedEmbedFrame(popover.ownerDocument);
+  if (popover.isConnected) {
+    popover.remove();
+  }
+}
+
+function removeModalFrameElement(frame: Element): void {
+  const doc = frame.ownerDocument;
+  if (warmedEmbedFrames.get(doc) === frame) {
+    warmedEmbedFrames.delete(doc);
+  }
+  frame.remove();
 }
 
 function shouldSkipEmbedFrameWarmup(navigator: Navigator | undefined): boolean {
@@ -865,6 +956,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
   const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin, appOrigin, index.assetOrigin);
+  sealTrustedEmbedOrigins(allowedOrigins);
   const registryKeys = registerRecords(
     id,
     index.records,
@@ -894,10 +986,16 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     try {
       return write();
     } finally {
-      observer.takeRecords();
+      // Drain undelivered mutations queued before disconnect (host + widget).
+      // Widget-owned nodes are filtered inside handleMutations / collectAffected…
+      const pending = observer.takeRecords();
       const currentInstance = instanceRef.current;
       if (currentInstance && !currentInstance.disposed && instances.has(id)) {
+        if (pending.length > 0) {
+          currentInstance.highlightController?.handleMutations(pending);
+        }
         observer.observe(root, observerOptions);
+        // Stream re-snapshot is controller-owned (wraps this withDomWrite).
       }
     }
   };
@@ -986,8 +1084,9 @@ export async function autoInstall(options: AutoInstallOptions = {}): Promise<Wid
   const root = normalizeRoot(options.root);
   const tavernBridge = options.tavernBridge ?? resolveTavernBridge();
   const scanRules = options.scanRules ?? DEFAULT_AUTO_INSTALL_SCAN_RULES;
-  const compiledScanRules = compileScanRules(scanRules);
-  if (resolveScanRoots(root, compiledScanRules, tavernBridge).length === 0) {
+  // Gate on host surface (or explicit rules), never on currently-eligible roots.
+  // Eligibility is re-evaluated during scan/refresh/mutations once the observer is live.
+  if (!shouldAutoInstallOnSurface(root, { hasExplicitScanRules: Boolean(options.scanRules) })) {
     return undefined;
   }
 
@@ -1046,6 +1145,9 @@ export function uninstall(instanceId?: string): void {
     recordRegistry.clear();
     state.defaultInstanceId = undefined;
     state.defaultInstallPromise = undefined;
+    // Drop sealed embed trust when no widget instances remain so a prior
+    // install cannot permanently expand allowlist for later page lifetime.
+    state.sealedTrustedEmbedOrigins.clear();
   }
 }
 
@@ -1249,7 +1351,12 @@ function openTermPopover(termElement: HTMLElement): void {
       openEmbedFromPopoverRecord(record, termElement, activePopover);
     },
     onChangeRecord: (record, activePopover) => {
-      warmEmbedFrameForRecord(activePopover, record);
+      const trusted = resolveTrustedPopoverEmbed(record, activePopover);
+      if (trusted) {
+        warmEmbedFrameForRecord(activePopover, trusted);
+      } else {
+        clearWarmedEmbedFrame(activePopover.ownerDocument);
+      }
     },
     onClose: (activePopover) => {
       clearWarmedEmbedFrame(activePopover.ownerDocument);
@@ -1260,7 +1367,13 @@ function openTermPopover(termElement: HTMLElement): void {
   if (widgetId) {
     popover.setAttribute(WIDGET_ID_ATTRIBUTE, widgetId);
   }
-  warmEmbedFrameForRecord(popover, primaryRecord);
+  const trustedPrimary = resolveTrustedPopoverEmbed(primaryRecord, popover);
+  if (trustedPrimary) {
+    warmEmbedFrameForRecord(popover, trustedPrimary);
+  } else {
+    // Remount may have left a prior term's warm frame if close teardown was skipped.
+    clearWarmedEmbedFrame(popover.ownerDocument);
+  }
 }
 
 function registeredRecordsForTerm(
@@ -1304,7 +1417,8 @@ function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverR
     id: registeredRecord.record.id,
     kind: registeredRecord.record.kind,
     title: registeredRecord.record.title,
-    href: registeredRecord.safeHref ?? registeredRecord.record.href,
+    // Never fall back to unsanitized record.href after failed sanitize.
+    href: registeredRecord.safeHref ?? '',
     embedHref: registeredRecord.safeEmbedHref,
     summary: registeredRecord.record.summary,
     category: registeredRecord.record.category,
@@ -1313,38 +1427,106 @@ function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverR
   };
 }
 
+/**
+ * Re-resolve popover event records through the install registry and sealed
+ * allowlist. Event-detail embed URLs are never used for navigation.
+ */
+function resolveTrustedPopoverEmbed(
+  record: TermPopoverRecord,
+  context: Element,
+): TrustedEmbedTarget | undefined {
+  const registered = lookupRegisteredRecord(record.id, context);
+  if (!registered?.safeEmbedHref) {
+    return undefined;
+  }
+  const embedHref = trustedEmbedSrc(registered.safeEmbedHref);
+  if (!embedHref) {
+    return undefined;
+  }
+  const href = registered.safeHref ? trustedEmbedSrc(registered.safeHref) : undefined;
+  return { embedHref, href };
+}
+
+function lookupRegisteredRecord(
+  recordId: string,
+  context: Element,
+): RegisteredTermRecord | undefined {
+  const widgetId = context.getAttribute(WIDGET_ID_ATTRIBUTE)
+    ?? context.closest(`[${WIDGET_ID_ATTRIBUTE}]`)?.getAttribute(WIDGET_ID_ATTRIBUTE)
+    ?? undefined;
+
+  if (widgetId) {
+    const byId = recordRegistry.get(registryKey(widgetId, recordId));
+    if (byId) {
+      return byId;
+    }
+  }
+
+  const contextKey = context.getAttribute(REGISTRY_KEY_ATTRIBUTE);
+  if (contextKey) {
+    const fromContext = recordRegistry.get(contextKey);
+    if (fromContext?.record.id === recordId) {
+      return fromContext;
+    }
+  }
+
+  // Unique global match only (multi-instance ambiguity → undefined).
+  const matches = Array.from(recordRegistry.entries())
+    .filter(([key]) => key.endsWith(`:${recordId}`))
+    .map(([, value]) => value);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLElement, popover: HTMLElement): void {
-  if (!record.embedHref) {
+  const trusted = resolveTrustedPopoverEmbed(record, popover);
+  if (!trusted) {
+    removeTermPopoverSurface(popover);
     return;
   }
 
-  const frame = consumeWarmedEmbedFrame(popover, record, anchor)
-    ?? popover.ownerDocument.createElement('dao-modal-frame') as DaoModalFrameElement;
-
-  if (!frame.isConnected) {
-    frame.setAttribute('src', record.embedHref);
-    if (record.href) {
-      frame.setAttribute('fallback-href', record.href);
+  const doc = popover.ownerDocument;
+  // Total take: always clears warm map; mismatch orphans are removed inside take.
+  let frame = takeWarmedEmbedFrame(popover, trusted, anchor);
+  if (!frame) {
+    frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+    if (!frame.loadTrusted(trusted.embedHref, {
+      fallbackHref: trusted.href,
+      returnFocus: anchor,
+    })) {
+      removeTermPopoverSurface(popover);
+      return;
     }
-    frame.setReturnFocusElement(anchor);
     copyOwnershipAttributes(popover, frame);
-    popover.ownerDocument.body.append(frame);
+    doc.body.append(frame);
   }
 
-  popover.remove();
+  // popover.remove skips close event — clear any residual warm ownership explicitly.
+  removeTermPopoverSurface(popover);
 }
 
 function removeTransientElements(): void {
   removeMountedTermPopovers(document);
   clearWarmedEmbedFrame(document);
-  document.querySelectorAll('dao-modal-frame').forEach((element) => element.remove());
+  document.querySelectorAll('dao-modal-frame').forEach((element) => {
+    removeModalFrameElement(element);
+  });
 }
 
 function removeTransientElementsForInstance(instanceId: string): void {
+  const warm = warmedEmbedFrames.get(document);
+  if (warm?.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+    clearWarmedEmbedFrame(document);
+  }
+
   document.querySelectorAll('dao-term-popover, dao-modal-frame').forEach((element) => {
-    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
-      element.remove();
+    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) !== instanceId) {
+      return;
     }
+    if (element.tagName.toLowerCase() === 'dao-modal-frame') {
+      removeModalFrameElement(element);
+      return;
+    }
+    removeTermPopoverSurface(element as HTMLElement);
   });
 }
 
@@ -1370,27 +1552,29 @@ function copyOwnershipAttributes(source: Element, target: Element): void {
   }
 }
 
-function allowedRecordOrigins(
-  origin: string,
-  canonicalOrigin: string,
-  appOrigin: string,
-  assetOrigin?: string,
-): ReadonlySet<string> {
-  const origins = new Set<string>();
-  addAllowedOrigin(origins, origin);
-  addAllowedOrigin(origins, canonicalOrigin);
-  addAllowedOrigin(origins, appOrigin);
-  if (assetOrigin) {
-    addAllowedOrigin(origins, assetOrigin);
+function sealTrustedEmbedOrigins(origins: ReadonlySet<string>): void {
+  // Prefer live window state so re-imported modules and pre-registered custom
+  // elements share one allowlist. Only admissible origins may enter the seal.
+  const liveState = getWidgetState();
+  for (const origin of origins) {
+    if (!isAdmissibleDeclaredOrigin(origin) && !isTrustedProductOrigin(origin)) {
+      continue;
+    }
+    liveState.sealedTrustedEmbedOrigins.add(origin);
   }
-  return origins;
 }
 
-function addAllowedOrigin(origins: Set<string>, value: string): void {
-  const safeUrl = sanitizeHttpUrl(value);
-  if (safeUrl) {
-    origins.add(new URL(safeUrl).origin);
+function getSealedTrustedEmbedOrigins(): ReadonlySet<string> {
+  return getWidgetState().sealedTrustedEmbedOrigins;
+}
+
+/** Fail-closed embed URL check against the sealed install allowlist. */
+function trustedEmbedSrc(value: string | undefined | null): string | undefined {
+  const sealed = getSealedTrustedEmbedOrigins();
+  if (sealed.size === 0) {
+    return undefined;
   }
+  return sanitizeHttpUrl(value ?? undefined, { allowedOrigins: sealed });
 }
 
 function sanitizeRecordLink(
@@ -1538,6 +1722,10 @@ function escapeHtml(value: string): string {
 function getWidgetState(): WidgetState {
   const existingState = window[STATE_KEY];
   if (existingState) {
+    // Migrate older state shapes (pre-sealed-allowlist) in place.
+    if (!existingState.sealedTrustedEmbedOrigins) {
+      existingState.sealedTrustedEmbedOrigins = new Set();
+    }
     return existingState;
   }
 
@@ -1545,6 +1733,7 @@ function getWidgetState(): WidgetState {
     instances: new Map(),
     recordRegistry: new Map(),
     nextInstanceId: 0,
+    sealedTrustedEmbedOrigins: new Set(),
   };
   window[STATE_KEY] = nextState;
   return nextState;

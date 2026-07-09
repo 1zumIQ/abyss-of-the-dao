@@ -54,7 +54,9 @@ export type StreamingHighlightControllerOptions = {
   budget?: Partial<HighlightSafetyBudget>;
   debug?: boolean;
   /**
-   * Called around DOM mutation batches so the host can pause its MutationObserver.
+   * Host-provided DOM write boundary (e.g. pause MutationObserver).
+   * The controller wraps this and re-snapshots the active stream when host text
+   * diverges during the write window (concurrent append while observer is paused).
    * Not re-entrant — never nest withDomWrite calls.
    */
   withDomWrite?<T>(write: () => T): T;
@@ -139,8 +141,60 @@ export function createStreamingHighlightController(
     ),
   };
 
-  const withDomWrite = options.withDomWrite ?? (<T>(write: () => T) => write());
+  const hostWithDomWrite = options.withDomWrite ?? (<T>(write: () => T) => write());
   const applySpans = options.applySpans ?? applyCommittedSpans;
+
+  // Late-bound after scheduler exists.
+  let recoverActiveStreamAfterDomWrite = (_reason: string): void => {};
+
+  /**
+   * Host write boundary + controller-owned stream recovery when, during the
+   * write window (observer typically disconnected):
+   * - stream-root textContent diverges (concurrent host append), or
+   * - live widget terms appear from the inner write then disappear under stable
+   *   text (same-text structural rewrite after apply, e.g. innerHTML restamp).
+   * Pure highlight applies preserve both text and terms → no redundant reprocess.
+   */
+  const withDomWrite = <T>(write: () => T): T => {
+    const streamId = activeStreamingMessageId;
+    // Prefer rootsByMessageId (already populated by processRoot) — avoid binding
+    // lookups that can throw or miss during the write boundary.
+    const streamRoot = streamId === undefined ? undefined : rootsByMessageId.get(streamId);
+    const textBefore = streamRoot?.textContent ?? null;
+    let sawTermsAfterInnerWrite = Boolean(
+      streamRoot && hasWidgetTerms(streamRoot, options.widgetId),
+    );
+    try {
+      // Peek terms immediately after the inner write and before host post-write work
+      // (host wrappers typically run mutations after calling `write()`).
+      return hostWithDomWrite(() => {
+        const result = write();
+        if (streamId !== undefined) {
+          const root = rootsByMessageId.get(streamId);
+          sawTermsAfterInnerWrite = Boolean(root && hasWidgetTerms(root, options.widgetId));
+        }
+        return result;
+      });
+    } finally {
+      // Never `return` from finally — it would replace the try return value with undefined.
+      if (streamId !== undefined && !disposed) {
+        const rootAfter = rootsByMessageId.get(streamId);
+        const textAfter = rootAfter?.textContent ?? null;
+        const hadTermsAfter = Boolean(
+          rootAfter && hasWidgetTerms(rootAfter, options.widgetId),
+        );
+        const textDiverged = textBefore !== null && textAfter !== null && textBefore !== textAfter;
+        // Same-text host rewrite that dropped dao-term nodes after our apply.
+        const termsDroppedStableText = sawTermsAfterInnerWrite
+          && !hadTermsAfter
+          && textBefore !== null
+          && textAfter === textBefore;
+        if (textDiverged || termsDroppedStableText) {
+          recoverActiveStreamAfterDomWrite('after-dom-write');
+        }
+      }
+    }
+  };
 
   /** True while generation is live for this message (not final-flush end bookkeeping). */
   const isStreamStillLive = (mode: HighlightAdvanceMode, messageId: number): boolean =>
@@ -394,6 +448,12 @@ export function createStreamingHighlightController(
     },
   });
 
+  recoverActiveStreamAfterDomWrite = (reason: string): void => {
+    if (disposed || activeStreamingMessageId === undefined) {
+      return;
+    }
+    scheduler.requestAfterDomCommit(activeStreamingMessageId, reason);
+  };
   const stopToken = options.eventBridge.onToken(() => {
     const fromProcessor = options.binding.activeStreamingMessageId();
 

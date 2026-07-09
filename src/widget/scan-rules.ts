@@ -20,7 +20,7 @@ export type ScanRules = {
   skip: ScanSkipRule[];
 };
 
-type ScanBoundary = Document | DocumentFragment | Element;
+export type ScanBoundary = Document | DocumentFragment | Element;
 
 export type CompiledScanRootRule = ScanRootRule & {
   matches(element: Element): boolean;
