@@ -113,6 +113,10 @@ class DaoTermElement extends HTMLElement {
 
   connectedCallback(): void {
     this.render();
+    // Light DOM may not be fully assigned when connected; re-sync label after settle.
+    queueMicrotask(() => {
+      this.syncAccessibilityLabel();
+    });
   }
 
   focus(options?: FocusOptions): void {

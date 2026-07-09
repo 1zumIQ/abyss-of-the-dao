@@ -7,7 +7,8 @@ import {
 import {
   applyCommittedSpans,
   unwrapWidgetTerms,
-  WIDGET_ID_ATTRIBUTE,
+  type ApplyCommittedSpansOptions,
+  type ApplyResult,
 } from './highlight-dom-applier';
 import {
   createHighlightSnapshotScheduler,
@@ -50,12 +51,18 @@ export type StreamingHighlightControllerOptions = {
   debug?: boolean;
   /**
    * Called around DOM mutation batches so the host can pause its MutationObserver.
+   * Not re-entrant — never nest withDomWrite calls.
    */
   withDomWrite?<T>(write: () => T): T;
   /**
    * Enrich newly created dao-term nodes (registry keys, kind attributes, …).
    */
   stampTerms?(root: Element): void;
+  /**
+   * Optional apply implementation (defaults to applyCommittedSpans).
+   * Minimal seam for tests that need forced fail-then-succeed apply sequences.
+   */
+  applySpans?(options: ApplyCommittedSpansOptions): ApplyResult;
 };
 
 const ANON_MESSAGE_ID_BASE = -1_000_000_000;
@@ -63,6 +70,14 @@ const ANON_MESSAGE_ID_BASE = -1_000_000_000;
 /**
  * Owns message-level highlight state and drives the unified
  * snapshot → match → apply pipeline for stream and non-stream paths.
+ *
+ * processMessage lifecycle invariants (I1–I6):
+ * I1  Snapshot-first, non-destructive (no unwrap before extract).
+ * I2  No DOM write on non-ok extraction.
+ * I3  Apply is atomic for widget terms and host content integrity.
+ * I4  State commit only after successful apply or needsApply no-op.
+ * I5  One-shot reconcile retry only (absorbed Issue 8).
+ * I6  Terminal failure preserves stream-still-live streamingActive.
  */
 export function createStreamingHighlightController(
   options: StreamingHighlightControllerOptions,
@@ -85,28 +100,43 @@ export function createStreamingHighlightController(
   };
 
   const withDomWrite = options.withDomWrite ?? (<T>(write: () => T) => write());
+  const applySpans = options.applySpans ?? applyCommittedSpans;
+
+  /** True while generation is live for this message (not final-flush end bookkeeping). */
+  const isStreamStillLive = (mode: HighlightAdvanceMode, messageId: number): boolean =>
+    mode === 'streaming'
+    || (mode !== 'final-flush' && activeStreamingMessageId === messageId);
+
+  /** Clear active stream id and force state.streamingActive false for this message. */
+  const endStreamingBookkeeping = (messageId: number): void => {
+    if (activeStreamingMessageId === messageId) {
+      activeStreamingMessageId = undefined;
+    }
+    const previous = states.get(messageId);
+    if (previous?.streamingActive) {
+      states.set(messageId, { ...previous, streamingActive: false });
+    }
+  };
 
   const processMessage = (
     messageId: number,
     root: Element,
     mode: HighlightAdvanceMode,
-    reason: string,
+    _reason: string,
   ): void => {
     if (disposed) {
       return;
     }
 
-    // Always snapshot host text without our wrappers so coordinates stay stable and
-    // skip rules never hide already-highlighted light DOM content.
-    const extraction = withDomWrite(() => {
-      unwrapWidgetTerms(root, options.widgetId);
-      return extractNormalizedTextSnapshot(root, {
-        scanRules: options.scanRules,
-        budget,
-        widgetId: options.widgetId,
-      });
+    // Phase A — Non-destructive snapshot (I1). Own dao-term is transparent via widgetId.
+    // Do NOT unwrap before extract.
+    const extraction = extractNormalizedTextSnapshot(root, {
+      scanRules: options.scanRules,
+      budget,
+      widgetId: options.widgetId,
     });
 
+    // Phase A failure — diagnostic-only state updates (I2).
     if (extraction.status === 'skipped') {
       const previous = states.get(messageId);
       if (previous) {
@@ -117,26 +147,20 @@ export function createStreamingHighlightController(
 
     if (extraction.status === 'budget-exceeded') {
       const previous = states.get(messageId);
-      states.set(messageId, {
-        messageId,
-        streamingActive: mode === 'streaming',
-        lastSnapshot: previous?.lastSnapshot ?? {
-          aggregateText: '',
-          matchableRuns: [],
-          versionToken: 'budget-exceeded',
-        },
-        committedSpans: previous?.committedSpans ?? [],
-        lastStableBoundaryByRunId: previous?.lastStableBoundaryByRunId ?? {},
-        lastAppliedVersionToken: previous?.lastAppliedVersionToken,
-        lastSkipReason: extraction.reason,
-        lastFallbackReason: reason,
-      });
+      if (previous) {
+        states.set(messageId, {
+          ...previous,
+          lastSkipReason: extraction.reason,
+          lastFallbackReason: extraction.reason,
+        });
+      }
       if (options.debug) {
         console.warn('DaoYuanTermWidget snapshot budget exceeded', extraction.reason);
       }
       return;
     }
 
+    // Phase B — Pure advance.
     const previous = states.get(messageId);
     const advanced = advanceHighlightState({
       messageId,
@@ -147,48 +171,84 @@ export function createStreamingHighlightController(
       maxMatches: budget.maxMatchesPerMessage,
     });
 
-    let nextState = advanced.state;
-    if (mode === 'streaming') {
-      nextState = { ...nextState, streamingActive: true };
-    }
-
-    if (advanced.spans.length === 0) {
-      // Already unwrapped for snapshot extraction; nothing to reapply.
-      states.set(messageId, markHighlightApplied(nextState, extraction.snapshot.versionToken));
+    // Phase C — No-op commit when DOM already matches desired spans (I4a / Issue 5).
+    // Branch only on needsApply — never skip apply solely because spans.length === 0.
+    // Residual (run-based versionToken): same-text host wipe that destroys dao-term but
+    // keeps aggregate/run shape yields needsApply false here — accepted design tradeoff;
+    // pure-append growth still force-applies. Do not reintroduce token-blind pure-append skip.
+    // Optional later: live-DOM proof before no-op (deferred RFC).
+    if (!advanced.needsApply) {
+      let nextState = advanced.state;
+      if (isStreamStillLive(mode, messageId)) {
+        nextState = { ...nextState, streamingActive: true };
+      }
+      nextState = markHighlightApplied(nextState, extraction.snapshot.versionToken);
+      states.set(messageId, nextState);
       return;
     }
 
-    // We always unwrap before snapshot, so reapply whenever there are committed spans.
-    const applyResult = withDomWrite(() => applyCommittedSpans({
-      root,
-      snapshot: extraction.snapshot,
-      spans: advanced.spans,
-      widgetId: options.widgetId,
-      budget,
-    }));
+    // Phase D — Atomic apply (I3). Single withDomWrite; never nest.
+    // spans may be empty → unwrap-only success when live terms must be cleared.
+    // stampTerms runs inside the write so attribute enrichment is observer-paused.
+    const applyResult = withDomWrite(() => {
+      const result = applySpans({
+        root,
+        snapshot: extraction.snapshot,
+        spans: advanced.spans,
+        widgetId: options.widgetId,
+        budget,
+      });
+      if (result.status === 'applied') {
+        try {
+          options.stampTerms?.(root);
+        } catch {
+          // Enrichment must not undo a successful apply; state still commits below.
+        }
+      }
+      return result;
+    });
 
     if (applyResult.status === 'applied') {
-      nextState = markHighlightApplied(nextState, applyResult.versionToken);
-      options.stampTerms?.(root);
+      // I4: commit barrier first — live terms already match advanced.spans.
+      let nextState = markHighlightApplied(advanced.state, applyResult.versionToken);
+      // Stream-still-live includes successful reconcile retry mid-stream (Issue 4).
+      if (isStreamStillLive(mode, messageId)) {
+        nextState = { ...nextState, streamingActive: true };
+      }
       states.set(messageId, nextState);
       return;
     }
 
-    if (applyResult.status === 'reapply-needed' || applyResult.status === 'fallback-needed') {
-      // Message-local fallback: full reconcile once more with fresh snapshot.
-      if (mode !== 'reconcile') {
-        processMessage(messageId, root, 'reconcile', applyResult.reason);
-        return;
-      }
-      nextState = {
-        ...nextState,
-        lastFallbackReason: applyResult.reason,
-        lastSkipReason: applyResult.reason,
-      };
-      states.set(messageId, nextState);
-      if (options.debug) {
-        console.warn('DaoYuanTermWidget apply fallback failed', applyResult.reason);
-      }
+    // Apply failure — applier already cleaned terms + restored content.
+    // Defensive sequential unwrap (not nested inside the apply withDomWrite).
+    withDomWrite(() => {
+      unwrapWidgetTerms(root, options.widgetId);
+    });
+
+    // I5 / absorbed Issue 8: one-shot reconcile retry only.
+    if (mode !== 'reconcile') {
+      processMessage(messageId, root, 'reconcile', applyResult.reason);
+      return;
+    }
+
+    // Terminal failure: DOM is clean (no widget terms). State must match DOM (I4).
+    // I6: preserve streaming only while this message is still the active stream id.
+    // Do NOT re-promote from previous.streamingActive (would stick after generation-stopped).
+    // final-flush / generation-stopped clear activeStreamingMessageId before process so
+    // terminal after end-of-stream bookkeeping yields streamingActive false.
+    const streamStillActive = activeStreamingMessageId === messageId;
+
+    states.set(messageId, {
+      ...advanced.state,
+      streamingActive: streamStillActive,
+      committedSpans: [],
+      pendingTail: advanced.state.pendingTail,
+      lastAppliedVersionToken: undefined,
+      lastFallbackReason: applyResult.reason,
+      lastSkipReason: applyResult.reason,
+    });
+    if (options.debug) {
+      console.warn('DaoYuanTermWidget apply fallback failed', applyResult.reason);
     }
   };
 
@@ -253,20 +313,19 @@ export function createStreamingHighlightController(
       processMessage(messageId, root, 'reconcile', reason);
     },
     onFinalFlush(messageId) {
+      // End stream bookkeeping before process so terminal I6 cannot re-promote
+      // streamingActive after generation ended (sticky-streaming bug).
+      endStreamingBookkeeping(messageId);
       const root = resolveRootForMessageId(messageId)
         ?? options.binding.latestEligibleRoot();
       if (!root) {
         states.delete(messageId);
         rootsByMessageId.delete(messageId);
-        if (activeStreamingMessageId === messageId) {
-          activeStreamingMessageId = undefined;
-        }
         return;
       }
       processMessage(messageId, root, 'final-flush', 'generation-ended');
-      if (activeStreamingMessageId === messageId) {
-        activeStreamingMessageId = undefined;
-      }
+      // Canonical final-flush always ends streaming, even if process re-set flags.
+      endStreamingBookkeeping(messageId);
     },
     onRootReconcile(root, reason) {
       processRoot(root, 'reconcile', reason);
@@ -287,13 +346,14 @@ export function createStreamingHighlightController(
     }
 
     activeStreamingMessageId = messageId;
-    scheduler.markStreaming(messageId);
     // Bookkeeping only — actual snapshot waits for DOM commit (MutationObserver).
     // Still schedule a soft after-dom so hosts without mutations can settle on microtask.
     scheduler.requestAfterDomCommit(messageId, 'stream-token');
   });
 
   const stopEnded = options.eventBridge.onEnded((messageId) => {
+    // Keep id long enough for scheduler to resolve the root, then final-flush
+    // clears streaming bookkeeping before processMessage (see onFinalFlush).
     activeStreamingMessageId = messageId;
     scheduler.requestFinalFlush(messageId);
   });
@@ -301,12 +361,14 @@ export function createStreamingHighlightController(
   const stopStopped = options.eventBridge.onStopped(() => {
     const messageId = activeStreamingMessageId
       ?? options.binding.activeStreamingMessageId();
-    scheduler.clearStreaming(messageId);
     if (messageId !== undefined) {
+      // End stream first so best-effort reconcile cannot stick streamingActive.
+      endStreamingBookkeeping(messageId);
       // Best-effort reconcile — not the canonical final commit signal.
       scheduler.requestReconcile(messageId, 'generation-stopped');
+    } else {
+      activeStreamingMessageId = undefined;
     }
-    activeStreamingMessageId = undefined;
   });
 
   const stopInvalidated = options.eventBridge.onMessageInvalidated((messageId) => {
@@ -350,7 +412,6 @@ export function createStreamingHighlightController(
           const streaming = states.get(messageId)?.streamingActive
             || activeStreamingMessageId === messageId;
           if (streaming) {
-            scheduler.markStreaming(messageId);
             scheduler.requestAfterDomCommit(messageId, 'mutation');
             continue;
           }
@@ -388,15 +449,4 @@ function normalizeMaxMatches(value: number | undefined, fallback: number): numbe
     return value > 0 ? Number.POSITIVE_INFINITY : 0;
   }
   return Math.max(0, Math.trunc(value));
-}
-
-export function isWidgetOwnedMutationTarget(node: Node, widgetId: string): boolean {
-  if (!(node instanceof Element)) {
-    return false;
-  }
-  const tagName = node.tagName.toLowerCase();
-  if (tagName === 'dao-term-popover' || tagName === 'dao-modal-frame') {
-    return true;
-  }
-  return node.getAttribute(WIDGET_ID_ATTRIBUTE) === widgetId;
 }

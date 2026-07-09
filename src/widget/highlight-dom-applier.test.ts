@@ -1,12 +1,13 @@
 import { describe, expect, it, beforeEach } from '@jest/globals';
 import {
   applyCommittedSpans,
+  compareSpansForApply,
   unwrapTermElement,
   unwrapWidgetTerms,
 } from './highlight-dom-applier';
 import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
-import { advanceHighlightState } from './incremental-highlight-core';
+import { advanceHighlightState, type CommittedTermSpan } from './incremental-highlight-core';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from './term-index';
 
@@ -152,5 +153,349 @@ describe('highlight-dom-applier', () => {
     });
 
     expect(applied.status).toBe('fallback-needed');
+    expect(root.querySelector('dao-term')).toBeNull();
+  });
+
+  it('rolls back all terms on mid-loop wrap failure', () => {
+    document.body.innerHTML = '<div id="message">林雪与境界体系</div>';
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    const multiIndex: TermIndex = {
+      ...termIndex,
+      records: [
+        termIndex.records[0],
+        {
+          id: 'lore:境界体系:1',
+          kind: 'lore',
+          title: '境界体系',
+          terms: ['境界体系'],
+          summary: '境界',
+          href: 'https://daoyuan.mayuworld.com/v52/lore/jingjie',
+          embedHref: 'https://daoyuan.mayuworld.com/embed/v52/lore/jingjie',
+          priority: 20,
+        },
+      ],
+    };
+    const multiMatcher = createTermMatcher(multiIndex);
+    const advanced = advanceHighlightState({
+      messageId: 1,
+      snapshot: extraction.snapshot,
+      matcher: multiMatcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    expect(advanced.spans.length).toBeGreaterThanOrEqual(2);
+
+    // Budget allows constructive unwrap (0 terms) + first wrap only.
+    const applied = applyCommittedSpans({
+      root,
+      snapshot: extraction.snapshot,
+      spans: advanced.spans,
+      widgetId: 'w1',
+      budget: { maxApplyOperationsPerMessage: 1 },
+    });
+
+    expect(applied.status).toBe('fallback-needed');
+    expect(root.querySelectorAll('dao-term')).toHaveLength(0);
+    expect(root.textContent).toContain('林雪');
+    expect(root.textContent).toContain('境界体系');
+  });
+
+  it('restores host text when insertNode fails after extractContents', () => {
+    document.body.innerHTML = '<div id="message">林雪出现</div>';
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    const advanced = advanceHighlightState({
+      messageId: 1,
+      snapshot: extraction.snapshot,
+      matcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+
+    const originalInsertNode = Range.prototype.insertNode;
+    let insertCalls = 0;
+    Range.prototype.insertNode = function insertNode(this: Range, node: Node) {
+      insertCalls += 1;
+      if (insertCalls === 1) {
+        throw new Error('simulated insert failure');
+      }
+      return originalInsertNode.call(this, node);
+    };
+
+    try {
+      const applied = applyCommittedSpans({
+        root,
+        snapshot: extraction.snapshot,
+        spans: advanced.spans,
+        widgetId: 'w1',
+      });
+
+      expect(applied.status).toBe('fallback-needed');
+      expect(root.querySelector('dao-term')).toBeNull();
+      expect(root.textContent).toBe('林雪出现');
+    } finally {
+      Range.prototype.insertNode = originalInsertNode;
+    }
+  });
+
+  it('restores multi-node extracted content when anchors disconnect after insert failure', () => {
+    document.body.innerHTML = `
+      <div id="message">
+        <span class="text_segment">林</span><span class="text_segment">雪</span>出现
+      </div>
+    `;
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    const advanced = advanceHighlightState({
+      messageId: 1,
+      snapshot: extraction.snapshot,
+      matcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    expect(advanced.spans.some((span) => span.text === '林雪')).toBe(true);
+
+    const originalInsertNode = Range.prototype.insertNode;
+    const originalIsConnected = Object.getOwnPropertyDescriptor(Node.prototype, 'isConnected');
+    let forceDisconnectAnchors = false;
+    Object.defineProperty(Node.prototype, 'isConnected', {
+      configurable: true,
+      get(this: Node) {
+        if (forceDisconnectAnchors && this.nodeType === Node.TEXT_NODE) {
+          return false;
+        }
+        return originalIsConnected?.get?.call(this) ?? true;
+      },
+    });
+
+    Range.prototype.insertNode = function insertNode(this: Range, node: Node) {
+      // After extract, pretend range anchors disconnected so restore must use parent/root.
+      forceDisconnectAnchors = true;
+      throw new Error('simulated multi-node insert failure');
+    };
+
+    try {
+      const before = root.textContent?.replace(/\s+/g, '') ?? '';
+      const applied = applyCommittedSpans({
+        root,
+        snapshot: extraction.snapshot,
+        spans: advanced.spans,
+        widgetId: 'w1',
+      });
+
+      expect(applied.status).toBe('fallback-needed');
+      expect(root.querySelector('dao-term')).toBeNull();
+      expect((root.textContent ?? '').replace(/\s+/g, '')).toBe(before);
+      expect(root.textContent).toContain('林');
+      expect(root.textContent).toContain('雪');
+    } finally {
+      Range.prototype.insertNode = originalInsertNode;
+      if (originalIsConnected) {
+        Object.defineProperty(Node.prototype, 'isConnected', originalIsConnected);
+      }
+    }
+  });
+
+  it('sorts apply order by absolute document offset, not runId lexicography', () => {
+    document.body.innerHTML = '<div id="message">甲<br>乙</div>';
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    // Fabricate multi-run spans with lexicographically inverted run ids.
+    const left: CommittedTermSpan = {
+      runId: 'run-10',
+      start: 0,
+      end: 1,
+      text: '甲',
+      recordId: 'a',
+    };
+    const right: CommittedTermSpan = {
+      runId: 'run-2',
+      start: 0,
+      end: 1,
+      text: '乙',
+      recordId: 'b',
+    };
+
+    // Patch snapshot run ids so absolute offsets still resolve.
+    const snapshot = {
+      ...extraction.snapshot,
+      matchableRuns: extraction.snapshot.matchableRuns.map((run, index) => ({
+        ...run,
+        id: index === 0 ? 'run-10' : 'run-2',
+      })),
+    };
+
+    // Descending absolute offset: run-2 (乙, later in doc) before run-10 (甲).
+    expect(compareSpansForApply(snapshot, left, right)).toBeGreaterThan(0);
+    expect(compareSpansForApply(snapshot, right, left)).toBeLessThan(0);
+  });
+
+  it('unwraps only and reports applied when spans are empty', () => {
+    document.body.innerHTML = '<div id="message">林雪</div>';
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    const advanced = advanceHighlightState({
+      messageId: 1,
+      snapshot: extraction.snapshot,
+      matcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    applyCommittedSpans({
+      root,
+      snapshot: extraction.snapshot,
+      spans: advanced.spans,
+      widgetId: 'w1',
+    });
+    expect(root.querySelector('dao-term')).not.toBeNull();
+
+    const cleared = applyCommittedSpans({
+      root,
+      snapshot: extraction.snapshot,
+      spans: [],
+      widgetId: 'w1',
+    });
+
+    expect(cleared.status).toBe('applied');
+    if (cleared.status === 'applied') {
+      expect(cleared.appliedSpanCount).toBe(0);
+    }
+    expect(root.querySelector('dao-term')).toBeNull();
+    expect(root.textContent).toBe('林雪');
+  });
+
+  it('completes failure cleanup even when constructive budget is tight', () => {
+    document.body.innerHTML = '<div id="message">林雪林雪</div>';
+    const root = document.querySelector('#message')!;
+    const extraction = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(extraction.status).toBe('ok');
+    if (extraction.status !== 'ok') {
+      return;
+    }
+
+    const advanced = advanceHighlightState({
+      messageId: 1,
+      snapshot: extraction.snapshot,
+      matcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+
+    // Seed two terms first.
+    applyCommittedSpans({
+      root,
+      snapshot: extraction.snapshot,
+      spans: advanced.spans,
+      widgetId: 'w1',
+    });
+    expect(root.querySelectorAll('dao-term').length).toBeGreaterThan(0);
+
+    // Budget of 0 cannot constructively unwrap; failure path still cleans all terms.
+    const applied = applyCommittedSpans({
+      root,
+      snapshot: extraction.snapshot,
+      spans: advanced.spans,
+      widgetId: 'w1',
+      budget: { maxApplyOperationsPerMessage: 0 },
+    });
+
+    expect(applied.status).toBe('fallback-needed');
+    expect(root.querySelectorAll('dao-term')).toHaveLength(0);
+    expect(root.textContent).toBe('林雪林雪');
+  });
+
+  it('reapplies fade multi-span after snapshot-with-terms (own dao-term transparency)', () => {
+    const shortMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        terms: ['林雪', '广寒宫圣女'],
+      }],
+    });
+    document.body.innerHTML = `<div id="message">${[
+      '<span class="text_segment">广</span>',
+      '<span class="text_segment">寒</span>',
+      '<span class="text_segment">宫</span>',
+      '<span class="text_segment">圣</span>',
+      '<span class="text_segment">女</span>',
+      '<span class="text_segment">。。。。。</span>',
+    ].join('')}</div>`;
+    const root = document.querySelector('#message')!;
+
+    const firstSnap = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(firstSnap.status).toBe('ok');
+    if (firstSnap.status !== 'ok') {
+      return;
+    }
+    const firstAdvance = advanceHighlightState({
+      messageId: 1,
+      snapshot: firstSnap.snapshot,
+      matcher: shortMatcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    const firstApply = applyCommittedSpans({
+      root,
+      snapshot: firstSnap.snapshot,
+      spans: firstAdvance.spans,
+      widgetId: 'w1',
+    });
+    expect(firstApply.status).toBe('applied');
+    expect(root.querySelector('dao-term')?.textContent).toBe('广寒宫圣女');
+
+    // Snapshot-first re-extract must still see term text (own dao-term not a skip hit).
+    const secondSnap = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(secondSnap.status).toBe('ok');
+    if (secondSnap.status !== 'ok') {
+      return;
+    }
+    expect(secondSnap.snapshot.aggregateText).toContain('广寒宫圣女');
+
+    const secondAdvance = advanceHighlightState({
+      messageId: 1,
+      previous: {
+        ...firstAdvance.state,
+        lastAppliedVersionToken: firstSnap.snapshot.versionToken,
+        committedSpans: firstAdvance.spans,
+      },
+      snapshot: secondSnap.snapshot,
+      matcher: shortMatcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    const secondApply = applyCommittedSpans({
+      root,
+      snapshot: secondSnap.snapshot,
+      spans: secondAdvance.spans,
+      widgetId: 'w1',
+    });
+    expect(secondApply.status).toBe('applied');
+    expect(root.querySelector('dao-term')?.textContent).toBe('广寒宫圣女');
   });
 });

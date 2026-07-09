@@ -162,8 +162,13 @@ function walkForSegments(
     }
 
     const value = textNode.nodeValue ?? '';
-    // Preserve old TreeWalker semantics: whitespace-only text nodes are invisible to matching.
+    // Whitespace-only text nodes are not matchable content, but must split runs when they
+    // sit between matchable segments (old per-text-node semantics).
     if (!value.trim()) {
+      if (segments.length > 0) {
+        const last = segments[segments.length - 1];
+        last.boundaryAfter = strongerBoundary(last.boundaryAfter, 'forced-break');
+      }
       return 'ok';
     }
 
@@ -250,13 +255,31 @@ function walkChildren(
   let nextEntryBoundary = entryBoundary;
   for (const child of Array.from(element.childNodes)) {
     const beforeCount = segments.length;
+    const boundaryAfterBefore = segments.length > 0
+      ? segments[segments.length - 1].boundaryAfter
+      : undefined;
     const result = walkForSegments(root, child, scanRules, segments, budget, nextEntryBoundary, widgetId);
     if (result !== 'ok') {
       return result;
     }
     if (segments.length > beforeCount) {
-      // Subsequent siblings continue with transparent adjacency unless a child forced a stronger exit.
+      // Subsequent siblings continue with transparent adjacency unless a later gap forces a break.
       nextEntryBoundary = 'transparent';
+      continue;
+    }
+    // Whitespace-only text gaps emit no segment but must force a break for the next sibling.
+    // Also promote when a nested walk strengthened last.boundaryAfter to forced-break
+    // without emitting segments (e.g. whitespace inside a transparent host).
+    if (segments.length > 0) {
+      const last = segments[segments.length - 1];
+      if (
+        (child.nodeType === Node.TEXT_NODE && !(child.nodeValue ?? '').trim())
+        || (boundaryAfterBefore !== undefined
+          && last.boundaryAfter === 'forced-break'
+          && boundaryAfterBefore !== 'forced-break')
+      ) {
+        nextEntryBoundary = strongerBoundary(nextEntryBoundary, 'forced-break');
+      }
     }
   }
   return 'ok';
@@ -318,11 +341,15 @@ function buildVersionToken(
   segments: readonly NormalizedTextSegment[],
   matchableRuns: readonly MatchableTextRun[],
 ): string {
-  const structure = segments
-    .map((segment) => `${segment.boundaryBefore[0]}${segment.text.length}${segment.boundaryAfter[0]}`)
-    .join(',');
-  const runShape = matchableRuns.map((run) => `${run.start}:${run.end}`).join('|');
-  return `${aggregateText.length}:${hashString(`${aggregateText}\n${structure}\n${runShape}`)}`;
+  // Token must be stable across transparent host splits (own dao-term, text_segment)
+  // so snapshot-first re-extract after apply matches the pre-apply token (Issue 5).
+  // Matchable runs already encode forced/semantic boundaries; segment micro-structure
+  // is intentionally excluded so bare / with-terms / after-unwrap agree.
+  void segments;
+  const runShape = matchableRuns
+    .map((run) => `${run.start}:${run.end}:${run.text}`)
+    .join('|');
+  return `${aggregateText.length}:${hashString(`${aggregateText}\n${runShape}`)}`;
 }
 
 function hashString(value: string): string {
@@ -352,7 +379,14 @@ function isSkippedElement(
   if (isOwnWidgetTerm(element, widgetId)) {
     return false;
   }
-  return scanRules.shouldSkipSelf(element) || scanRules.shouldSkipClosestAncestor(element);
+  // Node under test: both mode:self and mode:closest-ancestor (compiled helper
+  // starts matching at the element itself for closest-ancestor rules).
+  if (elementMatchesAnySkip(element, scanRules)) {
+    return true;
+  }
+  // Ancestor walk: only closest-ancestor rules. mode:self on a wrapper must not
+  // hide non-matching descendants. Own dao-term is transparent (not a skip hit).
+  return ancestorMatchesClosestAncestorSkip(element.parentElement, scanRules, widgetId);
 }
 
 function isSkippedTextContainer(
@@ -361,23 +395,63 @@ function isSkippedTextContainer(
   scanRules: CompiledScanRules,
   widgetId?: string,
 ): boolean {
-  // Walk up; own dao-term hosts are transparent so skip checks continue past them.
+  // Walk up from the text's parent; own dao-term hosts are transparent.
+  // Start node matches any mode; further ancestors match closest-ancestor only.
   let current: Element | null = element;
+  let isStart = true;
   while (current) {
     if (isOwnWidgetTerm(current, widgetId)) {
       if (current === root) {
         return false;
       }
       current = current.parentElement;
+      isStart = false;
       continue;
     }
-    if (scanRules.shouldSkipSelf(current) || scanRules.shouldSkipClosestAncestor(current, root)) {
+    if (isStart) {
+      if (elementMatchesAnySkip(current, scanRules)) {
+        return true;
+      }
+    } else if (elementMatchesClosestAncestorSkip(current, scanRules)) {
       return true;
     }
     if (current === root) {
       return false;
     }
     current = current.parentElement;
+    isStart = false;
   }
   return false;
+}
+
+function ancestorMatchesClosestAncestorSkip(
+  start: Element | null,
+  scanRules: CompiledScanRules,
+  widgetId?: string,
+): boolean {
+  let current: Element | null = start;
+  while (current) {
+    if (isOwnWidgetTerm(current, widgetId)) {
+      current = current.parentElement;
+      continue;
+    }
+    if (elementMatchesClosestAncestorSkip(current, scanRules)) {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
+/** Match any skip rule mode on this element (self or closest-ancestor). */
+function elementMatchesAnySkip(element: Element, scanRules: CompiledScanRules): boolean {
+  return scanRules.skip.some((rule) => rule.matches(element));
+}
+
+/** Match only mode:closest-ancestor skip rules on this element. */
+function elementMatchesClosestAncestorSkip(
+  element: Element,
+  scanRules: CompiledScanRules,
+): boolean {
+  return scanRules.skip.some((rule) => rule.mode === 'closest-ancestor' && rule.matches(element));
 }

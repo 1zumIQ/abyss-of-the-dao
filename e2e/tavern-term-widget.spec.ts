@@ -292,11 +292,36 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
     mes.append(body);
     chat.append(mes);
 
-    await import('/scripts/prod/latest/daoyuan-term-widget.runtime.min.js');
+    // Fixture-local short term index: max term length 5 → unstableSuffixLength 4.
+    // Avoids depending on the full v52 index's longest term for filler sizing.
+    const shortIndex = {
+      schemaVersion: 2,
+      sourceVersion: 'v52',
+      generatedAt: '2026-07-06T00:00:00.000Z',
+      canonicalOrigin: window.location.origin,
+      assetOrigin: window.location.origin,
+      appOrigin: window.location.origin,
+      records: [
+        {
+          id: 'character:林雪',
+          kind: 'character',
+          title: '林雪',
+          terms: ['林雪', '广寒宫圣女'],
+          summary: '广寒宫圣女',
+          href: `${window.location.origin}/v52/characters/linxue`,
+          embedHref: `${window.location.origin}/embed/v52/characters/linxue`,
+          priority: 10,
+        },
+      ],
+    };
+    const indexUrl = URL.createObjectURL(new Blob([JSON.stringify(shortIndex)], { type: 'application/json' }));
+
+    await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
     await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
       origin: window.location.origin,
+      indexUrl,
       scanRules: {
         roots: [{
           match: { type: 'selector', value: '#stream-mes .mes_text' },
@@ -333,33 +358,54 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
         .__streamFixtureBridge__
         .emit(eventName, ...eventArgs);
     }, [event, args] as const);
+    // Scheduler + MutationObserver both settle on microtasks; drain a few turns + macrotask.
     await page.evaluate(() => new Promise<void>((resolve) => {
-      queueMicrotask(() => resolve());
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          setTimeout(() => resolve(), 0);
+        });
+      });
     }));
   };
 
-  // Token before DOM write: bookkeeping only, no highlight yet.
-  await emit('stream_token_received');
-  await expect(page.locator('#stream-mes dao-term')).toHaveCount(0);
-
-  // Incomplete cross-token alias (广寒 → 广寒宫圣女) with fade wrappers must stay uncommitted.
-  await page.evaluate(() => {
+  // Drive stream steps in-page so MutationObserver + scheduler settle in the same turn
+  // as DOM writes (matches Tavern token-after-DOM more closely than split Playwright evaluates).
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
     const body = document.querySelector('#stream-mes .mes_text');
     if (!body) {
       throw new Error('Missing stream message body');
     }
+    const settle = async (): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        queueMicrotask(() => {
+          queueMicrotask(() => {
+            setTimeout(() => resolve(), 0);
+          });
+        });
+      });
+    };
+
+    // Token before DOM write: bookkeeping only, no highlight yet.
+    bridge.emit('stream_token_received');
+    await settle();
+    if (body.querySelectorAll('dao-term').length !== 0) {
+      throw new Error('Unexpected mid-token highlight before DOM write');
+    }
+
+    // Incomplete cross-token alias (广寒 → 广寒宫圣女) must stay uncommitted.
     body.innerHTML = '<span class="text_segment">广</span><span class="text_segment">寒</span>';
-  });
-  await emit('stream_token_received');
-  await expect.poll(async () => page.locator('#stream-mes dao-term').count()).toBe(0);
-
-  // Complete the longer term across fade wrappers + trailing text so the capability-derived stable window can commit mid-stream.
-  await page.evaluate(() => {
-    const body = document.querySelector('#stream-mes .mes_text');
-    if (!body) {
-      throw new Error('Missing stream message body');
+    bridge.emit('stream_token_received');
+    await settle();
+    if (body.querySelectorAll('dao-term').length !== 0) {
+      throw new Error('Incomplete 广寒 should not commit');
     }
-    const filler = '。'.repeat(20);
+
+    // Complete term + capability-sized filler. Short index: maxTermLength=5 → unstable=4 → filler 5.
+    const unstableSuffixLength = 4;
+    const filler = '。'.repeat(unstableSuffixLength + 1);
     body.innerHTML = [
       '<span class="text_segment">广</span>',
       '<span class="text_segment">寒</span>',
@@ -368,25 +414,51 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
       '<span class="text_segment">女</span>',
       `<span class="text_segment">${filler}</span>`,
     ].join('');
+    bridge.emit('stream_token_received');
+    await settle();
   });
-  await emit('stream_token_received');
 
   // Visible streaming highlight before generation end.
   await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女', { timeout: 5000 });
   await expect(page.locator('#stream-mes dao-term span.text_segment').first()).toBeVisible();
 
-  await emit('generation_ended', 99);
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
+    const settle = async (): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        queueMicrotask(() => {
+          queueMicrotask(() => {
+            setTimeout(() => resolve(), 0);
+          });
+        });
+      });
+    };
+    bridge.emit('generation_ended', 99);
+    await settle();
+  });
   await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女');
 
   // Non-pure-append rollback rewrites the message root only.
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
     const body = document.querySelector('#stream-mes .mes_text');
     if (!body) {
       throw new Error('Missing stream message body');
     }
     body.innerHTML = '林雪出现';
+    bridge.emit('message_updated', 99);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          setTimeout(() => resolve(), 0);
+        });
+      });
+    });
   });
-  await emit('message_updated', 99);
   await expect(page.locator('#stream-mes dao-term')).toHaveCount(1);
   await expect(page.locator('#stream-mes dao-term').first()).toHaveText('林雪');
 });
