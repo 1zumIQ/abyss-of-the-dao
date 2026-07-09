@@ -170,6 +170,33 @@
       font: inherit;
       inline-size: 100%;
     }
+
+    .c-fixture__npc {
+      align-items: center;
+      background: rgba(18, 20, 15, 0.52);
+      border: 0.0625rem dashed rgba(141, 211, 199, 0.36);
+      border-radius: 0.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.875rem 1rem;
+    }
+
+    .c-fixture__npc-label {
+      color: #aaa08c;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0;
+      line-height: 1.4;
+      margin: 0;
+      text-transform: uppercase;
+    }
+
+    .c-fixture__npc-name {
+      color: #f5f0e8;
+      font-size: 1rem;
+      line-height: 1.5;
+    }
   </style>
 </head>
 
@@ -212,6 +239,10 @@
           </div>
           <pre class="mes_text">林雪在代码块里不应被处理</pre>
           <textarea class="mes_text">林雪在输入框里不应被处理</textarea>
+        </div>
+        <div class="c-fixture__npc">
+          <p class="c-fixture__npc-label">Standalone host target</p>
+          <span id="fixture-npc-name" class="npc-name c-fixture__npc-name">林雪</span>
         </div>
       </section>
 

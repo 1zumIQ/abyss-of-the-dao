@@ -1,3 +1,4 @@
+import type { CompiledScanRules } from './scan-rules';
 import type { TermMatch, TermMatcher } from './term-matcher';
 
 export type ScanResult = {
@@ -5,6 +6,7 @@ export type ScanResult = {
 };
 
 export type ScanOptions = {
+  scanRules: CompiledScanRules;
   maxMatchesPerRoot?: number;
   maxTextNodesPerRoot?: number;
   maxTextCharactersPerRoot?: number;
@@ -17,48 +19,38 @@ const SHOW_TEXT = 4;
 const DEFAULT_MAX_MATCHES_PER_ROOT = 100;
 const DEFAULT_MAX_TEXT_NODES_PER_ROOT = 500;
 const DEFAULT_MAX_TEXT_CHARACTERS_PER_ROOT = 100000;
-const SKIPPED_TAGS = new Set([
-  'a',
-  'button',
-  'code',
-  'input',
-  'kbd',
-  'noscript',
-  'option',
-  'pre',
-  'samp',
-  'script',
-  'select',
-  'style',
-  'textarea',
-]);
-
 export function scanElementForTerms(
   root: Element,
   matcher: TermMatcher,
-  options?: ScanOptions,
+  options: ScanOptions,
 ): ScanResult {
   if (root.getAttribute(PROCESSED_ATTRIBUTE) === 'true') {
     return { replacementCount: 0 };
   }
 
-  const maxMatchesPerRoot = normalizeNonNegativeLimit(options?.maxMatchesPerRoot, DEFAULT_MAX_MATCHES_PER_ROOT);
+  const { scanRules } = options;
+  const maxMatchesPerRoot = normalizeNonNegativeLimit(options.maxMatchesPerRoot, DEFAULT_MAX_MATCHES_PER_ROOT);
   const maxTextNodesPerRoot = normalizeNonNegativeLimit(
-    options?.maxTextNodesPerRoot,
+    options.maxTextNodesPerRoot,
     DEFAULT_MAX_TEXT_NODES_PER_ROOT,
   );
   const maxTextCharactersPerRoot = normalizeNonNegativeLimit(
-    options?.maxTextCharactersPerRoot,
+    options.maxTextCharactersPerRoot,
     DEFAULT_MAX_TEXT_CHARACTERS_PER_ROOT,
   );
-  if (maxMatchesPerRoot <= 0 || maxTextNodesPerRoot <= 0 || maxTextCharactersPerRoot <= 0 || isInSkippedRegion(root)) {
+  if (
+    maxMatchesPerRoot <= 0
+    || maxTextNodesPerRoot <= 0
+    || maxTextCharactersPerRoot <= 0
+    || isSkippedElement(root, scanRules)
+  ) {
     return { replacementCount: 0 };
   }
 
   let replacementCount = 0;
   let textNodeCount = 0;
   let textCharacterCount = 0;
-  const textNodes = createTextNodeWalker(root);
+  const textNodes = createTextNodeWalker(root, scanRules);
 
   let textNode = textNodes.nextNode() as Text | null;
   while (textNode && textNodeCount < maxTextNodesPerRoot && textCharacterCount < maxTextCharactersPerRoot) {
@@ -92,7 +84,7 @@ export function scanElementForTerms(
   return { replacementCount };
 }
 
-function createTextNodeWalker(root: Element): TreeWalker {
+function createTextNodeWalker(root: Element, scanRules: CompiledScanRules): TreeWalker {
   const ownerDocument = root.ownerDocument;
   return ownerDocument.createTreeWalker(root, SHOW_TEXT, {
     acceptNode(node) {
@@ -100,61 +92,17 @@ function createTextNodeWalker(root: Element): TreeWalker {
         return FILTER_REJECT;
       }
 
-      return hasSkippedAncestor(node.parentElement, root) || isInEditableRegion(node.parentElement, root)
-        ? FILTER_REJECT
-        : FILTER_ACCEPT;
+      return isSkippedTextContainer(node.parentElement, root, scanRules) ? FILTER_REJECT : FILTER_ACCEPT;
     },
   });
 }
 
-function hasSkippedAncestor(element: Element, root: Element): boolean {
-  let current: Element | null = element;
-  while (current) {
-    if (shouldSkipElement(current)) {
-      return true;
-    }
-    if (current === root) {
-      return false;
-    }
-    current = current.parentElement;
-  }
-
-  return false;
+function isSkippedElement(element: Element, scanRules: CompiledScanRules): boolean {
+  return scanRules.shouldSkipSelf(element) || scanRules.shouldSkipClosestAncestor(element);
 }
 
-function shouldSkipElement(element: Element): boolean {
-  const tagName = element.tagName.toLowerCase();
-  return tagName.startsWith('dao-')
-    || SKIPPED_TAGS.has(tagName)
-    || element.hasAttribute('data-daoyuan-term-ignore')
-    || element.getAttribute('aria-hidden') === 'true';
-}
-
-function isInSkippedRegion(element: Element): boolean {
-  let current: Element | null = element;
-  while (current) {
-    if (shouldSkipElement(current)) {
-      return true;
-    }
-    current = current.parentElement;
-  }
-
-  return isInEditableRegion(element);
-}
-
-function isInEditableRegion(element: Element, boundary?: Element): boolean {
-  let current: Element | null = element;
-  while (current) {
-    if (current.hasAttribute('contenteditable')) {
-      return current.getAttribute('contenteditable')?.trim().toLowerCase() !== 'false';
-    }
-    if (boundary && current === boundary) {
-      return false;
-    }
-    current = current.parentElement;
-  }
-
-  return false;
+function isSkippedTextContainer(element: Element, root: Element, scanRules: CompiledScanRules): boolean {
+  return scanRules.shouldSkipSelf(element) || scanRules.shouldSkipClosestAncestor(element, root);
 }
 
 function replaceTextNode(textNode: Text, matches: readonly TermMatch[]): void {
