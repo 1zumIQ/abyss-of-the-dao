@@ -1,10 +1,6 @@
 import { scanElementForTerms } from './dom-scanner';
 import { createTermMatcher, type TermMatcher } from './term-matcher';
 import {
-  resetEmbedDocumentPrefetchState,
-  scheduleEmbedDocumentPrefetch,
-} from './embed-document-prefetch';
-import {
   type TermPopoverRecord,
 } from '../components/term-popover-element';
 import { mountTermPopover, removeMountedTermPopovers } from '../components/TermPopoverHost';
@@ -36,6 +32,11 @@ export type TavernBridge = {
     messageId: number,
     options?: { role?: 'assistant' | 'all' | string; hide_state?: 'unhidden' | string },
   ) => unknown;
+};
+
+type NavigatorConnection = {
+  saveData?: boolean;
+  effectiveType?: string;
 };
 
 type DaoYuanTermWidgetApi = {
@@ -99,6 +100,7 @@ const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 const FRAME_LOAD_TIMEOUT_MS = 12000;
+const FRAME_REVEAL_DURATION_MS = 220;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 
 const state = getWidgetState();
@@ -237,6 +239,9 @@ class DaoModalFrameElement extends HTMLElement {
       this.iframeReady = false;
       this.setIframeCloseSurface(false);
     }
+    if (!this.isConnected) {
+      return;
+    }
     this.render();
   }
 
@@ -244,7 +249,27 @@ class DaoModalFrameElement extends HTMLElement {
     this.returnFocusElement = element;
   }
 
+  warm(): void {
+    this.setAttribute('data-frame-warming', 'true');
+    this.syncPresentationState();
+  }
+
+  activate(returnFocusElement?: HTMLElement): void {
+    if (returnFocusElement) {
+      this.returnFocusElement = returnFocusElement;
+      this.focusRestored = false;
+    }
+    this.removeAttribute('data-frame-warming');
+    this.syncPresentationState();
+    if (this.iframeReady && !this.iframeFailed) {
+      this.postEmbedMessage('focus-request');
+    }
+  }
+
   private handleKeyDown = (event: KeyboardEvent): void => {
+    if (this.isWarming()) {
+      return;
+    }
     if (event.key === 'Escape') {
       this.requestClose();
     }
@@ -330,7 +355,9 @@ class DaoModalFrameElement extends HTMLElement {
     this.iframeReady = true;
     this.clearFrameLoadTimeout();
     this.syncLoadingState();
-    this.postEmbedMessage('focus-request');
+    if (!this.isWarming()) {
+      this.postEmbedMessage('focus-request');
+    }
   }
 
   private scheduleFrameLoadTimeout(): void {
@@ -361,6 +388,26 @@ class DaoModalFrameElement extends HTMLElement {
     if (this.returnFocusElement?.isConnected) {
       this.returnFocusElement.focus({ preventScroll: true });
     }
+  }
+
+  private isWarming(): boolean {
+    return this.getAttribute('data-frame-warming') === 'true';
+  }
+
+  private syncPresentationState(): void {
+    const dialog = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-dialog]');
+    if (!dialog) {
+      return;
+    }
+
+    if (this.isWarming()) {
+      dialog.setAttribute('aria-hidden', 'true');
+      dialog.setAttribute('aria-modal', 'false');
+      return;
+    }
+
+    dialog.removeAttribute('aria-hidden');
+    dialog.setAttribute('aria-modal', 'true');
   }
 
   private syncLoadingState(): void {
@@ -444,6 +491,10 @@ class DaoModalFrameElement extends HTMLElement {
           z-index: 2147483647;
         }
 
+        :host([data-frame-warming="true"]) {
+          pointer-events: none;
+        }
+
         .overlay {
           background: transparent;
           box-sizing: border-box;
@@ -462,8 +513,14 @@ class DaoModalFrameElement extends HTMLElement {
           grid-template-rows: 1fr;
           inline-size: 100dvw;
           block-size: 100dvh;
+          isolation: isolate;
+          opacity: 1;
           overflow: hidden;
           position: relative;
+        }
+
+        :host([data-frame-warming="true"]) .frame {
+          opacity: 0;
         }
 
         iframe {
@@ -484,7 +541,7 @@ class DaoModalFrameElement extends HTMLElement {
           margin: 0;
           padding: 0;
           pointer-events: none;
-          z-index: 2;
+          z-index: 3;
         }
 
         :host([data-frame-close-surface="true"]) .iframe-close-catcher {
@@ -507,14 +564,18 @@ class DaoModalFrameElement extends HTMLElement {
           padding: 1rem 1.125rem;
           pointer-events: auto;
           text-align: center;
-          transition: opacity 160ms ease, visibility 160ms ease;
-          z-index: 1;
+          z-index: 2;
         }
 
         :host([data-frame-ready="true"]) .loading {
           opacity: 0;
           pointer-events: none;
           visibility: hidden;
+        }
+
+        :host([data-frame-warming="true"]) .loading,
+        :host([data-frame-warming="true"]) .iframe-close-catcher {
+          display: none;
         }
 
         .loading__spinner {
@@ -544,6 +605,7 @@ class DaoModalFrameElement extends HTMLElement {
           max-inline-size: 28rem;
           padding: 1.25rem;
           text-align: center;
+          z-index: 2;
         }
 
         .fallback__title {
@@ -583,12 +645,25 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         @media (prefers-reduced-motion: no-preference) {
+          .frame {
+            transition: opacity ${FRAME_REVEAL_DURATION_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1);
+          }
+
+          .loading {
+            transition: opacity 160ms ease, visibility 160ms ease;
+          }
+
           .loading__spinner {
             animation: dao-frame-spin 780ms linear infinite;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
+          .frame,
+          .loading {
+            transition: none;
+          }
+
           .loading__spinner {
             border-style: double;
           }
@@ -601,9 +676,9 @@ class DaoModalFrameElement extends HTMLElement {
         }
       </style>
       <div class="overlay">
-        <section class="frame" data-frame-dialog role="dialog" aria-modal="true" aria-label="DaoYuan embed" aria-busy="${this.iframeReady && !this.iframeFailed ? 'false' : 'true'}">
-          ${loadingMarkup}
+        <section class="frame" data-frame-dialog role="dialog" aria-modal="${this.isWarming() ? 'false' : 'true'}" aria-label="DaoYuan embed" aria-busy="${this.iframeReady && !this.iframeFailed ? 'false' : 'true'}">
           ${this.iframeFailed ? fallbackMarkup : frameMarkup}
+          ${loadingMarkup}
           <button class="iframe-close-catcher" type="button" data-frame-close-surface-button aria-label="Close embed" aria-hidden="true" tabindex="-1"></button>
         </section>
       </div>
@@ -631,11 +706,102 @@ class DaoModalFrameElement extends HTMLElement {
       .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
       ?.addEventListener('click', this.handleIframeCloseSurfaceClick);
     this.setIframeCloseSurface(this.getAttribute('data-frame-close-surface') === 'true');
+    this.syncPresentationState();
     this.syncLoadingState();
   }
 }
 
 class DaoTermWidgetElement extends HTMLElement {}
+
+const warmedEmbedFrames = new WeakMap<Document, DaoModalFrameElement>();
+
+function warmEmbedFrameForRecord(source: Element, record: TermPopoverRecord): void {
+  const doc = source.ownerDocument;
+  if (!record.embedHref || shouldSkipEmbedFrameWarmup(doc.defaultView?.navigator)) {
+    clearWarmedEmbedFrame(doc);
+    return;
+  }
+
+  const existingFrame = getWarmedEmbedFrame(doc);
+  if (existingFrame && existingFrame.getAttribute('src') === record.embedHref) {
+    if (record.href) {
+      existingFrame.setAttribute('fallback-href', record.href);
+    } else {
+      existingFrame.removeAttribute('fallback-href');
+    }
+    copyOwnershipAttributes(source, existingFrame);
+    return;
+  }
+
+  clearWarmedEmbedFrame(doc);
+  const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+  frame.setAttribute('src', record.embedHref);
+  if (record.href) {
+    frame.setAttribute('fallback-href', record.href);
+  }
+  copyOwnershipAttributes(source, frame);
+  frame.warm();
+  doc.body.append(frame);
+  warmedEmbedFrames.set(doc, frame);
+}
+
+function consumeWarmedEmbedFrame(
+  source: Element,
+  record: TermPopoverRecord,
+  returnFocusElement: HTMLElement,
+): DaoModalFrameElement | undefined {
+  const doc = source.ownerDocument;
+  const frame = getWarmedEmbedFrame(doc);
+  if (!frame || frame.getAttribute('src') !== record.embedHref) {
+    return undefined;
+  }
+
+  warmedEmbedFrames.delete(doc);
+  if (record.href) {
+    frame.setAttribute('fallback-href', record.href);
+  } else {
+    frame.removeAttribute('fallback-href');
+  }
+  copyOwnershipAttributes(source, frame);
+  frame.activate(returnFocusElement);
+  return frame;
+}
+
+function clearWarmedEmbedFrame(doc: Document): void {
+  const frame = getWarmedEmbedFrame(doc);
+  if (!frame) {
+    warmedEmbedFrames.delete(doc);
+    return;
+  }
+
+  warmedEmbedFrames.delete(doc);
+  frame.remove();
+}
+
+function getWarmedEmbedFrame(doc: Document): DaoModalFrameElement | undefined {
+  const frame = warmedEmbedFrames.get(doc);
+  if (!frame) {
+    return undefined;
+  }
+  if (!frame.isConnected || frame.getAttribute('data-frame-warming') !== 'true') {
+    warmedEmbedFrames.delete(doc);
+    return undefined;
+  }
+  return frame;
+}
+
+function shouldSkipEmbedFrameWarmup(navigator: Navigator | undefined): boolean {
+  if (!navigator) {
+    return false;
+  }
+
+  const connection = (navigator as Navigator & { connection?: NavigatorConnection }).connection;
+  return Boolean(
+    connection?.saveData
+      || connection?.effectiveType === 'slow-2g'
+      || connection?.effectiveType === '2g',
+  );
+}
 
 export async function install(options: InstallOptions = {}): Promise<WidgetInstance> {
   if (!supportsWidgetRuntime()) {
@@ -876,7 +1042,6 @@ export function uninstall(instanceId?: string): void {
   if (!instanceId || instances.size === 0) {
     removeTransientElements();
     recordRegistry.clear();
-    resetEmbedDocumentPrefetchState();
     state.defaultInstanceId = undefined;
     state.defaultInstallPromise = undefined;
   }
@@ -1473,17 +1638,25 @@ function openTermPopover(termElement: HTMLElement): void {
   }
 
   const registeredRecords = registeredRecordsForTerm(termElement, registeredRecord);
+  const primaryRecord = termPopoverRecord(registeredRecord);
+  const alternativeRecords = registeredRecords
+    .filter((record) => record.record.id !== registeredRecord.record.id)
+    .map(termPopoverRecord);
   const popover = mountTermPopover({
     anchor: termElement,
     actionLabel: '窥探天道',
     records: {
-      primary: termPopoverRecord(registeredRecord),
-      alternatives: registeredRecords
-        .filter((record) => record.record.id !== registeredRecord.record.id)
-        .map(termPopoverRecord),
+      primary: primaryRecord,
+      alternatives: alternativeRecords,
     },
     onOpenRecord: (record, activePopover) => {
       openEmbedFromPopoverRecord(record, termElement, activePopover);
+    },
+    onChangeRecord: (record, activePopover) => {
+      warmEmbedFrameForRecord(activePopover, record);
+    },
+    onClose: (activePopover) => {
+      clearWarmedEmbedFrame(activePopover.ownerDocument);
     },
   });
   popover.setAttribute(REGISTRY_KEY_ATTRIBUTE, registryKey);
@@ -1491,7 +1664,7 @@ function openTermPopover(termElement: HTMLElement): void {
   if (widgetId) {
     popover.setAttribute(WIDGET_ID_ATTRIBUTE, widgetId);
   }
-  schedulePopoverEmbedPrefetch(termElement.ownerDocument, registeredRecords);
+  warmEmbedFrameForRecord(popover, primaryRecord);
 }
 
 function registeredRecordsForTerm(
@@ -1549,27 +1722,25 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
     return;
   }
 
-  const frame = popover.ownerDocument.createElement('dao-modal-frame') as DaoModalFrameElement;
-  frame.setAttribute('src', record.embedHref);
-  if (record.href) {
-    frame.setAttribute('fallback-href', record.href);
-  }
-  frame.setReturnFocusElement(anchor);
-  copyOwnershipAttributes(popover, frame);
-  popover.ownerDocument.body.append(frame);
-  popover.remove();
-}
+  const frame = consumeWarmedEmbedFrame(popover, record, anchor)
+    ?? popover.ownerDocument.createElement('dao-modal-frame') as DaoModalFrameElement;
 
-function schedulePopoverEmbedPrefetch(doc: Document, records: readonly RegisteredTermRecord[]): void {
-  for (const record of records) {
-    if (record.safeEmbedHref) {
-      scheduleEmbedDocumentPrefetch(doc, record.safeEmbedHref);
+  if (!frame.isConnected) {
+    frame.setAttribute('src', record.embedHref);
+    if (record.href) {
+      frame.setAttribute('fallback-href', record.href);
     }
+    frame.setReturnFocusElement(anchor);
+    copyOwnershipAttributes(popover, frame);
+    popover.ownerDocument.body.append(frame);
   }
+
+  popover.remove();
 }
 
 function removeTransientElements(): void {
   removeMountedTermPopovers(document);
+  clearWarmedEmbedFrame(document);
   document.querySelectorAll('dao-modal-frame').forEach((element) => element.remove());
 }
 
