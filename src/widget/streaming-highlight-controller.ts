@@ -73,6 +73,7 @@ export type StreamingHighlightControllerOptions = {
 };
 
 const ANON_MESSAGE_ID_BASE = -1_000_000_000;
+const MAX_RETAINED_MESSAGE_COUNT = 128;
 
 /**
  * Owns message-level highlight state and drives the unified
@@ -111,6 +112,54 @@ export function createStreamingHighlightController(
    */
   const processorIdleEligibleMessageIds = new Set<number>();
   let disposed = false;
+
+  const rememberRoot = (messageId: number, root: Element): void => {
+    // Refresh insertion order so bounded retention behaves like a small LRU.
+    rootsByMessageId.delete(messageId);
+    rootsByMessageId.set(messageId, root);
+  };
+
+  const rootBelongsToBoundary = (root: Element): boolean => {
+    if (options.root instanceof Document) {
+      return options.root.documentElement.contains(root);
+    }
+    return options.root === root || options.root.contains(root);
+  };
+
+  const forgetCachedMessage = (messageId: number): void => {
+    states.delete(messageId);
+    rootsByMessageId.delete(messageId);
+  };
+
+  const pruneMessageRetention = (): void => {
+    for (const [messageId, root] of rootsByMessageId) {
+      if (messageId !== activeStreamingMessageId && !rootBelongsToBoundary(root)) {
+        forgetCachedMessage(messageId);
+      }
+    }
+
+    for (const [messageId] of rootsByMessageId) {
+      if (
+        rootsByMessageId.size <= MAX_RETAINED_MESSAGE_COUNT
+        && states.size <= MAX_RETAINED_MESSAGE_COUNT
+      ) {
+        break;
+      }
+      if (messageId !== activeStreamingMessageId) {
+        forgetCachedMessage(messageId);
+      }
+    }
+
+    // A failed/rootless process can leave state without a reverse-root entry.
+    for (const messageId of states.keys()) {
+      if (states.size <= MAX_RETAINED_MESSAGE_COUNT) {
+        break;
+      }
+      if (messageId !== activeStreamingMessageId && !rootsByMessageId.has(messageId)) {
+        states.delete(messageId);
+      }
+    }
+  };
 
   const markGenerationEnded = (messageId: number): void => {
     generationEndedMessageIds.add(messageId);
@@ -218,7 +267,7 @@ export function createStreamingHighlightController(
         unwrapWidgetTerms(root, options.widgetId);
       });
     }
-    states.delete(messageId);
+    forgetCachedMessage(messageId);
   };
 
   const commitWithoutApply = (
@@ -331,16 +380,18 @@ export function createStreamingHighlightController(
       return;
     }
 
-    // Apply failure — applier already cleaned terms + restored content.
-    // Defensive sequential unwrap (not nested inside the apply withDomWrite).
-    withDomWrite(() => {
-      unwrapWidgetTerms(root, options.widgetId);
-    });
-
     // I5 / absorbed Issue 8: one-shot reconcile retry only.
     if (mode !== 'reconcile') {
       processMessage(messageId, root, 'reconcile', applyResult.reason);
       return;
+    }
+
+    // Terminal failure must end with a clean DOM. Pre-insert failures preserve
+    // reusable terms during the one-shot retry, then clean only if retry also fails.
+    if (!applyResult.termsCleaned) {
+      withDomWrite(() => {
+        unwrapWidgetTerms(root, options.widgetId);
+      });
     }
 
     // Terminal failure: DOM is clean (no widget terms). State must match DOM (I4).
@@ -367,11 +418,12 @@ export function createStreamingHighlightController(
   const resolveRootForMessageId = (messageId: number): Element | undefined => {
     const bound = options.binding.rootForMessageId(messageId);
     if (bound) {
-      rootsByMessageId.set(messageId, bound);
+      rememberRoot(messageId, bound);
       return bound;
     }
     const cached = rootsByMessageId.get(messageId);
-    if (cached?.isConnected) {
+    if (cached && rootBelongsToBoundary(cached)) {
+      rememberRoot(messageId, cached);
       return cached;
     }
     rootsByMessageId.delete(messageId);
@@ -381,18 +433,18 @@ export function createStreamingHighlightController(
   const resolveMessageIdForRoot = (root: Element): number => {
     const known = options.binding.messageIdForRoot(root);
     if (known !== undefined) {
-      rootsByMessageId.set(known, root);
+      rememberRoot(known, root);
       return known;
     }
     const existing = anonIds.get(root);
     if (existing !== undefined) {
-      rootsByMessageId.set(existing, root);
+      rememberRoot(existing, root);
       return existing;
     }
     const id = nextAnonId;
     nextAnonId -= 1;
     anonIds.set(root, id);
-    rootsByMessageId.set(id, root);
+    rememberRoot(id, root);
     return id;
   };
 
@@ -404,6 +456,7 @@ export function createStreamingHighlightController(
       activeStreamingMessageId = messageId;
     }
     processMessage(messageId, root, mode, reason);
+    pruneMessageRetention();
   };
 
   const scheduler: SnapshotScheduler = createHighlightSnapshotScheduler({
@@ -413,11 +466,12 @@ export function createStreamingHighlightController(
       if (!root) {
         return;
       }
-      rootsByMessageId.set(messageId, root);
+      rememberRoot(messageId, root);
       const mode: HighlightAdvanceMode = states.get(messageId)?.streamingActive || activeStreamingMessageId === messageId
         ? 'streaming'
         : 'reconcile';
       processMessage(messageId, root, mode, reason);
+      pruneMessageRetention();
     },
     onReconcile(messageId, reason) {
       const root = resolveRootForMessageId(messageId);
@@ -425,23 +479,23 @@ export function createStreamingHighlightController(
         return;
       }
       processMessage(messageId, root, 'reconcile', reason);
+      pruneMessageRetention();
     },
     onFinalFlush(messageId) {
       // End stream bookkeeping before process so terminal I6 cannot re-promote
       // streamingActive after generation ended (sticky-streaming bug).
       endStreamingBookkeeping(messageId);
       markGenerationEnded(messageId);
-      const root = resolveRootForMessageId(messageId)
-        ?? options.binding.latestEligibleRoot();
+      const root = resolveRootForMessageId(messageId);
       if (!root) {
-        states.delete(messageId);
-        rootsByMessageId.delete(messageId);
+        forgetCachedMessage(messageId);
         return;
       }
       processMessage(messageId, root, 'final-flush', 'generation-ended');
       // Canonical final-flush always ends streaming, even if process re-set flags.
       endStreamingBookkeeping(messageId);
       markGenerationEnded(messageId);
+      pruneMessageRetention();
     },
     onRootReconcile(root, reason) {
       processRoot(root, 'reconcile', reason);
@@ -532,6 +586,7 @@ export function createStreamingHighlightController(
 
   return {
     refreshAll() {
+      pruneMessageRetention();
       const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
       for (const root of roots) {
         processRoot(root, 'reconcile', 'refresh');
@@ -547,6 +602,8 @@ export function createStreamingHighlightController(
         return;
       }
 
+      pruneMessageRetention();
+
       const affected = collectAffectedScanRootsForMutations(
         options.root,
         options.scanRules,
@@ -557,6 +614,7 @@ export function createStreamingHighlightController(
       for (const root of affected) {
         const messageId = options.binding.messageIdForRoot(root) ?? anonIds.get(root);
         if (messageId !== undefined) {
+          rememberRoot(messageId, root);
           const streaming = states.get(messageId)?.streamingActive
             || activeStreamingMessageId === messageId;
           if (streaming) {

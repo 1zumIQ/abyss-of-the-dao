@@ -1400,6 +1400,7 @@ describe('DaoYuanTermWidget browser API', () => {
       .join('\n');
 
     expect(fallback).not.toBeNull();
+    expect(frame.hasAttribute('fallback-href')).toBe(false);
     expect(fallback?.textContent).not.toContain('Open the full page');
     expect(link).toBeNull();
     expect(closeButton).not.toBeNull();

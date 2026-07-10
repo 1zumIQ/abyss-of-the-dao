@@ -21,6 +21,13 @@ export {
   WIDGET_ID_ATTRIBUTE,
 } from './highlight-dom-attributes';
 
+type ApplyFailureResult = {
+  status: 'reapply-needed' | 'fallback-needed' | 'skipped';
+  reason: string;
+  /** True when no widget-owned term nodes remain after this failure. */
+  termsCleaned: boolean;
+};
+
 export type ApplyResult =
   | {
     status: 'applied';
@@ -29,9 +36,7 @@ export type ApplyResult =
     /** Newly created dao-term elements from this apply (for stamp/enrichment). */
     createdTerms: Element[];
   }
-  | { status: 'reapply-needed'; reason: string }
-  | { status: 'fallback-needed'; reason: string }
-  | { status: 'skipped'; reason: string };
+  | ApplyFailureResult;
 
 export type ApplyCommittedSpansOptions = {
   root: Element;
@@ -151,14 +156,14 @@ function applyDifferentialPlan(args: {
     for (let index = args.remove.length - 1; index >= 0; index -= 1) {
       if (operations >= args.budget.maxApplyOperationsPerMessage) {
         forceCleanupWidgetTerms(args.root, args.widgetId);
-        return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
+        return { status: 'fallback-needed', reason: 'apply-budget-exceeded', termsCleaned: true };
       }
       unwrapTermElement(args.remove[index]);
       operations += 1;
     }
   } catch {
     forceCleanupWidgetTerms(args.root, args.widgetId);
-    return { status: 'fallback-needed', reason: 'unwrap-failed' };
+    return { status: 'fallback-needed', reason: 'unwrap-failed', termsCleaned: true };
   }
 
   if (args.insert.length === 0) {
@@ -173,7 +178,7 @@ function applyDifferentialPlan(args: {
   const planResult = resolveSpanApplyPlans(args.snapshot, args.insert);
   if (planResult.status !== 'ok') {
     // No insert mutation yet — preserve kept terms; controller re-extracts.
-    return planResult;
+    return { ...planResult, termsCleaned: false };
   }
 
   const applyOperations = createApplyOperations(args.snapshot, planResult.plans);
@@ -183,7 +188,7 @@ function applyDifferentialPlan(args: {
     const operationCost = applyOperationCost(operation);
     if (operations + operationCost > args.budget.maxApplyOperationsPerMessage) {
       forceCleanupWidgetTerms(args.root, args.widgetId);
-      return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
+      return { status: 'fallback-needed', reason: 'apply-budget-exceeded', termsCleaned: true };
     }
 
     const operationResult = applyOperation(operation, {
@@ -196,7 +201,7 @@ function applyDifferentialPlan(args: {
       // Insert path may have partially mutated DOM even when status is non-applied
       // (e.g. extractContents + restore). Always clean widget terms after an insert attempt.
       forceCleanupWidgetTerms(args.root, args.widgetId);
-      return operationResult;
+      return { ...operationResult, termsCleaned: true };
     }
     operations += operationCost;
     inserted += operationResult.appliedSpanCount;
@@ -216,7 +221,7 @@ function applyFullRebuild(
 ): ApplyResult {
   const planResult = resolveSpanApplyPlans(options.snapshot, options.spans);
   if (planResult.status !== 'ok') {
-    return planResult;
+    return { ...planResult, termsCleaned: false };
   }
   const applyOperations = createApplyOperations(options.snapshot, planResult.plans);
   let operations = 0;
@@ -231,13 +236,13 @@ function applyFullRebuild(
     );
   } catch {
     forceCleanupWidgetTerms(options.root, options.widgetId);
-    return { status: 'fallback-needed', reason: 'unwrap-failed' };
+    return { status: 'fallback-needed', reason: 'unwrap-failed', termsCleaned: true };
   }
 
   // If budget prevented full unwrap, clean remaining terms and fail closed.
   if (collectWidgetTerms(options.root, options.widgetId).length > 0) {
     forceCleanupWidgetTerms(options.root, options.widgetId);
-    return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
+    return { status: 'fallback-needed', reason: 'apply-budget-exceeded', termsCleaned: true };
   }
 
   // Empty desired set: unwrap-only success.
@@ -255,7 +260,7 @@ function applyFullRebuild(
     const operationCost = applyOperationCost(operation);
     if (operations + operationCost > budget.maxApplyOperationsPerMessage) {
       forceCleanupWidgetTerms(options.root, options.widgetId);
-      return { status: 'fallback-needed', reason: 'apply-budget-exceeded' };
+      return { status: 'fallback-needed', reason: 'apply-budget-exceeded', termsCleaned: true };
     }
 
     const operationResult = applyOperation(operation, {
@@ -266,7 +271,7 @@ function applyFullRebuild(
     });
     if (operationResult.status !== 'applied') {
       forceCleanupWidgetTerms(options.root, options.widgetId);
-      return operationResult;
+      return { ...operationResult, termsCleaned: true };
     }
     operations += operationCost;
     applied += operationResult.appliedSpanCount;

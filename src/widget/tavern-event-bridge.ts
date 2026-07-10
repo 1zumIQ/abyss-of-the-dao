@@ -21,7 +21,7 @@ export type StreamEventBridge = {
  * Owns event wiring only — no DOM reads and no highlight decisions.
  */
 export function createTavernEventBridge(bridge: TavernBridge | undefined): StreamEventBridge {
-  const stops: Stop[] = [];
+  const stops = new Set<Stop>();
 
   const subscribe = (
     eventKey: string,
@@ -39,9 +39,12 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
     const result = bridge.eventOn(eventName, listener);
     if (result && typeof result.stop === 'function') {
       const stop = () => {
+        if (!stops.delete(stop)) {
+          return;
+        }
         result.stop?.();
       };
-      stops.push(stop);
+      stops.add(stop);
       return stop;
     }
 
@@ -108,7 +111,6 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
         stopEdited();
         stopSwiped();
       };
-      stops.push(stop);
       return stop;
     },
     onMoreMessagesLoaded(listener) {
@@ -117,8 +119,8 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
       });
     },
     dispose() {
-      while (stops.length > 0) {
-        stops.pop()?.();
+      for (const stop of [...stops]) {
+        stop();
       }
     },
   };

@@ -137,6 +137,43 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('does not final-flush a missing message id into the latest eligible root', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div id="message-1" class="mes" mesid="1"><div class="mes_text">开始</div></div>
+        <div id="message-2" class="mes" mesid="2"><div class="mes_text">林雪出现</div></div>
+      </main>
+    `;
+    const { bridge, listeners } = createBridgeWithListeners();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-final-root-safety',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+
+    const root1 = document.querySelector('#message-1 .mes_text')!;
+    controller.processRoots([root1], 'streaming');
+    document.querySelector('#message-1')!.remove();
+
+    listeners.get('generation_ended')?.(1);
+    await flush();
+
+    expect(document.querySelector('#message-2 dao-term')).toBeNull();
+    expect(controller.getMessageState(1)).toBeUndefined();
+
+    controller.dispose();
+  });
+
   it('reconciles on MESSAGE_UPDATED / MESSAGE_SWIPED without whole-document scan', async () => {
     document.body.innerHTML = `
       <main id="chat">
@@ -1586,7 +1623,11 @@ describe('streaming highlight controller + tavern adapter', () => {
         applyCalls += 1;
         if (applyCalls === 1) {
           // First streaming pass fails → one-shot reconcile retry.
-          return { status: 'fallback-needed', reason: 'test-forced-first-apply' };
+          return {
+            status: 'fallback-needed',
+            reason: 'test-forced-first-apply',
+            termsCleaned: true,
+          };
         }
         return applyCommittedSpans(options);
       },
@@ -1605,6 +1646,127 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     controller.dispose();
   });
+
+  it('preserves kept terms across a pre-insert reconcile retry', () => {
+    const { bridge } = createBridgeWithListeners();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+    root.innerHTML = [
+      '<dao-term data-dao-widget-id="w-keep-retry" data-term-id="character:林雪">林雪</dao-term>',
+      '说了境界体系，后面还有很长一段文字',
+    ].join('');
+    const kept = root.querySelector('dao-term');
+    let applyCalls = 0;
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-keep-retry',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      applySpans(options) {
+        applyCalls += 1;
+        if (applyCalls === 1) {
+          return {
+            status: 'fallback-needed',
+            reason: 'test-pre-insert-failure',
+            termsCleaned: false,
+          };
+        }
+        return applyCommittedSpans(options);
+      },
+    });
+
+    controller.processRoots([root], 'streaming');
+
+    expect(applyCalls).toBe(2);
+    expect(root.querySelectorAll('dao-term')).toHaveLength(2);
+    expect(root.querySelector('dao-term')).toBe(kept);
+
+    controller.dispose();
+  });
+
+  it('prunes detached message state during refresh', () => {
+    const { bridge } = createBridgeWithListeners();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-detached-retention',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+
+    controller.processRoots([root], 'reconcile');
+    expect(controller.getMessageState(1)).toBeDefined();
+
+    document.querySelector('#message-1')!.remove();
+    controller.refreshAll();
+
+    expect(controller.getMessageState(1)).toBeUndefined();
+    controller.dispose();
+  });
+
+  it('bounds retained inactive message state and rehydrates an evicted root on mutation', async () => {
+    document.body.innerHTML = `<main id="chat">${Array.from({ length: 129 }, (_, index) => {
+      const messageId = index + 1;
+      return `<div id="message-${messageId}" class="mes" mesid="${messageId}"><div class="mes_text">普通消息</div></div>`;
+    }).join('')}</main>`;
+    const { bridge } = createBridgeWithListeners();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-bounded-retention',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+
+    controller.processRoots(document.querySelectorAll<Element>('.mes_text'), 'reconcile');
+
+    expect(controller.getMessageState(1)).toBeUndefined();
+    expect(controller.getMessageState(129)).toBeDefined();
+
+    const evictedRoot = document.querySelector('#message-1 .mes_text')!;
+    evictedRoot.textContent = '林雪再次出现';
+    controller.handleMutations([{
+      type: 'childList',
+      target: evictedRoot,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(controller.getMessageState(1)).toBeDefined();
+    expect(evictedRoot.querySelector('dao-term')?.textContent).toBe('林雪');
+    controller.dispose();
+  });
 });
 
 describe('createTavernEventBridge', () => {
@@ -1615,5 +1777,38 @@ describe('createTavernEventBridge', () => {
     });
     stop();
     bridge.dispose();
+  });
+
+  it('stops every host subscription at most once across manual stop and dispose', () => {
+    const stopsByEvent = new Map<string, ReturnType<typeof jest.fn>>();
+    const tavernBridge: TavernBridge = {
+      tavern_events: {
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_EDITED: 'message_edited',
+        MESSAGE_SWIPED: 'message_swiped',
+      },
+      eventOn: jest.fn((event: string) => {
+        const stop = jest.fn();
+        stopsByEvent.set(event, stop);
+        return { stop };
+      }),
+    };
+    const bridge = createTavernEventBridge(tavernBridge);
+    const stopToken = bridge.onToken(() => {});
+    const stopInvalidated = bridge.onMessageInvalidated(() => {});
+
+    stopToken();
+    stopToken();
+    stopInvalidated();
+    stopInvalidated();
+    bridge.dispose();
+    bridge.dispose();
+
+    expect(stopsByEvent.size).toBe(5);
+    for (const stop of stopsByEvent.values()) {
+      expect(stop).toHaveBeenCalledTimes(1);
+    }
   });
 });
