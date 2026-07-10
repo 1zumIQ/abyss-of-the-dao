@@ -137,6 +137,136 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('treats token events as pre-DOM bookkeeping and waits for a real mutation', async () => {
+    const { bridge, listeners } = createBridgeWithListeners();
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-token-phase',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding: createMessageBindingResolver({
+        root: document.body,
+        scanRules,
+        tavernBridge: bridge,
+      }),
+      eventBridge: createTavernEventBridge(bridge),
+    });
+
+    listeners.get('stream_token_received')?.('林雪');
+    await flush();
+
+    expect(controller.getMessageState(1)).toBeUndefined();
+    expect(bridge.retrieveDisplayedMessage).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('reuses the connected message root after the first binding resolution', async () => {
+    const { bridge, listeners } = createBridgeWithListeners();
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-root-cache',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding: createMessageBindingResolver({
+        root: document.body,
+        scanRules,
+        tavernBridge: bridge,
+      }),
+      eventBridge: createTavernEventBridge(bridge),
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+    controller.processRoots([root], 'streaming');
+    (bridge.retrieveDisplayedMessage as jest.Mock).mockClear();
+
+    listeners.get('stream_token_received')?.('开始林雪');
+    root.textContent = '开始林雪';
+    controller.handleMutations([{
+      type: 'childList',
+      target: root,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(bridge.retrieveDisplayedMessage).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('uses paint-only spans during streaming and hydrates interactive terms on final flush', async () => {
+    const { bridge, listeners } = createBridgeWithListeners();
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+    const paint = jest.fn((
+      _messageId: number,
+      snapshot: { versionToken: string },
+      spans: readonly unknown[],
+    ) => ({
+      status: 'painted' as const,
+      versionToken: snapshot.versionToken,
+      paintedSpanCount: spans.length,
+    }));
+    const clear = jest.fn();
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-paint-stream',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding: createMessageBindingResolver({
+        root: document.body,
+        scanRules,
+        tavernBridge: bridge,
+      }),
+      eventBridge: createTavernEventBridge(bridge),
+      streamPainter: {
+        supported: true,
+        paint,
+        clear,
+        dispose: jest.fn(),
+      },
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+
+    listeners.get('stream_token_received')?.('林雪说了很久');
+    root.textContent = '林雪说了很久';
+    controller.handleMutations([{
+      type: 'childList',
+      target: root,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(paint).toHaveBeenCalled();
+    expect(root.querySelector('dao-term')).toBeNull();
+
+    listeners.get('generation_ended')?.(1);
+    await flush();
+
+    expect(clear).toHaveBeenCalledWith(1);
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    controller.dispose();
+  });
+
   it('does not final-flush a missing message id into the latest eligible root', async () => {
     document.body.innerHTML = `
       <main id="chat">

@@ -1,5 +1,6 @@
 /**
- * Build daoyuan-term-widget.min from local `main` and `origin/main`, then benchmark
+ * Build daoyuan-term-widget.min from `origin/main`, local committed HEAD, and
+ * the current working tree when those sources differ, then benchmark
  * them under the SillyTavern-like streaming harness
  * (public/scripts/streaming-perf-harness.html).
  *
@@ -29,6 +30,7 @@ export type Variant = {
   id: string;
   label: string;
   ref: string;
+  source: 'ref' | 'working-tree';
   /** Env var name that may override preferred checkout path. */
   preferredEnv?: string;
 };
@@ -52,14 +54,17 @@ export type AggregateMetrics = {
   runs: number;
   streamDurationMs: Stat;
   tokenListenerTotalMs: Stat;
-  postWriteSettleTotalMs: Stat;
-  combinedWorkTotalMs: Stat;
+  postWriteCommitTotalMs: Stat;
+  framePacingTotalMs: Stat;
+  measuredPipelineTotalMs: Stat;
   longTaskTotalMs: Stat;
   longTaskCount: Stat;
   frameP95Ms: Stat;
   frameJankOver32: Stat;
-  forcedReflowTotalMs: Stat;
+  hostDomWriteTotalMs: Stat;
   mutationsDuringStream: Stat;
+  daoTermAddsDuringStream: Stat;
+  daoTermRemovalsDuringStream: Stat;
   finalTermCount: Stat;
   streamTermCount: Stat;
 };
@@ -69,6 +74,7 @@ export type RunResult = {
   label: string;
   ref: string;
   resolvedSha: string;
+  dirty: boolean;
   widgetBytes: {
     loaderMin: number;
     runtimeMin: number;
@@ -96,15 +102,45 @@ export const VARIANTS: Variant[] = [
     id: 'origin-main',
     label: 'origin/main',
     ref: 'origin/main',
+    source: 'ref',
     preferredEnv: 'DAOYUAN_PERF_ORIGIN_MAIN_ROOT',
   },
   {
-    id: 'local-main',
-    label: 'local main',
-    ref: 'main',
-    preferredEnv: 'DAOYUAN_PERF_MAIN_ROOT',
+    id: 'local-head',
+    label: 'local HEAD',
+    ref: 'HEAD',
+    source: 'ref',
+  },
+  {
+    id: 'local-working-tree',
+    label: 'local working tree',
+    ref: 'HEAD',
+    source: 'working-tree',
   },
 ];
+
+export type BenchmarkRevisionState = {
+  originMainSha: string;
+  headSha: string;
+  workingTreeDirty: boolean;
+};
+
+/**
+ * Keep only source-distinct variants. A clean working tree is equivalent to
+ * HEAD, and HEAD can also equal origin/main. When two sources are identical,
+ * retain the cheaper/more meaningful representative: origin baseline first,
+ * otherwise the direct working tree rather than a temporary HEAD worktree.
+ */
+export function resolveBenchmarkVariants(state: BenchmarkRevisionState): Variant[] {
+  const origin = VARIANTS.find((variant) => variant.id === 'origin-main')!;
+  const head = VARIANTS.find((variant) => variant.id === 'local-head')!;
+  const working = VARIANTS.find((variant) => variant.id === 'local-working-tree')!;
+
+  if (state.originMainSha === state.headSha) {
+    return state.workingTreeDirty ? [origin, working] : [origin];
+  }
+  return state.workingTreeDirty ? [origin, head, working] : [origin, working];
+}
 
 export function parsePositiveInt(flag: string, raw: string | undefined, options: {
   min?: number;
@@ -197,9 +233,8 @@ Options:
   --fade             Enable text_segment fade-in style DOM rewrites
   --settle N         Post-install / post-stream settle ms (default 150)
 
-Env overrides for preferred checkouts (must be clean + matching SHA):
+Env override for the clean origin/main checkout (must match SHA):
   DAOYUAN_PERF_ORIGIN_MAIN_ROOT
-  DAOYUAN_PERF_MAIN_ROOT
 `);
 }
 
@@ -236,14 +271,17 @@ export function aggregateMetrics(runs: unknown[]): AggregateMetrics {
     runs: runs.length,
     streamDurationMs: stats(pick((m) => Number((m.stream as { durationMs: number }).durationMs))),
     tokenListenerTotalMs: stats(pick((m) => Number((m.widgetWork as { tokenListenerTotalMs: number }).tokenListenerTotalMs))),
-    postWriteSettleTotalMs: stats(pick((m) => Number((m.widgetWork as { postWriteSettleTotalMs: number }).postWriteSettleTotalMs))),
-    combinedWorkTotalMs: stats(pick((m) => Number((m.widgetWork as { combinedWorkTotalMs: number }).combinedWorkTotalMs))),
+    postWriteCommitTotalMs: stats(pick((m) => Number((m.widgetWork as { postWriteCommitTotalMs: number }).postWriteCommitTotalMs))),
+    framePacingTotalMs: stats(pick((m) => Number((m.widgetWork as { framePacingTotalMs: number }).framePacingTotalMs))),
+    measuredPipelineTotalMs: stats(pick((m) => Number((m.widgetWork as { measuredPipelineTotalMs: number }).measuredPipelineTotalMs))),
     longTaskTotalMs: stats(pick((m) => Number((m.longTasks as { totalDurationMs: number }).totalDurationMs))),
     longTaskCount: stats(pick((m) => Number((m.longTasks as { count: number }).count))),
     frameP95Ms: stats(pick((m) => Number((m.frames as { p95FrameMs: number }).p95FrameMs))),
     frameJankOver32: stats(pick((m) => Number((m.frames as { jankOver32ms: number }).jankOver32ms))),
-    forcedReflowTotalMs: stats(pick((m) => Number((m.layout as { forcedReflowTotalMs: number }).forcedReflowTotalMs))),
+    hostDomWriteTotalMs: stats(pick((m) => Number((m.hostWrite as { totalMs: number }).totalMs))),
     mutationsDuringStream: stats(pick((m) => Number((m.mutations as { duringStream: number }).duringStream))),
+    daoTermAddsDuringStream: stats(pick((m) => Number((m.mutations as { daoTermAddsDuringStream: number }).daoTermAddsDuringStream))),
+    daoTermRemovalsDuringStream: stats(pick((m) => Number((m.mutations as { daoTermRemovalsDuringStream: number }).daoTermRemovalsDuringStream))),
     finalTermCount: stats(pick((m) => Number((m.highlights as { finalTermCount: number }).finalTermCount))),
     streamTermCount: stats(pick((m) => Number((m.highlights as { streamTermCount: number }).streamTermCount))),
   };
@@ -296,8 +334,9 @@ export function renderReport(payload: {
   lines.push('| Variant | Ref | SHA | loader.min | runtime.min |');
   lines.push('| --- | --- | --- | ---: | ---: |');
   for (const result of payload.results) {
+    const revision = `${result.resolvedSha.slice(0, 12)}${result.dirty ? ' + changes' : ''}`;
     lines.push(
-      `| ${result.label} | \`${result.ref}\` | \`${result.resolvedSha.slice(0, 12)}\` | ${result.widgetBytes.loaderMin} B | ${result.widgetBytes.runtimeMin} B |`,
+      `| ${result.label} | \`${result.ref}\` | \`${revision}\` | ${result.widgetBytes.loaderMin} B | ${result.widgetBytes.runtimeMin} B |`,
     );
   }
   lines.push('');
@@ -309,14 +348,17 @@ export function renderReport(payload: {
   const metricRows: Array<[string, (a: AggregateMetrics) => Stat]> = [
     ['Stream duration (ms)', (a) => a.streamDurationMs],
     ['Token listener total (ms)', (a) => a.tokenListenerTotalMs],
-    ['Post-write settle total (ms)', (a) => a.postWriteSettleTotalMs],
-    ['Combined widget work (ms)', (a) => a.combinedWorkTotalMs],
+    ['Post-write commit total (ms)', (a) => a.postWriteCommitTotalMs],
+    ['Frame pacing wait total (ms)', (a) => a.framePacingTotalMs],
+    ['Measured pipeline total (ms)', (a) => a.measuredPipelineTotalMs],
     ['Long tasks total (ms)', (a) => a.longTaskTotalMs],
     ['Long task count', (a) => a.longTaskCount],
     ['Frame p95 (ms)', (a) => a.frameP95Ms],
     ['Jank frames >32ms', (a) => a.frameJankOver32],
-    ['Forced reflow total (ms)', (a) => a.forcedReflowTotalMs],
+    ['Host DOM write total (ms)', (a) => a.hostDomWriteTotalMs],
     ['Mutations during stream', (a) => a.mutationsDuringStream],
+    ['dao-term additions during stream', (a) => a.daoTermAddsDuringStream],
+    ['dao-term removals during stream', (a) => a.daoTermRemovalsDuringStream],
     ['Final dao-term count', (a) => a.finalTermCount],
     ['Stream message dao-term count', (a) => a.streamTermCount],
   ];
@@ -333,10 +375,18 @@ export function renderReport(payload: {
   }
   lines.push('');
 
+  const streamCoverageCounts = payload.results
+    .map((result) => result.aggregate?.streamTermCount.mean)
+    .filter((value): value is number => value !== undefined);
+  if (new Set(streamCoverageCounts).size > 1) {
+    lines.push('> **Coverage warning:** variants produced different stream-message term counts. This commonly means a legacy build hit a snapshot/match budget. Treat CPU totals as different workloads and use the counts as correctness evidence, not as interchangeable performance samples.');
+    lines.push('');
+  }
+
   lines.push('## How to re-run');
   lines.push('');
   lines.push('```bash');
-  lines.push('# from a clean main checkout that includes this script');
+  lines.push('# from the checkout whose current working tree should be measured');
   lines.push('pnpm install   # if needed');
   lines.push('pnpm build:script -- --allow-baseline-term-summaries   # ensures a term-index exists');
   lines.push('pnpm perf:streaming-compare');
@@ -354,16 +404,18 @@ export function renderReport(payload: {
   lines.push('## How to read the numbers');
   lines.push('');
   lines.push('- **Token listener total** (primary ST metric): time spent inside awaited `STREAM_TOKEN_RECEIVED` listeners only. In real SillyTavern this delays the host DOM write (`eventSource.emit` is awaited). It is **not** total stream CPU and does **not** include post-write MutationObserver / highlight apply work.');
-  lines.push('- **Post-write settle total**: includes double-`rAF` yields, so it is dominated by frame pacing when `interval=0`; do not treat as pure widget CPU.');
-  lines.push('- **Combined widget work**: token listener + post-write settle; still rAF-bound on the settle half — prefer token listener for ST-blocking comparisons.');
+  lines.push('- **Post-write commit total**: one `MessageChannel` task turn after each host rewrite; this drains MutationObserver and widget microtasks without including paint waits. It includes a small task-hop baseline, so compare variants rather than treating it as a profiler trace.');
+  lines.push('- **Frame pacing wait total**: deliberate double-`rAF` visual pacing. It is wall time, not widget CPU, and is excluded from measured pipeline total.');
+  lines.push('- **Measured pipeline total**: token listener + post-write commit. This is the comparable end-to-end work proxy; it no longer mixes frame waits into the optimization result.');
+  lines.push('- **Host DOM write total**: time spent formatting and replacing the simulated SillyTavern message DOM. It is reported separately from widget work and does not inject a synchronous layout read.');
+  lines.push('- **dao-term additions/removals**: direct evidence of wrapper churn while the host repeatedly rewrites streaming HTML. Paint-only streaming should keep these near zero until final hydration.');
   lines.push('- **Mutations during stream**: DOM mutation records observed only while `streamMessage` runs (excludes historical install and post-`GENERATION_ENDED` settle).');
-  lines.push('- **Final / stream dao-term count**: correctness check — builds should match under the shared term-index.');
+  lines.push('- **Final / stream dao-term count**: correctness and workload-coverage signal. A lower count can mean a legacy build hit a snapshot or match budget, so compare CPU totals only after accounting for the coverage difference.');
   lines.push('');
   lines.push('## Caveats');
   lines.push('');
   lines.push('- Numbers are machine-local and sensitive to thermal throttling / background load.');
   lines.push('- Headless Chromium longtask attribution can differ from SillyTavern desktop WebView (longtask entries may be empty in headless).');
-  lines.push('- Forced reflow samples include harness `getBoundingClientRect()` probes after each chunk.');
   lines.push('- Interval `0` still yields via `requestAnimationFrame` so MutationObserver / paint can run; wall-clock stream duration is therefore rAF-bound.');
   lines.push('- Widget builds may reuse a symlinked `node_modules`/esbuild from the primary worktree for speed; term matching data is shared intentionally.');
   lines.push('');
@@ -401,6 +453,11 @@ function isWorkingTreeClean(repoRoot: string): boolean {
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+  const variants = resolveBenchmarkVariants({
+    originMainSha: runCapture('git', ['-C', projectRoot, 'rev-parse', 'origin/main']).trim(),
+    headSha: runCapture('git', ['-C', projectRoot, 'rev-parse', 'HEAD']).trim(),
+    workingTreeDirty: !isWorkingTreeClean(projectRoot),
+  });
   const harnessConfig: HarnessConfig = {
     historyCount: args.history,
     chunkSize: args.chunk,
@@ -415,13 +472,14 @@ async function main(): Promise<void> {
 
   const sharedTermIndexSource = resolveSharedTermIndexSource();
   console.log(`[perf] shared term-index: ${sharedTermIndexSource}`);
+  console.log(`[perf] variants: ${variants.map((variant) => variant.label).join(', ')}`);
 
   const createdTempWorktrees: string[] = [];
   let esbuildVersion = 'unknown';
 
   try {
     if (!args.skipBuild) {
-      for (const variant of VARIANTS) {
+      for (const variant of variants) {
         const { sourceRoot, isTemp } = await resolveSourceRoot(variant);
         if (isTemp) {
           createdTempWorktrees.push(sourceRoot);
@@ -430,7 +488,7 @@ async function main(): Promise<void> {
         esbuildVersion = built.esbuildVersion;
       }
     } else {
-      for (const variant of VARIANTS) {
+      for (const variant of variants) {
         assertBuildDir(path.join(buildsRoot, variant.id), variant.id);
       }
     }
@@ -445,7 +503,7 @@ async function main(): Promise<void> {
 
     try {
       browser = await chromium.launch({ headless: true });
-      for (const variant of VARIANTS) {
+      for (const variant of variants) {
         console.log(`[perf] benchmarking ${variant.label}…`);
         results.push(await benchmarkVariant({
           browser,
@@ -497,7 +555,7 @@ async function main(): Promise<void> {
 function resolveSharedTermIndexSource(): string {
   const candidates = [
     path.join(projectRoot, 'public', 'scripts', 'prod', 'latest', 'term-index'),
-    // Sibling main checkout only if present (not hardcoded /private/tmp).
+    // Compatible sibling checkout if present (not hardcoded /private/tmp).
     path.resolve(projectRoot, '..', 'daoyuan', 'public', 'scripts', 'prod', 'latest', 'term-index'),
   ];
   for (const candidate of candidates) {
@@ -520,7 +578,8 @@ async function buildVariant(
   fs.mkdirSync(outDir, { recursive: true });
 
   const resolvedSha = runCapture('git', ['-C', sourceRoot, 'rev-parse', 'HEAD']).trim();
-  console.log(`[perf] building ${variant.label} from ${sourceRoot} @ ${resolvedSha.slice(0, 12)}`);
+  const dirty = !isWorkingTreeClean(sourceRoot);
+  console.log(`[perf] building ${variant.label} from ${sourceRoot} @ ${resolvedSha.slice(0, 12)}${dirty ? ' + changes' : ''}`);
 
   ensureNodeModules(sourceRoot);
 
@@ -574,6 +633,7 @@ async function buildVariant(
       label: variant.label,
       ref: variant.ref,
       resolvedSha,
+      dirty,
       sourceRoot,
       esbuildVersion,
       builtAt: new Date().toISOString(),
@@ -584,22 +644,17 @@ async function buildVariant(
 }
 
 async function resolveSourceRoot(variant: Variant): Promise<{ sourceRoot: string; isTemp: boolean }> {
+  if (variant.source === 'working-tree') {
+    return { sourceRoot: projectRoot, isTemp: false };
+  }
   const wantedSha = runCapture('git', ['-C', projectRoot, 'rev-parse', variant.ref]).trim();
 
-  // Prefer env override, then any clean checkout already at the wanted SHA
-  // (usually this worktree for local main), then optional sibling checkout.
+  // Prefer env override, then any clean checkout already at the wanted SHA.
   const preferredCandidates: string[] = [];
   if (variant.preferredEnv && process.env[variant.preferredEnv]) {
     preferredCandidates.push(path.resolve(process.env[variant.preferredEnv]!));
   }
   preferredCandidates.push(projectRoot);
-  if (variant.ref === 'main') {
-    const sibling = path.resolve(projectRoot, '..', 'daoyuan');
-    if (sibling !== projectRoot && (fs.existsSync(path.join(sibling, '.git')) || fs.existsSync(sibling))) {
-      preferredCandidates.push(sibling);
-    }
-  }
-
   for (const candidate of preferredCandidates) {
     if (!fs.existsSync(candidate)) {
       continue;
@@ -775,7 +830,7 @@ async function benchmarkVariant(options: {
   const outDir = path.join(buildsRoot, variant.id);
   const metaPath = path.join(outDir, 'build-meta.json');
   const meta = fs.existsSync(metaPath)
-    ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { resolvedSha?: string; ref?: string }
+    ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { resolvedSha?: string; ref?: string; dirty?: boolean }
     : {};
   const resolvedSha = meta.resolvedSha
     ?? runCapture('git', ['-C', projectRoot, 'rev-parse', variant.ref]).trim();
@@ -829,7 +884,7 @@ async function benchmarkVariant(options: {
       runMetrics.push(payload.metrics);
       const metrics = payload.metrics as {
         stream?: { durationMs?: number };
-        widgetWork?: { tokenListenerTotalMs?: number };
+        widgetWork?: { tokenListenerTotalMs?: number; measuredPipelineTotalMs?: number };
         highlights?: { finalTermCount?: number };
         mutations?: {
           duringStream?: number;
@@ -838,7 +893,7 @@ async function benchmarkVariant(options: {
         };
       };
       console.log(
-        `  run ${i + 1}/${runs}: tokenListener=${metrics.widgetWork?.tokenListenerTotalMs}ms mutStream=${metrics.mutations?.duringStream} mutHist=${metrics.mutations?.historicalInstall} terms=${metrics.highlights?.finalTermCount}`,
+        `  run ${i + 1}/${runs}: tokenListener=${metrics.widgetWork?.tokenListenerTotalMs}ms pipeline=${metrics.widgetWork?.measuredPipelineTotalMs}ms mutStream=${metrics.mutations?.duringStream} mutHist=${metrics.mutations?.historicalInstall} terms=${metrics.highlights?.finalTermCount}`,
       );
     } catch (runError) {
       const message = runError instanceof Error ? runError.message : String(runError);
@@ -863,6 +918,7 @@ async function benchmarkVariant(options: {
     label: variant.label,
     ref: variant.ref,
     resolvedSha,
+    dirty: meta.dirty === true,
     widgetBytes: {
       loaderMin: fs.statSync(loaderMin).size,
       runtimeMin: fs.statSync(runtimeMin).size,

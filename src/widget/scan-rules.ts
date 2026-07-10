@@ -47,6 +47,49 @@ export type CompiledScanRules = {
   shouldSkipClosestAncestor(element: Element, boundary?: Element): boolean;
 };
 
+const DEFAULT_SKIPPED_TAG_NAMES = [
+  'a',
+  'button',
+  'code',
+  'input',
+  'kbd',
+  'noscript',
+  'option',
+  'pre',
+  'samp',
+  'script',
+  'select',
+  'style',
+  'textarea',
+] as const;
+const DEFAULT_SKIPPED_TAG_NAME_SET = new Set<string>(DEFAULT_SKIPPED_TAG_NAMES);
+const TERM_IGNORE_ATTRIBUTE = 'data-daoyuan-term-ignore';
+const ARIA_HIDDEN_ATTRIBUTE = 'aria-hidden';
+const CONTENTEDITABLE_ATTRIBUTE = 'contenteditable';
+const DEFAULT_SKIPPED_ATTRIBUTE_SELECTOR = [
+  `[${TERM_IGNORE_ATTRIBUTE}]`,
+  `[${ARIA_HIDDEN_ATTRIBUTE}="true"]`,
+  `[${CONTENTEDITABLE_ATTRIBUTE}]:not([${CONTENTEDITABLE_ATTRIBUTE}="false"])`,
+].join(', ');
+const DEFAULT_SKIPPED_TAG_PREFIX = 'dao-';
+const DEFAULT_SKIP_POLICY_SIGNATURES = [
+  {
+    mode: 'closest-ancestor',
+    matchType: 'selector',
+    matchValue: DEFAULT_SKIPPED_TAG_NAMES.join(', '),
+  },
+  {
+    mode: 'closest-ancestor',
+    matchType: 'selector',
+    matchValue: DEFAULT_SKIPPED_ATTRIBUTE_SELECTOR,
+  },
+  {
+    mode: 'closest-ancestor',
+    matchType: 'tag-prefix',
+    matchValue: DEFAULT_SKIPPED_TAG_PREFIX,
+  },
+] as const;
+
 export const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
   roots: [
     {
@@ -57,24 +100,66 @@ export const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
   skip: [
     {
       match: {
-        type: 'selector',
-        value: 'a, button, code, input, kbd, noscript, option, pre, samp, script, select, style, textarea',
+        type: DEFAULT_SKIP_POLICY_SIGNATURES[0].matchType,
+        value: DEFAULT_SKIP_POLICY_SIGNATURES[0].matchValue,
       },
-      mode: 'closest-ancestor',
+      mode: DEFAULT_SKIP_POLICY_SIGNATURES[0].mode,
     },
     {
       match: {
-        type: 'selector',
-        value: '[data-daoyuan-term-ignore], [aria-hidden="true"], [contenteditable]:not([contenteditable="false"])',
+        type: DEFAULT_SKIP_POLICY_SIGNATURES[1].matchType,
+        value: DEFAULT_SKIP_POLICY_SIGNATURES[1].matchValue,
       },
-      mode: 'closest-ancestor',
+      mode: DEFAULT_SKIP_POLICY_SIGNATURES[1].mode,
     },
     {
-      match: { type: 'tag-prefix', value: 'dao-' },
-      mode: 'closest-ancestor',
+      match: {
+        type: DEFAULT_SKIP_POLICY_SIGNATURES[2].matchType,
+        value: DEFAULT_SKIP_POLICY_SIGNATURES[2].matchValue,
+      },
+      mode: DEFAULT_SKIP_POLICY_SIGNATURES[2].mode,
     },
   ],
 };
+
+/**
+ * Whether a caller is using the exact built-in skip contract. Specialized
+ * traversal strategies may only bypass generic selector matching under this
+ * policy; custom rules always retain the general compiled path.
+ */
+export function usesDefaultAutoInstallSkipPolicy(
+  skip: readonly ScanSkipRule[],
+): boolean {
+  const expected = DEFAULT_SKIP_POLICY_SIGNATURES;
+  if (skip.length !== expected.length) {
+    return false;
+  }
+  return skip.every((rule, index) => {
+    const target = expected[index];
+    return rule.mode === target.mode
+      && rule.match.type === target.matchType
+      && rule.match.value === target.matchValue;
+  });
+}
+
+/**
+ * Selector-free equivalent of the built-in skip rules for one element.
+ * Kept beside the declarative rules so optimized walkers cannot silently drift
+ * from the public scan contract.
+ */
+export function matchesDefaultAutoInstallSkip(element: Element): boolean {
+  const tagName = element.tagName.toLowerCase();
+  if (DEFAULT_SKIPPED_TAG_NAME_SET.has(tagName)
+    || tagName.startsWith(DEFAULT_SKIPPED_TAG_PREFIX)) {
+    return true;
+  }
+  if (element.hasAttribute(TERM_IGNORE_ATTRIBUTE)
+    || element.getAttribute(ARIA_HIDDEN_ATTRIBUTE) === 'true') {
+    return true;
+  }
+  return element.hasAttribute(CONTENTEDITABLE_ATTRIBUTE)
+    && element.getAttribute(CONTENTEDITABLE_ATTRIBUTE) !== 'false';
+}
 
 export function validateScanRules(scanRules: ScanRules): void {
   for (const rootRule of scanRules.roots) {

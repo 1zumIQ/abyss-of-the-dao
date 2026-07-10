@@ -167,7 +167,7 @@
       '坊市客栈中有人闲谈澪之果、传国玉玺与五色孔雀，又提蛟龙一族与覆海王族敖凌霜。',
     ];
 
-    const FILLER = '夜色沉沉，灯火如豆，远处山影如墨，风过松涛阵阵，仿佛有人低声诵念道法。';
+    const FILLER = '夜色沉沉，灯火如豆，远处山影如墨。SillyTavern stream fade in 仍在继续，风过松涛阵阵。';
 
     const chatEl = document.getElementById('chat');
     const statusEl = document.getElementById('status');
@@ -307,10 +307,13 @@
         mutationHistoricalInstall: 0,
         mutationDuringStream: 0,
         mutationPostStream: 0,
-        forcedReflowMs: 0,
-        forcedReflowSamples: 0,
+        daoTermAddsDuringStream: 0,
+        daoTermRemovalsDuringStream: 0,
+        hostDomWriteMs: 0,
+        hostDomWriteSamples: 0,
         tokenListenerMs: 0,
-        postWriteSettleMs: 0,
+        postWriteCommitMs: 0,
+        framePacingMs: 0,
         streamStartedAt: 0,
         streamEndedAt: 0,
         tokenEvents: 0,
@@ -517,22 +520,27 @@
 
         // 2) Host DOM rewrite with full formatted partial (ST style).
         const formatted = formatMessageHtml(partial);
-        const reflowStart = performance.now();
+        const writeStart = performance.now();
         if (fadeIn) {
           applyStreamFadeIn(mesText, formatted);
         } else {
           mesText.innerHTML = formatted;
         }
-        void mesText.getBoundingClientRect();
-        metricsState.forcedReflowMs += performance.now() - reflowStart;
-        metricsState.forcedReflowSamples += 1;
+        // Measure the host rewrite itself. Do not inject a synchronous layout
+        // read that SillyTavern does not perform at this point in the pipeline.
+        metricsState.hostDomWriteMs += performance.now() - writeStart;
+        metricsState.hostDomWriteSamples += 1;
 
-        // 3) Let MutationObserver + widget after-dom pipeline run, measure settle cost.
-        // Includes double-rAF frame pacing — not pure CPU.
-        const settleStart = performance.now();
-        await Promise.resolve();
+        // 3) Cross one task boundary. The preceding microtask checkpoint drains
+        // MutationObserver + the widget scheduler without forcing a paint.
+        const commitStart = performance.now();
+        await waitForCommitTurn();
+        metricsState.postWriteCommitMs += performance.now() - commitStart;
+
+        // 4) Preserve realistic visual pacing, but account for it separately.
+        const pacingStart = performance.now();
         await waitForPaint();
-        metricsState.postWriteSettleMs += performance.now() - settleStart;
+        metricsState.framePacingMs += performance.now() - pacingStart;
 
         if (intervalMs > 0 && cursor < fullText.length) {
           await sleep(intervalMs);
@@ -541,7 +549,13 @@
     }
 
     function formatMessageHtml(text) {
-      return escapeHtml(text).replace(/\n/g, '<br>');
+      // Showdown (used by ST messageFormatting) emits block containers for normal
+      // prose. Preserve that nesting so fade benchmarks do not accidentally test
+      // only a flat row of direct .mes_text children.
+      return escapeHtml(text)
+        .split(/\n{2,}/)
+        .map((paragraph) => `<p>${paragraph.replace(/\n/g, '<br>')}</p>`)
+        .join('\n');
     }
 
     /** Approximate ST applyStreamFadeIn without morphdom dependency. */
@@ -556,7 +570,8 @@
       if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') {
         return;
       }
-      const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+      // Keep parity with third-party/SillyTavern/public/scripts/util/stream-fadein.js.
+      const segmenter = new Intl.Segmenter('en-US', { granularity: 'word' });
       const textNodes = [];
       const walker = document.createTreeWalker(htmlElement, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
@@ -632,6 +647,12 @@
           metricsState.mutationDuringStream += records.length;
         } else if (mutationPhase === 'postStream') {
           metricsState.mutationPostStream += records.length;
+        }
+        if (mutationPhase === 'stream') {
+          for (const record of records) {
+            metricsState.daoTermAddsDuringStream += countTermsInNodes(record.addedNodes);
+            metricsState.daoTermRemovalsDuringStream += countTermsInNodes(record.removedNodes);
+          }
         }
       });
       mutationObserver.observe(chatEl, {
@@ -714,13 +735,16 @@
           tokenListenerAvgMs: round(
             metricsState.tokenEvents ? metricsState.tokenListenerMs / metricsState.tokenEvents : 0,
           ),
-          // Includes double-rAF frame pacing — dominated by paint yield when interval=0.
-          postWriteSettleTotalMs: round(metricsState.postWriteSettleMs),
-          postWriteSettleAvgMs: round(
-            metricsState.chunkCount ? metricsState.postWriteSettleMs / metricsState.chunkCount : 0,
+          // MutationObserver + widget microtasks through the next task turn; no rAF wait.
+          postWriteCommitTotalMs: round(metricsState.postWriteCommitMs),
+          postWriteCommitAvgMs: round(
+            metricsState.chunkCount ? metricsState.postWriteCommitMs / metricsState.chunkCount : 0,
           ),
-          // Not a pure CPU total: settle half is rAF-bound. Prefer tokenListenerTotalMs for ST blocking cost.
-          combinedWorkTotalMs: round(metricsState.tokenListenerMs + metricsState.postWriteSettleMs),
+          // Visual pacing is deliberately excluded from measured pipeline work.
+          framePacingTotalMs: round(metricsState.framePacingMs),
+          measuredPipelineTotalMs: round(
+            metricsState.tokenListenerMs + metricsState.postWriteCommitMs,
+          ),
         },
         longTasks: {
           supported: longTaskObserveSupported,
@@ -742,13 +766,15 @@
           historicalInstall: metricsState.mutationHistoricalInstall,
           duringStream: metricsState.mutationDuringStream,
           postStream: metricsState.mutationPostStream,
+          daoTermAddsDuringStream: metricsState.daoTermAddsDuringStream,
+          daoTermRemovalsDuringStream: metricsState.daoTermRemovalsDuringStream,
         },
-        layout: {
-          forcedReflowSamples: metricsState.forcedReflowSamples,
-          forcedReflowTotalMs: round(metricsState.forcedReflowMs),
-          forcedReflowAvgMs: round(
-            metricsState.forcedReflowSamples
-              ? metricsState.forcedReflowMs / metricsState.forcedReflowSamples
+        hostWrite: {
+          samples: metricsState.hostDomWriteSamples,
+          totalMs: round(metricsState.hostDomWriteMs),
+          averageMs: round(
+            metricsState.hostDomWriteSamples
+              ? metricsState.hostDomWriteMs / metricsState.hostDomWriteSamples
               : 0,
           ),
         },
@@ -766,6 +792,20 @@
 
     function countTerms() {
       return document.querySelectorAll('#chat dao-term').length;
+    }
+
+    function countTermsInNodes(nodes) {
+      let count = 0;
+      for (const node of nodes) {
+        if (!(node instanceof Element)) {
+          continue;
+        }
+        if (node.matches('dao-term')) {
+          count += 1;
+        }
+        count += node.querySelectorAll('dao-term').length;
+      }
+      return count;
     }
 
     function setStatus(text) {
@@ -797,6 +837,20 @@
     function waitForPaint() {
       return new Promise((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    }
+
+    const commitTurnResolvers = [];
+    const commitTurnChannel = new MessageChannel();
+    commitTurnChannel.port1.addEventListener('message', () => {
+      commitTurnResolvers.shift()?.();
+    });
+    commitTurnChannel.port1.start();
+
+    function waitForCommitTurn() {
+      return new Promise((resolve) => {
+        commitTurnResolvers.push(resolve);
+        commitTurnChannel.port2.postMessage(null);
       });
     }
 

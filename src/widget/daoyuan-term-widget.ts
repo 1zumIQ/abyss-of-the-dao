@@ -23,6 +23,7 @@ import {
   createStreamingHighlightController,
   type StreamingHighlightController,
 } from './streaming-highlight-controller';
+import { createStreamingHighlightPainter } from './streaming-highlight-painter';
 
 export type InstallOptions = {
   root?: Document | DocumentFragment | Element;
@@ -993,6 +994,13 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     tavernBridge: scanContext.tavernBridge,
     binding,
     eventBridge,
+    streamPainter: createStreamingHighlightPainter({
+      widgetId: id,
+      root,
+      getRecord(recordId) {
+        return matcher.getRecord(recordId);
+      },
+    }),
     maxMatchesPerRoot: options.maxMatchesPerRoot,
     debug: options.debug,
     withDomWrite,
