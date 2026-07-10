@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -121,7 +121,12 @@ export function FilterPanel(props: FilterPanelProps) {
   return (
     <section className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
       <div className="c-filter-panel__toolbar">
-        <SearchField query={props.query} onQueryChange={props.onQueryChange} />
+        <SearchField
+          query={props.query}
+          onQueryChange={props.onQueryChange}
+          onReset={props.onResetFilters}
+          showReset={activeFilterCount > 0}
+        />
 
         <div className="c-filter-panel__toolbar-status" aria-label="筛选状态与快捷操作">
           <div className="c-filter-panel__toolbar-meta" aria-label="筛选状态">
@@ -158,16 +163,6 @@ export function FilterPanel(props: FilterPanelProps) {
               onEnabledChange={props.onWeeklySortEnabledChange}
             />
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={props.onResetFilters}
-              disabled={!hasNonDefaultView}
-              aria-label="重置"
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
           </div>
 
           <div className="c-filter-panel__actions">
@@ -183,7 +178,14 @@ export function FilterPanel(props: FilterPanelProps) {
   );
 }
 
-function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (value: string) => void }) {
+interface SearchFieldProps {
+  query: string;
+  onQueryChange: (value: string) => void;
+  onReset: () => void;
+  showReset: boolean;
+}
+
+function SearchField({ query, onQueryChange, onReset, showReset }: SearchFieldProps) {
   return (
     <InputGroup className="c-filter-panel__search">
       <InputGroupInput
@@ -196,6 +198,19 @@ function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (
       <InputGroupAddon align="inline-start" className="c-filter-panel__search-icon">
         <Search aria-hidden="true" />
       </InputGroupAddon>
+      {showReset ? (
+        <InputGroupAddon align="inline-end" className="c-filter-panel__search-reset-addon">
+          <InputGroupButton
+            size="icon-xs"
+            className="c-filter-panel__search-reset"
+            onClick={onReset}
+            aria-label="重置"
+            title="重置筛选和搜索"
+          >
+            <RotateCcw aria-hidden="true" />
+          </InputGroupButton>
+        </InputGroupAddon>
+      ) : null}
     </InputGroup>
   );
 }

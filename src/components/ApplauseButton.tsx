@@ -30,6 +30,10 @@ import {
   type ApplauseCountDirection,
   type ApplauseCountTransition,
 } from './ApplauseCountPopover';
+import {
+  CharacterActionButton,
+  type CharacterActionButtonSize,
+} from './CharacterActionButton';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
@@ -60,11 +64,11 @@ function staticTransition(display: ApplauseDisplayValue, revision: number): Appl
 
 export function ApplauseButton({
   character,
-  compact = false,
+  size = 'standard',
   className = '',
 }: {
   character: Pick<CharacterRecord, 'id' | 'name'>;
-  compact?: boolean;
+  size?: CharacterActionButtonSize;
   className?: string;
 }) {
   const store = useApplauseStore();
@@ -202,14 +206,10 @@ export function ApplauseButton({
 
   return (
     <>
-      <button
+      <CharacterActionButton
         ref={triggerRef}
-        type="button"
-        className={[
-          'c-applause-button',
-          compact ? 'c-applause-button--compact' : 'c-applause-button--standard',
-          className,
-        ].filter(Boolean).join(' ')}
+        actionSize={size}
+        className={['c-applause-button', className].filter(Boolean).join(' ')}
         aria-label={label}
         title={label}
         aria-expanded={open}
@@ -239,7 +239,7 @@ export function ApplauseButton({
         }}
       >
         <HeartPlus aria-hidden="true" />
-      </button>
+      </CharacterActionButton>
       <ApplauseCountPopover
         open={open}
         ownerId={ownerId}

@@ -40,6 +40,32 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 
+  it('uses the shared compact action-button geometry for favorite and applause', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onOpen={jest.fn()}
+      />,
+    );
+
+    const favoriteButton = screen.getByRole('button', { name: '收藏 林若悠' });
+    const applauseButton = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+    expect(favoriteButton).toHaveClass(
+      'c-character-action-button',
+      'c-character-action-button--compact',
+      'c-character-card__favorite',
+    );
+    expect(applauseButton).toHaveClass(
+      'c-character-action-button',
+      'c-character-action-button--compact',
+      'c-character-card__applause',
+    );
+  });
+
   it('marks male characters that support female portraits', () => {
     const maleWithFemalePortrait = {
       ...character,

@@ -1,10 +1,15 @@
 import { Star } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import {
+  CharacterActionButton,
+  type CharacterActionButtonSize,
+} from './CharacterActionButton';
 
 interface FavoriteButtonProps {
   characterName: string;
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
+  size?: CharacterActionButtonSize;
   className?: string;
 }
 
@@ -12,14 +17,13 @@ export function FavoriteButton({
   characterName,
   favorite,
   onToggleFavorite,
+  size = 'standard',
   className = '',
 }: FavoriteButtonProps) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={`c-favorite-button ${favorite ? 'is-active' : ''} ${className}`.trim()}
+    <CharacterActionButton
+      actionSize={size}
+      className={cn('c-favorite-button', favorite && 'is-active', className)}
       aria-label={favorite ? `取消收藏 ${characterName}` : `收藏 ${characterName}`}
       onClick={(e) => {
         e.stopPropagation();
@@ -32,6 +36,6 @@ export function FavoriteButton({
         stroke={favorite ? 'var(--gold-bright)' : 'currentColor'}
         className="size-5"
       />
-    </Button>
+    </CharacterActionButton>
   );
 }
