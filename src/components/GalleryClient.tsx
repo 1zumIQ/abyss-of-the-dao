@@ -20,7 +20,7 @@ import { IntentPrefetchLink } from './IntentPrefetchLink';
 import { useGalleryFilters } from './gallery/useGalleryFilters';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
-import { useApplauseBulkConsumer } from './ApplauseProvider';
+import { useApplauseBulkConsumer, useApplauseStore } from './ApplauseProvider';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -29,7 +29,8 @@ interface GalleryClientProps {
 }
 
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
-  useApplauseBulkConsumer();
+  const weeklyRanking = useApplauseBulkConsumer();
+  const applauseStore = useApplauseStore();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -65,6 +66,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     setAffiliations,
     favoritesOnly,
     setFavoritesOnly,
+    sortMode,
+    setSortMode,
+    weeklySortState,
     filtered,
     hasPortraitVariants,
     galleryBackgroundSearch,
@@ -76,6 +80,7 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     version,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
+    weeklyRanking,
     onResetModalBackgroundSearch: () => {
       patchModalInteractionState((previous) => {
         if (previous.variant !== 'gallery') return {};
@@ -133,6 +138,11 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
     setDefaultVersion(nextVersion);
     router.replace(versionPath(nextVersion));
   }, [router, setDefaultVersion, version]);
+
+  const changeWeeklySort = useCallback((enabled: boolean) => {
+    if (enabled) void applauseStore.ensureBulk();
+    void setSortMode(enabled ? 'weekly' : 'default');
+  }, [applauseStore, setSortMode]);
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
@@ -207,6 +217,9 @@ export function GalleryClient({ initialData, initialVersion, initialShareToastMe
           onAffiliationsChange={setAffiliations}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
+          weeklySortEnabled={sortMode === 'weekly'}
+          weeklySortState={weeklySortState}
+          onWeeklySortEnabledChange={changeWeeklySort}
           defaultPortraitVariant={defaultPortraitVariant}
           onDefaultPortraitVariantChange={setDefaultPortraitVariant}
           hasPortraitVariants={hasPortraitVariants}

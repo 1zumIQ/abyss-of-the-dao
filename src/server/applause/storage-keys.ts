@@ -9,13 +9,17 @@ export function getApplauseTotalField(characterId: number): string {
   return `t:${characterId}`;
 }
 
+export function getApplauseWeekField(characterId: number, weekId: string): string {
+  return `w:${weekId}:${characterId}`;
+}
+
 export function getApplauseCountFields(
   characterId: number,
   periods: ApplausePeriods,
 ): [string, string, string, string, string] {
   return [
     `d:${periods.day}:${characterId}`,
-    `w:${periods.week}:${characterId}`,
+    getApplauseWeekField(characterId, periods.week),
     `m:${periods.month}:${characterId}`,
     `y:${periods.year}:${characterId}`,
     getApplauseTotalField(characterId),

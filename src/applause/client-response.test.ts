@@ -41,19 +41,42 @@ describe('applause client response validation', () => {
     }, first)).toBeNull();
   });
 
-  it('ignores unknown future bulk characters but rejects known mapping drift', () => {
+  it('accepts one complete weekly snapshot and ignores structurally valid future characters', () => {
+    const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+      characterId: character.characterId,
+      name: character.name,
+      week: index,
+    }));
     expect(parseApplauseBulkResponse({
       schemaVersion: 1,
       asOf: '2026-07-10T12:00:00.000Z',
+      timezone: 'Asia/Shanghai',
+      periods: { week: '2026-W28' },
       characters: [
-        { characterId: first.characterId, name: first.name, total: 1 },
-        { characterId: 999_999, name: '未来人物', total: 2 },
+        ...characters,
+        { characterId: 999_999, name: '未来人物', week: 2 },
       ],
-    })?.characters).toEqual([{ characterId: first.characterId, name: first.name, total: 1 }]);
-    expect(parseApplauseBulkResponse({
+    })?.characters).toEqual(characters);
+  });
+
+  it('rejects incomplete, period-drifted, or known-mapping-drifted weekly snapshots', () => {
+    const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+      characterId: character.characterId,
+      name: character.name,
+      week: 1,
+    }));
+    const response = {
       schemaVersion: 1,
       asOf: '2026-07-10T12:00:00.000Z',
-      characters: [{ characterId: first.characterId, name: '错误名称', total: 1 }],
+      timezone: 'Asia/Shanghai',
+      periods: { week: '2026-W28' },
+      characters,
+    };
+    expect(parseApplauseBulkResponse({ ...response, characters: characters.slice(1) })).toBeNull();
+    expect(parseApplauseBulkResponse({ ...response, periods: { week: '2026-W27' } })).toBeNull();
+    expect(parseApplauseBulkResponse({
+      ...response,
+      characters: [{ ...characters[0], name: '错误名称' }, ...characters.slice(1)],
     })).toBeNull();
   });
 
@@ -76,4 +99,3 @@ describe('applause client response validation', () => {
     }, expected)).toBeNull();
   });
 });
-

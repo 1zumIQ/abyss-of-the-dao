@@ -7,7 +7,7 @@ import { BoundedExpiryCache } from './expiry-cache';
 import {
   getApplauseCountFields,
   getApplauseCountsKey,
-  getApplauseTotalField,
+  getApplauseWeekField,
   getApplauseWriteKeys,
 } from './storage-keys';
 import {
@@ -137,7 +137,7 @@ export type ApplauseWriteContext = {
 };
 
 export interface ApplauseRepository {
-  readTotals(characterIds: readonly number[]): Promise<Map<number, number>>;
+  readWeeks(characterIds: readonly number[], weekId: string): Promise<Map<number, number>>;
   readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts>;
   apply(
     increments: readonly ApplauseIncrement[],
@@ -155,20 +155,20 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     private readonly sourceDenials = new BoundedExpiryCache(),
   ) {}
 
-  async readTotals(characterIds: readonly number[]): Promise<Map<number, number>> {
+  async readWeeks(characterIds: readonly number[], weekId: string): Promise<Map<number, number>> {
     try {
-      const fields = characterIds.map(getApplauseTotalField);
+      const fields = characterIds.map((characterId) => getApplauseWeekField(characterId, weekId));
       const result = fields.length === 0
         ? null
         : await this.redis.hmget<Record<string, unknown>>(
           getApplauseCountsKey(this.environment),
           ...fields,
         );
-      const totals = new Map<number, number>();
+      const weeks = new Map<number, number>();
       for (let index = 0; index < characterIds.length; index += 1) {
-        totals.set(characterIds[index], parseStoredCount(result?.[fields[index]] ?? null));
+        weeks.set(characterIds[index], parseStoredCount(result?.[fields[index]] ?? null));
       }
-      return totals;
+      return weeks;
     } catch (error) {
       if (error instanceof ApplauseStorageError) throw error;
       throw new ApplauseStorageError();

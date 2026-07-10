@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { AFFILIATIONS, normalizeRealmTier } from './character';
-import { filterCharacters } from './filterCharacters';
+import { filterCharacters, selectCharacters } from './filterCharacters';
 import type { CharacterRecord } from './character';
 
 const characters: CharacterRecord[] = [
@@ -89,7 +89,7 @@ describe('normalizeRealmTier', () => {
 
 describe('filterCharacters', () => {
   it('searches name, aliases, affiliation, and raw text', () => {
-    const result = filterCharacters(characters, {
+    const result = selectCharacters(characters, {
       query: '阵天宗',
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
@@ -97,13 +97,13 @@ describe('filterCharacters', () => {
       affiliations: new Set(AFFILIATIONS),
       favoritesOnly: false,
       favoriteNames: new Set(),
-    });
+    }, { mode: 'default' });
 
     expect(result.map((item) => item.name)).toEqual(['乔梦玉']);
   });
 
   it('combines filters and sorts by realm tier', () => {
-    const result = filterCharacters(characters, {
+    const result = selectCharacters(characters, {
       query: '',
       genders: new Set(['女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
@@ -111,7 +111,7 @@ describe('filterCharacters', () => {
       affiliations: new Set(AFFILIATIONS),
       favoritesOnly: false,
       favoriteNames: new Set(),
-    });
+    }, { mode: 'default' });
 
     expect(result.map((item) => item.name)).toEqual(['乔梦玉', '林若悠']);
   });
@@ -131,7 +131,7 @@ describe('filterCharacters', () => {
   });
 
   it('filters favorites by name', () => {
-    const result = filterCharacters(characters, {
+    const result = selectCharacters(characters, {
       query: '',
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
@@ -139,13 +139,13 @@ describe('filterCharacters', () => {
       affiliations: new Set(AFFILIATIONS),
       favoritesOnly: true,
       favoriteNames: new Set(['林若悠']),
-    });
+    }, { mode: 'default' });
 
     expect(result.map((item) => item.name)).toEqual(['林若悠']);
   });
 
   it('matches any affiliation when a character belongs to multiple factions', () => {
-    const result = filterCharacters(characters, {
+    const result = selectCharacters(characters, {
       query: '',
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
@@ -153,13 +153,13 @@ describe('filterCharacters', () => {
       affiliations: new Set(['南梁古国']),
       favoritesOnly: false,
       favoriteNames: new Set(),
-    });
+    }, { mode: 'default' });
 
     expect(result.map((item) => item.name)).toEqual(['苏媚']);
   });
 
   it('keeps specific real-data factions visible under the default affiliation filter', () => {
-    const result = filterCharacters(characters, {
+    const result = selectCharacters(characters, {
       query: '',
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
@@ -167,7 +167,7 @@ describe('filterCharacters', () => {
       affiliations: new Set(AFFILIATIONS),
       favoritesOnly: false,
       favoriteNames: new Set(),
-    });
+    }, { mode: 'default' });
 
     expect(result.map((item) => item.name)).toContain('孔灵月');
   });
@@ -220,7 +220,7 @@ describe('filterCharacters', () => {
       }
     ];
 
-    const result = filterCharacters(testCharacters, {
+    const result = selectCharacters(testCharacters, {
       query: '阵天宗',
       genders: new Set(['男', '女', '未知']),
       worlds: new Set(['玄天界', '仙界', '未知']),
@@ -228,7 +228,7 @@ describe('filterCharacters', () => {
       affiliations: new Set([...AFFILIATIONS, '散修']),
       favoritesOnly: false,
       favoriteNames: new Set(),
-    });
+    }, { mode: 'default' });
 
     const names = result.map(c => c.name);
 
@@ -246,5 +246,62 @@ describe('filterCharacters', () => {
 
     expect(names.indexOf('阵天宗长老')).toBeLessThan(names.indexOf('乔梦玉'));
     expect(names.indexOf('乔梦玉')).toBeLessThan(names.indexOf('无关人等'));
+
+    const weekly = selectCharacters(testCharacters, {
+      query: '阵天宗',
+      genders: new Set(['男', '女', '未知']),
+      worlds: new Set(['玄天界', '仙界', '未知']),
+      realms: new Set(['大乘期', '合体期', '元婴期', '金丹期', '筑基期', '炼气期', '未知']),
+      affiliations: new Set([...AFFILIATIONS, '散修']),
+      favoritesOnly: false,
+      favoriteNames: new Set(),
+    }, {
+      mode: 'weekly',
+      weeklyCounts: new Map([[6, 100], [7, 1], [2, 20], [8, 10_000]]),
+    }).map((character) => character.name);
+
+    expect(weekly.indexOf('其他阵天宗弟子')).toBeLessThan(weekly.indexOf('阵天宗长老'));
+    expect(weekly.indexOf('阵天宗长老')).toBeLessThan(weekly.indexOf('乔梦玉'));
+    expect(weekly.indexOf('乔梦玉')).toBeLessThan(weekly.indexOf('无关人等'));
+  });
+
+  it('sorts all filtered characters by weekly count when there is no query', () => {
+    const result = selectCharacters(characters, {
+      query: '',
+      genders: new Set(['男', '女', '未知']),
+      worlds: new Set(['玄天界', '仙界', '未知']),
+      realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知']),
+      affiliations: new Set(AFFILIATIONS),
+      favoritesOnly: false,
+      favoriteNames: new Set(),
+    }, {
+      mode: 'weekly',
+      weeklyCounts: new Map([[1, 50], [2, 10], [3, 0], [4, 20], [5, 30]]),
+    });
+
+    expect(result.map((character) => character.name)).toEqual([
+      '林若悠', '孔灵月', '苏媚', '乔梦玉',
+    ]);
+  });
+
+  it('falls back atomically when a weekly snapshot is incomplete', () => {
+    const filters = {
+      query: '',
+      genders: new Set(['男', '女', '未知'] as const),
+      worlds: new Set(['玄天界', '仙界', '未知'] as const),
+      realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知'] as const),
+      affiliations: new Set(AFFILIATIONS),
+      favoritesOnly: false,
+      favoriteNames: new Set<string>(),
+    };
+    const defaultOrder = selectCharacters(characters, filters, { mode: 'default' });
+    const incompleteWeeklyOrder = selectCharacters(characters, filters, {
+      mode: 'weekly',
+      weeklyCounts: new Map([[1, 50], [4, 20], [5, 30]]),
+    });
+
+    expect(incompleteWeeklyOrder.map((character) => character.id)).toEqual(
+      defaultOrder.map((character) => character.id),
+    );
   });
 });

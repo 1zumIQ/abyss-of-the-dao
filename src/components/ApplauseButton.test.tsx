@@ -156,7 +156,7 @@ describe('ApplauseButton', () => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
 
       act(() => jest.advanceTimersByTime(350));
-      expect(screen.getByText('本次已点赞 1 次，总数正在确认')).toBeInTheDocument();
+      expect(screen.getByText('本次已点赞 1 次，本周总数正在确认')).toBeInTheDocument();
 
       act(() => jest.advanceTimersByTime(1_150));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();

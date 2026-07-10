@@ -97,6 +97,7 @@ const GALLERY_BACKGROUND_QUERY_KEYS = new Set([
   'realm',
   'affiliation',
   'favorites',
+  'sort',
 ]);
 
 export function buildGalleryModalBackgroundSearch(
