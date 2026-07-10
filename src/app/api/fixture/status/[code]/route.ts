@@ -1,13 +1,21 @@
 const FIXTURE_HARD_STATUS_CODES = new Set([403, 503]);
+const FIXTURE_RESPONSE_HEADERS = {
+  'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'; sandbox",
+  'Content-Type': 'text/plain; charset=utf-8',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+} as const;
 
 type FixtureStatusParams = {
   code: string;
 };
 
 /**
- * Local fixture endpoints that return raw hard HTTP failures.
- * Used by public/scripts/fixture.html modal buttons to exercise iframe
- * states that never complete the embed ready handshake.
+ * Deliberately public, no-store automation endpoints for raw HTTP failures.
+ * The fixed status allowlist keeps the surface deterministic, while CSP and
+ * robot headers constrain it to the same-origin fixture rather than treating
+ * it as a general-purpose production API.
  */
 export async function GET(
   _request: Request,
@@ -17,22 +25,15 @@ export async function GET(
   const status = Number.parseInt(rawCode, 10);
 
   if (!Number.isInteger(status) || !FIXTURE_HARD_STATUS_CODES.has(status)) {
-    return new Response('Unknown fixture status code.', {
-      status: 404,
-      headers: {
-        'Cache-Control': 'no-store',
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
+    return fixtureStatusResponse('Unknown fixture status code.', 404);
   }
 
-  return new Response(`Fixture hard failure ${status}.`, {
+  return fixtureStatusResponse(`Fixture hard failure ${status}.`, status);
+}
+
+function fixtureStatusResponse(body: string, status: number): Response {
+  return new Response(body, {
     status,
-    headers: {
-      'Cache-Control': 'no-store',
-      'Content-Type': 'text/plain; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers: FIXTURE_RESPONSE_HEADERS,
   });
 }

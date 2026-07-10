@@ -21,6 +21,8 @@ describe('script public headers', () => {
     expect(source).toContain("value: 'public, max-age=31536000, immutable'");
     expect(source).toContain("value: 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400'");
     expect(source).toContain("value: 'no-store'");
+    expect(source).toContain("key: 'X-Robots-Tag'");
+    expect(source).toContain("value: 'noindex, nofollow, noarchive'");
     expect(source).not.toContain("source: '/widgets/:path*'");
     expect(source).not.toMatch(/source: '\/scripts\/fixture\.html'[\s\S]*?immutable/);
   });

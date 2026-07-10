@@ -5,10 +5,12 @@ import {
   runtimeTrustedEmbedOrigins,
 } from './embed-origin-policy';
 import {
+  resolveEmbedSource,
   resolveEmbedFrameState,
   type EmbedFrameFailureReason,
   type EmbedFrameState,
 } from './embed-frame-state';
+import { resolveEmbedFrameCopy } from './embed-frame-copy';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules, type CompiledScanRules, type ScanRules } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import {
@@ -113,7 +115,9 @@ const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
-const FRAME_LOAD_TIMEOUT_MS = 12000;
+const DEFAULT_FRAME_READY_TIMEOUT_MS = 12_000;
+const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
+const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
@@ -245,11 +249,12 @@ class DaoTermElement extends HTMLElement {
 
 class DaoModalFrameElement extends HTMLElement {
   static get observedAttributes(): string[] {
-    return ['src'];
+    return ['src', 'lang'];
   }
 
   private returnFocusElement?: HTMLElement;
   private frameLoadTimeoutId?: number;
+  private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
   private failure?: EmbedFrameFailureReason;
   private iframeReady = false;
   private focusRestored = false;
@@ -277,6 +282,12 @@ class DaoModalFrameElement extends HTMLElement {
     if (oldValue === newValue) {
       return;
     }
+    if (name === 'lang') {
+      if (this.isConnected) {
+        this.syncFrameCopy();
+      }
+      return;
+    }
     if (name === 'src') {
       if (this.isUpdatingSourceAttribute) {
         return;
@@ -299,22 +310,24 @@ class DaoModalFrameElement extends HTMLElement {
    */
   loadTrusted(
     src: string,
-    options?: { returnFocus?: HTMLElement },
+    options?: { returnFocus?: HTMLElement; readyTimeoutMs?: number },
   ): boolean {
     const safeSrc = trustedEmbedSrc(src);
+    const source = resolveEmbedSource(src, safeSrc);
     if (options?.returnFocus) {
       this.returnFocusElement = options.returnFocus;
       this.focusRestored = false;
     }
 
-    this.failure = safeSrc ? undefined : 'untrusted-source';
+    this.failure = source.kind === 'rejected' ? source.reason : undefined;
+    this.frameReadyTimeoutMs = normalizeFrameReadyTimeoutMs(options?.readyTimeoutMs);
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
     this.isUpdatingSourceAttribute = true;
     try {
-      if (safeSrc) {
-        this.setAttribute('src', safeSrc);
+      if (source.kind === 'accepted') {
+        this.setAttribute('src', source.src);
       } else {
         this.removeAttribute('src');
       }
@@ -324,7 +337,7 @@ class DaoModalFrameElement extends HTMLElement {
     if (this.isConnected) {
       this.render();
     }
-    return Boolean(safeSrc);
+    return source.kind === 'accepted';
   }
 
   warm(): void {
@@ -446,7 +459,7 @@ class DaoModalFrameElement extends HTMLElement {
 
     this.frameLoadTimeoutId = view.setTimeout(
       () => this.showFallback('load-timeout'),
-      FRAME_LOAD_TIMEOUT_MS,
+      this.frameReadyTimeoutMs,
     );
   }
 
@@ -490,8 +503,29 @@ class DaoModalFrameElement extends HTMLElement {
     dialog.setAttribute('aria-modal', 'true');
   }
 
+  private syncFrameCopy(): void {
+    const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
+    const textBySelector = new Map<string, string>([
+      ['[data-frame-loading-label]', copy.loadingLabel],
+      ['[data-frame-fallback-title]', copy.fallbackTitle],
+      ['[data-frame-fallback-description]', copy.fallbackDescription],
+    ]);
+
+    for (const [selector, text] of textBySelector) {
+      const element = this.shadowRoot?.querySelector<HTMLElement>(selector);
+      if (element) {
+        element.textContent = text;
+      }
+    }
+    this.shadowRoot?.querySelectorAll<HTMLElement>('[data-frame-close-label]')
+      .forEach((element) => {
+        element.textContent = copy.closeLabel;
+      });
+  }
+
   private resetForSourceChange(): void {
     this.failure = undefined;
+    this.frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
@@ -573,6 +607,7 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     const frameState = this.resolveFrameState();
+    const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
     const warming = this.isWarming();
     if (warming) {
       this.setAttribute('inert', '');
@@ -587,15 +622,15 @@ class DaoModalFrameElement extends HTMLElement {
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
           <span class="c-dao-modal-frame__spinner" aria-hidden="true"></span>
-          <span class="c-dao-modal-frame__loading-label">正在窥探天道…</span>
-          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--loading" type="button" data-frame-host-close data-frame-loading-close>Close</button>
+          <span class="c-dao-modal-frame__loading-label" data-frame-loading-label>${escapeHtml(copy.loadingLabel)}</span>
+          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--loading" type="button" data-frame-host-close data-frame-loading-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
         </div>`
       : '';
     const fallbackMarkup = frameState.kind === 'fallback'
       ? `<div class="c-dao-modal-frame__fallback" data-frame-fallback role="status">
-          <p class="c-dao-modal-frame__fallback-title">Embed could not load</p>
-          <p class="c-dao-modal-frame__fallback-text">Close this panel and try again later.</p>
-          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close>Close</button>
+          <p class="c-dao-modal-frame__fallback-title" data-frame-fallback-title>${escapeHtml(copy.fallbackTitle)}</p>
+          <p class="c-dao-modal-frame__fallback-text" data-frame-fallback-description>${escapeHtml(copy.fallbackDescription)}</p>
+          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
         </div>`
       : '';
     this.shadowRoot.innerHTML = `
@@ -1386,6 +1421,16 @@ function fallbackRegistryKeyForTerm(termElement: HTMLElement): string | undefine
 
   const matchingKeys = Array.from(recordRegistry.keys()).filter((key) => key.endsWith(`:${recordId}`));
   return matchingKeys.length === 1 ? matchingKeys[0] : undefined;
+}
+
+function normalizeFrameReadyTimeoutMs(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return DEFAULT_FRAME_READY_TIMEOUT_MS;
+  }
+  return Math.min(
+    MAX_FRAME_READY_TIMEOUT_MS,
+    Math.max(MIN_FRAME_READY_TIMEOUT_MS, Math.trunc(value)),
+  );
 }
 
 function normalizeRoot(root: InstallOptions['root']): Document | DocumentFragment | Element {

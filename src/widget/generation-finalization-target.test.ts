@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { resolveGenerationFinalizationTarget } from './generation-finalization-target';
 
 describe('generation finalization target resolver', () => {
-  it('prefers the active stream when SillyTavern emits an end-exclusive chat.length hint', () => {
+  it('resolves SillyTavern chat.length as an end-exclusive hint', () => {
     const roots = new Map([[1, 'message-1']]);
     const resolveRoot = jest.fn((messageId: number) => roots.get(messageId));
 
@@ -13,9 +13,10 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 1,
       root: 'message-1',
-      source: 'active-stream',
+      source: 'end-exclusive-hint',
     });
-    expect(resolveRoot).toHaveBeenCalledTimes(1);
+    expect(resolveRoot).toHaveBeenNthCalledWith(1, 2);
+    expect(resolveRoot).toHaveBeenNthCalledWith(2, 1);
   });
 
   it('accepts an exact event hint when it resolves to a live message', () => {
@@ -59,6 +60,47 @@ describe('generation finalization target resolver', () => {
       root: 'current-message',
       source: 'event-hint',
     });
+  });
+
+  it('prefers a live exact target when an adjacent active id is stale', () => {
+    const roots = new Map([
+      [1, 'stale-message'],
+      [2, 'exact-message'],
+    ]);
+
+    expect(resolveGenerationFinalizationTarget({
+      signal: { messageIdHint: 2 },
+      activeMessageId: 1,
+      resolveRoot: (messageId) => roots.get(messageId),
+    })).toEqual({
+      messageId: 2,
+      root: 'exact-message',
+      source: 'event-hint',
+    });
+  });
+
+  it('uses the active stream only when the host hint is absent or invalid', () => {
+    const roots = new Map([[3, 'active-message']]);
+
+    expect(resolveGenerationFinalizationTarget({
+      signal: {},
+      activeMessageId: 3,
+      resolveRoot: (messageId) => roots.get(messageId),
+    })).toEqual({
+      messageId: 3,
+      root: 'active-message',
+      source: 'active-stream',
+    });
+  });
+
+  it('does not recover a stale active id after a positive host hint misses', () => {
+    const roots = new Map([[1, 'stale-message']]);
+
+    expect(resolveGenerationFinalizationTarget({
+      signal: { messageIdHint: 4 },
+      activeMessageId: 1,
+      resolveRoot: (messageId) => roots.get(messageId),
+    })).toBeUndefined();
   });
 
   it('fails closed when no candidate resolves to a live message root', () => {

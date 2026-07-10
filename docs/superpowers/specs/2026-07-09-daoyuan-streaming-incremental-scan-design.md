@@ -366,12 +366,15 @@ Responsibilities:
 
 Resolution order:
 
-1. active stream id when the hint is absent, exact, or exactly one greater
-2. exact event hint
-3. end-exclusive event hint minus one
-4. active stream id as a root-validated recovery candidate
+1. exact event hint when it resolves to a live eligible root
+2. end-exclusive event hint minus one
+3. active stream id as a root-validated recovery candidate only when the host hint is absent or invalid
 
-An unrelated stale active id must not override an exact live event target. A detached target must clear its own transient state without hydrating another message.
+Exact-root validation disambiguates exact-id hosts from current SillyTavern's
+`chat.length` payload without relying on adjacency to cached controller state.
+A valid host hint that resolves neither exactly nor end-exclusively must fail
+closed; it must not fall back to an unrelated mounted active root. A detached
+target must clear its own transient state without hydrating another message.
 
 ### 8. Message binding resolver
 

@@ -78,6 +78,7 @@ describe('script fixture', () => {
         scenario: button.dataset.fixtureScenario,
         src: button.dataset.fixtureSrc,
         forceError: button.dataset.fixtureForceError,
+        readyTimeoutMs: button.dataset.fixtureReadyTimeoutMs,
       }));
 
     expect(document.querySelector('[data-fixture-fallback-href]')).toBeNull();
@@ -111,10 +112,12 @@ describe('script fixture', () => {
       expect.objectContaining({
         scenario: 'hard-403',
         src: '/api/fixture/status/403',
+        readyTimeoutMs: '2500',
       }),
       expect.objectContaining({
         scenario: 'hard-503',
         src: '/api/fixture/status/503',
+        readyTimeoutMs: '2500',
       }),
     ]));
   });
@@ -123,6 +126,7 @@ describe('script fixture', () => {
     const source = fixtureSource();
 
     expect(source).toContain('frame.loadTrusted(');
+    expect(source).toContain('readyTimeoutMs: fixtureReadyTimeoutMs(button)');
     expect(source).not.toContain("frame.setAttribute('src'");
   });
 

@@ -1,5 +1,19 @@
 import { describe, expect, it } from '@jest/globals';
-import { resolveEmbedFrameState } from './embed-frame-state';
+import { resolveEmbedFrameState, resolveEmbedSource } from './embed-frame-state';
+
+describe('resolveEmbedSource', () => {
+  it('classifies empty and whitespace-only values as missing', () => {
+    expect(resolveEmbedSource('', undefined))
+      .toEqual({ kind: 'rejected', reason: 'missing-source' });
+    expect(resolveEmbedSource('   ', undefined))
+      .toEqual({ kind: 'rejected', reason: 'missing-source' });
+  });
+
+  it('reserves untrusted-source for non-empty rejected URLs', () => {
+    expect(resolveEmbedSource('https://evil.example/embed', undefined))
+      .toEqual({ kind: 'rejected', reason: 'untrusted-source' });
+  });
+});
 
 describe('resolveEmbedFrameState', () => {
   it('maps every source failure to an explicit fallback state', () => {

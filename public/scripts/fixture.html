@@ -274,14 +274,16 @@
             <li>
               <button class="c-fixture__button" type="button" data-fixture-open-embed
                 data-fixture-scenario="hard-403"
-                data-fixture-src="/api/fixture/status/403">
+                data-fixture-src="/api/fixture/status/403"
+                data-fixture-ready-timeout-ms="2500">
                 Open 403 hard failure embed
               </button>
             </li>
             <li>
               <button class="c-fixture__button" type="button" data-fixture-open-embed
                 data-fixture-scenario="hard-503"
-                data-fixture-src="/api/fixture/status/503">
+                data-fixture-src="/api/fixture/status/503"
+                data-fixture-ready-timeout-ms="2500">
                 Open 503 hard failure embed
               </button>
             </li>
@@ -432,6 +434,15 @@
       });
     }
 
+    function fixtureReadyTimeoutMs(button) {
+      const rawValue = button.dataset.fixtureReadyTimeoutMs;
+      if (!rawValue) {
+        return undefined;
+      }
+      const timeoutMs = Number(rawValue);
+      return Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined;
+    }
+
     document.querySelectorAll('[data-fixture-open-embed]').forEach((button) => {
       button.addEventListener('click', async () => {
         await ensureFrameElement();
@@ -447,6 +458,7 @@
         }
         const loadAccepted = frame.loadTrusted(absoluteFixtureUrl(button.dataset.fixtureSrc), {
           returnFocus: button,
+          readyTimeoutMs: fixtureReadyTimeoutMs(button),
         });
         document.body.append(frame);
 

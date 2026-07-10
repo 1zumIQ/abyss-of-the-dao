@@ -1425,6 +1425,10 @@ describe('DaoYuanTermWidget browser API', () => {
     const iframeWindow = stubIframeWindow(iframe);
     const dialog = frame.shadowRoot!.querySelector<HTMLElement>('[data-frame-dialog]');
     const loading = frame.shadowRoot!.querySelector<HTMLElement>('[data-frame-loading]');
+    const loadingLabel = frame.shadowRoot!
+      .querySelector<HTMLElement>('.c-dao-modal-frame__loading-label');
+    const loadingClose = frame.shadowRoot!
+      .querySelector<HTMLButtonElement>('[data-frame-loading-close]');
     const closeSurface = frame.shadowRoot!
       .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]');
     const styles = Array.from(frame.shadowRoot!.querySelectorAll('style'))
@@ -1436,6 +1440,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(loading).not.toBeNull();
     expect(loading?.getAttribute('aria-hidden')).toBeNull();
     expect(loading?.hidden).toBe(false);
+    expect(loadingLabel?.textContent).toBe('正在窥探天道…');
+    expect(loadingClose?.textContent).toBe('关闭');
     expect(closeSurface?.hidden).toBe(true);
     expect(styles).toMatch(/\.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*none;/s);
     expect(styles).toMatch(/:host\(\[data-frame-ready="true"\]\) \.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*auto;/s);
@@ -1485,10 +1491,11 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(fallback).not.toBeNull();
     expect(frame.hasAttribute('fallback-href')).toBe(false);
-    expect(fallback?.textContent).not.toContain('Open the full page');
+    expect(fallback?.textContent).toContain('内容加载失败');
+    expect(fallback?.textContent).toContain('请关闭面板，稍后再试。');
     expect(link).toBeNull();
     expect(closeButton).not.toBeNull();
-    expect(closeButton?.textContent).toBe('Close');
+    expect(closeButton?.textContent).toBe('关闭');
     expect(styles).toMatch(/\.c-dao-modal-frame__fallback-title\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
     expect(styles).toMatch(/\.c-dao-modal-frame__fallback-text\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
     expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*background:\s*#e4c878;[^}]*box-shadow:\s*0 0\.625rem 1\.5rem rgba\(0, 0, 0, 0\.58\),\s*0 0 2\.25rem rgba\(0, 0, 0, 0\.42\),\s*inset 0 0\.0625rem 0 rgba\(255, 255, 255, 0\.36\);/s);
@@ -1507,6 +1514,36 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(closeButton).not.toBeNull();
     closeButton?.click();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
+  });
+
+  it('classifies an empty trusted-load request as missing instead of untrusted', () => {
+    const frame = document.createElement('dao-modal-frame') as HTMLElement & {
+      loadTrusted(src: string): boolean;
+    };
+
+    expect(frame.loadTrusted('   ')).toBe(false);
+    document.body.append(frame);
+
+    expect(frame.getAttribute('data-frame-state')).toBe('fallback');
+    expect(frame.getAttribute('data-frame-failure')).toBe('missing-source');
+  });
+
+  it('renders a complete English frame copy set only when explicitly requested', () => {
+    const frame = document.createElement('dao-modal-frame') as HTMLElement;
+    document.body.append(frame);
+
+    const fallbackBeforeLanguageChange = frame.shadowRoot
+      ?.querySelector<HTMLElement>('[data-frame-fallback]');
+    frame.setAttribute('lang', 'en-US');
+
+    const fallback = frame.shadowRoot?.querySelector<HTMLElement>('[data-frame-fallback]');
+    const closeButton = frame.shadowRoot
+      ?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]');
+
+    expect(fallback).toBe(fallbackBeforeLanguageChange);
+    expect(fallback?.textContent).toContain('Content could not load');
+    expect(fallback?.textContent).toContain('Close this panel and try again later.');
+    expect(closeButton?.textContent).toBe('Close');
   });
 
   it('renders a closeable fallback instead of an empty modal for rejected raw sources', async () => {
@@ -1567,6 +1604,29 @@ describe('DaoYuanTermWidget browser API', () => {
         ?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')
         ?.click();
       expect(document.querySelector('dao-modal-frame')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('supports a bounded per-load ready timeout for diagnostic consumers', () => {
+    jest.useFakeTimers();
+    try {
+      const frame = document.createElement('dao-modal-frame') as HTMLElement & {
+        loadTrusted(src: string, options?: { readyTimeoutMs?: number }): boolean;
+      };
+      expect(frame.loadTrusted(
+        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+        { readyTimeoutMs: 1_500 },
+      )).toBe(true);
+      document.body.append(frame);
+
+      jest.advanceTimersByTime(1_499);
+      expect(frame.getAttribute('data-frame-state')).toBe('loading');
+
+      jest.advanceTimersByTime(1);
+      expect(frame.getAttribute('data-frame-state')).toBe('fallback');
+      expect(frame.getAttribute('data-frame-failure')).toBe('load-timeout');
     } finally {
       jest.useRealTimers();
     }
