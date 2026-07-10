@@ -28,12 +28,12 @@ describe('ApplauseButton', () => {
     const { container } = render(
       <ApplauseProvider store={store} enableLifecycle={false}>
         <div onClick={parentClick}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} compact />
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} size="compact" />
         </div>
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
-    expect(button).toHaveClass('c-applause-button--compact');
+    expect(button).toHaveClass('c-character-action-button', 'c-character-action-button--compact');
     expect(button.textContent).toBe('');
     expect(container.querySelector('.lucide-heart-plus')).toBeInTheDocument();
 

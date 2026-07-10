@@ -120,13 +120,15 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
       </Link>
       <ApplauseButton
         character={character}
-        compact
+        size="compact"
         className="c-character-card__applause"
       />
       <FavoriteButton
         characterName={character.name}
         favorite={favorite}
         onToggleFavorite={onToggleFavorite}
+        size="compact"
+        className="c-character-card__favorite"
       />
     </article>
   );

@@ -968,6 +968,19 @@ img {
   color: var(--gold-bright);
 }
 
+.c-filter-panel__search-reset-addon {
+  padding-right: 0.4375rem;
+}
+
+.c-filter-panel__search-reset {
+  color: var(--text-muted);
+}
+
+.c-filter-panel__search-reset:hover {
+  color: var(--gold-bright);
+  background: rgba(228, 200, 120, 0.1);
+}
+
 .c-filter-panel__toolbar-meta,
 .c-filter-panel__toolbar-status,
 .c-filter-panel__actions,
@@ -1727,7 +1740,7 @@ img {
   white-space: nowrap;
 }
 
-.c-applause-button {
+.c-character-action-button {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.125rem;
   display: inline-flex;
@@ -1739,9 +1752,9 @@ img {
   height: var(--icon-button-size);
   min-height: var(--icon-button-size);
   padding: 0;
-  border: 0.0625rem solid rgba(228, 200, 120, 0.34);
+  border: 0.0625rem solid rgba(242, 234, 216, 0.2);
   border-radius: 62.4375rem;
-  color: var(--gold-bright);
+  color: var(--text);
   background: rgba(8, 10, 7, 0.94);
   box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.22);
   font: inherit;
@@ -1755,51 +1768,69 @@ img {
     transform 120ms ease;
 }
 
-.c-applause-button svg {
+.c-character-action-button svg {
   flex: 0 0 auto;
   width: var(--icon-button-icon-size);
   height: var(--icon-button-icon-size);
 }
 
-.c-applause-button:hover:not(:disabled) {
-  border-color: rgba(240, 216, 145, 0.72);
-  color: #f8e8aa;
+.c-character-action-button:hover:not(:disabled) {
   background: rgba(17, 20, 14, 0.98);
 }
 
-.c-applause-button:focus-visible,
+.c-character-action-button:focus-visible,
 .c-applause-stats-trigger:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
-.c-applause-button:active:not(:disabled) {
+.c-character-action-button:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+.c-character-action-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.c-character-action-button--standard {
+  --icon-button-size: 2.125rem;
+  --icon-button-icon-size: 1.125rem;
+}
+
+.c-character-action-button--compact {
+  --icon-button-size: 1.875rem;
+  --icon-button-icon-size: 0.9375rem;
+}
+
+.c-applause-button {
+  border-color: rgba(228, 200, 120, 0.34);
+  color: var(--gold-bright);
+}
+
+.c-applause-button:hover:not(:disabled) {
+  border-color: rgba(240, 216, 145, 0.72);
+  color: #f8e8aa;
+}
+
+.c-applause-button:active:not(:disabled) {
   border-color: rgba(221, 100, 100, 0.62);
   box-shadow:
     0 0.125rem 0.5rem rgba(0, 0, 0, 0.22),
     0 0 0.625rem rgba(207, 78, 78, 0.24);
 }
 
-.c-applause-button:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
-}
-
-.c-applause-button--standard {
-  --icon-button-size: 2.125rem;
-  --icon-button-icon-size: 1.125rem;
-}
-
-.c-applause-button--compact {
-  --icon-button-size: 1.875rem;
-  --icon-button-icon-size: 0.9375rem;
-}
-
 .c-character-card__applause {
   position: absolute;
   right: 0.5rem;
   bottom: calc(8.5rem + 0.5rem);
+  z-index: 3;
+}
+
+.c-character-card__favorite {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
   z-index: 3;
 }
 
@@ -2243,7 +2274,7 @@ img {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-applause-button {
+  .c-character-action-button {
     transition: none;
   }
 
@@ -2278,31 +2309,12 @@ img {
 }
 
 .c-favorite-button {
-  --icon-button-size: 2rem;
-  --icon-button-icon-size: 1.25rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  width: var(--icon-button-size);
-  height: var(--icon-button-size);
-  border: 0.0625rem solid rgba(242, 234, 216, 0.2);
-  border-radius: 62.4375rem;
   color: #efe7d4;
-  background: rgba(8, 10, 7, 0.95);
 }
 
-.c-favorite-button svg {
-  width: var(--icon-button-icon-size);
-  height: var(--icon-button-icon-size);
-}
-
-.c-favorite-button:hover {
+.c-favorite-button:hover:not(:disabled) {
+  border-color: rgba(240, 216, 145, 0.54);
   color: var(--gold-bright);
-  background: rgba(8, 10, 7, 1);
 }
 
 .c-favorite-button.is-active,
@@ -3200,12 +3212,6 @@ img {
   flex-shrink: 0;
 }
 
-.c-character-modal__header-actions .c-favorite-button {
-  position: relative;
-  top: auto;
-  right: auto;
-}
-
 .c-character-modal__header-actions .c-character-modal__close-btn {
   position: relative;
   top: auto;
@@ -3260,17 +3266,7 @@ img {
   height: var(--icon-button-size);
 }
 
-.c-favorite-button.c-character-modal__control-btn {
-  width: var(--icon-button-size);
-  height: var(--icon-button-size);
-}
-
 .c-icon-button.c-character-modal__control-btn svg {
-  width: var(--icon-button-icon-size);
-  height: var(--icon-button-icon-size);
-}
-
-.c-favorite-button.c-character-modal__control-btn svg {
   width: var(--icon-button-icon-size);
   height: var(--icon-button-icon-size);
 }
@@ -3302,12 +3298,6 @@ img {
   z-index: var(--z-modal-absolute);
   display: flex;
   gap: 0.5rem;
-}
-
-.c-character-modal__absolute-controls .c-favorite-button {
-  position: relative;
-  top: auto;
-  right: auto;
 }
 
 .c-icon-button:hover {
@@ -4706,12 +4696,6 @@ img {
   .c-character-modal__control-btn {
     --icon-button-size: var(--modal-mobile-action-size);
     --icon-button-icon-size: 1rem;
-  }
-
-  .c-character-modal__action-drawer .c-favorite-button {
-    position: relative;
-    top: auto;
-    right: auto;
   }
 
   .c-character-modal__action-drawer[data-open="true"] .c-icon-button,

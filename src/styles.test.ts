@@ -102,7 +102,7 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options .c-filter-option')).toContain('width: 100%;');
   });
 
-  it('keeps filter status, favorites, and reset on one compact row', () => {
+  it('keeps filter status and view toggles on one compact row', () => {
     expect(readRule('.c-filter-panel')).toContain('grid-template-rows: auto minmax(0, 1fr);');
     expect(readRule('.c-filter-panel__toolbar')).toContain('align-self: start;');
     expect(readRule('.c-filter-panel__toolbar')).toContain('align-content: start;');
@@ -115,6 +115,8 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
     expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__weekly-sort svg,\n.c-filter-panel__favorites svg');
+    expect(readRule('.c-filter-panel__search-reset-addon')).toContain('padding-right: 0.4375rem;');
+    expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
@@ -442,12 +444,12 @@ describe('styles', () => {
     expect(readRule('.c-character-modal__version-tag')).toContain('cursor: pointer;');
     expect(readRule('.c-character-modal__control-btn')).toContain('--icon-button-size: 2.125rem;');
     expect(readRule('.c-character-modal__control-btn')).toContain('--icon-button-icon-size: 1.25rem;');
+    expect(readRule('.c-character-action-button')).toContain('width: var(--icon-button-size);');
+    expect(readRule('.c-character-action-button svg')).toContain('width: var(--icon-button-icon-size);');
     expect(readRule('.c-icon-button')).toContain('width: var(--icon-button-size);');
     expect(readRule('.c-icon-button svg')).toContain('width: var(--icon-button-icon-size);');
     expect(readRule('.c-icon-button.c-character-modal__control-btn')).toContain('width: var(--icon-button-size);');
-    expect(readRule('.c-favorite-button.c-character-modal__control-btn')).toContain('width: var(--icon-button-size);');
     expect(readRule('.c-icon-button.c-character-modal__control-btn svg')).toContain('width: var(--icon-button-icon-size);');
-    expect(readRule('.c-favorite-button.c-character-modal__control-btn svg')).toContain('width: var(--icon-button-icon-size);');
     expect(readRule('.c-embed-modal__wiki-link')).not.toContain('--icon-button-icon-size: 1.125rem;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('position: relative;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('top: auto;');
@@ -519,11 +521,11 @@ describe('styles', () => {
   });
 
   it('keeps standalone detail actions on the title row with matching circular controls', () => {
-    const applauseRule = readRule('.c-applause-button');
-    expect(applauseRule).toContain('width: var(--icon-button-size);');
-    expect(applauseRule).toContain('height: var(--icon-button-size);');
-    expect(applauseRule).toContain('padding: 0;');
-    expect(applauseRule).toContain('border-radius: 62.4375rem;');
+    const characterActionRule = readRule('.c-character-action-button');
+    expect(characterActionRule).toContain('width: var(--icon-button-size);');
+    expect(characterActionRule).toContain('height: var(--icon-button-size);');
+    expect(characterActionRule).toContain('padding: 0;');
+    expect(characterActionRule).toContain('border-radius: 62.4375rem;');
     expect(readRule('.c-applause-stats-trigger')).toContain('min-height: var(--icon-button-size, 2.125rem);');
     expect(readRule('.c-character-detail__hero')).toContain('flex-wrap: nowrap;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex: 0 0 auto;');

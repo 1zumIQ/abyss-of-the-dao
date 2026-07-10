@@ -634,8 +634,12 @@ describe('CharacterModalShell', () => {
     if (!(controls instanceof HTMLElement)) {
       throw new Error('Expected route modal absolute controls');
     }
+    const applauseButton = within(controls).getByRole('button', { name: '为 林若悠 点赞' });
+    const favoriteButton = within(controls).getByRole('button', { name: '收藏 林若悠' });
+    expect(applauseButton).toHaveClass('c-character-action-button', 'c-character-modal__control-btn');
+    expect(favoriteButton).toHaveClass('c-character-action-button', 'c-character-modal__control-btn');
     expect(controls).toContainElement(screen.getByRole('button', { name: '分享' }));
-    expect(controls).toContainElement(screen.getByRole('button', { name: '收藏 林若悠' }));
+    expect(controls).toContainElement(favoriteButton);
     expect(controls).toContainElement(screen.getByRole('button', { name: '关闭详情' }));
     expect(dialog.querySelector('.c-character-detail-content__actions')).not.toBeInTheDocument();
   });
