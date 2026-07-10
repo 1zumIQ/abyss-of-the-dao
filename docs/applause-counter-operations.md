@@ -8,8 +8,8 @@
 
 ```text
 VERCEL_ENV=development | preview | production
-UPSTASH_REDIS_REST_URL=<对应 Upstash REST URL>
-UPSTASH_REDIS_REST_TOKEN=<对应 Upstash REST Token>
+KV_REST_API_URL=<Vercel KV REST URL>
+KV_REST_API_TOKEN=<Vercel KV REST Token>
 APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 个随机字节>
 ```
 
@@ -39,10 +39,26 @@ curl -i http://127.0.0.1:3000/api/v1/characters/%E6%9E%97%E8%8B%A5%E6%82%A0/appl
 
 ```text
 Cache-Control: public, max-age=0, must-revalidate
-Vercel-CDN-Cache-Control: public, s-maxage=30, stale-while-revalidate=30
+Vercel-CDN-Cache-Control: public, s-maxage=60
 ```
 
 本地只验证应用生成的响应头；Vercel CDN 的 `MISS / HIT / STALE` 必须在 Preview 验证。
+
+需要验证真实 KV/Lua provider contract 时执行：
+
+```bash
+pnpm test:applause:redis
+```
+
+该测试读取本地未跟踪的 `.env.local` 中 `KV_REST_API_*`，使用随机临时命名空间，并只清理本次测试创建的精确键；默认 `pnpm test` 不连接外部服务。
+
+## 成本边界
+
+- 批量 GET 无论返回多少活跃人物都只执行一次 `HMGET`；单人物 GET 同样只执行一次 `HMGET`。
+- CDN 以 `s-maxage=60` 共享成功 GET，不再在 30 秒时提前后台回源；在持续访问下，每个 POP 的常态 Function/KV 回源频率约减半，同时数据年龄上限仍为约 60 秒。
+- 每批 POST 固定为一次 REST 往返；Lua 内稳定执行 `EVAL + TIME + 2 GET + HMGET + 2 SET + HSET = 8` 条 Redis 命令，人物数不会线性增加命令数。
+- Redis 故障时实例熔断 30 秒并只放行一个恢复探针；相同应用 `503` 日志也按分类在实例内去重 30 秒，避免故障期间继续放大 KV、Function 时长和日志费用。
+- 平台层占用五条自定义 Firewall 规则，其中两条是 Rate Limit；命中 deny/rate limit 的恶意流量不会进入应用 Lua。未启用额外 Analytics、事件表、队列或第二个 Redis 资源。
 
 ## Development 测试计数清理
 
@@ -68,6 +84,13 @@ curl -i http://127.0.0.1:3000/api/v1/characters/applause
 
 ## 发布与 WAF
 
-本地实现完成不等于获准发布。固定顺序为：本地确认 → `dev` Preview → 配置 Preview 密钥 → 按规格第 8.1.2 节幂等应用五条 WAF 规则 → Preview 验证 → 用户确认 → 单独配置 Production 密钥 → 发布 `main`。
+本地实现完成不等于获准发布。当前 Development、Preview、Production 已分别配置独立 HMAC Secret；五条 WAF 规则也已原子发布并回读，三条保护规则 active、两条紧急停用规则 inactive。后续固定顺序为：本地确认 → `dev` Preview → WAF dry-run 确认完全复用 → Preview 验证 → 用户确认 → 发布 `main`。
 
-五条 WAF 规则中，非法方法拒绝和两个速率规则默认 active；Preview、Production 紧急停用规则默认 inactive。规则只允许匹配 applause API，不得修改现有地区拒绝、Bot Protection、CRS、其他 `/api` 或页面。当前 worktree 实现阶段不修改远端 WAF。
+WAF 配置由以下命令维护：
+
+```bash
+pnpm sync:applause:waf
+pnpm sync:applause:waf --apply
+```
+
+第一条命令始终只读；第二条只在没有外部草稿且确有缺失规则时暂存、完整校验并原子发布。五条规则中，非法方法拒绝和两个速率规则保持 active；Preview、Production 紧急停用规则保持 inactive。规则只允许匹配 applause API，不得修改现有地区拒绝、Bot Protection、CRS、其他 `/api` 或页面。

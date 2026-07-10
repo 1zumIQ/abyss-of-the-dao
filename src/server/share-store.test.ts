@@ -67,8 +67,8 @@ describe('share id generation', () => {
   });
 
   it('returns a URL-safe id without requiring Redis environment variables', () => {
-    stubEnv('UPSTASH_REDIS_REST_URL', '');
-    stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
+    stubEnv('KV_REST_API_URL', '');
+    stubEnv('KV_REST_API_TOKEN', '');
 
     const id = createShareId();
 

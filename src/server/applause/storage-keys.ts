@@ -1,8 +1,26 @@
 import type { ApplausePeriods } from '../../applause/contracts';
 import type { ApplauseEnvironment } from './config';
 
+export type ApplauseStorageKeyspace = {
+  counts: string;
+  sourceLimit(sourceIdentifier: string): string;
+  globalLimit: string;
+};
+
+export function createApplauseStorageKeyspace(
+  environment: ApplauseEnvironment,
+  root = 'applause:v2',
+): ApplauseStorageKeyspace {
+  const namespace = `${root}:${environment}`;
+  return Object.freeze({
+    counts: `${namespace}:counts`,
+    sourceLimit: (sourceIdentifier: string) => `${namespace}:rl:source:${sourceIdentifier}`,
+    globalLimit: `${namespace}:rl:global`,
+  });
+}
+
 export function getApplauseCountsKey(environment: ApplauseEnvironment): string {
-  return `applause:v2:${environment}:counts`;
+  return createApplauseStorageKeyspace(environment).counts;
 }
 
 export function getApplauseTotalField(characterId: number): string {
@@ -26,9 +44,16 @@ export function getApplauseWriteKeys(
   environment: ApplauseEnvironment,
   sourceIdentifier: string,
 ): [string, string, string] {
+  return getApplauseWriteKeysFor(createApplauseStorageKeyspace(environment), sourceIdentifier);
+}
+
+export function getApplauseWriteKeysFor(
+  keyspace: ApplauseStorageKeyspace,
+  sourceIdentifier: string,
+): [string, string, string] {
   return [
-    getApplauseCountsKey(environment),
-    `applause:v2:${environment}:rl:source:${sourceIdentifier}`,
-    `applause:v2:${environment}:rl:global`,
+    keyspace.counts,
+    keyspace.sourceLimit(sourceIdentifier),
+    keyspace.globalLimit,
   ];
 }

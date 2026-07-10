@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHmac } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
+import { readRedisRestConfig } from '../redis-rest-config';
 
 export type ApplauseEnvironment = 'production' | 'preview' | 'development';
 
@@ -38,14 +39,17 @@ export function readApplauseRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): ApplauseRuntimeConfig {
   const environment = parseEnvironment(env.VERCEL_ENV);
-  const redisUrl = env.UPSTASH_REDIS_REST_URL?.trim();
-  const redisToken = env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!redisUrl || !redisToken) throw new ApplauseConfigError();
+  let redis: ReturnType<typeof readRedisRestConfig>;
+  try {
+    redis = readRedisRestConfig(env);
+  } catch {
+    throw new ApplauseConfigError();
+  }
 
   return {
     environment,
-    redisUrl,
-    redisToken,
+    redisUrl: redis.url,
+    redisToken: redis.token,
     ipHmacSecret: decodeHmacSecret(env.APPLAUSE_IP_HMAC_SECRET),
   };
 }

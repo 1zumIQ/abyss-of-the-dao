@@ -2,17 +2,16 @@ import 'server-only';
 
 import type { Redis } from '@upstash/redis';
 import type { ApplauseCounts, ApplauseIncrement, ApplausePeriods } from '../../applause/contracts';
-import type { ApplauseEnvironment } from './config';
 import { BoundedExpiryCache } from './expiry-cache';
+import { FailureCircuit } from './failure-circuit';
 import {
   getApplauseCountFields,
-  getApplauseCountsKey,
   getApplauseTotalField,
-  getApplauseWriteKeys,
+  getApplauseWriteKeysFor,
+  type ApplauseStorageKeyspace,
 } from './storage-keys';
 import {
   APPLAUSE_WRITE_APPLIED,
-  APPLAUSE_WRITE_FAILURE,
   APPLAUSE_WRITE_GLOBAL_DENIED,
   APPLAUSE_WRITE_SCRIPT,
   APPLAUSE_WRITE_SOURCE_DENIED,
@@ -39,56 +38,6 @@ export class ApplauseStorageError extends Error {
     super('Applause storage operation failed');
     this.name = 'ApplauseStorageError';
   }
-}
-
-function diagnosticErrorDetails(error: unknown): {
-  errorName: string;
-  errorMessage: string;
-  causeName?: string;
-  causeMessage?: string;
-} {
-  if (!(error instanceof Error)) {
-    return { errorName: 'NonError', errorMessage: 'Non-Error rejection' };
-  }
-  const cause = error.cause;
-  return {
-    errorName: error.name || 'Error',
-    errorMessage: error.message,
-    ...(cause instanceof Error
-      ? {
-          causeName: cause.name || 'Error',
-          causeMessage: cause.message,
-        }
-      : {}),
-  };
-}
-
-function diagnosticResultDetails(result: unknown): {
-  resultType: string;
-  resultLength?: number;
-  resultMarker?: string;
-  resultValueTypes?: string[];
-} {
-  if (!Array.isArray(result)) {
-    return { resultType: result === null ? 'null' : typeof result };
-  }
-  const marker = result[0];
-  return {
-    resultType: 'array',
-    resultLength: result.length,
-    resultMarker: marker === APPLAUSE_WRITE_APPLIED
-      ? 'APPLIED'
-      : marker === APPLAUSE_WRITE_FAILURE
-        ? 'PRECHECK_FAILED'
-        : marker === APPLAUSE_WRITE_SOURCE_DENIED
-          ? 'SOURCE_DENIED'
-          : marker === APPLAUSE_WRITE_GLOBAL_DENIED
-            ? 'GLOBAL_DENIED'
-            : typeof marker,
-    resultValueTypes: [...new Set(result.map((value) => (
-      value === null ? 'null' : typeof value
-    )))],
-  };
 }
 
 function parseStoredCount(value: unknown): number {
@@ -127,13 +76,12 @@ export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
 
 export type ApplauseApplyResult =
   | { kind: 'applied'; applied: AppliedCounts[] }
-  | { kind: 'source-rate-limited'; resetAt: number }
-  | { kind: 'global-rate-limited' };
+  | { kind: 'source-rate-limited'; retryAfterMs: number }
+  | { kind: 'global-rate-limited'; retryAfterMs: number };
 
 export type ApplauseWriteContext = {
   sourceIdentifier: string;
   sourceUnknown: boolean;
-  nowMs: number;
 };
 
 export interface ApplauseRepository {
@@ -147,21 +95,50 @@ export interface ApplauseRepository {
 }
 
 export class UpstashApplauseRepository implements ApplauseRepository {
-  private globalDeniedUntil = 0;
+  private globalDeniedUntilMono = 0;
+  private readonly keyspace: ApplauseStorageKeyspace;
+  private readonly sourceDenials: BoundedExpiryCache;
+  private readonly failureCircuit: FailureCircuit;
+  private readonly monotonicNow: () => number;
 
   constructor(
     private readonly redis: ApplauseRedis,
-    private readonly environment: ApplauseEnvironment,
-    private readonly sourceDenials = new BoundedExpiryCache(),
-  ) {}
+    options: {
+      keyspace: ApplauseStorageKeyspace;
+      sourceDenials?: BoundedExpiryCache;
+      failureCircuit?: FailureCircuit;
+      monotonicNow?: () => number;
+    },
+  ) {
+    this.monotonicNow = options.monotonicNow ?? (() => performance.now());
+    this.keyspace = options.keyspace;
+    this.sourceDenials = options.sourceDenials ?? new BoundedExpiryCache();
+    this.failureCircuit = options.failureCircuit ?? new FailureCircuit({
+      monotonicNow: this.monotonicNow,
+    });
+  }
+
+  private async execute<T>(operation: () => Promise<T>): Promise<T> {
+    const permit = this.failureCircuit.tryAcquire();
+    if (!permit) throw new ApplauseStorageError();
+    try {
+      const result = await operation();
+      this.failureCircuit.succeed(permit);
+      return result;
+    } catch (error) {
+      this.failureCircuit.fail(permit);
+      if (error instanceof ApplauseStorageError) throw error;
+      throw new ApplauseStorageError();
+    }
+  }
 
   async readTotals(characterIds: readonly number[]): Promise<Map<number, number>> {
-    try {
+    return this.execute(async () => {
       const fields = characterIds.map(getApplauseTotalField);
       const result = fields.length === 0
         ? null
         : await this.redis.hmget<Record<string, unknown>>(
-          getApplauseCountsKey(this.environment),
+          this.keyspace.counts,
           ...fields,
         );
       const totals = new Map<number, number>();
@@ -169,24 +146,18 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         totals.set(characterIds[index], parseStoredCount(result?.[fields[index]] ?? null));
       }
       return totals;
-    } catch (error) {
-      if (error instanceof ApplauseStorageError) throw error;
-      throw new ApplauseStorageError();
-    }
+    });
   }
 
   async readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts> {
-    try {
+    return this.execute(async () => {
       const fields = getApplauseCountFields(characterId, periods);
       const result = await this.redis.hmget<Record<string, unknown>>(
-        getApplauseCountsKey(this.environment),
+        this.keyspace.counts,
         ...fields,
       );
       return countsFromValues(valuesForFields(result, fields));
-    } catch (error) {
-      if (error instanceof ApplauseStorageError) throw error;
-      throw new ApplauseStorageError();
-    }
+    });
   }
 
   async apply(
@@ -194,16 +165,22 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     periods: ApplausePeriods,
     context: ApplauseWriteContext,
   ): Promise<ApplauseApplyResult> {
-    if (this.globalDeniedUntil > context.nowMs) {
-      return { kind: 'global-rate-limited' };
+    const nowMono = this.monotonicNow();
+    if (this.globalDeniedUntilMono > nowMono) {
+      return {
+        kind: 'global-rate-limited',
+        retryAfterMs: Math.max(1, this.globalDeniedUntilMono - nowMono),
+      };
     }
-    const cachedResetAt = this.sourceDenials.get(context.sourceIdentifier, context.nowMs);
-    if (cachedResetAt !== undefined) {
-      return { kind: 'source-rate-limited', resetAt: cachedResetAt };
+    const cachedExpiry = this.sourceDenials.get(context.sourceIdentifier, nowMono);
+    if (cachedExpiry !== undefined) {
+      return {
+        kind: 'source-rate-limited',
+        retryAfterMs: Math.max(1, cachedExpiry - nowMono),
+      };
     }
     const limits = context.sourceUnknown ? UNKNOWN_SOURCE_LIMITS : KNOWN_SOURCE_LIMITS;
     const args = [
-      String(context.nowMs),
       String(limits.write10s),
       String(limits.delta10s),
       String(limits.delta10m),
@@ -214,11 +191,10 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       periods.year,
       ...increments.flatMap(({ characterId, delta }) => [String(characterId), String(delta)]),
     ];
-    let result: unknown;
-    try {
-      result = await this.redis.eval<string[], unknown>(
+    return this.execute(async () => {
+      const result = await this.redis.eval<string[], unknown>(
         APPLAUSE_WRITE_SCRIPT,
-        getApplauseWriteKeys(this.environment, context.sourceIdentifier),
+        getApplauseWriteKeysFor(this.keyspace, context.sourceIdentifier),
         args,
       );
       if (!Array.isArray(result)) throw new ApplauseStorageError();
@@ -228,17 +204,24 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         && Number.isSafeInteger(result[1])
         && (result[1] as number) > 0
       ) {
-        this.sourceDenials.set(context.sourceIdentifier, result[1] as number, context.nowMs);
-        return { kind: 'source-rate-limited', resetAt: result[1] as number };
+        const retryAfterMs = result[1] as number;
+        const completedAtMono = this.monotonicNow();
+        this.sourceDenials.set(
+          context.sourceIdentifier,
+          completedAtMono + retryAfterMs,
+          completedAtMono,
+        );
+        return { kind: 'source-rate-limited', retryAfterMs };
       }
       if (
         result.length === 2
         && result[0] === APPLAUSE_WRITE_GLOBAL_DENIED
         && Number.isSafeInteger(result[1])
-        && (result[1] as number) > context.nowMs
+        && (result[1] as number) > 0
       ) {
-        this.globalDeniedUntil = result[1] as number;
-        return { kind: 'global-rate-limited' };
+        const retryAfterMs = result[1] as number;
+        this.globalDeniedUntilMono = this.monotonicNow() + retryAfterMs;
+        return { kind: 'global-rate-limited', retryAfterMs };
       }
       if (
         result[0] !== APPLAUSE_WRITE_APPLIED
@@ -254,15 +237,6 @@ export class UpstashApplauseRepository implements ApplauseRepository {
           counts: countsFromValues(appliedResult.slice(1 + index * 5, 1 + (index + 1) * 5)),
         })),
       };
-    } catch (error) {
-      console.error(JSON.stringify({
-        event: 'applause_store_failure',
-        operation: 'apply',
-        ...diagnosticErrorDetails(error),
-        ...diagnosticResultDetails(result),
-      }));
-      if (error instanceof ApplauseStorageError) throw error;
-      throw new ApplauseStorageError();
-    }
+    });
   }
 }
