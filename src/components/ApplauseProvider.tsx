@@ -12,6 +12,7 @@ import {
   ApplauseStore,
   type ApplauseCharacterSnapshot,
   type ApplauseGlobalSnapshot,
+  type ApplauseWeeklyRankingSnapshot,
 } from '../applause/client-store';
 import {
   APPLAUSE_FEEDBACK_ANNOUNCE_EVENT,
@@ -98,17 +99,23 @@ export function useApplauseGlobal(): ApplauseGlobalSnapshot {
   );
 }
 
-export function useApplauseBulkConsumer(): void {
+export function useApplauseBulkConsumer(): ApplauseWeeklyRankingSnapshot {
   const store = useApplauseStore();
+  const snapshot = useSyncExternalStore(
+    store.subscribeWeeklyRanking,
+    store.getWeeklyRankingSnapshot,
+    store.getWeeklyRankingSnapshot,
+  );
   useEffect(() => {
-    void store.ensureBulk();
+    return store.registerBulkConsumer();
   }, [store]);
+  return snapshot;
 }
 
 export function useApplauseCharacterConsumer(characterId: number): void {
   const store = useApplauseStore();
   useEffect(() => {
-    void store.ensureCharacter(characterId);
+    return store.registerCharacterConsumer(characterId);
   }, [characterId, store]);
 }
 

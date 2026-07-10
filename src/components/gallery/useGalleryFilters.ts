@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { parseAsArrayOf, parseAsBoolean, parseAsString, throttle, useQueryState } from 'nuqs';
+import { parseAsArrayOf, parseAsBoolean, parseAsString, parseAsStringLiteral, throttle, useQueryState } from 'nuqs';
 import { type VersionKey } from '../../config/versions';
 import {
   AFFILIATIONS,
@@ -16,8 +16,9 @@ import {
   type World,
 } from '../../domain/character';
 import { versionPath } from '../../domain/characterRoute';
-import { filterCharacters } from '../../domain/filterCharacters';
+import { selectCharacters, type CharacterSortMode } from '../../domain/filterCharacters';
 import { buildGalleryModalBackgroundSearch } from '../../navigation/modalRouteTargets';
+import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store';
 import type { ModalInteractionVariant } from '../ModalInteractionProvider';
 
 type UseGalleryFiltersInput = {
@@ -27,11 +28,13 @@ type UseGalleryFiltersInput = {
   version: VersionKey;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
+  weeklyRanking: ApplauseWeeklyRankingSnapshot;
   onResetModalBackgroundSearch?: () => void;
 };
 
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
+const GALLERY_SORT_MODES = ['default', 'weekly'] as const satisfies readonly CharacterSortMode[];
 
 function useQueryStateSet<T extends string>(
   key: string,
@@ -96,6 +99,11 @@ function readPreservedSearchBoolean(params: URLSearchParams | null, key: string)
   return params.get(key) === 'true';
 }
 
+function readPreservedSortMode(params: URLSearchParams | null): CharacterSortMode | undefined {
+  if (!params?.has('sort')) return undefined;
+  return params.get('sort') === 'weekly' ? 'weekly' : 'default';
+}
+
 function hasDefaultSearchSet<T extends string>(
   selected: Set<T>,
   defaultValue: readonly T[],
@@ -129,6 +137,7 @@ function buildGalleryBackgroundSearchFromFilters({
   realms,
   affiliations,
   favoritesOnly,
+  sortMode,
 }: {
   query: string;
   genders: Set<Gender>;
@@ -136,6 +145,7 @@ function buildGalleryBackgroundSearchFromFilters({
   realms: Set<RealmTier>;
   affiliations: Set<Affiliation>;
   favoritesOnly: boolean;
+  sortMode: CharacterSortMode;
 }): string | undefined {
   const params = new URLSearchParams();
 
@@ -145,6 +155,7 @@ function buildGalleryBackgroundSearchFromFilters({
   appendNonDefaultSearchSet(params, 'realm', realms, REALM_TIERS);
   appendNonDefaultSearchSet(params, 'affiliation', affiliations, AFFILIATIONS);
   if (favoritesOnly) params.set('favorites', 'true');
+  if (sortMode === 'weekly') params.set('sort', 'weekly');
 
   return buildGalleryModalBackgroundSearch(params);
 }
@@ -156,6 +167,7 @@ export function useGalleryFilters({
   version,
   modalVariant,
   modalBackgroundSearch,
+  weeklyRanking,
   onResetModalBackgroundSearch,
 }: UseGalleryFiltersInput) {
   const [query, setQuery] = useQueryState('q', {
@@ -172,6 +184,12 @@ export function useGalleryFilters({
     'favorites',
     parseAsBoolean.withDefault(false).withOptions({ history: 'replace', shallow: true }),
   );
+  const [sortMode, setSortMode] = useQueryState(
+    'sort',
+    parseAsStringLiteral(GALLERY_SORT_MODES)
+      .withDefault('default')
+      .withOptions({ history: 'replace', shallow: true }),
+  );
 
   const canReadCurrentGallerySearch = canReadGallerySearchFromPath(pathname, version);
   const currentGalleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
@@ -181,7 +199,8 @@ export function useGalleryFilters({
     realms,
     affiliations,
     favoritesOnly,
-  }), [affiliations, favoritesOnly, genders, query, realms, worlds]);
+    sortMode,
+  }), [affiliations, favoritesOnly, genders, query, realms, sortMode, worlds]);
   const galleryBackgroundSearch = useMemo(() => (
     canReadCurrentGallerySearch
       ? currentGalleryBackgroundSearch
@@ -200,6 +219,7 @@ export function useGalleryFilters({
     realms: readPreservedSearchSet(preservedBackgroundSearchParams, 'realm', REALM_TIERS),
     affiliations: readPreservedSearchSet(preservedBackgroundSearchParams, 'affiliation', AFFILIATIONS),
     favoritesOnly: readPreservedSearchBoolean(preservedBackgroundSearchParams, 'favorites'),
+    sortMode: readPreservedSortMode(preservedBackgroundSearchParams),
   }), [preservedBackgroundSearchParams]);
 
   const effectiveQuery = preservedFilters.query ?? query;
@@ -208,7 +228,11 @@ export function useGalleryFilters({
   const effectiveRealms = preservedFilters.realms ?? realms;
   const effectiveAffiliations = preservedFilters.affiliations ?? affiliations;
   const effectiveFavoritesOnly = preservedFilters.favoritesOnly ?? favoritesOnly;
-  const filtered = useMemo(() => filterCharacters(characters, {
+  const effectiveSortMode = preservedFilters.sortMode ?? sortMode;
+  const appliedSortMode = effectiveSortMode === 'weekly' && weeklyRanking.state === 'ready' && weeklyRanking.counts
+    ? 'weekly'
+    : 'default';
+  const filtered = useMemo(() => selectCharacters(characters, {
     query: effectiveQuery,
     genders: effectiveGenders,
     worlds: effectiveWorlds,
@@ -216,7 +240,11 @@ export function useGalleryFilters({
     affiliations: effectiveAffiliations,
     favoritesOnly: effectiveFavoritesOnly,
     favoriteNames,
+  }, {
+    mode: appliedSortMode,
+    weeklyCounts: appliedSortMode === 'weekly' ? weeklyRanking.counts : undefined,
   }), [
+    appliedSortMode,
     characters,
     effectiveAffiliations,
     effectiveFavoritesOnly,
@@ -225,6 +253,7 @@ export function useGalleryFilters({
     effectiveRealms,
     effectiveWorlds,
     favoriteNames,
+    weeklyRanking.counts,
   ]);
   const hasPortraitVariants = useMemo(() => characters.some(hasFemalePortraitVariant), [characters]);
 
@@ -236,6 +265,7 @@ export function useGalleryFilters({
     setRealms(new Set(REALM_TIERS));
     setAffiliations(new Set(AFFILIATIONS));
     setFavoritesOnly(false);
+    setSortMode('default');
   }, [
     onResetModalBackgroundSearch,
     setAffiliations,
@@ -243,6 +273,7 @@ export function useGalleryFilters({
     setGenders,
     setQuery,
     setRealms,
+    setSortMode,
     setWorlds,
   ]);
 
@@ -259,6 +290,9 @@ export function useGalleryFilters({
     setAffiliations,
     favoritesOnly: effectiveFavoritesOnly,
     setFavoritesOnly,
+    sortMode: effectiveSortMode,
+    setSortMode,
+    weeklySortState: weeklyRanking.state,
     filtered,
     hasPortraitVariants,
     galleryBackgroundSearch,

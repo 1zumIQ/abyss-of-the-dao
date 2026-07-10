@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState, useEffect } from 'react';
-import { ArrowUpToLine, ChevronDown, Image as ImageIcon, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { ArrowUpToLine, ChevronDown, Flame, Image as ImageIcon, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -38,6 +38,9 @@ interface FilterPanelProps {
   onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
+  weeklySortEnabled: boolean;
+  weeklySortState: 'idle' | 'loading' | 'ready' | 'failed';
+  onWeeklySortEnabledChange: (value: boolean) => void;
   defaultPortraitVariant: PortraitVariant;
   onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
   hasPortraitVariants: boolean;
@@ -93,6 +96,7 @@ const AFFILIATION_GROUPS = [
 
 export function FilterPanel(props: FilterPanelProps) {
   const activeFilterCount = getActiveFilterCount(props);
+  const hasNonDefaultView = activeFilterCount > 0 || props.weeklySortEnabled;
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
@@ -148,13 +152,18 @@ export function FilterPanel(props: FilterPanelProps) {
               onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
               disabled={!props.hasPortraitVariants}
             />
+            <WeeklySortToggle
+              enabled={props.weeklySortEnabled}
+              state={props.weeklySortState}
+              onEnabledChange={props.onWeeklySortEnabledChange}
+            />
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
               onClick={props.onResetFilters}
-              disabled={activeFilterCount === 0}
+              disabled={!hasNonDefaultView}
               aria-label="重置"
             >
               <RotateCcw aria-hidden="true" />
@@ -162,7 +171,7 @@ export function FilterPanel(props: FilterPanelProps) {
           </div>
 
           <div className="c-filter-panel__actions">
-            <MobileFilterSheet {...props} activeFilterCount={activeFilterCount} />
+            <MobileFilterSheet {...props} activeFilterCount={activeFilterCount} hasNonDefaultView={hasNonDefaultView} />
           </div>
         </div>
       </div>
@@ -191,7 +200,7 @@ function SearchField({ query, onQueryChange }: { query: string; onQueryChange: (
   );
 }
 
-function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number }) {
+function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number; hasNonDefaultView: boolean }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -213,9 +222,9 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
         <SheetFooter className="c-filter-sheet__footer">
-          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={props.activeFilterCount === 0}>
+          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.hasNonDefaultView}>
             <RotateCcw data-icon="inline-start" />
-            重置筛选
+            重置条件
           </Button>
           <SheetClose asChild>
             <Button type="button">应用筛选</Button>
@@ -300,6 +309,51 @@ function FavoritesToggle({
     >
       <Star aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
     </Button>
+  );
+}
+
+function WeeklySortToggle({
+  enabled,
+  state,
+  onEnabledChange,
+}: {
+  enabled: boolean;
+  state: FilterPanelProps['weeklySortState'];
+  onEnabledChange: (value: boolean) => void;
+}) {
+  const statusId = useId();
+  const status = !enabled
+    ? ''
+    : state === 'loading'
+      ? '本周热度加载中'
+      : state === 'failed'
+        ? '本周热度暂不可用'
+        : '已按本周热度排序';
+
+  return (
+    <>
+      <Button
+        id="toolbar-weekly-sort"
+        type="button"
+        role="switch"
+        variant="ghost"
+        size="icon-sm"
+        className={[
+          'c-filter-panel__weekly-sort',
+          enabled ? 'is-active' : '',
+          enabled && state === 'failed' ? 'is-unavailable' : '',
+        ].filter(Boolean).join(' ')}
+        onClick={() => onEnabledChange(!enabled)}
+        aria-checked={enabled}
+        aria-busy={enabled && state === 'loading'}
+        aria-describedby={status ? statusId : undefined}
+        aria-label="按本周热度排序"
+        title={status || '按本周热度排序'}
+      >
+        <Flame aria-hidden="true" fill={enabled ? 'currentColor' : 'none'} />
+      </Button>
+      {status ? <span id={statusId} className="sr-only" aria-live="polite">{status}</span> : null}
+    </>
   );
 }
 

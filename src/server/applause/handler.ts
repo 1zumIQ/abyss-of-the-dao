@@ -143,17 +143,21 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     if (!Number.isFinite(asOf.getTime())) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
+    const periods = getBeijingPeriods(asOf);
     try {
-      const totals = await services.repository.readTotals(
+      const weeks = await services.repository.readWeeks(
         ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
+        periods.week,
       );
       return applauseSuccessResponse({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: { week: periods.week },
         characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
           characterId: character.characterId,
           name: character.name,
-          total: totals.get(character.characterId) ?? 0,
+          week: weeks.get(character.characterId) ?? 0,
         })),
       }, head);
     } catch {
