@@ -1732,7 +1732,7 @@ img {
 }
 
 .c-favorite-button.is-active {
-  color: var(--red);
+  color: var(--gold-bright);
 }
 
 .c-state-view {
