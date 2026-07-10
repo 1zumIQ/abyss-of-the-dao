@@ -1731,8 +1731,16 @@ img {
   background: rgba(8, 10, 7, 1);
 }
 
-.c-favorite-button.is-active {
+.c-favorite-button.is-active,
+.c-favorite-button.is-active:hover,
+.c-favorite-button.is-active:focus-visible {
   color: var(--gold-bright);
+}
+
+.c-favorite-button.is-active svg {
+  color: var(--gold-bright);
+  fill: var(--gold-bright);
+  stroke: var(--gold-bright);
 }
 
 .c-state-view {

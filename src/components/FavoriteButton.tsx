@@ -26,7 +26,12 @@ export function FavoriteButton({
         onToggleFavorite(characterName);
       }}
     >
-      <Star aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} className="size-5" />
+      <Star
+        aria-hidden="true"
+        fill={favorite ? 'var(--gold-bright)' : 'none'}
+        stroke={favorite ? 'var(--gold-bright)' : 'currentColor'}
+        className="size-5"
+      />
     </Button>
   );
 }
