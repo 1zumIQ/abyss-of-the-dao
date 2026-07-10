@@ -74,8 +74,8 @@ test.describe('streaming perf harness', () => {
         stream: { durationMs: number; chunkCount: number; tokenEvents: number; chars: number };
         widgetWork: {
           tokenListenerTotalMs: number;
-          postWriteSettleTotalMs: number;
-          combinedWorkTotalMs: number;
+          postWriteCommitTotalMs: number;
+          measuredPipelineTotalMs: number;
         };
         mutations: {
           total: number;
@@ -95,7 +95,7 @@ test.describe('streaming perf harness', () => {
       // 400 chars / chunk 24 => ceil(400/24) = 17
       expect(metrics.stream.chunkCount).toBe(Math.ceil(400 / 24));
       expect(metrics.widgetWork.tokenListenerTotalMs).toBeGreaterThanOrEqual(0);
-      expect(typeof metrics.widgetWork.postWriteSettleTotalMs).toBe('number');
+      expect(typeof metrics.widgetWork.postWriteCommitTotalMs).toBe('number');
       expect(metrics.highlights.finalTermCount).toBeGreaterThan(0);
       expect(metrics.highlights.streamTermCount).toBeGreaterThan(0);
       expect(metrics.highlights.historicalTermCount).toBeGreaterThan(0);
