@@ -6,6 +6,7 @@ import {
 import {
   getApplauseCountFields,
   getApplauseCountsKey,
+  getApplauseWeekField,
   getApplauseWriteKeys,
 } from './storage-keys';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
@@ -15,14 +16,15 @@ describe('UpstashApplauseRepository', () => {
   const periods = getBeijingPeriods(new Date(nowMs));
   const context = { sourceIdentifier: 'source-hmac', sourceUnknown: false, nowMs };
 
-  it('reads every bulk total with one HMGET and fills missing fields with zero', async () => {
-    const hmget = jest.fn(async () => ({ 't:1': 12, 't:3': '7' }));
+  it('reads every bulk week count with one HMGET and fills missing fields with zero', async () => {
+    const fields = [1, 2, 3].map((id) => getApplauseWeekField(id, periods.week));
+    const hmget = jest.fn(async () => ({ [fields[0]]: 12, [fields[2]]: '7' }));
     const store = new UpstashApplauseRepository({ hmget } as never, 'preview');
 
-    await expect(store.readTotals([1, 2, 3])).resolves.toEqual(new Map([
+    await expect(store.readWeeks([1, 2, 3], periods.week)).resolves.toEqual(new Map([
       [1, 12], [2, 0], [3, 7],
     ]));
-    expect(hmget).toHaveBeenCalledWith('applause:v2:preview:counts', 't:1', 't:2', 't:3');
+    expect(hmget).toHaveBeenCalledWith('applause:v2:preview:counts', ...fields);
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
@@ -173,10 +175,11 @@ describe('UpstashApplauseRepository', () => {
   it.each([[-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], ['01'], ['bad']])(
     'fails closed for invalid stored count %p',
     async (stored) => {
+      const field = getApplauseWeekField(1, periods.week);
       const store = new UpstashApplauseRepository({
-        hmget: async () => ({ 't:1': stored }),
+        hmget: async () => ({ [field]: stored }),
       } as never, 'preview');
-      await expect(store.readTotals([1])).rejects.toBeInstanceOf(ApplauseStorageError);
+      await expect(store.readWeeks([1], periods.week)).rejects.toBeInstanceOf(ApplauseStorageError);
     },
   );
 

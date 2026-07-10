@@ -60,10 +60,11 @@ applause:v2:development:rl:global
 
 如果必须保留既有 `v2` 计数，只能在已知应撤回人物、增量和所属 day/week/month/year 的情况下使用一次性 Lua 脚本原子修正同一 Hash 中的五个字段。禁止分别手工修改字段，以免中途失败后造成周期与 total 不一致。
 
-清理完成后通过以下接口确认所有人物 total 回到预期值：
+清理完成后先通过批量接口确认当前周计数，再对本次涉及的每个人物使用规范名称单人物接口确认五项统计和 `total`。批量接口不再返回累计总计，不能用它验证 `total`：
 
 ```bash
 curl -i http://127.0.0.1:3000/api/v1/characters/applause
+curl -i http://127.0.0.1:3000/api/v1/characters/%E6%9E%97%E8%8B%A5%E6%82%A0/applause
 ```
 
 ## 发布与 WAF

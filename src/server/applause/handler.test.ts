@@ -18,7 +18,7 @@ function runtime(options: {
     },
     identifySource: () => ({ identifier: 'source', unknown: false }),
     repository: {
-      readTotals: async (ids) => new Map(ids.map((id) => [id, id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0])),
+      readWeeks: async (ids) => new Map(ids.map((id) => [id, id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0])),
       readCharacter: async () => counts,
       apply: async (increments) => ({
         kind: 'applied',
@@ -30,7 +30,7 @@ function runtime(options: {
 }
 
 describe('applause API handlers', () => {
-  it('returns sorted bulk totals with exact CDN headers and no CORS', async () => {
+  it('returns sorted bulk week counts with exact CDN headers and no CORS', async () => {
     const handlers = createApplauseHandlers({ getRuntimeServices: () => runtime(), now: () => NOW });
     const response = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause'));
     expect(response.status).toBe(200);
@@ -39,6 +39,10 @@ describe('applause API handlers', () => {
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
     expect(body.asOf).toBe(NOW.toISOString());
+    expect(body.timezone).toBe('Asia/Shanghai');
+    expect(body.periods).toEqual({ week: '2026-W28' });
+    expect(body.characters[0]).toEqual(expect.objectContaining({ week: 5 }));
+    expect(body.characters[0]).not.toHaveProperty('total');
     expect(body.characters).toHaveLength(166);
     expect(body.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
       [...body.characters.map((item: { characterId: number }) => item.characterId)].sort((a, b) => a - b),

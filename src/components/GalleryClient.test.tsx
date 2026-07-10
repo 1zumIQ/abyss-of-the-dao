@@ -10,6 +10,10 @@ import { ModalInteractionProvider } from './ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from './RouteModalCoordinator';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
+import { ApplauseStore } from '../applause/client-store';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
+import { getBeijingPeriods } from '../applause/periods';
+import { ApplauseProvider } from './ApplauseProvider';
 
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
@@ -29,6 +33,9 @@ jest.mock('./FilterPanel', () => ({
     defaultPortraitVariant,
     onDefaultPortraitVariantChange,
     hasPortraitVariants,
+    weeklySortEnabled,
+    weeklySortState,
+    onWeeklySortEnabledChange,
     onResetFilters,
   }: {
     query: string;
@@ -37,6 +44,9 @@ jest.mock('./FilterPanel', () => ({
     defaultPortraitVariant: 'male' | 'female';
     onDefaultPortraitVariantChange: (value: 'male' | 'female') => void;
     hasPortraitVariants: boolean;
+    weeklySortEnabled: boolean;
+    weeklySortState: string;
+    onWeeklySortEnabledChange: (value: boolean) => void;
     onResetFilters: () => void;
   }) => (
     <div
@@ -44,6 +54,7 @@ jest.mock('./FilterPanel', () => ({
       data-query={query}
       data-result-count={resultCount}
       data-total-count={totalCount}
+      data-weekly-sort-state={weeklySortState}
     >
       <button
         type="button"
@@ -53,6 +64,15 @@ jest.mock('./FilterPanel', () => ({
         onClick={() => onDefaultPortraitVariantChange(defaultPortraitVariant === 'female' ? 'male' : 'female')}
       >
         ♂
+      </button>
+      <button
+        type="button"
+        role="switch"
+        aria-label="weekly sort"
+        aria-checked={weeklySortEnabled}
+        onClick={() => onWeeklySortEnabledChange(!weeklySortEnabled)}
+      >
+        weekly sort
       </button>
       <button id="toolbar-favorites-only" type="button">收藏</button>
       <button type="button" onClick={onResetFilters}>reset filters</button>
@@ -116,7 +136,7 @@ jest.mock('./VirtualizedCharacterGrid', () => ({
 }));
 
 const lin = {
-  id: 1,
+  id: 2,
   name: '林若悠',
   aliases: ['玉灵宫圣女'],
   enabled: true,
@@ -138,7 +158,7 @@ const lin = {
 
 const qiao = {
   ...lin,
-  id: 2,
+  id: 251,
   name: '乔梦玉',
   aliases: ['阵天宗宗主'],
   affiliation: '阵天宗',
@@ -152,7 +172,7 @@ const qiao = {
 
 const han = {
   ...qiao,
-  id: 3,
+  id: 139,
   name: '韩立',
   aliases: [],
   gender: '男',
@@ -187,25 +207,55 @@ const data = {
   characters: [lin, qiao, han],
 } satisfies CharacterData;
 
-function renderGallery(backgroundSearch?: string) {
+function renderGallery(backgroundSearch?: string, applauseStore?: ApplauseStore) {
+  const gallery = (
+    <UserPreferencesProvider initialVersion="v51">
+      <ModalInteractionProvider
+        initialState={{
+          variant: 'gallery',
+          backgroundSearch,
+          characterSequenceVersion: 'v51',
+          characterSequenceEntries: [],
+        }}
+      >
+        <RouteModalCoordinatorProvider>
+          <GalleryClient initialData={data} initialVersion="v51" />
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>
+    </UserPreferencesProvider>
+  );
   return render(
     <NuqsAdapter>
-      <UserPreferencesProvider initialVersion="v51">
-        <ModalInteractionProvider
-          initialState={{
-            variant: 'gallery',
-            backgroundSearch,
-            characterSequenceVersion: 'v51',
-            characterSequenceEntries: [],
-          }}
-        >
-          <RouteModalCoordinatorProvider>
-            <GalleryClient initialData={data} initialVersion="v51" />
-          </RouteModalCoordinatorProvider>
-        </ModalInteractionProvider>
-      </UserPreferencesProvider>
+      {applauseStore ? (
+        <ApplauseProvider store={applauseStore} enableLifecycle={false}>{gallery}</ApplauseProvider>
+      ) : gallery}
     </NuqsAdapter>,
   );
+}
+
+function createWeeklyRankingStore(counts: ReadonlyMap<number, number>): ApplauseStore {
+  const now = Date.parse('2026-07-10T12:00:00.000Z');
+  const body = {
+    schemaVersion: 1,
+    asOf: new Date(now).toISOString(),
+    timezone: 'Asia/Shanghai',
+    periods: { week: getBeijingPeriods(new Date(now)).week },
+    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+      characterId: character.characterId,
+      name: character.name,
+      week: counts.get(character.characterId) ?? 0,
+    })),
+  };
+  return new ApplauseStore({
+    fetch: jest.fn(async () => new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch,
+    wallNow: () => now,
+    monoNow: () => 0,
+    setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+    clearTimeout: (timer) => globalThis.clearTimeout(timer),
+  });
 }
 
 describe('GalleryClient', () => {
@@ -252,6 +302,48 @@ describe('GalleryClient', () => {
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
     expect(screen.getByText('韩立')).toBeInTheDocument();
+  });
+
+  it('restores weekly sorting from the URL and preserves it in modal route scope', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?sort=weekly');
+    const store = createWeeklyRankingStore(new Map([
+      [lin.id, 30],
+      [han.id, 20],
+      [qiao.id, 10],
+    ]));
+
+    renderGallery(undefined, store);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-weekly-sort-state', 'ready');
+    });
+    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('li > button:first-child'))
+      .map((node) => node.textContent);
+    expect(names).toEqual(['林若悠', '韩立', '乔梦玉']);
+    expect(screen.getByRole('switch', { name: 'weekly sort' })).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(screen.getByTestId('open-林若悠'));
+    expect(pushMock).toHaveBeenCalledWith(
+      '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=weekly',
+      { scroll: false },
+    );
+  });
+
+  it('clears weekly sorting with reset without changing the portrait preference', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?sort=weekly');
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'weekly sort' })).toHaveAttribute('aria-checked', 'true');
+    });
+    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'weekly sort' })).toHaveAttribute('aria-checked', 'false');
+      expect(window.location.search).not.toContain('sort');
+    });
   });
 
   it('keeps preserved modal background filters cleared after queued URL updates settle', async () => {

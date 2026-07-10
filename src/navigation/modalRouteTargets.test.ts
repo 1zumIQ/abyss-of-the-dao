@@ -22,7 +22,7 @@ describe('modal route targets', () => {
   });
 
   it('keeps gallery background filters on hidden modal hrefs only', () => {
-    expect(buildGalleryModalBackgroundSearch('?q=%E6%9E%97&gender=%E5%A5%B3&share=x&fragment=y')).toBe('?q=%E6%9E%97&gender=%E5%A5%B3');
+    expect(buildGalleryModalBackgroundSearch('?q=%E6%9E%97&gender=%E5%A5%B3&sort=weekly&share=x&fragment=y')).toBe('?q=%E6%9E%97&gender=%E5%A5%B3&sort=weekly');
 
     expect(resolveScopedModalRoute('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', {
       kind: 'gallery',

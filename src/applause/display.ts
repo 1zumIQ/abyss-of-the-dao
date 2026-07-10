@@ -3,7 +3,7 @@ import type { ApplauseCharacterSnapshot } from './client-store';
 const fullFormatter = new Intl.NumberFormat('zh-CN');
 
 export type ApplauseDisplayValue = {
-  kind: 'total' | 'optimistic' | 'loading' | 'failed';
+  kind: 'confirmed' | 'optimistic' | 'loading' | 'failed';
   numericValue?: number;
   text: string;
 };
@@ -13,13 +13,13 @@ export function formatFullApplauseCount(value: number): string {
 }
 
 export function getApplauseDisplayValue(
-  snapshot: Pick<ApplauseCharacterSnapshot, 'displayTotal' | 'optimisticDelta' | 'readState'>,
+  snapshot: Pick<ApplauseCharacterSnapshot, 'displayWeek' | 'optimisticDelta' | 'readState'>,
 ): ApplauseDisplayValue {
-  if (snapshot.displayTotal !== undefined) {
+  if (snapshot.displayWeek !== undefined) {
     return {
-      kind: 'total',
-      numericValue: snapshot.displayTotal,
-      text: formatFullApplauseCount(snapshot.displayTotal),
+      kind: 'confirmed',
+      numericValue: snapshot.displayWeek,
+      text: formatFullApplauseCount(snapshot.displayWeek),
     };
   }
   if (snapshot.optimisticDelta > 0) {
@@ -34,11 +34,11 @@ export function getApplauseDisplayValue(
 }
 
 export function formatApplauseAnnouncement(display: ApplauseDisplayValue): string {
-  if (display.kind === 'total' && display.numericValue !== undefined) {
-    return `当前共 ${formatFullApplauseCount(display.numericValue)} 次点赞`;
+  if (display.kind === 'confirmed' && display.numericValue !== undefined) {
+    return `本周共 ${formatFullApplauseCount(display.numericValue)} 次点赞`;
   }
   if (display.kind === 'optimistic' && display.numericValue !== undefined) {
-    return `本次已点赞 ${formatFullApplauseCount(display.numericValue)} 次，总数正在确认`;
+    return `本次已点赞 ${formatFullApplauseCount(display.numericValue)} 次，本周总数正在确认`;
   }
   if (display.kind === 'failed') return '暂时无法读取点赞数';
   return '点赞数正在读取';

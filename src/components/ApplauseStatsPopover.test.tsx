@@ -101,7 +101,7 @@ describe('ApplauseStatsPopover', () => {
       expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
     });
-    expect(document.querySelector('[data-applause-count-popover-open="true"]')).toHaveAttribute('data-current-value', '5,601');
+    expect(document.querySelector('[data-applause-count-popover-open="true"]')).toHaveAttribute('data-current-value', '81');
 
     fireEvent.click(statsButton);
     await waitFor(() => {

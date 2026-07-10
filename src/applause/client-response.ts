@@ -9,9 +9,11 @@ import {
   type ApplauseIncrement,
   type ApplausePeriods,
   type ApplausePostResponse,
+  type ApplauseWeeklyPeriods,
 } from './contracts';
-import { periodsMatchInstant } from './periods';
+import { getBeijingPeriods, periodsMatchInstant } from './periods';
 import {
+  ACTIVE_APPLAUSE_CHARACTERS,
   getApplauseCharacterById,
   type ApplauseCharacterIdentity,
 } from './registry';
@@ -49,20 +51,38 @@ function parseCounts(value: unknown): ApplauseCounts | null {
   return value as ApplauseCounts;
 }
 
+function parseWeeklyPeriods(value: unknown, authorityAtMs: number): ApplauseWeeklyPeriods | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, ['week']) || typeof value.week !== 'string') {
+    return null;
+  }
+  const expected = getBeijingPeriods(new Date(authorityAtMs)).week;
+  return value.week === expected ? { week: value.week } : null;
+}
+
 function parseBulkCharacter(value: unknown): ApplauseBulkCharacter | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, ['characterId', 'name', 'total'])) return null;
+  if (!isPlainObject(value) || !hasExactKeys(value, ['characterId', 'name', 'week'])) return null;
   if (
     !Number.isSafeInteger(value.characterId)
+    || (value.characterId as number) <= 0
     || typeof value.name !== 'string'
-    || !isNonNegativeSafeInteger(value.total)
+    || !isNonNegativeSafeInteger(value.week)
   ) return null;
   return value as ApplauseBulkCharacter;
 }
 
 export function parseApplauseBulkResponse(value: unknown): ApplauseBulkResponse | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, ['schemaVersion', 'asOf', 'characters'])) return null;
-  if (value.schemaVersion !== APPLAUSE_SCHEMA_VERSION || !Array.isArray(value.characters)) return null;
-  if (parseCanonicalIsoTimestamp(value.asOf) === null) return null;
+  if (!isPlainObject(value) || !hasExactKeys(value, [
+    'schemaVersion', 'asOf', 'timezone', 'periods', 'characters',
+  ])) return null;
+  const authorityAtMs = parseCanonicalIsoTimestamp(value.asOf);
+  if (
+    value.schemaVersion !== APPLAUSE_SCHEMA_VERSION
+    || authorityAtMs === null
+    || value.timezone !== 'Asia/Shanghai'
+    || !Array.isArray(value.characters)
+  ) return null;
+  const periods = parseWeeklyPeriods(value.periods, authorityAtMs);
+  if (!periods) return null;
 
   const seenIds = new Set<number>();
   const characters: ApplauseBulkCharacter[] = [];
@@ -77,9 +97,18 @@ export function parseApplauseBulkResponse(value: unknown): ApplauseBulkResponse 
     if (known.status !== 'active' || known.name !== parsed.name) return null;
     characters.push(parsed);
   }
+  if (
+    characters.length !== ACTIVE_APPLAUSE_CHARACTERS.length
+    || characters.some((character, index) => (
+      character.characterId !== ACTIVE_APPLAUSE_CHARACTERS[index].characterId
+      || character.name !== ACTIVE_APPLAUSE_CHARACTERS[index].name
+    ))
+  ) return null;
   return {
     schemaVersion: APPLAUSE_SCHEMA_VERSION,
     asOf: value.asOf as string,
+    timezone: 'Asia/Shanghai',
+    periods,
     characters,
   };
 }
@@ -147,4 +176,3 @@ export function parseApplausePostResponse(
     applied: applied as ApplausePostResponse['applied'],
   };
 }
-
