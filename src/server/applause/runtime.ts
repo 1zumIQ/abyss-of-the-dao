@@ -2,13 +2,11 @@ import 'server-only';
 
 import { Redis } from '@upstash/redis';
 import { getApplauseSourceIdentifier, readApplauseRuntimeConfig, type ApplauseRuntimeConfig } from './config';
-import { UpstashApplauseRateLimiters, type ApplauseRateLimiters } from './rate-limit';
-import { UpstashApplauseCountStore, type ApplauseCountStore } from './store';
+import { UpstashApplauseRepository, type ApplauseRepository } from './store';
 
 export type ApplauseRuntimeServices = {
   config: ApplauseRuntimeConfig;
-  countStore: ApplauseCountStore;
-  rateLimiters: ApplauseRateLimiters;
+  repository: ApplauseRepository;
   identifySource(header: string | null): { identifier: string; unknown: boolean };
 };
 
@@ -29,14 +27,7 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
   const signature = configSignature(config);
   if (cachedServices && cachedSignature === signature) return cachedServices;
 
-  const rateRedis = new Redis({
-    url: config.redisUrl,
-    token: config.redisToken,
-    retry: { retries: 0 },
-    signal: () => AbortSignal.timeout(1000),
-    enableTelemetry: false,
-  });
-  const countRedis = new Redis({
+  const redis = new Redis({
     url: config.redisUrl,
     token: config.redisToken,
     retry: { retries: 0 },
@@ -46,8 +37,7 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
 
   cachedServices = {
     config,
-    countStore: new UpstashApplauseCountStore(countRedis, config.environment),
-    rateLimiters: new UpstashApplauseRateLimiters(rateRedis, config.environment),
+    repository: new UpstashApplauseRepository(redis, config.environment),
     identifySource(header) {
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);
     },
@@ -60,4 +50,3 @@ export function resetApplauseRuntimeForTests(): void {
   cachedServices = undefined;
   cachedSignature = '';
 }
-

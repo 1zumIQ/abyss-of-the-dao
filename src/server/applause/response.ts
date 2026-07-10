@@ -8,7 +8,7 @@ import {
 
 export const APPLAUSE_SUCCESS_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
-  'Vercel-CDN-Cache-Control': 'public, s-maxage=5, stale-while-revalidate=10',
+  'Vercel-CDN-Cache-Control': 'public, s-maxage=30, stale-while-revalidate=30',
 } as const;
 
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
@@ -69,4 +69,3 @@ export function applauseErrorResponse(options: {
   if (options.allow) headers.set('Allow', options.allow);
   return bodyResponse(body, { status: options.status, headers }, options.head ?? false);
 }
-

@@ -19,7 +19,7 @@ import {
   type ApplauseCharacterIdentity,
 } from './registry';
 
-const FULL_CHAIN_FRESH_MS = 15_000;
+const FULL_CHAIN_FRESH_MS = 60_000;
 const ACTIVE_REQUEST_TIMEOUT_MS = 10_000;
 const IDLE_FLUSH_MS = 500;
 const MAX_FLUSH_MS = 2_000;

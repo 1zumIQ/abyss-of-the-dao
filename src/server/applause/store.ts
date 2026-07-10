@@ -3,71 +3,36 @@ import 'server-only';
 import type { Redis } from '@upstash/redis';
 import type { ApplauseCounts, ApplauseIncrement, ApplausePeriods } from '../../applause/contracts';
 import type { ApplauseEnvironment } from './config';
+import { BoundedExpiryCache } from './expiry-cache';
+import {
+  getApplauseCountFields,
+  getApplauseCountsKey,
+  getApplauseTotalField,
+  getApplauseWriteKeys,
+} from './storage-keys';
+import {
+  APPLAUSE_WRITE_APPLIED,
+  APPLAUSE_WRITE_FAILURE,
+  APPLAUSE_WRITE_GLOBAL_DENIED,
+  APPLAUSE_WRITE_SCRIPT,
+  APPLAUSE_WRITE_SOURCE_DENIED,
+} from './write-script';
 
-const APPLAUSE_APPLY_SUCCESS = 1 as const;
-const APPLAUSE_APPLY_FAILURE = 0 as const;
+const KNOWN_SOURCE_LIMITS = {
+  write10s: 24,
+  delta10s: 300,
+  delta10m: 3_000,
+  delta24h: 20_000,
+} as const;
 
-export const APPLAUSE_APPLY_SCRIPT = String.raw`
-local MAX_SAFE = 9007199254740991
-local SUCCESS = ${APPLAUSE_APPLY_SUCCESS}
-local FAILURE = ${APPLAUSE_APPLY_FAILURE}
+const UNKNOWN_SOURCE_LIMITS = {
+  write10s: 12,
+  delta10s: 200,
+  delta10m: 1_000,
+  delta24h: 5_000,
+} as const;
 
-local function canonical_non_negative_integer(value)
-  if value == false or value == nil then
-    return 0
-  end
-  if type(value) ~= "string" then
-    return nil
-  end
-  if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
-    return nil
-  end
-  local parsed = tonumber(value)
-  if parsed == nil or parsed < 0 or parsed > MAX_SAFE or parsed % 1 ~= 0 then
-    return nil
-  end
-  return parsed
-end
-
-if #KEYS ~= 5 or #ARGV == 0 or #ARGV % 2 ~= 0 then
-  return { FAILURE }
-end
-
-local prepared = {}
-local pair_count = #ARGV / 2
-for pair_index = 1, pair_count do
-  local id = ARGV[(pair_index - 1) * 2 + 1]
-  local delta_text = ARGV[(pair_index - 1) * 2 + 2]
-  if string.match(id, "^[1-9][0-9]*$") == nil or string.match(delta_text, "^[1-9][0-9]*$") == nil then
-    return { FAILURE }
-  end
-  local delta = tonumber(delta_text)
-  if delta == nil or delta < 1 or delta > 100 or delta % 1 ~= 0 then
-    return { FAILURE }
-  end
-
-  for key_index = 1, 5 do
-    local old = canonical_non_negative_integer(redis.call("HGET", KEYS[key_index], id))
-    if old == nil or old + delta > MAX_SAFE then
-      return { FAILURE }
-    end
-    prepared[(pair_index - 1) * 5 + key_index] = old + delta
-  end
-end
-
-local result = { SUCCESS }
-for pair_index = 1, pair_count do
-  local id = ARGV[(pair_index - 1) * 2 + 1]
-  local delta = tonumber(ARGV[(pair_index - 1) * 2 + 2])
-  for key_index = 1, 5 do
-    local value = redis.call("HINCRBY", KEYS[key_index], id, delta)
-    result[#result + 1] = value
-  end
-end
-return result
-`;
-
-type CountRedis = Pick<Redis, 'hmget' | 'multi' | 'eval'>;
+type ApplauseRedis = Pick<Redis, 'hmget' | 'eval'>;
 
 export class ApplauseStorageError extends Error {
   constructor() {
@@ -111,32 +76,19 @@ function diagnosticResultDetails(result: unknown): {
   return {
     resultType: 'array',
     resultLength: result.length,
-    resultMarker: marker === APPLAUSE_APPLY_SUCCESS
-      ? 'SUCCESS'
-      : marker === APPLAUSE_APPLY_FAILURE
+    resultMarker: marker === APPLAUSE_WRITE_APPLIED
+      ? 'APPLIED'
+      : marker === APPLAUSE_WRITE_FAILURE
         ? 'PRECHECK_FAILED'
-        : typeof marker,
+        : marker === APPLAUSE_WRITE_SOURCE_DENIED
+          ? 'SOURCE_DENIED'
+          : marker === APPLAUSE_WRITE_GLOBAL_DENIED
+            ? 'GLOBAL_DENIED'
+            : typeof marker,
     resultValueTypes: [...new Set(result.map((value) => (
       value === null ? 'null' : typeof value
     )))],
   };
-}
-
-function countKey(environment: ApplauseEnvironment, suffix: string): string {
-  return `applause:v1:${environment}:${suffix}`;
-}
-
-export function getApplauseCountKeys(
-  environment: ApplauseEnvironment,
-  periods: ApplausePeriods,
-): [string, string, string, string, string] {
-  return [
-    countKey(environment, `day:${periods.day}`),
-    countKey(environment, `week:${periods.week}`),
-    countKey(environment, `month:${periods.month}`),
-    countKey(environment, `year:${periods.year}`),
-    countKey(environment, 'total'),
-  ];
 }
 
 function parseStoredCount(value: unknown): number {
@@ -164,29 +116,57 @@ function countsFromValues(values: readonly unknown[]): ApplauseCounts {
   };
 }
 
-export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
-
-export interface ApplauseCountStore {
-  readTotals(characterIds: readonly number[]): Promise<Map<number, number>>;
-  readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts>;
-  apply(increments: readonly ApplauseIncrement[], periods: ApplausePeriods): Promise<AppliedCounts[]>;
+function valuesForFields(
+  result: Record<string, unknown> | null,
+  fields: readonly string[],
+): unknown[] {
+  return fields.map((field) => result?.[field] ?? null);
 }
 
-export class UpstashApplauseCountStore implements ApplauseCountStore {
+export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
+
+export type ApplauseApplyResult =
+  | { kind: 'applied'; applied: AppliedCounts[] }
+  | { kind: 'source-rate-limited'; resetAt: number }
+  | { kind: 'global-rate-limited' };
+
+export type ApplauseWriteContext = {
+  sourceIdentifier: string;
+  sourceUnknown: boolean;
+  nowMs: number;
+};
+
+export interface ApplauseRepository {
+  readTotals(characterIds: readonly number[]): Promise<Map<number, number>>;
+  readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts>;
+  apply(
+    increments: readonly ApplauseIncrement[],
+    periods: ApplausePeriods,
+    context: ApplauseWriteContext,
+  ): Promise<ApplauseApplyResult>;
+}
+
+export class UpstashApplauseRepository implements ApplauseRepository {
+  private globalDeniedUntil = 0;
+
   constructor(
-    private readonly redis: CountRedis,
+    private readonly redis: ApplauseRedis,
     private readonly environment: ApplauseEnvironment,
+    private readonly sourceDenials = new BoundedExpiryCache(),
   ) {}
 
   async readTotals(characterIds: readonly number[]): Promise<Map<number, number>> {
     try {
-      const fields = characterIds.map(String);
+      const fields = characterIds.map(getApplauseTotalField);
       const result = fields.length === 0
         ? null
-        : await this.redis.hmget<Record<string, unknown>>(countKey(this.environment, 'total'), ...fields);
+        : await this.redis.hmget<Record<string, unknown>>(
+          getApplauseCountsKey(this.environment),
+          ...fields,
+        );
       const totals = new Map<number, number>();
-      for (const characterId of characterIds) {
-        totals.set(characterId, parseStoredCount(result?.[String(characterId)] ?? null));
+      for (let index = 0; index < characterIds.length; index += 1) {
+        totals.set(characterIds[index], parseStoredCount(result?.[fields[index]] ?? null));
       }
       return totals;
     } catch (error) {
@@ -197,13 +177,12 @@ export class UpstashApplauseCountStore implements ApplauseCountStore {
 
   async readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts> {
     try {
-      const field = String(characterId);
-      const keys = getApplauseCountKeys(this.environment, periods);
-      const transaction = this.redis.multi();
-      for (const key of keys) transaction.hget(key, field);
-      const result = await transaction.exec();
-      if (!Array.isArray(result)) throw new ApplauseStorageError();
-      return countsFromValues(result);
+      const fields = getApplauseCountFields(characterId, periods);
+      const result = await this.redis.hmget<Record<string, unknown>>(
+        getApplauseCountsKey(this.environment),
+        ...fields,
+      );
+      return countsFromValues(valuesForFields(result, fields));
     } catch (error) {
       if (error instanceof ApplauseStorageError) throw error;
       throw new ApplauseStorageError();
@@ -213,24 +192,68 @@ export class UpstashApplauseCountStore implements ApplauseCountStore {
   async apply(
     increments: readonly ApplauseIncrement[],
     periods: ApplausePeriods,
-  ): Promise<AppliedCounts[]> {
-    const keys = getApplauseCountKeys(this.environment, periods);
-    const args = increments.flatMap(({ characterId, delta }) => [String(characterId), String(delta)]);
+    context: ApplauseWriteContext,
+  ): Promise<ApplauseApplyResult> {
+    if (this.globalDeniedUntil > context.nowMs) {
+      return { kind: 'global-rate-limited' };
+    }
+    const cachedResetAt = this.sourceDenials.get(context.sourceIdentifier, context.nowMs);
+    if (cachedResetAt !== undefined) {
+      return { kind: 'source-rate-limited', resetAt: cachedResetAt };
+    }
+    const limits = context.sourceUnknown ? UNKNOWN_SOURCE_LIMITS : KNOWN_SOURCE_LIMITS;
+    const args = [
+      String(context.nowMs),
+      String(limits.write10s),
+      String(limits.delta10s),
+      String(limits.delta10m),
+      String(limits.delta24h),
+      periods.day,
+      periods.week,
+      periods.month,
+      periods.year,
+      ...increments.flatMap(({ characterId, delta }) => [String(characterId), String(delta)]),
+    ];
     let result: unknown;
     try {
-      result = await this.redis.eval<string[], unknown>(APPLAUSE_APPLY_SCRIPT, keys, args);
+      result = await this.redis.eval<string[], unknown>(
+        APPLAUSE_WRITE_SCRIPT,
+        getApplauseWriteKeys(this.environment, context.sourceIdentifier),
+        args,
+      );
+      if (!Array.isArray(result)) throw new ApplauseStorageError();
       if (
-        !Array.isArray(result)
-        || result[0] !== APPLAUSE_APPLY_SUCCESS
+        result.length === 2
+        && result[0] === APPLAUSE_WRITE_SOURCE_DENIED
+        && Number.isSafeInteger(result[1])
+        && (result[1] as number) > 0
+      ) {
+        this.sourceDenials.set(context.sourceIdentifier, result[1] as number, context.nowMs);
+        return { kind: 'source-rate-limited', resetAt: result[1] as number };
+      }
+      if (
+        result.length === 2
+        && result[0] === APPLAUSE_WRITE_GLOBAL_DENIED
+        && Number.isSafeInteger(result[1])
+        && (result[1] as number) > context.nowMs
+      ) {
+        this.globalDeniedUntil = result[1] as number;
+        return { kind: 'global-rate-limited' };
+      }
+      if (
+        result[0] !== APPLAUSE_WRITE_APPLIED
         || result.length !== 1 + increments.length * 5
       ) {
         throw new ApplauseStorageError();
       }
-      const validatedResult = result;
-      return increments.map((increment, index) => ({
-        ...increment,
-        counts: countsFromValues(validatedResult.slice(1 + index * 5, 1 + (index + 1) * 5)),
-      }));
+      const appliedResult = result;
+      return {
+        kind: 'applied',
+        applied: increments.map((increment, index) => ({
+          ...increment,
+          counts: countsFromValues(appliedResult.slice(1 + index * 5, 1 + (index + 1) * 5)),
+        })),
+      };
     } catch (error) {
       console.error(JSON.stringify({
         event: 'applause_store_failure',

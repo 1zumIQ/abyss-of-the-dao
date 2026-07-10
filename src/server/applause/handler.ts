@@ -14,18 +14,12 @@ import {
   applauseSuccessResponse,
 } from './response';
 import { getApplauseRuntimeServices, type ApplauseRuntimeServices } from './runtime';
-import type { ApplauseLimitDecision } from './rate-limit';
 
 type ApplauseRouteName = 'bulk' | 'single';
 type FailureStage =
   | 'config'
-  | 'source-read-limit'
-  | 'global-read-limit'
   | 'read-store'
-  | 'source-write-limit'
-  | 'global-write-limit'
-  | 'source-delta-limit'
-  | 'global-delta-limit'
+  | 'write-limit'
   | 'write-store';
 
 export type ApplauseFailureLog = {
@@ -99,43 +93,6 @@ function serviceUnavailable(
   });
 }
 
-function sourceLimitResponse(
-  decision: ApplauseLimitDecision,
-  deps: HandlerDependencies,
-  services: ApplauseRuntimeServices,
-  route: ApplauseRouteName,
-  method: string,
-  stage: FailureStage,
-  head = false,
-): Response | null {
-  if (decision.kind === 'allowed') return null;
-  if (decision.kind === 'unavailable') {
-    return serviceUnavailable(deps, services, route, method, stage, head);
-  }
-  const seconds = retryAfterSeconds(decision.resetAt, deps.now().getTime());
-  report(deps, services, route, method, stage, 'RATE_LIMITED');
-  return applauseErrorResponse({
-    status: 429,
-    code: 'RATE_LIMITED',
-    retryAfterSeconds: seconds,
-    head,
-  });
-}
-
-function globalLimitResponse(
-  decision: ApplauseLimitDecision,
-  deps: HandlerDependencies,
-  services: ApplauseRuntimeServices,
-  route: ApplauseRouteName,
-  method: string,
-  stage: FailureStage,
-  head = false,
-): Response | null {
-  return decision.kind === 'allowed'
-    ? null
-    : serviceUnavailable(deps, services, route, method, stage, head);
-}
-
 function getServices(
   deps: HandlerDependencies,
   route: ApplauseRouteName,
@@ -152,60 +109,24 @@ function getServices(
   }
 }
 
-async function applyReadLimits(
-  request: Request,
-  services: ApplauseRuntimeServices,
-  deps: HandlerDependencies,
-  route: ApplauseRouteName,
-  head: boolean,
-): Promise<Response | null> {
-  const source = services.identifySource(request.headers.get('x-vercel-forwarded-for'));
-  const sourceDecision = await services.rateLimiters.sourceRead(source.identifier, source.unknown)
-    .catch(() => ({ kind: 'unavailable' }) as const);
-  const sourceResponse = sourceLimitResponse(
-    sourceDecision,
-    deps,
-    services,
-    route,
-    request.method,
-    'source-read-limit',
-    head,
-  );
-  if (sourceResponse) return sourceResponse;
-
-  const globalDecision = await services.rateLimiters.globalRead()
-    .catch(() => ({ kind: 'unavailable' }) as const);
-  return globalLimitResponse(
-    globalDecision,
-    deps,
-    services,
-    route,
-    request.method,
-    'global-read-limit',
-    head,
-  );
-}
-
 export function createApplauseHandlers(overrides: Partial<HandlerDependencies> = {}) {
   const deps: HandlerDependencies = { ...defaultDependencies, ...overrides };
 
   async function bulkGet(request: Request, head = false): Promise<Response> {
     const route = 'bulk' as const;
-    const resolved = getServices(deps, route, request.method, head);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
-    const limited = await applyReadLimits(request, services, deps, route, head);
-    if (limited) return limited;
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
+    const resolved = getServices(deps, route, request.method, head);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
 
     const asOf = deps.now();
     if (!Number.isFinite(asOf.getTime())) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
     try {
-      const totals = await services.countStore.readTotals(
+      const totals = await services.repository.readTotals(
         ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
       );
       return applauseSuccessResponse({
@@ -224,11 +145,6 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
 
   async function singleGet(request: Request, name: string, head = false): Promise<Response> {
     const route = 'single' as const;
-    const resolved = getServices(deps, route, request.method, head);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
-    const limited = await applyReadLimits(request, services, deps, route, head);
-    if (limited) return limited;
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
@@ -236,6 +152,9 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     if (!character) {
       return applauseErrorResponse({ status: 404, code: 'NOT_FOUND', head });
     }
+    const resolved = getServices(deps, route, request.method, head);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
 
     const asOf = deps.now();
     if (!Number.isFinite(asOf.getTime())) {
@@ -243,7 +162,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const counts = await services.countStore.readCharacter(character.characterId, periods);
+      const counts = await services.repository.readCharacter(character.characterId, periods);
       return applauseSuccessResponse({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
@@ -261,87 +180,43 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
   async function post(request: Request): Promise<Response> {
     const route = 'bulk' as const;
     const appliedAt = deps.now();
+    const parsed = await parseApplausePostRequest(request);
+    if (!parsed.ok) {
+      return applauseErrorResponse({ status: parsed.status, code: parsed.code });
+    }
     const resolved = getServices(deps, route, request.method, false);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
     if (!Number.isFinite(appliedAt.getTime())) {
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
     }
+
     const source = services.identifySource(request.headers.get('x-vercel-forwarded-for'));
-
-    const sourceRequestDecision = await services.rateLimiters.sourceWrite(source.identifier, source.unknown)
-      .catch(() => ({ kind: 'unavailable' }) as const);
-    const sourceRequestResponse = sourceLimitResponse(
-      sourceRequestDecision,
-      deps,
-      services,
-      route,
-      request.method,
-      'source-write-limit',
-    );
-    if (sourceRequestResponse) return sourceRequestResponse;
-
-    const globalRequestDecision = await services.rateLimiters.globalWrite()
-      .catch(() => ({ kind: 'unavailable' }) as const);
-    const globalRequestResponse = globalLimitResponse(
-      globalRequestDecision,
-      deps,
-      services,
-      route,
-      request.method,
-      'global-write-limit',
-    );
-    if (globalRequestResponse) return globalRequestResponse;
-
-    const parsed = await parseApplausePostRequest(request);
-    if (!parsed.ok) {
-      return applauseErrorResponse({ status: parsed.status, code: parsed.code });
-    }
-
-    const sourceDeltaResults = await Promise.allSettled([
-      services.rateLimiters.sourceDelta10s(source.identifier, source.unknown, parsed.totalDelta),
-      services.rateLimiters.sourceDelta10m(source.identifier, source.unknown, parsed.totalDelta),
-      services.rateLimiters.sourceDelta24h(source.identifier, source.unknown, parsed.totalDelta),
-    ]);
-    if (sourceDeltaResults.some((result) => (
-      result.status === 'rejected' || result.value.kind === 'unavailable'
-    ))) {
-      return serviceUnavailable(deps, services, route, request.method, 'source-delta-limit');
-    }
-    const deniedSourceDelta = sourceDeltaResults
-      .flatMap((result) => result.status === 'fulfilled' && result.value.kind === 'denied' ? [result.value] : []);
-    if (deniedSourceDelta.length > 0) {
-      const resetAt = Math.max(...deniedSourceDelta.map((decision) => decision.resetAt));
-      const seconds = retryAfterSeconds(resetAt, deps.now().getTime());
-      report(deps, services, route, request.method, 'source-delta-limit', 'RATE_LIMITED');
-      return applauseErrorResponse({
-        status: 429,
-        code: 'RATE_LIMITED',
-        retryAfterSeconds: seconds,
-      });
-    }
-
-    const globalDeltaDecision = await services.rateLimiters.globalDelta1m(parsed.totalDelta)
-      .catch(() => ({ kind: 'unavailable' }) as const);
-    const globalDeltaResponse = globalLimitResponse(
-      globalDeltaDecision,
-      deps,
-      services,
-      route,
-      request.method,
-      'global-delta-limit',
-    );
-    if (globalDeltaResponse) return globalDeltaResponse;
-
     const periods = getBeijingPeriods(appliedAt);
     try {
-      const applied = await services.countStore.apply(parsed.value.increments, periods);
+      const result = await services.repository.apply(parsed.value.increments, periods, {
+        sourceIdentifier: source.identifier,
+        sourceUnknown: source.unknown,
+        nowMs: appliedAt.getTime(),
+      });
+      if (result.kind === 'global-rate-limited') {
+        return serviceUnavailable(deps, services, route, request.method, 'write-limit');
+      }
+      if (result.kind === 'source-rate-limited') {
+        const seconds = retryAfterSeconds(result.resetAt, appliedAt.getTime());
+        report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
+        return applauseErrorResponse({
+          status: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: seconds,
+        });
+      }
       return applausePostSuccessResponse({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         appliedAt: appliedAt.toISOString(),
         timezone: 'Asia/Shanghai',
         periods,
-        applied,
+        applied: result.applied,
       });
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
@@ -364,4 +239,3 @@ export function applauseMethodNotAllowed(
     head: method === 'HEAD',
   });
 }
-
