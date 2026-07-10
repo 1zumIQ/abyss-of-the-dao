@@ -673,17 +673,23 @@ class DaoModalFrameElement extends HTMLElement {
 
         .c-dao-modal-frame__loading {
           align-self: center;
-          background: rgba(18, 20, 15, 0.88);
-          border: 0.0625rem solid rgba(228, 200, 120, 0.28);
-          border-radius: 0.625rem;
+          background:
+            linear-gradient(180deg, rgba(36, 34, 24, 0.96), rgba(16, 18, 14, 0.94));
+          border: 0.0625rem solid rgba(228, 200, 120, 0.34);
+          border-radius: 0.75rem;
+          box-shadow:
+            0 1rem 2.5rem rgba(0, 0, 0, 0.48),
+            0 0 0 0.0625rem rgba(0, 0, 0, 0.28),
+            inset 0 0.0625rem 0 rgba(255, 255, 255, 0.08);
           box-sizing: border-box;
           display: grid;
-          gap: 0.5rem;
+          gap: 0.75rem;
           grid-area: 1 / 1;
           justify-items: center;
           justify-self: center;
-          max-inline-size: min(16rem, calc(100dvw - 2rem));
-          padding: 1rem 1.125rem;
+          max-inline-size: min(17.5rem, calc(100dvw - 2rem));
+          min-inline-size: min(12.5rem, calc(100dvw - 2rem));
+          padding: 1.125rem 1.25rem 1rem;
           pointer-events: auto;
           text-align: center;
           z-index: 2;
@@ -706,13 +712,13 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__spinner {
-          block-size: 1rem;
-          border: 0.0625rem solid rgba(228, 200, 120, 0.24);
+          block-size: 1.125rem;
+          border: 0.125rem solid rgba(228, 200, 120, 0.18);
           border-block-start-color: #e4c878;
           border-radius: 999rem;
           box-sizing: border-box;
           display: block;
-          inline-size: 1rem;
+          inline-size: 1.125rem;
           transform: rotate(0turn);
         }
 
@@ -720,6 +726,7 @@ class DaoModalFrameElement extends HTMLElement {
           color: #f2ead8;
           font-size: 0.8125rem;
           font-weight: 600;
+          letter-spacing: 0.01em;
           line-height: 1.4;
         }
 
@@ -751,20 +758,56 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__close-button {
+          align-items: center;
           appearance: none;
-          border-radius: 0.375rem;
+          border-radius: 0.5rem;
+          box-sizing: border-box;
           cursor: pointer;
           display: inline-flex;
           font: inherit;
-          font-size: 0.875rem;
+          font-size: 0.8125rem;
+          font-weight: 700;
+          justify-content: center;
+          letter-spacing: 0.02em;
+          line-height: 1.2;
+          min-block-size: 2.25rem;
           padding-block: 0.5rem;
-          padding-inline: 0.75rem;
+          padding-inline: 0.875rem;
+          transition:
+            background-color 140ms ease,
+            border-color 140ms ease,
+            box-shadow 140ms ease,
+            color 140ms ease,
+            transform 140ms ease;
         }
 
         .c-dao-modal-frame__close-button--loading {
-          background: transparent;
-          border: 0.0625rem solid rgba(228, 200, 120, 0.48);
-          color: #e4c878;
+          background:
+            linear-gradient(180deg, rgba(228, 200, 120, 0.18), rgba(228, 200, 120, 0.08));
+          border: 0.0625rem solid rgba(228, 200, 120, 0.58);
+          box-shadow:
+            inset 0 0.0625rem 0 rgba(255, 255, 255, 0.12),
+            0 0.25rem 0.75rem rgba(0, 0, 0, 0.28);
+          color: #f0db9b;
+          inline-size: 100%;
+          margin-block-start: 0.125rem;
+        }
+
+        .c-dao-modal-frame__close-button--loading:hover {
+          background:
+            linear-gradient(180deg, rgba(228, 200, 120, 0.28), rgba(228, 200, 120, 0.14));
+          border-color: rgba(240, 219, 155, 0.82);
+          box-shadow:
+            inset 0 0.0625rem 0 rgba(255, 255, 255, 0.18),
+            0 0.375rem 1rem rgba(0, 0, 0, 0.34);
+          color: #f8e8aa;
+        }
+
+        .c-dao-modal-frame__close-button--loading:active {
+          background:
+            linear-gradient(180deg, rgba(228, 200, 120, 0.14), rgba(228, 200, 120, 0.2));
+          box-shadow: inset 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.28);
+          transform: translateY(0.0625rem);
         }
 
         .c-dao-modal-frame__close-button--fallback {
@@ -775,9 +818,24 @@ class DaoModalFrameElement extends HTMLElement {
           text-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
         }
 
+        .c-dao-modal-frame__close-button--fallback:hover {
+          background: #f0db9b;
+          border-color: #f8e8aa;
+        }
+
+        .c-dao-modal-frame__close-button--fallback:active {
+          transform: translateY(0.0625rem);
+        }
+
         .c-dao-modal-frame__close-button:focus-visible {
           outline: 0.125rem solid rgba(228, 200, 120, 0.72);
           outline-offset: 0.125rem;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .c-dao-modal-frame__close-button {
+            transition: none;
+          }
         }
 
         @media (prefers-reduced-motion: no-preference) {

@@ -66,6 +66,8 @@ describe('script fixture', () => {
       '/not-a-version/characters/%E6%9E%97%E9%9B%AA',
       '/embed/not-a-version/characters/%E6%9E%97%E9%9B%AA',
       '/scripts/__missing-embed.html',
+      '/api/fixture/status/403',
+      '/api/fixture/status/503',
     ]));
   });
 
@@ -105,6 +107,14 @@ describe('script fixture', () => {
         scenario: 'forced-iframe-error',
         src: '/scripts/__missing-embed.html',
         forceError: 'true',
+      }),
+      expect.objectContaining({
+        scenario: 'hard-403',
+        src: '/api/fixture/status/403',
+      }),
+      expect.objectContaining({
+        scenario: 'hard-503',
+        src: '/api/fixture/status/503',
       }),
     ]));
   });
