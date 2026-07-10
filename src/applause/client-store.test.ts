@@ -1,0 +1,340 @@
+import type { ApplauseClientEnvironment } from './client-store';
+import { ApplauseStore } from './client-store';
+import { getBeijingPeriods } from './periods';
+import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
+
+type Scheduled = { id: number; at: number; callback: () => void };
+
+class FakeClientEnvironment {
+  mono = 0;
+  wall = Date.parse('2026-07-10T12:00:00.000Z');
+  private nextTimer = 1;
+  private timers = new Map<number, Scheduled>();
+  fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+
+  readonly value: ApplauseClientEnvironment = {
+    fetch: ((...args: Parameters<typeof fetch>) => this.fetchMock(...args)) as typeof fetch,
+    wallNow: () => this.wall,
+    monoNow: () => this.mono,
+    setTimeout: (callback, delayMs) => {
+      const id = this.nextTimer++;
+      this.timers.set(id, { id, at: this.mono + Math.max(0, delayMs), callback });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    },
+    clearTimeout: (timer) => {
+      this.timers.delete(timer as unknown as number);
+    },
+  };
+
+  async advance(ms: number): Promise<void> {
+    const target = this.mono + ms;
+    while (true) {
+      const next = [...this.timers.values()]
+        .filter((timer) => timer.at <= target)
+        .sort((a, b) => a.at - b.at || a.id - b.id)[0];
+      if (!next) break;
+      this.timers.delete(next.id);
+      const delta = next.at - this.mono;
+      this.mono = next.at;
+      this.wall += delta;
+      next.callback();
+      await this.flush();
+    }
+    const remainder = target - this.mono;
+    this.mono = target;
+    this.wall += remainder;
+    await this.flush();
+  }
+
+  async flush(): Promise<void> {
+    for (let index = 0; index < 32; index += 1) await Promise.resolve();
+  }
+}
+
+function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+function singleBody(character = ACTIVE_APPLAUSE_CHARACTERS[0], total = 10, asOf = '2026-07-10T12:00:00.000Z') {
+  return {
+    schemaVersion: 1,
+    asOf,
+    timezone: 'Asia/Shanghai',
+    periods: getBeijingPeriods(new Date(asOf)),
+    counts: { day: 1, week: 2, month: 3, year: 4, total },
+    characterId: character.characterId,
+    name: character.name,
+  };
+}
+
+function installSuccessfulApi(env: FakeClientEnvironment, initialTotal = 10) {
+  let total = initialTotal;
+  env.fetchMock.mockImplementation(async (input, init) => {
+    if ((init?.method ?? 'GET') === 'POST') {
+      const request = JSON.parse(String(init?.body)) as { increments: Array<{ characterId: number; delta: number }> };
+      const appliedAt = new Date(env.wall).toISOString();
+      const periods = getBeijingPeriods(new Date(appliedAt));
+      return jsonResponse({
+        schemaVersion: 1,
+        appliedAt,
+        timezone: 'Asia/Shanghai',
+        periods,
+        applied: request.increments.map((increment) => {
+          total += increment.delta;
+          return {
+            ...increment,
+            counts: { day: total, week: total, month: total, year: total, total },
+          };
+        }),
+      });
+    }
+    const character = ACTIVE_APPLAUSE_CHARACTERS.find((item) => (
+      String(input).includes(encodeURIComponent(item.name))
+    )) ?? ACTIVE_APPLAUSE_CHARACTERS[0];
+    return jsonResponse(singleBody(character, total, new Date(env.wall).toISOString()));
+  });
+}
+
+describe('ApplauseStore', () => {
+  it('shows an immediate optimistic increment and flushes after 500ms', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env);
+    const store = new ApplauseStore(env.value);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    await store.ensureCharacter(character.characterId);
+    expect(store.getCharacterSnapshot(character.characterId).displayTotal).toBe(10);
+
+    store.applaud(character.characterId);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      displayTotal: 11,
+      optimisticDelta: 1,
+    });
+    await env.advance(499);
+    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    await env.advance(1);
+    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedTotal: 11,
+      displayTotal: 11,
+      optimisticDelta: 0,
+    });
+  });
+
+  it('forces a continuous-click batch by 2s and keeps at most one POST in flight', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let resolvePost: ((response: Response) => void) | undefined;
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      return new Promise<Response>((resolve) => { resolvePost = resolve; });
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    for (let index = 0; index < 5; index += 1) {
+      store.applaud(character.characterId);
+      await env.advance(400);
+    }
+    const postCalls = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(postCalls()).toHaveLength(1);
+    store.applaud(character.characterId);
+    await env.advance(2000);
+    expect(postCalls()).toHaveLength(1);
+
+    const request = JSON.parse(String(postCalls()[0][1]?.body)) as { increments: Array<{ characterId: number; delta: number }> };
+    resolvePost?.(jsonResponse({
+      schemaVersion: 1,
+      appliedAt: new Date(env.wall).toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods: getBeijingPeriods(new Date(env.wall)),
+      applied: request.increments.map((increment) => ({
+        ...increment,
+        counts: { day: 15, week: 15, month: 15, year: 15, total: 15 },
+      })),
+    }));
+    await env.flush();
+    await env.advance(0);
+    expect(postCalls()).toHaveLength(2);
+  });
+
+  it('drops a failed batch without retrying and preserves only later pending clicks', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let postAttempts = 0;
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      postAttempts += 1;
+      if (postAttempts === 1) throw new TypeError('network failed');
+      const request = JSON.parse(String(init.body)) as { increments: Array<{ characterId: number; delta: number }> };
+      return jsonResponse({
+        schemaVersion: 1,
+        appliedAt: new Date(env.wall).toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(env.wall)),
+        applied: request.increments.map((increment) => ({
+          ...increment,
+          counts: { day: 11, week: 11, month: 11, year: 11, total: 11 },
+        })),
+      });
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    store.applaud(character.characterId);
+    await env.advance(500);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayTotal: 10, optimisticDelta: 0 });
+    await env.advance(5000);
+    expect(postAttempts).toBe(1);
+    store.applaud(character.characterId);
+    await env.advance(500);
+    expect(postAttempts).toBe(2);
+  });
+
+  it('clears all optimistic work and disables applause on write 429 without auto-resend', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST'
+        ? new Response('rate', { status: 429, headers: { 'Retry-After': '2' } })
+        : jsonResponse(singleBody(character))
+    ));
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    store.applaud(character.characterId);
+    await env.advance(500);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      displayTotal: 10,
+      optimisticDelta: 0,
+      writeDisabled: true,
+    });
+    store.applaud(character.characterId);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
+    await env.advance(2000);
+    expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
+    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  });
+
+  it('keeps POST available when a GET is rate limited', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return new Response('rate', { status: 429 });
+      const request = JSON.parse(String(init.body)) as { increments: Array<{ characterId: number; delta: number }> };
+      return jsonResponse({
+        schemaVersion: 1,
+        appliedAt: new Date(env.wall).toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(env.wall)),
+        applied: request.increments.map((increment) => ({
+          ...increment,
+          counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
+        })),
+      });
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
+    store.applaud(character.characterId);
+    await env.advance(500);
+    expect(env.fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
+  });
+
+  it('discards an ended day snapshot while retaining longer periods and total', async () => {
+    const env = new FakeClientEnvironment();
+    env.wall = Date.parse('2026-07-10T16:00:01.000Z');
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      singleBody(character, 10, '2026-07-10T15:59:59.000Z'),
+      200,
+      { Age: '2' },
+    ));
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    const snapshot = store.getCharacterSnapshot(character.characterId);
+    expect(snapshot.periods.day).toBeUndefined();
+    expect(snapshot.periods.week?.value).toBe(2);
+    expect(snapshot.periods.month?.value).toBe(3);
+    expect(snapshot.periods.year?.value).toBe(4);
+    expect(snapshot.statsTotal?.value).toBe(10);
+  });
+
+  it('deduplicates concurrent bulk reads and deducts CDN Age from local freshness', async () => {
+    const env = new FakeClientEnvironment();
+    let resolveBulk: ((response: Response) => void) | undefined;
+    env.fetchMock.mockImplementation(async () => new Promise<Response>((resolve) => { resolveBulk = resolve; }));
+    const store = new ApplauseStore(env.value);
+    const firstRead = store.ensureBulk();
+    const secondRead = store.ensureBulk();
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+    resolveBulk?.(jsonResponse({
+      schemaVersion: 1,
+      asOf: new Date(env.wall).toISOString(),
+      characters: [{
+        characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+        name: ACTIVE_APPLAUSE_CHARACTERS[0].name,
+        total: 5,
+      }],
+    }, 200, { Age: '14' }));
+    await Promise.all([firstRead, secondRead]);
+    await env.advance(999);
+    await store.ensureBulk();
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+    await env.advance(2);
+    void store.ensureBulk();
+    expect(env.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('actively aborts a foreground POST at 10s and never replays it', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      });
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    store.applaud(character.characterId);
+    await env.advance(500);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
+    await env.advance(10_000);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      displayTotal: 10,
+      optimisticDelta: 0,
+    });
+    await env.advance(60_000);
+    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  });
+
+  it('flushes at most one keepalive batch in the same hidden epoch', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      return new Promise<Response>(() => undefined);
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureCharacter(character.characterId);
+    const cleanup = store.startLifecycle();
+    const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      store.applaud(character.characterId);
+      store.applaud(character.characterId);
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const pageHide = new Event('pagehide') as PageTransitionEvent;
+      Object.defineProperty(pageHide, 'persisted', { value: false });
+      window.dispatchEvent(pageHide);
+      await env.flush();
+
+      const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      expect(posts).toHaveLength(1);
+      expect(posts[0][1]?.keepalive).toBe(true);
+    } finally {
+      cleanup();
+      if (visibilityDescriptor) Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+    }
+  });
+});

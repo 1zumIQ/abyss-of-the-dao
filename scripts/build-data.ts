@@ -33,6 +33,7 @@ import {
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
 } from './sync-r2-images';
+import { validateApplauseCharacterRegistry } from './applause-character-registry';
 
 const root = process.cwd();
 const outputRoot = process.env.DATASET_OUTPUT_ROOT || root;
@@ -45,6 +46,7 @@ const sourceJsonPaths = {
 const manualOverlayPath = path.join(root, 'data/character-overrides.json');
 const imageAssetManifestPath = path.join(root, 'data/image-assets.json');
 const extractionSettingPath = path.join(root, 'data/extraction-setting.json');
+const applauseCharacterRegistryPath = path.join(root, 'data/applause-character-registry.json');
 const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
 const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
 type ImageMap = Record<string, string>;
@@ -905,7 +907,6 @@ async function main() {
   const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
   const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
   const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
-  removePublicDataArtifacts();
 
   for (const version of CONCRETE_VERSION_KEYS) {
     const extractionConfig = loadExtractionConfig(version, extractionSettingPath);
@@ -926,6 +927,9 @@ async function main() {
     loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
   }
+
+  validateApplauseCharacterRegistry(readJson(applauseCharacterRegistryPath), datasets);
+  removePublicDataArtifacts();
 
   const resolvedImageSizes = await resolveImageSizeMap(datasets);
 
