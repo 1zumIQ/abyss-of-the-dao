@@ -49,6 +49,10 @@ describe('CharacterDetailView', () => {
     expect(screen.getAllByText('玉灵宫圣女').length).toBeGreaterThan(0);
     expect(screen.getAllByText('玄仙初期').length).toBeGreaterThan(0);
     expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
+    const likeButton = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    expect(likeButton).toHaveClass('c-applause-button--standard');
+    expect(likeButton.textContent).toBe('');
+    expect(likeButton.querySelector('.lucide-heart-plus')).toBeInTheDocument();
     const statsTrigger = screen.getByRole('button', { name: '查看 林若悠 的热度统计' });
     expect(statsTrigger).toHaveClass('c-icon-button', 'c-character-detail__stats-trigger');
     expect(statsTrigger).not.toHaveTextContent('热度统计');

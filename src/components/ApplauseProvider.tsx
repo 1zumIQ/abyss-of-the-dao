@@ -13,6 +13,10 @@ import {
   type ApplauseCharacterSnapshot,
   type ApplauseGlobalSnapshot,
 } from '../applause/client-store';
+import {
+  APPLAUSE_FEEDBACK_ANNOUNCE_EVENT,
+  type ApplauseFeedbackAnnouncementDetail,
+} from '../applause/feedback-events';
 
 const ApplauseContext = createContext<ApplauseStore | null>(null);
 // Isolated component tests and static render helpers do not mount the root layout.
@@ -41,8 +45,33 @@ export function ApplauseProvider({
   return (
     <ApplauseContext.Provider value={store}>
       {children}
+      <ApplauseFeedbackLiveRegion />
       <ApplauseNoticeViewport />
     </ApplauseContext.Provider>
+  );
+}
+
+function ApplauseFeedbackLiveRegion() {
+  const [announcement, setAnnouncement] = useState<ApplauseFeedbackAnnouncementDetail>();
+
+  useEffect(() => {
+    const onAnnouncement = (event: Event) => {
+      setAnnouncement((event as CustomEvent<ApplauseFeedbackAnnouncementDetail>).detail);
+    };
+    document.addEventListener(APPLAUSE_FEEDBACK_ANNOUNCE_EVENT, onAnnouncement);
+    return () => document.removeEventListener(APPLAUSE_FEEDBACK_ANNOUNCE_EVENT, onAnnouncement);
+  }, []);
+
+  return (
+    <span
+      key={announcement?.id ?? 0}
+      className="sr-only"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {announcement?.message ?? ''}
+    </span>
   );
 }
 

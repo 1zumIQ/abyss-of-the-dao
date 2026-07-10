@@ -66,7 +66,11 @@ export function ActionDrawer({
 
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
-      if (event.defaultPrevented || document.querySelector('[data-applause-stats-popover-open="true"]')) return;
+      if (
+        event.defaultPrevented
+        || document.querySelector('[data-applause-stats-popover-open="true"]')
+        || document.querySelector('[data-applause-count-popover-open="true"]')
+      ) return;
       event.preventDefault();
       event.stopPropagation();
       closeDrawer();

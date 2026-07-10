@@ -1,10 +1,10 @@
-# 人物鼓掌 V1 运维与本地验证
+# 人物点赞 V1 运维与本地验证
 
 实现契约以 [`docs/applause-counter-spec.md`](./applause-counter-spec.md) 为准。本文件只记录不含密钥的运行步骤；不得把真实 Upstash Token 或 `APPLAUSE_IP_HMAC_SECRET` 提交到仓库、命令日志或测试产物。
 
 ## 运行时配置
 
-鼓掌 API 需要以下服务端变量：
+点赞 API 需要以下服务端变量：
 
 ```text
 VERCEL_ENV=development | preview | production
@@ -46,7 +46,7 @@ Vercel-CDN-Cache-Control: public, s-maxage=5, stale-while-revalidate=10
 
 ## Development 测试计数清理
 
-人物计数只保存聚合值，不保存逐次鼓掌事件。因此一旦出现“Redis 已写入、应用却返回失败”的不确定写入，无法从聚合键反推出其中哪些增量应当撤回。
+人物计数只保存聚合值，不保存逐次点赞事件。因此一旦出现“Redis 已写入、应用却返回失败”的不确定写入，无法从聚合键反推出其中哪些增量应当撤回。
 
 若 Development 命名空间只包含本地测试数据，优先完整删除以下五类聚合键，让它们在后续写入时按需重建：
 
