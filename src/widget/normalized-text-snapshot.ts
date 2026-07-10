@@ -58,8 +58,8 @@ export const DEFAULT_HIGHLIGHT_SAFETY_BUDGET: HighlightSafetyBudget = {
   // while retaining a finite guard against hostile/degenerated DOMs.
   maxSegmentsPerSnapshot: 4096,
   maxCharactersPerSnapshot: 100_000,
-  maxMatchesPerMessage: 100,
-  maxApplyOperationsPerMessage: 400,
+  maxMatchesPerMessage: 256,
+  maxApplyOperationsPerMessage: 768,
 };
 
 export type ExtractSnapshotOptions = {
