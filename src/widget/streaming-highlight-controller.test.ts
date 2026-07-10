@@ -294,6 +294,72 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('hydrates before post-response MVU work when SillyTavern emits chat.length at generation end', async () => {
+    const { bridge, listeners } = createBridgeWithListeners();
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+    const clear = jest.fn();
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-mvu-boundary',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding: createMessageBindingResolver({
+        root: document.body,
+        scanRules,
+        tavernBridge: bridge,
+      }),
+      eventBridge: createTavernEventBridge(bridge),
+      streamPainter: {
+        supported: true,
+        paint(messageId, snapshot, spans) {
+          return {
+            status: 'painted',
+            versionToken: snapshot.versionToken,
+            paintedSpanCount: spans.length,
+          };
+        },
+        clear,
+        dispose: jest.fn(),
+      },
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+
+    listeners.get('stream_token_received')?.('林雪说了很久');
+    root.textContent = '林雪说了很久';
+    controller.handleMutations([{
+      type: 'childList',
+      target: root,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(root.querySelector('dao-term')).toBeNull();
+    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
+
+    // Current SillyTavern calls GENERATION_ENDED with chat.length (2), while
+    // the completed assistant message is zero-based mesid=1. MVU starts from
+    // the subsequent awaited MESSAGE_RECEIVED listener, so hydration must
+    // already happen at this boundary without waiting for MVU's rerender.
+    listeners.get('generation_ended')?.(2);
+    await flush();
+
+    expect(clear).toHaveBeenCalledWith(1);
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    expect(controller.getMessageState(1)?.streamingActive).toBe(false);
+    expect(controller.getMessageState(2)).toBeUndefined();
+
+    controller.dispose();
+  });
+
   it('does not final-flush a missing message id into the latest eligible root', async () => {
     document.body.innerHTML = `
       <main id="chat">
@@ -1967,5 +2033,34 @@ describe('createTavernEventBridge', () => {
     for (const stop of stopsByEvent.values()) {
       expect(stop).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('subscribes generation finalization first and exposes the host id as an untrusted hint', () => {
+    let hostListener: ((...args: unknown[]) => void) | undefined;
+    const eventOn = jest.fn((
+      _event: string,
+      _listener: (...args: unknown[]) => void,
+    ): void => {});
+    const eventMakeFirst = jest.fn((
+      _event: string,
+      listener: (...args: unknown[]) => void,
+    ) => {
+      hostListener = listener;
+      return { stop: jest.fn() };
+    });
+    const bridge = createTavernEventBridge({
+      tavern_events: { GENERATION_ENDED: 'generation_ended' },
+      eventOn,
+      eventMakeFirst,
+    });
+    const listener = jest.fn();
+
+    bridge.onEnded(listener);
+    hostListener?.('2');
+
+    expect(eventMakeFirst).toHaveBeenCalledWith('generation_ended', expect.any(Function));
+    expect(eventOn).not.toHaveBeenCalled();
+    expect(listener).toHaveBeenCalledWith({ messageIdHint: 2 });
+    bridge.dispose();
   });
 });

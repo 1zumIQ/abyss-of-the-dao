@@ -16,10 +16,12 @@ describe('daoyuan term widget loader helpers', () => {
 
   it('captures JS-Slash-Runner Tavern Helper APIs from the script iframe window', () => {
     const eventOn = jest.fn();
+    const eventMakeFirst = jest.fn();
     const retrieveDisplayedMessage = jest.fn();
     const getChatMessages = jest.fn();
     const sourceWindow = {
       eventOn,
+      eventMakeFirst,
       tavern_events: {
         CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
       },
@@ -31,6 +33,7 @@ describe('daoyuan term widget loader helpers', () => {
 
     expect(bridge).toEqual({
       eventOn,
+      eventMakeFirst,
       tavern_events: {
         CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
       },

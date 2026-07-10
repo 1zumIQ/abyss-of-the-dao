@@ -2,6 +2,11 @@ import type { TavernBridge } from './scan-eligibility';
 
 export type Stop = () => void;
 
+export type GenerationEndedSignal = {
+  /** Host-provided value only; controller-side root validation is required. */
+  messageIdHint?: number;
+};
+
 export type StreamEventBridge = {
   onToken(listener: () => void): Stop;
   /**
@@ -9,7 +14,7 @@ export type StreamEventBridge = {
    * Dry-run starts must not invoke the listener.
    */
   onGenerationStarted(listener: () => void): Stop;
-  onEnded(listener: (messageId: number) => void): Stop;
+  onEnded(listener: (signal: GenerationEndedSignal) => void): Stop;
   onStopped(listener: () => void): Stop;
   onMessageInvalidated(listener: (messageId: number) => void): Stop;
   onMoreMessagesLoaded(listener: () => void): Stop;
@@ -26,8 +31,12 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
   const subscribe = (
     eventKey: string,
     listener: (...args: unknown[]) => void,
+    priority: 'normal' | 'first' = 'normal',
   ): Stop => {
-    if (typeof bridge?.eventOn !== 'function' || !bridge.tavern_events) {
+    const subscribeToEvent = priority === 'first' && typeof bridge?.eventMakeFirst === 'function'
+      ? bridge.eventMakeFirst
+      : bridge?.eventOn;
+    if (typeof subscribeToEvent !== 'function' || !bridge?.tavern_events) {
       return () => {};
     }
 
@@ -36,7 +45,7 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
       return () => {};
     }
 
-    const result = bridge.eventOn(eventName, listener);
+    const result = subscribeToEvent.call(bridge, eventName, listener);
     if (result && typeof result.stop === 'function') {
       const stop = () => {
         if (!stops.delete(stop)) {
@@ -68,11 +77,8 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
     },
     onEnded(listener) {
       return subscribe('GENERATION_ENDED', (messageId) => {
-        const normalized = normalizeMessageIdArg(messageId);
-        if (normalized !== undefined) {
-          listener(normalized);
-        }
-      });
+        listener({ messageIdHint: normalizeMessageIdArg(messageId) });
+      }, 'first');
     },
     onStopped(listener) {
       return subscribe('GENERATION_STOPPED', () => {

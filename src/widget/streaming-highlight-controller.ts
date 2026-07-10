@@ -28,6 +28,7 @@ import type { CompiledScanRules } from './scan-rules';
 import type { TermMatcher } from './term-matcher';
 import type { StreamEventBridge } from './tavern-event-bridge';
 import type { StreamingHighlightPainter } from './streaming-highlight-painter';
+import { resolveGenerationFinalizationTarget } from './generation-finalization-target';
 import {
   collectAffectedScanRootsForMutations,
   collectScanRoots,
@@ -596,11 +597,29 @@ export function createStreamingHighlightController(
     reopenGeneration();
   });
 
-  const stopEnded = options.eventBridge.onEnded((messageId) => {
-    // Keep id long enough for scheduler to resolve the root, then final-flush
-    // clears streaming bookkeeping before processMessage (see onFinalFlush).
-    activeStreamingMessageId = messageId;
-    scheduler.requestFinalFlush(messageId);
+  const stopEnded = options.eventBridge.onEnded((signal) => {
+    const target = resolveGenerationFinalizationTarget({
+      signal,
+      activeMessageId: activeStreamingMessageId,
+      resolveRoot: resolveRootForMessageId,
+    });
+    if (!target) {
+      // A detached stream root must still leave the transient lifecycle clean;
+      // never redirect its final flush into an unrelated latest message.
+      if (activeStreamingMessageId !== undefined) {
+        const detachedMessageId = activeStreamingMessageId;
+        endStreamingBookkeeping(detachedMessageId);
+        markGenerationEnded(detachedMessageId);
+        forgetCachedMessage(detachedMessageId);
+      }
+      return;
+    }
+
+    // Keep the validated id long enough for scheduler final-flush. The flush
+    // switches CSS paint to interactive DOM before awaited post-response work
+    // (for example MVU's MESSAGE_RECEIVED handler) completes.
+    activeStreamingMessageId = target.messageId;
+    scheduler.requestFinalFlush(target.messageId);
   });
 
   const stopStopped = options.eventBridge.onStopped(() => {

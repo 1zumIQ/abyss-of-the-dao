@@ -1291,6 +1291,9 @@ function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
   if (typeof record.eventOn === 'function') {
     bridge.eventOn = record.eventOn as TavernBridge['eventOn'];
   }
+  if (typeof record.eventMakeFirst === 'function') {
+    bridge.eventMakeFirst = record.eventMakeFirst as TavernBridge['eventMakeFirst'];
+  }
   if (isRecord(record.tavern_events)) {
     bridge.tavern_events = record.tavern_events;
   }
