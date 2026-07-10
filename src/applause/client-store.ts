@@ -1,4 +1,5 @@
 import {
+  APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseCounts,
@@ -18,6 +19,29 @@ import {
   getActiveApplauseCharacterById,
   type ApplauseCharacterIdentity,
 } from './registry';
+import type {
+  ApplauseAuthority,
+  ApplauseCharacterSnapshot,
+  ApplauseClientEnvironment,
+  ApplauseGlobalSnapshot,
+  ApplauseNotice,
+  ApplausePeriodAuthority,
+  ApplauseReadState,
+  ApplauseStorePort,
+  ApplauseWeeklyRankingSnapshot,
+} from './client-store-contract';
+
+export type {
+  ApplauseAuthority,
+  ApplauseCharacterSnapshot,
+  ApplauseClientEnvironment,
+  ApplauseGlobalSnapshot,
+  ApplauseNotice,
+  ApplausePeriodAuthority,
+  ApplauseReadState,
+  ApplauseStorePort,
+  ApplauseWeeklyRankingSnapshot,
+} from './client-store-contract';
 
 const FULL_CHAIN_FRESH_MS = 60_000;
 const ACTIVE_REQUEST_TIMEOUT_MS = 10_000;
@@ -28,11 +52,10 @@ const MAX_BATCH_DELTA = 200;
 const MAX_CHARACTER_DELTA = 100;
 const SERVICE_COOLDOWN_SECONDS = 60;
 const DEFAULT_RATE_COOLDOWN_SECONDS = 10;
-const MAX_RETRY_AFTER_SECONDS = 86_400;
+const MAX_READ_RETRY_AFTER_SECONDS = 86_400;
 const NOTICE_DEDUPE_MS = 10_000;
 
 type Timer = ReturnType<typeof globalThis.setTimeout>;
-type ReadState = 'idle' | 'loading' | 'ready' | 'failed';
 
 type Freshness = {
   authorityAtMs: number;
@@ -42,74 +65,20 @@ type Freshness = {
   periodBoundaryDeadlinesMono: Record<ApplausePeriodKey, number>;
 };
 
-export type ApplauseAuthority = {
-  value: number;
-  authorityAtMs: number;
-  deadlineMono: number;
-};
-
-export type ApplausePeriodAuthority = ApplauseAuthority & {
-  periodId: string;
-  boundaryDeadlineMono: number;
-};
-
 type CharacterEntry = {
   buttonWeek?: ApplausePeriodAuthority;
   pending: number;
   inFlight: number;
   revision: number;
   candidate?: ApplausePeriodAuthority;
-  readState: ReadState;
+  readState: ApplauseReadState;
   statsTotal?: ApplauseAuthority;
   periods: Partial<Record<ApplausePeriodKey, ApplausePeriodAuthority>>;
-};
-
-export type ApplauseCharacterSnapshot = {
-  characterId: number;
-  confirmedWeek?: number;
-  weekId?: string;
-  optimisticDelta: number;
-  displayWeek?: number;
-  readState: ReadState;
-  writeDisabled: boolean;
-  writeDisabledUntilMono: number;
-  statsTotal?: ApplauseAuthority;
-  periods: Partial<Record<ApplausePeriodKey, ApplausePeriodAuthority>>;
-};
-
-export type ApplauseWeeklyRankingSnapshot = {
-  state: ReadState;
-  weekId?: string;
-  counts?: ReadonlyMap<number, number>;
-  authorityAtMs?: number;
-  freshDeadlineMono?: number;
-  boundaryDeadlineMono?: number;
-};
-
-export type ApplauseNotice = {
-  id: number;
-  message: '点赞太快了，请稍后再试' | '点赞失败';
-};
-
-export type ApplauseGlobalSnapshot = {
-  writeDisabled: boolean;
-  writeDisabledUntilMono: number;
-  readDisabled: boolean;
-  readDisabledUntilMono: number;
-  notice?: ApplauseNotice;
 };
 
 type PendingBatch = {
   increments: ApplauseIncrement[];
   generation: number;
-};
-
-export type ApplauseClientEnvironment = {
-  fetch: typeof globalThis.fetch;
-  wallNow: () => number;
-  monoNow: () => number;
-  setTimeout: (callback: () => void, delayMs: number) => Timer;
-  clearTimeout: (timer: Timer) => void;
 };
 
 function defaultMonoNow(): number {
@@ -188,7 +157,12 @@ function safeJson(response: Response): Promise<unknown> {
   return response.json().catch(() => null);
 }
 
-function retryAfterSeconds(response: Response, fallback: number, wallNowMs: number): number {
+function retryAfterSeconds(
+  response: Response,
+  fallback: number,
+  wallNowMs: number,
+  maximum: number,
+): number {
   const raw = response.headers.get('Retry-After')?.trim();
   let seconds = Number.NaN;
   if (raw && /^\d+$/.test(raw)) {
@@ -198,7 +172,7 @@ function retryAfterSeconds(response: Response, fallback: number, wallNowMs: numb
     if (Number.isFinite(at)) seconds = Math.ceil((at - wallNowMs) / 1000);
   }
   if (!Number.isFinite(seconds) || seconds <= 0) return fallback;
-  return Math.min(MAX_RETRY_AFTER_SECONDS, Math.ceil(seconds));
+  return Math.min(maximum, Math.ceil(seconds));
 }
 
 function isServiceStatus(status: number): boolean {
@@ -211,7 +185,7 @@ function addSafely(base: number | undefined, delta: number): number | undefined 
   return Number.isSafeInteger(result) ? result : Number.MAX_SAFE_INTEGER;
 }
 
-export class ApplauseStore {
+export class ApplauseStore implements ApplauseStorePort {
   private readonly entries = new Map<number, CharacterEntry>();
   private readonly characterListeners = new Map<number, Set<() => void>>();
   private readonly globalListeners = new Set<() => void>();
@@ -717,7 +691,12 @@ export class ApplauseStore {
         return;
       }
       if (response.status === 429) {
-        this.setReadCooldown(retryAfterSeconds(response, DEFAULT_RATE_COOLDOWN_SECONDS, this.env.wallNow()));
+        this.setReadCooldown(retryAfterSeconds(
+          response,
+          DEFAULT_RATE_COOLDOWN_SECONDS,
+          this.env.wallNow(),
+          MAX_READ_RETRY_AFTER_SECONDS,
+        ));
         this.markBulkReadFailed();
         return;
       }
@@ -806,7 +785,12 @@ export class ApplauseStore {
         return;
       }
       if (response.status === 429) {
-        this.setReadCooldown(retryAfterSeconds(response, DEFAULT_RATE_COOLDOWN_SECONDS, this.env.wallNow()));
+        this.setReadCooldown(retryAfterSeconds(
+          response,
+          DEFAULT_RATE_COOLDOWN_SECONDS,
+          this.env.wallNow(),
+          MAX_READ_RETRY_AFTER_SECONDS,
+        ));
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown();
       }
@@ -972,7 +956,12 @@ export class ApplauseStore {
         }
       } else if (response.status === 429) {
         this.clearAllOptimistic(false);
-        this.setWriteCooldown(retryAfterSeconds(response, DEFAULT_RATE_COOLDOWN_SECONDS, this.env.wallNow()));
+        this.setWriteCooldown(retryAfterSeconds(
+          response,
+          DEFAULT_RATE_COOLDOWN_SECONDS,
+          this.env.wallNow(),
+          APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
+        ));
         this.emitNotice('点赞太快了，请稍后再试');
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown();

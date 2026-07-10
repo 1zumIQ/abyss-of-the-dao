@@ -11,6 +11,66 @@ import {
   getApplauseWriteKeys,
 } from './storage-keys';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
+import type { ApplauseWriteExecutor } from './write-script-executor';
+
+type SlidingWindowScenario = {
+  current: number;
+  previous: number;
+  nowMs: number;
+  windowMs: number;
+  increment: number;
+  limit: number;
+};
+
+function ceilDivide(numerator: bigint, denominator: bigint): bigint {
+  return (numerator + denominator - 1n) / denominator;
+}
+
+function firstAllowedOffset({
+  current,
+  previous,
+  windowMs,
+  increment,
+  limit,
+}: Omit<SlidingWindowScenario, 'nowMs'>): number | undefined {
+  if (increment > limit || current + increment > limit) return undefined;
+  const excess = current + previous + increment - limit;
+  if (excess <= 0 || previous === 0) return 0;
+  return Number(ceilDivide(
+    BigInt(excess) * BigInt(windowMs),
+    BigInt(previous),
+  ));
+}
+
+function slidingRetryAtMs(scenario: SlidingWindowScenario): number {
+  const bucketStart = Math.floor(scenario.nowMs / scenario.windowMs) * scenario.windowMs;
+  const offset = scenario.nowMs - bucketStart;
+  const allowedOffset = firstAllowedOffset(scenario);
+  if (allowedOffset !== undefined) {
+    return allowedOffset <= offset ? scenario.nowMs : bucketStart + allowedOffset;
+  }
+  const nextOffset = firstAllowedOffset({
+    ...scenario,
+    current: 0,
+    previous: scenario.current,
+  });
+  if (nextOffset === undefined) throw new Error('Increment exceeds the sliding-window limit');
+  return bucketStart + scenario.windowMs + nextOffset;
+}
+
+function slidingAllowsAt(scenario: SlidingWindowScenario, atMs: number): boolean {
+  const initialBucket = Math.floor(scenario.nowMs / scenario.windowMs);
+  const bucket = Math.floor(atMs / scenario.windowMs);
+  const offset = atMs % scenario.windowMs;
+  const [current, previous] = bucket === initialBucket
+    ? [scenario.current, scenario.previous]
+    : bucket === initialBucket + 1
+      ? [0, scenario.current]
+      : [0, 0];
+  const usageNumerator = BigInt(current + scenario.increment) * BigInt(scenario.windowMs)
+    + BigInt(previous) * BigInt(scenario.windowMs - offset);
+  return usageNumerator <= BigInt(scenario.limit) * BigInt(scenario.windowMs);
+}
 
 describe('UpstashApplauseRepository', () => {
   const nowMs = Date.parse('2026-07-10T12:00:00.000Z');
@@ -21,10 +81,14 @@ describe('UpstashApplauseRepository', () => {
     redis: ConstructorParameters<typeof UpstashApplauseRepository>[0],
     environment: 'production' | 'preview' | 'development' = 'development',
     monotonicNow: () => number = () => 0,
+    execute: ApplauseWriteExecutor['execute'] = async () => {
+      throw new Error('Unexpected applause write in read-only test');
+    },
   ) {
     return new UpstashApplauseRepository(redis, {
       keyspace: createApplauseStorageKeyspace(environment),
       monotonicNow,
+      writeExecutor: { execute },
     });
   }
 
@@ -52,9 +116,9 @@ describe('UpstashApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('uses one EVAL for write admission and the complete count batch', async () => {
-    const evalCommand = jest.fn(async () => [1, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15]);
-    const store = repository({ eval: evalCommand } as never, 'production');
+  it('uses one atomic script execution for write admission and the complete count batch', async () => {
+    const execute = jest.fn(async () => [1, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15]);
+    const store = repository({} as never, 'production', () => 0, execute);
     const increments = [
       { characterId: 7, delta: 2 },
       { characterId: 3, delta: 1 },
@@ -67,8 +131,7 @@ describe('UpstashApplauseRepository', () => {
         { characterId: 3, delta: 1, counts: { day: 11, week: 12, month: 13, year: 14, total: 15 } },
       ],
     });
-    expect(evalCommand).toHaveBeenCalledWith(
-      APPLAUSE_WRITE_SCRIPT,
+    expect(execute).toHaveBeenCalledWith(
       getApplauseWriteKeys('production', 'source-hmac'),
       [
         '24', '300', '3000', '20000',
@@ -76,29 +139,29 @@ describe('UpstashApplauseRepository', () => {
         '7', '2', '3', '1',
       ],
     );
-    expect(evalCommand).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 
   it('uses stricter source thresholds for the shared unknown bucket', async () => {
-    const evalCommand = jest.fn(async () => [1, 1, 2, 3, 4, 5]);
-    const store = repository({ eval: evalCommand } as never, 'preview');
+    const execute = jest.fn(async () => [1, 1, 2, 3, 4, 5]);
+    const store = repository({} as never, 'preview', () => 0, execute);
 
     await store.apply([{ characterId: 62, delta: 1 }], periods, {
       sourceIdentifier: 'unknown', sourceUnknown: true,
     });
 
-    const call = evalCommand.mock.calls[0] as unknown[] | undefined;
-    expect((call?.[2] as string[] | undefined)?.slice(0, 4)).toEqual([
+    const call = execute.mock.calls[0] as unknown[] | undefined;
+    expect((call?.[1] as string[] | undefined)?.slice(0, 4)).toEqual([
       '12', '200', '1000', '5000',
     ]);
   });
 
   it('maps source and global denials without touching the public response layer', async () => {
     const retryAfterMs = 10_000;
-    const evalCommand = jest.fn()
+    const execute = jest.fn()
       .mockResolvedValueOnce([0, retryAfterMs])
       .mockResolvedValueOnce([2, retryAfterMs]);
-    const store = repository({ eval: evalCommand } as never);
+    const store = repository({} as never, 'development', () => 0, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
     await expect(store.apply(increments, periods, context)).resolves.toEqual({
@@ -115,22 +178,22 @@ describe('UpstashApplauseRepository', () => {
   it('rejects a recently denied source from the bounded instance cache without Redis', async () => {
     let nowMono = 0;
     const retryAfterMs = 10_000;
-    const evalCommand = jest.fn(async () => [0, retryAfterMs]);
-    const store = repository({ eval: evalCommand } as never, 'development', () => nowMono);
+    const execute = jest.fn(async () => [0, retryAfterMs]);
+    const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
     await store.apply(increments, periods, context);
     nowMono = 1;
     await expect(store.apply(increments, periods, context))
       .resolves.toEqual({ kind: 'source-rate-limited', retryAfterMs: 9_999 });
-    expect(evalCommand).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a tripped global fuse from the instance cache without Redis', async () => {
     let nowMono = 0;
     const retryAfterMs = 10_000;
-    const evalCommand = jest.fn(async () => [2, retryAfterMs]);
-    const store = repository({ eval: evalCommand } as never, 'development', () => nowMono);
+    const execute = jest.fn(async () => [2, retryAfterMs]);
+    const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
     await store.apply(increments, periods, context);
@@ -139,27 +202,27 @@ describe('UpstashApplauseRepository', () => {
       ...context,
       sourceIdentifier: 'another-source',
     })).resolves.toEqual({ kind: 'global-rate-limited', retryAfterMs: 9_999 });
-    expect(evalCommand).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 
   it('opens a failure circuit without logging raw upstream errors', async () => {
     let nowMono = 0;
     const error = new Error('secret upstream URL and response');
-    const evalCommand = jest.fn(async () => { throw error; });
+    const execute = jest.fn(async () => { throw error; });
     const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const store = repository({ eval: evalCommand } as never, 'development', () => nowMono);
+    const store = repository({} as never, 'development', () => nowMono, execute);
 
     await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
       .rejects.toBeInstanceOf(ApplauseStorageError);
     await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
       .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(evalCommand).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
     expect(log).not.toHaveBeenCalled();
 
     nowMono = 30_000;
     await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
       .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(evalCommand).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(2);
     log.mockRestore();
   });
 
@@ -186,5 +249,62 @@ describe('UpstashApplauseRepository', () => {
     expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return result')).toBe(true);
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('HINCRBY');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('EVALSHA');
+  });
+});
+
+describe('applause sliding-window retry contract', () => {
+  const cases: Array<[string, SlidingWindowScenario, number]> = [
+    ['known 10s immediately after a full previous bucket', {
+      current: 0, previous: 24, nowMs: 1, windowMs: 10_000, increment: 1, limit: 24,
+    }, 417],
+    ['known 10s immediately before a full current bucket rolls over', {
+      current: 24, previous: 0, nowMs: 9_999, windowMs: 10_000, increment: 1, limit: 24,
+    }, 10_417],
+    ['known 10min delta window with a small batch', {
+      current: 0, previous: 3_000, nowMs: 1, windowMs: 600_000, increment: 200, limit: 3_000,
+    }, 40_000],
+    ['shared-unknown 24h window with a one-point batch', {
+      current: 0, previous: 5_000, nowMs: 1_000, windowMs: 86_400_000, increment: 1, limit: 5_000,
+    }, 17_280],
+    ['shared-unknown 10s window whose increment equals the limit', {
+      current: 200, previous: 0, nowMs: 9_999, windowMs: 10_000, increment: 200, limit: 200,
+    }, 20_000],
+    ['shared-unknown 24h current bucket that requires a second-bucket decay', {
+      current: 5_000, previous: 0, nowMs: 1, windowMs: 86_400_000, increment: 200, limit: 5_000,
+    }, 89_856_000],
+  ];
+
+  it.each(cases)('%s returns the first admissible millisecond', (_label, scenario, expected) => {
+    const retryAt = slidingRetryAtMs(scenario);
+    expect(retryAt).toBe(expected);
+    expect(slidingAllowsAt(scenario, retryAt - 1)).toBe(false);
+    expect(slidingAllowsAt(scenario, retryAt)).toBe(true);
+  });
+
+  it('takes the longest next-admission time after conservative source accounting', () => {
+    const retries = [
+      slidingRetryAtMs({
+        current: 24, previous: 0, nowMs: 9_500, windowMs: 10_000, increment: 1, limit: 24,
+      }),
+      slidingRetryAtMs({
+        current: 300, previous: 0, nowMs: 9_500, windowMs: 10_000, increment: 100, limit: 300,
+      }),
+      slidingRetryAtMs({
+        current: 3_000, previous: 0, nowMs: 9_500, windowMs: 600_000, increment: 100, limit: 3_000,
+      }),
+      slidingRetryAtMs({
+        current: 20_000, previous: 0, nowMs: 9_500, windowMs: 86_400_000, increment: 100, limit: 20_000,
+      }),
+    ];
+
+    expect(Math.max(...retries)).toBe(retries[3]);
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('source_write_retry');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('math.max(\n    source_write_retry');
+  });
+
+  it('uses the exact sliding admission helper instead of the next bucket boundary', () => {
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('local function first_allowed_sliding_offset');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('local function sliding_retry_at');
+    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('return false, (bucket + 1) * window');
   });
 });

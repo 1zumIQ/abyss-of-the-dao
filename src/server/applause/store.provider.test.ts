@@ -12,9 +12,12 @@ import { readRedisRestConfig } from '../redis-rest-config';
 import {
   createApplauseStorageKeyspace,
   getApplauseCountFields,
+  getApplauseWriteKeysFor,
   type ApplauseStorageKeyspace,
 } from './storage-keys';
 import { ApplauseStorageError, UpstashApplauseRepository } from './store';
+import { APPLAUSE_WRITE_SCRIPT } from './write-script';
+import { createApplauseWriteExecutor } from './write-script-executor';
 
 const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
 
@@ -22,7 +25,14 @@ const describeProvider = providerEnabled ? describe : describe.skip;
 
 describeProvider('Upstash applause repository provider contract', () => {
   const periods = getBeijingPeriods(new Date('2026-07-10T12:00:00.000Z'));
-  const sourceIdentifiers = ['concurrent-a', 'concurrent-b', 'rate-source', 'corrupt-source'];
+  const sourceIdentifiers = [
+    'concurrent-a',
+    'concurrent-b',
+    'rate-source',
+    'corrupt-source',
+    'cache-source',
+    'sliding-source',
+  ];
   let redis: Redis;
   let keyspace: ApplauseStorageKeyspace;
 
@@ -33,6 +43,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       ...config,
       retry: { retries: 0 },
       signal: () => AbortSignal.timeout(5_000),
+      enableAutoPipelining: false,
       enableTelemetry: false,
     });
     keyspace = createApplauseStorageKeyspace(
@@ -49,10 +60,14 @@ describeProvider('Upstash applause repository provider contract', () => {
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
     ];
     await Promise.all(keys.map((key) => redis.del(key)));
+    await expect(redis.exists(...keys)).resolves.toBe(0);
   });
 
-  function repository(): UpstashApplauseRepository {
-    return new UpstashApplauseRepository(redis, { keyspace });
+  function repository(script = APPLAUSE_WRITE_SCRIPT): UpstashApplauseRepository {
+    return new UpstashApplauseRepository(redis, {
+      keyspace,
+      writeExecutor: createApplauseWriteExecutor(redis, script),
+    });
   }
 
   it('atomically combines concurrent increments through the real Lua runtime', async () => {
@@ -117,5 +132,74 @@ describeProvider('Upstash applause repository provider contract', () => {
     );
     expect(String(stored?.[fields[0]])).toBe('-1');
     expect(String(stored?.[fields[4]])).toBe('8');
+  });
+
+  it('falls back once for a unique script cache miss and uses EVALSHA afterward', async () => {
+    const uniqueScript = `${APPLAUSE_WRITE_SCRIPT}\n-- provider-cache-${randomUUID()}`;
+    const evalsha = jest.spyOn(redis, 'evalsha');
+    const evalCommand = jest.spyOn(redis, 'eval');
+    try {
+      const store = repository(uniqueScript);
+      const characterId = 9_000_004;
+      const context = { sourceIdentifier: sourceIdentifiers[4], sourceUnknown: false };
+
+      await expect(store.apply([{ characterId, delta: 1 }], periods, context))
+        .resolves.toEqual(expect.objectContaining({ kind: 'applied' }));
+      await expect(store.apply([{ characterId, delta: 1 }], periods, context))
+        .resolves.toEqual(expect.objectContaining({ kind: 'applied' }));
+
+      expect(evalsha).toHaveBeenCalledTimes(2);
+      expect(evalCommand).toHaveBeenCalledTimes(1);
+      await expect(store.readCharacter(characterId, periods)).resolves.toEqual({
+        day: 2,
+        week: 2,
+        month: 2,
+        year: 2,
+        total: 2,
+      });
+    } finally {
+      evalsha.mockRestore();
+      evalCommand.mockRestore();
+    }
+  });
+
+  it('returns the exact two-bucket 24h retry from Redis execution time', async () => {
+    const sourceIdentifier = sourceIdentifiers[5];
+    const sourceKey = keyspace.sourceLimit(sourceIdentifier);
+    const window24h = 86_400_000;
+    const [seconds, microseconds] = await redis.time();
+    const beforeMs = seconds * 1_000 + Math.floor(microseconds / 1_000);
+    const bucket10s = Math.floor(beforeMs / 10_000);
+    const bucket10m = Math.floor(beforeMs / 600_000);
+    const bucket24h = Math.floor(beforeMs / window24h);
+    const sourceState = [
+      1,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10m, 0, bucket10m - 1, 0,
+      bucket24h, 5_000, bucket24h - 1, 0,
+    ];
+    await redis.set(sourceKey, sourceState, { px: 172_801_000 });
+    await expect(redis.get(sourceKey)).resolves.toEqual(sourceState);
+
+    const result = await createApplauseWriteExecutor(redis).execute(
+      getApplauseWriteKeysFor(keyspace, sourceIdentifier),
+      [
+        '12', '200', '1000', '5000',
+        periods.day, periods.week, periods.month, periods.year,
+        '9000005', '100', '9000006', '100',
+      ],
+    );
+    const [afterSeconds, afterMicroseconds] = await redis.time();
+    const afterMs = afterSeconds * 1_000 + Math.floor(afterMicroseconds / 1_000);
+
+    expect(result).toEqual([0, expect.any(Number)]);
+    if (!Array.isArray(result) || typeof result[1] !== 'number') {
+      throw new Error('Expected source rate limit');
+    }
+    const expectedRetryAt = (bucket24h + 1) * window24h + 3_456_000;
+    const scriptNow = expectedRetryAt - result[1];
+    expect(scriptNow).toBeGreaterThanOrEqual(beforeMs);
+    expect(scriptNow).toBeLessThanOrEqual(afterMs);
   });
 });

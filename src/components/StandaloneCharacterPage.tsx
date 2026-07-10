@@ -26,18 +26,29 @@ import { useUserPreferencesContext } from './UserPreferencesProvider';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseCharacterConsumer } from './ApplauseProvider';
+import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 
-export function StandaloneCharacterPage({
-  character,
-  version,
-  navigationCharacters,
-  loreEntriesForLinks = [],
-}: {
+type StandaloneCharacterPageProps = {
   character: CharacterRecord;
   version: VersionKey;
   navigationCharacters: CharacterRecord[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
-}) {
+};
+
+export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
+  return (
+    <ApplauseCoreBoundary>
+      <StandaloneCharacterPageContent {...props} />
+    </ApplauseCoreBoundary>
+  );
+}
+
+function StandaloneCharacterPageContent({
+  character,
+  version,
+  navigationCharacters,
+  loreEntriesForLinks = [],
+}: StandaloneCharacterPageProps) {
   useApplauseCharacterConsumer(character.id);
   const userPreferences = useUserPreferencesContext();
   const defaultPortraitVariant = userPreferences?.defaultPortraitVariant ?? 'male';

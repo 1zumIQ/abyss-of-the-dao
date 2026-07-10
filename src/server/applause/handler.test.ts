@@ -139,6 +139,35 @@ describe('applause API handlers', () => {
     expect(logs).toEqual([expect.objectContaining({ stage: 'write-limit', errorCode: 'RATE_LIMITED' })]);
   });
 
+  it('preserves a two-bucket 24h source reset up to the 48h write limit', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: {
+          apply: async () => ({
+            kind: 'source-rate-limited',
+            retryAfterMs: 172_800_999,
+          }),
+        },
+      }),
+      now: () => NOW,
+    });
+    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        increments: [{ characterId: character.characterId, delta: 1 }],
+      }),
+    }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('172800');
+    await expect(response.json()).resolves.toEqual(expect.objectContaining({
+      error: expect.objectContaining({ retryAfterSeconds: 172_800 }),
+    }));
+  });
+
   it('maps a global write fuse denial to fail-closed 503', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({

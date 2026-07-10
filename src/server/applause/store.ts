@@ -13,9 +13,9 @@ import {
 import {
   APPLAUSE_WRITE_APPLIED,
   APPLAUSE_WRITE_GLOBAL_DENIED,
-  APPLAUSE_WRITE_SCRIPT,
   APPLAUSE_WRITE_SOURCE_DENIED,
 } from './write-script';
+import type { ApplauseWriteExecutor } from './write-script-executor';
 
 const KNOWN_SOURCE_LIMITS = {
   write10s: 24,
@@ -31,7 +31,8 @@ const UNKNOWN_SOURCE_LIMITS = {
   delta24h: 5_000,
 } as const;
 
-type ApplauseRedis = Pick<Redis, 'hmget' | 'eval'>;
+type ApplauseRedis = Pick<Redis, 'hmget'>;
+type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 
 export class ApplauseStorageError extends Error {
   constructor() {
@@ -100,18 +101,24 @@ export class UpstashApplauseRepository implements ApplauseRepository {
   private readonly sourceDenials: BoundedExpiryCache;
   private readonly failureCircuit: FailureCircuit;
   private readonly monotonicNow: () => number;
+  private readonly runRedisOperation: RunRedisOperation;
+  private readonly writeExecutor: ApplauseWriteExecutor;
 
   constructor(
     private readonly redis: ApplauseRedis,
     options: {
       keyspace: ApplauseStorageKeyspace;
+      writeExecutor: ApplauseWriteExecutor;
       sourceDenials?: BoundedExpiryCache;
       failureCircuit?: FailureCircuit;
       monotonicNow?: () => number;
+      runRedisOperation?: RunRedisOperation;
     },
   ) {
     this.monotonicNow = options.monotonicNow ?? (() => performance.now());
     this.keyspace = options.keyspace;
+    this.writeExecutor = options.writeExecutor;
+    this.runRedisOperation = options.runRedisOperation ?? ((operation) => operation());
     this.sourceDenials = options.sourceDenials ?? new BoundedExpiryCache();
     this.failureCircuit = options.failureCircuit ?? new FailureCircuit({
       monotonicNow: this.monotonicNow,
@@ -122,7 +129,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     const permit = this.failureCircuit.tryAcquire();
     if (!permit) throw new ApplauseStorageError();
     try {
-      const result = await operation();
+      const result = await this.runRedisOperation(operation);
       this.failureCircuit.succeed(permit);
       return result;
     } catch (error) {
@@ -192,8 +199,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       ...increments.flatMap(({ characterId, delta }) => [String(characterId), String(delta)]),
     ];
     return this.execute(async () => {
-      const result = await this.redis.eval<string[], unknown>(
-        APPLAUSE_WRITE_SCRIPT,
+      const result = await this.writeExecutor.execute(
         getApplauseWriteKeysFor(this.keyspace, context.sourceIdentifier),
         args,
       );

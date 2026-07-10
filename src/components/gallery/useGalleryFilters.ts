@@ -18,7 +18,7 @@ import {
 import { versionPath } from '../../domain/characterRoute';
 import { selectCharacters, type CharacterSortMode } from '../../domain/filterCharacters';
 import { buildGalleryModalBackgroundSearch } from '../../navigation/modalRouteTargets';
-import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store';
+import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store-contract';
 import type { ModalInteractionVariant } from '../ModalInteractionProvider';
 
 type UseGalleryFiltersInput = {

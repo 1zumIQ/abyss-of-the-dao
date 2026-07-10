@@ -1,4 +1,5 @@
 export const APPLAUSE_SCHEMA_VERSION = 1 as const;
+export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
 
 export const APPLAUSE_PERIOD_KEYS = ['day', 'week', 'month', 'year'] as const;
 export type ApplausePeriodKey = (typeof APPLAUSE_PERIOD_KEYS)[number];
