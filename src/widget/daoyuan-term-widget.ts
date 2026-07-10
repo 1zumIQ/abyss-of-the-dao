@@ -238,7 +238,7 @@ class DaoTermElement extends HTMLElement {
 
 class DaoModalFrameElement extends HTMLElement {
   static get observedAttributes(): string[] {
-    return ['src', 'fallback-href'];
+    return ['src'];
   }
 
   private returnFocusElement?: HTMLElement;
@@ -290,14 +290,13 @@ class DaoModalFrameElement extends HTMLElement {
    */
   loadTrusted(
     src: string,
-    options?: { fallbackHref?: string; returnFocus?: HTMLElement },
+    options?: { returnFocus?: HTMLElement },
   ): boolean {
     const safeSrc = trustedEmbedSrc(src);
     if (!safeSrc) {
       this.iframeFailed = true;
       this.iframeReady = false;
       this.removeAttribute('src');
-      this.removeAttribute('fallback-href');
       if (this.isConnected) {
         this.render();
       }
@@ -307,15 +306,6 @@ class DaoModalFrameElement extends HTMLElement {
     if (options?.returnFocus) {
       this.returnFocusElement = options.returnFocus;
       this.focusRestored = false;
-    }
-
-    const safeFallback = options?.fallbackHref
-      ? trustedEmbedSrc(options.fallbackHref)
-      : undefined;
-    if (safeFallback) {
-      this.setAttribute('fallback-href', safeFallback);
-    } else {
-      this.removeAttribute('fallback-href');
     }
 
     this.iframeFailed = false;
@@ -803,7 +793,6 @@ const warmedEmbedFrames = new WeakMap<Document, DaoModalFrameElement>();
 
 type TrustedEmbedTarget = {
   embedHref: string;
-  href?: string;
 };
 
 function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): void {
@@ -815,14 +804,13 @@ function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): v
 
   const existingFrame = getWarmedEmbedFrame(doc);
   if (existingFrame && existingFrame.getAttribute('src') === target.embedHref) {
-    applyTrustedFallbackHref(existingFrame, target.href);
     copyOwnershipAttributes(source, existingFrame);
     return;
   }
 
   clearWarmedEmbedFrame(doc);
   const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
-  if (!frame.loadTrusted(target.embedHref, { fallbackHref: target.href })) {
+  if (!frame.loadTrusted(target.embedHref)) {
     return;
   }
   copyOwnershipAttributes(source, frame);
@@ -854,7 +842,6 @@ function takeWarmedEmbedFrame(
     return undefined;
   }
 
-  applyTrustedFallbackHref(frame, target.href);
   copyOwnershipAttributes(source, frame);
   frame.activate(returnFocusElement);
   return frame;
@@ -881,15 +868,6 @@ function getWarmedEmbedFrame(doc: Document): DaoModalFrameElement | undefined {
     return undefined;
   }
   return frame;
-}
-
-function applyTrustedFallbackHref(frame: Element, href: string | undefined): void {
-  const safeHref = href ? trustedEmbedSrc(href) : undefined;
-  if (safeHref) {
-    frame.setAttribute('fallback-href', safeHref);
-  } else {
-    frame.removeAttribute('fallback-href');
-  }
 }
 
 /** Central popover/frame surface teardown — always clears warm ownership for the document. */
@@ -1443,8 +1421,7 @@ function resolveTrustedPopoverEmbed(
   if (!embedHref) {
     return undefined;
   }
-  const href = registered.safeHref ? trustedEmbedSrc(registered.safeHref) : undefined;
-  return { embedHref, href };
+  return { embedHref };
 }
 
 function lookupRegisteredRecord(
@@ -1490,7 +1467,6 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
   if (!frame) {
     frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
     if (!frame.loadTrusted(trusted.embedHref, {
-      fallbackHref: trusted.href,
       returnFocus: anchor,
     })) {
       removeTermPopoverSurface(popover);

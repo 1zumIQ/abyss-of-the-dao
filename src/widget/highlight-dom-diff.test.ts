@@ -564,6 +564,9 @@ describe('planHighlightDiff / differential apply', () => {
     });
     // Pre-insert plan failure preserves keeps (no force-clean).
     expect(result.status).toBe('fallback-needed');
+    if (result.status !== 'applied') {
+      expect(result.termsCleaned).toBe(false);
+    }
     expect(root.querySelector('dao-term')).toBe(kept);
   });
 
