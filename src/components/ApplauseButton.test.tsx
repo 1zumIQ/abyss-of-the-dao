@@ -74,7 +74,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
-    const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 500);
+    const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 1000);
     if (!idleTimer) throw new Error('Expected the client batch idle timer');
 
     await act(async () => {
