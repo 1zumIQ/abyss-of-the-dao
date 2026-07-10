@@ -713,18 +713,34 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
 
       const html = backdrop.ownerDocument.documentElement;
       const body = backdrop.ownerDocument.body;
+      const dialog = backdrop.querySelector<HTMLElement>('[role="dialog"]');
+      if (!dialog) {
+        throw new Error('Missing embed dialog');
+      }
+
+      const backdropRect = backdrop.getBoundingClientRect();
+      const dialogRect = dialog.getBoundingClientRect();
       return {
         htmlBackground: view.getComputedStyle(html).backgroundColor,
         bodyBackground: view.getComputedStyle(body).backgroundColor,
         backdropBackground: view.getComputedStyle(backdrop).backgroundColor,
+        scrollbarGutter: view.getComputedStyle(html).scrollbarGutter,
+        viewportWidth: view.innerWidth,
+        backdropLeft: backdropRect.left,
+        backdropWidth: backdropRect.width,
+        dialogCenter: dialogRect.left + dialogRect.width / 2,
       };
     });
 
-    expect(embedChrome).toEqual({
+    expect(embedChrome).toMatchObject({
       htmlBackground: 'rgba(0, 0, 0, 0)',
       bodyBackground: 'rgba(0, 0, 0, 0)',
       backdropBackground: 'rgba(5, 6, 4, 0.3)',
+      scrollbarGutter: 'auto',
     });
+    expect(embedChrome.backdropLeft).toBe(0);
+    expect(embedChrome.backdropWidth).toBe(embedChrome.viewportWidth);
+    expect(embedChrome.dialogCenter).toBe(embedChrome.viewportWidth / 2);
   } finally {
     await context.close();
   }
