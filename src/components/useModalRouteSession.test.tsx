@@ -418,6 +418,24 @@ describe('useModalRouteSession', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
+  it('delegates routeAdapter close even while internal modal navigation is pending', () => {
+    const onClose = jest.fn();
+    renderSessionProbe({
+      routeAdapter: {
+        resolveHref: (path) => `/embed${path}` as import('next').Route,
+        onClose,
+      },
+    });
+    setModalNavigationPending(currentQiaoPath());
+
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
   it('does not rewrite iframe history to the canonical display path in routeAdapter mode', () => {
     const restoreAnimationFrame = mockImmediateAnimationFrame();
     const replaceStateSpy = jest.spyOn(window.history, 'replaceState');

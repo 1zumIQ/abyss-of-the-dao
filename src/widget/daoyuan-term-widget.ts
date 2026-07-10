@@ -1,10 +1,14 @@
 import type { TavernBridge as ImportedTavernBridge } from './scan-eligibility';
 import { shouldAutoInstallOnSurface } from './auto-install-surface';
 import {
-  allowedRecordOrigins,
-  isAdmissibleDeclaredOrigin,
-  isTrustedProductOrigin,
+  resolveTrustedEmbedOrigins,
+  runtimeTrustedEmbedOrigins,
 } from './embed-origin-policy';
+import {
+  resolveEmbedFrameState,
+  type EmbedFrameFailureReason,
+  type EmbedFrameState,
+} from './embed-frame-state';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules, type CompiledScanRules, type ScanRules } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import {
@@ -112,10 +116,12 @@ const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
 const FRAME_LOAD_TIMEOUT_MS = 12000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
+const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
 
 const state = getWidgetState();
 const instances = state.instances;
 const recordRegistry = state.recordRegistry;
+sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
 
 class DaoTermElement extends HTMLElement {
   constructor() {
@@ -244,9 +250,10 @@ class DaoModalFrameElement extends HTMLElement {
 
   private returnFocusElement?: HTMLElement;
   private frameLoadTimeoutId?: number;
-  private iframeFailed = false;
+  private failure?: EmbedFrameFailureReason;
   private iframeReady = false;
   private focusRestored = false;
+  private isUpdatingSourceAttribute = false;
 
   constructor() {
     super();
@@ -271,9 +278,10 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
     if (name === 'src') {
-      this.iframeFailed = false;
-      this.iframeReady = false;
-      this.setIframeCloseSurface(false);
+      if (this.isUpdatingSourceAttribute) {
+        return;
+      }
+      this.resetForSourceChange();
     }
     if (!this.isConnected) {
       return;
@@ -294,25 +302,29 @@ class DaoModalFrameElement extends HTMLElement {
     options?: { returnFocus?: HTMLElement },
   ): boolean {
     const safeSrc = trustedEmbedSrc(src);
-    if (!safeSrc) {
-      this.iframeFailed = true;
-      this.iframeReady = false;
-      this.removeAttribute('src');
-      if (this.isConnected) {
-        this.render();
-      }
-      return false;
-    }
-
     if (options?.returnFocus) {
       this.returnFocusElement = options.returnFocus;
       this.focusRestored = false;
     }
 
-    this.iframeFailed = false;
+    this.failure = safeSrc ? undefined : 'untrusted-source';
     this.iframeReady = false;
-    this.setAttribute('src', safeSrc);
-    return true;
+    this.clearFrameLoadTimeout();
+    this.setIframeCloseSurface(false);
+    this.isUpdatingSourceAttribute = true;
+    try {
+      if (safeSrc) {
+        this.setAttribute('src', safeSrc);
+      } else {
+        this.removeAttribute('src');
+      }
+    } finally {
+      this.isUpdatingSourceAttribute = false;
+    }
+    if (this.isConnected) {
+      this.render();
+    }
+    return Boolean(safeSrc);
   }
 
   warm(): void {
@@ -329,7 +341,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.removeAttribute('data-frame-warming');
     this.removeAttribute('inert');
     this.syncPresentationState();
-    if (this.iframeReady && !this.iframeFailed) {
+    if (this.iframeReady && !this.failure) {
       this.postEmbedMessage('focus-request');
     }
   }
@@ -366,7 +378,7 @@ class DaoModalFrameElement extends HTMLElement {
   };
 
   private handleFrameError = (): void => {
-    this.showFallback();
+    this.showFallback('load-error');
   };
 
   private handleFallbackCloseClick = (): void => {
@@ -404,25 +416,22 @@ class DaoModalFrameElement extends HTMLElement {
     frameWindow.postMessage({ source: EMBED_MESSAGE_SOURCE, version: 1, type }, targetOrigin);
   }
 
-  private showFallback = (): void => {
-    if (this.iframeFailed) {
-      return;
-    }
-
-    this.iframeFailed = true;
+  private showFallback = (reason: EmbedFrameFailureReason): void => {
+    this.failure = reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
+    this.setIframeCloseSurface(false);
     this.render();
   };
 
   private markFrameReady(): void {
-    if (this.iframeFailed || this.iframeReady) {
+    if (this.failure || this.iframeReady) {
       return;
     }
 
     this.iframeReady = true;
     this.clearFrameLoadTimeout();
-    this.syncLoadingState();
+    this.syncFrameState();
     if (!this.isWarming()) {
       this.postEmbedMessage('focus-request');
     }
@@ -435,7 +444,10 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    this.frameLoadTimeoutId = view.setTimeout(this.showFallback, FRAME_LOAD_TIMEOUT_MS);
+    this.frameLoadTimeoutId = view.setTimeout(
+      () => this.showFallback('load-timeout'),
+      FRAME_LOAD_TIMEOUT_MS,
+    );
   }
 
   private clearFrameLoadTimeout(): void {
@@ -478,8 +490,32 @@ class DaoModalFrameElement extends HTMLElement {
     dialog.setAttribute('aria-modal', 'true');
   }
 
-  private syncLoadingState(): void {
-    const isReady = this.iframeReady && !this.iframeFailed;
+  private resetForSourceChange(): void {
+    this.failure = undefined;
+    this.iframeReady = false;
+    this.clearFrameLoadTimeout();
+    this.setIframeCloseSurface(false);
+  }
+
+  private resolveFrameState(): EmbedFrameState {
+    return resolveEmbedFrameState({
+      requestedSrc: this.src,
+      trustedSrc: trustedEmbedSrc(this.src),
+      ready: this.iframeReady,
+      failure: this.failure,
+    });
+  }
+
+  private syncFrameState(frameState: EmbedFrameState = this.resolveFrameState()): void {
+    this.setAttribute('data-frame-state', frameState.kind);
+    if (frameState.kind === 'fallback') {
+      this.setAttribute('data-frame-failure', frameState.reason);
+    } else {
+      this.removeAttribute('data-frame-failure');
+    }
+
+    const isReady = frameState.kind === 'ready';
+    const isLoading = frameState.kind === 'loading';
     const dialog = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-dialog]');
     const loading = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-loading]');
 
@@ -490,7 +526,7 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (dialog) {
-      dialog.setAttribute('aria-busy', isReady ? 'false' : 'true');
+      dialog.setAttribute('aria-busy', isLoading ? 'true' : 'false');
     }
 
     if (!loading) {
@@ -499,9 +535,11 @@ class DaoModalFrameElement extends HTMLElement {
 
     if (isReady) {
       loading.setAttribute('aria-hidden', 'true');
+      loading.hidden = true;
       return;
     }
 
+    loading.hidden = false;
     loading.removeAttribute('aria-hidden');
   }
 
@@ -518,11 +556,13 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (enabled) {
+      surface.hidden = false;
       surface.removeAttribute('aria-hidden');
       surface.removeAttribute('tabindex');
       return;
     }
 
+    surface.hidden = true;
     surface.setAttribute('aria-hidden', 'true');
     surface.tabIndex = -1;
   }
@@ -532,8 +572,7 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    // Fail closed: only sealed allowlist origins may load under DaoYuan chrome.
-    const src = trustedEmbedSrc(this.src);
+    const frameState = this.resolveFrameState();
     const warming = this.isWarming();
     if (warming) {
       this.setAttribute('inert', '');
@@ -542,20 +581,21 @@ class DaoModalFrameElement extends HTMLElement {
     }
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
-    const frameMarkup = src
-      ? `<iframe title="DaoYuan embed" src="${escapeHtml(src)}" allow="clipboard-write; fullscreen; web-share" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
+    const iframeMarkup = frameState.kind !== 'fallback'
+      ? `<iframe class="c-dao-modal-frame__iframe" title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="clipboard-write; fullscreen; web-share" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
       : '';
-    const loadingMarkup = src && !this.iframeFailed
-      ? `<div class="loading" data-frame-loading role="status" aria-live="polite">
-          <span class="loading__spinner" aria-hidden="true"></span>
-          <span class="loading__label">Loading DaoYuan</span>
+    const loadingMarkup = frameState.kind === 'loading'
+      ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
+          <span class="c-dao-modal-frame__spinner" aria-hidden="true"></span>
+          <span class="c-dao-modal-frame__loading-label">Loading DaoYuan</span>
+          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--loading" type="button" data-frame-host-close data-frame-loading-close>Close</button>
         </div>`
       : '';
-    const fallbackMarkup = this.iframeFailed || (!src && this.src)
-      ? `<div class="fallback" data-frame-fallback role="status">
-          <p class="fallback__title">Embed could not load</p>
-          <p class="fallback__text">Close this panel and try again later.</p>
-          <button class="fallback__close" type="button" data-frame-fallback-close>Close</button>
+    const fallbackMarkup = frameState.kind === 'fallback'
+      ? `<div class="c-dao-modal-frame__fallback" data-frame-fallback role="status">
+          <p class="c-dao-modal-frame__fallback-title">Embed could not load</p>
+          <p class="c-dao-modal-frame__fallback-text">Close this panel and try again later.</p>
+          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close>Close</button>
         </div>`
       : '';
     this.shadowRoot.innerHTML = `
@@ -572,7 +612,7 @@ class DaoModalFrameElement extends HTMLElement {
           pointer-events: none;
         }
 
-        .overlay {
+        .c-dao-modal-frame__overlay {
           background: transparent;
           box-sizing: border-box;
           display: block;
@@ -581,7 +621,7 @@ class DaoModalFrameElement extends HTMLElement {
           position: fixed;
         }
 
-        .frame {
+        .c-dao-modal-frame__dialog {
           background: transparent;
           border: 0;
           border-radius: 0;
@@ -596,19 +636,24 @@ class DaoModalFrameElement extends HTMLElement {
           position: relative;
         }
 
-        :host([data-frame-warming="true"]) .frame {
+        :host([data-frame-warming="true"]) .c-dao-modal-frame__dialog {
           opacity: 0;
         }
 
-        iframe {
+        .c-dao-modal-frame__iframe {
           background: transparent;
           border: 0;
           block-size: 100%;
           grid-area: 1 / 1;
           inline-size: 100%;
+          pointer-events: none;
         }
 
-        .iframe-close-catcher {
+        :host([data-frame-ready="true"]) .c-dao-modal-frame__iframe {
+          pointer-events: auto;
+        }
+
+        .c-dao-modal-frame__close-surface {
           appearance: none;
           background: transparent;
           border: 0;
@@ -621,12 +666,12 @@ class DaoModalFrameElement extends HTMLElement {
           z-index: 3;
         }
 
-        :host([data-frame-close-surface="true"]) .iframe-close-catcher {
+        :host([data-frame-close-surface="true"]) .c-dao-modal-frame__close-surface {
           cursor: pointer;
           pointer-events: auto;
         }
 
-        .loading {
+        .c-dao-modal-frame__loading {
           align-self: center;
           background: rgba(18, 20, 15, 0.88);
           border: 0.0625rem solid rgba(228, 200, 120, 0.28);
@@ -644,18 +689,23 @@ class DaoModalFrameElement extends HTMLElement {
           z-index: 2;
         }
 
-        :host([data-frame-ready="true"]) .loading {
+        .c-dao-modal-frame__loading[hidden],
+        .c-dao-modal-frame__close-surface[hidden] {
+          display: none;
+        }
+
+        :host([data-frame-ready="true"]) .c-dao-modal-frame__loading {
           opacity: 0;
           pointer-events: none;
           visibility: hidden;
         }
 
-        :host([data-frame-warming="true"]) .loading,
-        :host([data-frame-warming="true"]) .iframe-close-catcher {
+        :host([data-frame-warming="true"]) .c-dao-modal-frame__loading,
+        :host([data-frame-warming="true"]) .c-dao-modal-frame__close-surface {
           display: none;
         }
 
-        .loading__spinner {
+        .c-dao-modal-frame__spinner {
           block-size: 1rem;
           border: 0.0625rem solid rgba(228, 200, 120, 0.24);
           border-block-start-color: #e4c878;
@@ -666,14 +716,14 @@ class DaoModalFrameElement extends HTMLElement {
           transform: rotate(0turn);
         }
 
-        .loading__label {
+        .c-dao-modal-frame__loading-label {
           color: #f2ead8;
           font-size: 0.8125rem;
           font-weight: 600;
           line-height: 1.4;
         }
 
-        .fallback {
+        .c-dao-modal-frame__fallback {
           align-self: center;
           box-sizing: border-box;
           color: #aaa08c;
@@ -685,7 +735,7 @@ class DaoModalFrameElement extends HTMLElement {
           z-index: 2;
         }
 
-        .fallback__title {
+        .c-dao-modal-frame__fallback-title {
           color: #f2ead8;
           font-size: 1rem;
           font-weight: 700;
@@ -693,55 +743,64 @@ class DaoModalFrameElement extends HTMLElement {
           text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.92), 0 0 1rem rgba(0, 0, 0, 0.72), 0 0 2rem rgba(0, 0, 0, 0.48);
         }
 
-        .fallback__text {
+        .c-dao-modal-frame__fallback-text {
           font-size: 0.875rem;
           line-height: 1.5;
           margin-block: 0.5rem 1rem;
           text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.9), 0 0 0.875rem rgba(0, 0, 0, 0.72), 0 0 1.5rem rgba(0, 0, 0, 0.48);
         }
 
-        .fallback__close {
+        .c-dao-modal-frame__close-button {
           appearance: none;
-          background: #e4c878;
-          border: 0.0625rem solid #f0db9b;
           border-radius: 0.375rem;
-          box-shadow: 0 0.625rem 1.5rem rgba(0, 0, 0, 0.58), 0 0 2.25rem rgba(0, 0, 0, 0.42), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
-          color: #17110a;
           cursor: pointer;
           display: inline-flex;
           font: inherit;
           font-size: 0.875rem;
           padding-block: 0.5rem;
           padding-inline: 0.75rem;
+        }
+
+        .c-dao-modal-frame__close-button--loading {
+          background: transparent;
+          border: 0.0625rem solid rgba(228, 200, 120, 0.48);
+          color: #e4c878;
+        }
+
+        .c-dao-modal-frame__close-button--fallback {
+          background: #e4c878;
+          border: 0.0625rem solid #f0db9b;
+          box-shadow: 0 0.625rem 1.5rem rgba(0, 0, 0, 0.58), 0 0 2.25rem rgba(0, 0, 0, 0.42), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+          color: #17110a;
           text-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
         }
 
-        .fallback__close:focus-visible {
+        .c-dao-modal-frame__close-button:focus-visible {
           outline: 0.125rem solid rgba(228, 200, 120, 0.72);
           outline-offset: 0.125rem;
         }
 
         @media (prefers-reduced-motion: no-preference) {
-          .frame {
+          .c-dao-modal-frame__dialog {
             transition: opacity ${FRAME_REVEAL_DURATION_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1);
           }
 
-          .loading {
+          .c-dao-modal-frame__loading {
             transition: opacity 160ms ease, visibility 160ms ease;
           }
 
-          .loading__spinner {
+          .c-dao-modal-frame__spinner {
             animation: dao-frame-spin 780ms linear infinite;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .frame,
-          .loading {
+          .c-dao-modal-frame__dialog,
+          .c-dao-modal-frame__loading {
             transition: none;
           }
 
-          .loading__spinner {
+          .c-dao-modal-frame__spinner {
             border-style: double;
           }
         }
@@ -752,11 +811,12 @@ class DaoModalFrameElement extends HTMLElement {
           }
         }
       </style>
-      <div class="overlay">
-        <section class="frame" data-frame-dialog role="dialog" aria-modal="${this.isWarming() ? 'false' : 'true'}" aria-label="DaoYuan embed" aria-busy="${this.iframeReady && !this.iframeFailed ? 'false' : 'true'}">
-          ${this.iframeFailed ? fallbackMarkup : frameMarkup}
+      <div class="c-dao-modal-frame__overlay">
+        <section class="c-dao-modal-frame__dialog" data-frame-dialog role="dialog" aria-modal="${this.isWarming() ? 'false' : 'true'}" aria-label="DaoYuan embed" aria-busy="${frameState.kind === 'loading' ? 'true' : 'false'}">
+          ${iframeMarkup}
           ${loadingMarkup}
-          <button class="iframe-close-catcher" type="button" data-frame-close-surface-button aria-label="Close embed" aria-hidden="true" tabindex="-1"></button>
+          ${fallbackMarkup}
+          <button class="c-dao-modal-frame__close-surface" type="button" data-frame-close-surface-button aria-label="Close embed" aria-hidden="true" tabindex="-1" hidden></button>
         </section>
       </div>
     `;
@@ -764,16 +824,20 @@ class DaoModalFrameElement extends HTMLElement {
     const iframe = this.shadowRoot.querySelector<HTMLIFrameElement>('iframe');
     if (iframe) {
       iframe.addEventListener('error', this.handleFrameError);
-      this.scheduleFrameLoadTimeout();
+      if (frameState.kind === 'loading') {
+        this.scheduleFrameLoadTimeout();
+      } else {
+        this.clearFrameLoadTimeout();
+      }
     } else {
       this.clearFrameLoadTimeout();
     }
 
-    this.shadowRoot
-      .querySelector<HTMLButtonElement>('[data-frame-fallback-close]')
-      ?.addEventListener('click', this.handleFallbackCloseClick);
+    this.shadowRoot.querySelectorAll<HTMLButtonElement>('[data-frame-host-close]').forEach((button) => {
+      button.addEventListener('click', this.handleFallbackCloseClick);
+    });
 
-    if (this.iframeFailed) {
+    if (frameState.kind === 'fallback') {
       this.shadowRoot
         .querySelector<HTMLElement>('[data-frame-dialog]')
         ?.addEventListener('click', this.handleFallbackCloseClick);
@@ -782,9 +846,11 @@ class DaoModalFrameElement extends HTMLElement {
     this.shadowRoot
       .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
       ?.addEventListener('click', this.handleIframeCloseSurfaceClick);
-    this.setIframeCloseSurface(this.getAttribute('data-frame-close-surface') === 'true');
+    this.setIframeCloseSurface(
+      frameState.kind !== 'fallback' && this.getAttribute('data-frame-close-surface') === 'true',
+    );
     this.syncPresentationState();
-    this.syncLoadingState();
+    this.syncFrameState(frameState);
   }
 }
 
@@ -934,7 +1000,13 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
 
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
-  const allowedOrigins = allowedRecordOrigins(origin, index.canonicalOrigin, appOrigin, index.assetOrigin);
+  const allowedOrigins = resolveTrustedEmbedOrigins({
+    runtimeOrigin: RUNTIME_MODULE_ORIGIN,
+    installationOrigin: origin,
+    canonicalOrigin: index.canonicalOrigin,
+    appOrigin,
+    assetOrigin: index.assetOrigin,
+  });
   sealTrustedEmbedOrigins(allowedOrigins);
   const registryKeys = registerRecords(
     id,
@@ -1131,9 +1203,10 @@ export function uninstall(instanceId?: string): void {
     recordRegistry.clear();
     state.defaultInstanceId = undefined;
     state.defaultInstallPromise = undefined;
-    // Drop sealed embed trust when no widget instances remain so a prior
-    // install cannot permanently expand allowlist for later page lifetime.
+    // Drop install-scoped trust while preserving the executing runtime's
+    // immutable baseline. Manual frame consumers remain usable after teardown.
     state.sealedTrustedEmbedOrigins.clear();
+    sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
   }
 }
 
@@ -1540,13 +1613,10 @@ function copyOwnershipAttributes(source: Element, target: Element): void {
 }
 
 function sealTrustedEmbedOrigins(origins: ReadonlySet<string>): void {
-  // Prefer live window state so re-imported modules and pre-registered custom
-  // elements share one allowlist. Only admissible origins may enter the seal.
+  // Admission decisions live in embed-origin-policy. This function only shares
+  // the resolved seal across module re-evaluation, HMR, and custom elements.
   const liveState = getWidgetState();
   for (const origin of origins) {
-    if (!isAdmissibleDeclaredOrigin(origin) && !isTrustedProductOrigin(origin)) {
-      continue;
-    }
     liveState.sealedTrustedEmbedOrigins.add(origin);
   }
 }
