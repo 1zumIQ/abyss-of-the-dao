@@ -655,7 +655,7 @@ describe('CharacterModalShell', () => {
 
     const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
     if (!menu) throw new Error('Expected mobile action menu');
-    const applause = within(menu).getByRole('button', { name: /为 林若悠 鼓掌/ });
+    const applause = within(menu).getByRole('button', { name: /为 林若悠 点赞/ });
     const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
     expect(applause.nextElementSibling).toBe(drawer);
     fireEvent.click(within(menu).getByRole('button', { name: '更多操作' }));
@@ -669,7 +669,7 @@ describe('CharacterModalShell', () => {
 
     const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
     if (!menu) throw new Error('Expected mobile action menu');
-    const applause = within(menu).getByRole('button', { name: /为 林若悠 鼓掌/ });
+    const applause = within(menu).getByRole('button', { name: /为 林若悠 点赞/ });
     const wiki = within(menu).getByRole('link', { name: '在道渊 WIKI 中打开' });
     const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
     expect(applause.nextElementSibling).toBe(wiki);
@@ -1386,7 +1386,7 @@ describe('CharacterModalShell', () => {
       outside.focus();
       fireEvent.keyDown(document, { key: 'Tab' });
 
-      expect(screen.getByRole('button', { name: /为 林若悠 鼓掌/ })).toHaveFocus();
+      expect(screen.getByRole('button', { name: /为 林若悠 点赞/ })).toHaveFocus();
     } finally {
       outside.remove();
     }

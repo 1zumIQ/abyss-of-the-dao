@@ -184,6 +184,7 @@ describe('ApplauseStore', () => {
     store.applaud(character.characterId);
     await env.advance(500);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayTotal: 10, optimisticDelta: 0 });
+    expect(store.getGlobalSnapshot().notice?.message).toBe('点赞失败');
     await env.advance(5000);
     expect(postAttempts).toBe(1);
     store.applaud(character.characterId);
@@ -208,6 +209,7 @@ describe('ApplauseStore', () => {
       optimisticDelta: 0,
       writeDisabled: true,
     });
+    expect(store.getGlobalSnapshot().notice?.message).toBe('点赞太快了，请稍后再试');
     store.applaud(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
     await env.advance(2000);

@@ -13,8 +13,13 @@ import { createPortal } from 'react-dom';
 import { ChartNoAxesColumnIncreasing } from 'lucide-react';
 import type { CharacterRecord } from '../domain/character';
 import { APPLAUSE_PERIOD_KEYS, type ApplausePeriodKey } from '../applause/contracts';
+import { formatFullApplauseCount } from '../applause/display';
+import {
+  APPLAUSE_FEEDBACK_OPEN_EVENT,
+  closeApplauseFeedback,
+  eventTargetsApplauseFeedbackTrigger,
+} from '../applause/feedback-events';
 import { useApplauseCharacter, useApplauseStore } from './ApplauseProvider';
-import { formatFullApplauseCount } from './ApplauseButton';
 
 const LABELS: Record<ApplausePeriodKey | 'total', string> = {
   day: '今日',
@@ -125,6 +130,10 @@ export function ApplauseStatsPopover({
     const onPointerDown = (event: PointerEvent) => {
       const path = event.composedPath();
       if (path.includes(contentRef.current as EventTarget) || path.includes(triggerRef.current as EventTarget)) return;
+      if (eventTargetsApplauseFeedbackTrigger(event)) {
+        changeOpen(false, false);
+        return;
+      }
       event.preventDefault();
       event.stopImmediatePropagation();
       changeOpen(false, true);
@@ -135,11 +144,14 @@ export function ApplauseStatsPopover({
       event.stopImmediatePropagation();
       changeOpen(false, true);
     };
+    const onFeedbackOpen = () => changeOpen(false, false);
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener(APPLAUSE_FEEDBACK_OPEN_EVENT, onFeedbackOpen);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener(APPLAUSE_FEEDBACK_OPEN_EVENT, onFeedbackOpen);
     };
   }, [changeOpen, character.id, open, store]);
 
@@ -183,6 +195,7 @@ export function ApplauseStatsPopover({
         aria-expanded={open}
         onClick={(event) => {
           event.stopPropagation();
+          closeApplauseFeedback();
           if (!open) onBeforeOpen?.();
           changeOpen(!open, false);
         }}

@@ -1,34 +1,30 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../applause/client-store';
-import { ApplauseButton, formatCompactApplauseCount, formatFullApplauseCount } from './ApplauseButton';
+import { formatFullApplauseCount } from '../applause/display';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
+import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 
-describe('applause count formatting', () => {
-  it.each([
-    [9_999, '9999'],
-    [10_000, '1万'],
-    [12_000, '1.2万'],
-    [100_000, '10万'],
-    [100_000_000, '1亿'],
-    [120_000_000, '1.2亿'],
-  ])('formats %d as %s on cards', (value, expected) => {
-    expect(formatCompactApplauseCount(value)).toBe(expected);
-  });
+function createIdleStore(): ApplauseStore {
+  const env: ApplauseClientEnvironment = {
+    fetch: jest.fn() as unknown as typeof fetch,
+    wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+    monoNow: () => 0,
+    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+    clearTimeout: () => undefined,
+  };
+  return new ApplauseStore(env);
+}
 
-  it('keeps full exact formatting outside cards', () => {
+describe('ApplauseButton', () => {
+  it('keeps the feedback total in full exact formatting', () => {
     expect(formatFullApplauseCount(120_000_000)).toBe('120,000,000');
+    expect(formatFullApplauseCount(Number.MAX_SAFE_INTEGER)).toBe('9,007,199,254,740,991');
   });
 
-  it('increments immediately and stops the surrounding card click', () => {
+  it('renders an icon-only button, increments immediately, and opens compact feedback', async () => {
     const parentClick = jest.fn();
-    const env: ApplauseClientEnvironment = {
-      fetch: jest.fn() as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-      clearTimeout: () => undefined,
-    };
-    const store = new ApplauseStore(env);
+    const store = createIdleStore();
     const { container } = render(
       <ApplauseProvider store={store} enableLifecycle={false}>
         <div onClick={parentClick}>
@@ -36,9 +32,184 @@ describe('applause count formatting', () => {
         </div>
       </ApplauseProvider>,
     );
+    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    expect(button).toHaveClass('c-applause-button--compact');
+    expect(button.textContent).toBe('');
     expect(container.querySelector('.lucide-heart-plus')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /为 林若悠 鼓掌/ }));
-    expect(screen.getByRole('button', { name: /当前计数\+1/ })).toHaveTextContent('+1');
+
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+    });
+    const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
+    expect(feedback).toHaveAttribute('data-current-value', '+1');
+    expect(feedback?.querySelector('.lucide-heart')).toHaveAttribute('fill', 'currentColor');
+    expect(feedback?.querySelector('[data-direction="up"]')).toBeInTheDocument();
+    expect(feedback?.querySelector('.c-applause-count-popover__heart')).toHaveAttribute('data-pulse', 'true');
+    expect(button.textContent).toBe('');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
+  });
+
+  it('rolls downward without a success pulse when a failed write is discarded', async () => {
+    let timerId = 0;
+    const timers = new Map<number, { callback: () => void; delayMs: number }>();
+    const env: ApplauseClientEnvironment = {
+      fetch: jest.fn(async () => { throw new TypeError('network failed'); }) as unknown as typeof fetch,
+      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+      monoNow: () => 0,
+      setTimeout: (callback, delayMs) => {
+        timerId += 1;
+        timers.set(timerId, { callback, delayMs });
+        return timerId as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimeout: (timer) => {
+        timers.delete(timer as unknown as number);
+      },
+    };
+    render(
+      <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+        <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+      </ApplauseProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
+    const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 500);
+    if (!idleTimer) throw new Error('Expected the client batch idle timer');
+
+    await act(async () => {
+      timers.delete(idleTimer[0]);
+      idleTimer[1].callback();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toHaveAttribute('data-current-value', '…');
+    });
+    const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
+    expect(feedback?.querySelector('[data-direction="down"]')).toBeInTheDocument();
+    expect(feedback?.querySelector('.c-applause-count-popover__heart')).toHaveAttribute('data-pulse', 'false');
+    expect(screen.getByText('点赞失败')).toBeInTheDocument();
+  });
+
+  it('keeps only the actually clicked instance open while sharing the count', async () => {
+    const store = createIdleStore();
+    render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+      </ApplauseProvider>,
+    );
+    const buttons = screen.getAllByRole('button', { name: '为 林若悠 点赞' });
+
+    fireEvent.click(buttons[0]);
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-applause-count-popover-open="true"]')).toHaveLength(1);
+    });
+    fireEvent.click(buttons[1]);
+
+    await waitFor(() => {
+      const openFeedback = document.querySelectorAll('[data-applause-count-popover-open="true"]');
+      expect(openFeedback).toHaveLength(1);
+      expect(openFeedback[0]).toHaveAttribute('data-current-value', '+2');
+    });
+    expect(buttons[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(buttons[1]).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('clears feedback immediately when a reused surface switches characters', async () => {
+    const store = createIdleStore();
+    const first = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const second = ACTIVE_APPLAUSE_CHARACTERS[1];
+    const { rerender } = render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <ApplauseButton character={{ id: first.characterId, name: first.name }} />
+      </ApplauseProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: `为 ${first.name} 点赞` }));
+    await waitFor(() => {
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+    });
+
+    rerender(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <ApplauseButton character={{ id: second.characterId, name: second.name }} />
+      </ApplauseProvider>,
+    );
+
+    expect(document.querySelector('.c-applause-count-popover')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `为 ${second.name} 点赞` })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes 1.5 seconds after the last click and retains the exit frame briefly', () => {
+    jest.useFakeTimers();
+    try {
+      const store = createIdleStore();
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      fireEvent.click(button);
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+
+      act(() => jest.advanceTimersByTime(350));
+      expect(screen.getByText('本次已点赞 1 次，总数正在确认')).toBeInTheDocument();
+
+      act(() => jest.advanceTimersByTime(1_150));
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+      expect(document.querySelector('.c-applause-count-popover')).toHaveAttribute('data-state', 'closed');
+
+      act(() => jest.advanceTimersByTime(100));
+      expect(document.querySelector('.c-applause-count-popover')).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('closes on an outside pointer without swallowing the target action', async () => {
+    const outsideAction = jest.fn();
+    render(
+      <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
+        <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        <button type="button" onClick={outsideAction}>继续浏览</button>
+      </ApplauseProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
+    await waitFor(() => {
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+    });
+    const outside = screen.getByRole('button', { name: '继续浏览' });
+
+    fireEvent.pointerDown(outside);
+    fireEvent.click(outside);
+
+    expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+    expect(outsideAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('consumes Escape without moving focus away from the button', async () => {
+    const parentKeyDown = jest.fn();
+    render(
+      <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
+        <div onKeyDown={parentKeyDown}>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </div>
+      </ApplauseProvider>,
+    );
+    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
+    });
+
+    fireEvent.keyDown(button, { key: 'Escape' });
+
+    expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    expect(parentKeyDown).not.toHaveBeenCalled();
   });
 });

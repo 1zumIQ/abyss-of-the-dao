@@ -518,16 +518,37 @@ describe('styles', () => {
     expect(actionMenuRule).toContain('margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);');
   });
 
-  it('keeps standalone detail actions on the title row and stats triggers circular', () => {
+  it('keeps standalone detail actions on the title row with matching circular controls', () => {
+    const applauseRule = readRule('.c-applause-button');
+    expect(applauseRule).toContain('width: var(--icon-button-size);');
+    expect(applauseRule).toContain('height: var(--icon-button-size);');
+    expect(applauseRule).toContain('padding: 0;');
+    expect(applauseRule).toContain('border-radius: 62.4375rem;');
     expect(readRule('.c-applause-stats-trigger')).toContain('min-height: var(--icon-button-size, 2.125rem);');
     expect(readRule('.c-character-detail__hero')).toContain('flex-wrap: nowrap;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex: 0 0 auto;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex-wrap: nowrap;');
+    expect(readRule('.c-character-detail__hero-actions .c-applause-button')).toContain('--icon-button-size: 2.25rem;');
     expect(readRule('.c-character-detail__stats-trigger')).toContain('--icon-button-size: 2.25rem;');
 
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-detail__hero')).toContain('align-items: center;');
+    expect(readRuleAfter(mobileMarker, '.c-character-detail__hero-actions .c-applause-button')).toContain('--icon-button-size: 1.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__stats-trigger')).toContain('--icon-button-size: 1.875rem;');
+  });
+
+  it('keeps like feedback compact, non-interactive, animated, and reduced-motion safe', () => {
+    const popoverRule = readRule('.c-applause-count-popover');
+    expect(popoverRule).toContain('width: max-content;');
+    expect(popoverRule).toContain('max-width: calc(100dvw - 1rem);');
+    expect(popoverRule).toContain('pointer-events: none;');
+    expect(readRulesWithSelectorPrefix('.c-applause-count-popover__number').join('\n')).toContain('transition: inline-size 160ms');
+    expect(readRulesWithSelectorPrefix('.c-applause-count-popover__heart').join('\n')).toContain('color: #dd6464;');
+    expect(styles).toContain('@keyframes c-applause-count-glyph-in-up');
+    expect(styles).toContain('@keyframes c-applause-count-glyph-in-down');
+    expect(styles).toContain('@keyframes c-applause-count-heart-pulse');
+
+    expect(styles).toMatch(/\.c-applause-count-popover__number\s*{\s*transition: none;/);
   });
 
   it('keeps the mobile summary window sized to five metadata cards', () => {

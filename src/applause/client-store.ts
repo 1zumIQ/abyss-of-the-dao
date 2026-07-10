@@ -82,7 +82,7 @@ export type ApplauseCharacterSnapshot = {
 
 export type ApplauseNotice = {
   id: number;
-  message: '鼓掌太快了，请稍后再试' | '这次鼓掌未能送达';
+  message: '点赞太快了，请稍后再试' | '点赞失败';
 };
 
 export type ApplauseGlobalSnapshot = {
@@ -385,7 +385,7 @@ export class ApplauseStore {
       this.env.monoNow() + SERVICE_COOLDOWN_SECONDS * 1000,
     );
     this.setWriteCooldown(SERVICE_COOLDOWN_SECONDS);
-    this.emitNotice('这次鼓掌未能送达');
+    this.emitNotice('点赞失败');
   }
 
   private markBulkReadFailed(): void {
@@ -678,13 +678,13 @@ export class ApplauseStore {
     }
   }
 
-  applaud = (characterId: number): void => {
-    if (!getActiveApplauseCharacterById(characterId) || this.isWriteDisabled()) return;
+  applaud = (characterId: number): boolean => {
+    if (!getActiveApplauseCharacterById(characterId) || this.isWriteDisabled()) return false;
     const entry = this.entry(characterId);
     const current = (entry.confirmedTotal ?? 0) + entry.pending + entry.inFlight;
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
-      this.emitNotice('这次鼓掌未能送达');
-      return;
+      this.emitNotice('点赞失败');
+      return false;
     }
     entry.pending += 1;
     entry.revision += 1;
@@ -698,6 +698,7 @@ export class ApplauseStore {
     } else {
       this.scheduleDrain();
     }
+    return true;
   };
 
   private pendingEntries(): Array<[number, CharacterEntry]> {
@@ -785,7 +786,7 @@ export class ApplauseStore {
     const freshness = computeFreshness(response.appliedAt, null, response.periods, this.env);
     if (!freshness) {
       this.removeInFlight(batch);
-      this.emitNotice('这次鼓掌未能送达');
+      this.emitNotice('点赞失败');
       return;
     }
     for (const applied of response.applied) {
@@ -822,22 +823,22 @@ export class ApplauseStore {
         if (parsed) this.applyPostSuccess(batch, parsed);
         else {
           this.removeInFlight(batch);
-          this.emitNotice('这次鼓掌未能送达');
+          this.emitNotice('点赞失败');
         }
       } else if (response.status === 429) {
         this.clearAllOptimistic(false);
         this.setWriteCooldown(retryAfterSeconds(response, DEFAULT_RATE_COOLDOWN_SECONDS, this.env.wallNow()));
-        this.emitNotice('鼓掌太快了，请稍后再试');
+        this.emitNotice('点赞太快了，请稍后再试');
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown();
       } else {
         this.clearAllOptimistic(false);
-        this.emitNotice('这次鼓掌未能送达');
+        this.emitNotice('点赞失败');
       }
     } catch {
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
-        this.emitNotice('这次鼓掌未能送达');
+        this.emitNotice('点赞失败');
       }
     } finally {
       if (this.inFlightBatch === batch) this.inFlightBatch = undefined;
