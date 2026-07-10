@@ -33,3 +33,4 @@ scratch/
 .agents/sentinel/
 .agents/teamwork_preview_explorer_diff_investigation/
 ORIGINAL_REQUEST.md
+.agents/teamwork_preview_worker_testing/
