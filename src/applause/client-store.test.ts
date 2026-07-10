@@ -99,7 +99,7 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialTotal = 10) {
 }
 
 describe('ApplauseStore', () => {
-  it('shows an immediate optimistic increment and flushes after 500ms', async () => {
+  it('shows an immediate optimistic increment and flushes after 1s', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);
     const store = new ApplauseStore(env.value);
@@ -112,7 +112,7 @@ describe('ApplauseStore', () => {
       displayTotal: 11,
       optimisticDelta: 1,
     });
-    await env.advance(499);
+    await env.advance(999);
     expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
     await env.advance(1);
     expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
@@ -123,7 +123,30 @@ describe('ApplauseStore', () => {
     });
   });
 
-  it('forces a continuous-click batch by 2s and keeps at most one POST in flight', async () => {
+  it('coalesces clicks spaced below the 1s idle window', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env);
+    const store = new ApplauseStore(env.value);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    await store.ensureCharacter(character.characterId);
+
+    store.applaud(character.characterId);
+    await env.advance(800);
+    store.applaud(character.characterId);
+    await env.advance(800);
+    store.applaud(character.characterId);
+    await env.advance(999);
+
+    const postCalls = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(postCalls()).toHaveLength(0);
+    await env.advance(1);
+    expect(postCalls()).toHaveLength(1);
+    expect(JSON.parse(String(postCalls()[0][1]?.body))).toMatchObject({
+      increments: [{ characterId: character.characterId, delta: 3 }],
+    });
+  });
+
+  it('forces a continuous-click batch by 3s and keeps at most one POST in flight', async () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let resolvePost: ((response: Response) => void) | undefined;
@@ -133,14 +156,16 @@ describe('ApplauseStore', () => {
     });
     const store = new ApplauseStore(env.value);
     await store.ensureCharacter(character.characterId);
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 7; index += 1) {
       store.applaud(character.characterId);
       await env.advance(400);
     }
     const postCalls = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(postCalls()).toHaveLength(0);
+    await env.advance(200);
     expect(postCalls()).toHaveLength(1);
     store.applaud(character.characterId);
-    await env.advance(2000);
+    await env.advance(3000);
     expect(postCalls()).toHaveLength(1);
 
     const request = JSON.parse(String(postCalls()[0][1]?.body)) as { increments: Array<{ characterId: number; delta: number }> };
@@ -182,13 +207,13 @@ describe('ApplauseStore', () => {
     const store = new ApplauseStore(env.value);
     await store.ensureCharacter(character.characterId);
     store.applaud(character.characterId);
-    await env.advance(500);
+    await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayTotal: 10, optimisticDelta: 0 });
     expect(store.getGlobalSnapshot().notice?.message).toBe('点赞失败');
     await env.advance(5000);
     expect(postAttempts).toBe(1);
     store.applaud(character.characterId);
-    await env.advance(500);
+    await env.advance(1000);
     expect(postAttempts).toBe(2);
   });
 
@@ -203,7 +228,7 @@ describe('ApplauseStore', () => {
     const store = new ApplauseStore(env.value);
     await store.ensureCharacter(character.characterId);
     store.applaud(character.characterId);
-    await env.advance(500);
+    await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       displayTotal: 10,
       optimisticDelta: 0,
@@ -238,7 +263,7 @@ describe('ApplauseStore', () => {
     await store.ensureCharacter(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
     store.applaud(character.characterId);
-    await env.advance(500);
+    await env.advance(1000);
     expect(env.fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
   });
 
@@ -299,7 +324,7 @@ describe('ApplauseStore', () => {
     const store = new ApplauseStore(env.value);
     await store.ensureCharacter(character.characterId);
     store.applaud(character.characterId);
-    await env.advance(500);
+    await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
     await env.advance(10_000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
