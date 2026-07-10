@@ -23,6 +23,9 @@ import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
 import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 import { useUserPreferencesContext } from './UserPreferencesProvider';
+import { ApplauseButton } from './ApplauseButton';
+import { ApplauseStatsPopover } from './ApplauseStatsPopover';
+import { useApplauseCharacterConsumer } from './ApplauseProvider';
 
 export function StandaloneCharacterPage({
   character,
@@ -35,6 +38,7 @@ export function StandaloneCharacterPage({
   navigationCharacters: CharacterRecord[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
 }) {
+  useApplauseCharacterConsumer(character.id);
   const userPreferences = useUserPreferencesContext();
   const defaultPortraitVariant = userPreferences?.defaultPortraitVariant ?? 'male';
   const isPortraitHydrated = userPreferences?.isPortraitHydrated ?? true;
@@ -149,12 +153,19 @@ export function StandaloneCharacterPage({
                 <p>{identityLabel}</p>
               </div>
 
-              <ShareButton
-                characterName={character.name}
-                version={version}
-                portrait={sharePortraitVariant}
-                triggerClassName="c-icon-button c-character-detail__share-trigger"
-              />
+              <div className="c-character-detail__hero-actions">
+                <ApplauseButton character={character} />
+                <ApplauseStatsPopover
+                  character={character}
+                  className="c-character-detail__stats-trigger"
+                />
+                <ShareButton
+                  characterName={character.name}
+                  version={version}
+                  portrait={sharePortraitVariant}
+                  triggerClassName="c-icon-button c-character-detail__share-trigger"
+                />
+              </div>
             </div>
 
             <InfoGrid character={character} />

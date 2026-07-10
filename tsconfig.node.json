@@ -22,6 +22,7 @@
   "include": [
     "scripts",
     "src/config",
+    "src/applause",
     "src/domain",
     "src/gen",
     "src/server",

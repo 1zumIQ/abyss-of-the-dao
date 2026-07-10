@@ -1,0 +1,229 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { ChartNoAxesColumnIncreasing } from 'lucide-react';
+import type { CharacterRecord } from '../domain/character';
+import { APPLAUSE_PERIOD_KEYS, type ApplausePeriodKey } from '../applause/contracts';
+import { useApplauseCharacter, useApplauseStore } from './ApplauseProvider';
+import { formatFullApplauseCount } from './ApplauseButton';
+
+const LABELS: Record<ApplausePeriodKey | 'total', string> = {
+  day: '今日',
+  week: '本周',
+  month: '本月',
+  year: '今年',
+  total: '总计',
+};
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (typeof ref === 'function') ref(value);
+  else if (ref) ref.current = value;
+}
+
+export function ApplauseStatsPopover({
+  character,
+  className = '',
+  triggerRef: forwardedTriggerRef,
+  open: controlledOpen,
+  onOpenChange,
+  onBeforeOpen,
+  drawerOwnerId,
+}: {
+  character: Pick<CharacterRecord, 'id' | 'name'>;
+  className?: string;
+  triggerRef?: Ref<HTMLButtonElement>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onBeforeOpen?: () => void;
+  drawerOwnerId?: string;
+}) {
+  const store = useApplauseStore();
+  const snapshot = useApplauseCharacter(character.id);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const [portalRoot, setPortalRoot] = useState<HTMLElement>();
+  const [position, setPosition] = useState<CSSProperties>();
+  const [boundaryRevision, setBoundaryRevision] = useState(0);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const restoreFocusRef = useRef(false);
+  const open = controlledOpen ?? internalOpen;
+
+  const changeOpen = useCallback((next: boolean, restoreFocus = false) => {
+    restoreFocusRef.current = restoreFocus;
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  }, [controlledOpen, onOpenChange]);
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    const content = contentRef.current;
+    if (!trigger || !content || !portalRoot) return;
+    const rect = trigger.getBoundingClientRect();
+    const contentRect = content.getBoundingClientRect();
+    const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const gutter = rootRem * 0.75;
+    const offset = rootRem * 0.5;
+    const width = contentRect.width || rootRem * 16;
+    const height = contentRect.height || rootRem * 13;
+    const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    const left = Math.max(gutter, Math.min(rect.right - width, viewportWidth - width - gutter));
+    const below = rect.bottom + offset;
+    const top = below + height <= viewportHeight - gutter
+      ? below
+      : Math.max(gutter, rect.top - height - offset);
+    if (portalRoot === document.body) {
+      setPosition({ insetInlineStart: `${left}px`, insetBlockStart: `${top}px` });
+      return;
+    }
+    const portalRect = portalRoot.getBoundingClientRect();
+    setPosition({
+      insetInlineStart: `${left - portalRect.left + portalRoot.scrollLeft}px`,
+      insetBlockStart: `${top - portalRect.top + portalRoot.scrollTop}px`,
+    });
+  }, [portalRoot]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    setPortalRoot((trigger?.closest('.l-modal-wrapper') as HTMLElement | null) ?? document.body);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || !portalRoot) return undefined;
+    updatePosition();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition);
+    if (contentRef.current) observer?.observe(contentRef.current);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, portalRoot, updatePosition]);
+
+  useEffect(() => {
+    if (!open) {
+      if (restoreFocusRef.current && triggerRef.current?.isConnected) {
+        triggerRef.current.focus({ preventScroll: true });
+      }
+      restoreFocusRef.current = false;
+      return undefined;
+    }
+    void store.ensureStats(character.id);
+
+    const onPointerDown = (event: PointerEvent) => {
+      const path = event.composedPath();
+      if (path.includes(contentRef.current as EventTarget) || path.includes(triggerRef.current as EventTarget)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      changeOpen(false, true);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      changeOpen(false, true);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [changeOpen, character.id, open, store]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const now = store.getMonoNow();
+    const deadlines = APPLAUSE_PERIOD_KEYS
+      .map((period) => snapshot.periods[period]?.boundaryDeadlineMono)
+      .filter((deadline): deadline is number => typeof deadline === 'number' && deadline > now);
+    if (deadlines.length === 0) return undefined;
+    const timeout = window.setTimeout(
+      () => setBoundaryRevision((revision) => revision + 1),
+      Math.max(0, Math.min(...deadlines) - now),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [boundaryRevision, open, snapshot.periods, store]);
+
+  const nowMono = store.getMonoNow();
+  const periodValue = (period: ApplausePeriodKey): string => {
+    const authority = snapshot.periods[period];
+    if (authority && authority.boundaryDeadlineMono > nowMono) return formatFullApplauseCount(authority.value);
+    return snapshot.readState === 'loading' ? '…' : '暂时无法读取热度统计';
+  };
+  const totalValue = snapshot.statsTotal
+    ? formatFullApplauseCount(snapshot.statsTotal.value)
+    : snapshot.readState === 'loading'
+      ? '…'
+      : '暂时无法读取热度统计';
+
+  return (
+    <>
+      <button
+        ref={(node) => {
+          triggerRef.current = node;
+          assignRef(forwardedTriggerRef, node);
+        }}
+        type="button"
+        className={['c-applause-stats-trigger', 'c-icon-button', className].filter(Boolean).join(' ')}
+        aria-label={`查看 ${character.name} 的热度统计`}
+        title="热度统计"
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (!open) onBeforeOpen?.();
+          changeOpen(!open, false);
+        }}
+      >
+        <ChartNoAxesColumnIncreasing aria-hidden="true" />
+      </button>
+      {open && portalRoot ? createPortal(
+        <div
+          ref={contentRef}
+          className={[
+            'c-applause-stats-popover',
+            portalRoot === document.body ? '' : 'c-applause-stats-popover--modal',
+          ].filter(Boolean).join(' ')}
+          style={position}
+          role="dialog"
+          aria-label={`${character.name} 热度统计`}
+          aria-busy={snapshot.readState === 'loading'}
+          data-applause-stats-popover-open="true"
+          {...(drawerOwnerId ? { 'data-action-drawer-owner': drawerOwnerId } : {})}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <div className="c-applause-stats-popover__header">
+            <span>热度统计</span>
+            {snapshot.readState === 'loading' ? <span className="c-applause-stats-popover__loading">更新中</span> : null}
+          </div>
+          <dl className="c-applause-stats-popover__list">
+            {APPLAUSE_PERIOD_KEYS.map((period) => (
+              <div key={period} className="c-applause-stats-popover__row">
+                <dt>{LABELS[period]}</dt>
+                <dd>{periodValue(period)}</dd>
+              </div>
+            ))}
+            <div className="c-applause-stats-popover__row c-applause-stats-popover__row--total">
+              <dt>{LABELS.total}</dt>
+              <dd>{totalValue}</dd>
+            </div>
+          </dl>
+        </div>,
+        portalRoot,
+      ) : null}
+    </>
+  );
+}

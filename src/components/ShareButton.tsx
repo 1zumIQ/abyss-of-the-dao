@@ -1,4 +1,4 @@
-import { useState, useEffect, useTransition, type CSSProperties, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useTransition, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ interface ShareButtonProps {
   preserveSelection?: boolean;
   children?: ReactNode;
   onOpenChange?: (open: boolean) => void;
+  closeSignal?: number;
 }
 
 export function ShareButton({
@@ -32,12 +33,14 @@ export function ShareButton({
   preserveSelection = false,
   children,
   onOpenChange,
+  closeSignal,
 }: ShareButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [showToast, setShowToast] = useState(false);
   const [error, setError] = useState('');
   const [isPending, startTransition] = useTransition();
+  const previousCloseSignalRef = useRef(closeSignal);
   const fragmentText = fragment?.trim();
 
   const setDialogOpen = (open: boolean) => {
@@ -87,6 +90,13 @@ export function ShareButton({
       };
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (Object.is(previousCloseSignalRef.current, closeSignal)) return;
+    previousCloseSignalRef.current = closeSignal;
+    setIsOpen(false);
+    onOpenChange?.(false);
+  }, [closeSignal, onOpenChange]);
 
   return (
     <>

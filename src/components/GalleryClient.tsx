@@ -20,6 +20,7 @@ import { IntentPrefetchLink } from './IntentPrefetchLink';
 import { useGalleryFilters } from './gallery/useGalleryFilters';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
+import { useApplauseBulkConsumer } from './ApplauseProvider';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -28,6 +29,7 @@ interface GalleryClientProps {
 }
 
 export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
+  useApplauseBulkConsumer();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

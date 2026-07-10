@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -49,9 +49,14 @@ import {
 } from '../navigation/modalRouteTargets';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import { shouldDeferModalEscapeToOverlay } from './term-popover-element';
+import { DAO_TERM_POPOVER_OPEN_EVENT } from './term-popover-element';
+import { removeMountedTermPopovers } from './TermPopoverHost';
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { resolveModalCharacterSequence } from './modalCharacterSequence';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
+import { ApplauseButton } from './ApplauseButton';
+import { ApplauseStatsPopover } from './ApplauseStatsPopover';
+import { useApplauseCharacterConsumer } from './ApplauseProvider';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
@@ -257,6 +262,7 @@ export function CharacterModalShell({
   initialImageSize,
   surface,
 }: CharacterModalShellProps) {
+  useApplauseCharacterConsumer(character.id);
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
   const routerRef = useRef(router);
@@ -266,6 +272,8 @@ export function CharacterModalShell({
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const mobileActionMenuRef = useRef<HTMLDivElement>(null);
+  const statsTriggerRef = useRef<HTMLButtonElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const imageDecodeTokenRef = useRef(0);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
@@ -328,6 +336,9 @@ export function CharacterModalShell({
   const [isCollapsing, setIsCollapsing] = useState(false);
   const [selectedShareFragment, setSelectedShareFragment] = useState<string | null>(null);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
+  const [shareCloseSignal, setShareCloseSignal] = useState(0);
+  const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
@@ -396,6 +407,9 @@ export function CharacterModalShell({
     setIsCollapsing(false);
     setSelectedShareFragment(null);
     setIsShareDialogOpen(false);
+    setShareCloseSignal((signal) => signal + 1);
+    setIsActionDrawerOpen(false);
+    setIsStatsOpen(false);
     setSharedMessageDismissSignal((signal) => signal + 1);
     setIsPreviewOpen(false);
     setIsZoomed(false);
@@ -695,6 +709,54 @@ export function CharacterModalShell({
     anchorCache.current = computeAnchor();
     return anchorCache.current;
   }, [computeAnchor]);
+
+  useLayoutEffect(() => {
+    if (!isMobileViewport) return undefined;
+    const menu = mobileActionMenuRef.current;
+    const dialog = dialogRef.current;
+    const summary = summaryRef.current;
+    if (!menu || !dialog || !summary) return undefined;
+
+    const measure = () => {
+      const menuWidth = menu.getBoundingClientRect().width;
+      const header = summary.querySelector<HTMLElement>('.c-character-modal__header');
+      const titleRow = summary.querySelector<HTMLElement>('.c-character-modal__title-row');
+      const title = titleRow?.querySelector<HTMLElement>('h2');
+      if (!header || !titleRow || !title || menuWidth <= 0) return;
+      dialog.style.setProperty('--modal-mobile-action-inline-size', `${menuWidth}px`);
+
+      const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const rowStyle = getComputedStyle(titleRow);
+      const gap = Number.parseFloat(rowStyle.columnGap || rowStyle.gap) || rootRem * 0.5;
+      const otherWidth = Array.from(titleRow.children)
+        .filter((child) => child !== title)
+        .reduce((sum, child) => sum + (child as HTMLElement).getBoundingClientRect().width, 0);
+      const childGaps = Math.max(0, titleRow.children.length - 1) * gap;
+      const minimumTitleWidth = Math.min(title.scrollWidth, rootRem * 6) + otherWidth + childGaps;
+      const shouldStackHeader = menuWidth + rootRem * 0.5 + minimumTitleWidth > header.getBoundingClientRect().width;
+      dialog.dataset.mobileActionFallback = shouldStackHeader ? 'true' : 'false';
+
+      window.requestAnimationFrame(() => {
+        const anchor = updateAnchorCache();
+        const content = contentRef.current;
+        if (!content || anchor <= 0) return;
+        content.style.setProperty('--modal-summary-anchor', `${anchor}px`);
+        if (isCollapsed) content.scrollTop = anchor;
+      });
+    };
+
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(menu);
+    observer?.observe(summary);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      dialog.style.removeProperty('--modal-mobile-action-inline-size');
+      delete dialog.dataset.mobileActionFallback;
+    };
+  }, [characterFrameStateKey, isCollapsed, isMobileViewport, updateAnchorCache]);
 
   const getMobileSummaryAnchor = useCallback(() => {
     return anchorCache.current || computeAnchor();
@@ -1018,6 +1080,46 @@ export function CharacterModalShell({
     setIsDragging(false);
   }, [setIsDragging, setIsPreviewOpen, setIsZoomed, setPan]);
 
+  const closeIncompatibleOverlays = useCallback(() => {
+    removeMountedTermPopovers(document);
+    dismissSharedMessagePopover();
+    setShareCloseSignal((signal) => signal + 1);
+    setIsShareDialogOpen(false);
+    closePreview();
+  }, [closePreview, dismissSharedMessagePopover, setIsShareDialogOpen, setShareCloseSignal]);
+
+  const prepareStatsOpen = useCallback(() => {
+    closeIncompatibleOverlays();
+    if (isMobileViewport) setIsActionDrawerOpen(true);
+  }, [closeIncompatibleOverlays, isMobileViewport, setIsActionDrawerOpen]);
+
+  const prepareShareOpen = useCallback(() => {
+    setIsStatsOpen(false);
+    setIsActionDrawerOpen(false);
+    removeMountedTermPopovers(document);
+    dismissSharedMessagePopover();
+    closePreview();
+  }, [closePreview, dismissSharedMessagePopover, setIsActionDrawerOpen, setIsStatsOpen]);
+
+  const openImagePreview = useCallback(() => {
+    setIsStatsOpen(false);
+    setIsActionDrawerOpen(false);
+    closeIncompatibleOverlays();
+    setIsPreviewOpen(true);
+  }, [closeIncompatibleOverlays, setIsActionDrawerOpen, setIsPreviewOpen, setIsStatsOpen]);
+
+  useEffect(() => {
+    const handleTermPopoverOpen = () => {
+      setIsStatsOpen(false);
+      setIsActionDrawerOpen(false);
+      setShareCloseSignal((signal) => signal + 1);
+      setIsShareDialogOpen(false);
+      closePreview();
+    };
+    document.addEventListener(DAO_TERM_POPOVER_OPEN_EVENT, handleTermPopoverOpen);
+    return () => document.removeEventListener(DAO_TERM_POPOVER_OPEN_EVENT, handleTermPopoverOpen);
+  }, [closePreview, characterFrameStateKey]);
+
   const handlePreviewImageMouseDown = useCallback((event: MouseEvent<HTMLImageElement>) => {
     mouseDownPos.current = { x: event.clientX, y: event.clientY };
     if (!isZoomed) return;
@@ -1220,8 +1322,9 @@ export function CharacterModalShell({
       && animState !== 'is-exit-right-swipe'
       && animState,
   ].filter(Boolean).join(' ');
-  const mobileActionMenu = (
-    <div className="c-character-modal__mobile-action-menu">
+  const mobileActionMenu = isMobileViewport ? (
+    <div ref={mobileActionMenuRef} className="c-character-modal__mobile-action-menu">
+      <ApplauseButton character={character} className="c-character-modal__applause" />
       {surfacePolicy.showWikiLink ? <EmbedWikiLink href={characterWikiPath} /> : null}
       <ActionDrawer
         key={characterFrameStateKey}
@@ -1233,9 +1336,26 @@ export function CharacterModalShell({
         closeLabel="关闭操作菜单"
         triggerIcon={<EllipsisVertical className="size-5" />}
         closeIcon={<X className="size-5" />}
+        open={isActionDrawerOpen}
+        onOpenChange={(open) => {
+          if (!open && isStatsOpen) {
+            setIsStatsOpen(false);
+            return;
+          }
+          setIsActionDrawerOpen(open);
+        }}
       >
         {({ closeDrawer }) => (
           <>
+            <ApplauseStatsPopover
+              character={character}
+              className="c-character-modal__control-btn c-character-modal__stats-trigger"
+              triggerRef={statsTriggerRef}
+              open={isStatsOpen}
+              onOpenChange={setIsStatsOpen}
+              onBeforeOpen={prepareStatsOpen}
+              drawerOwnerId="c-character-modal__action-drawer"
+            />
             <ShareButton
               characterName={character.name}
               fragment={shareFragment}
@@ -1245,9 +1365,13 @@ export function CharacterModalShell({
               triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
               dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
               preserveSelection={isFragmentShare}
+              closeSignal={shareCloseSignal}
               onOpenChange={(open) => {
                 setIsShareDialogOpen(open);
-                if (open) closeDrawer();
+                if (open) {
+                  prepareShareOpen();
+                  closeDrawer();
+                }
               }}
             />
             <FavoriteButton
@@ -1260,7 +1384,7 @@ export function CharacterModalShell({
         )}
       </ActionDrawer>
     </div>
-  );
+  ) : null;
 
   if (isOpeningCancelled) return null;
 
@@ -1277,6 +1401,19 @@ export function CharacterModalShell({
           tabIndex={0}
         >
           <div className="c-character-modal__absolute-controls">
+            {!isMobileViewport ? (
+              <>
+                <ApplauseButton character={character} className="c-character-modal__applause" />
+                <ApplauseStatsPopover
+                  character={character}
+                  className="c-character-modal__control-btn c-character-modal__stats-trigger"
+                  triggerRef={statsTriggerRef}
+                  open={isStatsOpen}
+                  onOpenChange={setIsStatsOpen}
+                  onBeforeOpen={prepareStatsOpen}
+                />
+              </>
+            ) : null}
             {surfacePolicy.showWikiLink ? (
               <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
                 <EmbedWikiLink href={characterWikiPath} />
@@ -1292,8 +1429,10 @@ export function CharacterModalShell({
                 triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
                 dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
                 preserveSelection={isFragmentShare}
+                closeSignal={shareCloseSignal}
                 onOpenChange={(open) => {
                   setIsShareDialogOpen(open);
+                  if (open) prepareShareOpen();
                 }}
               />
             </span>
@@ -1353,7 +1492,7 @@ export function CharacterModalShell({
             imagePreviewButtonRef={previewTriggerRef}
             onImageLoad={handleImageLoad}
             onImageError={handleImageError}
-            onOpenImagePreview={() => setIsPreviewOpen(true)}
+            onOpenImagePreview={openImagePreview}
             isLargeImageLoaded={isLargeImageLoaded}
             contentRef={contentRef}
             contentClassName={(isCollapsing || isExpanding) ? 'is-transitioning' : undefined}

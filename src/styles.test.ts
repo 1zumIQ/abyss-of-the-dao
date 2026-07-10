@@ -466,9 +466,10 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: 1.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-gap: 0.375rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-size: 1.875rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-count: 1;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal:has(.c-character-modal__mobile-action-menu .c-embed-modal__wiki-link)')).toContain('--modal-mobile-action-count: 2;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal:not(.c-character-modal--state) .c-character-modal__header')).toContain('padding-right: calc(var(--modal-mobile-action-size) * var(--modal-mobile-action-count) + var(--modal-mobile-action-gap) * var(--modal-mobile-action-count));');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).not.toContain('--modal-mobile-action-count');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal:not(.c-character-modal--state) .c-character-modal__header')).toContain('var(--modal-mobile-action-inline-size, var(--modal-mobile-action-size))');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal[data-mobile-action-fallback="true"]:not(.c-character-modal--state) .c-character-modal__header')).toContain('padding-right: 0;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('white-space: nowrap;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__title-stack')).toContain('flex: 1 1 auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header-actions')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('display: flex;');
@@ -515,6 +516,18 @@ describe('styles', () => {
     expect(actionMenuRule).toContain('gap: var(--modal-mobile-action-gap);');
     expect(actionMenuRule).toContain('margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
     expect(actionMenuRule).toContain('margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);');
+  });
+
+  it('keeps standalone detail actions on the title row and stats triggers circular', () => {
+    expect(readRule('.c-applause-stats-trigger')).toContain('min-height: var(--icon-button-size, 2.125rem);');
+    expect(readRule('.c-character-detail__hero')).toContain('flex-wrap: nowrap;');
+    expect(readRule('.c-character-detail__hero-actions')).toContain('flex: 0 0 auto;');
+    expect(readRule('.c-character-detail__hero-actions')).toContain('flex-wrap: nowrap;');
+    expect(readRule('.c-character-detail__stats-trigger')).toContain('--icon-button-size: 2.25rem;');
+
+    const mobileMarker = '@media (max-width: 45rem)';
+    expect(readRuleAfter(mobileMarker, '.c-character-detail__hero')).toContain('align-items: center;');
+    expect(readRuleAfter(mobileMarker, '.c-character-detail__stats-trigger')).toContain('--icon-button-size: 1.875rem;');
   });
 
   it('keeps the mobile summary window sized to five metadata cards', () => {

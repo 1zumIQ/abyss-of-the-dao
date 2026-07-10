@@ -49,6 +49,9 @@ describe('CharacterDetailView', () => {
     expect(screen.getAllByText('玉灵宫圣女').length).toBeGreaterThan(0);
     expect(screen.getAllByText('玄仙初期').length).toBeGreaterThan(0);
     expect(screen.getByText(/空明幻体/)).toBeInTheDocument();
+    const statsTrigger = screen.getByRole('button', { name: '查看 林若悠 的热度统计' });
+    expect(statsTrigger).toHaveClass('c-icon-button', 'c-character-detail__stats-trigger');
+    expect(statsTrigger).not.toHaveTextContent('热度统计');
     expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
