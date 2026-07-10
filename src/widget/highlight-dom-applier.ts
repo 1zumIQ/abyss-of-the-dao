@@ -6,11 +6,14 @@ import {
   WIDGET_ID_ATTRIBUTE,
 } from './highlight-dom-attributes';
 import { planHighlightDiff } from './highlight-dom-diff';
+import {
+  planHighlightSpans,
+  resolveHighlightSpanRange,
+  type HighlightSpanPlan,
+} from './highlight-span-plan';
 import type {
   HighlightSafetyBudget,
-  MatchableTextRun,
   NormalizedTextSnapshot,
-  NormalizedTextSegment,
 } from './normalized-text-snapshot';
 import { DEFAULT_HIGHLIGHT_SAFETY_BUDGET } from './normalized-text-snapshot';
 
@@ -53,14 +56,7 @@ export type ApplyCommittedSpansOptions = {
 };
 
 type StaticPoint = { node: Node; offset: number };
-type SpanApplyPlan = {
-  span: CommittedTermSpan;
-  run: MatchableTextRun;
-  absoluteStart: number;
-  absoluteEnd: number;
-};
-
-type TextNodeSpanPlan = SpanApplyPlan & {
+type TextNodeSpanPlan = HighlightSpanPlan & {
   textNode: Text;
   startOffset: number;
   endOffset: number;
@@ -75,7 +71,7 @@ type TextNodeApplyOperation = {
 type RangeApplyOperation = {
   kind: 'range';
   absoluteStart: number;
-  plan: SpanApplyPlan;
+  plan: HighlightSpanPlan;
 };
 
 type ApplyOperation = TextNodeApplyOperation | RangeApplyOperation;
@@ -175,7 +171,7 @@ function applyDifferentialPlan(args: {
     };
   }
 
-  const planResult = resolveSpanApplyPlans(args.snapshot, args.insert);
+  const planResult = planHighlightSpans(args.snapshot, args.insert);
   if (planResult.status !== 'ok') {
     // No insert mutation yet — preserve kept terms; controller re-extracts.
     return { ...planResult, termsCleaned: false };
@@ -219,7 +215,7 @@ function applyFullRebuild(
   options: ApplyCommittedSpansOptions,
   budget: HighlightSafetyBudget,
 ): ApplyResult {
-  const planResult = resolveSpanApplyPlans(options.snapshot, options.spans);
+  const planResult = planHighlightSpans(options.snapshot, options.spans);
   if (planResult.status !== 'ok') {
     return { ...planResult, termsCleaned: false };
   }
@@ -285,41 +281,9 @@ function applyFullRebuild(
   };
 }
 
-function resolveSpanApplyPlans(
-  snapshot: NormalizedTextSnapshot,
-  spans: readonly CommittedTermSpan[],
-): { status: 'ok'; plans: SpanApplyPlan[] } | { status: 'fallback-needed'; reason: string } {
-  const runsById = new Map(snapshot.matchableRuns.map((run) => [run.id, run]));
-  const plans: SpanApplyPlan[] = [];
-
-  for (const span of spans) {
-    const run = runsById.get(span.runId);
-    if (!run) {
-      return { status: 'fallback-needed', reason: 'missing-run' };
-    }
-    if (span.start < 0 || span.end > run.text.length || span.start >= span.end) {
-      return { status: 'fallback-needed', reason: 'invalid-span-range' };
-    }
-
-    const expected = run.text.slice(span.start, span.end);
-    if (expected !== span.text) {
-      return { status: 'fallback-needed', reason: 'span-text-mismatch' };
-    }
-
-    plans.push({
-      span,
-      run,
-      absoluteStart: run.start + span.start,
-      absoluteEnd: run.start + span.end,
-    });
-  }
-
-  return { status: 'ok', plans };
-}
-
 function createApplyOperations(
   snapshot: NormalizedTextSnapshot,
-  plans: readonly SpanApplyPlan[],
+  plans: readonly HighlightSpanPlan[],
 ): ApplyOperation[] {
   const textNodeOperations = new Map<Text, TextNodeApplyOperation>();
   const operations: ApplyOperation[] = [];
@@ -359,7 +323,7 @@ function createApplyOperations(
 
 function resolveSingleTextNodePlan(
   snapshot: NormalizedTextSnapshot,
-  plan: SpanApplyPlan,
+  plan: HighlightSpanPlan,
 ): TextNodeSpanPlan | undefined {
   for (const segmentIndex of plan.run.segmentIndexes) {
     const segment = snapshot.segments[segmentIndex];
@@ -459,7 +423,7 @@ function applyRangeOperation(
   },
 ): ApplyOperationResult {
   const { plan } = operation;
-  const rangeResult = resolveSpanRange(options.snapshot, plan.run, plan.span.start, plan.span.end);
+  const rangeResult = resolveHighlightSpanRange(options.snapshot, plan);
   if (rangeResult.status !== 'ok') {
     return {
       status: rangeResult.status === 'semantic-cross' ? 'fallback-needed' : 'reapply-needed',
@@ -600,128 +564,6 @@ export function collectWidgetTerms(
   });
 
   return terms;
-}
-
-type RangeResolveResult =
-  | { status: 'ok'; range: Range }
-  | { status: 'semantic-cross'; reason: string }
-  | { status: 'missing'; reason: string };
-
-function resolveSpanRange(
-  snapshot: NormalizedTextSnapshot,
-  run: MatchableTextRun,
-  runLocalStart: number,
-  runLocalEnd: number,
-): RangeResolveResult {
-  const absoluteStart = run.start + runLocalStart;
-  const absoluteEnd = run.start + runLocalEnd;
-
-  const startPoint = pointAtAggregateOffset(snapshot, absoluteStart, 'start');
-  const endPoint = pointAtAggregateOffset(snapshot, absoluteEnd, 'end');
-  if (!startPoint || !endPoint) {
-    return { status: 'missing', reason: 'offset-unmapped' };
-  }
-
-  // Spans must not cross non-transparent joins between segments of the same run.
-  const touched = run.segmentIndexes.filter((segmentIndex) => {
-    const segment = snapshot.segments[segmentIndex];
-    return segment.end > absoluteStart && segment.start < absoluteEnd;
-  });
-  for (let index = 1; index < touched.length; index += 1) {
-    const previous = snapshot.segments[touched[index - 1]];
-    const current = snapshot.segments[touched[index]];
-    if (previous.boundaryAfter !== 'transparent' || current.boundaryBefore !== 'transparent') {
-      return { status: 'semantic-cross', reason: 'semantic-boundary-inside-span' };
-    }
-  }
-
-  if (!startPoint.node.isConnected || !endPoint.node.isConnected) {
-    return { status: 'missing', reason: 'stale-locator' };
-  }
-
-  const range = startPoint.node.ownerDocument.createRange();
-  try {
-    range.setStart(startPoint.node, startPoint.offset);
-    range.setEnd(endPoint.node, endPoint.offset);
-  } catch {
-    return { status: 'missing', reason: 'range-set-failed' };
-  }
-
-  if (range.collapsed) {
-    return { status: 'missing', reason: 'collapsed-range' };
-  }
-
-  return { status: 'ok', range };
-}
-
-function pointAtAggregateOffset(
-  snapshot: NormalizedTextSnapshot,
-  absoluteOffset: number,
-  bias: 'start' | 'end',
-): { node: Text; offset: number } | undefined {
-  if (absoluteOffset < 0 || absoluteOffset > snapshot.aggregateText.length) {
-    return undefined;
-  }
-
-  for (const segment of snapshot.segments) {
-    if (absoluteOffset < segment.start || absoluteOffset > segment.end) {
-      continue;
-    }
-    if (absoluteOffset === segment.end && bias === 'start' && segment.end !== snapshot.aggregateText.length) {
-      // Prefer the next segment's start for a non-final boundary when starting a range.
-      continue;
-    }
-    if (absoluteOffset === segment.start && bias === 'end' && segment.start !== 0 && absoluteOffset !== segment.end) {
-      // Prefer previous segment end when ending exactly on a boundary.
-      const previous = findPreviousSegment(snapshot.segments, segment);
-      if (previous?.locator?.kind === 'text-node') {
-        return {
-          node: previous.locator.node,
-          offset: previous.locator.node.nodeValue?.length ?? previous.text.length,
-        };
-      }
-    }
-
-    if (segment.locator?.kind !== 'text-node') {
-      return undefined;
-    }
-
-    const local = absoluteOffset - segment.start;
-    const nodeLength = segment.locator.node.nodeValue?.length ?? 0;
-    // Locator points at the live text node; if host rewrote DOM, lengths may drift.
-    if (local > nodeLength) {
-      return undefined;
-    }
-    return {
-      node: segment.locator.node,
-      offset: local,
-    };
-  }
-
-  // End-of-text: map to last segment end.
-  if (absoluteOffset === snapshot.aggregateText.length && snapshot.segments.length > 0) {
-    const last = snapshot.segments[snapshot.segments.length - 1];
-    if (last.locator?.kind === 'text-node') {
-      return {
-        node: last.locator.node,
-        offset: last.locator.node.nodeValue?.length ?? last.text.length,
-      };
-    }
-  }
-
-  return undefined;
-}
-
-function findPreviousSegment(
-  segments: readonly NormalizedTextSegment[],
-  current: NormalizedTextSegment,
-): NormalizedTextSegment | undefined {
-  for (let index = segments.length - 1; index >= 0; index -= 1) {
-    if (segments[index].end <= current.start) {
-      return segments[index];
-    }
-  }
-  return undefined;
 }
 
 function createTermElement(

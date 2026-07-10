@@ -27,6 +27,7 @@ import type { MessageBindingResolver } from './message-binding-resolver';
 import type { CompiledScanRules } from './scan-rules';
 import type { TermMatcher } from './term-matcher';
 import type { StreamEventBridge } from './tavern-event-bridge';
+import type { StreamingHighlightPainter } from './streaming-highlight-painter';
 import {
   collectAffectedScanRootsForMutations,
   collectScanRoots,
@@ -70,6 +71,8 @@ export type StreamingHighlightControllerOptions = {
    * Minimal seam for tests that need forced fail-then-succeed apply sequences.
    */
   applySpans?(options: ApplyCommittedSpansOptions): ApplyResult;
+  /** Optional paint-only renderer for transient stream updates. */
+  streamPainter?: StreamingHighlightPainter;
 };
 
 const ANON_MESSAGE_ID_BASE = -1_000_000_000;
@@ -80,10 +83,11 @@ const MAX_RETAINED_MESSAGE_COUNT = 128;
  * snapshot → match → apply pipeline for stream and non-stream paths.
  *
  * processMessage lifecycle invariants (I1–I6):
- * I1  Snapshot-first, non-destructive (no unwrap before extract).
+ * I1  Interactive paths snapshot before DOM writes. Paint-only streaming may
+ *     remove this widget's committed wrappers once before its transient snapshot.
  * I2  No DOM write on non-ok extraction.
  * I3  Apply is atomic for widget terms and host content integrity.
- * I4  State commit only after successful apply or needsApply no-op.
+ * I4  State commits only after paint, live-DOM proof, or successful DOM apply.
  * I5  One-shot reconcile retry only (absorbed Issue 8).
  * I6  Terminal failure preserves stream-still-live streamingActive.
  */
@@ -127,6 +131,7 @@ export function createStreamingHighlightController(
   };
 
   const forgetCachedMessage = (messageId: number): void => {
+    options.streamPainter?.clear(messageId);
     states.delete(messageId);
     rootsByMessageId.delete(messageId);
   };
@@ -270,7 +275,7 @@ export function createStreamingHighlightController(
     forgetCachedMessage(messageId);
   };
 
-  const commitWithoutApply = (
+  const commitPresentation = (
     messageId: number,
     versionToken: string,
     state: HighlightMessageState,
@@ -293,8 +298,20 @@ export function createStreamingHighlightController(
       return;
     }
 
-    // Phase A — Non-destructive snapshot (I1). Own dao-term is transparent via widgetId.
-    // Do NOT unwrap before extract.
+    const usePaintOnlyStream = mode === 'streaming' && options.streamPainter?.supported === true;
+    if (usePaintOnlyStream && hasWidgetTerms(root, options.widgetId)) {
+      // Interactive terms belong to committed content. Remove them once when a
+      // generation starts so host rewrites do not repeatedly destroy/recreate them.
+      withDomWrite(() => {
+        unwrapWidgetTerms(root, options.widgetId);
+      });
+    }
+    if (!usePaintOnlyStream) {
+      options.streamPainter?.clear(messageId);
+    }
+
+    // Phase A — Snapshot. Interactive paths are non-destructive; the explicit
+    // paint-only exception above may remove this widget's committed wrappers once.
     const extraction = extractNormalizedTextSnapshot(root, {
       scanRules: options.scanRules,
       budget,
@@ -303,11 +320,13 @@ export function createStreamingHighlightController(
 
     // Phase A failure — diagnostic-only state updates (I2).
     if (extraction.status === 'skipped') {
+      options.streamPainter?.clear(messageId);
       clearMessageRoot(messageId, root);
       return;
     }
 
     if (extraction.status === 'budget-exceeded') {
+      options.streamPainter?.clear(messageId);
       const previous = states.get(messageId);
       if (previous) {
         states.set(messageId, {
@@ -333,6 +352,20 @@ export function createStreamingHighlightController(
       maxMatches: budget.maxMatchesPerMessage,
     });
 
+    if (usePaintOnlyStream) {
+      const paintResult = options.streamPainter!.paint(
+        messageId,
+        extraction.snapshot,
+        advanced.spans,
+      );
+      if (paintResult.status === 'painted') {
+        commitPresentation(messageId, paintResult.versionToken, advanced.state, mode);
+        return;
+      }
+      // Feature/range failures degrade to the established interactive DOM renderer.
+      options.streamPainter?.clear(messageId);
+    }
+
     // Phase C — No-op commit when live DOM already proves the desired spans.
     // Reconcile/final-flush may request confirmation even when state is current; use the
     // DOM proof as the durable gate so refresh/repeated import does not unwrap/reapply.
@@ -348,7 +381,7 @@ export function createStreamingHighlightController(
       } catch {
         // Enrichment must not block state commit.
       }
-      commitWithoutApply(messageId, extraction.snapshot.versionToken, advanced.state, mode);
+      commitPresentation(messageId, extraction.snapshot.versionToken, advanced.state, mode);
       return;
     }
 
@@ -376,7 +409,7 @@ export function createStreamingHighlightController(
 
     if (applyResult.status === 'applied') {
       // I4: commit barrier first — live terms already match advanced.spans.
-      commitWithoutApply(messageId, applyResult.versionToken, advanced.state, mode);
+      commitPresentation(messageId, applyResult.versionToken, advanced.state, mode);
       return;
     }
 
@@ -416,17 +449,21 @@ export function createStreamingHighlightController(
   };
 
   const resolveRootForMessageId = (messageId: number): Element | undefined => {
+    const cached = rootsByMessageId.get(messageId);
+    if (cached && rootBelongsToBoundary(cached)) {
+      const cachedMessageId = options.binding.messageIdForRoot(cached);
+      if (messageId < 0 || cachedMessageId === messageId) {
+        rememberRoot(messageId, cached);
+        return cached;
+      }
+    }
+    rootsByMessageId.delete(messageId);
+
     const bound = options.binding.rootForMessageId(messageId);
     if (bound) {
       rememberRoot(messageId, bound);
       return bound;
     }
-    const cached = rootsByMessageId.get(messageId);
-    if (cached && rootBelongsToBoundary(cached)) {
-      rememberRoot(messageId, cached);
-      return cached;
-    }
-    rootsByMessageId.delete(messageId);
     return undefined;
   };
 
@@ -543,9 +580,17 @@ export function createStreamingHighlightController(
     }
 
     activeStreamingMessageId = messageId;
-    // Bookkeeping only — actual snapshot waits for DOM commit (MutationObserver).
-    // Still schedule a soft after-dom so hosts without mutations can settle on microtask.
-    scheduler.requestAfterDomCommit(messageId, 'stream-token');
+    // The host is about to replace this message DOM. Drop ranges while their
+    // boundary nodes are still connected so the subsequent host layout does not
+    // need to invalidate stale custom-highlight geometry.
+    options.streamPainter?.clear(messageId);
+    const previous = states.get(messageId);
+    if (previous && !previous.streamingActive) {
+      states.set(messageId, { ...previous, streamingActive: true });
+    }
+    // Bookkeeping only. STREAM_TOKEN_RECEIVED fires before the host DOM rewrite;
+    // MutationObserver is the authoritative post-commit signal. Scheduling a
+    // microtask here would scan stale DOM and then scan again after the mutation.
   });
 
   const stopGenerationStarted = options.eventBridge.onGenerationStarted(() => {
@@ -640,6 +685,7 @@ export function createStreamingHighlightController(
       rootsByMessageId.clear();
       generationEndedMessageIds.clear();
       processorIdleEligibleMessageIds.clear();
+      options.streamPainter?.dispose();
       withDomWrite(() => {
         unwrapWidgetTerms(options.root, options.widgetId);
       });

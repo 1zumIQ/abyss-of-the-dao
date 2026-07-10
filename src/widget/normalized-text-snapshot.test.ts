@@ -169,6 +169,67 @@ describe('extractNormalizedTextSnapshot', () => {
     }
   });
 
+  it('keeps real ST paragraph-shaped fade segments on the optimized semantic walker', () => {
+    document.body.innerHTML = '';
+    const root = document.createElement('div');
+    const paragraph = document.createElement('p');
+    const expected: string[] = [];
+    for (let index = 0; index < 1800; index += 1) {
+      const span = document.createElement('span');
+      span.className = 'text_segment';
+      span.textContent = index % 11 === 0 ? ' ' : index % 2 === 0 ? '林' : '雪';
+      paragraph.append(span);
+      if (span.textContent.trim()) {
+        expected.push(span.textContent);
+      }
+    }
+    root.append(paragraph);
+    document.body.append(root);
+
+    let skipMatchCalls = 0;
+    const instrumentedScanRules = {
+      ...scanRules,
+      skip: scanRules.skip.map((rule) => ({
+        ...rule,
+        matches(element: Element) {
+          skipMatchCalls += 1;
+          return rule.matches(element);
+        },
+      })),
+    };
+    const result = extractNormalizedTextSnapshot(root, { scanRules: instrumentedScanRules });
+
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') {
+      expect(result.snapshot.segments).toHaveLength(expected.length);
+      expect(result.snapshot.aggregateText).toBe(expected.join(''));
+      expect(result.snapshot.matchableRuns.length).toBeGreaterThan(1);
+    }
+    // Selector work follows the handful of semantic containers, not 1.8k fade leaves.
+    expect(skipMatchCalls).toBeLessThan(100);
+  });
+
+  it('applies default skip semantics to optimized text_segment leaves', () => {
+    document.body.innerHTML = [
+      '<div id="message"><p>',
+      '<span class="text_segment">林</span>',
+      '<span class="text_segment" aria-hidden="true">隐藏</span>',
+      '<span class="text_segment" data-daoyuan-term-ignore>忽略</span>',
+      '<span class="text_segment" contenteditable="true">编辑</span>',
+      '<span class="text_segment">雪</span>',
+      '</p></div>',
+    ].join('');
+    const root = document.querySelector('#message')!;
+
+    const result = extractNormalizedTextSnapshot(root, { scanRules });
+
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') {
+      expect(result.snapshot.aggregateText).toBe('林雪');
+      expect(result.snapshot.matchableRuns.map((run) => run.text)).toEqual(['林雪']);
+    }
+  });
+
   it('skips roots that match skip rules', () => {
     document.body.innerHTML = '<div id="message" contenteditable="true">林雪</div>';
     const root = document.querySelector('#message')!;

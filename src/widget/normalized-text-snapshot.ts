@@ -1,4 +1,8 @@
-import type { CompiledScanRules } from './scan-rules';
+import {
+  matchesDefaultAutoInstallSkip,
+  usesDefaultAutoInstallSkipPolicy,
+  type CompiledScanRules,
+} from './scan-rules';
 import {
   classifyElementBoundary,
   strongerBoundary,
@@ -49,7 +53,10 @@ export type SnapshotExtractionResult =
   | { status: 'budget-exceeded'; reason: string };
 
 export const DEFAULT_HIGHLIGHT_SAFETY_BUDGET: HighlightSafetyBudget = {
-  maxSegmentsPerSnapshot: 500,
+  // stream_fade_in can legitimately produce roughly one transparent text node
+  // per character. Keep typical 1.8k–2.4k replies inside the supported envelope
+  // while retaining a finite guard against hostile/degenerated DOMs.
+  maxSegmentsPerSnapshot: 4096,
   maxCharactersPerSnapshot: 100_000,
   maxMatchesPerMessage: 100,
   maxApplyOperationsPerMessage: 400,
@@ -77,6 +84,14 @@ type SnapshotWalkState = {
   characterCount: number;
 };
 
+type SnapshotWalkContext = {
+  root: Element;
+  scanRules: CompiledScanRules;
+  budget: HighlightSafetyBudget;
+  widgetId?: string;
+  optimizeStreamTextSegments: boolean;
+};
+
 /**
  * Extract a scanner-visible normalized snapshot from a message root.
  * Applies the same skip semantics as root scanning, with dao-term treated as transparent.
@@ -98,14 +113,18 @@ export function extractNormalizedTextSnapshot(
     segments: [],
     characterCount: 0,
   };
+  const walkContext: SnapshotWalkContext = {
+    root,
+    scanRules: options.scanRules,
+    budget,
+    widgetId: options.widgetId,
+    optimizeStreamTextSegments: usesDefaultAutoInstallSkipPolicy(options.scanRules.raw.skip),
+  };
   const walkResult = walkForSegments(
     root,
-    root,
-    options.scanRules,
     walkState,
-    budget,
     'transparent',
-    options.widgetId,
+    walkContext,
   );
   if (walkResult !== 'ok') {
     return walkResult;
@@ -150,14 +169,12 @@ export function extractNormalizedTextSnapshot(
 }
 
 function walkForSegments(
-  root: Element,
   node: Node,
-  scanRules: CompiledScanRules,
   walkState: SnapshotWalkState,
-  budget: HighlightSafetyBudget,
   entryBoundary: SnapshotBoundaryKind,
-  widgetId?: string,
+  context: SnapshotWalkContext,
 ): 'ok' | SnapshotExtractionResult {
+  const { root, scanRules, budget, widgetId } = context;
   const { segments } = walkState;
   if (segments.length > budget.maxSegmentsPerSnapshot) {
     return { status: 'budget-exceeded', reason: 'max-segments-per-snapshot' };
@@ -165,40 +182,9 @@ function walkForSegments(
 
   if (node.nodeType === Node.TEXT_NODE) {
     const textNode = node as Text;
-    const parent = textNode.parentElement;
-    if (!parent || isSkippedTextContainer(parent, root, scanRules, widgetId)) {
-      return 'ok';
-    }
-
-    const value = textNode.nodeValue ?? '';
-    // Whitespace-only text nodes are not matchable content, but must split runs when they
-    // sit between matchable segments (old per-text-node semantics).
-    if (!value.trim()) {
-      if (segments.length > 0) {
-        const last = segments[segments.length - 1];
-        last.boundaryAfter = strongerBoundary(last.boundaryAfter, 'forced-break');
-      }
-      return 'ok';
-    }
-
-    if (walkState.characterCount >= budget.maxCharactersPerSnapshot) {
-      return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
-    }
-
-    const remaining = budget.maxCharactersPerSnapshot - walkState.characterCount;
-    const text = value.length > remaining ? value.slice(0, remaining) : value;
-    segments.push({
-      text,
-      boundaryBefore: entryBoundary,
-      boundaryAfter: 'transparent',
-      locator: { kind: 'text-node', node: textNode },
-    });
-    walkState.characterCount += text.length;
-
-    if (value.length > remaining) {
-      return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
-    }
-    return 'ok';
+    return textNode.parentElement
+      ? appendTextNodeSegment(textNode, walkState, budget, entryBoundary)
+      : 'ok';
   }
 
   if (node.nodeType !== Node.ELEMENT_NODE) {
@@ -206,6 +192,24 @@ function walkForSegments(
   }
 
   const element = node as Element;
+  if (element !== root) {
+    const streamLeaf = resolveStreamTextSegmentLeaf(
+      element,
+      context.optimizeStreamTextSegments,
+    );
+    if (streamLeaf?.status === 'skipped') {
+      return 'ok';
+    }
+    if (streamLeaf?.status === 'text') {
+      return appendTextNodeSegment(
+        streamLeaf.textNode,
+        walkState,
+        budget,
+        entryBoundary,
+      );
+    }
+  }
+
   if (element !== root && isSkippedElement(element, scanRules, widgetId)) {
     return 'ok';
   }
@@ -213,7 +217,7 @@ function walkForSegments(
   if (element !== root) {
     // Own term hosts are transparent; foreign dao-* hosts are already skipped above.
     if (isOwnWidgetTerm(element, widgetId)) {
-      return walkChildren(root, element, scanRules, walkState, budget, entryBoundary, widgetId);
+      return walkChildren(element, walkState, entryBoundary, context);
     }
 
     const elementBoundary = classifyElementBoundary(element);
@@ -228,7 +232,7 @@ function walkForSegments(
 
     if (elementBoundary === undefined) {
       // Transparent host: walk children without introducing a boundary.
-      return walkChildren(root, element, scanRules, walkState, budget, entryBoundary, widgetId);
+      return walkChildren(element, walkState, entryBoundary, context);
     }
 
     // Semantic host: children form their own boundary-delimited region.
@@ -237,7 +241,7 @@ function walkForSegments(
       last.boundaryAfter = strongerBoundary(last.boundaryAfter, elementBoundary);
     }
 
-    const childResult = walkChildren(root, element, scanRules, walkState, budget, elementBoundary, widgetId);
+    const childResult = walkChildren(element, walkState, elementBoundary, context);
     if (childResult !== 'ok') {
       return childResult;
     }
@@ -249,26 +253,87 @@ function walkForSegments(
     return 'ok';
   }
 
-  return walkChildren(root, element, scanRules, walkState, budget, entryBoundary, widgetId);
+  return walkChildren(element, walkState, entryBoundary, context);
 }
 
-function walkChildren(
-  root: Element,
+type StreamTextSegmentLeaf =
+  | { status: 'text'; textNode: Text }
+  | { status: 'skipped' };
+
+/**
+ * SillyTavern wraps every Intl.Segmenter result in span.text_segment, including
+ * whitespace, below normal Markdown structure such as p/q/em. Recognize those
+ * transparent leaves inside the semantic walker so parent boundaries, budgets,
+ * skip rules, and arbitrary nesting continue to have one source of truth.
+ */
+function resolveStreamTextSegmentLeaf(
   element: Element,
-  scanRules: CompiledScanRules,
+  enabled: boolean,
+): StreamTextSegmentLeaf | undefined {
+  if (!enabled
+    || element.tagName !== 'SPAN'
+    || !element.classList.contains('text_segment')
+    || element.childNodes.length !== 1
+    || element.firstChild?.nodeType !== Node.TEXT_NODE) {
+    return undefined;
+  }
+  if (matchesDefaultAutoInstallSkip(element)) {
+    return { status: 'skipped' };
+  }
+  return { status: 'text', textNode: element.firstChild as Text };
+}
+
+function appendTextNodeSegment(
+  textNode: Text,
   walkState: SnapshotWalkState,
   budget: HighlightSafetyBudget,
   entryBoundary: SnapshotBoundaryKind,
-  widgetId?: string,
+): 'ok' | SnapshotExtractionResult {
+  const { segments } = walkState;
+  const value = textNode.nodeValue ?? '';
+  // Whitespace-only text nodes are not matchable content, but must split runs when they
+  // sit between matchable segments (old per-text-node semantics).
+  if (!value.trim()) {
+    if (segments.length > 0) {
+      const last = segments[segments.length - 1];
+      last.boundaryAfter = strongerBoundary(last.boundaryAfter, 'forced-break');
+    }
+    return 'ok';
+  }
+
+  if (walkState.characterCount >= budget.maxCharactersPerSnapshot) {
+    return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
+  }
+
+  const remaining = budget.maxCharactersPerSnapshot - walkState.characterCount;
+  const text = value.length > remaining ? value.slice(0, remaining) : value;
+  segments.push({
+    text,
+    boundaryBefore: entryBoundary,
+    boundaryAfter: 'transparent',
+    locator: { kind: 'text-node', node: textNode },
+  });
+  walkState.characterCount += text.length;
+
+  return value.length > remaining
+    ? { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' }
+    : 'ok';
+}
+
+function walkChildren(
+  element: Element,
+  walkState: SnapshotWalkState,
+  entryBoundary: SnapshotBoundaryKind,
+  context: SnapshotWalkContext,
 ): 'ok' | SnapshotExtractionResult {
   const { segments } = walkState;
   let nextEntryBoundary = entryBoundary;
-  for (const child of Array.from(element.childNodes)) {
+  for (let child = element.firstChild; child; child = child.nextSibling) {
     const beforeCount = segments.length;
     const boundaryAfterBefore = segments.length > 0
       ? segments[segments.length - 1].boundaryAfter
       : undefined;
-    const result = walkForSegments(root, child, scanRules, walkState, budget, nextEntryBoundary, widgetId);
+    const result = walkForSegments(child, walkState, nextEntryBoundary, context);
     if (result !== 'ok') {
       return result;
     }
@@ -298,8 +363,7 @@ function walkChildren(
 function buildMatchableRuns(segments: readonly NormalizedTextSegment[]): MatchableTextRun[] {
   const runs: MatchableTextRun[] = [];
   let currentIndexes: number[] = [];
-  let currentText = '';
-  let currentStart = 0;
+  let currentTexts: string[] = [];
 
   const flush = (): void => {
     if (currentIndexes.length === 0) {
@@ -309,21 +373,20 @@ function buildMatchableRuns(segments: readonly NormalizedTextSegment[]): Matchab
     const last = segments[currentIndexes[currentIndexes.length - 1]];
     runs.push({
       id: `run-${runs.length}`,
-      text: currentText,
+      text: currentTexts.join(''),
       start: first.start,
       end: last.end,
       segmentIndexes: currentIndexes,
     });
     currentIndexes = [];
-    currentText = '';
+    currentTexts = [];
   };
 
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
     if (currentIndexes.length === 0) {
       currentIndexes = [index];
-      currentText = segment.text;
-      currentStart = segment.start;
+      currentTexts = [segment.text];
       continue;
     }
 
@@ -331,18 +394,16 @@ function buildMatchableRuns(segments: readonly NormalizedTextSegment[]): Matchab
     const joinBoundary = strongerBoundary(previous.boundaryAfter, segment.boundaryBefore);
     if (joinBoundary === 'transparent') {
       currentIndexes.push(index);
-      currentText += segment.text;
+      currentTexts.push(segment.text);
       continue;
     }
 
     flush();
     currentIndexes = [index];
-    currentText = segment.text;
-    currentStart = segment.start;
+    currentTexts = [segment.text];
   }
 
   flush();
-  void currentStart;
   return runs;
 }
 
@@ -397,41 +458,6 @@ function isSkippedElement(
   // Ancestor walk: only closest-ancestor rules. mode:self on a wrapper must not
   // hide non-matching descendants. Own dao-term is transparent (not a skip hit).
   return ancestorMatchesClosestAncestorSkip(element.parentElement, scanRules, widgetId);
-}
-
-function isSkippedTextContainer(
-  element: Element,
-  root: Element,
-  scanRules: CompiledScanRules,
-  widgetId?: string,
-): boolean {
-  // Walk up from the text's parent; own dao-term hosts are transparent.
-  // Start node matches any mode; further ancestors match closest-ancestor only.
-  let current: Element | null = element;
-  let isStart = true;
-  while (current) {
-    if (isOwnWidgetTerm(current, widgetId)) {
-      if (current === root) {
-        return false;
-      }
-      current = current.parentElement;
-      isStart = false;
-      continue;
-    }
-    if (isStart) {
-      if (elementMatchesAnySkip(current, scanRules)) {
-        return true;
-      }
-    } else if (elementMatchesClosestAncestorSkip(current, scanRules)) {
-      return true;
-    }
-    if (current === root) {
-      return false;
-    }
-    current = current.parentElement;
-    isStart = false;
-  }
-  return false;
 }
 
 function ancestorMatchesClosestAncestorSkip(

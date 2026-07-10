@@ -7,6 +7,7 @@ import {
   parseArgs,
   parsePositiveInt,
   renderReport,
+  resolveBenchmarkVariants,
   stats,
   VARIANTS,
   type RunResult,
@@ -66,13 +67,18 @@ describe('run-streaming-perf-compare helpers', () => {
         stream: { durationMs: 100 },
         widgetWork: {
           tokenListenerTotalMs: 10,
-          postWriteSettleTotalMs: 80,
-          combinedWorkTotalMs: 90,
+          postWriteCommitTotalMs: 20,
+          framePacingTotalMs: 80,
+          measuredPipelineTotalMs: 30,
         },
         longTasks: { totalDurationMs: 0, count: 0 },
         frames: { p95FrameMs: 9, jankOver32ms: 0 },
-        layout: { forcedReflowTotalMs: 5 },
-        mutations: { duringStream: 1000 },
+        hostWrite: { totalMs: 5 },
+        mutations: {
+          duringStream: 1000,
+          daoTermAddsDuringStream: 200,
+          daoTermRemovalsDuringStream: 190,
+        },
         highlights: { finalTermCount: 20, streamTermCount: 8 },
       };
 
@@ -80,6 +86,7 @@ describe('run-streaming-perf-compare helpers', () => {
       expect(agg.runs).toBe(2);
       expect(agg.streamDurationMs).toEqual({ mean: 150, min: 100, max: 200 });
       expect(agg.tokenListenerTotalMs.mean).toBe(10);
+      expect(agg.measuredPipelineTotalMs.mean).toBe(30);
       expect(agg.mutationsDuringStream.mean).toBe(1000);
     });
   });
@@ -90,16 +97,17 @@ describe('run-streaming-perf-compare helpers', () => {
       label: 'X',
       ref: 'HEAD',
       resolvedSha: 'abc123456789',
+      dirty: false,
       widgetBytes: { loaderMin: 1, runtimeMin: 2 },
-      runs: [{ stream: { durationMs: 1 }, widgetWork: { tokenListenerTotalMs: 1, postWriteSettleTotalMs: 1, combinedWorkTotalMs: 2 }, longTasks: { totalDurationMs: 0, count: 0 }, frames: { p95FrameMs: 1, jankOver32ms: 0 }, layout: { forcedReflowTotalMs: 0 }, mutations: { duringStream: 1 }, highlights: { finalTermCount: 1, streamTermCount: 1 } }],
+      runs: [{ stream: { durationMs: 1 }, widgetWork: { tokenListenerTotalMs: 1, postWriteCommitTotalMs: 1, framePacingTotalMs: 1, measuredPipelineTotalMs: 2 }, longTasks: { totalDurationMs: 0, count: 0 }, frames: { p95FrameMs: 1, jankOver32ms: 0 }, hostWrite: { totalMs: 0 }, mutations: { duringStream: 1, daoTermAddsDuringStream: 1, daoTermRemovalsDuringStream: 1 }, highlights: { finalTermCount: 1, streamTermCount: 1 } }],
       runErrors: [],
       aggregate: aggregateMetrics([{
         stream: { durationMs: 1 },
-        widgetWork: { tokenListenerTotalMs: 1, postWriteSettleTotalMs: 1, combinedWorkTotalMs: 2 },
+        widgetWork: { tokenListenerTotalMs: 1, postWriteCommitTotalMs: 1, framePacingTotalMs: 1, measuredPipelineTotalMs: 2 },
         longTasks: { totalDurationMs: 0, count: 0 },
         frames: { p95FrameMs: 1, jankOver32ms: 0 },
-        layout: { forcedReflowTotalMs: 0 },
-        mutations: { duringStream: 1 },
+        hostWrite: { totalMs: 0 },
+        mutations: { duringStream: 1, daoTermAddsDuringStream: 1, daoTermRemovalsDuringStream: 1 },
         highlights: { finalTermCount: 1, streamTermCount: 1 },
       }]),
       ...overrides,
@@ -137,15 +145,78 @@ describe('run-streaming-perf-compare helpers', () => {
       expect(md).toContain('## Failures');
       expect(md).toContain('broken');
       expect(md).toContain('pnpm perf:streaming-compare');
-      expect(md).toContain('# from a clean main checkout that includes this script');
+      expect(md).toContain('# from the checkout whose current working tree should be measured');
       expect(md).not.toContain('feat/streaming-incremental-scan');
       expect(md).toContain('awaited `STREAM_TOKEN_RECEIVED` listeners only');
       expect(md).toContain('esbuild');
     });
 
-    it('compares only origin/main and local main variants', () => {
-      expect(VARIANTS.map((variant) => variant.id)).toEqual(['origin-main', 'local-main']);
-      expect(VARIANTS.map((variant) => variant.ref)).toEqual(['origin/main', 'main']);
+    it('warns when variants benchmark different term coverage', () => {
+      const first = baseResult({ label: 'first' });
+      const secondAggregate = {
+        ...first.aggregate!,
+        streamTermCount: { mean: 2, min: 2, max: 2 },
+      };
+      const md = renderReport({
+        generatedAt: '2026-07-09T00:00:00.000Z',
+        host: { platform: 'darwin', arch: 'arm64', node: 'v24', cwd: '/repo', esbuildVersion: '0.28.0' },
+        harnessConfig: {
+          historyCount: 8,
+          chunkSize: 12,
+          intervalMs: 0,
+          chars: 1800,
+          fade: true,
+          settleMs: 150,
+        },
+        results: [first, baseResult({ label: 'second', aggregate: secondAggregate })],
+      });
+
+      expect(md).toContain('Coverage warning');
+      expect(md).toContain('different workloads');
+    });
+
+    it('compares origin/main, committed HEAD, and the current working tree', () => {
+      expect(VARIANTS.map((variant) => variant.id)).toEqual([
+        'origin-main',
+        'local-head',
+        'local-working-tree',
+      ]);
+      expect(VARIANTS.map((variant) => variant.source)).toEqual([
+        'ref',
+        'ref',
+        'working-tree',
+      ]);
+      expect(VARIANTS.map((variant) => variant.ref)).toEqual(['origin/main', 'HEAD', 'HEAD']);
+      expect(resolveBenchmarkVariants({
+        originMainSha: 'origin',
+        headSha: 'head',
+        workingTreeDirty: true,
+      }).map((variant) => variant.id)).toEqual([
+        'origin-main',
+        'local-head',
+        'local-working-tree',
+      ]);
+      expect(resolveBenchmarkVariants({
+        originMainSha: 'origin',
+        headSha: 'head',
+        workingTreeDirty: false,
+      }).map((variant) => variant.id)).toEqual([
+        'origin-main',
+        'local-working-tree',
+      ]);
+      expect(resolveBenchmarkVariants({
+        originMainSha: 'same',
+        headSha: 'same',
+        workingTreeDirty: true,
+      }).map((variant) => variant.id)).toEqual([
+        'origin-main',
+        'local-working-tree',
+      ]);
+      expect(resolveBenchmarkVariants({
+        originMainSha: 'same',
+        headSha: 'same',
+        workingTreeDirty: false,
+      }).map((variant) => variant.id)).toEqual(['origin-main']);
     });
   });
 });

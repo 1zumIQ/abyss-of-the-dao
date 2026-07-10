@@ -35,6 +35,7 @@ export type StreamingMessageState = {
   committedSpans: CommittedTermSpan[];
   pendingTail?: PendingTail;
   lastStableBoundaryByRunId: Record<string, number>;
+  /** Latest snapshot committed to either CSS paint or hydrated interactive DOM. */
   lastAppliedVersionToken?: string;
   lastFallbackReason?: string;
   lastSkipReason?: string;
