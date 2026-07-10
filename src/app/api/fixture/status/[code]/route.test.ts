@@ -27,4 +27,14 @@ describe('fixture hard status route', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
   });
+
+  it('rejects non-exact path segments that parseInt would partially accept', async () => {
+    for (const code of ['403junk', '503.9', '0403', '403 ', ' 403'] as const) {
+      const response = await GET(new Request(`https://dao.example.com/api/fixture/status/${encodeURIComponent(code)}`), {
+        params: Promise.resolve({ code }),
+      });
+
+      expect(response.status).toBe(404);
+    }
+  });
 });
