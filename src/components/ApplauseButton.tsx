@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { HeartPlus } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import type { CharacterRecord } from '../domain/character';
 import {
   applauseDisplayEquals,
@@ -238,7 +238,7 @@ export function ApplauseButton({
           scheduleClose();
         }}
       >
-        <HeartPlus aria-hidden="true" />
+        <Heart aria-hidden="true" />
       </CharacterActionButton>
       <ApplauseCountPopover
         open={open}

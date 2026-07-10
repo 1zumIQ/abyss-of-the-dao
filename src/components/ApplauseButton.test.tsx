@@ -25,7 +25,7 @@ describe('ApplauseButton', () => {
   it('renders an icon-only button, increments immediately, and opens compact feedback', async () => {
     const parentClick = jest.fn();
     const store = createIdleStore();
-    const { container } = render(
+    render(
       <ApplauseProvider store={store} enableLifecycle={false}>
         <div onClick={parentClick}>
           <ApplauseButton character={{ id: 2, name: '林若悠' }} size="compact" />
@@ -35,7 +35,8 @@ describe('ApplauseButton', () => {
     const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
     expect(button).toHaveClass('c-character-action-button', 'c-character-action-button--compact');
     expect(button.textContent).toBe('');
-    expect(container.querySelector('.lucide-heart-plus')).toBeInTheDocument();
+    expect(button.querySelector('.lucide-heart')).toBeInTheDocument();
+    expect(button.querySelector('.lucide-heart-plus')).not.toBeInTheDocument();
 
     fireEvent.click(button);
 

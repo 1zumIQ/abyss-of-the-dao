@@ -52,7 +52,8 @@ describe('CharacterDetailView', () => {
     const likeButton = screen.getByRole('button', { name: '为 林若悠 点赞' });
     expect(likeButton).toHaveClass('c-character-action-button', 'c-character-action-button--standard');
     expect(likeButton.textContent).toBe('');
-    expect(likeButton.querySelector('.lucide-heart-plus')).toBeInTheDocument();
+    expect(likeButton.querySelector('.lucide-heart')).toBeInTheDocument();
+    expect(likeButton.querySelector('.lucide-heart-plus')).not.toBeInTheDocument();
     const statsTrigger = screen.getByRole('button', { name: '查看 林若悠 的热度统计' });
     expect(statsTrigger).toHaveClass('c-icon-button', 'c-character-detail__stats-trigger');
     expect(statsTrigger).not.toHaveTextContent('热度统计');

@@ -176,13 +176,18 @@ describe('styles', () => {
   it('anchors the gallery favorite control as a responsive bookmark marker', () => {
     expect(readRule('.c-character-card__favorite')).toContain('position: absolute;');
     expect(readRule('.c-character-card__favorite')).toContain('top: -0.75rem;');
-    expect(readRule('.c-character-card__favorite')).toContain('right: 0.0625rem;');
+    expect(readRule('.c-character-card')).toContain('--character-card-action-inline-center: 1.4375rem;');
+    expect(readRule('.c-character-card__favorite')).toContain('right: var(--character-card-action-inline-center);');
+    expect(readRule('.c-character-card__favorite')).toContain('translate: 50% 0;');
+    expect(readRule('.c-character-card__applause')).toContain('right: var(--character-card-action-inline-center);');
+    expect(readRule('.c-character-card__applause')).toContain('translate: 50% 0;');
     expect(readRule('.c-character-card__favorite')).toContain('bottom: auto;');
     expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-size: 2.75rem;');
-    expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-icon-size: 0.6875rem;');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-icon-size: 0.9375rem;');
     expect(readRule('.c-favorite-button--bookmark')).toContain('height: var(--icon-button-size);');
     expect(readRule('.c-favorite-button--bookmark')).toContain('background: transparent;');
-    expect(readRule('.c-favorite-button--bookmark')).toContain('drop-shadow(0.125rem 0.1875rem 0.25rem rgba(5, 8, 4, 0.52))');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.42))');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('drop-shadow(0 0.375rem 0.4375rem rgba(5, 8, 4, 0.24))');
     expect(readRule('.c-favorite-button--bookmark::before')).toContain('bottom: 0.5rem;');
     expect(readRule('.c-favorite-button--bookmark::before')).toContain('width: 1.375rem;');
     expect(readRule('.c-favorite-button--bookmark::before')).toContain('height: 1.75rem;');
@@ -193,6 +198,7 @@ describe('styles', () => {
     expect(readRule('.c-favorite-button--bookmark::before')).toContain('clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);');
     expect(readRule('.c-favorite-button--bookmark::after')).toContain('background: rgba(200, 164, 90, 0.42);');
     expect(readRule('.c-favorite-button--bookmark::after')).toContain('clip-path: polygon(0 100%, 50% 83%, 100% 100%, 92% 100%, 50% 87%, 8% 100%);');
+    expect(readRule('.c-favorite-button--bookmark svg')).toContain('bottom: 1.0625rem;');
     expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('top: -0.25rem;');
     expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('bottom: auto;');
     expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('width: 1.375rem;');
@@ -201,7 +207,7 @@ describe('styles', () => {
     const bookmarkRules = readRulesWithSelectorPrefix('.c-favorite-button--bookmark').join('\n');
     expect(bookmarkRules).toContain('background: #d2b45f;');
     expect(bookmarkRules).toContain('background: transparent;');
-    expect(bookmarkRules).toContain('drop-shadow(0.25rem 0.625rem 0.8125rem rgba(5, 8, 4, 0.46))');
+    expect(bookmarkRules).toContain('drop-shadow(0 0.5rem 0.625rem rgba(5, 8, 4, 0.4))');
     expect(bookmarkRules).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
@@ -574,6 +580,21 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-detail__hero')).toContain('align-items: center;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__hero-actions .c-applause-button')).toContain('--icon-button-size: 1.875rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-detail__stats-trigger')).toContain('--icon-button-size: 1.875rem;');
+  });
+
+  it('keeps applause and WIKI action borders neutral while preserving semantic icon colors', () => {
+    expect(readRule('.c-character-action-button')).toContain('border: 0.0625rem solid var(--button-border);');
+    expect(readRule('.c-icon-button')).toContain('border: 0.0625rem solid var(--button-border);');
+
+    const applauseRules = readRulesWithSelectorPrefix('.c-applause-button').join('\n');
+    expect(applauseRules).not.toContain('border-color:');
+    expect(readRule('.c-applause-button svg')).toContain('color: rgba(208, 107, 97, 0.76);');
+    expect(readRule('.c-character-detail__hero-actions .c-applause-button')).not.toContain('border-color:');
+
+    const wikiRules = readRulesWithSelectorPrefix('.c-embed-modal__wiki-link').join('\n');
+    expect(wikiRules).not.toContain('border-color:');
+    expect(readRule('.c-embed-modal__wiki-link svg')).toContain('color: var(--gold-bright);');
+    expect(readRule('.c-icon-button.c-embed-modal__wiki-link:focus-visible')).toContain('outline: 0.125rem solid var(--ring);');
   });
 
   it('keeps like feedback compact, non-interactive, animated, and reduced-motion safe', () => {
