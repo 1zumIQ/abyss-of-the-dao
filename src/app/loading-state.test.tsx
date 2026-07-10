@@ -85,7 +85,7 @@ describe('route loading states', () => {
     expect(container.querySelector('.l-character-grid')).not.toBeNull();
     expect(container.querySelectorAll('.c-character-card--loading')).toHaveLength(8);
     expect(container.querySelectorAll('.c-character-card--loading .c-character-card__open-btn')).toHaveLength(8);
-    expect(container.querySelectorAll('.c-loading-skeleton--favorite-button')).toHaveLength(8);
+    expect(container.querySelectorAll('.c-loading-skeleton--favorite-bookmark')).toHaveLength(8);
     expect(container.querySelector('.c-state-view')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('正在铺开人物谱卷');
   });
