@@ -406,6 +406,79 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
   });
 
+  it('keeps one Tavern subscription set across chat reloads and releases it on uninstall', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    const subscriptions: Array<{
+      event: string;
+      stop: ReturnType<typeof jest.fn>;
+    }> = [];
+    const tavernBridge = {
+      tavern_events: {
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+        GENERATION_STARTED: 'generation_started',
+        GENERATION_ENDED: 'generation_ended',
+        GENERATION_STOPPED: 'generation_stopped',
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_EDITED: 'message_edited',
+        MESSAGE_SWIPED: 'message_swiped',
+        MORE_MESSAGES_LOADED: 'more_messages_loaded',
+      },
+      eventOn: jest.fn((event: string) => {
+        const stop = jest.fn();
+        subscriptions.push({ event, stop });
+        return { stop };
+      }),
+    };
+    const options = {
+      root: document.body,
+      origin: 'http://localhost:3000',
+      tavernBridge,
+    };
+
+    const first = await widgetApi().autoInstall(options);
+    const initialSubscriptions = [...subscriptions];
+
+    expect(initialSubscriptions.length).toBeGreaterThan(0);
+
+    const chat = document.querySelector('#chat')!;
+    chat.replaceChildren();
+    chat.insertAdjacentHTML('beforeend', `
+      <div class="mes" mesid="1" is_user="false" is_system="false">
+        <div class="mes_text">林雪再次出现</div>
+      </div>
+    `);
+
+    const reused = await widgetApi().autoInstall(options);
+    await flushObserverMicrotasks();
+
+    expect(reused?.id).toBe(first?.id);
+    expect(subscriptions).toHaveLength(initialSubscriptions.length);
+    expect(initialSubscriptions.every(({ stop }) => stop.mock.calls.length === 0)).toBe(true);
+    expect(document.querySelector('#chat dao-term')?.textContent).toBe('林雪');
+
+    first?.uninstall();
+
+    for (const { stop } of initialSubscriptions) {
+      expect(stop).toHaveBeenCalledTimes(1);
+    }
+
+    const reinstalled = await widgetApi().autoInstall(options);
+    const replacementSubscriptions = subscriptions.slice(initialSubscriptions.length);
+
+    expect(reinstalled?.id).not.toBe(first?.id);
+    expect(replacementSubscriptions).toHaveLength(initialSubscriptions.length);
+    expect(replacementSubscriptions.map(({ event }) => event))
+      .toEqual(initialSubscriptions.map(({ event }) => event));
+    expect(replacementSubscriptions.every(({ stop }) => stop.mock.calls.length === 0)).toBe(true);
+  });
+
   it('auto-installs on an empty #chat surface with zero eligible roots', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
 
