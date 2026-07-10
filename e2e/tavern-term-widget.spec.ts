@@ -80,20 +80,32 @@ async function startCrossOriginParentServer(childSrc: string): Promise<{ close()
   };
 }
 
-async function readScreenshotPixel(page: Page, x: number, y: number): Promise<number[]> {
+async function readScreenshotPixel(page: Page, cssX: number, cssY: number): Promise<number[]> {
   const screenshot = await page.screenshot();
   const { data, info } = await sharp(screenshot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const viewport = page.viewportSize();
+  if (!viewport) {
+    throw new Error('Missing viewport for screenshot sampling');
+  }
+
+  // Screenshots are device pixels; convert CSS coordinates so Pixel 5 (DPR ~2.75)
+  // does not accidentally sample near modal chrome instead of the dimmed host strip.
+  const x = Math.min(info.width - 1, Math.max(0, Math.round(cssX * (info.width / viewport.width))));
+  const y = Math.min(info.height - 1, Math.max(0, Math.round(cssY * (info.height / viewport.height))));
   const offset = (y * info.width + x) * info.channels;
 
   return Array.from(data.slice(offset, offset + 4));
 }
 
 function expectShallowBlackOverlayOnMagenta(pixel: number[]): void {
-  expect(pixel[0]).toBeGreaterThan(165);
-  expect(pixel[0]).toBeLessThan(200);
-  expect(pixel[1]).toBeLessThan(35);
-  expect(pixel[2]).toBeGreaterThan(165);
-  expect(pixel[2]).toBeLessThan(200);
+  // Pure composite of rgba(5,6,4,0.3) over rgb(255,0,255) is ~[180,2,180].
+  // Allow minor browser compositing variance without accepting a heavy 0.78 dim.
+  expect(pixel[0]).toBeGreaterThan(150);
+  expect(pixel[0]).toBeLessThan(210);
+  expect(pixel[1]).toBeLessThan(40);
+  expect(pixel[2]).toBeGreaterThan(150);
+  expect(pixel[2]).toBeLessThan(210);
+  expect(Math.abs(pixel[0] - pixel[2])).toBeLessThan(12);
 }
 
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {
@@ -316,8 +328,13 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
     };
     const indexUrl = URL.createObjectURL(new Blob([JSON.stringify(shortIndex)], { type: 'application/json' }));
 
+    Reflect.deleteProperty(window, 'Highlight');
     await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
-    await window.DaoYuanTermWidget.install({
+    await (window as Window & {
+      DaoYuanTermWidget: {
+        install: (options: Record<string, unknown>) => Promise<void> | void;
+      };
+    }).DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
       origin: window.location.origin,
@@ -351,22 +368,6 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
       tavernBridge: bridge,
     });
   });
-
-  const emit = async (event: string, ...args: unknown[]) => {
-    await page.evaluate(([eventName, eventArgs]) => {
-      (window as unknown as { __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void } })
-        .__streamFixtureBridge__
-        .emit(eventName, ...eventArgs);
-    }, [event, args] as const);
-    // Scheduler + MutationObserver both settle on microtasks; drain a few turns + macrotask.
-    await page.evaluate(() => new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        queueMicrotask(() => {
-          setTimeout(() => resolve(), 0);
-        });
-      });
-    }));
-  };
 
   // Drive stream steps in-page so MutationObserver + scheduler settle in the same turn
   // as DOM writes (matches Tavern token-after-DOM more closely than split Playwright evaluates).
@@ -483,7 +484,7 @@ test('Tavern widget inherits host text color while styling character and lore un
       return {
         text: term.textContent?.trim() ?? '',
         kind: term.getAttribute('data-term-kind'),
-        directShadowText: Array.from(term.shadowRoot.childNodes)
+        directShadowText: Array.from(term.shadowRoot?.childNodes ?? [])
           .filter((node) => node.nodeType === Node.TEXT_NODE)
           .map((node) => node.textContent),
         color: style.color,
@@ -563,7 +564,8 @@ test('cross-origin embed modal softly dims the host page outside the dialog', as
     await page.goto(parentServer.url);
     await expect(page.frameLocator('iframe').locator('.l-modal-backdrop')).toBeVisible();
 
-    const pixel = await readScreenshotPixel(page, 16, 96);
+    // Sample a CSS corner well inside the mobile backdrop padding, away from modal chrome.
+    const pixel = await readScreenshotPixel(page, 8, 8);
 
     expectShallowBlackOverlayOnMagenta(pixel);
   } finally {
