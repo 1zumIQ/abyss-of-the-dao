@@ -1,4 +1,8 @@
-const FIXTURE_HARD_STATUS_CODES = new Set([403, 503]);
+/** Exact path-segment allowlist only — rejects "403junk", "503.9", etc. */
+const FIXTURE_HARD_STATUS_CODES = new Map<string, number>([
+  ['403', 403],
+  ['503', 503],
+]);
 const FIXTURE_RESPONSE_HEADERS = {
   'Cache-Control': 'no-store',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'; sandbox",
@@ -22,9 +26,9 @@ export async function GET(
   { params }: { params: Promise<FixtureStatusParams> },
 ) {
   const { code: rawCode } = await params;
-  const status = Number.parseInt(rawCode, 10);
+  const status = FIXTURE_HARD_STATUS_CODES.get(rawCode);
 
-  if (!Number.isInteger(status) || !FIXTURE_HARD_STATUS_CODES.has(status)) {
+  if (status === undefined) {
     return fixtureStatusResponse('Unknown fixture status code.', 404);
   }
 
