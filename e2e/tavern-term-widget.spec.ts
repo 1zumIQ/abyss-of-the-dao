@@ -108,6 +108,146 @@ function expectShallowBlackOverlayOnMagenta(pixel: number[]): void {
   expect(Math.abs(pixel[0] - pixel[2])).toBeLessThan(12);
 }
 
+async function installStreamingWidgetFixture(
+  page: Page,
+  { forceInteractiveFallback = false }: { forceInteractiveFallback?: boolean } = {},
+): Promise<void> {
+  await page.goto('/scripts/fixture.html?no-auto=1');
+
+  await page.evaluate(async ({ forceInteractiveFallback }) => {
+    const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+    const subscribe = (event: string, listener: (...args: unknown[]) => void) => {
+      const set = listeners.get(event) ?? new Set();
+      set.add(listener);
+      listeners.set(event, set);
+      return {
+        stop() {
+          set.delete(listener);
+        },
+      };
+    };
+    const bridge = {
+      tavern_events: {
+        STREAM_TOKEN_RECEIVED: 'stream_token_received',
+        GENERATION_ENDED: 'generation_ended',
+        GENERATION_STOPPED: 'generation_stopped',
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+        MESSAGE_UPDATED: 'message_updated',
+        MESSAGE_EDITED: 'message_edited',
+        MESSAGE_SWIPED: 'message_swiped',
+        MORE_MESSAGES_LOADED: 'more_messages_loaded',
+      },
+      eventOn: subscribe,
+      eventMakeFirst: subscribe,
+      retrieveDisplayedMessage(messageId: number) {
+        const body = document.querySelector(`#stream-mes[mesid="${messageId}"] .mes_text`);
+        return {
+          length: body ? 1 : 0,
+          get: () => body,
+        };
+      },
+      getChatMessages(messageId: number, options?: { role?: string; hide_state?: string }) {
+        if (messageId !== 99) {
+          return [];
+        }
+        if (options?.role === 'assistant') {
+          return [{ message_id: 99, role: 'assistant', is_hidden: false }];
+        }
+        return [{ message_id: 99, role: 'assistant', is_hidden: false }];
+      },
+      emit(event: string, ...args: unknown[]) {
+        for (const listener of listeners.get(event) ?? []) {
+          listener(...args);
+        }
+      },
+    };
+
+    (window as unknown as { __DaoYuanTermWidgetTavernBridge__: typeof bridge }).__DaoYuanTermWidgetTavernBridge__ = bridge;
+    (window as unknown as { __streamFixtureBridge__: typeof bridge }).__streamFixtureBridge__ = bridge;
+    (window as unknown as { SillyTavern: { getContext: () => { streamingProcessor: { messageId: number } } } }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 99 } }),
+    };
+
+    const chat = document.querySelector('#chat') ?? document.body;
+    const mes = document.createElement('div');
+    mes.id = 'stream-mes';
+    mes.className = 'mes';
+    mes.setAttribute('mesid', '99');
+    mes.setAttribute('is_user', 'false');
+    mes.setAttribute('is_system', 'false');
+    const body = document.createElement('div');
+    body.className = 'mes_text';
+    body.textContent = '';
+    mes.append(body);
+    chat.append(mes);
+
+    // Fixture-local short term index: max term length 5 → unstableSuffixLength 4.
+    const shortIndex = {
+      schemaVersion: 2,
+      sourceVersion: 'v52',
+      generatedAt: '2026-07-06T00:00:00.000Z',
+      canonicalOrigin: window.location.origin,
+      assetOrigin: window.location.origin,
+      appOrigin: window.location.origin,
+      records: [
+        {
+          id: 'character:林雪',
+          kind: 'character',
+          title: '林雪',
+          terms: ['林雪', '广寒宫圣女'],
+          summary: '广寒宫圣女',
+          href: `${window.location.origin}/v52/characters/linxue`,
+          embedHref: `${window.location.origin}/embed/v52/characters/linxue`,
+          priority: 10,
+        },
+      ],
+    };
+    const indexUrl = URL.createObjectURL(new Blob([JSON.stringify(shortIndex)], { type: 'application/json' }));
+
+    if (forceInteractiveFallback) {
+      Reflect.deleteProperty(window, 'Highlight');
+    }
+    await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
+    await (window as Window & {
+      DaoYuanTermWidget: {
+        install: (options: Record<string, unknown>) => Promise<void> | void;
+      };
+    }).DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      origin: window.location.origin,
+      indexUrl,
+      scanRules: {
+        roots: [{
+          match: { type: 'selector', value: '#stream-mes .mes_text' },
+          eligibility: 'any',
+        }],
+        skip: [
+          {
+            match: {
+              type: 'selector',
+              value: 'a, button, code, input, kbd, noscript, option, pre, samp, script, select, style, textarea',
+            },
+            mode: 'closest-ancestor',
+          },
+          {
+            match: {
+              type: 'selector',
+              value: '[data-daoyuan-term-ignore], [aria-hidden="true"], [contenteditable]:not([contenteditable="false"])',
+            },
+            mode: 'closest-ancestor',
+          },
+          {
+            match: { type: 'tag-prefix', value: 'dao-' },
+            mode: 'closest-ancestor',
+          },
+        ],
+      },
+      tavernBridge: bridge,
+    });
+  }, { forceInteractiveFallback });
+}
+
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {
   await page.route('**/embed/**', async (route) => {
     await route.fulfill({
@@ -237,137 +377,7 @@ test('Tavern widget keeps the popover near a term after host layout offsets', as
 });
 
 test('Tavern widget stream path highlights after DOM commit with fade wrappers and rollback', async ({ page }) => {
-  await page.goto('/scripts/fixture.html?no-auto=1');
-
-  await page.evaluate(async () => {
-    const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
-    const bridge = {
-      tavern_events: {
-        STREAM_TOKEN_RECEIVED: 'stream_token_received',
-        GENERATION_ENDED: 'generation_ended',
-        GENERATION_STOPPED: 'generation_stopped',
-        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-        MESSAGE_UPDATED: 'message_updated',
-        MESSAGE_EDITED: 'message_edited',
-        MESSAGE_SWIPED: 'message_swiped',
-        MORE_MESSAGES_LOADED: 'more_messages_loaded',
-      },
-      eventOn(event: string, listener: (...args: unknown[]) => void) {
-        const set = listeners.get(event) ?? new Set();
-        set.add(listener);
-        listeners.set(event, set);
-        return {
-          stop() {
-            set.delete(listener);
-          },
-        };
-      },
-      retrieveDisplayedMessage(messageId: number) {
-        const body = document.querySelector(`#stream-mes[mesid="${messageId}"] .mes_text`);
-        return {
-          length: body ? 1 : 0,
-          get: () => body,
-        };
-      },
-      getChatMessages(messageId: number, options?: { role?: string; hide_state?: string }) {
-        if (messageId !== 99) {
-          return [];
-        }
-        if (options?.role === 'assistant') {
-          return [{ message_id: 99, role: 'assistant', is_hidden: false }];
-        }
-        return [{ message_id: 99, role: 'assistant', is_hidden: false }];
-      },
-      emit(event: string, ...args: unknown[]) {
-        for (const listener of listeners.get(event) ?? []) {
-          listener(...args);
-        }
-      },
-    };
-
-    (window as unknown as { __DaoYuanTermWidgetTavernBridge__: typeof bridge }).__DaoYuanTermWidgetTavernBridge__ = bridge;
-    (window as unknown as { __streamFixtureBridge__: typeof bridge }).__streamFixtureBridge__ = bridge;
-    (window as unknown as { SillyTavern: { getContext: () => { streamingProcessor: { messageId: number } } } }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 99 } }),
-    };
-
-    const chat = document.querySelector('#chat') ?? document.body;
-    const mes = document.createElement('div');
-    mes.id = 'stream-mes';
-    mes.className = 'mes';
-    mes.setAttribute('mesid', '99');
-    mes.setAttribute('is_user', 'false');
-    mes.setAttribute('is_system', 'false');
-    const body = document.createElement('div');
-    body.className = 'mes_text';
-    body.textContent = '';
-    mes.append(body);
-    chat.append(mes);
-
-    // Fixture-local short term index: max term length 5 → unstableSuffixLength 4.
-    // Avoids depending on the full v52 index's longest term for filler sizing.
-    const shortIndex = {
-      schemaVersion: 2,
-      sourceVersion: 'v52',
-      generatedAt: '2026-07-06T00:00:00.000Z',
-      canonicalOrigin: window.location.origin,
-      assetOrigin: window.location.origin,
-      appOrigin: window.location.origin,
-      records: [
-        {
-          id: 'character:林雪',
-          kind: 'character',
-          title: '林雪',
-          terms: ['林雪', '广寒宫圣女'],
-          summary: '广寒宫圣女',
-          href: `${window.location.origin}/v52/characters/linxue`,
-          embedHref: `${window.location.origin}/embed/v52/characters/linxue`,
-          priority: 10,
-        },
-      ],
-    };
-    const indexUrl = URL.createObjectURL(new Blob([JSON.stringify(shortIndex)], { type: 'application/json' }));
-
-    Reflect.deleteProperty(window, 'Highlight');
-    await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
-    await (window as Window & {
-      DaoYuanTermWidget: {
-        install: (options: Record<string, unknown>) => Promise<void> | void;
-      };
-    }).DaoYuanTermWidget.install({
-      root: document.body,
-      version: 'v52',
-      origin: window.location.origin,
-      indexUrl,
-      scanRules: {
-        roots: [{
-          match: { type: 'selector', value: '#stream-mes .mes_text' },
-          eligibility: 'any',
-        }],
-        skip: [
-          {
-            match: {
-              type: 'selector',
-              value: 'a, button, code, input, kbd, noscript, option, pre, samp, script, select, style, textarea',
-            },
-            mode: 'closest-ancestor',
-          },
-          {
-            match: {
-              type: 'selector',
-              value: '[data-daoyuan-term-ignore], [aria-hidden="true"], [contenteditable]:not([contenteditable="false"])',
-            },
-            mode: 'closest-ancestor',
-          },
-          {
-            match: { type: 'tag-prefix', value: 'dao-' },
-            mode: 'closest-ancestor',
-          },
-        ],
-      },
-      tavernBridge: bridge,
-    });
-  });
+  await installStreamingWidgetFixture(page, { forceInteractiveFallback: true });
 
   // Drive stream steps in-page so MutationObserver + scheduler settle in the same turn
   // as DOM writes (matches Tavern token-after-DOM more closely than split Playwright evaluates).
@@ -436,10 +446,15 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
         });
       });
     };
-    bridge.emit('generation_ended', 99);
+    // SillyTavern core currently emits chat.length, not the zero-based mesid.
+    bridge.emit('generation_ended', 100);
     await settle();
   });
   await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女');
+  await page.locator('#stream-mes dao-term').first().click();
+  await expect(page.locator('dao-term-popover')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dao-term-popover')).toHaveCount(0);
 
   // Non-pure-append rollback rewrites the message root only.
   await page.evaluate(async () => {
@@ -462,6 +477,115 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
   });
   await expect(page.locator('#stream-mes dao-term')).toHaveCount(1);
   await expect(page.locator('#stream-mes dao-term').first()).toHaveText('林雪');
+});
+
+test('Tavern widget makes CSS-painted terms interactive before MVU post-response work finishes', async ({ page }) => {
+  await installStreamingWidgetFixture(page);
+
+  const supportsCustomHighlights = await page.evaluate(() => (
+    typeof (window as Window & { Highlight?: unknown }).Highlight === 'function'
+    && Boolean((CSS as unknown as { highlights?: unknown }).highlights)
+  ));
+  test.skip(!supportsCustomHighlights, 'CSS Custom Highlight API is unavailable');
+
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
+    const body = document.querySelector('#stream-mes .mes_text');
+    if (!body) {
+      throw new Error('Missing stream message body');
+    }
+
+    bridge.emit('stream_token_received');
+    body.textContent = '林雪说了很久';
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          setTimeout(() => resolve(), 0);
+        });
+      });
+    });
+  });
+
+  const transient = await page.evaluate(() => {
+    const registry = (CSS as unknown as {
+      highlights: Map<string, { size: number }>;
+    }).highlights;
+    const names = Array.from(registry.keys()).filter((name) => name.startsWith('dao-stream-'));
+    return {
+      daoTermCount: document.querySelectorAll('#stream-mes dao-term').length,
+      paintedRangeCount: names.reduce((total, name) => total + (registry.get(name)?.size ?? 0), 0),
+    };
+  });
+  expect(transient).toEqual({
+    daoTermCount: 0,
+    paintedRangeCount: 1,
+  });
+
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
+
+    // The completed message is mesid=99; current SillyTavern emits chat.length=100.
+    // MVU's awaited MESSAGE_RECEIVED work has not completed or rerendered anything yet.
+    bridge.emit('generation_ended', 100);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          setTimeout(() => resolve(), 0);
+        });
+      });
+    });
+  });
+
+  const interactive = await page.evaluate(() => {
+    const registry = (CSS as unknown as {
+      highlights: Map<string, { size: number }>;
+    }).highlights;
+    const names = Array.from(registry.keys()).filter((name) => name.startsWith('dao-stream-'));
+    return {
+      daoTermCount: document.querySelectorAll('#stream-mes dao-term').length,
+      paintedRangeCount: names.reduce((total, name) => total + (registry.get(name)?.size ?? 0), 0),
+    };
+  });
+  expect(interactive).toEqual({
+    daoTermCount: 1,
+    paintedRangeCount: 0,
+  });
+
+  const term = page.locator('#stream-mes dao-term');
+  await expect(term).toHaveCount(1);
+  await term.click();
+  await expect(page.locator('dao-term-popover')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dao-term-popover')).toHaveCount(0);
+
+  // MVU's eventual affected-message refresh replaces the interactive wrapper.
+  // The inactive message must reconcile back to interactive DOM, not CSS paint.
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
+    const body = document.querySelector('#stream-mes .mes_text');
+    if (!body) {
+      throw new Error('Missing stream message body');
+    }
+    body.textContent = '林雪完成了变量更新';
+    bridge.emit('character_message_rendered', 99);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          setTimeout(() => resolve(), 0);
+        });
+      });
+    });
+  });
+
+  await expect(term).toHaveCount(1);
+  await term.click();
+  await expect(page.locator('dao-term-popover')).toBeVisible();
 });
 
 test('Tavern widget inherits host text color while styling character and lore underlines', async ({ page }) => {

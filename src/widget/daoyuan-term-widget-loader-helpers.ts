@@ -19,6 +19,9 @@ export function createTavernBridgeFromWindow(sourceWindow: Window): TavernBridge
   if (typeof source.eventOn === 'function') {
     bridge.eventOn = source.eventOn as TavernBridge['eventOn'];
   }
+  if (typeof source.eventMakeFirst === 'function') {
+    bridge.eventMakeFirst = source.eventMakeFirst as TavernBridge['eventMakeFirst'];
+  }
   if (isRecord(source.tavern_events)) {
     bridge.tavern_events = source.tavern_events;
   }

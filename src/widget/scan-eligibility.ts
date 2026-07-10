@@ -3,6 +3,7 @@ import type { ScanRootEligibility } from './scan-rules';
 export type TavernBridge = {
   tavern_events?: Record<string, unknown>;
   eventOn?: (eventName: string, listener: (...args: unknown[]) => void) => { stop?: () => void } | void;
+  eventMakeFirst?: (eventName: string, listener: (...args: unknown[]) => void) => { stop?: () => void } | void;
   retrieveDisplayedMessage?: (messageId: number) => unknown;
   getChatMessages?: (
     messageId: number,

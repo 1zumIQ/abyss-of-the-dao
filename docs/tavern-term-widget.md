@@ -5,9 +5,10 @@ This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a 
 ## Streaming Presentation Contract
 
 - While a reply is still streaming, modern browsers use the CSS Custom Highlight API as a transient paint-only layer. This keeps the host's repeatedly replaced message DOM untouched.
-- When generation ends, stops, or the message is otherwise reconciled, the paint layer is cleared and the final matches are hydrated once into interactive `dao-term` elements with popovers and keyboard focus behavior.
+- As soon as SillyTavern marks the visible reply complete, the paint layer is cleared and final matches are hydrated into interactive `dao-term` elements with popovers and keyboard focus behavior. Awaited post-response work such as MVU variable analysis may continue afterward without keeping terms non-interactive.
 - The transient paint layer is intentionally non-interactive. Hosts without CSS Custom Highlight support automatically fall back to interactive DOM highlighting during the stream.
 - `STREAM_TOKEN_RECEIVED` is treated only as a pre-write lifecycle signal and does not guarantee that SillyTavern's FPS gate will write the DOM. The current paint stays visible as a front buffer until the message `MutationObserver` produces the next post-write snapshot, so token arrival neither clears the underline nor causes a redundant pre-write scan.
+- `GENERATION_ENDED` payloads are treated as host hints rather than trusted message ids. The runtime resolves the active stream against a live root and supports both exact ids and SillyTavern's current end-exclusive `chat.length` value; it never falls back to an unrelated latest message. Tavern Helper's first-priority subscription API is used when available so this interactive commit is not queued behind slow extension work.
 - SillyTavern `span.text_segment` leaves are normalized inside the same semantic walker as ordinary content, at any Markdown nesting depth. Whitespace, skip attributes, semantic boundaries, custom scan rules, and safety budgets therefore keep one shared contract instead of using a separate flat-DOM parser.
 
 ## Embed Surface Contract

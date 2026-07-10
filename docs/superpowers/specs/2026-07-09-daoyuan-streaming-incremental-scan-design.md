@@ -76,7 +76,8 @@ The implementation must match SillyTavern's actual runtime behavior.
 
 - `STREAM_TOKEN_RECEIVED` fires before Tavern writes the new `.mes_text` HTML.
 - `eventSource.emit()` awaits listeners, so heavy DOM work inside the token listener delays Tavern's own DOM write.
-- `GENERATION_ENDED` emits the final message id.
+- SillyTavern core currently emits `GENERATION_ENDED` from `hideStopButton()` with `chat.length`. For a zero-based final message id `n`, that payload is normally the end-exclusive value `n + 1`; compatible hosts may instead provide `n` directly.
+- On the streaming completion path, SillyTavern emits that generation boundary before it awaits `MESSAGE_RECEIVED`. MVU performs its optional second-model analysis from the awaited `MESSAGE_RECEIVED` listener and may rerender the message only after that work completes.
 - `GENERATION_STOPPED` does not emit a message id.
 
 ### DOM rewrite model
@@ -91,6 +92,8 @@ The implementation must match SillyTavern's actual runtime behavior.
 2. Raw token text is not the stable matching truth source.
 3. DOM identity cannot be the primary streaming state key.
 4. Incremental logic must tolerate host-driven wrapper churn without silently changing matching semantics.
+5. A generation-end payload is an untrusted message-id hint, not a durable state key.
+6. The final visible body must become interactive at the validated generation boundary; post-response work such as MVU must not extend the paint-only phase.
 
 ## Chosen Approach
 
@@ -101,7 +104,7 @@ Use one unified `snapshot -> match -> apply` pipeline for:
 - stream incremental updates
 - message-level fallback after rollback or drift
 
-The runtime will be split into seven focused layers:
+The runtime will be split into nine focused layers:
 
 1. **Matcher capability layer**
    - existing term matcher plus explicit capability metadata
@@ -113,10 +116,14 @@ The runtime will be split into seven focused layers:
    - idempotent region unwrap/reapply that preserves host HTML as much as possible
 5. **Tavern event bridge**
    - Tavern event subscription and cleanup only
-6. **Message binding resolver**
+6. **Generation finalization target resolver**
+   - normalize host end signals against active stream state and live message roots
+7. **Message binding resolver**
    - message id discovery and message root resolution only
-7. **Snapshot scheduler**
+8. **Snapshot scheduler**
    - after-DOM snapshot batching, fallback orchestration, and final flush
+9. **Streaming presentation adapter**
+   - transient CSS paint while text is unstable, interactive DOM after finalization
 
 This is the durable refactor line. The existing `dom-scanner.ts` style `TreeWalker + replaceTextNode()` path must no longer remain the long-term final DOM write path for streaming or non-streaming message highlighting.
 
@@ -332,13 +339,41 @@ Required shape:
 ```ts
 type StreamEventBridge = {
   onToken(listener: () => void): Stop;
-  onEnded(listener: (messageId: number) => void): Stop;
+  onEnded(listener: (signal: { messageIdHint?: number }) => void): Stop;
   onStopped(listener: () => void): Stop;
   onMessageInvalidated(listener: (messageId: number) => void): Stop;
 };
 ```
 
-### 7. Message binding resolver
+Rules:
+
+- `messageIdHint` must remain explicitly untrusted at this boundary.
+- When Tavern Helper exposes `eventMakeFirst`, the generation-end listener must use it so a slow earlier extension listener cannot postpone the interactive commit. Hosts with only `eventOn` keep the normal subscription fallback.
+- The bridge must not subtract one, inspect DOM, or choose the final message. Target resolution belongs to the next layer.
+
+### 7. Generation finalization target resolver
+
+Introduce a dedicated finalization target resolver. Suggested file name:
+
+- `src/widget/generation-finalization-target.ts`
+
+Responsibilities:
+
+- combine the untrusted event hint with the controller-owned active stream id
+- recognize both exact-id and end-exclusive-id host contracts
+- validate every candidate against a live message root
+- fail closed instead of redirecting a missing target into the latest eligible message
+
+Resolution order:
+
+1. active stream id when the hint is absent, exact, or exactly one greater
+2. exact event hint
+3. end-exclusive event hint minus one
+4. active stream id as a root-validated recovery candidate
+
+An unrelated stale active id must not override an exact live event target. A detached target must clear its own transient state without hydrating another message.
+
+### 8. Message binding resolver
 
 Introduce a dedicated binding resolver. Suggested file names:
 
@@ -376,7 +411,7 @@ Rules:
 - `latestEligibleRoot()` is only a compatibility fallback when no message id can be discovered.
 - Once a message id is discovered for a fallback root, runtime state must migrate to `messageId`-keyed state.
 
-### 8. Snapshot scheduler
+### 9. Snapshot scheduler
 
 Introduce a snapshot scheduler. Suggested file names:
 
@@ -473,13 +508,14 @@ This is the true tail increment behavior.
 
 ### Final flush
 
-`GENERATION_ENDED(messageId)` is the canonical final flush trigger.
+The validated `GENERATION_ENDED` signal is the canonical final flush trigger. Its raw payload must first pass through the generation finalization target resolver.
 
 On final flush:
 
 - the engine re-evaluates the remaining unstable suffix
 - all remaining valid matches may commit
 - stream state for that message becomes inactive
+- the CSS Custom Highlight paint is cleared and interactive `dao-term` DOM is committed before awaited post-response work such as MVU completes
 
 ### Stop handling
 
@@ -490,7 +526,7 @@ It may:
 - clear adapter-local active-stream bookkeeping
 - request a best-effort reconcile for the currently tracked message if one exists
 
-It must not replace `GENERATION_ENDED(messageId)` as the canonical final flush contract.
+It must not replace the validated `GENERATION_ENDED` boundary as the canonical final flush contract.
 
 ## Fallback Model
 
@@ -630,6 +666,8 @@ Widget/runtime tests must cover:
 - after-DOM mutation scheduling before snapshot extraction
 - `MESSAGE_UPDATED`, `MESSAGE_EDITED`, `MESSAGE_SWIPED`
 - `GENERATION_ENDED`
+- exact-id and end-exclusive `chat.length` generation-end payloads
+- CSS paint becoming interactive DOM before a delayed MVU-style post-response rerender
 - `GENERATION_STOPPED`
 
 Playwright coverage must simulate real Tavern-like behavior, including:
