@@ -21,6 +21,7 @@ import { useGalleryFilters } from './gallery/useGalleryFilters';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
 import { useApplauseBulkConsumer, useApplauseStore } from './ApplauseProvider';
+import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -28,7 +29,15 @@ interface GalleryClientProps {
   initialShareToastMessage?: string;
 }
 
-export function GalleryClient({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
+export function GalleryClient(props: GalleryClientProps) {
+  return (
+    <ApplauseCoreBoundary>
+      <GalleryClientContent {...props} />
+    </ApplauseCoreBoundary>
+  );
+}
+
+function GalleryClientContent({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const weeklyRanking = useApplauseBulkConsumer();
   const applauseStore = useApplauseStore();
   const router = useRouter();

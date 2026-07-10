@@ -1,4 +1,4 @@
-import type { ApplauseCharacterSnapshot } from './client-store';
+import type { ApplauseCharacterSnapshot } from './client-store-contract';
 
 const fullFormatter = new Intl.NumberFormat('zh-CN');
 

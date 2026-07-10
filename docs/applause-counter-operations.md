@@ -50,13 +50,15 @@ Vercel-CDN-Cache-Control: public, s-maxage=60
 pnpm test:applause:redis
 ```
 
-该测试读取本地未跟踪的 `.env.local` 中 `KV_REST_API_*`，使用随机临时命名空间，并只清理本次测试创建的精确键；默认 `pnpm test` 不连接外部服务。
+该测试读取本地未跟踪的 `.env.local` 中 `KV_REST_API_*`，使用随机临时命名空间，验证并发累计、精确滑窗解禁、唯一 SHA 的首次 `NOSCRIPT → EVAL` 与后续 warm `EVALSHA`，并只清理本次测试创建的精确数据键；它不会执行全局 `SCRIPT FLUSH`，默认 `pnpm test` 不连接外部服务。
 
 ## 成本边界
 
 - 批量 GET 无论返回多少活跃人物都只执行一次 `HMGET`；单人物 GET 同样只执行一次 `HMGET`。
 - CDN 以 `s-maxage=60` 共享成功 GET，不再在 30 秒时提前后台回源；在持续访问下，每个 POP 的常态 Function/KV 回源频率约减半，同时数据年龄上限仍为约 60 秒。
-- 每批 POST 固定为一次 REST 往返；Lua 内稳定执行 `EVAL + TIME + 2 GET + HMGET + 2 SET + HSET = 8` 条 Redis 命令，人物数不会线性增加命令数。
+- 每批 POST 是一次逻辑原子脚本操作。warm 路径只发一个外部 `EVALSHA` command/request；仅当 Upstash 明确返回 `NOSCRIPT` 时，cold 路径才追加恰好一个 `EVAL`。若 `B` 是 POST 批次数、`C` 是服务端脚本 cache miss 次数，则外部 Redis commands/requests 为 `B + C`，Vercel Function 冷启动本身不增加 `C`。
+- 成功 Lua 内部稳定执行 `TIME + 2 GET + HMGET + 2 SET + HSET = 7` 个内部调用；它们不应与外部 REST/request 或 Upstash 按 command 计费口径混为八条请求。warm 优化不降低每批的一条 command 费用，主要减少 Function 到 Upstash 的请求体、序列化和时延；cold miss 暂时多一条 command。
+- 2026-07-11 使用随机 Development 临时键、单人物批次交替采样 `8` 次：直接 `EVAL` 请求体 `12,987B`，warm `EVALSHA` 请求体 `373B`，每批减少 `12,614B / 97.13%`；中位时延从 `70.42ms` 降至 `60.91ms`（减少 `9.51ms / 13.50%`）。时延只代表当次本地到已配置 Upstash 的网络快照，不是 SLA；请求体节省来自固定 Lua source 与 SHA 的差值，更适合作为持续比较基线。
 - Redis 故障时实例熔断 30 秒并只放行一个恢复探针；相同应用 `503` 日志也按分类在实例内去重 30 秒，避免故障期间继续放大 KV、Function 时长和日志费用。
 - 平台层占用五条自定义 Firewall 规则，其中两条是 Rate Limit；命中 deny/rate limit 的恶意流量不会进入应用 Lua。未启用额外 Analytics、事件表、队列或第二个 Redis 资源。
 

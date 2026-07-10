@@ -2,30 +2,34 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import {
-  ApplauseStore,
-  type ApplauseCharacterSnapshot,
-  type ApplauseGlobalSnapshot,
-  type ApplauseWeeklyRankingSnapshot,
-} from '../applause/client-store';
+import type {
+  ActivateApplauseStore,
+  ApplauseCharacterSnapshot,
+  ApplauseGlobalSnapshot,
+  ApplauseStorePort,
+  ApplauseWeeklyRankingSnapshot,
+} from '../applause/client-store-contract';
+import { InertApplauseStore } from '../applause/inert-client-store';
 import {
   APPLAUSE_FEEDBACK_ANNOUNCE_EVENT,
   type ApplauseFeedbackAnnouncementDetail,
 } from '../applause/feedback-events';
 
-const ApplauseContext = createContext<ApplauseStore | null>(null);
+const isolatedApplauseStore = new InertApplauseStore();
+const ApplauseContext = createContext<ApplauseStorePort>(isolatedApplauseStore);
+const ApplauseActivationContext = createContext<ActivateApplauseStore>(
+  () => isolatedApplauseStore,
+);
 // Isolated component tests and static render helpers do not mount the root layout.
-// The fallback never starts lifecycle listeners; real pages always receive the root provider store.
-const isolatedApplauseStore = new ApplauseStore();
-isolatedApplauseStore.ensureBulk = () => Promise.resolve();
-isolatedApplauseStore.ensureCharacter = () => Promise.resolve();
-isolatedApplauseStore.ensureStats = () => Promise.resolve();
+// The fallback is intentionally inert; real pages install the core through a consumer boundary.
 
 export function ApplauseProvider({
   children,
@@ -33,23 +37,38 @@ export function ApplauseProvider({
   enableLifecycle = true,
 }: {
   children: ReactNode;
-  store?: ApplauseStore;
+  store?: ApplauseStorePort;
   enableLifecycle?: boolean;
 }) {
-  const [ownedStore] = useState(() => new ApplauseStore());
-  const store = providedStore ?? ownedStore;
+  const [store, setStore] = useState<ApplauseStorePort>(
+    () => providedStore ?? new InertApplauseStore(),
+  );
+  const activeStoreRef = useRef<ApplauseStorePort | undefined>(providedStore);
+  const activate = useCallback<ActivateApplauseStore>((factory) => {
+    if (activeStoreRef.current) return activeStoreRef.current;
+    const activeStore = factory();
+    activeStoreRef.current = activeStore;
+    setStore(activeStore);
+    return activeStore;
+  }, []);
 
   useEffect(() => (
     enableLifecycle ? store.startLifecycle() : undefined
   ), [enableLifecycle, store]);
 
   return (
-    <ApplauseContext.Provider value={store}>
-      {children}
-      <ApplauseFeedbackLiveRegion />
-      <ApplauseNoticeViewport />
-    </ApplauseContext.Provider>
+    <ApplauseActivationContext.Provider value={activate}>
+      <ApplauseContext.Provider value={store}>
+        {children}
+        <ApplauseFeedbackLiveRegion />
+        <ApplauseNoticeViewport />
+      </ApplauseContext.Provider>
+    </ApplauseActivationContext.Provider>
   );
+}
+
+export function useActivateApplauseStore(): ActivateApplauseStore {
+  return useContext(ApplauseActivationContext);
 }
 
 function ApplauseFeedbackLiveRegion() {
@@ -76,9 +95,8 @@ function ApplauseFeedbackLiveRegion() {
   );
 }
 
-export function useApplauseStore(): ApplauseStore {
-  const store = useContext(ApplauseContext);
-  return store ?? isolatedApplauseStore;
+export function useApplauseStore(): ApplauseStorePort {
+  return useContext(ApplauseContext);
 }
 
 export function useApplauseCharacter(characterId: number): ApplauseCharacterSnapshot {

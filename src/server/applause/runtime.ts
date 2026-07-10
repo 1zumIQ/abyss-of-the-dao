@@ -2,8 +2,10 @@ import 'server-only';
 
 import { Redis } from '@upstash/redis';
 import { getApplauseSourceIdentifier, readApplauseRuntimeConfig, type ApplauseRuntimeConfig } from './config';
+import { createRedisOperationDeadline } from './redis-operation-deadline';
 import { createApplauseStorageKeyspace } from './storage-keys';
 import { UpstashApplauseRepository, type ApplauseRepository } from './store';
+import { createApplauseWriteExecutor } from './write-script-executor';
 
 export type ApplauseRuntimeServices = {
   config: ApplauseRuntimeConfig;
@@ -28,18 +30,23 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
   const signature = configSignature(config);
   if (cachedServices && cachedSignature === signature) return cachedServices;
 
+  const deadline = createRedisOperationDeadline(2_000);
   const redis = new Redis({
     url: config.redisUrl,
     token: config.redisToken,
     retry: { retries: 0 },
-    signal: () => AbortSignal.timeout(2000),
+    signal: deadline.signal,
+    enableAutoPipelining: false,
     enableTelemetry: false,
   });
+  const writeExecutor = createApplauseWriteExecutor(redis);
 
   cachedServices = {
     config,
     repository: new UpstashApplauseRepository(redis, {
       keyspace: createApplauseStorageKeyspace(config.environment),
+      writeExecutor,
+      runRedisOperation: deadline.run,
     }),
     identifySource(header) {
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);

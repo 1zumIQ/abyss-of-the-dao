@@ -57,6 +57,7 @@ import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseCharacterConsumer } from './ApplauseProvider';
+import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
@@ -253,7 +254,15 @@ export function MissingCharacterModalShell({
   );
 }
 
-export function CharacterModalShell({
+export function CharacterModalShell(props: CharacterModalShellProps) {
+  return (
+    <ApplauseCoreBoundary>
+      <CharacterModalShellContent {...props} />
+    </ApplauseCoreBoundary>
+  );
+}
+
+function CharacterModalShellContent({
   character,
   version,
   linkableCharacters,

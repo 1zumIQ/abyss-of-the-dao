@@ -264,6 +264,33 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   });
 
+  it('honors two-bucket write cooldowns while retaining the 24h read cooldown cap', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const writeEnv = new FakeClientEnvironment();
+    writeEnv.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST'
+        ? new Response('rate', { status: 429, headers: { 'Retry-After': '200000' } })
+        : jsonResponse(singleBody(character))
+    ));
+    const writeStore = new ApplauseStore(writeEnv.value);
+    await writeStore.ensureCharacter(character.characterId);
+    writeStore.applaud(character.characterId);
+    await writeEnv.advance(1_000);
+
+    expect(writeStore.getGlobalSnapshot().writeDisabledUntilMono).toBe(172_801_000);
+
+    const readEnv = new FakeClientEnvironment();
+    readEnv.fetchMock.mockResolvedValue(new Response('rate', {
+      status: 429,
+      headers: { 'Retry-After': '200000' },
+    }));
+    const readStore = new ApplauseStore(readEnv.value);
+    await readStore.ensureCharacter(character.characterId);
+
+    expect(readStore.getGlobalSnapshot().readDisabledUntilMono).toBe(86_400_000);
+    expect(readStore.getGlobalSnapshot().writeDisabled).toBe(false);
+  });
+
   it('keeps POST available when a GET is rate limited', async () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];

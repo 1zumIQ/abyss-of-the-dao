@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { APPLAUSE_SCHEMA_VERSION, type ApplauseErrorCode } from '../../applause/contracts';
+import {
+  APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
+  APPLAUSE_SCHEMA_VERSION,
+  type ApplauseErrorCode,
+} from '../../applause/contracts';
 import { getBeijingPeriods } from '../../applause/periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -50,7 +54,10 @@ const defaultDependencies = {
 } satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
 
 function retryAfterSeconds(retryAfterMs: number): number {
-  return Math.min(86400, Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  return Math.min(
+    APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
+    Math.max(1, Math.ceil(retryAfterMs / 1000)),
+  );
 }
 
 function hasQueryParameters(request: Request): boolean {

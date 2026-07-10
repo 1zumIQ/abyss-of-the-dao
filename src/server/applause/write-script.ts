@@ -133,18 +133,75 @@ local function normalize_sliding(state, offset, bucket)
   return current_value, previous_value, false
 end
 
+local function sliding_allowed_at_offset(current_value, previous_value, offset, window, increment, limit)
+  local previous_weight = 1 - (offset / window)
+  return current_value + previous_value * previous_weight + increment <= limit
+end
+
+local function first_allowed_sliding_offset(current_value, previous_value, window, increment, limit)
+  if increment > limit or current_value + increment > limit then
+    return nil
+  end
+  if previous_value == 0 then
+    return 0
+  end
+  local excess = current_value + previous_value + increment - limit
+  if excess <= 0 then
+    return 0
+  end
+  local offset = math.min(window, math.max(0, math.ceil((excess / previous_value) * window)))
+  while offset < window
+    and not sliding_allowed_at_offset(current_value, previous_value, offset, window, increment, limit) do
+    offset = offset + 1
+  end
+  while offset > 0
+    and sliding_allowed_at_offset(current_value, previous_value, offset - 1, window, increment, limit) do
+    offset = offset - 1
+  end
+  return offset
+end
+
+local function sliding_retry_at(current_value, previous_value, now, window, increment, limit)
+  local bucket = math.floor(now / window)
+  local bucket_start = bucket * window
+  local offset = now - bucket_start
+  if sliding_allowed_at_offset(current_value, previous_value, offset, window, increment, limit) then
+    return now, false
+  end
+
+  local current_bucket_offset = first_allowed_sliding_offset(
+    current_value, previous_value, window, increment, limit
+  )
+  if current_bucket_offset ~= nil then
+    return bucket_start + current_bucket_offset, false
+  end
+
+  local next_bucket_offset = first_allowed_sliding_offset(
+    0, current_value, window, increment, limit
+  )
+  if next_bucket_offset == nil then
+    return nil, true
+  end
+  return bucket_start + window + next_bucket_offset, false
+end
+
 local function consume_sliding(state, offset, now, window, increment, limit)
   local bucket = math.floor(now / window)
   local current_value, previous_value, invalid = normalize_sliding(state, offset, bucket)
   if invalid then
     return nil, 0, true
   end
-  local previous_weight = 1 - ((now % window) / window)
-  if current_value + previous_value * previous_weight + increment > limit then
-    return false, (bucket + 1) * window, false
+  local retry_at, retry_invalid = sliding_retry_at(
+    current_value, previous_value, now, window, increment, limit
+  )
+  if retry_invalid then
+    return nil, 0, true
+  end
+  if retry_at > now then
+    return false, retry_at, false
   end
   state[offset + 1] = current_value + increment
-  return true, (bucket + 1) * window, false
+  return true, now, false
 end
 
 local function consume_fixed(state, offset, now, window, increment, limit)
@@ -270,9 +327,27 @@ local delta_24h_allowed, delta_24h_reset, delta_24h_invalid = consume_sliding(
 if delta_10s_invalid or delta_10m_invalid or delta_24h_invalid then
   return { FAILURE }
 end
-if not delta_10s_allowed then denied_reset = math.max(denied_reset, delta_10s_reset) end
-if not delta_10m_allowed then denied_reset = math.max(denied_reset, delta_10m_reset) end
-if not delta_24h_allowed then denied_reset = math.max(denied_reset, delta_24h_reset) end
+if not delta_10s_allowed or not delta_10m_allowed or not delta_24h_allowed then
+  local source_write_retry, source_write_retry_invalid = sliding_retry_at(
+    source[3], source[5], now, 10000, 1, source_write_limit
+  )
+  local delta_10s_retry, delta_10s_retry_invalid = sliding_retry_at(
+    source[7], source[9], now, 10000, total_delta, source_delta_10s_limit
+  )
+  local delta_10m_retry, delta_10m_retry_invalid = sliding_retry_at(
+    source[11], source[13], now, 600000, total_delta, source_delta_10m_limit
+  )
+  local delta_24h_retry, delta_24h_retry_invalid = sliding_retry_at(
+    source[15], source[17], now, 86400000, total_delta, source_delta_24h_limit
+  )
+  if source_write_retry_invalid or delta_10s_retry_invalid
+    or delta_10m_retry_invalid or delta_24h_retry_invalid then
+    return { FAILURE }
+  end
+  denied_reset = math.max(
+    source_write_retry, delta_10s_retry, delta_10m_retry, delta_24h_retry
+  )
+end
 if denied_reset > 0 then
   persist_limits(source, global)
   return { SOURCE_DENIED, retry_after_ms(denied_reset, now) }
