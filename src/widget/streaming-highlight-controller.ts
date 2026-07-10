@@ -580,17 +580,15 @@ export function createStreamingHighlightController(
     }
 
     activeStreamingMessageId = messageId;
-    // The host is about to replace this message DOM. Drop ranges while their
-    // boundary nodes are still connected so the subsequent host layout does not
-    // need to invalidate stale custom-highlight geometry.
-    options.streamPainter?.clear(messageId);
     const previous = states.get(messageId);
     if (previous && !previous.streamingActive) {
       states.set(messageId, { ...previous, streamingActive: true });
     }
-    // Bookkeeping only. STREAM_TOKEN_RECEIVED fires before the host DOM rewrite;
-    // MutationObserver is the authoritative post-commit signal. Scheduling a
-    // microtask here would scan stale DOM and then scan again after the mutation.
+    // Bookkeeping only. STREAM_TOKEN_RECEIVED fires before a possible host DOM
+    // rewrite; SillyTavern's FPS gate may skip that rewrite entirely. Keep the
+    // current CSS paint as the visible front buffer until a real mutation drives
+    // the next snapshot and atomically replaces it. Clearing here creates a
+    // user-visible gap; scanning here reads stale DOM and duplicates post-commit work.
   });
 
   const stopGenerationStarted = options.eventBridge.onGenerationStarted(() => {

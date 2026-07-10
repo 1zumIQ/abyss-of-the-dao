@@ -259,6 +259,33 @@ describe('streaming highlight controller + tavern adapter', () => {
     expect(paint).toHaveBeenCalled();
     expect(root.querySelector('dao-term')).toBeNull();
 
+    // A token arrives before SillyTavern mutates the message DOM. The current
+    // paint must remain visible through that gap and be replaced only after the
+    // authoritative post-write mutation is processed.
+    paint.mockClear();
+    clear.mockClear();
+    listeners.get('stream_token_received')?.('林雪说了很久以后');
+
+    expect(clear).not.toHaveBeenCalled();
+    expect(paint).not.toHaveBeenCalled();
+
+    root.textContent = '林雪说了很久以后';
+    controller.handleMutations([{
+      type: 'childList',
+      target: root,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(paint).toHaveBeenCalledTimes(1);
+    expect(clear).not.toHaveBeenCalled();
+
     listeners.get('generation_ended')?.(1);
     await flush();
 
