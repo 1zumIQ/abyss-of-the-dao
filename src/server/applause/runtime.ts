@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Redis } from '@upstash/redis';
 import { getApplauseSourceIdentifier, readApplauseRuntimeConfig, type ApplauseRuntimeConfig } from './config';
+import { createApplauseStorageKeyspace } from './storage-keys';
 import { UpstashApplauseRepository, type ApplauseRepository } from './store';
 
 export type ApplauseRuntimeServices = {
@@ -37,7 +38,9 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
 
   cachedServices = {
     config,
-    repository: new UpstashApplauseRepository(redis, config.environment),
+    repository: new UpstashApplauseRepository(redis, {
+      keyspace: createApplauseStorageKeyspace(config.environment),
+    }),
     identifySource(header) {
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);
     },

@@ -280,7 +280,7 @@ API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允
 
 成功响应使用 `200`，表示 Upstash 原子写脚本已经完成：
 
-服务端在请求开始时读取一次 UTC 时间；该同一个时间同时作为 `appliedAt`，并在 `Asia/Shanghai` 决定整批四个 period ID。`appliedAt` 是本次增量的逻辑归属时间，不是脚本完成时间；`200` 本身才表示 EVAL 已完成并返回全部结果。这样即使脚本跨越自然周期边界，返回 periods、客户端权威排序和桶归属仍使用同一时点，等待时间也会被新鲜度预算保守扣除。`applied` 必须保持请求 `increments` 的顺序，不能按 Redis 命令结果或人物 ID 重新排序。
+服务端在请求开始时读取一次 UTC 时间；该同一个时间同时作为 `appliedAt`，并在 `Asia/Shanghai` 决定整批四个统计 period ID。`appliedAt` 是本次增量的统计归属时间，不是脚本完成时间；`200` 本身才表示 EVAL 已完成并返回全部结果。来源与全站限流窗口不使用该应用墙钟，而由 Lua 在 Redis 真正开始执行时读取 Redis `TIME`，避免多区域请求乱序或实例时钟偏差把较晚到达的脚本误判成“时间倒退”。`applied` 必须保持请求 `increments` 的顺序，不能按 Redis 命令结果或人物 ID 重新排序。
 
 ```json
 {
@@ -343,8 +343,8 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 两个 GET 使用相同的短暂 Vercel CDN 缓存策略：
 
 - 成功响应明确设置 `Cache-Control: public, max-age=0, must-revalidate`。浏览器可以保存响应，但不能把它作为 fresh 响应直接复用，每次 HTTP 复用前都必须重新验证；本地 `60s` 内的应用状态复用不等于浏览器 HTTP cache 的 fresh 复用。
-- 成功响应明确设置 `Vercel-CDN-Cache-Control: public, s-maxage=30, stale-while-revalidate=30`，只控制 Vercel CDN。
-- Vercel CDN 新鲜期 `30s`，`stale-while-revalidate` 最多再允许 `30s`。
+- 成功响应明确设置 `Vercel-CDN-Cache-Control: public, s-maxage=60`，只控制 Vercel CDN。
+- Vercel CDN 新鲜期为 `60s`，不额外设置 `stale-while-revalidate`。这保留“响应最多约 60 秒旧”的上限，同时把每个 POP 的常态回源频率从约每 30 秒降为约每 60 秒。
 - 一次 GET 完成时，响应在正常缓存条件下可能包含最多约 `60s` 前的真实统计；该约束不等于页面会主动每 `60s` 获取新数据。
 - 客户端不得为正常 GET 添加 cachebuster、`cache: 'no-store'`、`Pragma: no-cache` 或其他绕过/强制同步重验证共享 CDN 的选项；使用浏览器默认请求缓存行为。
 - POST 成功后不主动清除 CDN；当前文档使用 POST 响应中的权威数字校准。
@@ -382,17 +382,19 @@ Preview 部署共享 Preview 测试计数，但不会污染 Production。
 
 Production V1 不执行任何计数 seed 或跨环境导入，所有活跃人物在对应 Redis 字段不存在时逻辑值为 `0`。GET 按活跃登记表在响应中补零但不预写空字段；只有第一次成功 POST 才创建该人物的总计和当期字段。Development、Preview 与本地产生的测试计数永久留在各自命名空间，不复制到 Production。
 
+Redis REST 连接只读取 Vercel KV 注入的 `KV_REST_API_URL` 与 `KV_REST_API_TOKEN`；不得读取 SDK 兼容别名 `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`，避免同一仓库存在两套含义相同但可能漂移的配置来源。Share 与 applause 服务共同遵守这一连接配置契约，但各自保持独立客户端与重试策略。
+
 来源 HMAC 密钥使用固定环境变量名 `APPLAUSE_IP_HMAC_SECRET`，其值为标准 Base64 编码的随机字节。Production、Preview 与 Development 必须分别配置不同的至少 `32` 个随机字节，不得跨环境复用；密钥只允许存在于 Vercel Secret 环境变量和本地未跟踪环境文件中。
 
 ### 6.1.1 配置缺失
 
 - Redis 客户端必须懒初始化，`next build` 不得因为缺少运行时环境变量失败。
-- Production、Preview 与 Development 在缺少 Upstash 凭据或 HMAC 密钥时都 fail closed，API 返回 `503 no-store`。
+- Production、Preview 与 Development 在缺少 `KV_REST_API_URL`、`KV_REST_API_TOKEN` 或 HMAC 密钥时都 fail closed，API 返回 `503 no-store`。
 - `VERCEL_ENV` 缺失或不是三个允许值时采用同一 fail-closed 语义；测试必须显式注入环境，禁止任何生产模式自动回退。
 - `APPLAUSE_IP_HMAC_SECRET` 必须在运行时解码并验证至少 `32` 字节；空值、格式错误或长度不足与缺失配置相同，返回 `503 + Retry-After: 60`，不能退回普通哈希、明文 IP 或硬编码默认值。
 - 不自动使用内存计数器，不把配置错误或服务不可用伪装成零。
 - 页面其他静态功能继续可用，点赞区域进入不可用状态。
-- 自动化测试通过显式注入假存储运行，不连接真实 Upstash。
+- 默认单元测试通过显式注入假存储运行；另有显式 opt-in 的 provider contract 测试使用唯一临时命名空间连接真实 KV，执行完整 Lua，并在结束时精确删除测试键。
 - GET 计数读取与 POST 原子写入的单次截止时间均为 `2s`。使用单一、服务端懒初始化且零重试的 Redis 客户端，并通过每次请求新建的 `AbortSignal` 真正取消超时网络操作。
 
 ### 6.2 计数键
@@ -421,14 +423,14 @@ y:{YYYY}:{characterId}
 - 批量 GET 对 `t:{characterId}` 字段执行一次 `HMGET`，并以当前活跃人物目录补齐零值；Redis 中退役人物字段保留但不返回。
 - Redis 字段不存在是合法零值；读取层只对“字段不存在”补 `0`，不能把类型错误、非整数、负数或不安全整数当作零。补零不写回 Redis。
 - 单人物 GET 对当前日、周、月、年与总计五个字段执行一次 `HMGET`。单条 Redis 命令天然来自同一执行时点，不再需要 `MULTI` 或 Pipeline。
-- POST 只执行一次服务端 `EVAL`。同一脚本依次完成来源请求窗口、全站请求熔断、来源三个增量窗口、全站增量熔断、最多 `50 × 5 = 250` 个计数字段预检和整批累计；应用层不得在限流与计数之间发起第二次 Redis 请求。
+- POST 只执行一次服务端 `EVAL`。同一脚本先读取一次 Redis `TIME`，再依次完成来源请求窗口、全站请求熔断、来源三个增量窗口、全站增量熔断、最多 `50 × 5 = 250` 个计数字段预检和整批累计；应用层不得在限流与计数之间发起第二次 Redis 请求。
 - 脚本固定使用三个环境隔离的 `KEYS`：永久计数 Hash、当前 HMAC 来源的临时限流 String、全站临时限流 String。限流状态以版本化紧凑 JSON 数组保存，来源键 TTL 为 `48h + 1s`，全站键 TTL 为 `2m + 1s`；原始 IP、人物 ID 和 delta 不进入限流键或限流状态。
 - Lua 脚本必须在任何计数写入前完成请求参数、限流状态和全部计数字段验证：缺失计数字段视为 `0`；既有值必须是规范的非负十进制整数且不超过 `Number.MAX_SAFE_INTEGER`；每个 `old + delta` 也必须不超过该上限。任一计数类型错误、格式错误、负数、不安全或加法越界时，脚本返回稳定内部失败标记且整批计数零写入，API 映射为 `503 no-store + Retry-After: 60`。
 - 只有全部 `5 × N` 项预检通过后，脚本才用一次 `HSET field value ...` 写入所有新值，并按请求人物顺序返回每个人物五项新值。所有限流 `SET ... PX` 必须位于最终计数 `HSET` 之前，且 `HSET` 必须是脚本最后一条可能写入 Redis 的命令；这样任何后续失败都不会出现“计数已增加但限流状态未持久化”。
-- Redis 在 EVAL 执行期间不得穿插其他命令，因此限流判定、预检与累计之间没有 TOCTOU。成功单人物或多人物 POST 的稳定命令预算均为：`EVAL + 2 GET + HMGET + 2 SET + HSET = 7` 条 Redis 命令、一次 REST 往返；批次人物数不会线性增加 Redis 命令数。
+- Lua 声明 `#!lua flags=allow-key-locking`，并把脚本访问的三个键全部列入 `KEYS`；同一键空间内的限流判定、预检与累计之间没有 TOCTOU，同时不以全局锁阻塞共享 KV 中与 applause 无关的键。成功单人物或多人物 POST 的稳定命令预算均为：`EVAL + TIME + 2 GET + HMGET + 2 SET + HSET = 8` 条 Redis 命令、一次 REST 往返；批次人物数不会线性增加 Redis 命令数。
 - V1 直接使用单次 `EVAL`，不使用可能因 `NOSCRIPT` 再发一次请求的 `EVALSHA` fallback。脚本和返回值均受统一 Redis 客户端 `2s` 截止与零重试约束。
 - Applause 计数键只能由本服务及经过显式设计的数据迁移写入，禁止把人工随意修改 Redis 当作受支持操作。读取到负数、非整数、超出 JavaScript 安全整数范围或其他不变量破坏时必须返回 `503`，不能夹成零或部分成功。
-- 脚本预检失败不自动重试、补偿或改写；记录不含人物、delta、现值或请求体的结构化存储错误，后续修复必须经过人工检查和显式迁移。
+- 脚本预检失败不自动重试、补偿或改写；应用只记录不含人物、delta、现值、请求体或原始上游错误的稳定失败分类，后续修复必须经过人工检查和显式迁移。
 - Applause 必须使用自己的服务端懒初始化 Redis 客户端，并明确配置 `retry: { retries: 0 }` 与 `2s` 截止。不得复用或改变现有 Share 存储客户端的重试语义，也不得使用仍可能执行一次重试的模糊布尔配置。
 - 即使 Upstash 已完整执行 EVAL，响应在网络中丢失时 API 仍可能返回 `503`、客户端仍会撤回乐观值；服务端不得重放该请求。这属于“不保证成功”的既定边界。
 - 不保存单次点赞事件、原始 IP、浏览器指纹或可重放请求日志。
@@ -513,14 +515,14 @@ Vercel 自动 DDoS 缓解保持启用。新增三项 API 由两个 WAF Rate Limi
 
 #### 8.1.1 当前规则兼容性
 
-2026-07-10 只读检查结果：
+2026-07-10 应用并回读后的当前状态：
 
 - Firewall 已启用。
-- 现有自定义规则只有 `Block mainland China traffic`，动作为 `deny`。
+- 原有 `Block mainland China traffic` 规则仍为第一优先级，配置与 `deny` 动作未变化。
+- 本节五条 applause 规则已发布；三条保护规则 active，两条紧急停用规则 inactive。
 - Bot Protection 与部分 CRS 规则处于 `log`。
-- 新规则不得修改、重排或覆盖上述配置。
-- 新规则排在现有地区拒绝规则之后；现有地区拒绝仍优先执行。
-- Pro 当前 40 条自定义规则额度足够新增五条规则，其中三条默认 active、两条默认 inactive。
+- applause 规则排在现有地区拒绝规则之后；现有地区拒绝仍优先执行。
+- 后续幂等同步不得修改、重排或覆盖原有地区规则、Bot Protection、CRS 或 IP 配置。
 
 #### 8.1.2 WAF 配置清单
 
@@ -579,13 +581,13 @@ Vercel 自动 DDoS 缓解保持启用。新增三项 API 由两个 WAF Rate Limi
 
 紧急启停只允许按上述固定规则 ID 对 `active` 做增量 PATCH。启用或恢复后必须立即回读，确认目标环境状态正确、另一环境规则未变化，并从平台响应与无 Function 调用共同验证；不得临时扩大路径、修改既有地区规则或把规则改成 Persistent action。Production 只有在真实事故或用户明确授权时才可启用，常规验收不得启用。
 
-应用规则时必须：
+应用规则必须使用仓库的 `pnpm sync:applause:waf`：
 
-1. 重新读取 active Firewall config 与本清单比较。
-2. 变更必须幂等：先按规则名和完整规范化配置查找；完全一致时复用现有 rule ID，不得重复插入；同名但配置不同必须停止并人工核对。
-3. 使用增量 PATCH 逐条插入五条规则并保存每个新 rule ID 与配置版本，不能使用 PUT 覆盖整份配置；每次 PATCH 后重新读取 active config 再继续。两条紧急规则插入后必须保持 inactive。
-4. 任一后续规则插入、回读或验证失败时，只按本次保存的 rule ID 逆序删除本次新增规则，恢复变更前状态；不得删除或重建既有规则。
-5. 最终重新读取 active config，确认现有地区规则、Bot Protection 与 CRS 未变化。
+1. 默认只读 dry-run；先读取 active config，确认没有其他未发布草稿，再按规则名和完整规范化配置比较本清单。
+2. 完全一致时复用现有 rule ID，不得重复插入；同名但配置不同或重名时必须停止并人工核对。
+3. 只有显式 `pnpm sync:applause:waf --apply` 才逐条暂存缺失规则。暂存期间 active config 不变化，也不使用 PUT 覆盖整份配置。
+4. 发布前必须回读完整草稿，确认五条规则均精确匹配、两条紧急规则 inactive、原有规则及优先级未变；任一步失败则丢弃本次整份草稿。
+5. 校验通过后用一次 `firewall publish` 原子发布，并最终回读 active config；确认原有地区规则、Bot Protection、CRS、IP 配置和优先级未变化，且再次 dry-run 结果为 `5 reusable, 0 to add`。
 6. 验证五个新规则只匹配 applause 的合法 GET/HEAD/POST、非法方法或对应环境的紧急停用范围，且其他 `/api` 与页面请求不匹配。
 7. 保存应用前后的无敏感信息规则摘要；出现异常时结合 Firewall Audit Log 核对和回滚。
 
@@ -622,7 +624,7 @@ Vercel 自动 DDoS 缓解保持启用。新增三项 API 由两个 WAF Rate Limi
 
 来源超限返回 `429 + Retry-After`；全站熔断及其他应用层服务不可用均返回 `503 + Retry-After: 60`。
 
-GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范人物名，合法读取只执行一条 `HMGET`，并由 Vercel WAF 的 `IP + JA4 / 10s` 固定窗口、自动 DDoS 缓解与 `30s + 30s` CDN 共享缓存共同保护。这样恶意无效 GET 不消耗 Upstash，合法 CDN MISS 也只计一次 Redis 命令。
+GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范人物名，合法读取只执行一条 `HMGET`，并由 Vercel WAF 的 `IP + JA4 / 10s` 固定窗口、自动 DDoS 缓解与 `60s` CDN 共享缓存共同保护。这样恶意无效 GET 不消耗 Upstash，合法 CDN MISS 也只计一次 Redis 命令。
 
 阈值必须为正常官方客户端流量保留明确冗余：
 
@@ -637,21 +639,22 @@ GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范�
 - HMAC IP 的 POST 请求与三个增量限制使用滑动窗口；四个窗口打包在一个来源状态值中，但仍分别维护当前桶和前一桶，不把多个阈值降格成同一个计数器。
 - 来源增量的“天”窗口明确为滚动 `24h`，不是北京时间自然日；`20,000/天` 与 `5,000/天` 仅是展示写法。
 - 全站 POST 请求与全站点赞增量熔断使用固定窗口，并打包在一个全站状态值中。
-- 使用函数实例内的有界来源拒绝缓存，已收到 Redis 来源级拒绝的 HMAC identifier 在 reset 前直接返回同一 `429`，不再访问 Redis。缓存最多 `2,048` 项；写入时清理过期项，仍满时淘汰最早项。缓存淘汰只能导致下一次重新由 Redis 判定，不能放行已命中的缓存项。全站固定窗口熔断后也在当前实例缓存到该分钟窗口结束，期间直接返回 `503`，避免熔断流量继续消耗 Redis。
+- 使用函数实例内的有界来源拒绝缓存，已收到 Redis 来源级拒绝的 HMAC identifier 在剩余等待时间内直接返回同一 `429`，不再访问 Redis。缓存最多 `2,048` 项；写入时清理过期项，仍满时淘汰最早项。缓存淘汰只能导致下一次重新由 Redis 判定，不能放行已命中的缓存项。全站固定窗口熔断后也按脚本返回的剩余时间在当前实例缓存，期间直接返回 `503`，避免熔断流量继续消耗 Redis。所有本地到期判断使用单调时钟。
+- Redis 操作共享实例级故障熔断：首次 operational failure 后打开 `30s`，期间读写快速失败而不继续放大 KV 请求；到期只允许一个 half-open 探针，成功后关闭，失败则重新打开。熔断只改变失败成本，不把失败伪装成成功或零值。
 - 不启用 Upstash Analytics、Telemetry、动态阈值或保护扩展，避免任何与核心判定无关的命令和数据副本。
 - POST 固定执行顺序为：在内存中完成 `4KiB` 有界请求体读取与严格校验 → 检查实例内来源拒绝缓存 → 单次 EVAL 内按“来源请求 → 全站请求 → 来源三个增量窗口 → 全站增量 → 全部计数字段预检 → 持久化限流状态 → 最终 HSET 计数”执行。无效请求体和未知人物不得访问 Upstash。
 - EVAL 内采用保守扣减且不退款：来源请求已通过后若全站请求拒绝，仍保存来源请求消耗；全站请求已通过后若任一来源增量窗口拒绝，保存来源请求、全站请求及其他已允许来源窗口的消耗；来源窗口拒绝时不进入全站增量和计数写入。
 - GET 固定执行顺序为：校验查询参数与人物 → 懒初始化存储 → 单次 `HMGET`。无效 GET 不创建 Redis 客户端、不读取计数，也没有应用层 Redis limiter。
 - 任何 EVAL 超时、网络异常、畸形返回、限流状态损坏或计数字段损坏均 fail closed 为 `503 + Retry-After: 60`，POST 不重试、不补偿。来源明确超限才返回 `429`；全站明确超限仍映射为 `503`。
 - 限流键按环境隔离并固定为 `applause:v2:{environment}:rl:source:{HMAC-or-unknown}` 与 `applause:v2:{environment}:rl:global`。来源状态只保存计数桶，不保存人物、delta、请求体或原始 IP。
-- 多个来源窗口同时拒绝时，`Retry-After` 使用所有拒绝结果中最长的合法剩余时间；由 `ceil((resetAt - now) / 1000)` 计算且最少为 `1s`。若全站限制失败，仍按全站 `503 + Retry-After: 60` 返回。
+- 多个来源窗口同时拒绝时，Lua 使用 Redis `TIME` 计算所有拒绝结果中最长的合法剩余毫秒；应用由 `ceil(retryAfterMs / 1000)` 计算 `Retry-After` 且最少为 `1s`。若全站限制失败，仍按全站 `503 + Retry-After: 60` 返回。
 
 ### 8.5 可观测性与隐私
 
 - WAF 拦截通过 Vercel Firewall 面板观察。
 - 应用层不记录成功 applause GET/POST，不记录人物、delta、原始 IP、HMAC 标识、请求体、完整 URL/query 或可跨请求关联的访客 ID。
 - 应用层 `429` 固定随机采样 `1%` 的结构化日志，避免攻击流量放大日志成本；采样选择本身不能依据或输出来源标识。
-- 应用层 `503` 全量记录结构化错误，但字段只包含环境、路由、方法、失败阶段与错误代码。
+- 应用层 `503` 只记录严格字段白名单：环境、路由、规范化方法（`GET / HEAD / POST / OTHER`）、失败阶段与错误代码。同一实例内相同分类在 `30s` 内去重，响应仍逐次 fail closed，避免持续故障把日志量和费用放大。
 - 保持 Upstash Rate Limit Analytics 关闭。
 - 容量观察使用 Vercel 已有请求数、HTTP 状态码与 Function 时长指标。
 - “不保存原始 IP”限定为应用不复制或持久化。Vercel Firewall/平台仍会依照项目与服务商保留策略处理 IP、JA4、路径、状态和安全事件；本功能不新增 Log Drain 或二次副本。
@@ -678,12 +681,12 @@ GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范�
 ## 10.1 发布顺序
 
 1. 只在 `codex/like-counter` worktree 完成实现、自动化测试和本地浏览器验证。
-2. 不自动合并或推送 `dev`、`main`，也不在仅完成规格审查时创建 Vercel Secret。
-3. Preview 部署前，为 Development 与 Preview 分别生成并安全配置独立的 `APPLAUSE_IP_HMAC_SECRET`；不得在命令输出、日志或文档中回显值。
+2. 不自动合并或推送 `dev`、`main`。当前 Development、Preview 与 Production 已分别配置独立的 `APPLAUSE_IP_HMAC_SECRET`；任何轮换仍不得在命令输出、日志或文档中回显值。
+3. 当前五条 WAF 规则已按第 8.1 节发布并回读，三条保护规则 active、两条紧急规则 inactive；部署前 dry-run 必须继续显示配置完全复用。
 4. 用户确认本地结果后，才合并并推送 `dev`，触发 Vercel Preview。
-5. Preview 可访问后，一次性按第 8.1 节清单应用五条 WAF 规则：三条保护规则 active，两条分环境紧急停用规则 inactive；此时 Production 尚无 applause 代码，只回读规则与路径保护，不要求 API `200`。
+5. Preview 可访问后验证三条既有保护规则的路径与状态；不得重复创建规则。此时 Production 尚无 applause 代码，不要求 Production API `200`。
 6. Preview 阈值验证使用临时、受控且不落盘的 Deployment Protection bypass，并从非中国大陆出口执行；完成后立即撤销 bypass。无法满足任一条件时停止真实阈值验证，不能绕开既有地区拒绝规则。
-7. Preview 验证通过且用户确认进入 Production 后，先单独配置 Production 密钥，再发布 `main`；不得把 Preview 密钥复制到 Production。
+7. Preview 验证通过且用户确认进入 Production 后发布 `main`；Production 已使用独立密钥，不得用 Preview 值覆盖。
 8. `main` 部署完成后才执行 Production 正常 GET/HEAD `200` 冒烟；Production 不执行批量点赞或阈值压测。
 9. Production 不运行 seed，也不复制 Development/Preview 计数；首次读取的缺失字段按零返回，首次成功点赞才创建字段。
 
@@ -700,7 +703,7 @@ GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范�
 - `Content-Length` 早拒绝、无长度/伪造长度下的 `4,097` 字节流取消、非法 UTF-8、Content-Type 参数、非 identity 编码、空 increments 与未知字段校验。
 - 统一错误状态与 `Retry-After` 映射。
 - 七个公开错误 code 与状态映射固定；错误体不泄露字段详情、人物、请求片段、原始异常或上游响应。
-- 成功请求不产生日志，应用 `429` 固定 `1%` 无身份采样，`503` 使用严格字段白名单全量记录；测试断言原始 IP、HMAC、人物、delta、URL/query、请求体与原始 Error 不会进入日志。
+- 成功请求不产生日志，应用 `429` 固定 `1%` 无身份采样，`503` 使用严格字段白名单并按失败分类进行实例内 `30s` 去重；测试断言原始 IP、HMAC、人物、delta、URL/query、请求体与原始 Error 不会进入日志。
 - Upstash 临时限流键包含 HMAC identifier 且有窗口 TTL，永久人物聚合键不包含任何来源信息；Analytics 保持关闭。
 - 单次原子 EVAL 的 `2s` 与浏览器 `10s` 截止时间；任何超时或畸形脚本结果必须映射为 `503` 而不是成功。
 - 单脚本内多窗口保守扣减、固定检查顺序、最长来源 `Retry-After` 选择，以及后置失败不返还前置额度。
@@ -708,13 +711,15 @@ GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范�
 - HMAC 使用 SHA-256、密钥至少 `32` 字节且三环境不同；缺失、过短或非法密钥 fail closed，轮换只重置来源限流而不影响人物计数。
 - 只接受规范化的单一 `x-vercel-forwarded-for` IP；等价 IPv6 写法得到同一 HMAC，逗号链、端口、伪造回退头与非法值均进入共享 `unknown`。
 - `unknown` 使用 `12 POST/10s` 与 `200/10s、1,000/10min、5,000/day` 增量窗口；所有非法头值共享同一额度。
-- 来源临时拒绝缓存过期清理并限制为 `2,048` 项；轮换 identifier 不能让函数实例内 Map 无界增长。全站拒绝缓存必须在脚本返回的固定窗口 reset 时自动失效。
+- 来源临时拒绝缓存过期清理并限制为 `2,048` 项；轮换 identifier 不能让函数实例内 Map 无界增长。来源与全站拒绝缓存必须按脚本返回的剩余时间自动失效；所有实例缓存使用单调时钟。
+- 存储故障熔断在 `30s` 内快速失败，到期只放行一个 half-open 探针；成功恢复、失败重开及并发探针抑制都必须确定性测试。
 
 ### 11.2 存储与 API
 
 - 单 Hash 字段计算、EVAL `KEYS/ARGV` 编码与请求顺序返回值映射。
 - 单人物与批量 GET 都只使用单条 `HMGET`；并发 POST 之间不能产生五项混合快照。
 - 并发 EVAL 对相同人物的“HMGET 预检 + 最终 HSET”不丢失累加；限流判定、预检与写入之间不能穿插其他命令。
+- Opt-in provider contract 测试必须在真实 KV 的随机临时命名空间执行完整 Lua，至少验证并发累加、Redis 执行时钟限流与预检失败零部分写入，结束后只清理本次测试精确键。
 - 对缺失字段、规范边界值、`Number.MAX_SAFE_INTEGER - delta`、任一项越界、负数、非整数、错误 Hash 类型和不安全旧值逐项测试；任何预检失败都必须整批零写入，不能留下部分字段。
 - Applause Redis 客户端明确为零重试且不改变 Share 存储客户端；模拟“EVAL 已执行但响应丢失”时不得重放，也不得使用 EVALSHA fallback 产生第二次写请求。
 - 底层单次 Redis EVAL 在 `2s` 主动取消，超时路径为 `503 no-store`；不得重放，其已发送脚本的最终结果允许不确定。
@@ -726,7 +731,7 @@ GET 不再使用 Upstash 应用层限流：它先拒绝查询参数或非规范�
 - 单人物 GET 返回当前五项统计，别名、未知名称和退役人物名称返回 `404`。
 - GET 查询参数、POST 非 JSON 与所有硬上限按契约拒绝。
 - HEAD 与对应 GET 共用校验与缓存但无响应体；OPTIONS、PUT、PATCH、DELETE 及错误资源/方法组合在应用层返回 `405 no-store`，并带资源对应的精确 `Allow` 头。
-- GET `asOf` 在派生周期与 Redis 读取前捕获；POST 的 `appliedAt`、四个 period ID 与桶选择使用请求开始时同一个逻辑时间，跨日/周/月/年边界不会混用两个时点。
+- GET `asOf` 在派生周期与 Redis 读取前捕获；POST 的 `appliedAt` 与四个统计 period ID 使用请求开始时同一个逻辑时间，跨日/周/月/年边界不会混用两个时点；限流桶则只使用 Redis EVAL 执行时钟。
 - GET CDN/浏览器缓存头正确；POST 和错误为 `no-store`。
 - 客户端从 `asOf` 与 `Age` 扣除 CDN 已消耗时间，全链路本地复用不超过约 `60s`；无效时间戳不能获得新的完整新鲜期。
 - day/week/month/year 的本地展示截止分别不晚于对应北京时间周期边界；跨界响应只保留仍有效周期与 total，不能把昨日/上周/上月/去年数字显示为当前。

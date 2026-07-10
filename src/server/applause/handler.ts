@@ -6,7 +6,8 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getActiveApplauseCharacterByName,
 } from '../../applause/registry';
-import { ApplauseConfigError, type ApplauseEnvironment } from './config';
+import type { ApplauseEnvironment } from './config';
+import { BoundedExpiryCache } from './expiry-cache';
 import { parseApplausePostRequest } from './request';
 import {
   applauseErrorResponse,
@@ -26,7 +27,7 @@ export type ApplauseFailureLog = {
   event: 'applause_api_failure';
   environment: ApplauseEnvironment | 'invalid';
   route: ApplauseRouteName;
-  method: string;
+  method: 'GET' | 'HEAD' | 'POST' | 'OTHER';
   stage: FailureStage;
   errorCode: Extract<ApplauseErrorCode, 'RATE_LIMITED' | 'SERVICE_UNAVAILABLE'>;
 };
@@ -36,17 +37,20 @@ type HandlerDependencies = {
   now: () => Date;
   random: () => number;
   logFailure: (record: ApplauseFailureLog) => void;
+  monotonicNow: () => number;
+  allowServiceFailureLog: (record: ApplauseFailureLog) => boolean;
 };
 
-const defaultDependencies: HandlerDependencies = {
+const defaultDependencies = {
   getRuntimeServices: getApplauseRuntimeServices,
   now: () => new Date(),
   random: Math.random,
   logFailure: (record) => console.error(JSON.stringify(record)),
-};
+  monotonicNow: () => performance.now(),
+} satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
 
-function retryAfterSeconds(resetAt: number, nowMs: number): number {
-  return Math.min(86400, Math.max(1, Math.ceil((resetAt - nowMs) / 1000)));
+function retryAfterSeconds(retryAfterMs: number): number {
+  return Math.min(86400, Math.max(1, Math.ceil(retryAfterMs / 1000)));
 }
 
 function hasQueryParameters(request: Request): boolean {
@@ -55,6 +59,10 @@ function hasQueryParameters(request: Request): boolean {
 
 function environmentFor(services: ApplauseRuntimeServices | undefined): ApplauseEnvironment | 'invalid' {
   return services?.config.environment ?? 'invalid';
+}
+
+function logMethod(method: string): ApplauseFailureLog['method'] {
+  return method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'OTHER';
 }
 
 function report(
@@ -66,14 +74,16 @@ function report(
   errorCode: ApplauseFailureLog['errorCode'],
 ): void {
   if (errorCode === 'RATE_LIMITED' && deps.random() >= 0.01) return;
-  deps.logFailure({
+  const record: ApplauseFailureLog = {
     event: 'applause_api_failure',
     environment: environmentFor(services),
     route,
-    method,
+    method: logMethod(method),
     stage,
     errorCode,
-  });
+  };
+  if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
+  deps.logFailure(record);
 }
 
 function serviceUnavailable(
@@ -101,16 +111,24 @@ function getServices(
 ): ApplauseRuntimeServices | Response {
   try {
     return deps.getRuntimeServices();
-  } catch (error) {
-    if (!(error instanceof ApplauseConfigError)) {
-      // Configuration and constructor failures intentionally share the same public result.
-    }
+  } catch {
     return serviceUnavailable(deps, undefined, route, method, 'config', head);
   }
 }
 
 export function createApplauseHandlers(overrides: Partial<HandlerDependencies> = {}) {
-  const deps: HandlerDependencies = { ...defaultDependencies, ...overrides };
+  const serviceFailureLogs = new BoundedExpiryCache(128);
+  const deps: HandlerDependencies = {
+    ...defaultDependencies,
+    allowServiceFailureLog(record) {
+      const nowMono = (overrides.monotonicNow ?? defaultDependencies.monotonicNow)();
+      const key = [record.environment, record.route, record.method, record.stage].join(':');
+      if (serviceFailureLogs.get(key, nowMono) !== undefined) return false;
+      serviceFailureLogs.set(key, nowMono + 30_000, nowMono);
+      return true;
+    },
+    ...overrides,
+  };
 
   async function bulkGet(request: Request, head = false): Promise<Response> {
     const route = 'bulk' as const;
@@ -197,13 +215,12 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       const result = await services.repository.apply(parsed.value.increments, periods, {
         sourceIdentifier: source.identifier,
         sourceUnknown: source.unknown,
-        nowMs: appliedAt.getTime(),
       });
       if (result.kind === 'global-rate-limited') {
         return serviceUnavailable(deps, services, route, request.method, 'write-limit');
       }
       if (result.kind === 'source-rate-limited') {
-        const seconds = retryAfterSeconds(result.resetAt, appliedAt.getTime());
+        const seconds = retryAfterSeconds(result.retryAfterMs);
         report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
         return applauseErrorResponse({
           status: 429,

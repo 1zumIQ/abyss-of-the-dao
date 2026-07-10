@@ -8,7 +8,7 @@ import {
 
 export const APPLAUSE_SUCCESS_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
-  'Vercel-CDN-Cache-Control': 'public, s-maxage=30, stale-while-revalidate=30',
+  'Vercel-CDN-Cache-Control': 'public, s-maxage=60',
 } as const;
 
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {

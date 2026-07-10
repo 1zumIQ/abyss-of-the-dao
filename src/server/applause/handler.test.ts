@@ -35,7 +35,7 @@ describe('applause API handlers', () => {
     const response = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause'));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=30, stale-while-revalidate=30');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=60');
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
     expect(body.asOf).toBe(NOW.toISOString());
@@ -118,7 +118,7 @@ describe('applause API handlers', () => {
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
         repository: {
-          apply: async () => ({ kind: 'source-rate-limited', resetAt: NOW.getTime() + 12_001 }),
+          apply: async () => ({ kind: 'source-rate-limited', retryAfterMs: 12_001 }),
         },
       }),
       now: () => NOW,
@@ -139,7 +139,7 @@ describe('applause API handlers', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
-        repository: { apply: async () => ({ kind: 'global-rate-limited' }) },
+        repository: { apply: async () => ({ kind: 'global-rate-limited', retryAfterMs: 10_000 }) },
       }),
       now: () => NOW,
     });
@@ -166,6 +166,39 @@ describe('applause API handlers', () => {
     });
     expect(JSON.stringify(logs)).not.toContain('secret URL');
     expect(logs[0]).toEqual(expect.objectContaining({ environment: 'invalid', stage: 'config' }));
+  });
+
+  it('deduplicates repeated service failures without suppressing responses', async () => {
+    const logs: ApplauseFailureLog[] = [];
+    let nowMono = 0;
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => { throw new Error('private upstream detail'); },
+      logFailure: (record) => logs.push(record),
+      monotonicNow: () => nowMono,
+    });
+    const request = () => new Request('https://example.test/api/v1/characters/applause');
+
+    expect((await handlers.bulkGet(request())).status).toBe(503);
+    expect((await handlers.bulkGet(request())).status).toBe(503);
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs)).not.toContain('private upstream detail');
+
+    nowMono = 30_000;
+    expect((await handlers.bulkGet(request())).status).toBe(503);
+    expect(logs).toHaveLength(2);
+  });
+
+  it('normalizes arbitrary methods before structured logging', async () => {
+    const logs: ApplauseFailureLog[] = [];
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => { throw new Error('private upstream detail'); },
+      logFailure: (record) => logs.push(record),
+    });
+
+    await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause', {
+      method: 'CUSTOM-METHOD',
+    }));
+    expect(logs).toEqual([expect.objectContaining({ method: 'OTHER' })]);
   });
 
   it('returns exact resource Allow headers for application 405 responses', async () => {

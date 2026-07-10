@@ -3,7 +3,7 @@ export const APPLAUSE_WRITE_APPLIED = 1 as const;
 export const APPLAUSE_WRITE_GLOBAL_DENIED = 2 as const;
 export const APPLAUSE_WRITE_FAILURE = -1 as const;
 
-export const APPLAUSE_WRITE_SCRIPT = String.raw`
+export const APPLAUSE_WRITE_SCRIPT = String.raw`#!lua flags=allow-key-locking
 local MAX_SAFE = 9007199254740991
 local SOURCE_DENIED = ${APPLAUSE_WRITE_SOURCE_DENIED}
 local APPLIED = ${APPLAUSE_WRITE_APPLIED}
@@ -27,6 +27,23 @@ local function canonical_integer_text(value, minimum, maximum)
     return nil
   end
   return parsed
+end
+
+local function redis_time_ms()
+  local time = redis.call("TIME")
+  if type(time) ~= "table" or #time ~= 2 then
+    return nil
+  end
+  local seconds = canonical_integer_text(time[1], 1, math.floor(MAX_SAFE / 1000))
+  local microseconds = canonical_integer_text(time[2], 0, 999999)
+  if seconds == nil or microseconds == nil then
+    return nil
+  end
+  return seconds * 1000 + math.floor(microseconds / 1000)
+end
+
+local function retry_after_ms(reset_at, now)
+  return math.max(1, reset_at - now)
 end
 
 local function canonical_stored_count(value)
@@ -155,24 +172,24 @@ local function persist_limits(source, global)
   redis.call("SET", KEYS[3], cjson.encode(global), "PX", GLOBAL_TTL_MS)
 end
 
-if #KEYS ~= 3 or #ARGV < 11 or (#ARGV - 9) % 2 ~= 0 then
+if #KEYS ~= 3 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
   return { FAILURE }
 end
 
-local pair_count = (#ARGV - 9) / 2
+local pair_count = (#ARGV - 8) / 2
 if pair_count < 1 or pair_count > 50 then
   return { FAILURE }
 end
 
-local now = canonical_integer_text(ARGV[1], 1, MAX_SAFE)
-local source_write_limit = canonical_integer_text(ARGV[2], 1, MAX_SAFE)
-local source_delta_10s_limit = canonical_integer_text(ARGV[3], 1, MAX_SAFE)
-local source_delta_10m_limit = canonical_integer_text(ARGV[4], 1, MAX_SAFE)
-local source_delta_24h_limit = canonical_integer_text(ARGV[5], 1, MAX_SAFE)
-local day = ARGV[6]
-local week = ARGV[7]
-local month = ARGV[8]
-local year = ARGV[9]
+local now = redis_time_ms()
+local source_write_limit = canonical_integer_text(ARGV[1], 1, MAX_SAFE)
+local source_delta_10s_limit = canonical_integer_text(ARGV[2], 1, MAX_SAFE)
+local source_delta_10m_limit = canonical_integer_text(ARGV[3], 1, MAX_SAFE)
+local source_delta_24h_limit = canonical_integer_text(ARGV[4], 1, MAX_SAFE)
+local day = ARGV[5]
+local week = ARGV[6]
+local month = ARGV[7]
+local year = ARGV[8]
 if now == nil or source_write_limit == nil or source_delta_10s_limit == nil
   or source_delta_10m_limit == nil or source_delta_24h_limit == nil
   or string.match(day, "^%d%d%d%d%-%d%d%-%d%d$") == nil
@@ -187,7 +204,7 @@ local deltas = {}
 local seen_ids = {}
 local total_delta = 0
 for pair_index = 1, pair_count do
-  local argument_index = 10 + (pair_index - 1) * 2
+  local argument_index = 9 + (pair_index - 1) * 2
   local id_text = ARGV[argument_index]
   local delta = canonical_integer_text(ARGV[argument_index + 1], 1, 100)
   local id = canonical_integer_text(id_text, 1, MAX_SAFE)
@@ -218,7 +235,7 @@ if source_write_invalid then
   return { FAILURE }
 end
 if not source_write_allowed then
-  return { SOURCE_DENIED, source_write_reset }
+  return { SOURCE_DENIED, retry_after_ms(source_write_reset, now) }
 end
 
 local global, global_invalid = decode_state(redis.call("GET", KEYS[3]), 5)
@@ -237,7 +254,7 @@ if global_write_invalid then
 end
 if not global_write_allowed then
   persist_limits(source, global)
-  return { GLOBAL_DENIED, global_write_reset }
+  return { GLOBAL_DENIED, retry_after_ms(global_write_reset, now) }
 end
 
 local denied_reset = 0
@@ -258,7 +275,7 @@ if not delta_10m_allowed then denied_reset = math.max(denied_reset, delta_10m_re
 if not delta_24h_allowed then denied_reset = math.max(denied_reset, delta_24h_reset) end
 if denied_reset > 0 then
   persist_limits(source, global)
-  return { SOURCE_DENIED, denied_reset }
+  return { SOURCE_DENIED, retry_after_ms(denied_reset, now) }
 end
 
 local global_delta_allowed, global_delta_invalid, global_delta_reset = consume_fixed(
@@ -269,7 +286,7 @@ if global_delta_invalid then
 end
 if not global_delta_allowed then
   persist_limits(source, global)
-  return { GLOBAL_DENIED, global_delta_reset }
+  return { GLOBAL_DENIED, retry_after_ms(global_delta_reset, now) }
 end
 
 local fields = {}

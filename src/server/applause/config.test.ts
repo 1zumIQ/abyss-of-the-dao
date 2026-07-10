@@ -11,8 +11,8 @@ describe('applause runtime config and source identity', () => {
   it.each(['production', 'preview', 'development'] as const)('accepts explicit %s environment', (environment) => {
     expect(readApplauseRuntimeConfig({
       VERCEL_ENV: environment,
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
+      KV_REST_API_URL: 'https://example.upstash.io',
+      KV_REST_API_TOKEN: 'token',
       APPLAUSE_IP_HMAC_SECRET: SECRET,
     }).environment).toBe(environment);
   });
@@ -21,8 +21,8 @@ describe('applause runtime config and source identity', () => {
     expect(() => readApplauseRuntimeConfig({
       VERCEL_ENV: environment,
       NODE_ENV: 'production',
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
+      KV_REST_API_URL: 'https://example.upstash.io',
+      KV_REST_API_TOKEN: 'token',
       APPLAUSE_IP_HMAC_SECRET: SECRET,
     })).toThrow(ApplauseConfigError);
   });
@@ -36,8 +36,8 @@ describe('applause runtime config and source identity', () => {
   ])('rejects missing or invalid HMAC secret', (secret) => {
     expect(() => readApplauseRuntimeConfig({
       VERCEL_ENV: 'development',
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
+      KV_REST_API_URL: 'https://example.upstash.io',
+      KV_REST_API_TOKEN: 'token',
       APPLAUSE_IP_HMAC_SECRET: secret,
     })).toThrow(ApplauseConfigError);
   });
@@ -67,4 +67,3 @@ describe('applause runtime config and source identity', () => {
     });
   });
 });
-
