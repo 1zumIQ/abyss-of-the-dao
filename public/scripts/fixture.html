@@ -269,6 +269,25 @@
           </ul>
         </div>
         <div class="c-fixture__group">
+          <h3 class="c-fixture__group-title">Hard HTTP failures</h3>
+          <ul class="c-fixture__button-list">
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="hard-403"
+                data-fixture-src="/api/fixture/status/403">
+                Open 403 hard failure embed
+              </button>
+            </li>
+            <li>
+              <button class="c-fixture__button" type="button" data-fixture-open-embed
+                data-fixture-scenario="hard-503"
+                data-fixture-src="/api/fixture/status/503">
+                Open 503 hard failure embed
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="c-fixture__group">
           <h3 class="c-fixture__group-title">Runner iframe</h3>
           <button class="c-fixture__button" type="button" data-fixture-open-runner>Install from hidden iframe</button>
         </div>
@@ -380,6 +399,10 @@
                 data-fixture-link>invalid version embed page</a></li>
             <li><a class="c-fixture__link" href="/scripts/__missing-embed.html" data-fixture-link>missing static iframe
                 page</a></li>
+            <li><a class="c-fixture__link" href="/api/fixture/status/403" data-fixture-link>hard 403 fixture
+                endpoint</a></li>
+            <li><a class="c-fixture__link" href="/api/fixture/status/503" data-fixture-link>hard 503 fixture
+                endpoint</a></li>
           </ul>
         </div>
       </div>
