@@ -5,6 +5,8 @@ export type ApplausePeriodKey = (typeof APPLAUSE_PERIOD_KEYS)[number];
 
 export type ApplausePeriods = Record<ApplausePeriodKey, string>;
 
+export type ApplauseWeeklyPeriods = Pick<ApplausePeriods, 'week'>;
+
 export type ApplauseCounts = Record<ApplausePeriodKey | 'total', number>;
 
 export type ApplauseIncrement = {
@@ -15,12 +17,14 @@ export type ApplauseIncrement = {
 export type ApplauseBulkCharacter = {
   characterId: number;
   name: string;
-  total: number;
+  week: number;
 };
 
 export type ApplauseBulkResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
+  timezone: 'Asia/Shanghai';
+  periods: ApplauseWeeklyPeriods;
   characters: ApplauseBulkCharacter[];
 };
 
@@ -75,4 +79,3 @@ export type ApplauseErrorResponse = {
 export function isNonNegativeSafeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
-

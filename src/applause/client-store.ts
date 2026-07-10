@@ -53,16 +53,12 @@ export type ApplausePeriodAuthority = ApplauseAuthority & {
   boundaryDeadlineMono: number;
 };
 
-type TotalCandidate = ApplauseAuthority;
-
 type CharacterEntry = {
-  confirmedTotal?: number;
-  buttonAuthorityAtMs: number;
-  buttonFreshDeadlineMono: number;
+  buttonWeek?: ApplausePeriodAuthority;
   pending: number;
   inFlight: number;
   revision: number;
-  candidate?: TotalCandidate;
+  candidate?: ApplausePeriodAuthority;
   readState: ReadState;
   statsTotal?: ApplauseAuthority;
   periods: Partial<Record<ApplausePeriodKey, ApplausePeriodAuthority>>;
@@ -70,14 +66,24 @@ type CharacterEntry = {
 
 export type ApplauseCharacterSnapshot = {
   characterId: number;
-  confirmedTotal?: number;
+  confirmedWeek?: number;
+  weekId?: string;
   optimisticDelta: number;
-  displayTotal?: number;
+  displayWeek?: number;
   readState: ReadState;
   writeDisabled: boolean;
   writeDisabledUntilMono: number;
   statsTotal?: ApplauseAuthority;
   periods: Partial<Record<ApplausePeriodKey, ApplausePeriodAuthority>>;
+};
+
+export type ApplauseWeeklyRankingSnapshot = {
+  state: ReadState;
+  weekId?: string;
+  counts?: ReadonlyMap<number, number>;
+  authorityAtMs?: number;
+  freshDeadlineMono?: number;
+  boundaryDeadlineMono?: number;
 };
 
 export type ApplauseNotice = {
@@ -120,14 +126,18 @@ const defaultEnvironment: ApplauseClientEnvironment = {
 
 function emptyEntry(): CharacterEntry {
   return {
-    buttonAuthorityAtMs: Number.NEGATIVE_INFINITY,
-    buttonFreshDeadlineMono: 0,
     pending: 0,
     inFlight: 0,
     revision: 0,
     readState: 'idle',
     periods: {},
   };
+}
+
+function currentButtonWeek(entry: CharacterEntry, nowMono: number): ApplausePeriodAuthority | undefined {
+  return entry.buttonWeek && entry.buttonWeek.boundaryDeadlineMono > nowMono
+    ? entry.buttonWeek
+    : undefined;
 }
 
 function parseAgeMs(value: string | null): number {
@@ -140,7 +150,7 @@ function parseAgeMs(value: string | null): number {
 function computeFreshness(
   timestamp: string,
   ageHeader: string | null,
-  periods: ApplausePeriods | undefined,
+  periods: Partial<ApplausePeriods> | undefined,
   env: ApplauseClientEnvironment,
 ): Freshness | null {
   const authorityAtMs = parseCanonicalIsoTimestamp(timestamp);
@@ -154,12 +164,14 @@ function computeFreshness(
   const remainingMs = Math.max(0, Math.min(FULL_CHAIN_FRESH_MS, FULL_CHAIN_FRESH_MS - observedAgeMs));
   const serverAtReceiptMs = authorityAtMs + observedAgeMs;
   const periodDeadlinesMono = Object.fromEntries(APPLAUSE_PERIOD_KEYS.map((period) => {
-    const endMs = periods ? getApplausePeriodEndMs(period, periods[period]) : null;
+    const periodId = periods?.[period];
+    const endMs = periodId ? getApplausePeriodEndMs(period, periodId) : null;
     const periodRemainingMs = endMs === null ? 0 : Math.max(0, endMs - serverAtReceiptMs);
     return [period, receiptMono + Math.min(remainingMs, periodRemainingMs)];
   })) as Record<ApplausePeriodKey, number>;
   const periodBoundaryDeadlinesMono = Object.fromEntries(APPLAUSE_PERIOD_KEYS.map((period) => {
-    const endMs = periods ? getApplausePeriodEndMs(period, periods[period]) : null;
+    const periodId = periods?.[period];
+    const endMs = periodId ? getApplausePeriodEndMs(period, periodId) : null;
     const periodRemainingMs = endMs === null ? 0 : Math.max(0, endMs - serverAtReceiptMs);
     return [period, receiptMono + periodRemainingMs];
   })) as Record<ApplausePeriodKey, number>;
@@ -203,14 +215,19 @@ export class ApplauseStore {
   private readonly entries = new Map<number, CharacterEntry>();
   private readonly characterListeners = new Map<number, Set<() => void>>();
   private readonly globalListeners = new Set<() => void>();
+  private readonly weeklyRankingListeners = new Set<() => void>();
   private readonly characterSnapshotCache = new Map<number, ApplauseCharacterSnapshot>();
   private globalSnapshotCache?: ApplauseGlobalSnapshot;
+  private weeklyRankingSnapshot: ApplauseWeeklyRankingSnapshot = { state: 'idle' };
   private bulkRequest?: Promise<void>;
   private readonly singleRequests = new Map<number, Promise<void>>();
   private bulkFreshDeadlineMono = 0;
+  private bulkConsumerCount = 0;
+  private readonly characterConsumerCounts = new Map<number, number>();
   private idleTimer?: Timer;
   private maxTimer?: Timer;
   private cooldownTimer?: Timer;
+  private weekBoundaryTimer?: Timer;
   private firstPendingMono?: number;
   private lastClickMono?: number;
   private cursorAfterId?: number;
@@ -255,16 +272,26 @@ export class ApplauseStore {
     return () => this.globalListeners.delete(listener);
   };
 
+  subscribeWeeklyRanking = (listener: () => void): (() => void) => {
+    this.weeklyRankingListeners.add(listener);
+    return () => this.weeklyRankingListeners.delete(listener);
+  };
+
+  getWeeklyRankingSnapshot = (): ApplauseWeeklyRankingSnapshot => this.weeklyRankingSnapshot;
+
   getCharacterSnapshot = (characterId: number): ApplauseCharacterSnapshot => {
     const cached = this.characterSnapshotCache.get(characterId);
     if (cached) return cached;
     const entry = this.entry(characterId);
+    const now = this.env.monoNow();
+    const buttonWeek = currentButtonWeek(entry, now);
     const optimisticDelta = entry.pending + entry.inFlight;
     const snapshot: ApplauseCharacterSnapshot = {
       characterId,
-      confirmedTotal: entry.confirmedTotal,
+      confirmedWeek: buttonWeek?.value,
+      weekId: buttonWeek?.periodId,
       optimisticDelta,
-      displayTotal: addSafely(entry.confirmedTotal, optimisticDelta),
+      displayWeek: addSafely(buttonWeek?.value, optimisticDelta),
       readState: entry.readState,
       writeDisabled: this.isWriteDisabled(),
       writeDisabledUntilMono: this.writeDisabledUntilMono,
@@ -302,6 +329,11 @@ export class ApplauseStore {
     for (const characterId of this.characterListeners.keys()) {
       this.characterListeners.get(characterId)?.forEach((listener) => listener());
     }
+  }
+
+  private publishWeeklyRanking(snapshot: ApplauseWeeklyRankingSnapshot): void {
+    this.weeklyRankingSnapshot = snapshot;
+    this.weeklyRankingListeners.forEach((listener) => listener());
   }
 
   private isWriteDisabled(): boolean {
@@ -391,19 +423,26 @@ export class ApplauseStore {
   private markBulkReadFailed(): void {
     for (const character of ACTIVE_APPLAUSE_CHARACTERS) {
       const entry = this.entry(character.characterId);
-      if (entry.confirmedTotal !== undefined) continue;
+      if (currentButtonWeek(entry, this.env.monoNow())) continue;
       entry.readState = 'failed';
       this.notifyCharacter(character.characterId);
     }
+    this.publishWeeklyRanking({ state: 'failed' });
   }
 
-  private mergeButtonAuthority(entry: CharacterEntry, authority: ApplauseAuthority): void {
-    entry.confirmedTotal = entry.confirmedTotal === undefined
-      ? authority.value
-      : Math.max(entry.confirmedTotal, authority.value);
-    if (authority.authorityAtMs >= entry.buttonAuthorityAtMs) {
-      entry.buttonAuthorityAtMs = authority.authorityAtMs;
-      entry.buttonFreshDeadlineMono = authority.deadlineMono;
+  private mergeButtonAuthority(entry: CharacterEntry, authority: ApplausePeriodAuthority): void {
+    const current = entry.buttonWeek;
+    if (!current) {
+      entry.buttonWeek = { ...authority };
+    } else if (current.periodId === authority.periodId) {
+      current.value = Math.max(current.value, authority.value);
+      if (authority.authorityAtMs >= current.authorityAtMs) {
+        current.authorityAtMs = authority.authorityAtMs;
+        current.deadlineMono = authority.deadlineMono;
+        current.boundaryDeadlineMono = authority.boundaryDeadlineMono;
+      }
+    } else if (authority.authorityAtMs > current.authorityAtMs) {
+      entry.buttonWeek = { ...authority };
     }
     entry.readState = 'ready';
   }
@@ -458,15 +497,21 @@ export class ApplauseStore {
     }
   }
 
-  private storeCandidate(entry: CharacterEntry, authority: TotalCandidate): void {
-    if (!entry.candidate) {
-      entry.candidate = authority;
+  private storeCandidate(entry: CharacterEntry, authority: ApplausePeriodAuthority): void {
+    const current = entry.candidate;
+    if (!current) {
+      entry.candidate = { ...authority };
       return;
     }
-    entry.candidate.value = Math.max(entry.candidate.value, authority.value);
-    if (authority.authorityAtMs >= entry.candidate.authorityAtMs) {
-      entry.candidate.authorityAtMs = authority.authorityAtMs;
-      entry.candidate.deadlineMono = authority.deadlineMono;
+    if (current.periodId === authority.periodId) {
+      current.value = Math.max(current.value, authority.value);
+      if (authority.authorityAtMs >= current.authorityAtMs) {
+        current.authorityAtMs = authority.authorityAtMs;
+        current.deadlineMono = authority.deadlineMono;
+        current.boundaryDeadlineMono = authority.boundaryDeadlineMono;
+      }
+    } else if (authority.authorityAtMs > current.authorityAtMs) {
+      entry.candidate = { ...authority };
     }
   }
 
@@ -476,19 +521,21 @@ export class ApplauseStore {
     entry.candidate = undefined;
   }
 
-  private applyGetTotal(
+  private applyGetWeek(
     characterId: number,
-    total: number,
+    week: number,
+    weekId: string,
     freshness: Freshness,
     revisionAtStart: number,
   ): void {
     const entry = this.entry(characterId);
     const authority = {
-      value: total,
+      value: week,
+      periodId: weekId,
       authorityAtMs: freshness.authorityAtMs,
-      deadlineMono: freshness.totalDeadlineMono,
+      deadlineMono: freshness.periodDeadlinesMono.week,
+      boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
     };
-    this.mergeStatsTotal(entry, authority);
     if (entry.revision !== revisionAtStart || entry.pending > 0 || entry.inFlight > 0) {
       this.storeCandidate(entry, authority);
     } else {
@@ -507,17 +554,23 @@ export class ApplauseStore {
     const entry = this.entry(character.characterId);
     this.mergeStats(entry, response.periods, response.counts, freshness);
     const buttonAuthority = {
-      value: response.counts.total,
+      value: response.counts.week,
+      periodId: response.periods.week,
       authorityAtMs: freshness.authorityAtMs,
-      deadlineMono: freshness.totalDeadlineMono,
+      deadlineMono: freshness.periodDeadlinesMono.week,
+      boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
     };
-    if (entry.revision !== revisionAtStart || entry.pending > 0 || entry.inFlight > 0) {
-      this.storeCandidate(entry, buttonAuthority);
-    } else {
-      this.mergeButtonAuthority(entry, buttonAuthority);
+    const hasCurrentWeek = buttonAuthority.boundaryDeadlineMono > this.env.monoNow();
+    if (hasCurrentWeek) {
+      if (entry.revision !== revisionAtStart || entry.pending > 0 || entry.inFlight > 0) {
+        this.storeCandidate(entry, buttonAuthority);
+      } else {
+        this.mergeButtonAuthority(entry, buttonAuthority);
+      }
     }
-    entry.readState = 'ready';
+    entry.readState = hasCurrentWeek ? 'ready' : 'failed';
     this.notifyCharacter(character.characterId);
+    this.scheduleWeekBoundary();
   }
 
   private async activeFetch(input: string, init?: RequestInit): Promise<Response> {
@@ -530,6 +583,78 @@ export class ApplauseStore {
     }
   }
 
+  private scheduleWeekBoundary(): void {
+    if (this.weekBoundaryTimer) this.env.clearTimeout(this.weekBoundaryTimer);
+    this.weekBoundaryTimer = undefined;
+    const now = this.env.monoNow();
+    const deadlines = [
+      ...Array.from(this.entries.values(), (entry) => entry.buttonWeek?.boundaryDeadlineMono),
+      ...Array.from(this.entries.values(), (entry) => entry.candidate?.boundaryDeadlineMono),
+      this.weeklyRankingSnapshot.boundaryDeadlineMono,
+    ].filter((deadline): deadline is number => typeof deadline === 'number' && deadline > now);
+    if (deadlines.length === 0) return;
+    this.weekBoundaryTimer = this.env.setTimeout(() => {
+      this.weekBoundaryTimer = undefined;
+      this.expireWeekState();
+    }, Math.max(0, Math.min(...deadlines) - now));
+  }
+
+  private expireWeekState(): void {
+    const now = this.env.monoNow();
+    let rankingExpired = false;
+    let buttonExpired = false;
+    for (const [characterId, entry] of this.entries) {
+      let changed = false;
+      if (entry.buttonWeek && entry.buttonWeek.boundaryDeadlineMono <= now) {
+        entry.buttonWeek = undefined;
+        entry.readState = 'idle';
+        buttonExpired = true;
+        changed = true;
+      }
+      if (entry.candidate && entry.candidate.boundaryDeadlineMono <= now) {
+        entry.candidate = undefined;
+      }
+      if (changed) this.notifyCharacter(characterId);
+    }
+    if (
+      this.weeklyRankingSnapshot.boundaryDeadlineMono !== undefined
+      && this.weeklyRankingSnapshot.boundaryDeadlineMono <= now
+    ) {
+      rankingExpired = true;
+      this.bulkFreshDeadlineMono = 0;
+      this.publishWeeklyRanking({ state: 'idle' });
+    }
+
+    if (rankingExpired || buttonExpired) {
+      if (this.bulkConsumerCount > 0) {
+        void this.ensureBulk();
+      } else {
+        for (const characterId of this.characterConsumerCounts.keys()) {
+          void this.ensureCharacter(characterId);
+        }
+      }
+    }
+    this.scheduleWeekBoundary();
+  }
+
+  registerBulkConsumer = (): (() => void) => {
+    this.bulkConsumerCount += 1;
+    void this.ensureBulk();
+    return () => {
+      this.bulkConsumerCount = Math.max(0, this.bulkConsumerCount - 1);
+    };
+  };
+
+  registerCharacterConsumer = (characterId: number): (() => void) => {
+    this.characterConsumerCounts.set(characterId, (this.characterConsumerCounts.get(characterId) ?? 0) + 1);
+    void this.ensureCharacter(characterId);
+    return () => {
+      const next = (this.characterConsumerCounts.get(characterId) ?? 1) - 1;
+      if (next > 0) this.characterConsumerCounts.set(characterId, next);
+      else this.characterConsumerCounts.delete(characterId);
+    };
+  };
+
   ensureBulk = (): Promise<void> => {
     if (this.bulkFreshDeadlineMono > this.env.monoNow()) return Promise.resolve();
     if (this.bulkRequest) return this.bulkRequest;
@@ -537,6 +662,7 @@ export class ApplauseStore {
       this.markBulkReadFailed();
       return Promise.resolve();
     }
+    this.publishWeeklyRanking({ state: 'loading' });
     const revisions = new Map(ACTIVE_APPLAUSE_CHARACTERS.map((character) => [
       character.characterId,
       this.entry(character.characterId).revision,
@@ -559,20 +685,35 @@ export class ApplauseStore {
           this.markBulkReadFailed();
           return;
         }
-        const freshness = computeFreshness(parsed.asOf, response.headers.get('Age'), undefined, this.env);
-        if (!freshness) {
+        const freshness = computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env);
+        if (
+          !freshness
+          || freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()
+        ) {
           this.markBulkReadFailed();
           return;
         }
-        this.bulkFreshDeadlineMono = freshness.totalDeadlineMono;
+        this.bulkFreshDeadlineMono = freshness.periodDeadlinesMono.week;
+        const counts = new Map<number, number>();
         for (const character of parsed.characters) {
-          this.applyGetTotal(
+          counts.set(character.characterId, character.week);
+          this.applyGetWeek(
             character.characterId,
-            character.total,
+            character.week,
+            parsed.periods.week,
             freshness,
             revisions.get(character.characterId) ?? 0,
           );
         }
+        this.publishWeeklyRanking({
+          state: 'ready',
+          weekId: parsed.periods.week,
+          counts,
+          authorityAtMs: freshness.authorityAtMs,
+          freshDeadlineMono: freshness.periodDeadlinesMono.week,
+          boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
+        });
+        this.scheduleWeekBoundary();
         return;
       }
       if (response.status === 429) {
@@ -594,10 +735,10 @@ export class ApplauseStore {
   ensureCharacter = async (characterId: number): Promise<void> => {
     const character = getActiveApplauseCharacterById(characterId);
     if (!character) return;
-    if (this.entry(characterId).confirmedTotal !== undefined) return;
+    if (currentButtonWeek(this.entry(characterId), this.env.monoNow())) return;
     if (this.bulkRequest) {
       await this.bulkRequest;
-      if (this.entry(characterId).confirmedTotal !== undefined) return;
+      if (currentButtonWeek(this.entry(characterId), this.env.monoNow())) return;
     }
     await this.fetchSingle(character);
   };
@@ -681,7 +822,8 @@ export class ApplauseStore {
   applaud = (characterId: number): boolean => {
     if (!getActiveApplauseCharacterById(characterId) || this.isWriteDisabled()) return false;
     const entry = this.entry(characterId);
-    const current = (entry.confirmedTotal ?? 0) + entry.pending + entry.inFlight;
+    const confirmedWeek = currentButtonWeek(entry, this.env.monoNow())?.value ?? 0;
+    const current = confirmedWeek + entry.pending + entry.inFlight;
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
       this.emitNotice('点赞失败');
       return false;
@@ -793,9 +935,11 @@ export class ApplauseStore {
       const entry = this.entry(applied.characterId);
       entry.inFlight = Math.max(0, entry.inFlight - applied.delta);
       this.mergeButtonAuthority(entry, {
-        value: applied.counts.total,
+        value: applied.counts.week,
+        periodId: response.periods.week,
         authorityAtMs: freshness.authorityAtMs,
-        deadlineMono: freshness.totalDeadlineMono,
+        deadlineMono: freshness.periodDeadlinesMono.week,
+        boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
       });
       this.mergeStats(entry, response.periods, applied.counts, freshness);
       if (entry.candidate && entry.candidate.authorityAtMs <= freshness.authorityAtMs) {
@@ -804,6 +948,7 @@ export class ApplauseStore {
       this.applyCandidateIfReady(entry);
       this.notifyCharacter(applied.characterId);
     }
+    this.scheduleWeekBoundary();
   }
 
   private async sendBatch(batch: PendingBatch, keepalive: boolean): Promise<void> {
@@ -879,12 +1024,14 @@ export class ApplauseStore {
         this.flushHiddenEpoch(false);
       } else {
         this.hiddenEpochFlushed = false;
+        this.expireWeekState();
         this.scheduleDrain();
       }
     };
     const onPageHide = (event: PageTransitionEvent) => this.flushHiddenEpoch(!event.persisted);
     const onPageShow = () => {
       this.hiddenEpochFlushed = false;
+      this.expireWeekState();
       this.scheduleDrain();
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -897,6 +1044,8 @@ export class ApplauseStore {
       this.clearSchedulerTimers();
       if (this.cooldownTimer) this.env.clearTimeout(this.cooldownTimer);
       this.cooldownTimer = undefined;
+      if (this.weekBoundaryTimer) this.env.clearTimeout(this.weekBoundaryTimer);
+      this.weekBoundaryTimer = undefined;
       this.lifecycleCleanup = undefined;
     };
     return this.lifecycleCleanup;

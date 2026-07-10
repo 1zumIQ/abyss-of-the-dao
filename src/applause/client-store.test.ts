@@ -58,20 +58,39 @@ function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Respo
   });
 }
 
-function singleBody(character = ACTIVE_APPLAUSE_CHARACTERS[0], total = 10, asOf = '2026-07-10T12:00:00.000Z') {
+function singleBody(
+  character = ACTIVE_APPLAUSE_CHARACTERS[0],
+  week = 10,
+  asOf = '2026-07-10T12:00:00.000Z',
+  total = 1_000,
+) {
   return {
     schemaVersion: 1,
     asOf,
     timezone: 'Asia/Shanghai',
     periods: getBeijingPeriods(new Date(asOf)),
-    counts: { day: 1, week: 2, month: 3, year: 4, total },
+    counts: { day: 1, week, month: 3, year: 4, total },
     characterId: character.characterId,
     name: character.name,
   };
 }
 
-function installSuccessfulApi(env: FakeClientEnvironment, initialTotal = 10) {
-  let total = initialTotal;
+function bulkBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
+  return {
+    schemaVersion: 1,
+    asOf,
+    timezone: 'Asia/Shanghai',
+    periods: { week: getBeijingPeriods(new Date(asOf)).week },
+    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+      characterId: character.characterId,
+      name: character.name,
+      week: index === 0 ? week : 0,
+    })),
+  };
+}
+
+function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
+  let week = initialWeek;
   env.fetchMock.mockImplementation(async (input, init) => {
     if ((init?.method ?? 'GET') === 'POST') {
       const request = JSON.parse(String(init?.body)) as { increments: Array<{ characterId: number; delta: number }> };
@@ -83,18 +102,21 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialTotal = 10) {
         timezone: 'Asia/Shanghai',
         periods,
         applied: request.increments.map((increment) => {
-          total += increment.delta;
+          week += increment.delta;
           return {
             ...increment,
-            counts: { day: total, week: total, month: total, year: total, total },
+            counts: { day: week, week, month: week, year: week, total: 1_000 + week },
           };
         }),
       });
     }
+    if (String(input) === '/api/v1/characters/applause') {
+      return jsonResponse(bulkBody(week, new Date(env.wall).toISOString()));
+    }
     const character = ACTIVE_APPLAUSE_CHARACTERS.find((item) => (
       String(input).includes(encodeURIComponent(item.name))
     )) ?? ACTIVE_APPLAUSE_CHARACTERS[0];
-    return jsonResponse(singleBody(character, total, new Date(env.wall).toISOString()));
+    return jsonResponse(singleBody(character, week, new Date(env.wall).toISOString(), 1_000 + week));
   });
 }
 
@@ -105,11 +127,11 @@ describe('ApplauseStore', () => {
     const store = new ApplauseStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     await store.ensureCharacter(character.characterId);
-    expect(store.getCharacterSnapshot(character.characterId).displayTotal).toBe(10);
+    expect(store.getCharacterSnapshot(character.characterId).displayWeek).toBe(10);
 
     store.applaud(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
-      displayTotal: 11,
+      displayWeek: 11,
       optimisticDelta: 1,
     });
     await env.advance(999);
@@ -117,8 +139,8 @@ describe('ApplauseStore', () => {
     await env.advance(1);
     expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
-      confirmedTotal: 11,
-      displayTotal: 11,
+      confirmedWeek: 11,
+      displayWeek: 11,
       optimisticDelta: 0,
     });
   });
@@ -208,7 +230,7 @@ describe('ApplauseStore', () => {
     await store.ensureCharacter(character.characterId);
     store.applaud(character.characterId);
     await env.advance(1000);
-    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayTotal: 10, optimisticDelta: 0 });
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayWeek: 10, optimisticDelta: 0 });
     expect(store.getGlobalSnapshot().notice?.message).toBe('点赞失败');
     await env.advance(5000);
     expect(postAttempts).toBe(1);
@@ -230,7 +252,7 @@ describe('ApplauseStore', () => {
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
-      displayTotal: 10,
+      displayWeek: 10,
       optimisticDelta: 0,
       writeDisabled: true,
     });
@@ -272,7 +294,7 @@ describe('ApplauseStore', () => {
     env.wall = Date.parse('2026-07-10T16:00:01.000Z');
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockResolvedValue(jsonResponse(
-      singleBody(character, 10, '2026-07-10T15:59:59.000Z'),
+      singleBody(character, 2, '2026-07-10T15:59:59.000Z', 10),
       200,
       { Age: '2' },
     ));
@@ -294,15 +316,7 @@ describe('ApplauseStore', () => {
     const firstRead = store.ensureBulk();
     const secondRead = store.ensureBulk();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
-    resolveBulk?.(jsonResponse({
-      schemaVersion: 1,
-      asOf: new Date(env.wall).toISOString(),
-      characters: [{
-        characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-        name: ACTIVE_APPLAUSE_CHARACTERS[0].name,
-        total: 5,
-      }],
-    }, 200, { Age: '59' }));
+    resolveBulk?.(jsonResponse(bulkBody(5, new Date(env.wall).toISOString()), 200, { Age: '59' }));
     await Promise.all([firstRead, secondRead]);
     await env.advance(999);
     await store.ensureBulk();
@@ -310,6 +324,74 @@ describe('ApplauseStore', () => {
     await env.advance(2);
     void store.ensureBulk();
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the weekly ranking snapshot fixed when a confirmed POST updates the button count', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env, 10);
+    const store = new ApplauseStore(env.value);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+
+    await store.ensureBulk();
+    const rankingBefore = store.getWeeklyRankingSnapshot();
+    expect(rankingBefore).toMatchObject({ state: 'ready', weekId: '2026-W28' });
+    expect(rankingBefore.counts?.get(character.characterId)).toBe(10);
+
+    store.applaud(character.characterId);
+    await env.advance(1000);
+
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 11,
+      displayWeek: 11,
+    });
+    expect(store.getWeeklyRankingSnapshot()).toBe(rankingBefore);
+    expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(10);
+  });
+
+  it('invalidates the old week and performs one boundary refresh for mounted bulk consumers', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env, 10);
+    const store = new ApplauseStore(env.value);
+    const cleanup = store.registerBulkConsumer();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    await env.flush();
+
+    expect(store.getWeeklyRankingSnapshot()).toMatchObject({ state: 'ready', weekId: '2026-W28' });
+    expect(store.getCharacterSnapshot(character.characterId).weekId).toBe('2026-W28');
+
+    const weekEnd = store.getWeeklyRankingSnapshot().boundaryDeadlineMono!;
+    await env.advance(weekEnd - env.mono);
+
+    expect(store.getWeeklyRankingSnapshot()).toMatchObject({ state: 'ready', weekId: '2026-W29' });
+    expect(store.getCharacterSnapshot(character.characterId).weekId).toBe('2026-W29');
+    expect(env.fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === 'GET')).toHaveLength(2);
+    cleanup();
+  });
+
+  it('does not automatically retry when the boundary refresh returns an ended week', async () => {
+    const env = new FakeClientEnvironment();
+    env.wall = Date.parse('2026-07-12T16:00:01.000Z');
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      singleBody(character, 10, '2026-07-12T15:59:59.000Z'),
+      200,
+      { Age: '2' },
+    ));
+    const store = new ApplauseStore(env.value);
+    const cleanupLifecycle = store.startLifecycle();
+    const cleanupConsumer = store.registerCharacterConsumer(character.characterId);
+    await env.flush();
+
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: undefined,
+      readState: 'failed',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await env.flush();
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+
+    cleanupConsumer();
+    cleanupLifecycle();
   });
 
   it('actively aborts a foreground POST at 10s and never replays it', async () => {
@@ -328,7 +410,7 @@ describe('ApplauseStore', () => {
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
     await env.advance(10_000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
-      displayTotal: 10,
+      displayWeek: 10,
       optimisticDelta: 0,
     });
     await env.advance(60_000);

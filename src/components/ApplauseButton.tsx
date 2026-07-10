@@ -40,12 +40,12 @@ function transitionDirection(
   current: ApplauseDisplayValue,
 ): ApplauseCountDirection {
   if (previous.numericValue !== undefined && current.numericValue !== undefined) {
-    if (current.kind === 'total' && previous.kind === 'optimistic') return 'up';
+    if (current.kind === 'confirmed' && previous.kind === 'optimistic') return 'up';
     if (current.numericValue > previous.numericValue) return 'up';
     if (current.numericValue < previous.numericValue) return 'down';
   }
   if (current.kind === 'optimistic' && previous.kind !== 'optimistic') return 'up';
-  if (previous.kind === 'optimistic' && current.kind !== 'total') return 'down';
+  if (previous.kind === 'optimistic' && current.kind !== 'confirmed') return 'down';
   return 'none';
 }
 
@@ -70,10 +70,10 @@ export function ApplauseButton({
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
   const display = useMemo(() => getApplauseDisplayValue({
-    displayTotal: snapshot.displayTotal,
+    displayWeek: snapshot.displayWeek,
     optimisticDelta: snapshot.optimisticDelta,
     readState: snapshot.readState,
-  }), [snapshot.displayTotal, snapshot.optimisticDelta, snapshot.readState]);
+  }), [snapshot.displayWeek, snapshot.optimisticDelta, snapshot.readState]);
   const ownerId = `c-applause-feedback-${useId()}`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const characterIdRef = useRef(character.id);

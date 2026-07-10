@@ -1036,6 +1036,7 @@ img {
 
 .c-filter-panel__scroll-top,
 .c-filter-panel__portrait-default,
+.c-filter-panel__weekly-sort,
 .c-filter-panel__favorites {
   flex: 0 0 auto;
   width: auto;
@@ -1078,12 +1079,34 @@ img {
 
 .c-image-version-control__heading svg,
 .c-filter-panel__scroll-top svg,
+.c-filter-panel__weekly-sort svg,
 .c-filter-panel__favorites svg,
 .c-filter-panel__favorites-filter svg {
   flex: none;
   width: 0.95rem;
   height: 0.95rem;
   color: var(--gold-bright);
+}
+
+.c-filter-panel__weekly-sort {
+  color: var(--gold-bright);
+  border-color: transparent;
+  background: transparent;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease,
+    opacity 180ms ease;
+}
+
+.c-filter-panel__weekly-sort.is-active {
+  color: #f0bd64;
+  background: rgba(211, 177, 99, 0.13);
+}
+
+.c-filter-panel__weekly-sort.is-unavailable {
+  color: var(--text-muted);
+  background: rgba(170, 160, 140, 0.08);
+  opacity: 0.72;
 }
 
 .c-filter-panel__portrait-default {
