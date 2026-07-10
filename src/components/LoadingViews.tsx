@@ -108,7 +108,7 @@ function GalleryCardLoading({ index }: { index: number }) {
           </div>
         </div>
       </div>
-      <LoadingSkeleton className="c-loading-skeleton--favorite-button" />
+      <LoadingSkeleton className="c-loading-skeleton--favorite-bookmark" />
     </article>
   );
 }
