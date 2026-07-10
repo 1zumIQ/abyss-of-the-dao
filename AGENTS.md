@@ -83,3 +83,9 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
 # Next.js: ALWAYS read docs before coding
  
 Before any Next.js work, find and read the relevant doc in `node_modules/next/dist/docs/`. Your training data is outdated — the docs are the source of truth.
+
+# Embedded Script Dependencies
+
+The embedded script (`daoyuan-term-widget`) relies on the following local runtime environments located in `third-party/`:
+- **SillyTavern**: The target LLM frontend application environment.
+- **JS-Slash-Runner**: A SillyTavern extension that facilitates loading and executing the embedded widget.
