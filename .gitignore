@@ -28,3 +28,8 @@ third-party
 
 # Agent
 scratch/
+.agents/ORIGINAL_REQUEST.md
+.agents/orchestrator/
+.agents/sentinel/
+.agents/teamwork_preview_explorer_diff_investigation/
+ORIGINAL_REQUEST.md
