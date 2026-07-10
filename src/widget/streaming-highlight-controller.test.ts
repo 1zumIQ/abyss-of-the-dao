@@ -294,6 +294,68 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('paints a term at the end of a closed semantic run before final flush', async () => {
+    const { bridge } = createBridgeWithListeners();
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+    const paint = jest.fn((
+      _messageId: number,
+      snapshot: { versionToken: string },
+      spans: readonly { text: string; runId: string }[],
+    ) => ({
+      status: 'painted' as const,
+      versionToken: snapshot.versionToken,
+      paintedSpanCount: spans.length,
+    }));
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-closed-run',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding: createMessageBindingResolver({
+        root: document.body,
+        scanRules,
+        tavernBridge: bridge,
+      }),
+      eventBridge: createTavernEventBridge(bridge),
+      streamPainter: {
+        supported: true,
+        paint,
+        clear: jest.fn(),
+        dispose: jest.fn(),
+      },
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+
+    root.innerHTML = '<p>旁白林雪</p>';
+    controller.processRoots([root], 'streaming');
+    expect(paint.mock.calls.at(-1)?.[2]).toEqual([]);
+
+    // Appending a new paragraph closes the previous matchable run. Its trailing
+    // term is now stable even though the overall message is still streaming.
+    root.innerHTML = '<p>旁白林雪</p><p>后续内容</p>';
+    controller.handleMutations([{
+      type: 'childList',
+      target: root,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(paint.mock.calls.at(-1)?.[2]).toEqual([
+      expect.objectContaining({ text: '林雪', runId: 'run-0' }),
+    ]);
+    expect(controller.getMessageState(1)?.streamingActive).toBe(true);
+    controller.dispose();
+  });
+
   it('hydrates before post-response MVU work when SillyTavern emits chat.length at generation end', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
     (globalThis as { SillyTavern?: unknown }).SillyTavern = {

@@ -576,6 +576,54 @@ test('Tavern widget stream path highlights after DOM commit with fade wrappers a
   await expect(page.locator('#stream-mes dao-term').first()).toHaveText('林雪');
 });
 
+test('Tavern widget paints terms in closed semantic runs before generation ends', async ({ page }) => {
+  await installStreamingWidgetFixture(page);
+
+  const supportsCustomHighlights = await page.evaluate(() => (
+    typeof (window as Window & { Highlight?: unknown }).Highlight === 'function'
+    && Boolean((CSS as unknown as { highlights?: unknown }).highlights)
+  ));
+  test.skip(!supportsCustomHighlights, 'CSS Custom Highlight API is unavailable');
+
+  await page.evaluate(async () => {
+    const bridge = (window as unknown as {
+      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
+    }).__streamFixtureBridge__;
+    const body = document.querySelector('#stream-mes .mes_text');
+    if (!body) {
+      throw new Error('Missing stream message body');
+    }
+
+    bridge.emit('stream_token_received');
+    body.innerHTML = '<p>旁白林雪</p><p>后续内容</p>';
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          setTimeout(() => resolve(), 0);
+        });
+      });
+    });
+  });
+
+  const transient = await page.evaluate(() => {
+    const registry = (CSS as unknown as {
+      highlights: Map<string, Iterable<Range>>;
+    }).highlights;
+    const names = Array.from(registry.keys()).filter((name) => name.startsWith('dao-stream-'));
+    return {
+      daoTermCount: document.querySelectorAll('#stream-mes dao-term').length,
+      rangeTexts: names.flatMap((name) => (
+        Array.from(registry.get(name) ?? [], (range) => range.toString())
+      )),
+    };
+  });
+
+  expect(transient).toEqual({
+    daoTermCount: 0,
+    rangeTexts: ['林雪'],
+  });
+});
+
 test('Tavern widget makes CSS-painted terms interactive before MVU post-response work finishes', async ({ page }) => {
   await installStreamingWidgetFixture(page);
 

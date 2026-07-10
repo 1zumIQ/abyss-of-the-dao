@@ -62,6 +62,35 @@ function snapshotFromText(text: string, versionToken = text): NormalizedTextSnap
   };
 }
 
+function snapshotFromRuns(texts: readonly string[], versionToken: string): NormalizedTextSnapshot {
+  let offset = 0;
+  const segments = texts.map((text, index) => {
+    const start = offset;
+    const end = start + text.length;
+    offset = end;
+    return {
+      text,
+      start,
+      end,
+      boundaryBefore: index === 0 ? 'transparent' as const : 'forced-break' as const,
+      boundaryAfter: index === texts.length - 1 ? 'transparent' as const : 'forced-break' as const,
+    };
+  });
+
+  return {
+    aggregateText: texts.join(''),
+    segments,
+    matchableRuns: segments.map((segment, index) => ({
+      id: `run-${index}`,
+      text: segment.text,
+      start: segment.start,
+      end: segment.end,
+      segmentIndexes: [index],
+    })),
+    versionToken,
+  };
+}
+
 describe('advanceHighlightState', () => {
   it('keys state by messageId and commits stable matches on reconcile', () => {
     const result = advanceHighlightState({
@@ -124,6 +153,60 @@ describe('advanceHighlightState', () => {
     expect(flushed.spans).toEqual([
       expect.objectContaining({ text: '境界体系', recordId: 'lore:境界体系:1' }),
     ]);
+  });
+
+  it('commits matches through closed runs while keeping only the terminal run unstable', () => {
+    const result = advanceHighlightState({
+      messageId: 2,
+      snapshot: snapshotFromRuns(['旁白林雪', '后续内容'], 'multi-run-stream'),
+      matcher,
+      mode: 'streaming',
+      maxMatches: 10,
+    });
+
+    // Future right-appends can only extend the terminal run. A semantic boundary
+    // already closes run-0, so its trailing term must be visible mid-stream.
+    expect(result.spans).toEqual([
+      expect.objectContaining({
+        runId: 'run-0',
+        text: '林雪',
+        start: 2,
+        end: 4,
+      }),
+    ]);
+    expect(result.state.lastStableBoundaryByRunId).toEqual({
+      'run-0': 4,
+      'run-1': 0,
+    });
+    expect(result.state.pendingTail).toEqual({
+      runId: 'run-1',
+      start: 0,
+      text: '后续内容',
+    });
+  });
+
+  it('does not let retained overlap matches consume the budget for newly stable terms', () => {
+    const first = advanceHighlightState({
+      messageId: 3,
+      snapshot: snapshotFromText('林雪aaaaaa境界bbbb', 'budget-before'),
+      matcher,
+      mode: 'streaming',
+      maxMatches: 3,
+    });
+    expect(first.spans.map((span) => span.text)).toEqual(['林雪', '境界']);
+
+    const appended = advanceHighlightState({
+      messageId: 3,
+      previous: first.state,
+      snapshot: snapshotFromText('林雪aaaaaa境界bbbb林雪xxxx', 'budget-after'),
+      matcher,
+      mode: 'streaming',
+      maxMatches: 3,
+    });
+
+    // The overlap rematch sees 境界 again before the appended 林雪. That
+    // duplicate must not exhaust the one remaining accepted-match slot.
+    expect(appended.spans.map((span) => span.text)).toEqual(['林雪', '境界', '林雪']);
   });
 
   it('keeps 广寒 incomplete until enough text arrives or final flush', () => {

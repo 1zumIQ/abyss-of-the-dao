@@ -507,6 +507,17 @@ If each changed matchable run is a pure append of its previous run text and run 
 4. Commit only matches that end before the new stable prefix boundary.
 5. Leave the trailing unstable suffix uncommitted until enough text arrives or the stream finalizes.
 
+Only the terminal matchable run may keep an unstable suffix: future right-appends
+can extend that run. Every preceding run is already closed by a semantic or
+forced boundary, so matches through its end must commit during streaming instead
+of waiting for final flush. If run partitioning changes incompatibly, the normal
+message-local full reconcile rule applies.
+
+Retained spans that also appear inside the overlap rematch window must not consume
+the accepted-match budget twice. The engine may reserve duplicate allowance for
+that window, but the final committed span set must still respect the configured
+per-message match cap.
+
 This is the true tail increment behavior.
 
 ### Final flush
