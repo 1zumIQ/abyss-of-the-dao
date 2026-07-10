@@ -304,6 +304,27 @@ function rematchFromUnstableSuffix(args: {
 } {
   const unstable = args.capabilities.unstableSuffixLength;
   const maxTermLength = args.capabilities.maxTermLength;
+  const searchFromByRun = args.summary.matchableRuns.map((_, runIndex) => {
+    const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
+    if (!previousRun) {
+      return 0;
+    }
+
+    // Pure right-append can only extend the terminal matchable run. Earlier
+    // runs are closed by a semantic/forced boundary and stay fully stable.
+    return runIndex === args.summary.matchableRuns.length - 1
+      ? computeSearchFrom(previousRun.text.length, unstable, maxTermLength)
+      : previousRun.text.length;
+  });
+  const retainBeforeByRun = args.summary.matchableRuns.map((_, runIndex) => {
+    const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
+    if (!previousRun) {
+      return 0;
+    }
+    return runIndex === args.summary.matchableRuns.length - 1
+      ? computeRetainBefore(previousRun.text.length, unstable)
+      : previousRun.text.length;
+  });
   const retained: CommittedTermSpan[] = [];
 
   for (const span of args.previous.committedSpans) {
@@ -316,9 +337,10 @@ function rematchFromUnstableSuffix(args: {
     if (!nextRun || !previousRun) {
       continue;
     }
-    // Retention uses the unexpanded stable boundary so max-length terms already
-    // committed stay kept even when search expands further left.
-    const retainBefore = computeRetainBefore(previousRun.text.length, unstable);
+    // Closed runs retain every committed span. The terminal run retains spans
+    // before its old unstable boundary; the overlap search may see some of
+    // these again, so matching below reserves duplicate allowance for them.
+    const retainBefore = retainBeforeByRun[runIndex] ?? 0;
     if (span.end <= retainBefore) {
       retained.push({
         ...span,
@@ -333,23 +355,27 @@ function rematchFromUnstableSuffix(args: {
 
   for (let runIndex = 0; runIndex < args.summary.matchableRuns.length; runIndex += 1) {
     const nextRun = args.summary.matchableRuns[runIndex];
-    const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
     const fullText = nextRun.text;
-    const stableEnd = args.commitUnstable
-      ? fullText.length
-      : Math.max(0, fullText.length - unstable);
+    const stableEnd = computeStableEnd({
+      runIndex,
+      runCount: args.summary.matchableRuns.length,
+      runLength: fullText.length,
+      unstableSuffixLength: unstable,
+      commitUnstable: args.commitUnstable,
+    });
     stableBoundaries[nextRun.id] = stableEnd;
 
-    // Search expands left by maxTermLength-1 so terms that end past retainBefore
-    // but start earlier are still found (streaming promote + final-flush tail).
-    const searchFrom = previousRun
-      ? computeSearchFrom(previousRun.text.length, unstable, maxTermLength)
-      : 0;
+    const searchFrom = searchFromByRun[runIndex] ?? 0;
 
     const budget = Math.max(0, args.maxMatches - nextSpans.length);
     if (budget > 0 && searchFrom < fullText.length) {
       const rematchText = fullText.slice(searchFrom);
-      const matches = args.matcher.findMatches(rematchText, { maxMatches: budget });
+      const duplicateAllowance = nextSpans.filter((span) => (
+        span.runId === nextRun.id && span.start >= searchFrom
+      )).length;
+      const matches = args.matcher.findMatches(rematchText, {
+        maxMatches: budget + duplicateAllowance,
+      });
       for (const match of matches) {
         const start = searchFrom + match.start;
         const end = searchFrom + match.end;
@@ -360,6 +386,9 @@ function rematchFromUnstableSuffix(args: {
           continue;
         }
         nextSpans.push(matchToSpan(nextRun.id, match, searchFrom));
+        if (nextSpans.length >= args.maxMatches) {
+          break;
+        }
       }
     }
 
@@ -412,10 +441,15 @@ function matchSnapshot(args: {
   let pendingTail: PendingTail | undefined;
   const unstable = args.capabilities.unstableSuffixLength;
 
-  for (const run of args.snapshot.matchableRuns) {
-    const stableEnd = args.commitUnstable
-      ? run.text.length
-      : Math.max(0, run.text.length - unstable);
+  for (let runIndex = 0; runIndex < args.snapshot.matchableRuns.length; runIndex += 1) {
+    const run = args.snapshot.matchableRuns[runIndex];
+    const stableEnd = computeStableEnd({
+      runIndex,
+      runCount: args.snapshot.matchableRuns.length,
+      runLength: run.text.length,
+      unstableSuffixLength: unstable,
+      commitUnstable: args.commitUnstable,
+    });
     stableBoundaries[run.id] = stableEnd;
 
     const remaining = args.maxMatches - spans.length;
@@ -439,6 +473,19 @@ function matchSnapshot(args: {
   }
 
   return { spans, pendingTail, stableBoundaries };
+}
+
+function computeStableEnd(args: {
+  runIndex: number;
+  runCount: number;
+  runLength: number;
+  unstableSuffixLength: number;
+  commitUnstable: boolean;
+}): number {
+  if (args.commitUnstable || args.runIndex < args.runCount - 1) {
+    return args.runLength;
+  }
+  return Math.max(0, args.runLength - args.unstableSuffixLength);
 }
 
 function detectPureAppend(
