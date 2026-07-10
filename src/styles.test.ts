@@ -414,6 +414,12 @@ describe('styles', () => {
     expect(readRule('.c-character-modal__content')).toContain('overflow-anchor: none;');
   });
 
+  it('centers embed modals against the full iframe viewport', () => {
+    const embedRootRules = readRulesWithSelectorPrefix('html[data-embed]').join('\n');
+
+    expect(embedRootRules).toContain('scrollbar-gutter: auto;');
+  });
+
   it('keeps character modal scrollbars from reserving inline space', () => {
     const modalContentRule = readRule('.c-character-modal__content');
     const webkitScrollbarRule = readRule('.c-character-modal__content::-webkit-scrollbar');

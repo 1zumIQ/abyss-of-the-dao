@@ -224,6 +224,7 @@ html:has(.c-embed-modal-root) {
   --modal-backdrop: rgba(5, 6, 4, 0.3);
   background: transparent;
   color-scheme: normal;
+  scrollbar-gutter: auto;
 }
 
 html[data-embed] body,
