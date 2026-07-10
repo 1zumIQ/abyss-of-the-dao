@@ -27,8 +27,10 @@ type Candidate = {
  *
  * SillyTavern versions differ at this boundary: some integrations describe
  * the payload as a message id, while current core emits `chat.length` (the
- * next/end-exclusive id). The active stream is authoritative only when it is
- * compatible with that hint; every fallback must still resolve to a live root.
+ * next/end-exclusive id). A live exact target is stronger evidence than the
+ * controller's cached active id; otherwise the end-exclusive target is tried.
+ * The active id is only a recovery source when the host supplied no usable
+ * hint, so an unrelated valid hint cannot hydrate a stale message.
  */
 export function resolveGenerationFinalizationTarget<TRoot>(
   options: GenerationFinalizationTargetOptions<TRoot>,
@@ -57,22 +59,18 @@ function finalizationCandidates(
     candidates.push({ messageId, source });
   };
 
-  const activeMatchesHint = activeMessageId !== undefined && (
-    messageIdHint === undefined
-    || messageIdHint === activeMessageId
-    || messageIdHint === activeMessageId + 1
-  );
-
-  if (activeMatchesHint) {
+  if (messageIdHint === undefined) {
     add(activeMessageId, 'active-stream');
+    return candidates;
   }
+
+  // Prefer the host's exact id when it resolves to a live eligible root. For
+  // current SillyTavern `chat.length`, that id is end-exclusive and therefore
+  // has no root; the next candidate then resolves the actual final message.
   add(messageIdHint, 'event-hint');
-  if (messageIdHint !== undefined && messageIdHint > 0) {
+  if (messageIdHint > 0) {
     add(messageIdHint - 1, 'end-exclusive-hint');
   }
-  // Last-resort recovery when the host hint is absent or unrelated. Root
-  // validation prevents a detached/stale active id from being accepted.
-  add(activeMessageId, 'active-stream');
 
   return candidates;
 }

@@ -9,7 +9,11 @@ describe('fixture hard status route', () => {
 
       expect(response.status).toBe(status);
       expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('content-security-policy'))
+        .toBe("default-src 'none'; frame-ancestors 'self'; sandbox");
       expect(response.headers.get('content-type')).toContain('text/plain');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
       expect(await response.text()).toContain(String(status));
     }
   });
@@ -20,5 +24,7 @@ describe('fixture hard status route', () => {
     });
 
     expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
   });
 });

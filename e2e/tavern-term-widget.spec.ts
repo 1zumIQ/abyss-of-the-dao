@@ -377,6 +377,34 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
   });
   await expect(failedFrame).toHaveCount(0);
+
+  for (const buttonName of [
+    'Open 403 hard failure embed',
+    'Open 503 hard failure embed',
+  ]) {
+    await page.getByRole('button', { name: buttonName, exact: true }).click();
+    const hardFailureFrame = page.locator('dao-modal-frame');
+    await expect(hardFailureFrame).toHaveAttribute('data-frame-state', 'fallback');
+    await expect(hardFailureFrame).toHaveAttribute('data-frame-failure', 'load-timeout');
+
+    const hardFailureState = await hardFailureFrame.evaluate((frame) => ({
+      title: frame.shadowRoot?.querySelector('[data-frame-fallback-title]')?.textContent,
+      description: frame.shadowRoot
+        ?.querySelector('[data-frame-fallback-description]')
+        ?.textContent,
+      close: frame.shadowRoot?.querySelector('[data-frame-fallback-close]')?.textContent,
+    }));
+    expect(hardFailureState).toEqual({
+      title: '内容加载失败',
+      description: '请关闭面板，稍后再试。',
+      close: '关闭',
+    });
+
+    await hardFailureFrame.evaluate((frame) => {
+      frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
+    });
+    await expect(hardFailureFrame).toHaveCount(0);
+  }
 });
 
 test('Tavern widget warms the first embed document and reuses it on the first modal open', async ({ page }) => {

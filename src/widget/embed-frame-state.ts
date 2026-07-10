@@ -16,6 +16,26 @@ export type EmbedFrameStateInput = {
   failure?: EmbedFrameFailureReason;
 };
 
+export type EmbedSourceResolution =
+  | { kind: 'accepted'; src: string }
+  | {
+      kind: 'rejected';
+      reason: Extract<EmbedFrameFailureReason, 'missing-source' | 'untrusted-source'>;
+    };
+
+export function resolveEmbedSource(
+  requestedSrc: string,
+  trustedSrc: string | undefined,
+): EmbedSourceResolution {
+  if (!requestedSrc.trim()) {
+    return { kind: 'rejected', reason: 'missing-source' };
+  }
+  if (!trustedSrc) {
+    return { kind: 'rejected', reason: 'untrusted-source' };
+  }
+  return { kind: 'accepted', src: trustedSrc };
+}
+
 /**
  * Total state resolver: every input maps to visible iframe chrome or a visible
  * fallback. There is intentionally no empty/transparent presentation state.
@@ -29,11 +49,9 @@ export function resolveEmbedFrameState({
   if (failure) {
     return { kind: 'fallback', reason: failure };
   }
-  if (!requestedSrc) {
-    return { kind: 'fallback', reason: 'missing-source' };
+  const source = resolveEmbedSource(requestedSrc, trustedSrc);
+  if (source.kind === 'rejected') {
+    return { kind: 'fallback', reason: source.reason };
   }
-  if (!trustedSrc) {
-    return { kind: 'fallback', reason: 'untrusted-source' };
-  }
-  return ready ? { kind: 'ready', src: trustedSrc } : { kind: 'loading', src: trustedSrc };
+  return ready ? { kind: 'ready', src: source.src } : { kind: 'loading', src: source.src };
 }
