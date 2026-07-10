@@ -177,6 +177,7 @@
   --panel-strong: #1d2118;
   --line: rgba(194, 163, 91, 0.24);
   --line-strong: rgba(211, 177, 99, 0.42);
+  --button-border: rgba(242, 234, 216, 0.2);
   --text: #f2ead8;
   --text-muted: #aaa08c;
   --gold: #c8a45a;
@@ -835,7 +836,7 @@ img {
   justify-content: center;
   color: var(--text);
   text-decoration: none;
-  border: 0.0625rem solid rgba(242, 234, 216, 0.2);
+  border: 0.0625rem solid var(--button-border);
   border-radius: 999rem;
   background: rgba(8, 10, 7, 0.95);
   transition: all 0.2s ease;
@@ -1531,6 +1532,7 @@ img {
 }
 
 .c-character-card {
+  --character-card-action-inline-center: 1.4375rem;
   position: relative;
   overflow: visible;
   border: 0.0625rem solid rgba(194, 163, 91, 0.22);
@@ -1754,7 +1756,7 @@ img {
   height: var(--icon-button-size);
   min-height: var(--icon-button-size);
   padding: 0;
-  border: 0.0625rem solid rgba(242, 234, 216, 0.2);
+  border: 0.0625rem solid var(--button-border);
   border-radius: 62.4375rem;
   color: var(--text);
   background: rgba(8, 10, 7, 0.94);
@@ -1806,35 +1808,28 @@ img {
 }
 
 .c-applause-button {
-  border-color: rgba(228, 200, 120, 0.34);
-  color: var(--gold-bright);
+  color: var(--text);
 }
 
-.c-applause-button:hover:not(:disabled) {
-  border-color: rgba(240, 216, 145, 0.72);
-  color: #f8e8aa;
-}
-
-.c-applause-button:active:not(:disabled) {
-  border-color: rgba(221, 100, 100, 0.62);
-  box-shadow:
-    0 0.125rem 0.5rem rgba(0, 0, 0, 0.22),
-    0 0 0.625rem rgba(207, 78, 78, 0.24);
+.c-applause-button svg {
+  color: rgba(208, 107, 97, 0.76);
 }
 
 .c-character-card__applause {
   position: absolute;
-  right: 0.5rem;
+  right: var(--character-card-action-inline-center);
   bottom: calc(8.5rem + 0.5rem);
   z-index: 3;
+  translate: 50% 0;
 }
 
 .c-character-card__favorite {
   position: absolute;
   top: -0.75rem;
-  right: 0.0625rem;
+  right: var(--character-card-action-inline-center);
   bottom: auto;
   z-index: 3;
+  translate: 50% 0;
 }
 
 .c-applause-count-popover {
@@ -2334,7 +2329,7 @@ img {
 
 .c-favorite-button--bookmark {
   --icon-button-size: 2.75rem;
-  --icon-button-icon-size: 0.6875rem;
+  --icon-button-icon-size: 0.9375rem;
   isolation: isolate;
   width: var(--icon-button-size);
   min-width: var(--icon-button-size);
@@ -2347,8 +2342,8 @@ img {
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0.125rem 0.1875rem 0.25rem rgba(5, 8, 4, 0.52))
-    drop-shadow(0.1875rem 0.4375rem 0.625rem rgba(5, 8, 4, 0.34));
+    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.42))
+    drop-shadow(0 0.375rem 0.4375rem rgba(5, 8, 4, 0.24));
   transform-origin: center bottom;
   transition: filter 150ms ease;
 }
@@ -2392,7 +2387,7 @@ img {
 .c-favorite-button--bookmark svg {
   position: absolute;
   left: 50%;
-  bottom: 1.3125rem;
+  bottom: 1.0625rem;
   z-index: 2;
   transform: translateX(-50%);
   transition:
@@ -2406,8 +2401,8 @@ img {
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0.125rem 0.1875rem 0.3125rem rgba(5, 8, 4, 0.58))
-    drop-shadow(0.1875rem 0.4375rem 0.6875rem rgba(5, 8, 4, 0.4));
+    drop-shadow(0 0.1875rem 0.25rem rgba(5, 8, 4, 0.48))
+    drop-shadow(0 0.375rem 0.5rem rgba(5, 8, 4, 0.3));
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled)::before {
@@ -2430,8 +2425,8 @@ img {
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0.125rem 0.1875rem 0.25rem rgba(5, 8, 4, 0.52))
-    drop-shadow(0.1875rem 0.4375rem 0.625rem rgba(5, 8, 4, 0.34));
+    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.42))
+    drop-shadow(0 0.375rem 0.4375rem rgba(5, 8, 4, 0.24));
 }
 
 .c-favorite-button--bookmark:active:not(:disabled) {
@@ -2447,8 +2442,8 @@ img {
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0.125rem 0.25rem 0.375rem rgba(5, 8, 4, 0.64))
-    drop-shadow(0.25rem 0.625rem 0.8125rem rgba(5, 8, 4, 0.46));
+    drop-shadow(0 0.25rem 0.3125rem rgba(5, 8, 4, 0.58))
+    drop-shadow(0 0.5rem 0.625rem rgba(5, 8, 4, 0.4));
 }
 
 .c-favorite-button--bookmark.is-active::before,
@@ -2462,8 +2457,8 @@ img {
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0.125rem 0.25rem 0.375rem rgba(5, 8, 4, 0.64))
-    drop-shadow(0.25rem 0.625rem 0.8125rem rgba(5, 8, 4, 0.46));
+    drop-shadow(0 0.25rem 0.3125rem rgba(5, 8, 4, 0.58))
+    drop-shadow(0 0.5rem 0.625rem rgba(5, 8, 4, 0.4));
 }
 
 .c-favorite-button--bookmark.is-active::after,
@@ -3397,21 +3392,12 @@ img {
   text-decoration: none;
 }
 
-.c-icon-button.c-embed-modal__wiki-link {
-  border-color: rgba(228, 200, 120, 0.28);
-  color: var(--gold-bright);
-  background: rgba(8, 10, 7, 0.95);
-  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.15);
-}
-
-.c-icon-button.c-embed-modal__wiki-link:hover {
-  background: rgba(8, 10, 7, 1);
-  border-color: var(--gold-bright);
+.c-embed-modal__wiki-link svg {
   color: var(--gold-bright);
 }
 
 .c-icon-button.c-embed-modal__wiki-link:focus-visible {
-  outline: 0.125rem solid var(--gold-bright);
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
@@ -3446,7 +3432,7 @@ img {
   padding: 0;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
-  border: 0.0625rem solid rgba(242, 234, 216, 0.2);
+  border: 0.0625rem solid var(--button-border);
   border-radius: 62.4375rem;
   color: var(--text);
   background: rgba(8, 10, 7, 0.95);
@@ -4292,7 +4278,6 @@ img {
 .c-character-detail__hero-actions .c-applause-button {
   --icon-button-size: 2.25rem;
   --icon-button-icon-size: 1.125rem;
-  border-color: rgba(211, 177, 99, 0.34);
   background: rgba(9, 12, 8, 0.64);
 }
 
