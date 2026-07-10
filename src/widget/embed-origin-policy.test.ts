@@ -1,7 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 import {
-  allowedRecordOrigins,
   isAdmissibleDeclaredOrigin,
+  resolveTrustedEmbedOrigins,
+  runtimeTrustedEmbedOrigins,
   TRUSTED_PRODUCT_ORIGINS,
 } from './embed-origin-policy';
 
@@ -26,6 +27,9 @@ describe('embed origin policy', () => {
       expect(isAdmissibleDeclaredOrigin('https://evil-daoyuan.vercel.app')).toBe(false);
       expect(isAdmissibleDeclaredOrigin('https://notdaoyuan.vercel.app')).toBe(false);
       expect(isAdmissibleDeclaredOrigin('https://daoyuanevil.vercel.app')).toBe(false);
+      expect(isAdmissibleDeclaredOrigin(
+        'https://abyss-of-the-nzbs5rfx3-mayuworld.vercel.app',
+      )).toBe(false);
     });
 
     it('rejects arbitrary attacker hosts', () => {
@@ -35,28 +39,45 @@ describe('embed origin policy', () => {
     });
   });
 
-  describe('allowedRecordOrigins', () => {
-    it('always includes product origins and never admits hostile loader origin', () => {
-      const origins = allowedRecordOrigins(
-        'https://evil.example',
-        'https://evil.example',
-        'https://evil.example',
-      );
+  describe('runtimeTrustedEmbedOrigins', () => {
+    it('trusts the actual runtime origin without guessing its deployment slug', () => {
+      const previewOrigin = 'https://abyss-of-the-nzbs5rfx3-mayuworld.vercel.app';
+      const origins = runtimeTrustedEmbedOrigins(previewOrigin);
+
+      expect(origins.has(previewOrigin)).toBe(true);
       expect(origins.has('https://evil.example')).toBe(false);
       for (const product of TRUSTED_PRODUCT_ORIGINS) {
         expect(origins.has(product)).toBe(true);
       }
     });
+  });
 
-    it('admits vercel daoyuan loader and rejects evil-daoyuan index origin', () => {
-      const origins = allowedRecordOrigins(
-        'https://daoyuan.vercel.app',
-        'https://evil-daoyuan.vercel.app',
-        'https://daoyuan-preview.vercel.app',
-      );
-      expect(origins.has('https://daoyuan.vercel.app')).toBe(true);
-      expect(origins.has('https://daoyuan-preview.vercel.app')).toBe(true);
-      expect(origins.has('https://evil-daoyuan.vercel.app')).toBe(false);
+  describe('resolveTrustedEmbedOrigins', () => {
+    it('keeps the exact preview origin trusted through install resolution', () => {
+      const previewOrigin = 'https://abyss-of-the-nzbs5rfx3-mayuworld.vercel.app';
+      const origins = resolveTrustedEmbedOrigins({
+        runtimeOrigin: previewOrigin,
+        installationOrigin: previewOrigin,
+        canonicalOrigin: 'https://daoyuan.mayuworld.com',
+        appOrigin: previewOrigin,
+        assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      });
+
+      expect(origins.has(previewOrigin)).toBe(true);
+    });
+
+    it('does not let an untrusted index or install override mint embed trust', () => {
+      const origins = resolveTrustedEmbedOrigins({
+        runtimeOrigin: 'https://cdn.daoyuan.mayuworld.com',
+        installationOrigin: 'https://evil.example',
+        canonicalOrigin: 'https://evil.example',
+        appOrigin: 'https://evil.example',
+      });
+
+      expect(origins.has('https://evil.example')).toBe(false);
+      for (const product of TRUSTED_PRODUCT_ORIGINS) {
+        expect(origins.has(product)).toBe(true);
+      }
     });
   });
 });

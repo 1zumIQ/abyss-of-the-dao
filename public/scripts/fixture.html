@@ -415,14 +415,19 @@
         removeOpenFrames();
 
         const frame = document.createElement('dao-modal-frame');
-        frame.setAttribute('src', absoluteFixtureUrl(button.dataset.fixtureSrc));
         frame.setAttribute('data-fixture-scenario', button.dataset.fixtureScenario);
-        if (typeof frame.setReturnFocusElement === 'function') {
-          frame.setReturnFocusElement(button);
+        if (!button.dataset.fixtureSrc) {
+          throw new Error('Fixture embed button is missing data-fixture-src.');
         }
+        if (typeof frame.loadTrusted !== 'function') {
+          throw new Error('DaoYuan modal frame is missing loadTrusted().');
+        }
+        const loadAccepted = frame.loadTrusted(absoluteFixtureUrl(button.dataset.fixtureSrc), {
+          returnFocus: button,
+        });
         document.body.append(frame);
 
-        if (button.dataset.fixtureForceError === 'true') {
+        if (loadAccepted && button.dataset.fixtureForceError === 'true') {
           forceFrameError(frame);
         }
       });

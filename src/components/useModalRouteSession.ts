@@ -258,14 +258,14 @@ export function useModalRouteSession({
     clearShareLanding();
     callBeforeClose();
 
-    if (reconcilePendingNavigation()) return;
-
     if (routeAdapter?.onClose) {
       updateModalNavigationState(0);
       clearModalCloseToPath();
       routeAdapter.onClose();
       return;
     }
+
+    if (reconcilePendingNavigation()) return;
 
     const storedCloseToPath = closeToPath ?? readModalCloseToPath();
     if (storedCloseToPath && closeStrategy !== 'history-first') {

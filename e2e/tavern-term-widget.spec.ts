@@ -14,6 +14,7 @@ const embedResponse = `<!doctype html>
       <button type="button">Close embed</button>
     </main>
     <script>
+      window.parent.postMessage({ source: 'daoyuan-embed', type: 'ready', version: 1 }, '*');
       document.querySelector('button').addEventListener('click', () => {
         window.parent.postMessage({ source: 'daoyuan-embed', type: 'close', version: 1 }, '*');
       });
@@ -295,7 +296,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
     hasCloseTarget: false,
   });
   await modalFrame.evaluate((frame) => {
-    frame.shadowRoot?.querySelector<HTMLElement>('.overlay')?.click();
+    frame.shadowRoot?.querySelector<HTMLElement>('.c-dao-modal-frame__overlay')?.click();
   });
   await expect(modalFrame).toHaveCount(1);
 
@@ -308,6 +309,74 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await expect(embedFrame.getByRole('button', { name: 'Close embed' })).toBeVisible();
   await embedFrame.getByRole('button', { name: 'Close embed' }).click();
   await expect(modalFrame).toHaveCount(0);
+});
+
+test('fixture embed scenarios never leave an empty or uncloseable modal', async ({ page }) => {
+  await page.goto('/scripts/fixture.html?no-auto=1');
+
+  for (const buttonName of ['Open 林雪 embed', 'Open 广寒宫 embed']) {
+    await page.getByRole('button', { name: buttonName, exact: true }).click();
+    const modalFrame = page.locator('dao-modal-frame');
+    await expect(modalFrame).toHaveCount(1);
+    await expect(modalFrame).toHaveAttribute('data-frame-state', /loading|ready/);
+
+    const state = await modalFrame.evaluate((frame) => ({
+      iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
+      fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
+    }));
+    expect(state).toEqual({ iframe: true, fallback: false });
+
+    const closeButton = page.frameLocator('dao-modal-frame iframe')
+      .getByRole('button', { name: '关闭详情', exact: true });
+    await expect(closeButton).toBeVisible();
+    await closeButton.click();
+    await expect(modalFrame).toHaveCount(0);
+  }
+
+  for (const buttonName of [
+    'Open character 404 embed',
+    'Open lore 404 embed',
+    'Open version 404 embed',
+  ]) {
+    await page.getByRole('button', { name: buttonName, exact: true }).click();
+    const modalFrame = page.locator('dao-modal-frame');
+    await expect(modalFrame).toHaveCount(1);
+    await expect(modalFrame).toHaveAttribute('data-frame-close-surface', 'true');
+    await expect(modalFrame).toHaveAttribute('data-frame-state', 'ready');
+
+    const state = await modalFrame.evaluate((frame) => ({
+      iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
+      fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
+      closeSurface: frame.shadowRoot
+        ?.querySelector('[data-frame-close-surface-button]')
+        ?.getAttribute('aria-hidden'),
+    }));
+    expect(state).toEqual({ iframe: true, fallback: false, closeSurface: null });
+
+    await modalFrame.evaluate((frame) => {
+      frame.shadowRoot
+        ?.querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
+        ?.click();
+    });
+    await expect(modalFrame).toHaveCount(0);
+  }
+
+  await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
+  const failedFrame = page.locator('dao-modal-frame');
+  await expect(failedFrame).toHaveAttribute('data-frame-state', 'fallback');
+  await expect(failedFrame).toHaveAttribute('data-frame-failure', 'load-error');
+
+  const failedState = await failedFrame.evaluate((frame) => ({
+    iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
+    fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
+    closeButton: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback-close]')),
+  }));
+  expect(failedState).toEqual({ iframe: false, fallback: true, closeButton: true });
+
+  await failedFrame.evaluate((frame) => {
+    frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
+  });
+  await expect(failedFrame).toHaveCount(0);
 });
 
 test('Tavern widget warms the first embed document and reuses it on the first modal open', async ({ page }) => {

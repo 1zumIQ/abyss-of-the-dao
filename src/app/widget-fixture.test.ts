@@ -7,6 +7,10 @@ function fixtureDocument(): Document {
   );
 }
 
+function fixtureSource(): string {
+  return readFileSync('public/scripts/fixture.html', 'utf8');
+}
+
 function anchorHrefs(document: Document): string[] {
   return Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))
     .map((anchor) => anchor.getAttribute('href') ?? '');
@@ -103,6 +107,13 @@ describe('script fixture', () => {
         forceError: 'true',
       }),
     ]));
+  });
+
+  it('opens manual frames through the trusted loading contract', () => {
+    const source = fixtureSource();
+
+    expect(source).toContain('frame.loadTrusted(');
+    expect(source).not.toContain("frame.setAttribute('src'");
   });
 
   it('does not expose standalone npc-name host markup outside the Tavern chat fixture', () => {
