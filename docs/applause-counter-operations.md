@@ -39,7 +39,7 @@ curl -i http://127.0.0.1:3000/api/v1/characters/%E6%9E%97%E8%8B%A5%E6%82%A0/appl
 
 ```text
 Cache-Control: public, max-age=0, must-revalidate
-Vercel-CDN-Cache-Control: public, s-maxage=5, stale-while-revalidate=10
+Vercel-CDN-Cache-Control: public, s-maxage=30, stale-while-revalidate=30
 ```
 
 本地只验证应用生成的响应头；Vercel CDN 的 `MISS / HIT / STALE` 必须在 Preview 验证。
@@ -48,19 +48,17 @@ Vercel-CDN-Cache-Control: public, s-maxage=5, stale-while-revalidate=10
 
 人物计数只保存聚合值，不保存逐次点赞事件。因此一旦出现“Redis 已写入、应用却返回失败”的不确定写入，无法从聚合键反推出其中哪些增量应当撤回。
 
-若 Development 命名空间只包含本地测试数据，优先完整删除以下五类聚合键，让它们在后续写入时按需重建：
+若 Development 命名空间只包含本地测试数据，当前布局只需处理以下键：
 
 ```text
-applause:v1:development:total
-applause:v1:development:day:*
-applause:v1:development:week:*
-applause:v1:development:month:*
-applause:v1:development:year:*
+applause:v2:development:counts
+applause:v2:development:rl:source:*
+applause:v2:development:rl:global
 ```
 
-操作前先用 `SCAN` 分别展开四个通配模式，并用 `HGETALL` 保存待删除键的备份；确认列表后只对展开得到的精确键执行 `UNLINK` 或 `DEL`。不得直接删除 `applause:v1:development:*`，因为该范围还包含 `applause:v1:development:rl:*` 限流状态。
+操作前先对 `counts` 执行 `HGETALL` 保存备份，并用 `SCAN` 展开来源限流通配模式；确认列表后只对精确键执行 `UNLINK` 或 `DEL`。不得直接删除宽泛的 `applause:*`，Preview 与 Production 必须独立评估。
 
-如果必须保留既有计数，只能在已知应撤回人物、增量和所属 day/week/month/year 的情况下使用一次性 Lua 脚本原子修正五个桶。禁止分别手工修改五个 hash，以免中途失败后造成周期桶与 total 不一致。Preview 与 Production 必须独立评估，不能因 Development 清理而一并删除。
+如果必须保留既有 `v2` 计数，只能在已知应撤回人物、增量和所属 day/week/month/year 的情况下使用一次性 Lua 脚本原子修正同一 Hash 中的五个字段。禁止分别手工修改字段，以免中途失败后造成周期与 total 不一致。
 
 清理完成后通过以下接口确认所有人物 total 回到预期值：
 

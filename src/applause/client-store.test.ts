@@ -277,7 +277,7 @@ describe('ApplauseStore', () => {
         name: ACTIVE_APPLAUSE_CHARACTERS[0].name,
         total: 5,
       }],
-    }, 200, { Age: '14' }));
+    }, 200, { Age: '59' }));
     await Promise.all([firstRead, secondRead]);
     await env.advance(999);
     await store.ensureBulk();

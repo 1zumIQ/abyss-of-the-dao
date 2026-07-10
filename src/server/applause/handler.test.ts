@@ -1,29 +1,12 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import type { ApplauseRuntimeServices } from './runtime';
-import type { ApplauseRateLimiters } from './rate-limit';
-import type { ApplauseCountStore } from './store';
+import type { ApplauseRepository } from './store';
 import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureLog } from './handler';
 
 const NOW = new Date('2026-07-10T12:00:00.000Z');
 
-function allowedRateLimiters(overrides: Partial<ApplauseRateLimiters> = {}): ApplauseRateLimiters {
-  const allowed = async () => ({ kind: 'allowed' as const });
-  return {
-    sourceRead: allowed,
-    globalRead: allowed,
-    sourceWrite: allowed,
-    globalWrite: allowed,
-    sourceDelta10s: allowed,
-    sourceDelta10m: allowed,
-    sourceDelta24h: allowed,
-    globalDelta1m: allowed,
-    ...overrides,
-  };
-}
-
 function runtime(options: {
-  countStore?: Partial<ApplauseCountStore>;
-  rateLimiters?: Partial<ApplauseRateLimiters>;
+  repository?: Partial<ApplauseRepository>;
 } = {}): ApplauseRuntimeServices {
   const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
   return {
@@ -34,12 +17,14 @@ function runtime(options: {
       ipHmacSecret: new Uint8Array(32),
     },
     identifySource: () => ({ identifier: 'source', unknown: false }),
-    rateLimiters: allowedRateLimiters(options.rateLimiters),
-    countStore: {
+    repository: {
       readTotals: async (ids) => new Map(ids.map((id) => [id, id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0])),
       readCharacter: async () => counts,
-      apply: async (increments) => increments.map((increment) => ({ ...increment, counts })),
-      ...options.countStore,
+      apply: async (increments) => ({
+        kind: 'applied',
+        applied: increments.map((increment) => ({ ...increment, counts })),
+      }),
+      ...options.repository,
     },
   };
 }
@@ -50,7 +35,7 @@ describe('applause API handlers', () => {
     const response = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause'));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=5, stale-while-revalidate=10');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=30, stale-while-revalidate=30');
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
     expect(body.asOf).toBe(NOW.toISOString());
@@ -60,16 +45,12 @@ describe('applause API handlers', () => {
     );
   });
 
-  it('runs read limits before rejecting query parameters and strips HEAD bodies', async () => {
-    const calls: string[] = [];
-    const services = runtime({ rateLimiters: {
-      sourceRead: async () => { calls.push('source'); return { kind: 'allowed' }; },
-      globalRead: async () => { calls.push('global'); return { kind: 'allowed' }; },
-    } });
-    const handlers = createApplauseHandlers({ getRuntimeServices: () => services, now: () => NOW });
+  it('rejects query parameters without initializing Redis and strips HEAD bodies', async () => {
+    const getRuntimeServices = jest.fn(() => runtime());
+    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
     const invalid = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause?x=1'));
     expect(invalid.status).toBe(400);
-    expect(calls).toEqual(['source', 'global']);
+    expect(getRuntimeServices).not.toHaveBeenCalled();
     const head = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause', { method: 'HEAD' }), true);
     expect(await head.text()).toBe('');
     expect(head.status).toBe(200);
@@ -88,12 +69,24 @@ describe('applause API handlers', () => {
     )).status).toBe(404);
   });
 
+  it('rejects an invalid POST before initializing Redis', async () => {
+    const getRuntimeServices = jest.fn(() => runtime());
+    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
+    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schemaVersion: 1, increments: [] }),
+    }));
+    expect(response.status).toBe(400);
+    expect(getRuntimeServices).not.toHaveBeenCalled();
+  });
+
   it('preserves POST order and uses one request-start time for periods and appliedAt', async () => {
     const first = ACTIVE_APPLAUSE_CHARACTERS[0];
     const second = ACTIVE_APPLAUSE_CHARACTERS[1];
-    const apply = jest.fn(runtime().countStore.apply);
+    const apply = jest.fn(runtime().repository.apply);
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({ countStore: { apply } }),
+      getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,
     });
     const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
@@ -119,16 +112,36 @@ describe('applause API handlers', () => {
     });
   });
 
-  it('prioritizes an operational delta failure over another window denial', async () => {
+  it('returns the source limiter reset while keeping count writes untouched', async () => {
     const logs: ApplauseFailureLog[] = [];
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({ rateLimiters: {
-        sourceDelta10s: async () => ({ kind: 'denied', resetAt: NOW.getTime() + 1000 }),
-        sourceDelta10m: async () => ({ kind: 'unavailable' }),
-      } }),
+      getRuntimeServices: () => runtime({
+        repository: {
+          apply: async () => ({ kind: 'source-rate-limited', resetAt: NOW.getTime() + 12_001 }),
+        },
+      }),
       now: () => NOW,
+      random: () => 0,
       logFailure: (record) => logs.push(record),
+    });
+    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
+    }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('13');
+    expect(logs).toEqual([expect.objectContaining({ stage: 'write-limit', errorCode: 'RATE_LIMITED' })]);
+  });
+
+  it('maps a global write fuse denial to fail-closed 503', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: { apply: async () => ({ kind: 'global-rate-limited' }) },
+      }),
+      now: () => NOW,
     });
     const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
       method: 'POST',
@@ -137,7 +150,6 @@ describe('applause API handlers', () => {
     }));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');
-    expect(logs).toEqual([expect.objectContaining({ stage: 'source-delta-limit', errorCode: 'SERVICE_UNAVAILABLE' })]);
   });
 
   it('fails closed on missing config without leaking details', async () => {
@@ -164,4 +176,3 @@ describe('applause API handlers', () => {
     expect(bulk.headers.get('Cache-Control')).toBe('no-store');
   });
 });
-
