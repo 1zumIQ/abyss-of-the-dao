@@ -77,8 +77,8 @@ export function ApplauseStatsPopover({
     const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const gutter = rootRem * 0.75;
     const offset = rootRem * 0.5;
-    const width = contentRect.width || rootRem * 16;
-    const height = contentRect.height || rootRem * 13;
+    const width = contentRect.width || rootRem * 13.75;
+    const height = contentRect.height || rootRem * 10.5;
     const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
     const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
     const left = Math.max(gutter, Math.min(rect.right - width, viewportWidth - width - gutter));
@@ -170,16 +170,20 @@ export function ApplauseStatsPopover({
   }, [boundaryRevision, open, snapshot.periods, store]);
 
   const nowMono = store.getMonoNow();
-  const periodValue = (period: ApplausePeriodKey): string => {
+  const periodDisplay = (period: ApplausePeriodKey) => {
     const authority = snapshot.periods[period];
-    if (authority && authority.boundaryDeadlineMono > nowMono) return formatFullApplauseCount(authority.value);
-    return snapshot.readState === 'loading' ? '…' : '暂时无法读取热度统计';
+    if (authority && authority.boundaryDeadlineMono > nowMono) {
+      return { state: 'confirmed', value: formatFullApplauseCount(authority.value) } as const;
+    }
+    return snapshot.readState === 'loading'
+      ? { state: 'loading', value: '…' } as const
+      : { state: 'unavailable', value: '暂时无法读取热度统计' } as const;
   };
-  const totalValue = snapshot.statsTotal
-    ? formatFullApplauseCount(snapshot.statsTotal.value)
+  const totalDisplay = snapshot.statsTotal
+    ? { state: 'confirmed', value: formatFullApplauseCount(snapshot.statsTotal.value) } as const
     : snapshot.readState === 'loading'
-      ? '…'
-      : '暂时无法读取热度统计';
+      ? { state: 'loading', value: '…' } as const
+      : { state: 'unavailable', value: '暂时无法读取热度统计' } as const;
 
   return (
     <>
@@ -223,15 +227,40 @@ export function ApplauseStatsPopover({
             {snapshot.readState === 'loading' ? <span className="c-applause-stats-popover__loading">更新中</span> : null}
           </div>
           <dl className="c-applause-stats-popover__list">
-            {APPLAUSE_PERIOD_KEYS.map((period) => (
-              <div key={period} className="c-applause-stats-popover__row">
-                <dt>{LABELS[period]}</dt>
-                <dd>{periodValue(period)}</dd>
-              </div>
-            ))}
+            {APPLAUSE_PERIOD_KEYS.map((period) => {
+              const display = periodDisplay(period);
+              const isFeaturedPeriod = period === 'week';
+              return (
+                <div
+                  key={period}
+                  className={[
+                    'c-applause-stats-popover__row',
+                    isFeaturedPeriod ? 'c-applause-stats-popover__row--featured' : '',
+                  ].filter(Boolean).join(' ')}
+                  data-applause-period={period}
+                >
+                  <dt>
+                    <span className="c-applause-stats-popover__label">{LABELS[period]}</span>
+                    <span
+                      className="c-applause-stats-popover__rank-logo-slot"
+                      data-applause-rank-logo-slot="reserved"
+                      aria-hidden="true"
+                    />
+                  </dt>
+                  <dd data-state={display.state}>{display.value}</dd>
+                </div>
+              );
+            })}
             <div className="c-applause-stats-popover__row c-applause-stats-popover__row--total">
-              <dt>{LABELS.total}</dt>
-              <dd>{totalValue}</dd>
+              <dt>
+                <span className="c-applause-stats-popover__label">{LABELS.total}</span>
+                <span
+                  className="c-applause-stats-popover__rank-logo-slot"
+                  data-applause-rank-logo-slot="reserved"
+                  aria-hidden="true"
+                />
+              </dt>
+              <dd data-state={totalDisplay.state}>{totalDisplay.value}</dd>
             </div>
           </dl>
         </div>,

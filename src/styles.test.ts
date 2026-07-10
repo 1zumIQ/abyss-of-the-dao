@@ -551,6 +551,39 @@ describe('styles', () => {
     expect(styles).toMatch(/\.c-applause-count-popover__number\s*{\s*transition: none;/);
   });
 
+  it('keeps heat stats compact with a reserved ranking logo column', () => {
+    const popoverRule = readRule('.c-applause-stats-popover');
+    expect(popoverRule).toContain('width: min(calc(100dvw - 1.5rem), 13.75rem);');
+    expect(popoverRule).toContain('padding: 0.5625rem 0.625rem 0.625rem;');
+
+    const rowRule = readRule('.c-applause-stats-popover__row');
+    expect(rowRule).toContain('grid-template-columns: 3.6875rem minmax(0, 1fr);');
+    expect(rowRule).toContain('min-height: 1.625rem;');
+    expect(rowRule).not.toContain('border-top:');
+    const labelCellRule = readRule('.c-applause-stats-popover__row dt');
+    expect(labelCellRule).toContain('grid-template-columns: 2.25rem 1.125rem;');
+    expect(labelCellRule).toContain('line-height: 1;');
+
+    const logoSlotRule = readRule('.c-applause-stats-popover__rank-logo-slot');
+    expect(logoSlotRule).toContain('display: grid;');
+    expect(logoSlotRule).toContain('place-items: center;');
+    expect(logoSlotRule).toContain('inline-size: 1.125rem;');
+    expect(logoSlotRule).toContain('block-size: 1.125rem;');
+    expect(readRule('.c-applause-stats-popover__row--total')).toContain('border-top: 0.0625rem solid');
+
+    const featuredRule = readRule('.c-applause-stats-popover__row--featured');
+    expect(featuredRule).toContain('position: relative;');
+    expect(featuredRule).toContain('margin-inline: -0.1875rem;');
+    expect(featuredRule).toContain('border-radius: 0.375rem;');
+    expect(featuredRule).toContain('background: rgba(228, 200, 120, 0.065);');
+    expect(featuredRule).toContain('inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.32)');
+
+    const unavailableRule = readRule('.c-applause-stats-popover__row dd[data-state="unavailable"]');
+    expect(unavailableRule).toContain('justify-self: end;');
+    expect(unavailableRule).toContain('font-size: 0.6875rem;');
+    expect(unavailableRule).toContain('white-space: nowrap;');
+  });
+
   it('keeps the mobile summary window sized to five metadata cards', () => {
     const mobileMarker = '@media (max-width: 45rem)';
 
