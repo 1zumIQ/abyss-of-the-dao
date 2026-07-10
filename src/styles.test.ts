@@ -148,8 +148,11 @@ describe('styles', () => {
   });
 
   it('keeps character card metadata aligned across variable descriptions', () => {
+    expect(readRule('.c-character-card')).toContain('overflow: visible;');
     expect(readRule('.c-character-card__open-btn')).toContain('color: inherit;');
     expect(readRule('.c-character-card__open-btn')).toContain('text-decoration: none;');
+    expect(readRule('.c-character-card__open-btn')).toContain('overflow: hidden;');
+    expect(readRule('.c-character-card__open-btn')).toContain('border-radius: inherit;');
     expect(readRule('.c-character-card__body')).toContain('display: flex;');
     expect(readRule('.c-character-card__body')).toContain('flex-direction: column;');
     expect(readRule('.c-character-card__body')).toContain('height: 8.5rem;');
@@ -166,6 +169,40 @@ describe('styles', () => {
     expect(readRule('.c-character-card__body p')).toContain('height: 2.9em;');
     expect(readRule('.c-character-card__body p')).toContain('-webkit-line-clamp: 2;');
     expect(readRule('.c-character-card__badges')).toContain('margin-top: auto;');
+    expect(readRule('.c-character-card__badges')).not.toContain('padding-right:');
+    expect(readRule('.c-character-card__badges')).not.toContain('min-height:');
+  });
+
+  it('anchors the gallery favorite control as a responsive bookmark marker', () => {
+    expect(readRule('.c-character-card__favorite')).toContain('position: absolute;');
+    expect(readRule('.c-character-card__favorite')).toContain('top: -0.75rem;');
+    expect(readRule('.c-character-card__favorite')).toContain('right: 0.0625rem;');
+    expect(readRule('.c-character-card__favorite')).toContain('bottom: auto;');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-size: 2.75rem;');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-icon-size: 0.6875rem;');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('height: var(--icon-button-size);');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('background: transparent;');
+    expect(readRule('.c-favorite-button--bookmark')).toContain('drop-shadow(0.125rem 0.1875rem 0.25rem rgba(5, 8, 4, 0.52))');
+    expect(readRule('.c-favorite-button--bookmark::before')).toContain('bottom: 0.5rem;');
+    expect(readRule('.c-favorite-button--bookmark::before')).toContain('width: 1.375rem;');
+    expect(readRule('.c-favorite-button--bookmark::before')).toContain('height: 1.75rem;');
+    expect(readRule('.c-favorite-button--bookmark::before')).toContain('background: #10130d;');
+    expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('linear-gradient(');
+    expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('inset 0 0.0625rem 0');
+    expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('filter:');
+    expect(readRule('.c-favorite-button--bookmark::before')).toContain('clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);');
+    expect(readRule('.c-favorite-button--bookmark::after')).toContain('background: rgba(200, 164, 90, 0.42);');
+    expect(readRule('.c-favorite-button--bookmark::after')).toContain('clip-path: polygon(0 100%, 50% 83%, 100% 100%, 92% 100%, 50% 87%, 8% 100%);');
+    expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('top: -0.25rem;');
+    expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('bottom: auto;');
+    expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('width: 1.375rem;');
+    expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('height: 1.75rem;');
+
+    const bookmarkRules = readRulesWithSelectorPrefix('.c-favorite-button--bookmark').join('\n');
+    expect(bookmarkRules).toContain('background: #d2b45f;');
+    expect(bookmarkRules).toContain('background: transparent;');
+    expect(bookmarkRules).toContain('drop-shadow(0.25rem 0.625rem 0.8125rem rgba(5, 8, 4, 0.46))');
+    expect(bookmarkRules).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
   it('lays out the virtualized character grid with responsive units', () => {

@@ -10,6 +10,7 @@ interface FavoriteButtonProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   size?: CharacterActionButtonSize;
+  appearance?: 'star' | 'bookmark';
   className?: string;
 }
 
@@ -18,12 +19,18 @@ export function FavoriteButton({
   favorite,
   onToggleFavorite,
   size = 'standard',
+  appearance = 'star',
   className = '',
 }: FavoriteButtonProps) {
   return (
     <CharacterActionButton
       actionSize={size}
-      className={cn('c-favorite-button', favorite && 'is-active', className)}
+      className={cn(
+        'c-favorite-button',
+        `c-favorite-button--${appearance}`,
+        favorite && 'is-active',
+        className,
+      )}
       aria-label={favorite ? `取消收藏 ${characterName}` : `收藏 ${characterName}`}
       onClick={(e) => {
         e.stopPropagation();
@@ -32,8 +39,9 @@ export function FavoriteButton({
     >
       <Star
         aria-hidden="true"
-        fill={favorite ? 'var(--gold-bright)' : 'none'}
-        stroke={favorite ? 'var(--gold-bright)' : 'currentColor'}
+        data-bookmark-marker={appearance === 'bookmark' ? 'true' : undefined}
+        fill={favorite ? (appearance === 'bookmark' ? 'currentColor' : 'var(--gold-bright)') : 'none'}
+        stroke={favorite && appearance === 'star' ? 'var(--gold-bright)' : 'currentColor'}
         className="size-5"
       />
     </CharacterActionButton>

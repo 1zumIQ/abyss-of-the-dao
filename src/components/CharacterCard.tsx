@@ -128,6 +128,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
         favorite={favorite}
         onToggleFavorite={onToggleFavorite}
         size="compact"
+        appearance="bookmark"
         className="c-character-card__favorite"
       />
     </article>

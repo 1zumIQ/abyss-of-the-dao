@@ -40,7 +40,7 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 
-  it('uses the shared compact action-button geometry for favorite and applause', () => {
+  it('uses a gallery-only bookmark marker while keeping applause compact', () => {
     render(
       <CharacterCard
         character={character}
@@ -57,6 +57,7 @@ describe('CharacterCard', () => {
     expect(favoriteButton).toHaveClass(
       'c-character-action-button',
       'c-character-action-button--compact',
+      'c-favorite-button--bookmark',
       'c-character-card__favorite',
     );
     expect(applauseButton).toHaveClass(
@@ -64,6 +65,22 @@ describe('CharacterCard', () => {
       'c-character-action-button--compact',
       'c-character-card__applause',
     );
+  });
+
+  it('fills the gallery bookmark marker when the character is collected', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite
+        onToggleFavorite={jest.fn()}
+        onOpen={jest.fn()}
+      />,
+    );
+
+    const favoriteButton = screen.getByRole('button', { name: '取消收藏 林若悠' });
+    expect(favoriteButton).toHaveClass('c-favorite-button--bookmark', 'is-active');
+    expect(favoriteButton.querySelector('svg')).toHaveAttribute('data-bookmark-marker', 'true');
   });
 
   it('marks male characters that support female portraits', () => {
