@@ -7,7 +7,7 @@ This widget highlights Daoyuan terms in Tavern-style assistant replies, shows a 
 - While a reply is still streaming, modern browsers use the CSS Custom Highlight API as a transient paint-only layer. This keeps the host's repeatedly replaced message DOM untouched.
 - When generation ends, stops, or the message is otherwise reconciled, the paint layer is cleared and the final matches are hydrated once into interactive `dao-term` elements with popovers and keyboard focus behavior.
 - The transient paint layer is intentionally non-interactive. Hosts without CSS Custom Highlight support automatically fall back to interactive DOM highlighting during the stream.
-- `STREAM_TOKEN_RECEIVED` is treated only as a pre-write lifecycle signal. The message `MutationObserver` is the authoritative post-DOM-commit trigger, so each token is not scanned once before and again after the host rewrite.
+- `STREAM_TOKEN_RECEIVED` is treated only as a pre-write lifecycle signal and does not guarantee that SillyTavern's FPS gate will write the DOM. The current paint stays visible as a front buffer until the message `MutationObserver` produces the next post-write snapshot, so token arrival neither clears the underline nor causes a redundant pre-write scan.
 - SillyTavern `span.text_segment` leaves are normalized inside the same semantic walker as ordinary content, at any Markdown nesting depth. Whitespace, skip attributes, semantic boundaries, custom scan rules, and safety budgets therefore keep one shared contract instead of using a separate flat-DOM parser.
 
 ## Embed Surface Contract
