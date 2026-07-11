@@ -2251,6 +2251,8 @@ img {
 
 .c-applause-rank-badge {
   --rank-badge-size: var(--icon-button-size, 2.125rem);
+  --rank-badge-image-scale: 100%;
+  --rank-badge-image-shift-y: 0%;
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -2272,6 +2274,9 @@ img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: contain;
+  /* Normalize by the visible outer ring, not by the transparent PNG canvas. */
+  transform: translateY(var(--rank-badge-image-shift-y)) scale(var(--rank-badge-image-scale));
+  transform-origin: center;
   /* Soft depth only — no button chrome. Tinted to the dark green page hue. */
   filter:
     drop-shadow(0 0.0625rem 0.125rem rgba(4, 8, 4, 0.48))
@@ -2279,9 +2284,54 @@ img {
     drop-shadow(0 0.5rem 0.875rem rgba(3, 7, 3, 0.22));
 }
 
-.c-applause-rank-badge[data-tier="rank-1"] .c-applause-rank-badge__image {
-  transform: translateY(-2.5%) scale(1.08);
-  transform-origin: center;
+.c-applause-rank-badge[data-tier="rank-1"] {
+  --rank-badge-image-scale: 126%;
+  --rank-badge-image-shift-y: -6.7%;
+}
+
+.c-applause-rank-badge[data-tier="rank-2"] {
+  --rank-badge-image-scale: 115.7%;
+  --rank-badge-image-shift-y: -2%;
+}
+
+.c-applause-rank-badge[data-tier="rank-3"] {
+  --rank-badge-image-scale: 115.5%;
+  --rank-badge-image-shift-y: -1.8%;
+}
+
+.c-applause-rank-badge[data-tier="rank-4"] {
+  --rank-badge-image-scale: 115.2%;
+  --rank-badge-image-shift-y: -2.3%;
+}
+
+.c-applause-rank-badge[data-tier="rank-5"] {
+  --rank-badge-image-scale: 114.2%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-6"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-7"] {
+  --rank-badge-image-scale: 112.6%;
+  --rank-badge-image-shift-y: -0.9%;
+}
+
+.c-applause-rank-badge[data-tier="rank-10"] {
+  --rank-badge-image-scale: 112.9%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100-plus"] {
+  --rank-badge-image-scale: 114.1%;
+  --rank-badge-image-shift-y: -1.8%;
 }
 
 .c-applause-rank-badge__neutral {

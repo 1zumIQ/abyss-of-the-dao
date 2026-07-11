@@ -678,14 +678,33 @@ describe('styles', () => {
   });
 
   it('keeps heat stats compact with a reserved ranking logo column', () => {
-    const rankOneImageRule = readRule(
-      '.c-applause-rank-badge[data-tier="rank-1"] .c-applause-rank-badge__image',
+    const rankImageRule = readRulesWithSelectorPrefix('.c-applause-rank-badge__image')
+      .find((rule) => rule.includes('object-fit: contain;')) ?? '';
+    expect(rankImageRule).toContain(
+      'transform: translateY(var(--rank-badge-image-shift-y)) scale(var(--rank-badge-image-scale));',
     );
-    expect(rankOneImageRule).toContain('transform: translateY(-2.5%) scale(1.08);');
-    expect(rankOneImageRule).toContain('transform-origin: center;');
+    expect(rankImageRule).toContain('transform-origin: center;');
     expect(readRulesWithSelectorPrefix('.c-applause-rank-badge').join('\n')).toContain(
       'overflow: visible;',
     );
+
+    const tierTransforms = [
+      ['rank-1', '126%', '-6.7%'],
+      ['rank-2', '115.7%', '-2%'],
+      ['rank-3', '115.5%', '-1.8%'],
+      ['rank-4', '115.2%', '-2.3%'],
+      ['rank-5', '114.2%', '-1.1%'],
+      ['rank-6', '112.1%', '-0.5%'],
+      ['rank-7', '112.6%', '-0.9%'],
+      ['rank-10', '112.9%', '-1.1%'],
+      ['rank-100', '112.1%', '-0.5%'],
+      ['rank-100-plus', '114.1%', '-1.8%'],
+    ] as const;
+    for (const [tier, scale, shiftY] of tierTransforms) {
+      const tierRule = readRule(`.c-applause-rank-badge[data-tier="${tier}"]`);
+      expect(tierRule).toContain(`--rank-badge-image-scale: ${scale};`);
+      expect(tierRule).toContain(`--rank-badge-image-shift-y: ${shiftY};`);
+    }
 
     const popoverRule = readRule('.c-applause-stats-popover');
     expect(popoverRule).toContain('width: min(calc(100dvw - 1.5rem), 13.75rem);');
