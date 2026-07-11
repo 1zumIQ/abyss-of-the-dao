@@ -1939,6 +1939,8 @@ img {
   padding: 0.375rem 0.5625rem 0.375rem 0.4375rem;
   border: 0.0625rem solid rgba(228, 200, 120, 0.38);
   border-radius: 0.5rem;
+  /* Badge pulse scale + rank image scale may paint slightly outside the slot. */
+  overflow: visible;
   color: #f2ead8;
   background: rgba(13, 17, 12, 0.98);
   box-shadow:
@@ -2007,6 +2009,8 @@ img {
   flex: 0 0 auto;
   width: 1.375rem;
   height: 1.375rem;
+  /* Keep layout slot tight; scaled rank PNGs may paint outside. */
+  overflow: visible;
   border-radius: 62.4375rem;
   transform-origin: center center;
 }
@@ -2016,18 +2020,28 @@ img {
 }
 
 .c-applause-count-popover__badge .c-applause-rank-badge__image {
-  /* Tinted depth only; pulse glint is on the parent so PNG craft stays readable. */
+  /* Tinted depth only; pulse glint runs on the image so filter never clips scale overflow. */
   filter: drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42));
 }
 
 .c-applause-count-popover__badge[data-pulse="true"] {
-  /* Heart leads (0ms); badge settles ~1 frame later for seal-like weight. */
+  /* Heart leads (0ms); badge settles ~1 frame later for seal-like weight.
+   * Scale envelope only on this wrapper — no filter here (filter clips overflow). */
   animation: c-applause-count-badge-pulse 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
 }
 
 .c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] {
   animation-name: c-applause-count-badge-pulse-ranked;
   animation-duration: 460ms;
+}
+
+/* Brightness / gold glint on the painted image bounds (includes --rank-badge-image-scale). */
+.c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] .c-applause-rank-badge__image {
+  animation: c-applause-count-badge-glint-ranked 460ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__badge[data-pulse="true"]:not([data-state="ranked"]) .c-applause-rank-badge {
+  animation: c-applause-count-badge-glint-neutral 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
 }
 
 .c-applause-count-popover__heart {
@@ -2164,57 +2178,82 @@ img {
   }
 }
 
-/* Neutral / unranked: quiet lift, no spin — matches unranked disc restraint. */
+/* Neutral / unranked: quiet lift on the slot — filter lives on the badge (no overflow). */
 @keyframes c-applause-count-badge-pulse {
   0% {
     opacity: 0.86;
-    filter: brightness(0.97);
     transform: scale(0.93);
   }
   42% {
     opacity: 1;
-    filter: brightness(1.03);
     transform: scale(1.05);
   }
   100% {
     opacity: 1;
-    filter: brightness(1);
     transform: scale(1);
   }
 }
 
 /*
- * Ranked: jade-seal settle.
- * Small scale envelope + brief warm gold glint (project --gold-bright family).
+ * Ranked: jade-seal settle (scale envelope on the slot).
+ * Filter/glint is a sibling keyframe on the image so scaled PNG edges are not clipped.
  * No rotation, no neon halo — craft of the rank PNG stays primary.
  */
 @keyframes c-applause-count-badge-pulse-ranked {
   0% {
     opacity: 0.9;
-    filter:
-      brightness(0.98)
-      drop-shadow(0 0 0 rgba(228, 200, 120, 0));
     transform: scale(0.94);
   }
   38% {
     opacity: 1;
-    filter:
-      brightness(1.05)
-      drop-shadow(0 0 0.22rem rgba(228, 200, 120, 0.3));
     transform: scale(1.07);
   }
   68% {
-    filter:
-      brightness(1.02)
-      drop-shadow(0 0 0.14rem rgba(228, 200, 120, 0.18));
     transform: scale(1.015);
   }
   100% {
     opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Warm gold glint on the rank image itself (includes full scaled paint bounds). */
+@keyframes c-applause-count-badge-glint-ranked {
+  0% {
+    filter:
+      brightness(0.98)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0 0 rgba(228, 200, 120, 0));
+  }
+  38% {
+    filter:
+      brightness(1.05)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0 0.22rem rgba(228, 200, 120, 0.3));
+  }
+  68% {
+    filter:
+      brightness(1.02)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0 0.14rem rgba(228, 200, 120, 0.18));
+  }
+  100% {
     filter:
       brightness(1)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
       drop-shadow(0 0.0625rem 0.1rem rgba(228, 200, 120, 0.12));
-    transform: scale(1);
+  }
+}
+
+@keyframes c-applause-count-badge-glint-neutral {
+  0% {
+    filter: brightness(0.97);
+  }
+  42% {
+    filter: brightness(1.03);
+  }
+  100% {
+    filter: brightness(1);
   }
 }
 
@@ -2396,18 +2435,32 @@ img {
   padding: 0;
   border: 0;
   border-radius: 62.4375rem;
+  /* Rank PNGs scale past the slot; never clip on hover/active paint. */
+  overflow: visible;
   color: inherit;
   background: transparent;
   box-shadow: none;
   font: inherit;
   line-height: 1;
   cursor: pointer;
-  transition:
-    filter 140ms ease,
-    transform 120ms ease;
+  /* Filter on this box clips scaled logo overflow — hover filter is on the badge children. */
+  transition: transform 120ms ease;
 }
 
-.c-applause-stats-trigger:hover {
+.c-applause-stats-trigger .c-applause-rank-badge__image,
+.c-applause-stats-trigger .c-applause-rank-badge__neutral {
+  transition: filter 140ms ease;
+}
+
+.c-applause-stats-trigger:hover .c-applause-rank-badge__image {
+  filter:
+    brightness(1.08) saturate(1.04)
+    drop-shadow(0 0.0625rem 0.125rem rgba(4, 8, 4, 0.48))
+    drop-shadow(0 0.25rem 0.5rem rgba(3, 7, 3, 0.38))
+    drop-shadow(0 0.5rem 0.875rem rgba(3, 7, 3, 0.22));
+}
+
+.c-applause-stats-trigger:hover .c-applause-rank-badge__neutral {
   filter: brightness(1.08) saturate(1.04);
 }
 
@@ -2620,7 +2673,9 @@ img {
 
 @media (prefers-reduced-motion: reduce) {
   .c-character-action-button,
-  .c-applause-stats-trigger {
+  .c-applause-stats-trigger,
+  .c-applause-stats-trigger .c-applause-rank-badge__image,
+  .c-applause-stats-trigger .c-applause-rank-badge__neutral {
     transition: none;
   }
 
@@ -2630,6 +2685,8 @@ img {
 
   .c-applause-count-popover,
   .c-applause-count-popover__badge,
+  .c-applause-count-popover__badge .c-applause-rank-badge,
+  .c-applause-count-popover__badge .c-applause-rank-badge__image,
   .c-applause-count-popover__heart,
   .c-applause-count-popover__glyph {
     animation: none !important;
@@ -3866,6 +3923,8 @@ img {
   align-items: center;
   gap: var(--modal-header-inline-gap, 0.5rem);
   height: var(--modal-header-track-height, 2.125rem);
+  /* Rank logo scales past the track height; keep edges paintable. */
+  overflow: visible;
 }
 
 .c-icon-button:hover {
@@ -5239,6 +5298,7 @@ img {
     height: var(--modal-header-track-height);
     min-height: var(--modal-header-track-height);
     margin: 0;
+    overflow: visible;
     white-space: nowrap;
   }
 

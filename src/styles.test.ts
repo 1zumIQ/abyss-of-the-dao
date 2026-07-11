@@ -627,6 +627,12 @@ describe('styles', () => {
     expect(readRule('.c-applause-stats-trigger')).toContain('border: 0;');
     expect(readRule('.c-applause-stats-trigger')).toContain('background: transparent;');
     expect(readRule('.c-applause-stats-trigger')).toContain('box-shadow: none;');
+    // Hover filter must not sit on the trigger itself — CSS filter clips scaled rank logos.
+    expect(readRule('.c-applause-stats-trigger')).toContain('overflow: visible;');
+    expect(readRule('.c-applause-stats-trigger:hover')).toBe('');
+    expect(readRule('.c-applause-stats-trigger:hover .c-applause-rank-badge__image')).toContain(
+      'brightness(1.08)',
+    );
     expect(readRule('.c-applause-rank-badge__image')).toContain('drop-shadow(');
     expect(readRule('.c-character-detail__hero')).toContain('flex-wrap: nowrap;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex: 0 0 auto;');
@@ -662,17 +668,31 @@ describe('styles', () => {
     expect(popoverRule).toContain('width: max-content;');
     expect(popoverRule).toContain('max-width: calc(100dvw - 1rem);');
     expect(popoverRule).toContain('pointer-events: none;');
+    expect(popoverRule).toContain('overflow: visible;');
     expect(readRulesWithSelectorPrefix('.c-applause-count-popover__number').join('\n')).toContain('transition: inline-size 160ms');
     expect(readRulesWithSelectorPrefix('.c-applause-count-popover__heart').join('\n')).toContain('color: #dd6464;');
-    expect(readRule('.c-applause-count-popover__badge')).toContain('width: 1.375rem;');
+    const badgeRule = readRule('.c-applause-count-popover__badge');
+    expect(badgeRule).toContain('width: 1.375rem;');
+    expect(badgeRule).toContain('overflow: visible;');
     expect(readRule('.c-applause-count-popover__badge[data-pulse="true"]')).toContain(
       'animation: c-applause-count-badge-pulse',
     );
+    // Scale pulse stays on the slot; filter/glint is on the image so rank scale overflow is not clipped.
+    expect(readRule('.c-applause-count-popover__badge[data-pulse="true"]')).not.toMatch(
+      /animation:[^;]*filter/,
+    );
+    expect(
+      readRule(
+        '.c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] .c-applause-rank-badge__image',
+      ),
+    ).toContain('animation: c-applause-count-badge-glint-ranked');
     expect(styles).toContain('@keyframes c-applause-count-glyph-in-up');
     expect(styles).toContain('@keyframes c-applause-count-glyph-in-down');
     expect(styles).toContain('@keyframes c-applause-count-heart-pulse');
     expect(styles).toContain('@keyframes c-applause-count-badge-pulse');
     expect(styles).toContain('@keyframes c-applause-count-badge-pulse-ranked');
+    expect(styles).toContain('@keyframes c-applause-count-badge-glint-ranked');
+    expect(styles).toContain('@keyframes c-applause-count-badge-glint-neutral');
 
     expect(styles).toMatch(/\.c-applause-count-popover__number\s*{\s*transition: none;/);
   });
@@ -687,6 +707,8 @@ describe('styles', () => {
     expect(readRulesWithSelectorPrefix('.c-applause-rank-badge').join('\n')).toContain(
       'overflow: visible;',
     );
+    // Image-scale normalization must remain on the image transform (not removed for clip workarounds).
+    expect(rankImageRule).toContain('scale(var(--rank-badge-image-scale))');
 
     const tierTransforms = [
       ['rank-1', '126%', '-6.7%'],
