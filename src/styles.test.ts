@@ -734,18 +734,32 @@ describe('styles', () => {
 
     const rowRule = readRule('.c-applause-stats-popover__row');
     expect(rowRule).toContain('grid-template-columns: 3.6875rem minmax(0, 1fr);');
+    expect(rowRule).toContain('--stats-label-width: 2.25rem;');
+    expect(rowRule).toContain('--stats-badge-slot: 1.125rem;');
+    expect(rowRule).toContain('--stats-label-badge-gap: 0.3125rem;');
     expect(rowRule).toContain('min-height: 1.625rem;');
     expect(rowRule).not.toContain('border-top:');
     const labelCellRule = readRule('.c-applause-stats-popover__row dt');
-    expect(labelCellRule).toContain('grid-template-columns: 2.25rem 1.125rem;');
+    expect(labelCellRule).toContain('grid-template-columns: var(--stats-label-width) var(--stats-badge-slot);');
+    expect(labelCellRule).toContain('column-gap: var(--stats-label-badge-gap);');
     expect(labelCellRule).toContain('line-height: 1;');
 
     const logoSlotRule = readRule('.c-applause-stats-popover__rank-logo-slot');
     expect(logoSlotRule).toContain('display: grid;');
     expect(logoSlotRule).toContain('place-items: center;');
-    expect(logoSlotRule).toContain('inline-size: 1.125rem;');
-    expect(logoSlotRule).toContain('block-size: 1.125rem;');
+    expect(logoSlotRule).toContain('inline-size: var(--stats-badge-slot);');
+    expect(logoSlotRule).toContain('block-size: var(--stats-badge-slot);');
+    expect(logoSlotRule).toContain('overflow: visible;');
+    // Total row must share the same label→badge gap so the badge column stays aligned.
+    const totalDtRule = readRule('.c-applause-stats-popover__row--total dt');
+    expect(totalDtRule).toContain('column-gap: var(--stats-label-badge-gap);');
+    expect(totalDtRule).toContain(
+      'grid-template-columns: var(--stats-label-width) minmax(var(--stats-badge-slot), max-content);',
+    );
     expect(readRule('.c-applause-stats-popover__row--total')).toContain('border-top: 0.0625rem solid');
+    expect(readRule('.c-applause-stats-popover__row--total .c-applause-stats-popover__rank-logo-slot')).toContain(
+      'align-items: center;',
+    );
 
     const featuredRule = readRule('.c-applause-stats-popover__row--featured');
     expect(featuredRule).toContain('position: relative;');
