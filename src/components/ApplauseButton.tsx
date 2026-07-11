@@ -24,12 +24,20 @@ import {
   openApplauseFeedback,
   type ApplauseFeedbackOpenDetail,
 } from '../applause/feedback-events';
-import { useApplauseCharacter, useApplauseStore } from './ApplauseProvider';
+import {
+  useApplauseCharacter,
+  useApplauseStore,
+  useApplauseWeeklyConsumer,
+} from './ApplauseProvider';
 import {
   ApplauseCountPopover,
   type ApplauseCountDirection,
   type ApplauseCountTransition,
 } from './ApplauseCountPopover';
+import {
+  resolveApplauseRankBadgeVisual,
+  type ApplauseRankBadgeVisual,
+} from './ApplauseRankBadge';
 import {
   CharacterActionButton,
   type CharacterActionButtonSize,
@@ -73,11 +81,35 @@ export function ApplauseButton({
 }) {
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
+  const weeklyRanking = useApplauseWeeklyConsumer();
   const display = useMemo(() => getApplauseDisplayValue({
     displayWeek: snapshot.displayWeek,
     optimisticDelta: snapshot.optimisticDelta,
     readState: snapshot.readState,
   }), [snapshot.displayWeek, snapshot.optimisticDelta, snapshot.readState]);
+  const rankBadgeVisual = useMemo((): ApplauseRankBadgeVisual => {
+    const nowMono = store.getMonoNow();
+    const hasCurrentWeeklyRanking = weeklyRanking.boundaryDeadlineMono !== undefined
+      && weeklyRanking.boundaryDeadlineMono > nowMono
+      && weeklyRanking.weekId !== undefined
+      && (snapshot.weekId === undefined || snapshot.weekId === weeklyRanking.weekId);
+    return resolveApplauseRankBadgeVisual(
+      hasCurrentWeeklyRanking ? weeklyRanking.rankings?.get(character.id) : undefined,
+      hasCurrentWeeklyRanking
+        ? weeklyRanking.state
+        : weeklyRanking.state === 'idle' || weeklyRanking.state === 'loading'
+          ? 'loading'
+          : 'failed',
+    );
+  }, [
+    character.id,
+    snapshot.weekId,
+    store,
+    weeklyRanking.boundaryDeadlineMono,
+    weeklyRanking.rankings,
+    weeklyRanking.state,
+    weeklyRanking.weekId,
+  ]);
   const ownerId = `c-applause-feedback-${useId()}`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const characterIdRef = useRef(character.id);
@@ -246,6 +278,7 @@ export function ApplauseButton({
         rendered={rendered}
         triggerRef={triggerRef}
         transition={transition}
+        rankBadgeVisual={rankBadgeVisual}
         onRequestClose={closeFeedback}
       />
     </>

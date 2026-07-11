@@ -76,7 +76,7 @@ describe('StandaloneCharacterPage', () => {
     expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
   });
 
-  it('keeps the hero actions ordered as applause, rank badge, then share', async () => {
+  it('keeps the hero actions ordered as rank badge, applause, then share', async () => {
     renderPage();
 
     const actions = document.querySelector<HTMLElement>('.c-character-detail__hero-actions');
@@ -85,8 +85,8 @@ describe('StandaloneCharacterPage', () => {
     const stats = within(actions).getByRole('button', { name: /查看 韩立 的热度统计/ });
     const share = within(actions).getByRole('button', { name: '分享' });
 
-    expect(applause.nextElementSibling).toBe(stats);
-    expect(stats.nextElementSibling).toBe(share);
+    expect(stats.nextElementSibling).toBe(applause);
+    expect(applause.nextElementSibling).toBe(share);
     expect(stats).not.toHaveClass('c-icon-button');
     expect(stats.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', 'loading');
   });

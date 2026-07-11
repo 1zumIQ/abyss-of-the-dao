@@ -652,7 +652,7 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('button', { name: '收藏 林若悠' })).not.toHaveClass('c-desktop-only');
   });
 
-  it('keeps the normal mobile action row ordered as applause, rank badge, then Drawer', async () => {
+  it('keeps the normal mobile action row ordered as rank badge, applause, then Drawer', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
@@ -662,11 +662,11 @@ describe('CharacterModalShell', () => {
     const applause = within(menu).getByRole('button', { name: /为 林若悠 点赞/ });
     const stats = within(menu).getByRole('button', { name: /查看 林若悠 的热度统计/ });
     const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
-    expect(applause.nextElementSibling).toBe(stats);
-    expect(stats.nextElementSibling).toBe(drawer);
+    expect(stats.nextElementSibling).toBe(applause);
+    expect(applause.nextElementSibling).toBe(drawer);
   });
 
-  it('keeps the embed mobile action row ordered as applause, rank badge, Wiki, then Drawer', async () => {
+  it('keeps the embed mobile action row ordered as rank badge, applause, Wiki, then Drawer', async () => {
     setViewportWidth(390);
     renderShell({ surface: 'embed' });
     await waitForPreferenceHydration();
@@ -677,8 +677,8 @@ describe('CharacterModalShell', () => {
     const stats = within(menu).getByRole('button', { name: /查看 林若悠 的热度统计/ });
     const wiki = within(menu).getByRole('link', { name: '在道渊 WIKI 中打开' });
     const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
-    expect(applause.nextElementSibling).toBe(stats);
-    expect(stats.nextElementSibling).toBe(wiki);
+    expect(stats.nextElementSibling).toBe(applause);
+    expect(applause.nextElementSibling).toBe(wiki);
     expect(wiki.nextElementSibling).toBe(drawer);
   });
 
@@ -1417,7 +1417,7 @@ describe('CharacterModalShell', () => {
       outside.focus();
       fireEvent.keyDown(document, { key: 'Tab' });
 
-      expect(screen.getByRole('button', { name: /为 林若悠 点赞/ })).toHaveFocus();
+      expect(screen.getByRole('button', { name: /查看 林若悠 的热度统计/ })).toHaveFocus();
     } finally {
       outside.remove();
     }

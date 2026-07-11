@@ -2,10 +2,24 @@ import { render, screen } from '@testing-library/react';
 import {
   ApplauseRankBadge,
   applauseRankBadgeLabel,
+  resolveApplauseRankBadgeVisual,
   type ApplauseRankBadgeVisual,
 } from './ApplauseRankBadge';
 
 describe('ApplauseRankBadge', () => {
+  it('resolves ranked, unranked, loading, and failed badge visuals', () => {
+    expect(resolveApplauseRankBadgeVisual({
+      count: 12,
+      rank: 2,
+      badgeTier: 'rank-2',
+    }, 'ready')).toEqual({ state: 'ranked', rank: 2, tier: 'rank-2' });
+    expect(resolveApplauseRankBadgeVisual({
+      count: 0,
+    }, 'ready')).toEqual({ state: 'unranked' });
+    expect(resolveApplauseRankBadgeVisual(undefined, 'loading')).toEqual({ state: 'loading' });
+    expect(resolveApplauseRankBadgeVisual(undefined, 'failed')).toEqual({ state: 'failed' });
+  });
+
   it.each([
     ['rank-1', 1, '/rank-logos/runtime/rank-1.png'],
     ['rank-7', 7, '/rank-logos/runtime/rank-7.png'],

@@ -1333,10 +1333,6 @@ function CharacterModalShellContent({
   ].filter(Boolean).join(' ');
   const mobileActionMenu = isMobileViewport ? (
     <div ref={mobileActionMenuRef} className="c-character-modal__mobile-action-menu">
-      <ApplauseButton
-        character={character}
-        className="c-character-modal__control-btn c-character-modal__applause"
-      />
       <ApplauseStatsPopover
         character={character}
         className="c-character-modal__control-btn c-character-modal__stats-trigger"
@@ -1344,6 +1340,10 @@ function CharacterModalShellContent({
         open={isStatsOpen}
         onOpenChange={setIsStatsOpen}
         onBeforeOpen={prepareStatsOpen}
+      />
+      <ApplauseButton
+        character={character}
+        className="c-character-modal__control-btn c-character-modal__applause"
       />
       {surfacePolicy.showWikiLink ? <EmbedWikiLink href={characterWikiPath} /> : null}
       <ActionDrawer
@@ -1414,10 +1414,6 @@ function CharacterModalShellContent({
           <div className="c-character-modal__absolute-controls">
             {!isMobileViewport ? (
               <>
-                <ApplauseButton
-                  character={character}
-                  className="c-character-modal__control-btn c-character-modal__applause"
-                />
                 <ApplauseStatsPopover
                   character={character}
                   className="c-character-modal__control-btn c-character-modal__stats-trigger"
@@ -1425,6 +1421,10 @@ function CharacterModalShellContent({
                   open={isStatsOpen}
                   onOpenChange={setIsStatsOpen}
                   onBeforeOpen={prepareStatsOpen}
+                />
+                <ApplauseButton
+                  character={character}
+                  className="c-character-modal__control-btn c-character-modal__applause"
                 />
               </>
             ) : null}
