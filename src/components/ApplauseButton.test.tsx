@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../applause/client-store';
+import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '../applause/contracts';
 import { formatFullApplauseCount } from '../applause/display';
+import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 
-/** Pending forever so weekly consumer registration does not flip character readState. */
+/** Pending forever so accidental ranking reads (if any) do not flip character readState. */
 function pendingFetch(): typeof fetch {
   return jest.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
 }
@@ -19,6 +22,61 @@ function createIdleStore(): ApplauseStore {
     clearTimeout: () => undefined,
   };
   return new ApplauseStore(env);
+}
+
+function ToggleMount({ children }: { children: ReactNode }) {
+  const [mounted, setMounted] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setMounted((value) => !value)}>
+        toggle
+      </button>
+      {mounted ? children : null}
+    </>
+  );
+}
+
+function createTimedWeeklyStore(): {
+  store: ApplauseStore;
+  fetchMock: jest.Mock;
+  advance: (ms: number) => void;
+} {
+  let mono = 0;
+  const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
+  const fetchMock = jest.fn(async () => {
+    const asOf = new Date(wallStart + mono).toISOString();
+    return new Response(JSON.stringify({
+      schemaVersion: 1,
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: { week: getBeijingPeriods(new Date(asOf)).week },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+        characterId: character.characterId,
+        week: index === 0 ? 10 : 0,
+      })),
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+  const env: ApplauseClientEnvironment = {
+    fetch: fetchMock as unknown as typeof fetch,
+    wallNow: () => wallStart + mono,
+    monoNow: () => mono,
+    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+    clearTimeout: () => undefined,
+  };
+  return {
+    store: new ApplauseStore(env),
+    fetchMock,
+    advance: (ms: number) => {
+      mono += ms;
+    },
+  };
+}
+
+function weeklyFetchCount(fetchMock: jest.Mock): number {
+  return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings/weekly')).length;
 }
 
 describe('ApplauseButton', () => {
@@ -206,6 +264,38 @@ describe('ApplauseButton', () => {
 
     expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
     expect(outsideAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not own weekly ranking reads when remounted after full-chain freshness expires', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const { store, fetchMock, advance } = createTimedWeeklyStore();
+    await act(async () => {
+      await store.ensureWeeklyRanking();
+    });
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+    expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
+
+    const view = render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <ToggleMount>
+          <ApplauseButton character={{ id: character.characterId, name: character.name }} />
+        </ToggleMount>
+      </ApplauseProvider>,
+    );
+    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+
+    advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await act(async () => {
+      view.getByRole('button', { name: 'toggle' }).click();
+    });
+    await act(async () => {
+      view.getByRole('button', { name: 'toggle' }).click();
+    });
+
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+    expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
+    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
   });
 
   it('consumes Escape without moving focus away from the button', async () => {

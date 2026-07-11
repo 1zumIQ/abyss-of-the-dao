@@ -1,13 +1,36 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../applause/client-store';
-import type { ApplauseCounts } from '../applause/contracts';
+import { APPLAUSE_FULL_CHAIN_FRESH_MS, type ApplauseCounts } from '../applause/contracts';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { ApplauseButton } from './ApplauseButton';
-import { ApplauseProvider } from './ApplauseProvider';
+import { ApplauseProvider, useApplauseCharacterConsumer } from './ApplauseProvider';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 
 const TIMESTAMP = '2026-07-10T12:00:00.000Z';
+
+/** Mirrors modal/standalone shells: owns weekly fetch lifecycle for the character. */
+function CharacterFetchOwner({ characterId }: { characterId: number }) {
+  useApplauseCharacterConsumer(characterId);
+  return null;
+}
+
+function ToggleMount({ children }: { children: ReactNode }) {
+  const [mounted, setMounted] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setMounted((value) => !value)}>
+        toggle
+      </button>
+      {mounted ? children : null}
+    </>
+  );
+}
+
+function weeklyFetchCount(fetchMock: jest.Mock): number {
+  return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings/weekly')).length;
+}
 
 function rankingResponses() {
   const periods = getBeijingPeriods(new Date(TIMESTAMP));
@@ -74,6 +97,62 @@ function createEnvironment(
 }
 
 describe('ApplauseStatsPopover', () => {
+  it('does not own weekly ranking reads on mount or remount after full-chain freshness expires', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let mono = 0;
+    const wallStart = Date.parse(TIMESTAMP);
+    const responses = rankingResponses();
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.endsWith('/rankings/weekly')
+        ? {
+            ...responses.weekly,
+            asOf: new Date(wallStart + mono).toISOString(),
+            periods: { week: getBeijingPeriods(new Date(wallStart + mono)).week },
+          }
+        : responses.full;
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const env: ApplauseClientEnvironment = {
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: () => wallStart + mono,
+      monoNow: () => mono,
+      setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+      clearTimeout: () => undefined,
+    };
+    const store = new ApplauseStore(env);
+    await act(async () => {
+      await store.ensureWeeklyRanking();
+    });
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+    expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
+
+    const view = render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <ToggleMount>
+          <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
+        </ToggleMount>
+      </ApplauseProvider>,
+    );
+    // Passive leaf alone: no CharacterFetchOwner — must not issue ranking reads.
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+
+    mono += APPLAUSE_FULL_CHAIN_FRESH_MS + 1;
+    await act(async () => {
+      view.getByRole('button', { name: 'toggle' }).click();
+    });
+    await act(async () => {
+      view.getByRole('button', { name: 'toggle' }).click();
+    });
+
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+    expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
+    expect(screen.getByRole('button', { name: /查看 .* 的热度统计/ })).toBeInTheDocument();
+  });
+
   it('keeps a same-size busy badge while the weekly ranking is unresolved', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const responses = rankingResponses();
@@ -83,6 +162,7 @@ describe('ApplauseStatsPopover', () => {
     })) as unknown as typeof fetch);
     render(
       <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
     );
@@ -108,6 +188,7 @@ describe('ApplauseStatsPopover', () => {
     }) as unknown as typeof fetch);
     render(
       <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
     );
@@ -126,6 +207,7 @@ describe('ApplauseStatsPopover', () => {
     const env = createEnvironment();
     render(
       <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <div onKeyDown={parentEscape}>
           <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
         </div>
@@ -184,6 +266,7 @@ describe('ApplauseStatsPopover', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     render(
       <ApplauseProvider store={new ApplauseStore(createEnvironment())} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseButton character={{ id: character.characterId, name: character.name }} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
@@ -213,6 +296,7 @@ describe('ApplauseStatsPopover', () => {
     const shareAction = jest.fn();
     render(
       <ApplauseProvider store={new ApplauseStore(createEnvironment())} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <div className="c-character-detail__hero-actions">
           <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
           <button type="button" onClick={shareAction}>分享</button>
@@ -245,6 +329,7 @@ describe('ApplauseStatsPopover', () => {
     }) as unknown as typeof fetch);
     render(
       <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
     );
@@ -268,6 +353,7 @@ describe('ApplauseStatsPopover', () => {
     const store = new ApplauseStore(env);
     const renderUi = () => (
       <ApplauseProvider store={store} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>
     );
