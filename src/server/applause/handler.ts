@@ -15,6 +15,7 @@ import {
   getApplauseRankingCacheTag,
   getApplauseRankingSnapshotFreshUntilMs,
 } from './ranking-cache';
+import { evaluateApplauseWriteBrowserAttestation } from './browser-attestation';
 import { parseApplausePostRequest } from './request';
 import {
   applauseErrorResponse,
@@ -231,6 +232,11 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
 
   async function post(request: Request): Promise<Response> {
     const route = 'write' as const;
+    // Browser attestation before body read / Redis: reject cross-origin and
+    // header-less scripts without spending parse or Upstash budget.
+    if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+      return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
+    }
     const appliedAt = deps.now();
     const parsed = await parseApplausePostRequest(request);
     if (!parsed.ok) {

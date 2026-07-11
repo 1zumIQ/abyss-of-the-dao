@@ -10,6 +10,23 @@ const NOW = new Date('2026-07-10T12:00:00.000Z');
 const WEEKLY_URL = 'https://example.test/api/v1/characters/applause/rankings/weekly';
 const RANKINGS_URL = 'https://example.test/api/v1/characters/applause/rankings';
 const WRITE_URL = 'https://example.test/api/v1/characters/applause';
+const WRITE_ORIGIN = 'https://example.test';
+
+function writePost(
+  body: string,
+  headers: HeadersInit = {},
+): Request {
+  return new Request(WRITE_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: WRITE_ORIGIN,
+      'Sec-Fetch-Site': 'same-origin',
+      ...headers,
+    },
+    body,
+  });
+}
 
 function runtime(options: {
   repository?: Partial<ApplauseRepository>;
@@ -181,12 +198,35 @@ describe('applause API handlers', () => {
   it('rejects an invalid POST before initializing Redis', async () => {
     const getRuntimeServices = jest.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
-    const response = await handlers.post(new Request(WRITE_URL, {
+    const response = await handlers.post(writePost(JSON.stringify({ schemaVersion: 1, increments: [] })));
+    expect(response.status).toBe(400);
+    expect(getRuntimeServices).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing or foreign Origin before body parse and Redis', async () => {
+    const getRuntimeServices = jest.fn(() => runtime());
+    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
+    const missing = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 1, increments: [] }),
+      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
     }));
-    expect(response.status).toBe(400);
+    const foreign = await handlers.post(writePost(
+      JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      { Origin: 'https://evil.example' },
+    ));
+    const crossSite = await handlers.post(writePost(
+      JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      { 'Sec-Fetch-Site': 'cross-site' },
+    ));
+    for (const response of [missing, foreign, crossSite]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        schemaVersion: 1,
+        error: { code: 'FORBIDDEN', message: '请求来源不受支持' },
+      });
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
     expect(getRuntimeServices).not.toHaveBeenCalled();
   });
 
@@ -198,17 +238,13 @@ describe('applause API handlers', () => {
       getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request(WRITE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        schemaVersion: 1,
-        increments: [
-          { characterId: second.characterId, delta: 2 },
-          { characterId: first.characterId, delta: 1 },
-        ],
-      }),
-    }));
+    const response = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [
+        { characterId: second.characterId, delta: 2 },
+        { characterId: first.characterId, delta: 1 },
+      ],
+    })));
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.appliedAt).toBe(NOW.toISOString());
@@ -234,11 +270,10 @@ describe('applause API handlers', () => {
       random: () => 0,
       logFailure: (record) => logs.push(record),
     });
-    const response = await handlers.post(new Request(WRITE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
-    }));
+    const response = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: character.characterId, delta: 1 }],
+    })));
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('13');
     expect(logs).toEqual([expect.objectContaining({ stage: 'write-limit', errorCode: 'RATE_LIMITED' })]);
@@ -257,14 +292,10 @@ describe('applause API handlers', () => {
       }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request(WRITE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        schemaVersion: 1,
-        increments: [{ characterId: character.characterId, delta: 1 }],
-      }),
-    }));
+    const response = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: character.characterId, delta: 1 }],
+    })));
 
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('172800');
@@ -281,11 +312,10 @@ describe('applause API handlers', () => {
       }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request(WRITE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
-    }));
+    const response = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: character.characterId, delta: 1 }],
+    })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('10');
     await expect(response.json()).resolves.toEqual({
@@ -306,11 +336,10 @@ describe('applause API handlers', () => {
       }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request(WRITE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
-    }));
+    const response = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: character.characterId, delta: 1 }],
+    })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');
     await expect(response.json()).resolves.toEqual({

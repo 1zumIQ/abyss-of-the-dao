@@ -41,6 +41,7 @@ export function getApplauseSuccessCachePolicy(
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
   INVALID_REQUEST: '请求格式无效',
   METHOD_NOT_ALLOWED: '请求方法不受支持',
+  FORBIDDEN: '请求来源不受支持',
   PAYLOAD_TOO_LARGE: '请求体过大',
   UNSUPPORTED_MEDIA_TYPE: '仅支持 UTF-8 JSON',
   RATE_LIMITED: '请求过于频繁',
@@ -85,7 +86,7 @@ export function applausePostSuccessResponse(body: unknown): Response {
 }
 
 export function applauseErrorResponse(options: {
-  status: 400 | 405 | 413 | 415 | 429 | 503;
+  status: 400 | 403 | 405 | 413 | 415 | 429 | 503;
   code: ApplauseErrorCode;
   head?: boolean;
   retryAfterSeconds?: number;

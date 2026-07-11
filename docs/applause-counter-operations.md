@@ -34,8 +34,14 @@ curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings/weekly
 curl -I http://127.0.0.1:3000/api/v1/characters/applause/rankings/weekly
 curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings
 curl -I http://127.0.0.1:3000/api/v1/characters/applause/rankings
-curl -i http://127.0.0.1:3000/api/v1/characters/applause
+# POST 需要与请求 host 一致的 Origin；缺省会被 403 FORBIDDEN 拒绝（不读 body）
+curl -i http://127.0.0.1:3000/api/v1/characters/applause \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: http://127.0.0.1:3000' \
+  -d '{"schemaVersion":1,"increments":[{"characterId":1,"delta":1}]}'
 ```
+
+无 `Origin` 的 POST 应返回 `403` + `FORBIDDEN` 且不触达 Redis。合法浏览器同源请求会自动带 `Origin` 与 `Sec-Fetch-Site: same-origin`；embed iframe 点赞同样适用。双域名时可用未跟踪环境变量 `APPLAUSE_ALLOWED_ORIGINS`（逗号分隔）追加白名单。
 
 成功 GET 应包含：
 
