@@ -10,15 +10,13 @@ import {
   type DeferredModalCleanup,
 } from './modalPageScrollLock';
 import { useModalInteractionContext } from './ModalInteractionProvider';
+import { CharacterCardSkeleton } from './CharacterCardSkeleton';
+import { LoadingSkeleton } from './LoadingSkeleton';
 
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
-
-function LoadingSkeleton({ className = '' }: { className?: string }) {
-  return <span className={['c-loading-skeleton', className].filter(Boolean).join(' ')} aria-hidden="true" />;
-}
 
 function modalLoadingInfoCardClassName(index: number) {
   if (index === 0) return 'c-info-grid__alias';
@@ -85,34 +83,6 @@ function GalleryFilterLoading() {
   );
 }
 
-function GalleryCardLoading({ index }: { index: number }) {
-  return (
-    <article className="c-character-card c-character-card--loading" aria-hidden="true">
-      <div className="c-character-card__open-btn">
-        <LoadingSkeleton className="c-character-card__image-skeleton" />
-        <div className="c-character-card__body">
-          <div className="c-character-card__heading">
-            <div className="c-character-card__title-line">
-              <LoadingSkeleton className="c-loading-skeleton--card-title" />
-              <LoadingSkeleton className="c-loading-skeleton--gender" />
-            </div>
-            <LoadingSkeleton className="c-loading-skeleton--affiliation" />
-          </div>
-          <div className="c-gallery-loading__summary-lines">
-            <LoadingSkeleton className="c-loading-skeleton--line" />
-            <LoadingSkeleton className={index % 3 === 0 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
-          </div>
-          <div className="c-character-card__badges">
-            <LoadingSkeleton className="c-loading-skeleton--badge" />
-            <LoadingSkeleton className="c-loading-skeleton--badge c-loading-skeleton--badge-short" />
-          </div>
-        </div>
-      </div>
-      <LoadingSkeleton className="c-loading-skeleton--favorite-bookmark" />
-    </article>
-  );
-}
-
 export function GalleryLoadingState() {
   return (
     <main className="l-app-shell c-gallery-loading" aria-busy="true">
@@ -135,7 +105,7 @@ export function GalleryLoadingState() {
           <div className="l-results-panel">
             <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
               {galleryLoadingCards.map((index) => (
-                <GalleryCardLoading key={index} index={index} />
+                <CharacterCardSkeleton key={index} index={index} />
               ))}
             </section>
           </div>

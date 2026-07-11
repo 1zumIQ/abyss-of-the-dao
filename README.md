@@ -8,6 +8,14 @@
 - 站点运行时输出：`src/gen/datasets/<version>`
 - widget / script 本地镜像输出：`public/scripts/<channel>/latest`（构建产物，默认不提交）
 
+## 当前架构与规范
+
+- [Gallery 发现与综合排序架构](./docs/gallery-ordering-architecture.md)：当前排序管线、稳定随机、热榜首行、SSR/虚拟化和排障入口。
+- [人物点赞与热度统计 V1 规格](./docs/applause-counter-spec.md)：applause 与 Gallery 热度能力的产品和跨栈事实源。
+- [人物点赞 V1 运维与本地验证](./docs/applause-counter-operations.md)：环境变量、Redis provider、WAF、Preview 和发布验证。
+
+`docs/superpowers/specs` 下的 dated 文件是当时的设计决策记录；维护当前 Gallery 排序时应先阅读上面的当前态文档，不要直接照搬历史 Vite、`public/data.json` 或旧默认排序模型。
+
 下面的流程统一用 `5.3` / `v53` 举例。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
 
 ## 新版本接入流程

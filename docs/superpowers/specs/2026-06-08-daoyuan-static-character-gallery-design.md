@@ -1,5 +1,7 @@
 # 《道渊》静态人物小全前端设计
 
+> 历史设计记录：本文描述早期 Vite / `public/data.json` Gallery，不是当前实现规范。当前 Next.js Gallery 的发现、综合排序、稳定随机和响应式热榜首行以 [`docs/applause-counter-spec.md` 第 3.2 节](../../applause-counter-spec.md#32-人物列表发现与综合排序) 与 [`docs/gallery-ordering-architecture.md`](../../gallery-ordering-architecture.md) 为准。
+
 ## 背景
 
 当前项目最初包含：

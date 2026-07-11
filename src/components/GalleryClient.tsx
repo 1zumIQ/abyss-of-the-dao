@@ -18,6 +18,7 @@ import { useModalInteraction } from './ModalInteractionProvider';
 import { useRouteModalCoordinator } from './RouteModalCoordinator';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
 import { useGalleryFilters } from './gallery/useGalleryFilters';
+import { useGalleryOrdering } from './gallery/useGalleryOrdering';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
 import { useApplauseBulkConsumer, useApplauseStore } from './ApplauseProvider';
@@ -56,6 +57,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     setDefaultPortraitVariant,
   } = useUserPreferences();
   const [shareToastMessage, setShareToastMessage] = useState(initialShareToastMessage ?? '');
+  const [gridColumnCount, setGridColumnCount] = useState<number>();
   const version = initialVersion;
   const data = initialData;
   const galleryPath = versionPath(version);
@@ -75,10 +77,11 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     setAffiliations,
     favoritesOnly,
     setFavoritesOnly,
-    sortMode,
-    setSortMode,
-    weeklySortState,
-    filtered,
+    orderMode,
+    setOrderMode,
+    candidates,
+    activeFilterCount,
+    isFilteredView,
     hasPortraitVariants,
     galleryBackgroundSearch,
     resetFilters,
@@ -89,7 +92,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     version,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
-    weeklyRanking,
     onResetModalBackgroundSearch: () => {
       patchModalInteractionState((previous) => {
         if (previous.variant !== 'gallery') return {};
@@ -99,6 +101,14 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
       });
     },
   });
+  const ordering = useGalleryOrdering({
+    candidates,
+    query,
+    mode: orderMode,
+    weeklyRanking,
+    featuredColumnCount: gridColumnCount,
+    featureEnabled: !isFilteredView,
+  });
   const {
     characterSequenceEntries,
     getGalleryModalRouteScope,
@@ -107,7 +117,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     prefetchCharacterRoute,
   } = useGalleryModalOpening({
     version,
-    filteredCharacters: filtered,
+    filteredCharacters: ordering.characters,
     defaultPortraitVariant,
     galleryBackgroundSearch,
   });
@@ -148,10 +158,10 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     router.replace(versionPath(nextVersion));
   }, [router, setDefaultVersion, version]);
 
-  const changeWeeklySort = useCallback((enabled: boolean) => {
+  const changeRankedSort = useCallback((enabled: boolean) => {
     if (enabled) void applauseStore.ensureBulk();
-    void setSortMode(enabled ? 'weekly' : 'default');
-  }, [applauseStore, setSortMode]);
+    void setOrderMode(enabled ? 'ranked' : 'discovery');
+  }, [applauseStore, setOrderMode]);
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
@@ -226,25 +236,28 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onAffiliationsChange={setAffiliations}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
-          weeklySortEnabled={sortMode === 'weekly'}
-          weeklySortState={weeklySortState}
-          onWeeklySortEnabledChange={changeWeeklySort}
+          rankedSortEnabled={orderMode === 'ranked'}
+          rankingState={weeklyRanking.state}
+          onRankedSortEnabledChange={changeRankedSort}
           defaultPortraitVariant={defaultPortraitVariant}
           onDefaultPortraitVariantChange={setDefaultPortraitVariant}
           hasPortraitVariants={hasPortraitVariants}
           version={version}
           onVersionChange={changeVersion}
           totalCount={data.characters.length}
-          resultCount={filtered.length}
+          resultCount={candidates.length}
+          activeFilterCount={activeFilterCount}
           onResetFilters={resetFilters}
         />
 
         <div className="l-results-panel">
-          {filtered.length === 0 ? (
+          {candidates.length === 0 ? (
             <EmptyState />
           ) : (
             <VirtualizedCharacterGrid
-              characters={filtered}
+              characters={ordering.characters}
+              featuredRow={ordering.featuredRow}
+              onColumnCountChange={setGridColumnCount}
               version={version}
               favoriteNames={favoriteNames}
               onToggleFavorite={toggleFavorite}

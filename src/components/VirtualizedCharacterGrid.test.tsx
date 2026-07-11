@@ -1,4 +1,5 @@
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import type { CharacterRecord } from '../domain/character';
 
@@ -7,7 +8,9 @@ const mockMeasure = jest.fn();
 const mockMeasureElement = jest.fn();
 
 type MockWindowVirtualizerOptions = {
+  count: number;
   estimateSize: (index: number) => number;
+  getItemKey: (index: number) => string | number;
   scrollMargin?: number;
 };
 
@@ -47,7 +50,9 @@ function makeCharacters(count: number): CharacterRecord[] {
   return Array.from({ length: count }, (_, index) => makeCharacter(index + 1));
 }
 
-function installLayoutMocks() {
+function installLayoutMocks(initialGridWidth = 1248) {
+  let gridWidth = initialGridWidth;
+
   jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
     callback(0);
     return 1;
@@ -59,6 +64,7 @@ function installLayoutMocks() {
         if (property === '--character-grid-card-min') return '11.125rem';
         if (property === '--character-grid-gap') return '1rem';
         if (property === '--character-card-body-height') return '8.5rem';
+        if (property === '--featured-row-chrome-block-size') return '1.375rem';
       }
 
       return '';
@@ -71,9 +77,9 @@ function installLayoutMocks() {
         y: 226,
         top: 226,
         left: 0,
-        right: 1248,
+        right: gridWidth,
         bottom: 720,
-        width: 1248,
+        width: gridWidth,
         height: 494,
         toJSON: () => ({}),
       } as DOMRect;
@@ -105,15 +111,22 @@ function installLayoutMocks() {
       toJSON: () => ({}),
     } as DOMRect;
   });
+
+  return {
+    setGridWidth(width: number) {
+      gridWidth = width;
+      window.dispatchEvent(new Event('resize'));
+    },
+  };
 }
 
 describe('VirtualizedCharacterGrid', () => {
   beforeEach(() => {
     mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => ({
-      getTotalSize: () => options.estimateSize(0),
+      getTotalSize: () => options.count * options.estimateSize(0),
       getVirtualItems: () => [{
         index: 0,
-        key: 'row-0',
+        key: options.getItemKey(0),
         start: options.scrollMargin ?? 0,
         size: options.estimateSize(0),
       }],
@@ -127,6 +140,172 @@ describe('VirtualizedCharacterGrid', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('server-renders one responsive skeleton row before columns are measured', () => {
+    const markup = renderToString(
+      <VirtualizedCharacterGrid
+        characters={[]}
+        version="v49"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+        featuredRow={{ state: 'loading' }}
+      />,
+    );
+
+    expect(markup).toContain('c-character-virtual-grid__row-grid--unmeasured');
+    expect(markup.match(/c-character-card--loading/g)).toHaveLength(8);
+    expect(markup).toContain('aria-busy="true"');
+  });
+
+  it('reports measured column changes without publishing the unmeasured fallback', async () => {
+    const layout = installLayoutMocks();
+    const onColumnCountChange = jest.fn();
+
+    render(
+      <VirtualizedCharacterGrid
+        characters={makeCharacters(8)}
+        version="v49"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+        onColumnCountChange={onColumnCountChange}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onColumnCountChange).toHaveBeenLastCalledWith(6);
+    });
+    expect(onColumnCountChange).not.toHaveBeenCalledWith(1);
+
+    layout.setGridWidth(400);
+
+    await waitFor(() => {
+      expect(onColumnCountChange).toHaveBeenLastCalledWith(2);
+    });
+    expect(onColumnCountChange.mock.calls.map(([columns]) => columns)).toEqual([6, 2]);
+  });
+
+  it('renders the static grid as explicit measured rows', async () => {
+    installLayoutMocks();
+
+    const { container } = render(
+      <VirtualizedCharacterGrid
+        characters={makeCharacters(8)}
+        version="v50"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.c-character-virtual-grid__static-row')).toHaveLength(2);
+    });
+
+    const rows = container.querySelectorAll('.c-character-virtual-grid__static-row');
+    expect(rows[0]?.querySelectorAll('.c-character-card')).toHaveLength(6);
+    expect(rows[1]?.querySelectorAll('.c-character-card')).toHaveLength(2);
+    expect(container.querySelector('.c-character-virtual-grid--static > .c-character-card')).toBeNull();
+  });
+
+  it('inserts exactly one measured skeleton row before static characters while featured data loads', async () => {
+    installLayoutMocks();
+
+    const { container } = render(
+      <VirtualizedCharacterGrid
+        characters={makeCharacters(8)}
+        version="v50"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+        featuredRow={{ state: 'loading' }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.c-character-virtual-grid__row-grid--loading .c-character-card--loading')).toHaveLength(6);
+    });
+
+    const rows = container.querySelectorAll('.c-character-virtual-grid__static-row');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]?.querySelector('.c-character-virtual-grid__row-grid--loading')).not.toBeNull();
+    expect(rows[0]?.querySelector('.c-character-virtual-grid__row-grid--unmeasured')).toBeNull();
+    expect(rows[1]?.querySelector('[data-testid="character-card-测试角色01"]')).not.toBeNull();
+    expect(container.querySelector('.c-character-virtual-grid')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('marks only the first character row as the labelled weekly feature', async () => {
+    installLayoutMocks();
+
+    const { container } = render(
+      <VirtualizedCharacterGrid
+        characters={makeCharacters(8)}
+        version="v50"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+        featuredRow={{ state: 'ready', count: 6 }}
+      />,
+    );
+
+    const featuredGroup = await screen.findByRole('group', { name: '本周热榜，共 6 位人物' });
+    expect(featuredGroup).toHaveClass('c-character-virtual-grid__row-grid--featured');
+    expect(featuredGroup.querySelectorAll('.c-character-card')).toHaveLength(6);
+    expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveTextContent('本周热榜');
+    expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelectorAll('.c-character-virtual-grid__row-grid--featured')).toHaveLength(1);
+  });
+
+  it('applies featured row semantics to virtual row zero', async () => {
+    installLayoutMocks();
+
+    const { container } = render(
+      <VirtualizedCharacterGrid
+        characters={makeCharacters(24)}
+        version="v52"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+        featuredRow={{ state: 'ready', count: 6 }}
+      />,
+    );
+
+    await waitFor(() => {
+      const virtualRow = container.querySelector('.c-character-virtual-grid__row[data-index="0"]');
+      expect(virtualRow?.querySelector('.c-character-virtual-grid__row-grid--featured')).not.toBeNull();
+      expect(virtualRow?.querySelectorAll('.c-character-card')).toHaveLength(6);
+    });
+  });
+
+  it('remeasures virtual rows when featured chrome is removed without changing row count', async () => {
+    installLayoutMocks();
+    const characters = makeCharacters(24);
+    const props = {
+      characters,
+      version: 'v52' as const,
+      favoriteNames: new Set<string>(),
+      onToggleFavorite: () => undefined,
+      onOpen: () => undefined,
+    };
+    const { rerender } = render(
+      <VirtualizedCharacterGrid
+        {...props}
+        featuredRow={{ state: 'ready', count: 6 }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockMeasure).toHaveBeenCalled();
+    });
+    mockMeasure.mockClear();
+
+    rerender(<VirtualizedCharacterGrid {...props} />);
+
+    await waitFor(() => {
+      expect(mockMeasure).toHaveBeenCalled();
+    });
   });
 
   it('uses the rendered card height as the virtual row estimate so cache resets do not shift rows', async () => {
@@ -183,6 +362,7 @@ describe('VirtualizedCharacterGrid', () => {
         favoriteNames={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
+        featuredRow={{ state: 'ready', count: 6 }}
       />,
     );
 
@@ -191,13 +371,15 @@ describe('VirtualizedCharacterGrid', () => {
         | MockWindowVirtualizerOptions
         | undefined;
 
-      expect(latestOptions?.estimateSize(0)).toBe(427);
+      expect(latestOptions?.estimateSize(0)).toBe(449);
+      expect(latestOptions?.estimateSize(1)).toBe(427);
     });
 
     unmount();
     mockUseWindowVirtualizer.mockClear();
     mockMeasure.mockClear();
     mockMeasureElement.mockClear();
+    const onColumnCountChange = jest.fn();
 
     render(
       <VirtualizedCharacterGrid
@@ -207,6 +389,8 @@ describe('VirtualizedCharacterGrid', () => {
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         freezeMeasurements
+        featuredRow={{ state: 'ready', count: 6 }}
+        onColumnCountChange={onColumnCountChange}
       />,
     );
 
@@ -214,6 +398,8 @@ describe('VirtualizedCharacterGrid', () => {
       | MockWindowVirtualizerOptions
       | undefined;
 
-    expect(firstFrozenOptions?.estimateSize(0)).toBe(427);
+    expect(firstFrozenOptions?.estimateSize(0)).toBe(449);
+    expect(firstFrozenOptions?.estimateSize(1)).toBe(427);
+    expect(onColumnCountChange).toHaveBeenCalledWith(6);
   });
 });

@@ -38,9 +38,9 @@ interface FilterPanelProps {
   onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
-  weeklySortEnabled: boolean;
-  weeklySortState: 'idle' | 'loading' | 'ready' | 'failed';
-  onWeeklySortEnabledChange: (value: boolean) => void;
+  rankedSortEnabled: boolean;
+  rankingState: 'idle' | 'loading' | 'ready' | 'failed';
+  onRankedSortEnabledChange: (value: boolean) => void;
   defaultPortraitVariant: PortraitVariant;
   onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
   hasPortraitVariants: boolean;
@@ -48,6 +48,7 @@ interface FilterPanelProps {
   onVersionChange: (value: VersionKey) => void;
   totalCount: number;
   resultCount: number;
+  activeFilterCount: number;
   onResetFilters: () => void;
 }
 
@@ -66,21 +67,6 @@ function countSelectedValues<T>(values: readonly T[], selected: Set<T>): number 
   return values.filter((value) => selected.has(value)).length;
 }
 
-function hasAllValues<T>(values: readonly T[], selected: Set<T>): boolean {
-  return countSelectedValues(values, selected) === values.length;
-}
-
-function getActiveFilterCount(props: FilterPanelProps): number {
-  return [
-    props.query.trim().length > 0,
-    !hasAllValues(FILTER_GENDERS, props.genders),
-    !hasAllValues(FILTER_WORLDS, props.worlds),
-    !hasAllValues(FILTER_REALM_TIERS, props.realms),
-    !hasAllValues(AFFILIATIONS, props.affiliations),
-    props.favoritesOnly,
-  ].filter(Boolean).length;
-}
-
 const FILTER_GENDERS = GENDERS.filter((value) => value !== '未知') as readonly Gender[];
 const FILTER_WORLDS = WORLDS.filter((value) => value !== '未知') as readonly World[];
 const FILTER_REALM_TIERS = [...XUANTIAN_REALM_TIERS, ...IMMORTAL_REALM_TIERS] as readonly RealmTier[];
@@ -95,8 +81,8 @@ const AFFILIATION_GROUPS = [
 ] as const satisfies readonly { title: string; world: World; values: readonly Affiliation[] }[];
 
 export function FilterPanel(props: FilterPanelProps) {
-  const activeFilterCount = getActiveFilterCount(props);
-  const hasNonDefaultView = activeFilterCount > 0 || props.weeklySortEnabled;
+  const { activeFilterCount } = props;
+  const hasNonDefaultView = activeFilterCount > 0 || props.rankedSortEnabled;
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
@@ -157,10 +143,10 @@ export function FilterPanel(props: FilterPanelProps) {
               onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
               disabled={!props.hasPortraitVariants}
             />
-            <WeeklySortToggle
-              enabled={props.weeklySortEnabled}
-              state={props.weeklySortState}
-              onEnabledChange={props.onWeeklySortEnabledChange}
+            <RankedSortToggle
+              enabled={props.rankedSortEnabled}
+              state={props.rankingState}
+              onEnabledChange={props.onRankedSortEnabledChange}
             />
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
           </div>
@@ -327,43 +313,44 @@ function FavoritesToggle({
   );
 }
 
-function WeeklySortToggle({
+function RankedSortToggle({
   enabled,
   state,
   onEnabledChange,
 }: {
   enabled: boolean;
-  state: FilterPanelProps['weeklySortState'];
+  state: FilterPanelProps['rankingState'];
   onEnabledChange: (value: boolean) => void;
 }) {
   const statusId = useId();
+  const isPending = state === 'idle' || state === 'loading';
   const status = !enabled
     ? ''
-    : state === 'loading'
-      ? '本周热度加载中'
+    : isPending
+      ? '完整排序准备中'
       : state === 'failed'
         ? '本周热度暂不可用'
-        : '已按本周热度排序';
+        : '已启用完整排序';
 
   return (
     <>
       <Button
-        id="toolbar-weekly-sort"
+        id="toolbar-ranked-sort"
         type="button"
         role="switch"
         variant="ghost"
         size="icon-sm"
         className={[
-          'c-filter-panel__weekly-sort',
+          'c-filter-panel__ranked-sort',
           enabled ? 'is-active' : '',
           enabled && state === 'failed' ? 'is-unavailable' : '',
         ].filter(Boolean).join(' ')}
         onClick={() => onEnabledChange(!enabled)}
         aria-checked={enabled}
-        aria-busy={enabled && state === 'loading'}
+        aria-busy={enabled && isPending}
         aria-describedby={status ? statusId : undefined}
-        aria-label="按本周热度排序"
-        title={status || '按本周热度排序'}
+        aria-label="按相关性、本周热度、境界和中文名排序"
+        title={status || '按相关性、本周热度、境界和中文名排序'}
       >
         <Flame aria-hidden="true" fill={enabled ? 'currentColor' : 'none'} />
       </Button>
