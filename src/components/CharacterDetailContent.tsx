@@ -236,7 +236,6 @@ export function CharacterDetailContent({
         className={['c-character-modal__content', contentClassName].filter(Boolean).join(' ')}
         onScroll={onContentScroll}
       >
-        {mobileActionMenu}
         <div ref={summaryRef} className="c-character-modal__summary">
           <div className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
@@ -259,6 +258,7 @@ export function CharacterDetailContent({
                 )}
               </div>
             </div>
+            {mobileActionMenu}
           </div>
           <InfoGrid character={character} />
         </div>
