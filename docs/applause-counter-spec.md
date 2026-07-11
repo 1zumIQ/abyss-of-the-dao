@@ -55,8 +55,10 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 计数为 `0` 时不参与排名并使用“未上榜”中性徽标，不能因为周期初大量零值而产生并列第一。未知、加载与读取失败也不能伪装成未上榜。
 - 徽标素材固定使用 `public/rank-logos/runtime/` 下的 `64 × 64` 透明 PNG：第 `1..7` 名分别使用 `rank-1.png` 至 `rank-7.png`，第 `8..10` 名共用 `rank-10.png`，第 `11..100` 名共用 `rank-100.png`，第 `101` 名及以后共用 `rank-100-plus.png`。
 - `今日 / 本周 / 本月 / 今年` 只显示档位徽标与点赞数，不额外显示精确名次；`总计` 在档位徽标旁额外显示紧凑的 `#N`。第 `1..7` 名素材本身包含对应数字，不再重复文字。
-- 排名和徽标只随通过完整校验的全员快照原子更新。乐观点击、单人物本地状态和 POST 成功响应都只能更新确认计数，不得本地推算或升降徽标。
-- 排名与档位属于客户端派生状态：服务端只返回稳定 `characterId`、周期和权威计数；客户端在完整快照通过校验后调用一个共享纯领域函数一次性计算五维竞争排名与徽标档位，按钮、Popover、Gallery 排序和未来 Gallery 徽标都复用该结果，不能在组件内各自排序。
+- 排名和徽标的权威母集必须始终是一份完整全员计数图（来自通过校验的榜单 GET，或在该基线上经 POST 单调 patch 后的本地图）。乐观点击与 pending/in-flight **不得**写入排名或升降徽标。
+- POST exact `200` 且本地已有同 period 的 `ready` 完整快照时，客户端可用 `applied[].counts` 对快照中对应人物做逐维 **单调 max**，再调用共享领域函数整图重算 rank/badge，并 publish 为权威本地排名状态（驱动周榜徽标与 Gallery 排序）。无完整基线、period 不匹配或人物不在现有 counts 中时不得用残缺子集 invent 榜单。
+- 该本地 patch 是**文档内局部单调真相**：其他人计数仍停在上次 GET；不是全站实时广播。`authorityAtMs` 取 `max(原快照, appliedAt)`；`freshDeadlineMono` / 周期边界仍沿用原 GET 元数据，不伪造新的 Redis 新鲜期。
+- 排名与档位属于客户端派生状态：服务端只返回稳定 `characterId`、周期和权威计数；客户端在完整快照通过校验或 POST 单调 patch 后调用一个共享纯领域函数一次性计算竞争排名与徽标档位，按钮、Popover、Gallery 排序都复用该结果，不能在组件内各自排序。
 
 ### 2.5 数据稳定性
 
@@ -102,7 +104,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 完整五维榜单 `GET /api/v1/characters/applause/rankings` 不在首屏、hover、focus、触摸意图或 Provider 挂载时预取；只有用户实际打开任一热度统计 Popover 且完整快照缺失、过期或跨界时才按需请求。
 - 同一文档内两个榜单各自全局去重并各自共享一个在途 Promise；完整榜单成功后由所有人物 Popover 复用，不能按人物重复扫描全榜。
 - Applause 状态 Provider 自身挂载时不得自动请求；由真实 consumer 安装完整 Store 并触发上述矩阵，避免设定页等无关表面产生流量。
-- 全局状态必须使用稳定外部 store，并分离逐人物确认计数、轻量周榜快照和完整五维快照。按钮按人物 ID 订阅；Gallery 只订阅周榜投影；一次人物点击或 POST 响应只能通知该人物，不能让虚拟人物列表中的全部卡片重渲染或改变当前排名快照。
+- 全局状态必须使用稳定外部 store，并分离逐人物确认计数、轻量周榜快照和完整五维快照。按钮按人物 ID 订阅；Gallery 只订阅周榜投影；单人物点击只通知该人物。POST 成功若单调 patch 了周榜/完整榜快照，则通过周榜或完整榜订阅通知徽标与 Gallery，不得因此让每个虚拟卡片各自重算排名。
 
 ### 3.2 人物列表发现与综合排序
 
@@ -127,7 +129,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 周榜仍在加载时启用 `ranked`，必须保留当前 skeleton 与稳定随机候选顺序，不得先应用缺少周赞的半套排序。完整快照只触发一次原子切换。
 - 周榜只接受一次完整批量响应生成的不可变 `characterId → weekCount` 快照。响应未完整验证前不得部分应用，也不得把 unknown 当作 `0`；验证完成后才一次性从随机候选区抽出实际首行 Top N，随机尾部不重复这些人物且保持剩余人物原相对顺序。`ranked` 同样只能基于这份完整快照一次性生成最终顺序。
 - 周榜读取失败、超时或响应不完整时，立即移除首行 skeleton，按当前 document seed 展示全部候选的稳定随机顺序，并移除热榜框与标签。若用户请求了 `ranked`，URL 与 switch 仍保持请求状态并标记“本周热度暂不可用”，但不得伪装成已经完成排序；同一 document 不由计时器自动重试。malformed/incomplete `200`、网络错误或超时可由之后显式重新开启或 consumer 重新挂载触发请求；`429 / 403 / 503` 必须先服从读取或服务 cooldown，排序按钮和 consumer 都不能绕过它。
-- 乐观点击和 POST 成功可以更新按钮反馈中的本周数字，但不得修改当前完整周榜快照、周榜徽标、首行人物或 gallery 顺序；只有下一次成功的 `/rankings/weekly` 或包含完整周维度的 `/rankings` 快照可以更新排名。
+- 乐观点击只更新按钮反馈中的本周数字，不得修改周榜快照、徽标、首行或 gallery 顺序。POST 成功在已有同周 `ready` 完整周榜基线上可单调 patch 该人物 week 并整图重算 rank，从而更新徽标与 Gallery；无基线时仍只改按钮数字，直到下一次成功的 `/rankings/weekly` 或含完整周维度的 `/rankings`。
 - 切换模式、快照到达、读取失败和响应式首行重组都不得自动改变窗口滚动位置；用户需要查看榜首时使用已有“返回顶部”按钮。ready 首行增加的视觉 chrome 必须计入第 0 个虚拟行 estimate，在 chrome 加入/移除和 frozen modal background 重挂载时保持同一几何来源，不得与下一行重叠或持续抖动。
 - 周榜响应必须携带与 `asOf` 一致的北京时间 `weekId`。到达该周结束边界时立即废弃旧周按钮基准和周榜快照；若任一 applause consumer 仍挂载则只读取一次新周快照，并严格复用上述 skeleton、稳定随机、失败降级与原子切换契约。这是周期校准，不是轮询。
 
@@ -185,11 +187,11 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 客户端 `60s` 不是从收包时重新计时，而是与 Runtime Cache、CDN 共享同一条全链路新鲜度预算。使用响应 `asOf`、`X-Applause-Origin-Age` 与 HTTP `Age` 计算剩余本地新鲜时间；两层共享缓存已经消耗的时间必须扣除。
 - 完整快照在同一周期内超过全链路新鲜截止时间后，只有再次打开才后台刷新；刷新时保留旧徽标与数字并显示轻量“更新中”。失败保留仍有效旧数据，不自动重试。
 - POST 成功响应会更新完整统计，并以 `appliedAt` 为基准获得最多 `60s` 本地新鲜期。
-- 统计 Popover 的五项数字只显示最近一次完整榜单 GET 或 POST 成功确认的服务端值，不叠加 pending 或 in-flight 乐观增量。点赞反馈 Popover 的乐观本周值可以在发送期间暂时高于统计 Popover 的本周值；POST 成功后五项数字一起更新，但徽标和 `#N` 仍保持最近一次完整榜单快照结果。累计 `total` 只属于热度统计，不作为点赞按钮或 gallery 排序数据源。
+- 统计 Popover 的五项数字只显示最近一次完整榜单 GET 或 POST 成功确认的服务端值，不叠加 pending 或 in-flight 乐观增量。点赞反馈 Popover 的乐观本周值可以在发送期间暂时高于统计 Popover 的本周值；POST 成功后五项数字一起更新。若完整榜 `ready` 且 period 匹配，同一响应还单调 patch 完整榜 counts 并重算五维徽标与 total `#N`；否则徽标/`#N` 仍保持上一份完整榜结果直到下次成功 GET。累计 `total` 不作为点赞按钮或 gallery 排序数据源。
 - 四个周期字段的可展示期限还必须分别 clamp 到其 `periods` 对应周期的北京时间结束边界；总计不受周期边界影响。页面跨日/周/月/年后，已经结束周期的数字立即停止作为“今日/本周/本月/今年”展示，不能沿用旧值或伪装成 `0`；尚未跨界的较长周期和 total 继续有效。
 - 打开 Popover 时，只要任一需要展示的周期字段已经跨界，即使原全链路 `60s` 新鲜期尚未结束，也发起一次正常完整榜单 GET。若 CDN 仍返回 period ID 已结束的旧快照，只合并仍有效的更长周期与 total，已跨期字段显示“暂时无法读取热度统计”；不得 cache-bust、自动重试或补发第二次请求。
 - Popover 已经打开时跨越周期边界，只通过一次本地边界计时使对应旧字段失效，不自动发网络请求；用户关闭后再次打开才按上一条触发读取。
-- `/rankings/weekly` 与 `/rankings` 都可提供完整周维度权威。客户端比较 `asOf`，只允许较新的完整快照原子替换共享周榜；较旧响应不能回退按钮徽标、Gallery 排序或周榜行。完整榜单读取失败时，已经成功的轻量周榜仍可单独展示本周行，其余无旧数据的维度显示不可用。
+- `/rankings/weekly` 与 `/rankings` 都可提供完整周维度权威。客户端比较 `asOf`，只允许较新的完整响应合入共享周榜；同 `weekId` 时与本地 counts 逐人 max 后再重算 rank，较旧响应不能回退按钮、徽标、Gallery 或周榜行。完整榜单读取失败时，已经成功的轻量周榜仍可单独展示本周行，其余无旧数据的维度显示不可用。
 - 从 Gallery 打开人物 modal 后，Store 与徽标可立即接受更新的周榜快照，但当前背景 Gallery 顺序及 modal 前后人物序列必须冻结；关闭 modal 后才原子应用最新排序，不得在查看人物期间改变导航对象或自动改写滚动位置。
 - 人物 modal 有自定义焦点圈定和 backdrop 关闭逻辑，统计 Popover 的 portal 必须挂在当前 `l-modal-wrapper`/focus scope 内，不能默认挂到 `document.body`。点击 Popover 内容不能触发 backdrop 关闭人物 modal。
 - Escape 与普通空白/backdrop 外部点击必须先关闭统计 Popover并阻止同一事件继续关闭人物 modal；关闭后焦点返回对应徽标按钮。同一动作带中的点赞、Wiki、Drawer、分享等真实入口属于显式 overlay 交接：关闭统计但不能吞掉本次目标动作，也不能把焦点抢回徽标。
@@ -530,7 +532,7 @@ _:rl:global:v1:deltas
 
 点赞反馈显示值为已确认本周基准加未确认增量。收到 POST 成功响应后，以返回的 `periods.week` 与 `counts.week` 校准按钮基准，同时保留响应等待期间产生的新点击；返回的其他四项只更新热度统计数字。
 
-周榜排名状态必须与逐人物按钮状态分离：它保存最近一次 `/rankings/weekly` 或较新 `/rankings` 投影出的不可变 `weekId + characterId → weekCount` 快照及 `idle / loading / ready / failed` 状态。完整榜单状态另存最近一次不可变 `periods + characterId → 五项 counts`、五维派生竞争排名与档位。POST 和乐观增量不得写入任何排名快照。
+周榜排名状态必须与逐人物按钮状态分离：它保存 `weekId + characterId → weekCount` 完整图及 `idle / loading / ready / failed` 状态，基线来自最近一次 `/rankings/weekly` 或较新 `/rankings` 投影，并可在同 `weekId` 下被 POST `applied.counts.week` 单调 max patch 后整图重算 rank。完整榜单状态另存 `periods + characterId → 五项 counts` 与五维派生排名；同样仅在 period 全匹配的 `ready` 基线上允许 POST 五项单调 patch。乐观增量不得写入任何排名快照；无 `ready` 完整基线时 POST 只更新按钮/统计 counts，不创建残缺排名。
 
 全局客户端状态容器挂在根布局并同时包住普通页面与站内 modal slot，使列表、独立详情和拦截式弹窗在同一文档内共享；embed iframe 是独立浏览器文档，只在其自身文档内共享。根 Provider 初始只安装无网络、无 registry 依赖的稳定 inert store；gallery、独立人物页与人物 modal 这些真实消费边界在 layout effect 中至多一次安装完整 Store，安装后直到文档销毁都不卸载。无消费者路由的初始客户端 chunk 不得包含完整状态机或人物 registry，Provider 挂载和全局 notice 订阅本身也不得触发数据请求或核心加载。
 
@@ -541,7 +543,7 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 按钮本周基准必须按 `weekId` 合并：相同 `weekId` 只接受不减值；`weekId` 改变时，仅当响应权威时间较新才允许用新周的较小值替换旧周值。`total` 仍在热度统计状态中永远单调不减，但轻量周榜、按钮显示与 gallery 排序都不读取它。
 - 五项统计记录各自的 period ID 与最近权威时间。相同 period ID 只接受不减值；period ID 改变时，仅当响应 `asOf/appliedAt` 晚于当前权威时间才替换对应周期值。POST 权威响应优先于更旧 GET。
 - 合并与展示分离：GET/POST 中的 total 始终按 total 单调规则处理；某周期响应的 period ID 若在服务器时间锚点上已经结束，只能作为历史快照丢弃，不能替换当前标签。仍有效的 week/month/year 可逐项合并，不因 day 已跨界而整包丢弃；已有更新的当前周期值继续保留。
-- 两个榜单 GET 即使乱序到达也按上述规则合并按钮基准；不得因为请求完成顺序直接覆盖状态。周榜只允许 `asOf` 较新的完整周维度整体替换，完整五维排名也只允许较新的完整响应整体替换，绝不逐人物拼接两个响应。
+- 两个榜单 GET 即使乱序到达也按上述规则合并按钮基准；不得因为请求完成顺序直接覆盖状态。周榜仅当 `asOf` 严格新于本地 `authorityAtMs` 时合入：若 `weekId` 相同且本地已有 counts，则对每个 `characterId` 取 `max(incoming, local)` 后再整图重算 rank（保护 POST patch 抬高的计数，并保留本地多出的未知竞争者 ID）；`weekId` 不同则整包替换为 incoming。完整五维排名同理：仅更权威时间可合入；四维 period ID 均相同时逐人逐维 max 后重算，任一 period 切换则整包替换。不得用两个残缺响应拼接出全员榜。
 - GET 失败不能清除同一当前周已有成功 GET 或 POST 的按钮数字；反馈中的 `—` 只用于当前周从未获得任何服务端权威值的情况。周榜 GET 失败必须把无旧快照的周榜状态设为 failed，使 gallery 移除首行 skeleton、热榜框与标签并回退当前 document seed 的全量稳定随机顺序，但不删除仍有效按钮数字；请求中的 `ranked` 状态继续保留并显示不可用。完整榜单 GET 失败不得破坏已有周榜或仍有效旧完整数据。
 - 到达已确认 `weekId` 的北京时间结束边界时，旧周按钮基准和共享周榜快照立即失效，即使 nominal `60s` 尚未结束；旧周数字不能作为新周的 `0`。任一 applause consumer 仍挂载时共享一次轻量周榜 GET；没有 consumer 时不发请求。完整榜单中 day/week/month/year 到达各自边界时只使对应维度失效，Popover 保持打开时不自动请求。
 - Popover 五项不读取 pending/in-flight；其权威合并与按钮乐观本周值分离。
@@ -859,13 +861,13 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - `ranked` 验证 `搜索相关性 → 本周降序 → 境界低到高且未知最后 → 中文名 zh-CN 升序 → characterId`；筛选只裁剪候选。无搜索和筛选时首行继续框选同一组周榜人物，存在搜索或筛选时取消框选。
 - 在支持的响应式宽度验证首行人数等于实际网格列数，列数、骨架、热榜抽取和虚拟行分组来自同一模型。SSR/未测量状态保持一条响应式骨架且无 hydration mismatch，不能退化为全宽单卡或多行骨架；测量后收敛为精确列数。首行使用单个连续细框与嵌入上边框的 `Flame + 本周热榜` 小标签，不逐卡加框、不 sticky、不独立滚动，并与其余普通虚拟行共同进入 modal 序列。
 - 周榜加载时，允许首行热榜的视图显示一整行 skeleton、隐藏框与标签；SSR seed pending 阶段不承诺随机尾部，hydration 取得 seed 后第二行起立即显示稳定随机候选。搜索或筛选视图不显示首行 skeleton。加载中启用 `ranked` 保持当前呈现，不先应用半套排序。
-- 完整周榜快照验证后只触发一次原子应用；`discovery` 从随机候选中抽出实际 Top N 且尾部去重、剩余随机相对顺序不变，`ranked` 一次性生成完整排序。unknown 不得当作 `0`，POST 与乐观点击只更新按钮反馈数字，不修改排名快照、徽标、首行或当前顺序。
+- 完整周榜快照验证后只触发一次原子应用；`discovery` 从随机候选中抽出实际 Top N 且尾部去重、剩余随机相对顺序不变，`ranked` 一次性生成完整排序。unknown 不得当作 `0`。乐观点击只更新按钮反馈数字；POST 成功可在同周 `ready` 基线上单调 patch 周榜并重算徽标/排序，无基线时不修改排名快照。
 - 周榜失败、超时或响应不完整时移除 skeleton、框与标签并展示全量稳定随机；`ranked` URL 与 switch 保持请求状态、显示不可用且不伪装成排序完成，同一 document 不自动重试。验证 malformed `200` 的显式重新开启、在途 Promise 去重、`429 / 403 / 503` cooldown 不可被 switch 击穿，以及 cooldown 到期后的新显式操作。自然周边界复用同一 loading、失败降级和原子应用验收。
 - 排序 switch 位于 `返回顶部 → 立绘偏好 → 综合排序 → 仅看收藏`，保留 `Flame`，桌面与移动顶部共用同一 `role="switch"` 控件；验证稳定可访问名称、`aria-checked / aria-busy`、失败 title、窄屏不溢出以及任何模式切换或快照状态变化都不自动滚动。搜索框条件 reset 与移动 Sheet“重置条件”清除排序；desktop ranked-only 通过 switch 关闭。
 - ready 首行使用一个名为“本周热榜，共 N 位人物”的 group，可见标签对读屏隐藏；loading 行对读屏隐藏且列表 `aria-busy`。验证 featured chrome 加入/移除时第 0 行重新测量、frozen modal background 恢复 chrome-aware estimate、下一行不重叠且 `scrollY` 不被代码改写。
 - 可复用排名领域函数覆盖零值排除、竞争排名并列跳号、第 `1..7` 独立徽标、`8..10 / 11..100 / 101+` 档位和 total `#N`；未知新 ID 保留为竞争者，不因客户端没有人物详情而忽略。
 - 可复用徽标组件覆盖 runtime PNG、中性未上榜、同形 loading 骨架、失败 `?`、稳定命中区、tooltip/无障碍文本、focus/hover/active 和 reduced-motion；人物卡片本次不渲染徽标。
-- Popover 五项只显示服务端确认值，不显示乐观增量；POST 成功后统一更新数字但不更新徽标或 total `#N`，失败时无需回滚 Popover。
+- Popover 五项只显示服务端确认值，不显示乐观增量；POST 成功后统一更新数字，并在完整榜 `ready` 且 period 匹配时同步 patch 徽标与 total `#N`；失败时无需回滚 Popover。
 - Popover 保持打开时不轮询；关闭后重开只在全链路新鲜期已过时后台刷新并保留旧值。
 - 在日/周/月/年边界前后验证每项独立失效：已打开 Popover 到点隐藏旧字段但不请求，边界后首次打开即使 nominal `60s` 仍未结束也请求一次；CDN 再返回旧 period 时不绕缓存、不重试、不显示旧值，仍有效的更长周期和 total 保留。
 - 独立详情 hero 操作组在桌面与移动端均保持 `点赞 → 周榜徽标 → 分享`，移动端 `nowrap` 且不挤压标题；不新增独立页 Drawer。

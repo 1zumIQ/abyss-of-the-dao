@@ -144,7 +144,7 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 - malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架并稳定随机降级；不会后台自动重试。用户显式重新开启 ranked 可以再次调用 `ensureWeeklyRanking()`。
 - `429`、WAF `403`、`503` 或其他服务冷却：排序按钮不能绕过读取或服务 cooldown。只有 cooldown 到期后的新显式操作、重新挂载或完整页面加载才可能真正发出请求。
 
-按钮在失败状态仍可关闭；如果 ranked 意图保留，显示“本周热度暂不可用”。POST 或乐观点赞只更新逐人物反馈数字，不修改完整周榜 Map、徽标或当前顺序。
+按钮在失败状态仍可关闭；如果 ranked 意图保留，显示“本周热度暂不可用”。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算排序/徽标；无基线时不修改完整周榜 Map。
 
 人物 modal 打开时，Gallery 使用打开瞬间的周榜快照冻结背景排序与前后人物序列。期间较新的 weekly/full 快照仍可立即更新 modal 内徽标，但只能在 modal 关闭后原子应用到 Gallery 顺序，且不能改写滚动位置。
 

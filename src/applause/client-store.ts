@@ -755,21 +755,190 @@ export class ApplauseStore implements ApplauseStorePort {
     weekId: string,
     freshness: Freshness,
   ): void {
-    const currentAuthorityAtMs = this.weeklyRankingSnapshot.authorityAtMs;
-    if (currentAuthorityAtMs === undefined || freshness.authorityAtMs > currentAuthorityAtMs) {
-      this.publishWeeklyRanking({
-        state: 'ready',
-        refreshing: false,
-        weekId,
-        counts,
-        rankings: rankApplauseDimension(counts),
-        authorityAtMs: freshness.authorityAtMs,
-        freshDeadlineMono: freshness.periodDeadlinesMono.week,
-        boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
-      });
-    } else if (this.weeklyRankingSnapshot.refreshing) {
-      this.publishWeeklyRanking({ ...this.weeklyRankingSnapshot, refreshing: false });
+    const current = this.weeklyRankingSnapshot;
+    const currentAuthorityAtMs = current.authorityAtMs;
+    if (currentAuthorityAtMs !== undefined && freshness.authorityAtMs <= currentAuthorityAtMs) {
+      if (current.refreshing) {
+        this.publishWeeklyRanking({ ...current, refreshing: false });
+      }
+      return;
     }
+
+    let mergedCounts = counts;
+    if (current.counts && current.weekId === weekId) {
+      const merged = new Map<number, number>();
+      for (const characterId of new Set([...counts.keys(), ...current.counts.keys()])) {
+        merged.set(
+          characterId,
+          Math.max(counts.get(characterId) ?? 0, current.counts.get(characterId) ?? 0),
+        );
+      }
+      mergedCounts = merged;
+    }
+
+    this.publishWeeklyRanking({
+      state: 'ready',
+      refreshing: false,
+      weekId,
+      counts: mergedCounts,
+      rankings: rankApplauseDimension(mergedCounts),
+      authorityAtMs: freshness.authorityAtMs,
+      freshDeadlineMono: freshness.periodDeadlinesMono.week,
+      boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
+    });
+  }
+
+  private publishNewerFullRankingSnapshot(
+    counts: ReadonlyMap<number, ApplauseCounts>,
+    periods: ApplausePeriods,
+    freshness: Freshness,
+  ): void {
+    const current = this.rankingSnapshot;
+    const currentAuthorityAtMs = current.authorityAtMs;
+    if (currentAuthorityAtMs !== undefined && freshness.authorityAtMs <= currentAuthorityAtMs) {
+      if (current.refreshing) {
+        this.publishRanking({ ...current, refreshing: false });
+      }
+      return;
+    }
+
+    let mergedCounts = counts;
+    if (
+      current.counts
+      && current.periods
+      && current.periods.day === periods.day
+      && current.periods.week === periods.week
+      && current.periods.month === periods.month
+      && current.periods.year === periods.year
+    ) {
+      const merged = new Map<number, ApplauseCounts>();
+      for (const characterId of new Set([...counts.keys(), ...current.counts.keys()])) {
+        const incoming = counts.get(characterId);
+        const local = current.counts.get(characterId);
+        if (!incoming && local) {
+          merged.set(characterId, local);
+          continue;
+        }
+        if (incoming && !local) {
+          merged.set(characterId, incoming);
+          continue;
+        }
+        if (incoming && local) {
+          merged.set(characterId, Object.freeze({
+            day: Math.max(incoming.day, local.day),
+            week: Math.max(incoming.week, local.week),
+            month: Math.max(incoming.month, local.month),
+            year: Math.max(incoming.year, local.year),
+            total: Math.max(incoming.total, local.total),
+          }));
+        }
+      }
+      mergedCounts = merged;
+    }
+
+    this.publishRanking({
+      state: 'ready',
+      refreshing: false,
+      periods: Object.freeze({ ...periods }),
+      counts: mergedCounts,
+      rankings: rankApplauseCounts(mergedCounts),
+      authorityAtMs: freshness.authorityAtMs,
+      freshDeadlineMono: freshness.totalDeadlineMono,
+      periodBoundaryDeadlinesMono: Object.freeze({
+        ...freshness.periodBoundaryDeadlinesMono,
+      }),
+    });
+  }
+
+  private patchWeeklyRankingFromPost(
+    weekId: string,
+    applied: ReadonlyArray<{ characterId: number; counts: ApplauseCounts }>,
+    freshness: Freshness,
+  ): void {
+    const current = this.weeklyRankingSnapshot;
+    if (current.state !== 'ready' || !current.counts || current.weekId !== weekId) return;
+
+    let changed = false;
+    const counts = new Map(current.counts);
+    for (const item of applied) {
+      if (!counts.has(item.characterId)) continue;
+      const previous = counts.get(item.characterId)!;
+      const next = Math.max(previous, item.counts.week);
+      if (next !== previous) {
+        counts.set(item.characterId, next);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+
+    this.publishWeeklyRanking({
+      state: 'ready',
+      refreshing: current.refreshing,
+      weekId,
+      counts,
+      rankings: rankApplauseDimension(counts),
+      authorityAtMs: Math.max(current.authorityAtMs ?? 0, freshness.authorityAtMs),
+      freshDeadlineMono: current.freshDeadlineMono,
+      boundaryDeadlineMono: current.boundaryDeadlineMono,
+    });
+  }
+
+  private patchFullRankingFromPost(
+    periods: ApplausePeriods,
+    applied: ReadonlyArray<{ characterId: number; counts: ApplauseCounts }>,
+    freshness: Freshness,
+  ): void {
+    const current = this.rankingSnapshot;
+    if (
+      current.state !== 'ready'
+      || !current.counts
+      || !current.periods
+      || current.periods.day !== periods.day
+      || current.periods.week !== periods.week
+      || current.periods.month !== periods.month
+      || current.periods.year !== periods.year
+    ) {
+      return;
+    }
+
+    let changed = false;
+    const counts = new Map<number, ApplauseCounts>();
+    for (const [characterId, value] of current.counts) {
+      counts.set(characterId, value);
+    }
+    for (const item of applied) {
+      const previous = counts.get(item.characterId);
+      if (!previous) continue;
+      const next = Object.freeze({
+        day: Math.max(previous.day, item.counts.day),
+        week: Math.max(previous.week, item.counts.week),
+        month: Math.max(previous.month, item.counts.month),
+        year: Math.max(previous.year, item.counts.year),
+        total: Math.max(previous.total, item.counts.total),
+      });
+      if (
+        next.day !== previous.day
+        || next.week !== previous.week
+        || next.month !== previous.month
+        || next.year !== previous.year
+        || next.total !== previous.total
+      ) {
+        counts.set(item.characterId, next);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+
+    this.publishRanking({
+      state: 'ready',
+      refreshing: current.refreshing,
+      periods: current.periods,
+      counts,
+      rankings: rankApplauseCounts(counts),
+      authorityAtMs: Math.max(current.authorityAtMs ?? 0, freshness.authorityAtMs),
+      freshDeadlineMono: current.freshDeadlineMono,
+      periodBoundaryDeadlinesMono: current.periodBoundaryDeadlinesMono,
+    });
   }
 
   ensureRankings = (): Promise<void> => {
@@ -838,25 +1007,7 @@ export class ApplauseStore implements ApplauseStorePort {
           );
         }
 
-        if (
-          this.rankingSnapshot.authorityAtMs === undefined
-          || freshness.authorityAtMs > this.rankingSnapshot.authorityAtMs
-        ) {
-          this.publishRanking({
-            state: 'ready',
-            refreshing: false,
-            periods: Object.freeze({ ...parsed.periods }),
-            counts,
-            rankings: rankApplauseCounts(counts),
-            authorityAtMs: freshness.authorityAtMs,
-            freshDeadlineMono: freshness.totalDeadlineMono,
-            periodBoundaryDeadlinesMono: Object.freeze({
-              ...freshness.periodBoundaryDeadlinesMono,
-            }),
-          });
-        } else if (this.rankingSnapshot.refreshing) {
-          this.publishRanking({ ...this.rankingSnapshot, refreshing: false });
-        }
+        this.publishNewerFullRankingSnapshot(counts, parsed.periods, freshness);
 
         if (freshness.periodBoundaryDeadlinesMono.week > this.env.monoNow()) {
           this.publishNewerWeeklySnapshot(
@@ -1036,6 +1187,8 @@ export class ApplauseStore implements ApplauseStorePort {
       this.applyCandidateIfReady(entry);
       this.notifyCharacter(applied.characterId);
     }
+    this.patchWeeklyRankingFromPost(response.periods.week, response.applied, freshness);
+    this.patchFullRankingFromPost(response.periods, response.applied, freshness);
     this.scheduleWeekBoundary();
   }
 
