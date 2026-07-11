@@ -2251,6 +2251,8 @@ img {
 
 .c-applause-rank-badge {
   --rank-badge-size: var(--icon-button-size, 2.125rem);
+  --rank-badge-image-scale: 100%;
+  --rank-badge-image-shift-y: 0%;
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -2272,11 +2274,64 @@ img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: contain;
+  /* Normalize by the visible outer ring, not by the transparent PNG canvas. */
+  transform: translateY(var(--rank-badge-image-shift-y)) scale(var(--rank-badge-image-scale));
+  transform-origin: center;
   /* Soft depth only — no button chrome. Tinted to the dark green page hue. */
   filter:
     drop-shadow(0 0.0625rem 0.125rem rgba(4, 8, 4, 0.48))
     drop-shadow(0 0.25rem 0.5rem rgba(3, 7, 3, 0.38))
     drop-shadow(0 0.5rem 0.875rem rgba(3, 7, 3, 0.22));
+}
+
+.c-applause-rank-badge[data-tier="rank-1"] {
+  --rank-badge-image-scale: 126%;
+  --rank-badge-image-shift-y: -6.7%;
+}
+
+.c-applause-rank-badge[data-tier="rank-2"] {
+  --rank-badge-image-scale: 115.7%;
+  --rank-badge-image-shift-y: -2%;
+}
+
+.c-applause-rank-badge[data-tier="rank-3"] {
+  --rank-badge-image-scale: 115.5%;
+  --rank-badge-image-shift-y: -1.8%;
+}
+
+.c-applause-rank-badge[data-tier="rank-4"] {
+  --rank-badge-image-scale: 115.2%;
+  --rank-badge-image-shift-y: -2.3%;
+}
+
+.c-applause-rank-badge[data-tier="rank-5"] {
+  --rank-badge-image-scale: 114.2%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-6"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-7"] {
+  --rank-badge-image-scale: 112.6%;
+  --rank-badge-image-shift-y: -0.9%;
+}
+
+.c-applause-rank-badge[data-tier="rank-10"] {
+  --rank-badge-image-scale: 112.9%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100-plus"] {
+  --rank-badge-image-scale: 114.1%;
+  --rank-badge-image-shift-y: -1.8%;
 }
 
 .c-applause-rank-badge__neutral {
@@ -5088,9 +5143,10 @@ img {
     --modal-mobile-media-border-width: 0.0625rem;
     --modal-mobile-summary-window-height: 12.5rem;
     --modal-mobile-content-padding: 0.9375rem;
+    --modal-mobile-content-gap: 0.75rem;
     --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-action-size: 1.875rem;
-    /* Keep header track / chips in the same alignment model on mobile. */
+    /* Keep header track / chips / action buttons on one shared vertical band. */
     --modal-content-padding: var(--modal-mobile-content-padding);
     --modal-header-control-size: var(--modal-mobile-action-size);
     --modal-header-control-icon-size: 1rem;
@@ -5132,17 +5188,27 @@ img {
     gap: var(--modal-header-inline-gap);
   }
 
+  /*
+   * Header is the single shared track: title/pills + action buttons in one flex row.
+   * Sticky the whole header so alignment never depends on overlay negative-margin math.
+   */
   .c-character-modal__header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-modal-action-menu);
     gap: var(--modal-header-inline-gap);
     min-height: var(--modal-header-track-height);
+    margin-top: 0;
+    padding-right: 0;
+    background: linear-gradient(
+      180deg,
+      var(--panel-strong) 0%,
+      var(--panel-strong) 72%,
+      rgba(29, 33, 24, 0) 100%
+    );
   }
 
   .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
-    padding-right: calc(var(--modal-mobile-action-inline-size, var(--modal-mobile-action-size)) + var(--modal-mobile-action-gap));
-  }
-
-  .c-character-modal[data-mobile-action-fallback="true"]:not(.c-character-modal--state) .c-character-modal__header {
-    margin-top: calc(var(--modal-mobile-action-size) + var(--modal-mobile-action-gap));
     padding-right: 0;
   }
 
@@ -5151,25 +5217,41 @@ img {
   }
 
   .c-character-modal__mobile-action-menu {
-    position: sticky;
-    top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));
-    z-index: var(--z-modal-action-menu);
+    position: static;
+    z-index: auto;
     display: flex;
     flex: 0 0 auto;
-    align-self: flex-end;
+    align-self: center;
     align-items: center;
     justify-content: flex-end;
     gap: var(--modal-mobile-action-gap);
     max-width: 100%;
-    height: 0;
-    margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));
-    margin-right: calc(var(--modal-mobile-action-gap) * -1);
-    margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);
+    box-sizing: border-box;
+    height: var(--modal-header-track-height);
+    min-height: var(--modal-header-track-height);
+    margin: 0;
     white-space: nowrap;
   }
 
   .c-character-modal__mobile-action-menu > * {
     flex: 0 0 auto;
+  }
+
+  .c-character-modal[data-mobile-action-fallback="true"]:not(.c-character-modal--state) .c-character-modal__header {
+    flex-wrap: wrap;
+    margin-top: 0;
+    padding-right: 0;
+  }
+
+  .c-character-modal[data-mobile-action-fallback="true"] .c-character-modal__mobile-action-menu {
+    order: -1;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .c-character-modal[data-mobile-action-fallback="true"] .c-character-modal__title-stack {
+    flex: 1 1 100%;
+    max-width: 100%;
   }
 
   .c-character-modal__mobile-action-menu .c-applause-button {
@@ -5351,7 +5433,7 @@ img {
   .c-character-modal__content {
     padding: var(--modal-mobile-content-padding);
     padding-bottom: 0.625rem;
-    gap: 0.75rem;
+    gap: var(--modal-mobile-content-gap);
     transition: padding-bottom 0.78s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
