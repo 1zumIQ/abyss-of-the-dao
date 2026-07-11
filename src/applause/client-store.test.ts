@@ -686,15 +686,25 @@ describe('ApplauseStore', () => {
     expect(store.getCharacterSnapshot(characterId).confirmedWeek).toBe(30);
   });
 
-  it('updates confirmed five-dimension counts after POST without mutating either rank snapshot', async () => {
+  it('patches weekly and full ranking snapshots after POST when ready baselines exist', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
     const store = new ApplauseStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const second = ACTIVE_APPLAUSE_CHARACTERS[1];
 
     await store.ensureRankings();
     const weeklyRankingBefore = store.getWeeklyRankingSnapshot();
     const rankingBefore = store.getRankingSnapshot();
+    const freshBefore = weeklyRankingBefore.freshDeadlineMono;
+    const boundaryBefore = weeklyRankingBefore.boundaryDeadlineMono;
+    expect(weeklyRankingBefore.rankings?.get(character.characterId)).toMatchObject({
+      count: 10,
+      rank: 1,
+      badgeTier: 'rank-1',
+    });
+    expect(weeklyRankingBefore.rankings?.get(second.characterId)).toMatchObject({ count: 0 });
+
     store.applaud(character.characterId);
     await env.advance(1_000);
 
@@ -702,9 +712,31 @@ describe('ApplauseStore', () => {
       confirmedWeek: 11,
       statsTotal: { value: 1_011 },
     });
-    expect(store.getWeeklyRankingSnapshot()).toBe(weeklyRankingBefore);
-    expect(store.getRankingSnapshot()).toBe(rankingBefore);
-    expect(rankingBefore.counts?.get(character.characterId)?.week).toBe(10);
+
+    const weeklyAfter = store.getWeeklyRankingSnapshot();
+    expect(weeklyAfter).not.toBe(weeklyRankingBefore);
+    expect(weeklyAfter.counts?.get(character.characterId)).toBe(11);
+    expect(weeklyAfter.counts?.get(second.characterId)).toBe(0);
+    expect(weeklyAfter.rankings?.get(character.characterId)).toMatchObject({
+      count: 11,
+      rank: 1,
+      badgeTier: 'rank-1',
+    });
+    expect(weeklyAfter.freshDeadlineMono).toBe(freshBefore);
+    expect(weeklyAfter.boundaryDeadlineMono).toBe(boundaryBefore);
+    expect(weeklyAfter.authorityAtMs).toBeGreaterThanOrEqual(weeklyRankingBefore.authorityAtMs!);
+
+    const rankingAfter = store.getRankingSnapshot();
+    expect(rankingAfter).not.toBe(rankingBefore);
+    expect(rankingAfter.counts?.get(character.characterId)).toMatchObject({
+      week: 11,
+      total: 1_011,
+    });
+    expect(rankingAfter.rankings?.week.get(character.characterId)).toMatchObject({
+      count: 11,
+      rank: 1,
+    });
+    expect(rankingAfter.freshDeadlineMono).toBe(rankingBefore.freshDeadlineMono);
   });
 
   it('retains a valid full snapshot while a stale refresh fails', async () => {
@@ -727,7 +759,7 @@ describe('ApplauseStore', () => {
     expect(store.getRankingSnapshot().counts).toBe(counts);
   });
 
-  it('keeps the weekly ranking snapshot fixed when a confirmed POST updates the button count', async () => {
+  it('patches only the weekly ranking when full rankings were never loaded', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
     const store = new ApplauseStore(env.value);
@@ -737,6 +769,7 @@ describe('ApplauseStore', () => {
     const rankingBefore = store.getWeeklyRankingSnapshot();
     expect(rankingBefore).toMatchObject({ state: 'ready', weekId: '2026-W28' });
     expect(rankingBefore.counts?.get(character.characterId)).toBe(10);
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'idle' });
 
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -745,7 +778,116 @@ describe('ApplauseStore', () => {
       confirmedWeek: 11,
       displayWeek: 11,
     });
-    expect(store.getWeeklyRankingSnapshot()).toBe(rankingBefore);
+    const weeklyAfter = store.getWeeklyRankingSnapshot();
+    expect(weeklyAfter).not.toBe(rankingBefore);
+    expect(weeklyAfter.counts?.get(character.characterId)).toBe(11);
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'idle' });
+  });
+
+  it('does not invent a ranking snapshot when POST succeeds without a ready baseline', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env, 10);
+    const store = new ApplauseStore(env.value);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+
+    store.applaud(character.characterId);
+    await env.advance(1_000);
+
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 11,
+    });
+    expect(store.getWeeklyRankingSnapshot()).toMatchObject({ state: 'idle' });
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'idle' });
+  });
+
+  it('does not patch weekly rankings when POST periods.week differs from the local weekId', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method === 'POST') {
+        return jsonResponse({
+          schemaVersion: 1,
+          appliedAt: '2026-07-13T12:00:00.000Z',
+          timezone: 'Asia/Shanghai',
+          periods: getBeijingPeriods(new Date('2026-07-13T12:00:00.000Z')),
+          applied: [{
+            characterId: character.characterId,
+            delta: 1,
+            counts: { day: 1, week: 50, month: 50, year: 50, total: 50 },
+          }],
+        });
+      }
+      return jsonResponse(weeklyBody(10, '2026-07-10T12:00:00.000Z'));
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureWeeklyRanking();
+    const weeklyBefore = store.getWeeklyRankingSnapshot();
+    expect(weeklyBefore.weekId).toBe('2026-W28');
+
+    store.applaud(character.characterId);
+    await env.advance(1_000);
+
+    expect(store.getWeeklyRankingSnapshot()).toBe(weeklyBefore);
+    expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(10);
+    expect(store.getCharacterSnapshot(character.characterId).confirmedWeek).toBe(50);
+  });
+
+  it('rejects older weekly GET after POST patch and max-merges a newer lower GET', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let phase: 'initial' | 'stale' | 'newer-low' = 'initial';
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        return jsonResponse({
+          schemaVersion: 1,
+          appliedAt: '2026-07-10T12:00:05.000Z',
+          timezone: 'Asia/Shanghai',
+          periods: getBeijingPeriods(new Date('2026-07-10T12:00:05.000Z')),
+          applied: [{
+            characterId: character.characterId,
+            delta: 1,
+            counts: { day: 20, week: 20, month: 20, year: 20, total: 1_020 },
+          }],
+        });
+      }
+      if (phase === 'stale') {
+        return jsonResponse(weeklyBody(12, '2026-07-10T12:00:01.000Z'));
+      }
+      if (phase === 'newer-low') {
+        return jsonResponse(weeklyBody(15, '2026-07-10T12:00:10.000Z'));
+      }
+      return jsonResponse(weeklyBody(10, '2026-07-10T12:00:00.000Z'));
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureWeeklyRanking();
+    store.applaud(character.characterId);
+    await env.advance(1_000);
+    expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(20);
+    expect(store.getWeeklyRankingSnapshot().authorityAtMs).toBe(Date.parse('2026-07-10T12:00:05.000Z'));
+
+    phase = 'stale';
+    await env.advance(60_001);
+    await store.ensureWeeklyRanking();
+    expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(20);
+    expect(store.getWeeklyRankingSnapshot().authorityAtMs).toBe(Date.parse('2026-07-10T12:00:05.000Z'));
+
+    phase = 'newer-low';
+    await store.ensureWeeklyRanking();
+    expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(20);
+    expect(store.getWeeklyRankingSnapshot().authorityAtMs).toBe(Date.parse('2026-07-10T12:00:10.000Z'));
+  });
+
+  it('does not patch rankings from optimistic clicks before POST settles', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env, 10);
+    const store = new ApplauseStore(env.value);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    await store.ensureWeeklyRanking();
+    const weeklyBefore = store.getWeeklyRankingSnapshot();
+
+    store.applaud(character.characterId);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
+    expect(store.getWeeklyRankingSnapshot()).toBe(weeklyBefore);
     expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(10);
   });
 
