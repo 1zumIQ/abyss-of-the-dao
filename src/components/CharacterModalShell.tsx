@@ -727,14 +727,25 @@ function CharacterModalShellContent({
     if (!menu || !dialog || !summary) return undefined;
 
     const measure = () => {
-      const menuWidth = menu.getBoundingClientRect().width;
       const header = summary.querySelector<HTMLElement>('.c-character-modal__header');
       const titleRow = summary.querySelector<HTMLElement>('.c-character-modal__title-row');
       const title = titleRow?.querySelector<HTMLElement>('h2');
-      if (!header || !titleRow || !title || menuWidth <= 0) return;
-      dialog.style.setProperty('--modal-mobile-action-inline-size', `${menuWidth}px`);
+      if (!header || !titleRow || !title) return;
 
       const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const headerStyle = getComputedStyle(header);
+      const headerGap = Number.parseFloat(headerStyle.columnGap || headerStyle.gap) || rootRem * 0.5;
+      const menuStyle = getComputedStyle(menu);
+      const menuGap = Number.parseFloat(menuStyle.columnGap || menuStyle.gap) || rootRem * 0.375;
+      // Prefer children widths so fallback (menu width:100%) does not lock stacking forever.
+      const menuChildren = Array.from(menu.children) as HTMLElement[];
+      const menuWidth = menuChildren.length
+        ? menuChildren.reduce((sum, child, index) => {
+            return sum + child.getBoundingClientRect().width + (index > 0 ? menuGap : 0);
+          }, 0)
+        : menu.getBoundingClientRect().width;
+      if (menuWidth <= 0) return;
+
       const rowStyle = getComputedStyle(titleRow);
       const gap = Number.parseFloat(rowStyle.columnGap || rowStyle.gap) || rootRem * 0.5;
       const otherWidth = Array.from(titleRow.children)
@@ -742,7 +753,9 @@ function CharacterModalShellContent({
         .reduce((sum, child) => sum + (child as HTMLElement).getBoundingClientRect().width, 0);
       const childGaps = Math.max(0, titleRow.children.length - 1) * gap;
       const minimumTitleWidth = Math.min(title.scrollWidth, rootRem * 6) + otherWidth + childGaps;
-      const shouldStackHeader = menuWidth + rootRem * 0.5 + minimumTitleWidth > header.getBoundingClientRect().width;
+      // Menu is in-flow inside the header; stack when title track + actions no longer fit one row.
+      const shouldStackHeader =
+        menuWidth + headerGap + minimumTitleWidth > header.getBoundingClientRect().width;
       dialog.dataset.mobileActionFallback = shouldStackHeader ? 'true' : 'false';
 
       window.requestAnimationFrame(() => {
@@ -762,7 +775,6 @@ function CharacterModalShellContent({
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', measure);
-      dialog.style.removeProperty('--modal-mobile-action-inline-size');
       delete dialog.dataset.mobileActionFallback;
     };
   }, [characterFrameStateKey, isCollapsed, isMobileViewport, updateAnchorCache]);

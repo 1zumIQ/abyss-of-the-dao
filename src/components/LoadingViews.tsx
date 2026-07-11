@@ -207,10 +207,6 @@ export function CharacterModalLoadingState({
           </div>
 
           <div className="c-character-modal__content">
-            <div className="c-character-modal__mobile-action-menu" aria-hidden="true">
-              <LoadingSkeleton className="c-loading-skeleton--icon-button" />
-            </div>
-
             <div className="c-character-modal__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
@@ -219,6 +215,9 @@ export function CharacterModalLoadingState({
                     <LoadingSkeleton className="c-loading-skeleton--gender" />
                     <LoadingSkeleton className="c-loading-skeleton--version-tag" />
                   </div>
+                </div>
+                <div className="c-character-modal__mobile-action-menu" aria-hidden="true">
+                  <LoadingSkeleton className="c-loading-skeleton--icon-button" />
                 </div>
               </div>
 
