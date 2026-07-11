@@ -266,6 +266,7 @@ export function rawFirewallFingerprint(value: unknown): string {
 const FIREWALL_CONFIG_SERVER_METADATA_FIELDS = new Set([
   'changes',
   'id',
+  'projectKey',
   'updatedAt',
   'version',
 ]);
