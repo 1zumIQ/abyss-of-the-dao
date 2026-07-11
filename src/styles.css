@@ -5138,17 +5138,27 @@ img {
     gap: var(--modal-header-inline-gap);
   }
 
+  /*
+   * Header is the single shared track: title/pills + action buttons in one flex row.
+   * Sticky the whole header so alignment never depends on overlay negative-margin math.
+   */
   .c-character-modal__header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-modal-action-menu);
     gap: var(--modal-header-inline-gap);
     min-height: var(--modal-header-track-height);
+    margin-top: 0;
+    padding-right: 0;
+    background: linear-gradient(
+      180deg,
+      var(--panel-strong) 0%,
+      var(--panel-strong) 72%,
+      rgba(29, 33, 24, 0) 100%
+    );
   }
 
   .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
-    padding-right: calc(var(--modal-mobile-action-inline-size, var(--modal-mobile-action-size)) + var(--modal-mobile-action-gap));
-  }
-
-  .c-character-modal[data-mobile-action-fallback="true"]:not(.c-character-modal--state) .c-character-modal__header {
-    margin-top: calc(var(--modal-mobile-action-size) + var(--modal-mobile-action-gap));
     padding-right: 0;
   }
 
@@ -5156,18 +5166,12 @@ img {
     display: none;
   }
 
-  /*
-   * Mobile action menu overlays the header track as a sticky sibling of summary.
-   * Use the full track height (not height:0) so buttons center with title/pills;
-   * negative margin collapses the row so header content shares the same band.
-   */
   .c-character-modal__mobile-action-menu {
-    position: sticky;
-    top: var(--modal-mobile-content-padding);
-    z-index: var(--z-modal-action-menu);
+    position: static;
+    z-index: auto;
     display: flex;
     flex: 0 0 auto;
-    align-self: flex-end;
+    align-self: center;
     align-items: center;
     justify-content: flex-end;
     gap: var(--modal-mobile-action-gap);
@@ -5175,14 +5179,29 @@ img {
     box-sizing: border-box;
     height: var(--modal-header-track-height);
     min-height: var(--modal-header-track-height);
-    margin-top: 0;
-    margin-right: calc(var(--modal-mobile-action-gap) * -1);
-    margin-bottom: calc((var(--modal-header-track-height) + var(--modal-mobile-content-gap)) * -1);
+    margin: 0;
     white-space: nowrap;
   }
 
   .c-character-modal__mobile-action-menu > * {
     flex: 0 0 auto;
+  }
+
+  .c-character-modal[data-mobile-action-fallback="true"]:not(.c-character-modal--state) .c-character-modal__header {
+    flex-wrap: wrap;
+    margin-top: 0;
+    padding-right: 0;
+  }
+
+  .c-character-modal[data-mobile-action-fallback="true"] .c-character-modal__mobile-action-menu {
+    order: -1;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .c-character-modal[data-mobile-action-fallback="true"] .c-character-modal__title-stack {
+    flex: 1 1 100%;
+    max-width: 100%;
   }
 
   .c-character-modal__mobile-action-menu .c-applause-button {
