@@ -567,16 +567,19 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header-actions')).toContain('display: none;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('display: flex;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('position: sticky;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-content-gap: 0.75rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('top: var(--modal-mobile-content-padding);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('flex: 0 0 auto;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('align-self: flex-end;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('align-items: center;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('height: 0;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('height: var(--modal-header-track-height);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('min-height: var(--modal-header-track-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('gap: var(--modal-mobile-action-gap);');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-top: 0;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-right: calc(var(--modal-mobile-action-gap) * -1);');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('margin-bottom: calc((var(--modal-header-track-height) + var(--modal-mobile-content-gap)) * -1);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu')).toContain('z-index: var(--z-modal-action-menu);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).toContain('gap: var(--modal-mobile-content-gap);');
     expect(styles).not.toContain('.c-character-modal.is-collapsed .c-character-modal__mobile-action-menu');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-drawer')).toContain('position: relative;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-drawer')).toContain('height: var(--modal-mobile-action-size);');
@@ -605,10 +608,12 @@ describe('styles', () => {
     expect(summaryRule).toContain('grid-auto-rows: max-content;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: var(--modal-header-track-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: var(--modal-mobile-action-size);');
-    expect(actionMenuRule).toContain('top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
+    expect(actionMenuRule).toContain('top: var(--modal-mobile-content-padding);');
+    expect(actionMenuRule).toContain('height: var(--modal-header-track-height);');
+    expect(actionMenuRule).toContain('align-items: center;');
     expect(actionMenuRule).toContain('gap: var(--modal-mobile-action-gap);');
-    expect(actionMenuRule).toContain('margin-top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
-    expect(actionMenuRule).toContain('margin-bottom: calc((var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap) + 0.75rem) * -1);');
+    expect(actionMenuRule).toContain('margin-top: 0;');
+    expect(actionMenuRule).toContain('margin-bottom: calc((var(--modal-header-track-height) + var(--modal-mobile-content-gap)) * -1);');
   });
 
   it('keeps standalone detail actions on the title row with matching circular controls', () => {
@@ -672,6 +677,15 @@ describe('styles', () => {
   });
 
   it('keeps heat stats compact with a reserved ranking logo column', () => {
+    const rankOneImageRule = readRule(
+      '.c-applause-rank-badge[data-tier="rank-1"] .c-applause-rank-badge__image',
+    );
+    expect(rankOneImageRule).toContain('transform: translateY(-2.5%) scale(1.08);');
+    expect(rankOneImageRule).toContain('transform-origin: center;');
+    expect(readRulesWithSelectorPrefix('.c-applause-rank-badge').join('\n')).toContain(
+      'overflow: visible;',
+    );
+
     const popoverRule = readRule('.c-applause-stats-popover');
     expect(popoverRule).toContain('width: min(calc(100dvw - 1.5rem), 13.75rem);');
     expect(popoverRule).toContain('padding: 0.5625rem 0.625rem 0.625rem;');
