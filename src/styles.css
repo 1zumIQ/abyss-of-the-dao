@@ -1114,12 +1114,12 @@ img {
 
 .c-filter-panel__weekly-sort.is-active {
   color: #f0bd64;
-  background: rgba(211, 177, 99, 0.13);
+  background: transparent;
 }
 
 .c-filter-panel__weekly-sort.is-unavailable {
   color: var(--text-muted);
-  background: rgba(170, 160, 140, 0.08);
+  background: transparent;
   opacity: 0.72;
 }
 
@@ -2362,7 +2362,6 @@ img {
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
   transition:
-    background 150ms ease,
     box-shadow 150ms ease,
     transform 120ms ease;
 }
@@ -2438,39 +2437,55 @@ img {
 .c-favorite-button--bookmark.is-active,
 .c-favorite-button--bookmark.is-active:hover,
 .c-favorite-button--bookmark.is-active:focus-visible {
-  color: #17180f;
+  color: #40371f;
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0 0.25rem 0.3125rem rgba(5, 8, 4, 0.58))
-    drop-shadow(0 0.5rem 0.625rem rgba(5, 8, 4, 0.4));
+    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.5))
+    drop-shadow(0.0625rem 0.375rem 0.5rem rgba(5, 8, 4, 0.28));
 }
 
 .c-favorite-button--bookmark.is-active::before,
 .c-favorite-button--bookmark.is-active:hover::before,
 .c-favorite-button--bookmark.is-active:focus-visible::before {
-  background: #d2b45f;
-  box-shadow: none;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(255, 248, 213, 0.2) 0%, rgba(255, 248, 213, 0) 42%, rgba(99, 74, 25, 0.08) 100%),
+    linear-gradient(180deg, #ead88d 0%, #dbc16d 64%, #cbaa50 100%);
+  box-shadow:
+    inset 0 0 0 0.0625rem rgba(77, 61, 24, 0.28),
+    inset 0 0.0625rem 0 rgba(255, 251, 229, 0.58),
+    inset 0 -0.0625rem 0.125rem rgba(102, 74, 20, 0.22);
 }
 
 .c-favorite-button--bookmark.is-active:focus-visible {
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0.25rem 0.3125rem rgba(5, 8, 4, 0.58))
-    drop-shadow(0 0.5rem 0.625rem rgba(5, 8, 4, 0.4));
+    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.5))
+    drop-shadow(0.0625rem 0.375rem 0.5rem rgba(5, 8, 4, 0.28));
 }
 
 .c-favorite-button--bookmark.is-active::after,
 .c-favorite-button--bookmark.is-active:hover::after,
 .c-favorite-button--bookmark.is-active:focus-visible::after {
-  background: transparent;
+  left: calc(50% + 0.0625rem);
+  bottom: 0.4375rem;
+  z-index: 0;
+  background: linear-gradient(180deg, #b49443 0%, #75581d 100%);
+  box-shadow: inset 0 0.0625rem 0 rgba(255, 238, 176, 0.3);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
+  transform: translateX(-50%);
 }
 
 .c-favorite-button--bookmark.is-active svg {
-  color: #17180f;
-  fill: currentColor;
+  color: #40371f;
+  fill: rgba(255, 248, 220, 0.1);
   stroke: currentColor;
+  stroke-width: 1.625;
+  filter:
+    drop-shadow(0 -0.03125rem 0 rgba(86, 63, 17, 0.18))
+    drop-shadow(0 0.03125rem 0 rgba(255, 251, 228, 0.45));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4541,12 +4556,15 @@ img {
     max-height: none;
     overflow: hidden;
     margin-bottom: 1rem;
+    box-shadow:
+      0 0.25rem 0.75rem -0.75rem rgba(0, 0, 0, 0.62),
+      0 0 0 0.0625rem rgba(228, 200, 120, 0.12);
     transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .c-filter-panel.is-pinned {
     box-shadow:
-      0 1rem 2.5rem -0.625rem rgba(0, 0, 0, 0.85),
+      0 0.25rem 0.875rem -0.875rem rgba(0, 0, 0, 0.72),
       0 0 0 0.0938rem rgba(228, 200, 120, 0.24);
     border-color: rgba(228, 200, 120, 0.38);
     background:

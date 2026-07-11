@@ -115,6 +115,8 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
     expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__weekly-sort svg,\n.c-filter-panel__favorites svg');
+    expect(readRule('.c-filter-panel__weekly-sort.is-active')).toContain('background: transparent;');
+    expect(readRule('.c-filter-panel__weekly-sort.is-unavailable')).toContain('background: transparent;');
     expect(readRule('.c-filter-panel__search-reset-addon')).toContain('padding-right: 0.4375rem;');
     expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
   });
@@ -142,6 +144,8 @@ describe('styles', () => {
     expect(readRuleAfter(compactMarker, '.c-filter-panel')).toContain('position: sticky;');
     expect(readRuleAfter(compactMarker, '.c-filter-panel')).toContain('width: auto;');
     expect(readRuleAfter(compactMarker, '.c-filter-panel')).toContain('overflow: hidden;');
+    expect(readRuleAfter(compactMarker, '.c-filter-panel')).toContain('0 0.25rem 0.75rem -0.75rem rgba(0, 0, 0, 0.62)');
+    expect(readRuleAfter(compactMarker, '.c-filter-panel.is-pinned')).toContain('0 0.25rem 0.875rem -0.875rem rgba(0, 0, 0, 0.72)');
     expect(readRuleAfter(compactMarker, '.c-filter-panel__desktop')).toContain('display: none;');
     expect(readRuleAfter(compactMarker, '.c-filter-panel__mobile-filter-trigger')).toContain('display: inline-flex;');
     expect(readRuleAfter(compactMarker, '.c-filter-panel__active-count')).toContain('display: none;');
@@ -195,6 +199,8 @@ describe('styles', () => {
     expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('linear-gradient(');
     expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('inset 0 0.0625rem 0');
     expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('filter:');
+    expect(readRule('.c-favorite-button--bookmark::before')).not.toContain('background 150ms ease');
+    expect(readRule('.c-favorite-button--bookmark::before')).toContain('box-shadow 150ms ease');
     expect(readRule('.c-favorite-button--bookmark::before')).toContain('clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);');
     expect(readRule('.c-favorite-button--bookmark::after')).toContain('background: rgba(200, 164, 90, 0.42);');
     expect(readRule('.c-favorite-button--bookmark::after')).toContain('clip-path: polygon(0 100%, 50% 83%, 100% 100%, 92% 100%, 50% 87%, 8% 100%);');
@@ -205,9 +211,15 @@ describe('styles', () => {
     expect(readRule('.c-loading-skeleton--favorite-bookmark')).toContain('height: 1.75rem;');
 
     const bookmarkRules = readRulesWithSelectorPrefix('.c-favorite-button--bookmark').join('\n');
-    expect(bookmarkRules).toContain('background: #d2b45f;');
+    expect(bookmarkRules).toContain('linear-gradient(180deg, #ead88d 0%, #dbc16d 64%, #cbaa50 100%)');
+    expect(bookmarkRules).toContain('left: calc(50% + 0.0625rem);');
+    expect(bookmarkRules).toContain('background: linear-gradient(180deg, #b49443 0%, #75581d 100%);');
+    expect(bookmarkRules).toContain('fill: rgba(255, 248, 220, 0.1);');
+    expect(bookmarkRules).toContain('stroke: currentColor;');
+    expect(bookmarkRules).toContain('stroke-width: 1.625;');
+    expect(bookmarkRules).not.toContain('color: #17180f;');
     expect(bookmarkRules).toContain('background: transparent;');
-    expect(bookmarkRules).toContain('drop-shadow(0 0.5rem 0.625rem rgba(5, 8, 4, 0.4))');
+    expect(bookmarkRules).toContain('drop-shadow(0.0625rem 0.375rem 0.5rem rgba(5, 8, 4, 0.28))');
     expect(bookmarkRules).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
