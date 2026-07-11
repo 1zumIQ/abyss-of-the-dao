@@ -18,8 +18,6 @@ import {
   closeApplauseFeedback,
   eventTargetsApplauseFeedbackTrigger,
 } from '../applause/feedback-events';
-import type { ApplauseReadState } from '../applause/client-store-contract';
-import type { ApplauseRankedCount } from '../applause/ranking';
 import {
   useApplauseCharacter,
   useApplauseRanking,
@@ -29,7 +27,7 @@ import {
 import {
   ApplauseRankBadge,
   applauseRankBadgeLabel,
-  type ApplauseRankBadgeVisual,
+  resolveApplauseRankBadgeVisual,
 } from './ApplauseRankBadge';
 
 const LABELS: Record<ApplausePeriodKey | 'total', string> = {
@@ -43,26 +41,6 @@ const LABELS: Record<ApplausePeriodKey | 'total', string> = {
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   if (typeof ref === 'function') ref(value);
   else if (ref) ref.current = value;
-}
-
-function rankBadgeVisual(
-  rankedCount: ApplauseRankedCount | undefined,
-  readState: ApplauseReadState,
-): ApplauseRankBadgeVisual {
-  if (rankedCount) {
-    if (rankedCount.count === 0) return { state: 'unranked' };
-    if (rankedCount.rank !== undefined && rankedCount.badgeTier !== undefined) {
-      return {
-        state: 'ranked',
-        rank: rankedCount.rank,
-        tier: rankedCount.badgeTier,
-      };
-    }
-    return { state: 'failed' };
-  }
-  return readState === 'idle' || readState === 'loading'
-    ? { state: 'loading' }
-    : { state: 'failed' };
 }
 
 function eventTargetsStatsHandoff(event: PointerEvent): boolean {
@@ -233,7 +211,7 @@ export function ApplauseStatsPopover({
     : undefined;
   const rankedCounts = ranking.rankings;
   const fullCounts = ranking.counts?.get(character.id);
-  const weeklyVisual = rankBadgeVisual(
+  const weeklyVisual = resolveApplauseRankBadgeVisual(
     weeklyRankedCount,
     hasCurrentWeeklyRanking
       ? weeklyRanking.state
@@ -273,7 +251,7 @@ export function ApplauseStatsPopover({
   const isReading = ranking.state === 'idle' || ranking.state === 'loading';
   const isRefreshing = ranking.refreshing;
   const rankedTotal = rankedCounts?.total.get(character.id);
-  const totalVisual = rankBadgeVisual(rankedTotal, ranking.state);
+  const totalVisual = resolveApplauseRankBadgeVisual(rankedTotal, ranking.state);
 
   return (
     <>
@@ -337,8 +315,8 @@ export function ApplauseStatsPopover({
               const visual = isFeaturedPeriod
                 ? weeklyVisual
                 : isCurrentPeriod
-                  ? rankBadgeVisual(rankedCounts?.[period].get(character.id), ranking.state)
-                  : rankBadgeVisual(undefined, isReading ? 'loading' : 'failed');
+                  ? resolveApplauseRankBadgeVisual(rankedCounts?.[period].get(character.id), ranking.state)
+                  : resolveApplauseRankBadgeVisual(undefined, isReading ? 'loading' : 'failed');
               return (
                 <div
                   key={period}

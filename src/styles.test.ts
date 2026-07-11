@@ -617,12 +617,18 @@ describe('styles', () => {
     expect(characterActionRule).toContain('height: var(--icon-button-size);');
     expect(characterActionRule).toContain('padding: 0;');
     expect(characterActionRule).toContain('border-radius: 62.4375rem;');
-    expect(readRule('.c-applause-stats-trigger')).toContain('min-height: var(--icon-button-size, 2.125rem);');
+    expect(readRule('.c-applause-stats-trigger')).toContain('min-height: var(--icon-button-size);');
+    expect(readRule('.c-applause-stats-trigger')).toContain('border: 0;');
+    expect(readRule('.c-applause-stats-trigger')).toContain('background: transparent;');
+    expect(readRule('.c-applause-stats-trigger')).toContain('box-shadow: none;');
+    expect(readRule('.c-applause-rank-badge__image')).toContain('drop-shadow(');
     expect(readRule('.c-character-detail__hero')).toContain('flex-wrap: nowrap;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex: 0 0 auto;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex-wrap: nowrap;');
     expect(readRule('.c-character-detail__hero-actions .c-applause-button')).toContain('--icon-button-size: 2.25rem;');
     expect(readRule('.c-character-detail__stats-trigger')).toContain('--icon-button-size: 2.25rem;');
+    expect(readRule('.c-character-detail__stats-trigger')).toContain('background: transparent;');
+    expect(readRule('.c-character-modal__control-btn.c-applause-stats-trigger')).toContain('box-shadow: none;');
 
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-detail__hero')).toContain('align-items: center;');
@@ -652,9 +658,15 @@ describe('styles', () => {
     expect(popoverRule).toContain('pointer-events: none;');
     expect(readRulesWithSelectorPrefix('.c-applause-count-popover__number').join('\n')).toContain('transition: inline-size 160ms');
     expect(readRulesWithSelectorPrefix('.c-applause-count-popover__heart').join('\n')).toContain('color: #dd6464;');
+    expect(readRule('.c-applause-count-popover__badge')).toContain('width: 1.375rem;');
+    expect(readRule('.c-applause-count-popover__badge[data-pulse="true"]')).toContain(
+      'animation: c-applause-count-badge-pulse',
+    );
     expect(styles).toContain('@keyframes c-applause-count-glyph-in-up');
     expect(styles).toContain('@keyframes c-applause-count-glyph-in-down');
     expect(styles).toContain('@keyframes c-applause-count-heart-pulse');
+    expect(styles).toContain('@keyframes c-applause-count-badge-pulse');
+    expect(styles).toContain('@keyframes c-applause-count-badge-pulse-ranked');
 
     expect(styles).toMatch(/\.c-applause-count-popover__number\s*{\s*transition: none;/);
   });

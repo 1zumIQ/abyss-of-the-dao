@@ -12,6 +12,10 @@ import {
 import { createPortal } from 'react-dom';
 import { Heart } from 'lucide-react';
 import type { ApplauseDisplayValue } from '../applause/display';
+import {
+  ApplauseRankBadge,
+  type ApplauseRankBadgeVisual,
+} from './ApplauseRankBadge';
 
 export type ApplauseCountDirection = 'up' | 'down' | 'none';
 
@@ -115,6 +119,7 @@ export function ApplauseCountPopover({
   rendered,
   triggerRef,
   transition,
+  rankBadgeVisual,
   onRequestClose,
 }: {
   open: boolean;
@@ -122,6 +127,7 @@ export function ApplauseCountPopover({
   rendered: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   transition: ApplauseCountTransition;
+  rankBadgeVisual: ApplauseRankBadgeVisual;
   onRequestClose: () => void;
 }) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement>();
@@ -237,8 +243,17 @@ export function ApplauseCountPopover({
       data-state={open ? 'open' : 'closed'}
       data-current-value={transition.to.text}
       data-applause-count-popover-open={open ? 'true' : 'false'}
+      data-badge-pulse={shouldPulse ? 'true' : 'false'}
       aria-hidden="true"
     >
+      <span
+        key={shouldPulse ? `badge-${transition.revision}` : 'resting-badge'}
+        className="c-applause-count-popover__badge"
+        data-pulse={shouldPulse ? 'true' : 'false'}
+        data-state={rankBadgeVisual.state}
+      >
+        <ApplauseRankBadge visual={rankBadgeVisual} compact />
+      </span>
       <Heart
         key={shouldPulse ? transition.revision : 'resting-heart'}
         className="c-applause-count-popover__heart"

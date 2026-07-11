@@ -165,11 +165,11 @@ function StandaloneCharacterPageContent({
               </div>
 
               <div className="c-character-detail__hero-actions">
-                <ApplauseButton character={character} />
                 <ApplauseStatsPopover
                   character={character}
                   className="c-character-detail__stats-trigger"
                 />
+                <ApplauseButton character={character} />
                 <ShareButton
                   characterName={character.name}
                   version={version}

@@ -5,9 +5,14 @@ import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 
+/** Pending forever so weekly consumer registration does not flip character readState. */
+function pendingFetch(): typeof fetch {
+  return jest.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+}
+
 function createIdleStore(): ApplauseStore {
   const env: ApplauseClientEnvironment = {
-    fetch: jest.fn() as unknown as typeof fetch,
+    fetch: pendingFetch(),
     wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
     monoNow: () => 0,
     setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
@@ -48,6 +53,11 @@ describe('ApplauseButton', () => {
     expect(feedback?.querySelector('.lucide-heart')).toHaveAttribute('fill', 'currentColor');
     expect(feedback?.querySelector('[data-direction="up"]')).toBeInTheDocument();
     expect(feedback?.querySelector('.c-applause-count-popover__heart')).toHaveAttribute('data-pulse', 'true');
+    const badge = feedback?.querySelector('.c-applause-count-popover__badge');
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute('data-pulse', 'true');
+    expect(badge?.querySelector('.c-applause-rank-badge')).toBeInTheDocument();
+    expect(feedback?.querySelectorAll('button')).toHaveLength(0);
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
@@ -57,7 +67,14 @@ describe('ApplauseButton', () => {
     let timerId = 0;
     const timers = new Map<number, { callback: () => void; delayMs: number }>();
     const env: ApplauseClientEnvironment = {
-      fetch: jest.fn(async () => { throw new TypeError('network failed'); }) as unknown as typeof fetch,
+      fetch: jest.fn(async (_input, init) => {
+        // Keep weekly ranking unresolved (loading) so discarded writes settle to "…",
+        // not read-failed "—". Only the applause write path should fail.
+        if (String(init?.method ?? 'GET').toUpperCase() === 'POST') {
+          throw new TypeError('network failed');
+        }
+        return new Promise<Response>(() => undefined);
+      }) as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
       monoNow: () => 0,
       setTimeout: (callback, delayMs) => {
