@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store-contract';
 import type { CharacterRecord } from '../../domain/character';
 import {
@@ -17,6 +17,7 @@ type UseGalleryOrderingInput = {
   weeklyRanking: ApplauseWeeklyRankingSnapshot;
   featuredColumnCount?: number;
   featureEnabled: boolean;
+  freezeWeeklyRanking: boolean;
 };
 
 function subscribeToDocumentSeed(): () => void {
@@ -36,6 +37,20 @@ function getServerSeedSnapshot(): undefined {
   return undefined;
 }
 
+export function useRetainedWeeklyRanking(
+  weeklyRanking: ApplauseWeeklyRankingSnapshot,
+  frozen: boolean,
+): ApplauseWeeklyRankingSnapshot {
+  const retained = useRef(weeklyRanking);
+  useLayoutEffect(() => {
+    if (!frozen) retained.current = weeklyRanking;
+  }, [frozen, weeklyRanking]);
+  // `weeklyRanking` and `frozen` drive renders; the ref intentionally carries the last
+  // committed non-frozen value and is never expected to trigger an update itself.
+  // eslint-disable-next-line react-hooks/refs
+  return frozen ? retained.current : weeklyRanking;
+}
+
 export function useGalleryOrdering({
   candidates,
   query,
@@ -43,7 +58,12 @@ export function useGalleryOrdering({
   weeklyRanking,
   featuredColumnCount,
   featureEnabled,
+  freezeWeeklyRanking,
 }: UseGalleryOrderingInput): GalleryOrderingResult {
+  const orderingWeeklyRanking = useRetainedWeeklyRanking(
+    weeklyRanking,
+    freezeWeeklyRanking,
+  );
   const shuffleSeed = useSyncExternalStore(
     subscribeToDocumentSeed,
     getDocumentSeedSnapshot,
@@ -54,7 +74,7 @@ export function useGalleryOrdering({
     if (shuffleSeed === undefined) {
       return {
         characters: [],
-        featuredRow: featureEnabled && weeklyRanking.state !== 'failed'
+        featuredRow: featureEnabled && orderingWeeklyRanking.state !== 'failed'
           ? { state: 'loading' as const }
           : undefined,
         appliedMode: 'random' as const,
@@ -65,7 +85,7 @@ export function useGalleryOrdering({
       mode,
       query,
       shuffleSeed,
-      weeklyRanking,
+      weeklyRanking: orderingWeeklyRanking,
       featuredColumnCount,
       featureEnabled,
     });
@@ -76,6 +96,6 @@ export function useGalleryOrdering({
     mode,
     query,
     shuffleSeed,
-    weeklyRanking,
+    orderingWeeklyRanking,
   ]);
 }

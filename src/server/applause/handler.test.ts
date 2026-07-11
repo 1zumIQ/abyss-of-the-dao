@@ -4,6 +4,9 @@ import type { ApplauseRepository } from './store';
 import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureLog } from './handler';
 
 const NOW = new Date('2026-07-10T12:00:00.000Z');
+const WEEKLY_URL = 'https://example.test/api/v1/characters/applause/rankings/weekly';
+const RANKINGS_URL = 'https://example.test/api/v1/characters/applause/rankings';
+const WRITE_URL = 'https://example.test/api/v1/characters/applause';
 
 function runtime(options: {
   repository?: Partial<ApplauseRepository>;
@@ -18,8 +21,11 @@ function runtime(options: {
     },
     identifySource: () => ({ identifier: 'source', unknown: false }),
     repository: {
-      readWeeks: async (ids) => new Map(ids.map((id) => [id, id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0])),
-      readCharacter: async () => counts,
+      readWeeklyRankings: async (ids) => new Map(ids.map((id) => [
+        id,
+        id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
+      ])),
+      readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
       apply: async (increments) => ({
         kind: 'applied',
         applied: increments.map((increment) => ({ ...increment, counts })),
@@ -30,9 +36,9 @@ function runtime(options: {
 }
 
 describe('applause API handlers', () => {
-  it('returns sorted bulk week counts with exact CDN headers and no CORS', async () => {
+  it('returns sorted weekly rankings with exact CDN headers, no names, and no CORS', async () => {
     const handlers = createApplauseHandlers({ getRuntimeServices: () => runtime(), now: () => NOW });
-    const response = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause'));
+    const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=60');
@@ -42,41 +48,71 @@ describe('applause API handlers', () => {
     expect(body.timezone).toBe('Asia/Shanghai');
     expect(body.periods).toEqual({ week: '2026-W28' });
     expect(body.characters[0]).toEqual(expect.objectContaining({ week: 5 }));
+    expect(body.characters[0]).not.toHaveProperty('name');
     expect(body.characters[0]).not.toHaveProperty('total');
-    expect(body.characters).toHaveLength(166);
+    expect(body.characters[0]).not.toHaveProperty('rank');
+    expect(body.characters[0]).not.toHaveProperty('badgeTier');
+    expect(body.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
     expect(body.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
       [...body.characters.map((item: { characterId: number }) => item.characterId)].sort((a, b) => a - b),
     );
   });
 
-  it('rejects query parameters without initializing Redis and strips HEAD bodies', async () => {
-    const getRuntimeServices = jest.fn(() => runtime());
-    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
-    const invalid = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause?x=1'));
-    expect(invalid.status).toBe(400);
-    expect(getRuntimeServices).not.toHaveBeenCalled();
-    const head = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause', { method: 'HEAD' }), true);
-    expect(await head.text()).toBe('');
-    expect(head.status).toBe(200);
+  it('returns one complete five-dimensional rankings snapshot without derived fields', async () => {
+    const readRankings = jest.fn(runtime().repository.readRankings);
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ repository: { readRankings } }),
+      now: () => NOW,
+    });
+    const response = await handlers.rankingsGet(new Request(RANKINGS_URL));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
+    const body = await response.json();
+    expect(body.asOf).toBe(NOW.toISOString());
+    expect(body.periods).toEqual({
+      day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026',
+    });
+    expect(body.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
+    expect(body.characters[0]).toEqual({
+      characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+      counts: { day: 1, week: 2, month: 3, year: 4, total: 5 },
+    });
+    expect(body.characters[0]).not.toHaveProperty('name');
+    expect(body.characters[0]).not.toHaveProperty('rank');
+    expect(body.characters[0]).not.toHaveProperty('badgeTier');
+    expect(readRankings).toHaveBeenCalledWith(
+      ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
+      { day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026' },
+    );
   });
 
-  it('accepts only a canonical active name for single GET', async () => {
-    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const handlers = createApplauseHandlers({ getRuntimeServices: () => runtime(), now: () => NOW });
-    expect((await handlers.singleGet(
-      new Request(`https://example.test/api/v1/characters/${encodeURIComponent(character.name)}/applause`),
-      character.name,
-    )).status).toBe(200);
-    expect((await handlers.singleGet(
-      new Request('https://example.test/api/v1/characters/not-canonical/applause'),
-      'not-canonical',
-    )).status).toBe(404);
+  it('rejects rankings query parameters without initializing Redis and strips HEAD bodies', async () => {
+    const getRuntimeServices = jest.fn(() => runtime());
+    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
+    const invalidWeekly = await handlers.weeklyGet(new Request(`${WEEKLY_URL}?x=1`));
+    const invalidFull = await handlers.rankingsGet(new Request(`${RANKINGS_URL}?x=1`));
+    expect(invalidWeekly.status).toBe(400);
+    expect(invalidFull.status).toBe(400);
+    expect(getRuntimeServices).not.toHaveBeenCalled();
+    const weeklyHead = await handlers.weeklyGet(
+      new Request(WEEKLY_URL, { method: 'HEAD' }),
+      true,
+    );
+    const rankingsHead = await handlers.rankingsGet(
+      new Request(RANKINGS_URL, { method: 'HEAD' }),
+      true,
+    );
+    expect(await weeklyHead.text()).toBe('');
+    expect(await rankingsHead.text()).toBe('');
+    expect(weeklyHead.status).toBe(200);
+    expect(rankingsHead.status).toBe(200);
   });
 
   it('rejects an invalid POST before initializing Redis', async () => {
     const getRuntimeServices = jest.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
-    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+    const response = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ schemaVersion: 1, increments: [] }),
@@ -93,7 +129,7 @@ describe('applause API handlers', () => {
       getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+    const response = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -129,7 +165,7 @@ describe('applause API handlers', () => {
       random: () => 0,
       logFailure: (record) => logs.push(record),
     });
-    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+    const response = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
@@ -152,7 +188,7 @@ describe('applause API handlers', () => {
       }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+    const response = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -176,7 +212,7 @@ describe('applause API handlers', () => {
       }),
       now: () => NOW,
     });
-    const response = await handlers.post(new Request('https://example.test/api/v1/characters/applause', {
+    const response = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
@@ -191,7 +227,7 @@ describe('applause API handlers', () => {
       getRuntimeServices: () => { throw new Error('secret URL and person 62'); },
       logFailure: (record) => logs.push(record),
     });
-    const response = await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause'));
+    const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({
       schemaVersion: 1,
@@ -209,15 +245,15 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
       monotonicNow: () => nowMono,
     });
-    const request = () => new Request('https://example.test/api/v1/characters/applause');
+    const request = () => new Request(WEEKLY_URL);
 
-    expect((await handlers.bulkGet(request())).status).toBe(503);
-    expect((await handlers.bulkGet(request())).status).toBe(503);
+    expect((await handlers.weeklyGet(request())).status).toBe(503);
+    expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect(logs).toHaveLength(1);
     expect(JSON.stringify(logs)).not.toContain('private upstream detail');
 
     nowMono = 30_000;
-    expect((await handlers.bulkGet(request())).status).toBe(503);
+    expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect(logs).toHaveLength(2);
   });
 
@@ -228,17 +264,19 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
     });
 
-    await handlers.bulkGet(new Request('https://example.test/api/v1/characters/applause', {
+    await handlers.weeklyGet(new Request(WEEKLY_URL, {
       method: 'CUSTOM-METHOD',
     }));
     expect(logs).toEqual([expect.objectContaining({ method: 'OTHER' })]);
   });
 
   it('returns exact resource Allow headers for application 405 responses', async () => {
-    const bulk = applauseMethodNotAllowed('bulk', 'OPTIONS');
-    const single = applauseMethodNotAllowed('single', 'POST');
-    expect(bulk.headers.get('Allow')).toBe('GET, HEAD, POST');
-    expect(single.headers.get('Allow')).toBe('GET, HEAD');
-    expect(bulk.headers.get('Cache-Control')).toBe('no-store');
+    const write = applauseMethodNotAllowed('write', 'OPTIONS');
+    const rankings = applauseMethodNotAllowed('rankings', 'POST');
+    const head = applauseMethodNotAllowed('write', 'HEAD');
+    expect(write.headers.get('Allow')).toBe('POST');
+    expect(rankings.headers.get('Allow')).toBe('GET, HEAD');
+    expect(write.headers.get('Cache-Control')).toBe('no-store');
+    expect(await head.text()).toBe('');
   });
 });

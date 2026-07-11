@@ -1,8 +1,8 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
 import {
-  parseApplauseBulkResponse,
-  parseApplauseCharacterResponse,
   parseApplausePostResponse,
+  parseApplauseRankingResponse,
+  parseApplauseWeeklyResponse,
 } from './client-response';
 
 const first = ACTIVE_APPLAUSE_CHARACTERS[0];
@@ -10,59 +10,57 @@ const periods = { day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '
 const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
 
 describe('applause client response validation', () => {
-  it('accepts a strict single-character response', () => {
-    expect(parseApplauseCharacterResponse({
+  it('accepts a strict full ranking response and retains future characters', () => {
+    const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+      characterId: character.characterId,
+      counts,
+    }));
+    expect(parseApplauseRankingResponse({
       schemaVersion: 1,
       asOf: '2026-07-10T12:00:00.000Z',
       timezone: 'Asia/Shanghai',
       periods,
-      counts,
-      characterId: first.characterId,
-      name: first.name,
-    }, first)).not.toBeNull();
+      characters: [...characters, { characterId: 999_999, counts }],
+    })?.characters).toEqual([...characters, { characterId: 999_999, counts }]);
   });
 
   it.each([
-    { counts: { ...counts, total: -1 } },
-    { counts: { ...counts, total: Number.MAX_SAFE_INTEGER + 1 } },
+    { characters: [{ characterId: first.characterId, counts: { ...counts, total: -1 } }] },
+    { characters: [{ characterId: first.characterId, counts: { ...counts, total: Number.MAX_SAFE_INTEGER + 1 } }] },
     { periods: { ...periods, day: '2026-07-09' } },
     { schemaVersion: 2 },
-    { name: `${first.name} ` },
-  ])('rejects malformed or inconsistent single response %p', (patch) => {
-    expect(parseApplauseCharacterResponse({
+  ])('rejects malformed, incomplete, or inconsistent full response %p', (patch) => {
+    expect(parseApplauseRankingResponse({
       schemaVersion: 1,
       asOf: '2026-07-10T12:00:00.000Z',
       timezone: 'Asia/Shanghai',
       periods,
-      counts,
-      characterId: first.characterId,
-      name: first.name,
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+        characterId: character.characterId,
+        counts,
+      })),
       ...patch,
-    }, first)).toBeNull();
+    })).toBeNull();
   });
 
-  it('accepts one complete weekly snapshot and ignores structurally valid future characters', () => {
+  it('accepts one complete weekly snapshot and retains structurally valid future characters', () => {
     const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
       characterId: character.characterId,
-      name: character.name,
       week: index,
     }));
-    expect(parseApplauseBulkResponse({
+    const future = { characterId: 999_999, week: 2 };
+    expect(parseApplauseWeeklyResponse({
       schemaVersion: 1,
       asOf: '2026-07-10T12:00:00.000Z',
       timezone: 'Asia/Shanghai',
       periods: { week: '2026-W28' },
-      characters: [
-        ...characters,
-        { characterId: 999_999, name: '未来人物', week: 2 },
-      ],
-    })?.characters).toEqual(characters);
+      characters: [...characters, future],
+    })?.characters).toEqual([...characters, future]);
   });
 
-  it('rejects incomplete, period-drifted, or known-mapping-drifted weekly snapshots', () => {
+  it('rejects incomplete, unsorted, retired, or period-drifted weekly snapshots', () => {
     const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
       characterId: character.characterId,
-      name: character.name,
       week: 1,
     }));
     const response = {
@@ -72,12 +70,9 @@ describe('applause client response validation', () => {
       periods: { week: '2026-W28' },
       characters,
     };
-    expect(parseApplauseBulkResponse({ ...response, characters: characters.slice(1) })).toBeNull();
-    expect(parseApplauseBulkResponse({ ...response, periods: { week: '2026-W27' } })).toBeNull();
-    expect(parseApplauseBulkResponse({
-      ...response,
-      characters: [{ ...characters[0], name: '错误名称' }, ...characters.slice(1)],
-    })).toBeNull();
+    expect(parseApplauseWeeklyResponse({ ...response, characters: characters.slice(1) })).toBeNull();
+    expect(parseApplauseWeeklyResponse({ ...response, periods: { week: '2026-W27' } })).toBeNull();
+    expect(parseApplauseWeeklyResponse({ ...response, characters: [...characters].reverse() })).toBeNull();
   });
 
   it('requires POST applied entries to match request order and deltas exactly', () => {

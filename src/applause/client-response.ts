@@ -2,20 +2,20 @@ import {
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   isNonNegativeSafeInteger,
-  type ApplauseBulkCharacter,
-  type ApplauseBulkResponse,
-  type ApplauseCharacterResponse,
   type ApplauseCounts,
   type ApplauseIncrement,
   type ApplausePeriods,
   type ApplausePostResponse,
+  type ApplauseRankingCharacter,
+  type ApplauseRankingResponse,
+  type ApplauseWeeklyCharacter,
   type ApplauseWeeklyPeriods,
+  type ApplauseWeeklyResponse,
 } from './contracts';
 import { getBeijingPeriods, periodsMatchInstant } from './periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getApplauseCharacterById,
-  type ApplauseCharacterIdentity,
 } from './registry';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -59,18 +59,28 @@ function parseWeeklyPeriods(value: unknown, authorityAtMs: number): ApplauseWeek
   return value.week === expected ? { week: value.week } : null;
 }
 
-function parseBulkCharacter(value: unknown): ApplauseBulkCharacter | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, ['characterId', 'name', 'week'])) return null;
+function parseWeeklyCharacter(value: unknown): ApplauseWeeklyCharacter | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, ['characterId', 'week'])) return null;
   if (
     !Number.isSafeInteger(value.characterId)
     || (value.characterId as number) <= 0
-    || typeof value.name !== 'string'
     || !isNonNegativeSafeInteger(value.week)
   ) return null;
-  return value as ApplauseBulkCharacter;
+  return value as ApplauseWeeklyCharacter;
 }
 
-export function parseApplauseBulkResponse(value: unknown): ApplauseBulkResponse | null {
+function validateCompleteCharacterIds(characterIds: readonly number[]): boolean {
+  const receivedIds = new Set(characterIds);
+  if (!ACTIVE_APPLAUSE_CHARACTERS.every(({ characterId }) => receivedIds.has(characterId))) {
+    return false;
+  }
+  return characterIds.every((characterId) => {
+    const known = getApplauseCharacterById(characterId);
+    return !known || known.status === 'active';
+  });
+}
+
+export function parseApplauseWeeklyResponse(value: unknown): ApplauseWeeklyResponse | null {
   if (!isPlainObject(value) || !hasExactKeys(value, [
     'schemaVersion', 'asOf', 'timezone', 'periods', 'characters',
   ])) return null;
@@ -85,25 +95,16 @@ export function parseApplauseBulkResponse(value: unknown): ApplauseBulkResponse 
   if (!periods) return null;
 
   const seenIds = new Set<number>();
-  const characters: ApplauseBulkCharacter[] = [];
+  const characters: ApplauseWeeklyCharacter[] = [];
   let previousId = -1;
   for (const raw of value.characters) {
-    const parsed = parseBulkCharacter(raw);
+    const parsed = parseWeeklyCharacter(raw);
     if (!parsed || parsed.characterId <= previousId || seenIds.has(parsed.characterId)) return null;
     previousId = parsed.characterId;
     seenIds.add(parsed.characterId);
-    const known = getApplauseCharacterById(parsed.characterId);
-    if (!known) continue;
-    if (known.status !== 'active' || known.name !== parsed.name) return null;
     characters.push(parsed);
   }
-  if (
-    characters.length !== ACTIVE_APPLAUSE_CHARACTERS.length
-    || characters.some((character, index) => (
-      character.characterId !== ACTIVE_APPLAUSE_CHARACTERS[index].characterId
-      || character.name !== ACTIVE_APPLAUSE_CHARACTERS[index].name
-    ))
-  ) return null;
+  if (!validateCompleteCharacterIds(characters.map(({ characterId }) => characterId))) return null;
   return {
     schemaVersion: APPLAUSE_SCHEMA_VERSION,
     asOf: value.asOf as string,
@@ -113,32 +114,42 @@ export function parseApplauseBulkResponse(value: unknown): ApplauseBulkResponse 
   };
 }
 
-export function parseApplauseCharacterResponse(
-  value: unknown,
-  expected: Pick<ApplauseCharacterIdentity, 'characterId' | 'name'>,
-): ApplauseCharacterResponse | null {
+function parseRankingCharacter(value: unknown): ApplauseRankingCharacter | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, ['characterId', 'counts'])) return null;
+  if (!Number.isSafeInteger(value.characterId) || (value.characterId as number) <= 0) return null;
+  const counts = parseCounts(value.counts);
+  return counts ? { characterId: value.characterId as number, counts } : null;
+}
+
+export function parseApplauseRankingResponse(value: unknown): ApplauseRankingResponse | null {
   if (!isPlainObject(value) || !hasExactKeys(value, [
-    'schemaVersion', 'asOf', 'timezone', 'periods', 'counts', 'characterId', 'name',
+    'schemaVersion', 'asOf', 'timezone', 'periods', 'characters',
   ])) return null;
   const authorityAtMs = parseCanonicalIsoTimestamp(value.asOf);
   if (
     value.schemaVersion !== APPLAUSE_SCHEMA_VERSION
     || authorityAtMs === null
     || value.timezone !== 'Asia/Shanghai'
-    || value.characterId !== expected.characterId
-    || value.name !== expected.name
+    || !Array.isArray(value.characters)
   ) return null;
   const periods = parsePeriods(value.periods, authorityAtMs);
-  const counts = parseCounts(value.counts);
-  if (!periods || !counts) return null;
+  if (!periods) return null;
+
+  const characters: ApplauseRankingCharacter[] = [];
+  let previousId = -1;
+  for (const raw of value.characters) {
+    const parsed = parseRankingCharacter(raw);
+    if (!parsed || parsed.characterId <= previousId) return null;
+    previousId = parsed.characterId;
+    characters.push(parsed);
+  }
+  if (!validateCompleteCharacterIds(characters.map(({ characterId }) => characterId))) return null;
   return {
     schemaVersion: APPLAUSE_SCHEMA_VERSION,
     asOf: value.asOf as string,
     timezone: 'Asia/Shanghai',
     periods,
-    counts,
-    characterId: expected.characterId,
-    name: expected.name,
+    characters,
   };
 }
 

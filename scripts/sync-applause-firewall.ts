@@ -2,22 +2,30 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import {
+  APPLAUSE_FIREWALL_RULES,
+  APPLAUSE_FIREWALL_RULE_NAMES,
   firewallPreservationFingerprint,
+  firewallRuleFingerprint,
   planApplauseFirewallRules,
+  rawFirewallFingerprint,
+  type FirewallConfiguration,
   type FirewallRule,
 } from './applause-firewall-config';
 
-type FirewallConfig = {
-  firewallEnabled?: boolean;
-  crs?: unknown;
-  managedRules?: unknown;
-  ips?: unknown;
-  rules: FirewallRule[];
+export type FirewallConfig = FirewallConfiguration;
+
+export type FirewallOverview = {
+  active: FirewallConfig;
+  draft: FirewallConfig | null;
 };
 
-type FirewallOverview = {
-  active: FirewallConfig;
-  draft: unknown;
+export type FirewallSyncDependencies = {
+  readOverview(): FirewallOverview;
+  addRule(rule: FirewallRule): void;
+  editRule(id: string, rule: FirewallRule): void;
+  publish(): void;
+  discard(): void;
+  log(message: string): void;
 };
 
 function vercelJson<T>(args: string[]): T {
@@ -37,73 +45,190 @@ function vercel(args: string[]): void {
 }
 
 function readOverview(): FirewallOverview {
-  const overview = vercelJson<FirewallOverview>(['firewall', 'overview', '--json']);
-  if (!overview.active || !Array.isArray(overview.active.rules)) {
+  const overview = vercelJson<Partial<FirewallOverview>>(['firewall', 'overview', '--json']);
+  if (
+    !overview.active
+    || !Array.isArray(overview.active.rules)
+    || (overview.draft !== null
+      && (!overview.draft || !Array.isArray(overview.draft.rules)))
+  ) {
     throw new Error('Vercel returned an invalid Firewall overview');
   }
-  return overview;
+  return overview as FirewallOverview;
 }
 
-function assertPreserved(before: FirewallConfig, after: FirewallConfig): void {
+const defaultDependencies: FirewallSyncDependencies = {
+  readOverview,
+  addRule: (rule) => {
+    vercel(['firewall', 'rules', 'add', '--json', JSON.stringify(rule), '--yes']);
+  },
+  editRule: (id, rule) => {
+    vercel([
+      'firewall', 'rules', 'edit', id,
+      '--json', JSON.stringify(rule),
+      '--yes',
+    ]);
+  },
+  publish: () => vercel(['firewall', 'publish', '--yes']),
+  discard: () => vercel(['firewall', 'discard', '--yes']),
+  log: (message) => console.log(message),
+};
+
+export function assertFirewallMigrationPreserved(
+  before: FirewallConfig,
+  after: FirewallConfig,
+): void {
   if (firewallPreservationFingerprint(before) !== firewallPreservationFingerprint(after)) {
     throw new Error('A pre-existing Firewall setting or rule changed unexpectedly');
   }
-  const existingIds = before.rules.map((rule) => rule.id).filter(Boolean);
-  const afterIds = after.rules.map((rule) => rule.id);
-  for (let index = 0; index < existingIds.length; index += 1) {
-    if (afterIds[index] !== existingIds[index]) {
+  for (let index = 0; index < before.rules.length; index += 1) {
+    const existing = before.rules[index];
+    if (!existing.id) {
+      throw new Error(`A pre-existing Firewall rule is missing its ID: ${existing.name}`);
+    }
+    if (after.rules[index]?.id !== existing.id) {
       throw new Error('A pre-existing Firewall rule changed priority unexpectedly');
+    }
+    if (
+      APPLAUSE_FIREWALL_RULE_NAMES.has(existing.name)
+      && after.rules[index]?.name !== existing.name
+    ) {
+      throw new Error('A managed applause Firewall rule changed identity unexpectedly');
     }
   }
 }
 
-export function syncApplauseFirewall(apply: boolean): void {
-  const beforeOverview = readOverview();
+function existingRuleMatchesAllowedDraftState(
+  current: FirewallRule,
+  staged: FirewallRule,
+): boolean {
+  if (!current.id || staged.id !== current.id) return false;
+  if (!APPLAUSE_FIREWALL_RULE_NAMES.has(current.name)) {
+    return rawFirewallFingerprint(staged) === rawFirewallFingerprint(current);
+  }
+  if (staged.name !== current.name) return false;
+  const desired = APPLAUSE_FIREWALL_RULES.find((rule) => rule.name === current.name);
+  if (!desired) return false;
+  const stagedFingerprint = firewallRuleFingerprint(staged);
+  return stagedFingerprint === firewallRuleFingerprint(current)
+    || stagedFingerprint === firewallRuleFingerprint(desired);
+}
+
+export function canSafelyDiscardApplauseDraft(
+  before: FirewallConfig,
+  draft: FirewallConfig,
+  plan: ReturnType<typeof planApplauseFirewallRules>,
+): boolean {
+  try {
+    if (firewallPreservationFingerprint(before) !== firewallPreservationFingerprint(draft)) {
+      return false;
+    }
+
+    const additions = new Map(plan.add.map((rule) => [rule.name, rule]));
+    const seenAdditions = new Set<string>();
+    let beforeIndex = 0;
+    for (const stagedRule of draft.rules) {
+      const current = before.rules[beforeIndex];
+      if (current?.id && stagedRule.id === current.id) {
+        if (!existingRuleMatchesAllowedDraftState(current, stagedRule)) return false;
+        beforeIndex += 1;
+        continue;
+      }
+
+      const desiredAddition = additions.get(stagedRule.name);
+      if (
+        !desiredAddition
+        || !stagedRule.id
+        || seenAdditions.has(stagedRule.name)
+        || firewallRuleFingerprint(stagedRule) !== firewallRuleFingerprint(desiredAddition)
+      ) {
+        return false;
+      }
+      seenAdditions.add(stagedRule.name);
+    }
+    return beforeIndex === before.rules.length;
+  } catch {
+    return false;
+  }
+}
+
+function assertActiveConfigUnchanged(before: FirewallConfig, active: FirewallConfig): void {
+  if (rawFirewallFingerprint(before) !== rawFirewallFingerprint(active)) {
+    throw new Error('Active Firewall configuration changed while staging');
+  }
+}
+
+function planIsComplete(plan: ReturnType<typeof planApplauseFirewallRules>): boolean {
+  return plan.add.length === 0 && plan.update.length === 0;
+}
+
+export function syncApplauseFirewall(
+  apply: boolean,
+  dependencies: FirewallSyncDependencies = defaultDependencies,
+): void {
+  const beforeOverview = dependencies.readOverview();
+  if (!beforeOverview.active || !Array.isArray(beforeOverview.active.rules)) {
+    throw new Error('Vercel returned an invalid Firewall overview');
+  }
   if (beforeOverview.draft !== null) {
     throw new Error('Firewall has unrelated unpublished draft changes; publish or discard them first');
   }
 
   const before = beforeOverview.active;
   const plan = planApplauseFirewallRules(before.rules);
-  console.log(`Applause Firewall: ${plan.reuse.length} reusable, ${plan.add.length} to add`);
-  for (const rule of plan.add) console.log(`  + ${rule.name}`);
+  dependencies.log(
+    `Applause Firewall: ${plan.reuse.length} reusable, ${plan.update.length} to update, ${plan.add.length} to add`,
+  );
+  for (const item of plan.update) dependencies.log(`  ~ ${item.desired.name} (${item.id})`);
+  for (const rule of plan.add) dependencies.log(`  + ${rule.name}`);
   if (!apply) {
-    console.log('Dry run only. Re-run with --apply to stage, verify, and publish atomically.');
+    dependencies.log('Dry run only. Re-run with --apply to stage, verify, and publish atomically.');
     return;
   }
-  if (plan.add.length === 0) {
-    console.log('Firewall already matches the repository contract.');
+  if (planIsComplete(plan)) {
+    dependencies.log('Firewall already matches the repository contract.');
     return;
   }
 
   let stagingStarted = false;
   let published = false;
   try {
+    for (const item of plan.update) {
+      stagingStarted = true;
+      dependencies.editRule(item.id, item.desired);
+    }
     for (const rule of plan.add) {
       stagingStarted = true;
-      vercel(['firewall', 'rules', 'add', '--json', JSON.stringify(rule), '--yes']);
+      dependencies.addRule(rule);
     }
 
-    const draftRules = vercelJson<{ rules: FirewallRule[]; hasDraft: boolean }>([
-      'firewall', 'rules', 'list', '--expand', '--json',
-    ]);
-    if (!draftRules.hasDraft) throw new Error('Firewall additions were not staged as a draft');
-    const draftPlan = planApplauseFirewallRules(draftRules.rules);
-    if (draftPlan.add.length !== 0) throw new Error('Firewall draft is missing required rules');
-    assertPreserved(before, { ...before, rules: draftRules.rules });
+    const stagedOverview = dependencies.readOverview();
+    assertActiveConfigUnchanged(before, stagedOverview.active);
+    if (stagedOverview.draft === null) {
+      throw new Error('Firewall changes were not staged as a draft');
+    }
+    const draftPlan = planApplauseFirewallRules(stagedOverview.draft.rules);
+    if (!planIsComplete(draftPlan)) throw new Error('Firewall draft is missing required changes');
+    assertFirewallMigrationPreserved(before, stagedOverview.draft);
 
-    vercel(['firewall', 'publish', '--yes']);
+    dependencies.publish();
     published = true;
   } catch (error) {
     if (!published && stagingStarted) {
       try {
-        const current = readOverview();
+        const current = dependencies.readOverview();
         const activePlan = planApplauseFirewallRules(current.active.rules);
-        if (activePlan.add.length === 0) {
-          assertPreserved(before, current.active);
+        if (current.draft === null && planIsComplete(activePlan)) {
+          assertFirewallMigrationPreserved(before, current.active);
           published = true;
         } else if (current.draft !== null) {
-          vercel(['firewall', 'discard', '--yes']);
+          if (canSafelyDiscardApplauseDraft(before, current.draft, plan)) {
+            dependencies.discard();
+          } else {
+            dependencies.log(
+              'Firewall draft contains unproven changes and was preserved for manual review.',
+            );
+          }
         }
       } catch {
         // Preserve the original failure. The next dry run will expose any remaining draft.
@@ -112,12 +237,12 @@ export function syncApplauseFirewall(apply: boolean): void {
     if (!published) throw error;
   }
 
-  const after = readOverview();
+  const after = dependencies.readOverview();
   if (after.draft !== null) throw new Error('Firewall still has unpublished changes after publish');
   const finalPlan = planApplauseFirewallRules(after.active.rules);
-  if (finalPlan.add.length !== 0) throw new Error('Published Firewall is missing required rules');
-  assertPreserved(before, after.active);
-  console.log('Published and verified all five applause Firewall rules.');
+  if (!planIsComplete(finalPlan)) throw new Error('Published Firewall is missing required rules');
+  assertFirewallMigrationPreserved(before, after.active);
+  dependencies.log('Published and verified all five applause Firewall rules.');
 }
 
 function main(): void {

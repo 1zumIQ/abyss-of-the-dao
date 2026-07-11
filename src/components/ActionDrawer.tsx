@@ -56,11 +56,6 @@ export function ActionDrawer({
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (rootRef.current?.contains(target)) return;
-      if (document.querySelector('[data-applause-stats-popover-open="true"]')) return;
-      if (
-        target instanceof Element
-        && target.closest('[data-action-drawer-owner]')?.getAttribute('data-action-drawer-owner') === drawerId
-      ) return;
       closeDrawer();
     }
 
@@ -68,7 +63,6 @@ export function ActionDrawer({
       if (event.key !== 'Escape') return;
       if (
         event.defaultPrevented
-        || document.querySelector('[data-applause-stats-popover-open="true"]')
         || document.querySelector('[data-applause-count-popover-open="true"]')
       ) return;
       event.preventDefault();
@@ -83,7 +77,7 @@ export function ActionDrawer({
       document.removeEventListener('mousedown', closeOnOutsideMouseDown);
       document.removeEventListener('keydown', closeOnEscape, true);
     };
-  }, [closeDrawer, drawerId, isOpen]);
+  }, [closeDrawer, isOpen]);
 
   return (
     <div ref={rootRef} className={`c-action-drawer c-action-drawer--expand-${expandDirection} ${className}`}>

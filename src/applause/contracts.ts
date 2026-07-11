@@ -4,6 +4,9 @@ export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
 export const APPLAUSE_PERIOD_KEYS = ['day', 'week', 'month', 'year'] as const;
 export type ApplausePeriodKey = (typeof APPLAUSE_PERIOD_KEYS)[number];
 
+export const APPLAUSE_RANKING_DIMENSIONS = [...APPLAUSE_PERIOD_KEYS, 'total'] as const;
+export type ApplauseRankingDimension = (typeof APPLAUSE_RANKING_DIMENSIONS)[number];
+
 export type ApplausePeriods = Record<ApplausePeriodKey, string>;
 
 export type ApplauseWeeklyPeriods = Pick<ApplausePeriods, 'week'>;
@@ -15,28 +18,30 @@ export type ApplauseIncrement = {
   delta: number;
 };
 
-export type ApplauseBulkCharacter = {
+export type ApplauseWeeklyCharacter = {
   characterId: number;
-  name: string;
   week: number;
 };
 
-export type ApplauseBulkResponse = {
+export type ApplauseWeeklyResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
   timezone: 'Asia/Shanghai';
   periods: ApplauseWeeklyPeriods;
-  characters: ApplauseBulkCharacter[];
+  characters: ApplauseWeeklyCharacter[];
 };
 
-export type ApplauseCharacterResponse = {
+export type ApplauseRankingCharacter = {
+  characterId: number;
+  counts: ApplauseCounts;
+};
+
+export type ApplauseRankingResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
   timezone: 'Asia/Shanghai';
   periods: ApplausePeriods;
-  counts: ApplauseCounts;
-  characterId: number;
-  name: string;
+  characters: ApplauseRankingCharacter[];
 };
 
 export type ApplausePostRequest = {
@@ -58,7 +63,6 @@ export type ApplausePostResponse = {
 
 export const APPLAUSE_ERROR_CODES = [
   'INVALID_REQUEST',
-  'NOT_FOUND',
   'METHOD_NOT_ALLOWED',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_MEDIA_TYPE',

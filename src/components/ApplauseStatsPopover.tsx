@@ -10,7 +10,6 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ChartNoAxesColumnIncreasing } from 'lucide-react';
 import type { CharacterRecord } from '../domain/character';
 import { APPLAUSE_PERIOD_KEYS, type ApplausePeriodKey } from '../applause/contracts';
 import { formatFullApplauseCount } from '../applause/display';
@@ -19,7 +18,19 @@ import {
   closeApplauseFeedback,
   eventTargetsApplauseFeedbackTrigger,
 } from '../applause/feedback-events';
-import { useApplauseCharacter, useApplauseStore } from './ApplauseProvider';
+import type { ApplauseReadState } from '../applause/client-store-contract';
+import type { ApplauseRankedCount } from '../applause/ranking';
+import {
+  useApplauseCharacter,
+  useApplauseRanking,
+  useApplauseStore,
+  useApplauseWeeklyConsumer,
+} from './ApplauseProvider';
+import {
+  ApplauseRankBadge,
+  applauseRankBadgeLabel,
+  type ApplauseRankBadgeVisual,
+} from './ApplauseRankBadge';
 
 const LABELS: Record<ApplausePeriodKey | 'total', string> = {
   day: '今日',
@@ -34,6 +45,49 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   else if (ref) ref.current = value;
 }
 
+function rankBadgeVisual(
+  rankedCount: ApplauseRankedCount | undefined,
+  readState: ApplauseReadState,
+): ApplauseRankBadgeVisual {
+  if (rankedCount) {
+    if (rankedCount.count === 0) return { state: 'unranked' };
+    if (rankedCount.rank !== undefined && rankedCount.badgeTier !== undefined) {
+      return {
+        state: 'ranked',
+        rank: rankedCount.rank,
+        tier: rankedCount.badgeTier,
+      };
+    }
+    return { state: 'failed' };
+  }
+  return readState === 'idle' || readState === 'loading'
+    ? { state: 'loading' }
+    : { state: 'failed' };
+}
+
+function eventTargetsStatsHandoff(event: PointerEvent): boolean {
+  if (eventTargetsApplauseFeedbackTrigger(event)) return true;
+  const target = event.target;
+  if (!(target instanceof Element)) return false;
+  const actionBand = target.closest(
+    '.c-character-modal__mobile-action-menu, .c-character-modal__absolute-controls, .c-character-detail__hero-actions',
+  );
+  if (!actionBand) return false;
+  const interactive = target.closest(
+    'button:not(:disabled), a[href], [role="button"], [role="link"]',
+  );
+  return Boolean(interactive && actionBand.contains(interactive));
+}
+
+function LoadingValue() {
+  return (
+    <>
+      <span className="c-applause-stats-popover__value-skeleton" aria-hidden="true" />
+      <span className="sr-only">正在读取热度统计</span>
+    </>
+  );
+}
+
 export function ApplauseStatsPopover({
   character,
   className = '',
@@ -41,7 +95,6 @@ export function ApplauseStatsPopover({
   open: controlledOpen,
   onOpenChange,
   onBeforeOpen,
-  drawerOwnerId,
 }: {
   character: Pick<CharacterRecord, 'id' | 'name'>;
   className?: string;
@@ -49,10 +102,11 @@ export function ApplauseStatsPopover({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onBeforeOpen?: () => void;
-  drawerOwnerId?: string;
 }) {
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
+  const weeklyRanking = useApplauseWeeklyConsumer();
+  const ranking = useApplauseRanking();
   const [internalOpen, setInternalOpen] = useState(false);
   const [portalRoot, setPortalRoot] = useState<HTMLElement>();
   const [position, setPosition] = useState<CSSProperties>();
@@ -125,12 +179,12 @@ export function ApplauseStatsPopover({
       restoreFocusRef.current = false;
       return undefined;
     }
-    void store.ensureStats(character.id);
+    void store.ensureRankings();
 
     const onPointerDown = (event: PointerEvent) => {
       const path = event.composedPath();
       if (path.includes(contentRef.current as EventTarget) || path.includes(triggerRef.current as EventTarget)) return;
-      if (eventTargetsApplauseFeedbackTrigger(event)) {
+      if (eventTargetsStatsHandoff(event)) {
         changeOpen(false, false);
         return;
       }
@@ -170,20 +224,56 @@ export function ApplauseStatsPopover({
   }, [boundaryRevision, open, snapshot.periods, store]);
 
   const nowMono = store.getMonoNow();
+  const hasCurrentWeeklyRanking = weeklyRanking.boundaryDeadlineMono !== undefined
+    && weeklyRanking.boundaryDeadlineMono > nowMono
+    && weeklyRanking.weekId !== undefined
+    && (snapshot.weekId === undefined || snapshot.weekId === weeklyRanking.weekId);
+  const weeklyRankedCount = hasCurrentWeeklyRanking
+    ? weeklyRanking.rankings?.get(character.id)
+    : undefined;
+  const rankedCounts = ranking.rankings;
+  const fullCounts = ranking.counts?.get(character.id);
+  const weeklyVisual = rankBadgeVisual(
+    weeklyRankedCount,
+    hasCurrentWeeklyRanking
+      ? weeklyRanking.state
+      : weeklyRanking.state === 'idle' || weeklyRanking.state === 'loading'
+        ? 'loading'
+        : 'failed',
+  );
+  const triggerLabel = `查看 ${character.name} 的热度统计，本周${applauseRankBadgeLabel(weeklyVisual)}`;
   const periodDisplay = (period: ApplausePeriodKey) => {
     const authority = snapshot.periods[period];
     if (authority && authority.boundaryDeadlineMono > nowMono) {
-      return { state: 'confirmed', value: formatFullApplauseCount(authority.value) } as const;
+      return { state: 'confirmed', value: authority.value } as const;
     }
-    return snapshot.readState === 'loading'
-      ? { state: 'loading', value: '…' } as const
-      : { state: 'unavailable', value: '暂时无法读取热度统计' } as const;
+    if (
+      period === 'week'
+      && weeklyRankedCount
+      && weeklyRanking.boundaryDeadlineMono !== undefined
+      && weeklyRanking.boundaryDeadlineMono > nowMono
+    ) {
+      return { state: 'confirmed', value: weeklyRankedCount.count } as const;
+    }
+    const boundaryDeadline = ranking.periodBoundaryDeadlinesMono?.[period];
+    if (fullCounts && boundaryDeadline !== undefined && boundaryDeadline > nowMono) {
+      return { state: 'confirmed', value: fullCounts[period] } as const;
+    }
+    return ranking.state === 'idle' || ranking.state === 'loading'
+      ? { state: 'loading' } as const
+      : { state: 'unavailable' } as const;
   };
   const totalDisplay = snapshot.statsTotal
-    ? { state: 'confirmed', value: formatFullApplauseCount(snapshot.statsTotal.value) } as const
-    : snapshot.readState === 'loading'
-      ? { state: 'loading', value: '…' } as const
-      : { state: 'unavailable', value: '暂时无法读取热度统计' } as const;
+    ? { state: 'confirmed', value: snapshot.statsTotal.value } as const
+    : fullCounts
+      ? { state: 'confirmed', value: fullCounts.total } as const
+      : ranking.state === 'idle' || ranking.state === 'loading'
+        ? { state: 'loading' } as const
+        : { state: 'unavailable' } as const;
+  const isReading = ranking.state === 'idle' || ranking.state === 'loading';
+  const isRefreshing = ranking.refreshing;
+  const rankedTotal = rankedCounts?.total.get(character.id);
+  const totalVisual = rankBadgeVisual(rankedTotal, ranking.state);
 
   return (
     <>
@@ -193,9 +283,10 @@ export function ApplauseStatsPopover({
           assignRef(forwardedTriggerRef, node);
         }}
         type="button"
-        className={['c-applause-stats-trigger', 'c-icon-button', className].filter(Boolean).join(' ')}
-        aria-label={`查看 ${character.name} 的热度统计`}
-        title="热度统计"
+        className={['c-applause-stats-trigger', className].filter(Boolean).join(' ')}
+        aria-label={triggerLabel}
+        title={triggerLabel}
+        aria-busy={weeklyVisual.state === 'loading'}
         aria-expanded={open}
         onClick={(event) => {
           event.stopPropagation();
@@ -204,7 +295,7 @@ export function ApplauseStatsPopover({
           changeOpen(!open, false);
         }}
       >
-        <ChartNoAxesColumnIncreasing aria-hidden="true" />
+        <ApplauseRankBadge visual={weeklyVisual} />
       </button>
       {open && portalRoot ? createPortal(
         <div
@@ -216,20 +307,38 @@ export function ApplauseStatsPopover({
           style={position}
           role="dialog"
           aria-label={`${character.name} 热度统计`}
-          aria-busy={snapshot.readState === 'loading'}
+          aria-busy={isReading || isRefreshing}
           data-applause-stats-popover-open="true"
-          {...(drawerOwnerId ? { 'data-action-drawer-owner': drawerOwnerId } : {})}
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
         >
           <div className="c-applause-stats-popover__header">
             <span>热度统计</span>
-            {snapshot.readState === 'loading' ? <span className="c-applause-stats-popover__loading">更新中</span> : null}
+            {isReading || isRefreshing ? (
+              <span className="c-applause-stats-popover__loading">
+                {isRefreshing ? '更新中' : '读取中'}
+              </span>
+            ) : null}
           </div>
           <dl className="c-applause-stats-popover__list">
             {APPLAUSE_PERIOD_KEYS.map((period) => {
               const display = periodDisplay(period);
               const isFeaturedPeriod = period === 'week';
+              const rankingPeriodId = ranking.periods?.[period];
+              const currentAuthorityPeriodId = snapshot.periods[period]?.periodId;
+              const periodBoundaryDeadline = ranking.periodBoundaryDeadlinesMono?.[period];
+              const isCurrentPeriod = rankingPeriodId !== undefined
+                && periodBoundaryDeadline !== undefined
+                && periodBoundaryDeadline > nowMono
+                && (
+                  currentAuthorityPeriodId === undefined
+                  || currentAuthorityPeriodId === rankingPeriodId
+                );
+              const visual = isFeaturedPeriod
+                ? weeklyVisual
+                : isCurrentPeriod
+                  ? rankBadgeVisual(rankedCounts?.[period].get(character.id), ranking.state)
+                  : rankBadgeVisual(undefined, isReading ? 'loading' : 'failed');
               return (
                 <div
                   key={period}
@@ -243,11 +352,19 @@ export function ApplauseStatsPopover({
                     <span className="c-applause-stats-popover__label">{LABELS[period]}</span>
                     <span
                       className="c-applause-stats-popover__rank-logo-slot"
-                      data-applause-rank-logo-slot="reserved"
-                      aria-hidden="true"
-                    />
+                      data-applause-rank-logo-slot={visual.state}
+                    >
+                      <ApplauseRankBadge visual={visual} compact />
+                      <span className="sr-only">{applauseRankBadgeLabel(visual)}</span>
+                    </span>
                   </dt>
-                  <dd data-state={display.state}>{display.value}</dd>
+                  <dd data-state={display.state}>
+                    {display.state === 'confirmed'
+                      ? formatFullApplauseCount(display.value)
+                      : display.state === 'loading'
+                        ? <LoadingValue />
+                        : '暂时无法读取热度统计'}
+                  </dd>
                 </div>
               );
             })}
@@ -256,11 +373,22 @@ export function ApplauseStatsPopover({
                 <span className="c-applause-stats-popover__label">{LABELS.total}</span>
                 <span
                   className="c-applause-stats-popover__rank-logo-slot"
-                  data-applause-rank-logo-slot="reserved"
-                  aria-hidden="true"
-                />
+                  data-applause-rank-logo-slot={totalVisual.state}
+                >
+                  <ApplauseRankBadge visual={totalVisual} compact />
+                  <span className="sr-only">{applauseRankBadgeLabel(totalVisual)}</span>
+                  {rankedTotal?.rank !== undefined ? (
+                    <span className="c-applause-stats-popover__rank-number">#{rankedTotal.rank}</span>
+                  ) : null}
+                </span>
               </dt>
-              <dd data-state={totalDisplay.state}>{totalDisplay.value}</dd>
+              <dd data-state={totalDisplay.state}>
+                {totalDisplay.state === 'confirmed'
+                  ? formatFullApplauseCount(totalDisplay.value)
+                  : totalDisplay.state === 'loading'
+                    ? <LoadingValue />
+                    : '暂时无法读取热度统计'}
+              </dd>
             </div>
           </dl>
         </div>,

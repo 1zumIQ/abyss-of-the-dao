@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import type { CharacterRecord } from '../domain/character';
 import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
@@ -74,5 +74,20 @@ describe('StandaloneCharacterPage', () => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
     });
     expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
+  });
+
+  it('keeps the hero actions ordered as applause, rank badge, then share', async () => {
+    renderPage();
+
+    const actions = document.querySelector<HTMLElement>('.c-character-detail__hero-actions');
+    if (!actions) throw new Error('Expected standalone hero actions');
+    const applause = within(actions).getByRole('button', { name: '为 韩立 点赞' });
+    const stats = within(actions).getByRole('button', { name: /查看 韩立 的热度统计/ });
+    const share = within(actions).getByRole('button', { name: '分享' });
+
+    expect(applause.nextElementSibling).toBe(stats);
+    expect(stats.nextElementSibling).toBe(share);
+    expect(stats).not.toHaveClass('c-icon-button');
+    expect(stats.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', 'loading');
   });
 });

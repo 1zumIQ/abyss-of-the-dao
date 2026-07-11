@@ -14,6 +14,7 @@ import type {
   ActivateApplauseStore,
   ApplauseCharacterSnapshot,
   ApplauseGlobalSnapshot,
+  ApplauseRankingSnapshot,
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
 } from '../applause/client-store-contract';
@@ -117,7 +118,7 @@ export function useApplauseGlobal(): ApplauseGlobalSnapshot {
   );
 }
 
-export function useApplauseBulkConsumer(): ApplauseWeeklyRankingSnapshot {
+export function useApplauseWeeklyConsumer(): ApplauseWeeklyRankingSnapshot {
   const store = useApplauseStore();
   const snapshot = useSyncExternalStore(
     store.subscribeWeeklyRanking,
@@ -125,9 +126,18 @@ export function useApplauseBulkConsumer(): ApplauseWeeklyRankingSnapshot {
     store.getWeeklyRankingSnapshot,
   );
   useEffect(() => {
-    return store.registerBulkConsumer();
+    return store.registerWeeklyConsumer();
   }, [store]);
   return snapshot;
+}
+
+export function useApplauseRanking(): ApplauseRankingSnapshot {
+  const store = useApplauseStore();
+  return useSyncExternalStore(
+    store.subscribeRanking,
+    store.getRankingSnapshot,
+    store.getRankingSnapshot,
+  );
 }
 
 export function useApplauseCharacterConsumer(characterId: number): void {

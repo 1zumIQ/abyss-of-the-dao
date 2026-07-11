@@ -4,12 +4,11 @@ import {
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorCode,
+  type ApplauseRankingResponse,
+  type ApplauseWeeklyResponse,
 } from '../../applause/contracts';
 import { getBeijingPeriods } from '../../applause/periods';
-import {
-  ACTIVE_APPLAUSE_CHARACTERS,
-  getActiveApplauseCharacterByName,
-} from '../../applause/registry';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import type { ApplauseEnvironment } from './config';
 import { BoundedExpiryCache } from './expiry-cache';
 import { parseApplausePostRequest } from './request';
@@ -20,7 +19,8 @@ import {
 } from './response';
 import { getApplauseRuntimeServices, type ApplauseRuntimeServices } from './runtime';
 
-type ApplauseRouteName = 'bulk' | 'single';
+type ApplauseRouteName = 'write' | 'rankings' | 'weekly-rankings';
+type ApplauseMethodContract = 'write' | 'rankings';
 type FailureStage =
   | 'config'
   | 'read-store'
@@ -52,6 +52,16 @@ const defaultDependencies = {
   logFailure: (record) => console.error(JSON.stringify(record)),
   monotonicNow: () => performance.now(),
 } satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
+
+const ACTIVE_CHARACTER_IDS = Object.freeze(
+  ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
+);
+
+function requireSnapshotValue<T>(snapshot: ReadonlyMap<number, T>, characterId: number): T {
+  const value = snapshot.get(characterId);
+  if (value === undefined) throw new Error('Incomplete applause rankings snapshot');
+  return value;
+}
 
 function retryAfterSeconds(retryAfterMs: number): number {
   return Math.min(
@@ -137,8 +147,8 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     ...overrides,
   };
 
-  async function bulkGet(request: Request, head = false): Promise<Response> {
-    const route = 'bulk' as const;
+  async function weeklyGet(request: Request, head = false): Promise<Response> {
+    const route = 'weekly-rankings' as const;
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
@@ -152,34 +162,30 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const weeks = await services.repository.readWeeks(
-        ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
+      const weeks = await services.repository.readWeeklyRankings(
+        ACTIVE_CHARACTER_IDS,
         periods.week,
       );
-      return applauseSuccessResponse({
+      const body: ApplauseWeeklyResponse = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
         timezone: 'Asia/Shanghai',
         periods: { week: periods.week },
-        characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-          characterId: character.characterId,
-          name: character.name,
-          week: weeks.get(character.characterId) ?? 0,
+        characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
+          characterId,
+          week: requireSnapshotValue(weeks, characterId),
         })),
-      }, head);
+      };
+      return applauseSuccessResponse(body, head);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
   }
 
-  async function singleGet(request: Request, name: string, head = false): Promise<Response> {
-    const route = 'single' as const;
+  async function rankingsGet(request: Request, head = false): Promise<Response> {
+    const route = 'rankings' as const;
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
-    }
-    const character = getActiveApplauseCharacterByName(name);
-    if (!character) {
-      return applauseErrorResponse({ status: 404, code: 'NOT_FOUND', head });
     }
     const resolved = getServices(deps, route, request.method, head);
     if (resolved instanceof Response) return resolved;
@@ -191,23 +197,25 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const counts = await services.repository.readCharacter(character.characterId, periods);
-      return applauseSuccessResponse({
+      const rankings = await services.repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
+      const body: ApplauseRankingResponse = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
         timezone: 'Asia/Shanghai',
         periods,
-        counts,
-        characterId: character.characterId,
-        name: character.name,
-      }, head);
+        characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
+          characterId,
+          counts: requireSnapshotValue(rankings, characterId),
+        })),
+      };
+      return applauseSuccessResponse(body, head);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
   }
 
   async function post(request: Request): Promise<Response> {
-    const route = 'bulk' as const;
+    const route = 'write' as const;
     const appliedAt = deps.now();
     const parsed = await parseApplausePostRequest(request);
     if (!parsed.ok) {
@@ -251,19 +259,19 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
   }
 
-  return { bulkGet, singleGet, post };
+  return { weeklyGet, rankingsGet, post };
 }
 
 export const applauseHandlers = createApplauseHandlers();
 
 export function applauseMethodNotAllowed(
-  route: ApplauseRouteName,
+  contract: ApplauseMethodContract,
   method: string,
 ): Response {
   return applauseErrorResponse({
     status: 405,
     code: 'METHOD_NOT_ALLOWED',
-    allow: route === 'bulk' ? 'GET, HEAD, POST' : 'GET, HEAD',
+    allow: contract === 'write' ? 'POST' : 'GET, HEAD',
     head: method === 'HEAD',
   });
 }

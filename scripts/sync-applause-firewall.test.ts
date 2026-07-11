@@ -1,0 +1,229 @@
+import {
+  APPLAUSE_FIREWALL_RULES,
+  type FirewallRule,
+} from './applause-firewall-config';
+import {
+  assertFirewallMigrationPreserved,
+  syncApplauseFirewall,
+  type FirewallConfig,
+  type FirewallOverview,
+  type FirewallSyncDependencies,
+} from './sync-applause-firewall';
+
+const UNRELATED_RULE: FirewallRule = {
+  id: 'unrelated-rule',
+  name: 'Unrelated rule',
+  active: true,
+  conditionGroup: [{
+    conditions: [{ type: 'path', op: 'pre', value: '/unrelated' }],
+  }],
+  action: { mitigate: { action: 'deny' } },
+};
+
+function managedRules(): FirewallRule[] {
+  return APPLAUSE_FIREWALL_RULES.map((rule, index) => ({
+    ...rule,
+    id: `managed-${index}`,
+  }));
+}
+
+function config(rules: FirewallRule[]): FirewallConfig {
+  return {
+    id: 'active-config',
+    version: 7,
+    updatedAt: '2026-07-11T00:00:00.000Z',
+    changes: [],
+    ownerId: 'team-owner',
+    projectKey: 'project-key',
+    firewallEnabled: true,
+    crs: { enabled: true },
+    managedRules: { botProtection: 'log' },
+    ips: [{ action: 'deny', value: '192.0.2.1' }],
+    rules,
+  };
+}
+
+function draftConfig(rules: FirewallRule[]): FirewallConfig {
+  return {
+    ...config(rules),
+    id: 'draft-config',
+    version: 'draft',
+    updatedAt: '2026-07-11T00:01:00.000Z',
+    changes: [{ action: 'rules.update', id: 'managed-0' }],
+  };
+}
+
+function overview(
+  active: FirewallConfig,
+  draft: FirewallConfig | null = null,
+): FirewallOverview {
+  return { active, draft };
+}
+
+function dependencies(options: {
+  overviews: FirewallOverview[];
+}): FirewallSyncDependencies & {
+  addRule: jest.Mock;
+  editRule: jest.Mock;
+  publish: jest.Mock;
+  discard: jest.Mock;
+  log: jest.Mock;
+} {
+  return {
+    readOverview: jest.fn()
+      .mockImplementation(() => options.overviews.shift() ?? (() => {
+        throw new Error('Unexpected Firewall overview read');
+      })()),
+    addRule: jest.fn(),
+    editRule: jest.fn(),
+    publish: jest.fn(),
+    discard: jest.fn(),
+    log: jest.fn(),
+  };
+}
+
+describe('applause Firewall synchronization', () => {
+  it('reports managed same-ID migrations during dry-run without staging changes', () => {
+    const currentManaged = managedRules();
+    currentManaged[0] = { ...currentManaged[0], active: false };
+    const deps = dependencies({ overviews: [overview(config(currentManaged))] });
+
+    syncApplauseFirewall(false, deps);
+
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('1 to update'));
+    expect(deps.editRule).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+    expect(deps.publish).not.toHaveBeenCalled();
+  });
+
+  it('edits a drifted managed rule by its existing ID and publishes one verified draft', () => {
+    const desiredManaged = managedRules();
+    const currentManaged = managedRules();
+    currentManaged[0] = { ...currentManaged[0], active: false };
+    const before = config([UNRELATED_RULE, ...currentManaged]);
+    const after = {
+      ...config([UNRELATED_RULE, ...desiredManaged]),
+      id: 'published-config',
+      version: 8,
+      updatedAt: '2026-07-11T00:02:00.000Z',
+    };
+    const draft = draftConfig([UNRELATED_RULE, ...desiredManaged]);
+    const deps = dependencies({
+      overviews: [overview(before), overview(before, draft), overview(after)],
+    });
+
+    syncApplauseFirewall(true, deps);
+
+    expect(deps.editRule).toHaveBeenCalledTimes(1);
+    expect(deps.editRule).toHaveBeenCalledWith('managed-0', APPLAUSE_FIREWALL_RULES[0]);
+    expect(deps.addRule).not.toHaveBeenCalled();
+    expect(deps.publish).toHaveBeenCalledTimes(1);
+    expect(deps.discard).not.toHaveBeenCalled();
+  });
+
+  it('preserves a reordered draft that cannot be proven to contain only owned changes', () => {
+    const desiredManaged = managedRules();
+    const currentManaged = managedRules();
+    currentManaged[0] = { ...currentManaged[0], active: false };
+    const before = config([UNRELATED_RULE, ...currentManaged]);
+    const reorderedDraft = draftConfig([
+      desiredManaged[0],
+      UNRELATED_RULE,
+      ...desiredManaged.slice(1),
+    ]);
+    const deps = dependencies({
+      overviews: [
+        overview(before),
+        overview(before, reorderedDraft),
+        overview(before, reorderedDraft),
+      ],
+    });
+
+    expect(() => syncApplauseFirewall(true, deps)).toThrow(/priority/u);
+    expect(deps.publish).not.toHaveBeenCalled();
+    expect(deps.discard).not.toHaveBeenCalled();
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('preserved'));
+  });
+
+  it('discards a provably owned partial draft when a later in-place edit fails', () => {
+    const desiredManaged = managedRules();
+    const currentManaged = managedRules();
+    currentManaged[0] = { ...currentManaged[0], active: false };
+    currentManaged[1] = { ...currentManaged[1], active: false };
+    const before = config([UNRELATED_RULE, ...currentManaged]);
+    const partialManaged = [...currentManaged];
+    partialManaged[0] = desiredManaged[0];
+    const partialDraft = draftConfig([UNRELATED_RULE, ...partialManaged]);
+    const deps = dependencies({
+      overviews: [overview(before), overview(before, partialDraft)],
+    });
+    deps.editRule.mockImplementation((_id: string, _rule: FirewallRule) => {
+      if (deps.editRule.mock.calls.length === 2) throw new Error('staging failed');
+    });
+
+    expect(() => syncApplauseFirewall(true, deps)).toThrow('staging failed');
+    expect(deps.editRule).toHaveBeenCalledTimes(2);
+    expect(deps.discard).toHaveBeenCalledTimes(1);
+    expect(deps.publish).not.toHaveBeenCalled();
+  });
+
+  it('does not publish or discard a draft with a concurrent unknown top-level change', () => {
+    const desiredManaged = managedRules();
+    const currentManaged = managedRules();
+    currentManaged[0] = { ...currentManaged[0], active: false };
+    const before = config([UNRELATED_RULE, ...currentManaged]);
+    const changedDraft = {
+      ...draftConfig([UNRELATED_RULE, ...desiredManaged]),
+      providerSpecificSetting: { mode: 'changed-concurrently' },
+    };
+    const deps = dependencies({
+      overviews: [
+        overview(before),
+        overview(before, changedDraft),
+        overview(before, changedDraft),
+      ],
+    });
+
+    expect(() => syncApplauseFirewall(true, deps)).toThrow(/setting or rule changed/u);
+    expect(deps.publish).not.toHaveBeenCalled();
+    expect(deps.discard).not.toHaveBeenCalled();
+  });
+
+  it('does not publish or discard a draft with changed unknown non-managed rule fields', () => {
+    const desiredManaged = managedRules();
+    const currentManaged = managedRules();
+    currentManaged[0] = { ...currentManaged[0], active: false };
+    const unrelatedBefore: FirewallRule = {
+      ...UNRELATED_RULE,
+      providerMetadata: { revision: 1 },
+    };
+    const unrelatedChanged: FirewallRule = {
+      ...unrelatedBefore,
+      providerMetadata: { revision: 2 },
+    };
+    const before = config([unrelatedBefore, ...currentManaged]);
+    const changedDraft = draftConfig([unrelatedChanged, ...desiredManaged]);
+    const deps = dependencies({
+      overviews: [
+        overview(before),
+        overview(before, changedDraft),
+        overview(before, changedDraft),
+      ],
+    });
+
+    expect(() => syncApplauseFirewall(true, deps)).toThrow(/setting or rule changed/u);
+    expect(deps.publish).not.toHaveBeenCalled();
+    expect(deps.discard).not.toHaveBeenCalled();
+  });
+
+  it('rejects changes to unrelated Firewall settings or rules', () => {
+    const before = config([UNRELATED_RULE, ...managedRules()]);
+    const changed = config([
+      { ...UNRELATED_RULE, active: false },
+      ...managedRules(),
+    ]);
+
+    expect(() => assertFirewallMigrationPreserved(before, changed))
+      .toThrow(/setting or rule changed/u);
+  });
+});

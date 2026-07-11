@@ -1,10 +1,18 @@
 import {
-  GET,
-  HEAD,
-  OPTIONS,
-  PUT,
+  GET as WRITE_GET,
+  HEAD as WRITE_HEAD,
+  OPTIONS as WRITE_OPTIONS,
+  PUT as WRITE_PUT,
 } from './route';
-import { POST as SINGLE_POST } from '../[name]/applause/route';
+import {
+  GET as RANKINGS_GET,
+  HEAD as RANKINGS_HEAD,
+  POST as RANKINGS_POST,
+} from './rankings/route';
+import {
+  GET as WEEKLY_GET,
+  POST as WEEKLY_POST,
+} from './rankings/weekly/route';
 import { resetApplauseRuntimeForTests } from '../../../../../server/applause/runtime';
 
 describe('applause route integration', () => {
@@ -21,26 +29,60 @@ describe('applause route integration', () => {
     resetApplauseRuntimeForTests();
   });
 
-  it('loads without runtime secrets and fails only the applause API closed', async () => {
-    const response = await GET(new Request('https://example.test/api/v1/characters/applause'));
-    expect(response.status).toBe(503);
-    expect(response.headers.get('Retry-After')).toBe('60');
-    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  it('loads rankings without runtime secrets and fails only the applause API closed', async () => {
+    for (const [handler, url] of [
+      [RANKINGS_GET, 'https://example.test/api/v1/characters/applause/rankings'],
+      [WEEKLY_GET, 'https://example.test/api/v1/characters/applause/rankings/weekly'],
+    ] as const) {
+      const response = await handler(new Request(url));
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Retry-After')).toBe('60');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
   });
 
   it('keeps HEAD bodies empty on a fail-closed response', async () => {
-    const response = await HEAD(new Request('https://example.test/api/v1/characters/applause', { method: 'HEAD' }));
+    const response = await RANKINGS_HEAD(new Request(
+      'https://example.test/api/v1/characters/applause/rankings',
+      { method: 'HEAD' },
+    ));
     expect(response.status).toBe(503);
     expect(await response.text()).toBe('');
   });
 
   it('returns the exact application 405 contract for unsupported methods', async () => {
-    const options = OPTIONS(new Request('https://example.test/api/v1/characters/applause', { method: 'OPTIONS' }));
-    const put = PUT(new Request('https://example.test/api/v1/characters/applause', { method: 'PUT' }));
-    const singlePost = SINGLE_POST(new Request('https://example.test/api/v1/characters/name/applause', { method: 'POST' }));
-    expect(options.status).toBe(405);
-    expect(put.headers.get('Allow')).toBe('GET, HEAD, POST');
-    expect(singlePost.headers.get('Allow')).toBe('GET, HEAD');
+    const writeGet = WRITE_GET(new Request('https://example.test/api/v1/characters/applause'));
+    const writeHead = WRITE_HEAD(new Request(
+      'https://example.test/api/v1/characters/applause',
+      { method: 'HEAD' },
+    ));
+    const writeOptions = WRITE_OPTIONS(new Request(
+      'https://example.test/api/v1/characters/applause',
+      { method: 'OPTIONS' },
+    ));
+    const writePut = WRITE_PUT(new Request(
+      'https://example.test/api/v1/characters/applause',
+      { method: 'PUT' },
+    ));
+    const rankingsPost = RANKINGS_POST(new Request(
+      'https://example.test/api/v1/characters/applause/rankings',
+      { method: 'POST' },
+    ));
+    const weeklyPost = WEEKLY_POST(new Request(
+      'https://example.test/api/v1/characters/applause/rankings/weekly',
+      { method: 'POST' },
+    ));
+
+    for (const response of [writeGet, writeHead, writeOptions, writePut]) {
+      expect(response.status).toBe(405);
+      expect(response.headers.get('Allow')).toBe('POST');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+    expect(await writeHead.text()).toBe('');
+    for (const response of [rankingsPost, weeklyPost]) {
+      expect(response.status).toBe(405);
+      expect(response.headers.get('Allow')).toBe('GET, HEAD');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
   });
 });
-

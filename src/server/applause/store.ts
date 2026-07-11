@@ -86,8 +86,11 @@ export type ApplauseWriteContext = {
 };
 
 export interface ApplauseRepository {
-  readWeeks(characterIds: readonly number[], weekId: string): Promise<Map<number, number>>;
-  readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts>;
+  readWeeklyRankings(characterIds: readonly number[], weekId: string): Promise<Map<number, number>>;
+  readRankings(
+    characterIds: readonly number[],
+    periods: ApplausePeriods,
+  ): Promise<Map<number, ApplauseCounts>>;
   apply(
     increments: readonly ApplauseIncrement[],
     periods: ApplausePeriods,
@@ -139,7 +142,10 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     }
   }
 
-  async readWeeks(characterIds: readonly number[], weekId: string): Promise<Map<number, number>> {
+  async readWeeklyRankings(
+    characterIds: readonly number[],
+    weekId: string,
+  ): Promise<Map<number, number>> {
     return this.execute(async () => {
       const fields = characterIds.map((characterId) => getApplauseWeekField(characterId, weekId));
       const result = fields.length === 0
@@ -156,14 +162,30 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     });
   }
 
-  async readCharacter(characterId: number, periods: ApplausePeriods): Promise<ApplauseCounts> {
+  async readRankings(
+    characterIds: readonly number[],
+    periods: ApplausePeriods,
+  ): Promise<Map<number, ApplauseCounts>> {
     return this.execute(async () => {
-      const fields = getApplauseCountFields(characterId, periods);
-      const result = await this.redis.hmget<Record<string, unknown>>(
-        this.keyspace.counts,
-        ...fields,
-      );
-      return countsFromValues(valuesForFields(result, fields));
+      const fields = characterIds.flatMap((characterId) => (
+        getApplauseCountFields(characterId, periods)
+      ));
+      const result = fields.length === 0
+        ? null
+        : await this.redis.hmget<Record<string, unknown>>(
+          this.keyspace.counts,
+          ...fields,
+        );
+      const rankings = new Map<number, ApplauseCounts>();
+      for (let index = 0; index < characterIds.length; index += 1) {
+        const offset = index * 5;
+        const characterFields = fields.slice(offset, offset + 5);
+        rankings.set(
+          characterIds[index],
+          countsFromValues(valuesForFields(result, characterFields)),
+        );
+      }
+      return rankings;
     });
   }
 

@@ -61,23 +61,12 @@ export const ACTIVE_APPLAUSE_CHARACTERS = Object.freeze(
 );
 
 const charactersById = new Map(APPLAUSE_CHARACTERS.map((character) => [character.characterId, character]));
-const charactersByName = new Map(APPLAUSE_CHARACTERS.map((character) => [character.name, character]));
 
 export function getApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   return charactersById.get(characterId);
-}
-
-export function getApplauseCharacterByName(name: string): ApplauseCharacterIdentity | undefined {
-  return charactersByName.get(name);
 }
 
 export function getActiveApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   const character = getApplauseCharacterById(characterId);
   return character?.status === 'active' ? character : undefined;
 }
-
-export function getActiveApplauseCharacterByName(name: string): ApplauseCharacterIdentity | undefined {
-  const character = getApplauseCharacterByName(name);
-  return character?.status === 'active' ? character : undefined;
-}
-

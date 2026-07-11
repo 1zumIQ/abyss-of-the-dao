@@ -8,17 +8,17 @@ import {
   type ApplausePeriods,
 } from './contracts';
 import {
-  parseApplauseBulkResponse,
-  parseApplauseCharacterResponse,
   parseApplausePostResponse,
+  parseApplauseRankingResponse,
+  parseApplauseWeeklyResponse,
   parseCanonicalIsoTimestamp,
 } from './client-response';
 import { getApplausePeriodEndMs } from './periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getActiveApplauseCharacterById,
-  type ApplauseCharacterIdentity,
 } from './registry';
+import { rankApplauseCounts, rankApplauseDimension } from './ranking';
 import type {
   ApplauseAuthority,
   ApplauseCharacterSnapshot,
@@ -27,6 +27,7 @@ import type {
   ApplauseNotice,
   ApplausePeriodAuthority,
   ApplauseReadState,
+  ApplauseRankingSnapshot,
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
 } from './client-store-contract';
@@ -39,6 +40,7 @@ export type {
   ApplauseNotice,
   ApplausePeriodAuthority,
   ApplauseReadState,
+  ApplauseRankingSnapshot,
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
 } from './client-store-contract';
@@ -190,14 +192,20 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly characterListeners = new Map<number, Set<() => void>>();
   private readonly globalListeners = new Set<() => void>();
   private readonly weeklyRankingListeners = new Set<() => void>();
+  private readonly rankingListeners = new Set<() => void>();
   private readonly characterSnapshotCache = new Map<number, ApplauseCharacterSnapshot>();
   private globalSnapshotCache?: ApplauseGlobalSnapshot;
-  private weeklyRankingSnapshot: ApplauseWeeklyRankingSnapshot = { state: 'idle' };
-  private bulkRequest?: Promise<void>;
-  private readonly singleRequests = new Map<number, Promise<void>>();
-  private bulkFreshDeadlineMono = 0;
-  private bulkConsumerCount = 0;
-  private readonly characterConsumerCounts = new Map<number, number>();
+  private weeklyRankingSnapshot: ApplauseWeeklyRankingSnapshot = {
+    state: 'idle',
+    refreshing: false,
+  };
+  private rankingSnapshot: ApplauseRankingSnapshot = {
+    state: 'idle',
+    refreshing: false,
+  };
+  private weeklyRequest?: Promise<void>;
+  private rankingRequest?: Promise<void>;
+  private weeklyConsumerCount = 0;
   private idleTimer?: Timer;
   private maxTimer?: Timer;
   private cooldownTimer?: Timer;
@@ -251,7 +259,14 @@ export class ApplauseStore implements ApplauseStorePort {
     return () => this.weeklyRankingListeners.delete(listener);
   };
 
+  subscribeRanking = (listener: () => void): (() => void) => {
+    this.rankingListeners.add(listener);
+    return () => this.rankingListeners.delete(listener);
+  };
+
   getWeeklyRankingSnapshot = (): ApplauseWeeklyRankingSnapshot => this.weeklyRankingSnapshot;
+
+  getRankingSnapshot = (): ApplauseRankingSnapshot => this.rankingSnapshot;
 
   getCharacterSnapshot = (characterId: number): ApplauseCharacterSnapshot => {
     const cached = this.characterSnapshotCache.get(characterId);
@@ -306,8 +321,13 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private publishWeeklyRanking(snapshot: ApplauseWeeklyRankingSnapshot): void {
-    this.weeklyRankingSnapshot = snapshot;
+    this.weeklyRankingSnapshot = Object.freeze(snapshot);
     this.weeklyRankingListeners.forEach((listener) => listener());
+  }
+
+  private publishRanking(snapshot: ApplauseRankingSnapshot): void {
+    this.rankingSnapshot = Object.freeze(snapshot);
+    this.rankingListeners.forEach((listener) => listener());
   }
 
   private isWriteDisabled(): boolean {
@@ -391,17 +411,36 @@ export class ApplauseStore implements ApplauseStorePort {
       this.env.monoNow() + SERVICE_COOLDOWN_SECONDS * 1000,
     );
     this.setWriteCooldown(SERVICE_COOLDOWN_SECONDS);
+    this.markWeeklyReadFailed();
+    this.markRankingReadFailed();
     this.emitNotice('点赞失败');
   }
 
-  private markBulkReadFailed(): void {
+  private markWeeklyReadFailed(): void {
     for (const character of ACTIVE_APPLAUSE_CHARACTERS) {
       const entry = this.entry(character.characterId);
       if (currentButtonWeek(entry, this.env.monoNow())) continue;
       entry.readState = 'failed';
       this.notifyCharacter(character.characterId);
     }
-    this.publishWeeklyRanking({ state: 'failed' });
+    const current = this.weeklyRankingSnapshot;
+    if (
+      current.counts
+      && (current.boundaryDeadlineMono ?? 0) > this.env.monoNow()
+    ) {
+      this.publishWeeklyRanking({ ...current, state: 'ready', refreshing: false });
+    } else {
+      this.publishWeeklyRanking({ state: 'failed', refreshing: false });
+    }
+  }
+
+  private markRankingReadFailed(): void {
+    const current = this.rankingSnapshot;
+    if (current.counts) {
+      this.publishRanking({ ...current, state: 'ready', refreshing: false });
+    } else {
+      this.publishRanking({ state: 'failed', refreshing: false });
+    }
   }
 
   private mergeButtonAuthority(entry: CharacterEntry, authority: ApplausePeriodAuthority): void {
@@ -519,34 +558,6 @@ export class ApplauseStore implements ApplauseStorePort {
     this.notifyCharacter(characterId);
   }
 
-  private applySingleGet(
-    character: ApplauseCharacterIdentity,
-    response: ReturnType<typeof parseApplauseCharacterResponse> & {},
-    freshness: Freshness,
-    revisionAtStart: number,
-  ): void {
-    const entry = this.entry(character.characterId);
-    this.mergeStats(entry, response.periods, response.counts, freshness);
-    const buttonAuthority = {
-      value: response.counts.week,
-      periodId: response.periods.week,
-      authorityAtMs: freshness.authorityAtMs,
-      deadlineMono: freshness.periodDeadlinesMono.week,
-      boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
-    };
-    const hasCurrentWeek = buttonAuthority.boundaryDeadlineMono > this.env.monoNow();
-    if (hasCurrentWeek) {
-      if (entry.revision !== revisionAtStart || entry.pending > 0 || entry.inFlight > 0) {
-        this.storeCandidate(entry, buttonAuthority);
-      } else {
-        this.mergeButtonAuthority(entry, buttonAuthority);
-      }
-    }
-    entry.readState = hasCurrentWeek ? 'ready' : 'failed';
-    this.notifyCharacter(character.characterId);
-    this.scheduleWeekBoundary();
-  }
-
   private async activeFetch(input: string, init?: RequestInit): Promise<Response> {
     const controller = new AbortController();
     const timer = this.env.setTimeout(() => controller.abort(), ACTIVE_REQUEST_TIMEOUT_MS);
@@ -595,82 +606,72 @@ export class ApplauseStore implements ApplauseStorePort {
       && this.weeklyRankingSnapshot.boundaryDeadlineMono <= now
     ) {
       rankingExpired = true;
-      this.bulkFreshDeadlineMono = 0;
-      this.publishWeeklyRanking({ state: 'idle' });
+      this.publishWeeklyRanking({ state: 'idle', refreshing: false });
     }
 
-    if (rankingExpired || buttonExpired) {
-      if (this.bulkConsumerCount > 0) {
-        void this.ensureBulk();
-      } else {
-        for (const characterId of this.characterConsumerCounts.keys()) {
-          void this.ensureCharacter(characterId);
-        }
-      }
+    if ((rankingExpired || buttonExpired) && this.weeklyConsumerCount > 0) {
+      void this.ensureWeeklyRanking();
     }
     this.scheduleWeekBoundary();
   }
 
-  registerBulkConsumer = (): (() => void) => {
-    this.bulkConsumerCount += 1;
-    void this.ensureBulk();
+  registerWeeklyConsumer = (): (() => void) => {
+    this.weeklyConsumerCount += 1;
+    void this.ensureWeeklyRanking();
     return () => {
-      this.bulkConsumerCount = Math.max(0, this.bulkConsumerCount - 1);
+      this.weeklyConsumerCount = Math.max(0, this.weeklyConsumerCount - 1);
     };
   };
 
-  registerCharacterConsumer = (characterId: number): (() => void) => {
-    this.characterConsumerCounts.set(characterId, (this.characterConsumerCounts.get(characterId) ?? 0) + 1);
-    void this.ensureCharacter(characterId);
-    return () => {
-      const next = (this.characterConsumerCounts.get(characterId) ?? 1) - 1;
-      if (next > 0) this.characterConsumerCounts.set(characterId, next);
-      else this.characterConsumerCounts.delete(characterId);
-    };
-  };
+  registerCharacterConsumer = (_characterId: number): (() => void) => this.registerWeeklyConsumer();
 
-  ensureBulk = (): Promise<void> => {
-    if (this.bulkFreshDeadlineMono > this.env.monoNow()) return Promise.resolve();
-    if (this.bulkRequest) return this.bulkRequest;
+  ensureWeeklyRanking = (): Promise<void> => {
+    const now = this.env.monoNow();
+    if (
+      (this.weeklyRankingSnapshot.freshDeadlineMono ?? 0) > now
+      && (this.weeklyRankingSnapshot.boundaryDeadlineMono ?? 0) > now
+    ) return Promise.resolve();
+    if (this.weeklyRequest) return this.weeklyRequest;
     if (this.isReadDisabled()) {
-      this.markBulkReadFailed();
+      this.markWeeklyReadFailed();
       return Promise.resolve();
     }
-    this.publishWeeklyRanking({ state: 'loading' });
+
+    this.publishWeeklyRanking(this.weeklyRankingSnapshot.counts
+      ? { ...this.weeklyRankingSnapshot, state: 'ready', refreshing: true }
+      : { state: 'loading', refreshing: false });
     const revisions = new Map(ACTIVE_APPLAUSE_CHARACTERS.map((character) => [
       character.characterId,
       this.entry(character.characterId).revision,
     ]));
     const generation = this.networkGeneration;
-    const request = this.fetchBulk(revisions, generation).finally(() => {
-      if (this.bulkRequest === request) this.bulkRequest = undefined;
+    const request = this.fetchWeekly(revisions, generation).finally(() => {
+      if (this.weeklyRequest === request) this.weeklyRequest = undefined;
     });
-    this.bulkRequest = request;
+    this.weeklyRequest = request;
     return request;
   };
 
-  private async fetchBulk(revisions: Map<number, number>, generation: number): Promise<void> {
+  private async fetchWeekly(revisions: ReadonlyMap<number, number>, generation: number): Promise<void> {
     try {
-      const response = await this.activeFetch('/api/v1/characters/applause');
+      const response = await this.activeFetch('/api/v1/characters/applause/rankings/weekly');
       if (generation !== this.networkGeneration) return;
       if (response.status === 200) {
-        const parsed = parseApplauseBulkResponse(await safeJson(response));
-        if (!parsed) {
-          this.markBulkReadFailed();
+        const parsed = parseApplauseWeeklyResponse(await safeJson(response));
+        const freshness = parsed
+          ? computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env)
+          : null;
+        if (!parsed || !freshness || freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()) {
+          this.markWeeklyReadFailed();
           return;
         }
-        const freshness = computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env);
-        if (
-          !freshness
-          || freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()
-        ) {
-          this.markBulkReadFailed();
-          return;
-        }
-        this.bulkFreshDeadlineMono = freshness.periodDeadlinesMono.week;
-        const counts = new Map<number, number>();
+
+        const counts = new Map(parsed.characters.map((character) => [
+          character.characterId,
+          character.week,
+        ]));
         for (const character of parsed.characters) {
-          counts.set(character.characterId, character.week);
+          if (!getActiveApplauseCharacterById(character.characterId)) continue;
           this.applyGetWeek(
             character.characterId,
             character.week,
@@ -679,109 +680,8 @@ export class ApplauseStore implements ApplauseStorePort {
             revisions.get(character.characterId) ?? 0,
           );
         }
-        this.publishWeeklyRanking({
-          state: 'ready',
-          weekId: parsed.periods.week,
-          counts,
-          authorityAtMs: freshness.authorityAtMs,
-          freshDeadlineMono: freshness.periodDeadlinesMono.week,
-          boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
-        });
+        this.publishNewerWeeklySnapshot(counts, parsed.periods.week, freshness);
         this.scheduleWeekBoundary();
-        return;
-      }
-      if (response.status === 429) {
-        this.setReadCooldown(retryAfterSeconds(
-          response,
-          DEFAULT_RATE_COOLDOWN_SECONDS,
-          this.env.wallNow(),
-          MAX_READ_RETRY_AFTER_SECONDS,
-        ));
-        this.markBulkReadFailed();
-        return;
-      }
-      if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown();
-        this.markBulkReadFailed();
-        return;
-      }
-      this.markBulkReadFailed();
-    } catch {
-      if (generation === this.networkGeneration) this.markBulkReadFailed();
-    }
-  }
-
-  ensureCharacter = async (characterId: number): Promise<void> => {
-    const character = getActiveApplauseCharacterById(characterId);
-    if (!character) return;
-    if (currentButtonWeek(this.entry(characterId), this.env.monoNow())) return;
-    if (this.bulkRequest) {
-      await this.bulkRequest;
-      if (currentButtonWeek(this.entry(characterId), this.env.monoNow())) return;
-    }
-    await this.fetchSingle(character);
-  };
-
-  ensureStats = (characterId: number): Promise<void> => {
-    const character = getActiveApplauseCharacterById(characterId);
-    if (!character) return Promise.resolve();
-    const entry = this.entry(characterId);
-    const now = this.env.monoNow();
-    const hasFreshStats = Boolean(
-      entry.statsTotal
-      && entry.statsTotal.deadlineMono > now
-      && APPLAUSE_PERIOD_KEYS.every((period) => (entry.periods[period]?.deadlineMono ?? 0) > now),
-    );
-    return hasFreshStats ? Promise.resolve() : this.fetchSingle(character);
-  };
-
-  private fetchSingle(character: ApplauseCharacterIdentity): Promise<void> {
-    const existing = this.singleRequests.get(character.characterId);
-    if (existing) return existing;
-    const entry = this.entry(character.characterId);
-    if (this.isReadDisabled()) {
-      entry.readState = 'failed';
-      this.notifyCharacter(character.characterId);
-      return Promise.resolve();
-    }
-    const revision = entry.revision;
-    const generation = this.networkGeneration;
-    entry.readState = 'loading';
-    this.notifyCharacter(character.characterId);
-    const request = this.fetchSingleNetwork(character, revision, generation).finally(() => {
-      if (this.singleRequests.get(character.characterId) === request) {
-        this.singleRequests.delete(character.characterId);
-      }
-    });
-    this.singleRequests.set(character.characterId, request);
-    return request;
-  }
-
-  private async fetchSingleNetwork(
-    character: ApplauseCharacterIdentity,
-    revision: number,
-    generation: number,
-  ): Promise<void> {
-    const entry = this.entry(character.characterId);
-    try {
-      const response = await this.activeFetch(
-        `/api/v1/characters/${encodeURIComponent(character.name)}/applause`,
-      );
-      if (generation !== this.networkGeneration) return;
-      if (response.status === 200) {
-        const parsed = parseApplauseCharacterResponse(await safeJson(response), character);
-        if (!parsed) {
-          entry.readState = 'failed';
-          this.notifyCharacter(character.characterId);
-          return;
-        }
-        const freshness = computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env);
-        if (!freshness) {
-          entry.readState = 'failed';
-          this.notifyCharacter(character.characterId);
-          return;
-        }
-        this.applySingleGet(character, parsed, freshness, revision);
         return;
       }
       if (response.status === 429) {
@@ -793,13 +693,143 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown();
+        return;
       }
-      entry.readState = 'failed';
-      this.notifyCharacter(character.characterId);
+      this.markWeeklyReadFailed();
     } catch {
+      if (generation === this.networkGeneration) this.markWeeklyReadFailed();
+    }
+  }
+
+  private publishNewerWeeklySnapshot(
+    counts: ReadonlyMap<number, number>,
+    weekId: string,
+    freshness: Freshness,
+  ): void {
+    const currentAuthorityAtMs = this.weeklyRankingSnapshot.authorityAtMs;
+    if (currentAuthorityAtMs === undefined || freshness.authorityAtMs > currentAuthorityAtMs) {
+      this.publishWeeklyRanking({
+        state: 'ready',
+        refreshing: false,
+        weekId,
+        counts,
+        rankings: rankApplauseDimension(counts),
+        authorityAtMs: freshness.authorityAtMs,
+        freshDeadlineMono: freshness.periodDeadlinesMono.week,
+        boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
+      });
+    } else if (this.weeklyRankingSnapshot.refreshing) {
+      this.publishWeeklyRanking({ ...this.weeklyRankingSnapshot, refreshing: false });
+    }
+  }
+
+  ensureRankings = (): Promise<void> => {
+    const now = this.env.monoNow();
+    if (
+      (this.rankingSnapshot.freshDeadlineMono ?? 0) > now
+      && APPLAUSE_PERIOD_KEYS.every((period) => (
+        (this.rankingSnapshot.periodBoundaryDeadlinesMono?.[period] ?? 0) > now
+      ))
+    ) return Promise.resolve();
+    if (this.rankingRequest) return this.rankingRequest;
+    if (this.isReadDisabled()) {
+      this.markRankingReadFailed();
+      return Promise.resolve();
+    }
+
+    this.publishRanking(this.rankingSnapshot.counts
+      ? { ...this.rankingSnapshot, state: 'ready', refreshing: true }
+      : { state: 'loading', refreshing: false });
+    const revisions = new Map(ACTIVE_APPLAUSE_CHARACTERS.map((character) => [
+      character.characterId,
+      this.entry(character.characterId).revision,
+    ]));
+    const generation = this.networkGeneration;
+    const request = this.fetchRankings(revisions, generation).finally(() => {
+      if (this.rankingRequest === request) this.rankingRequest = undefined;
+    });
+    this.rankingRequest = request;
+    return request;
+  };
+
+  private async fetchRankings(revisions: ReadonlyMap<number, number>, generation: number): Promise<void> {
+    try {
+      const response = await this.activeFetch('/api/v1/characters/applause/rankings');
       if (generation !== this.networkGeneration) return;
-      entry.readState = 'failed';
-      this.notifyCharacter(character.characterId);
+      if (response.status === 200) {
+        const parsed = parseApplauseRankingResponse(await safeJson(response));
+        const freshness = parsed
+          ? computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env)
+          : null;
+        if (!parsed || !freshness) {
+          this.markRankingReadFailed();
+          return;
+        }
+
+        const counts = new Map(parsed.characters.map((character) => [
+          character.characterId,
+          Object.freeze({ ...character.counts }),
+        ]));
+        for (const character of parsed.characters) {
+          if (!getActiveApplauseCharacterById(character.characterId)) continue;
+          const entry = this.entry(character.characterId);
+          this.mergeStats(entry, parsed.periods, character.counts, freshness);
+          this.applyGetWeek(
+            character.characterId,
+            character.counts.week,
+            parsed.periods.week,
+            freshness,
+            revisions.get(character.characterId) ?? 0,
+          );
+        }
+
+        if (
+          this.rankingSnapshot.authorityAtMs === undefined
+          || freshness.authorityAtMs > this.rankingSnapshot.authorityAtMs
+        ) {
+          this.publishRanking({
+            state: 'ready',
+            refreshing: false,
+            periods: Object.freeze({ ...parsed.periods }),
+            counts,
+            rankings: rankApplauseCounts(counts),
+            authorityAtMs: freshness.authorityAtMs,
+            freshDeadlineMono: freshness.totalDeadlineMono,
+            periodBoundaryDeadlinesMono: Object.freeze({
+              ...freshness.periodBoundaryDeadlinesMono,
+            }),
+          });
+        } else if (this.rankingSnapshot.refreshing) {
+          this.publishRanking({ ...this.rankingSnapshot, refreshing: false });
+        }
+
+        if (freshness.periodBoundaryDeadlinesMono.week > this.env.monoNow()) {
+          this.publishNewerWeeklySnapshot(
+            new Map(parsed.characters.map((character) => [
+              character.characterId,
+              character.counts.week,
+            ])),
+            parsed.periods.week,
+            freshness,
+          );
+        }
+        this.scheduleWeekBoundary();
+        return;
+      }
+      if (response.status === 429) {
+        this.setReadCooldown(retryAfterSeconds(
+          response,
+          DEFAULT_RATE_COOLDOWN_SECONDS,
+          this.env.wallNow(),
+          MAX_READ_RETRY_AFTER_SECONDS,
+        ));
+      } else if (isServiceStatus(response.status)) {
+        this.enterServiceCooldown();
+        return;
+      }
+      this.markRankingReadFailed();
+    } catch {
+      if (generation === this.networkGeneration) this.markRankingReadFailed();
     }
   }
 
