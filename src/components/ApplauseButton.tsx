@@ -27,7 +27,7 @@ import {
 import {
   useApplauseCharacter,
   useApplauseStore,
-  useApplauseWeeklyConsumer,
+  useApplauseWeeklyRanking,
 } from './ApplauseProvider';
 import {
   ApplauseCountPopover,
@@ -81,7 +81,7 @@ export function ApplauseButton({
 }) {
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
-  const weeklyRanking = useApplauseWeeklyConsumer();
+  const weeklyRanking = useApplauseWeeklyRanking();
   const display = useMemo(() => getApplauseDisplayValue({
     displayWeek: snapshot.displayWeek,
     optimisticDelta: snapshot.optimisticDelta,

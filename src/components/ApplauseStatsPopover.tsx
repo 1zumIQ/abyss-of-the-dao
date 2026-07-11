@@ -22,7 +22,7 @@ import {
   useApplauseCharacter,
   useApplauseRanking,
   useApplauseStore,
-  useApplauseWeeklyConsumer,
+  useApplauseWeeklyRanking,
 } from './ApplauseProvider';
 import {
   ApplauseRankBadge,
@@ -83,7 +83,7 @@ export function ApplauseStatsPopover({
 }) {
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
-  const weeklyRanking = useApplauseWeeklyConsumer();
+  const weeklyRanking = useApplauseWeeklyRanking();
   const ranking = useApplauseRanking();
   const [internalOpen, setInternalOpen] = useState(false);
   const [portalRoot, setPortalRoot] = useState<HTMLElement>();

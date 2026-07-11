@@ -118,13 +118,31 @@ export function useApplauseGlobal(): ApplauseGlobalSnapshot {
   );
 }
 
-export function useApplauseWeeklyConsumer(): ApplauseWeeklyRankingSnapshot {
+/**
+ * Passive weekly snapshot for badges/UI. Does not register fetch ownership.
+ * Prefer this on virtualized leaves (cards, stats triggers). Pair with a shell
+ * owner — gallery root via `useApplauseWeeklyConsumer`, detail/modal via
+ * `useApplauseCharacter` + `useApplauseCharacterConsumer`.
+ */
+export function useApplauseWeeklyRanking(): ApplauseWeeklyRankingSnapshot {
   const store = useApplauseStore();
-  const snapshot = useSyncExternalStore(
+  return useSyncExternalStore(
     store.subscribeWeeklyRanking,
     store.getWeeklyRankingSnapshot,
     store.getWeeklyRankingSnapshot,
   );
+}
+
+/**
+ * Active weekly consumer for shells that own fetch lifecycle (e.g. gallery root).
+ * Composes the passive snapshot hook so shells get data + ownership in one call;
+ * the extra `useApplauseStore()` from composition is intentional and cheap.
+ * Character detail/modal shells instead pair `useApplauseCharacter` with
+ * side-effect-only `useApplauseCharacterConsumer` (no combined return).
+ */
+export function useApplauseWeeklyConsumer(): ApplauseWeeklyRankingSnapshot {
+  const snapshot = useApplauseWeeklyRanking();
+  const store = useApplauseStore();
   useEffect(() => {
     return store.registerWeeklyConsumer();
   }, [store]);
@@ -140,6 +158,12 @@ export function useApplauseRanking(): ApplauseRankingSnapshot {
   );
 }
 
+/**
+ * Registers character-scoped fetch ownership (currently weekly ranking).
+ * Side-effect only — read snapshots via `useApplauseCharacter` /
+ * `useApplauseWeeklyRanking`. Differs from `useApplauseWeeklyConsumer`, which
+ * returns the weekly snapshot for gallery shells that need both in one hook.
+ */
 export function useApplauseCharacterConsumer(characterId: number): void {
   const store = useApplauseStore();
   useEffect(() => {
