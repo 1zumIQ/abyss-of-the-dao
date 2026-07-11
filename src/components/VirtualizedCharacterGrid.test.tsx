@@ -64,7 +64,9 @@ function installLayoutMocks(initialGridWidth = 1248) {
         if (property === '--character-grid-card-min') return '11.125rem';
         if (property === '--character-grid-gap') return '1rem';
         if (property === '--character-card-body-height') return '8.5rem';
-        if (property === '--featured-row-chrome-block-size') return '2.125rem';
+        if (property === '--featured-row-padding-block-start') return '1.125rem';
+        if (property === '--featured-row-padding-block-end') return '0.5rem';
+        if (property === '--featured-row-chrome-block-size') return '1.625rem';
       }
 
       return '';
@@ -373,7 +375,8 @@ describe('VirtualizedCharacterGrid', () => {
         | MockWindowVirtualizerOptions
         | undefined;
 
-      expect(latestOptions?.estimateSize(0)).toBe(461);
+      // 427 card + 1.625rem chrome (1.125 start + 0.5 end); gap is separate.
+      expect(latestOptions?.estimateSize(0)).toBe(453);
       expect(latestOptions?.estimateSize(1)).toBe(427);
     });
 
@@ -400,7 +403,7 @@ describe('VirtualizedCharacterGrid', () => {
       | MockWindowVirtualizerOptions
       | undefined;
 
-    expect(firstFrozenOptions?.estimateSize(0)).toBe(461);
+    expect(firstFrozenOptions?.estimateSize(0)).toBe(453);
     expect(firstFrozenOptions?.estimateSize(1)).toBe(427);
     expect(onColumnCountChange).toHaveBeenCalledWith(6);
   });

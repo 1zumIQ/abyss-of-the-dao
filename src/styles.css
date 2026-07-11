@@ -1499,7 +1499,20 @@ img {
   --character-grid-card-min: 11.125rem;
   --character-grid-gap: 1rem;
   --character-card-body-height: 8.5rem;
-  --featured-row-chrome-block-size: 2.125rem;
+  /*
+   * Featured-row chrome geometry (single source of truth):
+   * - Frame inset is internal space between the gold border and cards.
+   * - Block padding is the only in-flow chrome; inter-row spacing is solely
+   *   --character-grid-gap (never double-count bottom pad + gap).
+   * - chrome-block-size = padding-start + padding-end (virtualizer estimate).
+   */
+  --featured-frame-inset-block: 0.5rem;
+  --featured-frame-outset-inline: 0.5rem;
+  --featured-row-padding-block-start: 1.125rem;
+  /* Keep equal to inset-block so the frame bottom sits on the row edge. */
+  --featured-row-padding-block-end: 0.5rem;
+  /* start + end; virtualizer estimate extra. Do not include --character-grid-gap. */
+  --featured-row-chrome-block-size: 1.625rem;
   position: relative;
   width: 100%;
 }
@@ -1556,13 +1569,24 @@ img {
 }
 
 .c-character-virtual-grid__row-grid--featured {
-  padding-block: calc(var(--featured-row-chrome-block-size) - 1rem) 1rem;
+  /* In-flow chrome only. Row-to-row pitch uses --character-grid-gap. */
+  padding-block:
+    var(--featured-row-padding-block-start)
+    var(--featured-row-padding-block-end);
 }
 
 .c-character-virtual-grid__row-grid--featured::before {
   content: "";
   position: absolute;
-  inset: 0.5rem -0.5rem 0.5rem;
+  /*
+   * Top: inset leaves room for the flame on the border.
+   * Bottom: 0 so the border sits on the row edge — outer clearance is the
+   * shared grid gap, matching non-featured rows.
+   */
+  inset:
+    var(--featured-frame-inset-block)
+    calc(-1 * var(--featured-frame-outset-inline))
+    0;
   border: 0.0625rem solid rgba(228, 200, 120, 0.46);
   border-radius: calc(var(--radius) + 0.25rem);
   box-shadow:
@@ -1574,8 +1598,8 @@ img {
 .c-character-virtual-grid__featured-label {
   position: absolute;
   z-index: var(--z-local-fg);
-  /* Center on the featured frame's top border (matches ::before top inset). */
-  top: 0.5rem;
+  /* Vertically center the flame on the frame's top border. */
+  top: var(--featured-frame-inset-block);
   left: 0.375rem;
   transform: translateY(-50%);
   display: inline-flex;
@@ -1583,7 +1607,7 @@ img {
   justify-content: center;
   padding: 0;
   color: rgba(228, 200, 120, 0.88);
-  /* No rectangular patch: page-bg halo follows the flame silhouette. */
+  /* Soft page-bg halo follows the flame silhouette (no rectangular patch). */
   background: transparent;
   line-height: 1;
   pointer-events: none;
