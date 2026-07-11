@@ -2520,10 +2520,14 @@ img {
 }
 
 .c-applause-stats-popover__row {
+  /* label(2.25) + gap(0.3125) + badge(1.125) = 3.6875 | count */
+  --stats-label-width: 2.25rem;
+  --stats-badge-slot: 1.125rem;
+  --stats-label-badge-gap: 0.3125rem;
   display: grid;
   grid-template-columns: 3.6875rem minmax(0, 1fr);
   align-items: center;
-  gap: 0.3125rem;
+  column-gap: 0.3125rem;
   min-height: 1.625rem;
   padding: 0.1875rem 0.125rem;
 }
@@ -2535,9 +2539,9 @@ img {
 
 .c-applause-stats-popover__row dt {
   display: grid;
-  grid-template-columns: 2.25rem 1.125rem;
+  grid-template-columns: var(--stats-label-width) var(--stats-badge-slot);
   align-items: center;
-  gap: 0.3125rem;
+  column-gap: var(--stats-label-badge-gap);
   color: rgba(190, 180, 157, 0.84);
   font-size: 0.6875rem;
   font-weight: 520;
@@ -2546,18 +2550,25 @@ img {
 }
 
 .c-applause-stats-popover__label {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--stats-badge-slot);
   white-space: nowrap;
 }
 
 .c-applause-stats-popover__rank-logo-slot {
   display: grid;
-  align-items: center;
-  justify-content: center;
   place-items: center;
-  gap: 0.25rem;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  justify-self: stretch;
+  inline-size: var(--stats-badge-slot);
+  block-size: var(--stats-badge-slot);
+  overflow: visible;
   pointer-events: none;
+}
+
+.c-applause-stats-popover__rank-logo-slot .c-applause-rank-badge {
+  /* Compact badge fills the reserved slot so every row shares one centerline. */
+  --rank-badge-size: var(--stats-badge-slot);
 }
 
 .c-applause-stats-popover__rank-number {
@@ -2571,7 +2582,11 @@ img {
 }
 
 .c-applause-stats-popover__row dd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   min-width: 0;
+  min-block-size: var(--stats-badge-slot);
   overflow-wrap: anywhere;
   text-align: right;
   color: rgba(242, 234, 216, 0.94);
@@ -2579,7 +2594,7 @@ img {
   font-variant-numeric: tabular-nums;
   font-weight: 680;
   letter-spacing: 0.015em;
-  line-height: 1.2;
+  line-height: 1;
 }
 
 .c-applause-stats-popover__row--featured {
@@ -2603,6 +2618,7 @@ img {
 }
 
 .c-applause-stats-popover__row--total {
+  /* Same label|badge start as period rows; extra track room for optional #rank. */
   grid-template-columns: 5.375rem minmax(0, 1fr);
   margin-top: 0.125rem;
   padding-top: 0.375rem;
@@ -2611,15 +2627,21 @@ img {
 }
 
 .c-applause-stats-popover__row--total dt {
-  grid-template-columns: 2.25rem minmax(2.25rem, max-content);
-  gap: 0.1875rem;
+  /* Keep badge column origin identical to period rows (same gap). */
+  grid-template-columns: var(--stats-label-width) minmax(var(--stats-badge-slot), max-content);
+  column-gap: var(--stats-label-badge-gap);
   color: rgba(228, 200, 120, 0.78);
 }
 
 .c-applause-stats-popover__row--total .c-applause-stats-popover__rank-logo-slot {
   display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  justify-self: start;
   inline-size: auto;
-  min-inline-size: 1.125rem;
+  min-inline-size: var(--stats-badge-slot);
+  block-size: var(--stats-badge-slot);
 }
 
 .c-applause-stats-popover__row--total dd {
