@@ -32,6 +32,7 @@ type GridMetrics = {
   columns: number;
   gapPx: number;
   rowHeightPx: number;
+  /** In-flow featured chrome only (padding-start + padding-end). Inter-row pitch uses gapPx. */
   featuredRowChromePx: number;
   scrollMargin: number;
 };
@@ -73,7 +74,11 @@ const RESPONSIVE_SKELETON_CARD_COUNT = 8;
 const DEFAULT_GRID_CARD_MIN_REM = 11.125;
 const DEFAULT_GRID_GAP_REM = 1;
 const DEFAULT_CARD_BODY_HEIGHT_REM = 8.5;
-const DEFAULT_FEATURED_ROW_CHROME_REM = 2.125;
+/** Matches --featured-row-padding-block-start */
+const DEFAULT_FEATURED_PADDING_START_REM = 1.125;
+/** Matches --featured-row-padding-block-end / --featured-frame-inset-block */
+const DEFAULT_FEATURED_PADDING_END_REM = 0.5;
+const DEFAULT_FEATURED_ROW_CHROME_REM = DEFAULT_FEATURED_PADDING_START_REM + DEFAULT_FEATURED_PADDING_END_REM;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -120,6 +125,25 @@ function readCssLength(style: CSSStyleDeclaration, property: string, fallbackRem
   return parseCssLength(style.getPropertyValue(property), fallbackRem * getRootFontSize());
 }
 
+/**
+ * Featured chrome is the sum of in-flow block paddings only.
+ * Inter-row spacing is owned exclusively by --character-grid-gap so featured
+ * rows share the same pitch as ordinary rows.
+ */
+function measureFeaturedRowChromePx(style: CSSStyleDeclaration): number {
+  const paddingStartPx = readCssLength(
+    style,
+    '--featured-row-padding-block-start',
+    DEFAULT_FEATURED_PADDING_START_REM,
+  );
+  const paddingEndPx = readCssLength(
+    style,
+    '--featured-row-padding-block-end',
+    DEFAULT_FEATURED_PADDING_END_REM,
+  );
+  return paddingStartPx + paddingEndPx;
+}
+
 function chunkCharacters(characters: CharacterRecord[], columns: number): CharacterRecord[][] {
   const rows: CharacterRecord[][] = [];
   const safeColumns = Math.max(1, columns);
@@ -145,6 +169,34 @@ function buildGridRows(
   return includeLoadingRow
     ? [{ kind: 'loading' }, ...characterRows]
     : characterRows;
+}
+
+function resolveFeaturedCountForRow(
+  row: GridRow,
+  featuredRow: GalleryFeaturedRow | undefined,
+): number | undefined {
+  if (row.kind !== 'characters' || row.characterRowIndex !== 0) return undefined;
+  if (featuredRow?.state !== 'ready' || featuredRow.count <= 0) return undefined;
+  return featuredRow.count;
+}
+
+function isFeaturedCharacterRow(
+  row: GridRow | undefined,
+  hasFeaturedCharacterRow: boolean,
+): boolean {
+  return Boolean(
+    hasFeaturedCharacterRow
+    && row?.kind === 'characters'
+    && row.characterRowIndex === 0,
+  );
+}
+
+function FeaturedRowMarker() {
+  return (
+    <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
+      <Flame aria-hidden="true" />
+    </span>
+  );
 }
 
 function CharacterRowGrid({
@@ -180,11 +232,7 @@ function CharacterRowGrid({
       aria-label={isFeatured ? `本周热榜，共 ${confirmedFeaturedCount} 位人物` : undefined}
       aria-hidden={isLoading ? 'true' : undefined}
     >
-      {isFeatured ? (
-        <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
-          <Flame aria-hidden="true" />
-        </span>
-      ) : null}
+      {isFeatured ? <FeaturedRowMarker /> : null}
 
       {isLoading
         ? Array.from({
@@ -226,11 +274,7 @@ function measureGrid(element: HTMLElement): GridMetrics {
   const gapPx = readCssLength(style, '--character-grid-gap', DEFAULT_GRID_GAP_REM);
   const cardMinPx = readCssLength(style, '--character-grid-card-min', DEFAULT_GRID_CARD_MIN_REM);
   const bodyHeightPx = readCssLength(style, '--character-card-body-height', DEFAULT_CARD_BODY_HEIGHT_REM);
-  const featuredRowChromePx = readCssLength(
-    style,
-    '--featured-row-chrome-block-size',
-    DEFAULT_FEATURED_ROW_CHROME_REM,
-  );
+  const featuredRowChromePx = measureFeaturedRowChromePx(style);
   const columns = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
   const cardWidth = Math.max(cardMinPx, (width - gapPx * (columns - 1)) / columns);
   const measuredCardHeight = element.querySelector<HTMLElement>('.c-character-card')?.getBoundingClientRect().height;
@@ -323,10 +367,9 @@ export function VirtualizedCharacterGrid({
     count: rows.length,
     estimateSize: (index) => {
       const row = rows[index];
-      const isFeaturedCharacterRow = hasFeaturedCharacterRow
-        && row?.kind === 'characters'
-        && row.characterRowIndex === 0;
-      return metrics.rowHeightPx + (isFeaturedCharacterRow ? metrics.featuredRowChromePx : 0);
+      return metrics.rowHeightPx + (isFeaturedCharacterRow(row, hasFeaturedCharacterRow)
+        ? metrics.featuredRowChromePx
+        : 0);
     },
     gap: metrics.gapPx,
     getItemKey: (index) => {
@@ -382,9 +425,7 @@ export function VirtualizedCharacterGrid({
               row={row}
               columns={metrics.columns}
               columnsMeasured={columnsMeasured}
-              featuredCount={row.kind === 'characters' && row.characterRowIndex === 0 && featuredRow?.state === 'ready'
-                ? featuredRow.count
-                : undefined}
+              featuredCount={resolveFeaturedCountForRow(row, featuredRow)}
               version={version}
               favoriteNames={favoriteNames}
               onToggleFavorite={onToggleFavorite}
@@ -429,9 +470,7 @@ export function VirtualizedCharacterGrid({
                 row={row}
                 columns={metrics.columns}
                 columnsMeasured={columnsMeasured}
-                featuredCount={row.kind === 'characters' && row.characterRowIndex === 0 && featuredRow?.state === 'ready'
-                  ? featuredRow.count
-                  : undefined}
+                featuredCount={resolveFeaturedCountForRow(row, featuredRow)}
                 version={version}
                 favoriteNames={favoriteNames}
                 onToggleFavorite={onToggleFavorite}
