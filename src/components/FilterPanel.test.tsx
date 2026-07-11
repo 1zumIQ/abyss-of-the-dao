@@ -5,8 +5,8 @@ import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '../domain/character'
 import { FilterPanel } from './FilterPanel';
 
 describe('FilterPanel', () => {
-  it('places the weekly sort switch between portrait default and favorites-only', () => {
-    const onWeeklySortEnabledChange = jest.fn();
+  it('places the ranked sort switch between portrait default and favorites-only', () => {
+    const onRankedSortEnabledChange = jest.fn();
     render(
       <FilterPanel
         query=""
@@ -21,9 +21,9 @@ describe('FilterPanel', () => {
         onAffiliationsChange={jest.fn()}
         favoritesOnly={false}
         onFavoritesOnlyChange={jest.fn()}
-        weeklySortEnabled={false}
-        weeklySortState="ready"
-        onWeeklySortEnabledChange={onWeeklySortEnabledChange}
+        rankedSortEnabled={false}
+        rankingState="ready"
+        onRankedSortEnabledChange={onRankedSortEnabledChange}
         defaultPortraitVariant="male"
         onDefaultPortraitVariantChange={jest.fn()}
         hasPortraitVariants
@@ -31,28 +31,29 @@ describe('FilterPanel', () => {
         onVersionChange={jest.fn()}
         totalCount={166}
         resultCount={166}
+        activeFilterCount={0}
         onResetFilters={jest.fn()}
       />,
     );
 
     const portraitToggle = screen.getByRole('button', { name: '立绘默认显示男版' });
-    const weeklySortToggle = screen.getByRole('switch', { name: '按本周热度排序' });
+    const rankedSortToggle = screen.getByRole('switch', { name: '按相关性、本周热度、境界和中文名排序' });
     const favoritesToggle = document.getElementById('toolbar-favorites-only');
 
     expect(portraitToggle).toHaveTextContent('♂');
-    expect(weeklySortToggle).toHaveAttribute('aria-checked', 'false');
+    expect(rankedSortToggle).toHaveAttribute('aria-checked', 'false');
     expect(favoritesToggle).not.toBeNull();
     expect(
-      portraitToggle.compareDocumentPosition(weeklySortToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+      portraitToggle.compareDocumentPosition(rankedSortToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      weeklySortToggle.compareDocumentPosition(favoritesToggle!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      rankedSortToggle.compareDocumentPosition(favoritesToggle!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
-  it('keeps an unavailable active weekly switch operable for turning off', async () => {
+  it('keeps an unavailable active ranked switch operable for turning off', async () => {
     const user = userEvent.setup();
-    const onWeeklySortEnabledChange = jest.fn();
+    const onRankedSortEnabledChange = jest.fn();
     render(
       <FilterPanel
         query=""
@@ -67,9 +68,9 @@ describe('FilterPanel', () => {
         onAffiliationsChange={jest.fn()}
         favoritesOnly={false}
         onFavoritesOnlyChange={jest.fn()}
-        weeklySortEnabled
-        weeklySortState="failed"
-        onWeeklySortEnabledChange={onWeeklySortEnabledChange}
+        rankedSortEnabled
+        rankingState="failed"
+        onRankedSortEnabledChange={onRankedSortEnabledChange}
         defaultPortraitVariant="male"
         onDefaultPortraitVariantChange={jest.fn()}
         hasPortraitVariants
@@ -77,11 +78,12 @@ describe('FilterPanel', () => {
         onVersionChange={jest.fn()}
         totalCount={166}
         resultCount={166}
+        activeFilterCount={0}
         onResetFilters={jest.fn()}
       />,
     );
 
-    const toggle = screen.getByRole('switch', { name: '按本周热度排序' });
+    const toggle = screen.getByRole('switch', { name: '按相关性、本周热度、境界和中文名排序' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).toHaveAttribute('title', '本周热度暂不可用');
     expect(screen.getByText('本周热度暂不可用')).toHaveClass('sr-only');
@@ -89,7 +91,7 @@ describe('FilterPanel', () => {
     expect(screen.queryByText('1 项筛选')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();
     await user.click(toggle);
-    expect(onWeeklySortEnabledChange).toHaveBeenCalledWith(false);
+    expect(onRankedSortEnabledChange).toHaveBeenCalledWith(false);
   });
 
   it('embeds reset at the end of search only when search or filters are active', async () => {
@@ -108,9 +110,9 @@ describe('FilterPanel', () => {
       onAffiliationsChange: jest.fn(),
       favoritesOnly: false,
       onFavoritesOnlyChange: jest.fn(),
-      weeklySortEnabled: false,
-      weeklySortState: 'ready',
-      onWeeklySortEnabledChange: jest.fn(),
+      rankedSortEnabled: false,
+      rankingState: 'ready',
+      onRankedSortEnabledChange: jest.fn(),
       defaultPortraitVariant: 'male',
       onDefaultPortraitVariantChange: jest.fn(),
       hasPortraitVariants: true,
@@ -118,13 +120,14 @@ describe('FilterPanel', () => {
       onVersionChange: jest.fn(),
       totalCount: 166,
       resultCount: 166,
+      activeFilterCount: 0,
       onResetFilters,
     } satisfies ComponentProps<typeof FilterPanel>;
     const { rerender } = render(<FilterPanel {...defaultProps} />);
 
     expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();
 
-    rerender(<FilterPanel {...defaultProps} query="林" resultCount={1} />);
+    rerender(<FilterPanel {...defaultProps} query="林" resultCount={1} activeFilterCount={1} />);
 
     const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
     const searchGroup = searchbox.closest('[data-slot="input-group"]');
@@ -136,7 +139,7 @@ describe('FilterPanel', () => {
     await user.click(resetButton);
     expect(onResetFilters).toHaveBeenCalledTimes(1);
 
-    rerender(<FilterPanel {...defaultProps} favoritesOnly resultCount={2} />);
+    rerender(<FilterPanel {...defaultProps} favoritesOnly resultCount={2} activeFilterCount={1} />);
     expect(within(searchGroup as HTMLElement).getByRole('button', { name: '重置' })).toBeInTheDocument();
   });
 });

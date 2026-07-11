@@ -109,12 +109,12 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('display: flex;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('align-items: center;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('justify-content: space-between;');
-    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__portrait-default,\n.c-filter-panel__weekly-sort,\n.c-filter-panel__favorites');
+    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__portrait-default,\n.c-filter-panel__ranked-sort,\n.c-filter-panel__favorites');
     expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default').join('\n')).toContain('white-space: nowrap;');
     expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default').join('\n')).toContain('min-height: 1.875rem;');
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
-    expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__weekly-sort svg,\n.c-filter-panel__favorites svg');
+    expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__ranked-sort svg,\n.c-filter-panel__favorites svg');
     expect(readRule('.c-filter-panel__search-reset-addon')).toContain('padding-right: 0.4375rem;');
     expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
   });
@@ -214,12 +214,23 @@ describe('styles', () => {
   it('lays out the virtualized character grid with responsive units', () => {
     expect(readRule('.c-character-virtual-grid')).toContain('--character-grid-card-min: 11.125rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('--character-grid-gap: 1rem;');
+    expect(readRule('.c-character-virtual-grid')).toContain('--featured-row-chrome-block-size: 1.375rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__spacer')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__row')).toContain('position: absolute;');
     expect(readRule('.c-character-virtual-grid__row')).toContain('transform: translateY(var(--virtual-row-start));');
+    expect(readRule('.c-character-virtual-grid--static')).toContain('display: grid;');
+    expect(readRule('.c-character-virtual-grid__static-row')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__row-grid')).toContain('grid-template-columns: repeat(var(--virtual-grid-columns), minmax(0, 1fr));');
     expect(readRule('.c-character-virtual-grid__row-grid')).toContain('gap: var(--character-grid-gap);');
+    expect(readRule('.c-character-virtual-grid__row-grid--featured::before')).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.46);');
+    expect(readRule('.c-character-virtual-grid__row-grid--featured::before')).toContain('inset: 0.4375rem -0.5rem 0.25rem;');
+    expect(readRule('.c-character-virtual-grid__row-grid--featured')).toContain('padding-block: calc(var(--featured-row-chrome-block-size) - 0.5rem) 0.5rem;');
+    expect(readRule('.c-character-virtual-grid__featured-label')).toContain('background: var(--bg);');
+    expect(readRule('.c-character-virtual-grid__row-grid--loading')).toContain('pointer-events: none;');
+    expect(readRule('.c-character-virtual-grid__row-grid--unmeasured')).toContain('grid-template-columns: repeat(auto-fill, minmax(var(--character-grid-card-min), 1fr));');
+    expect(readRule('.c-character-virtual-grid__row-grid--unmeasured')).toContain('grid-auto-flow: column;');
+    expect(readRule('.c-character-virtual-grid__row-grid--unmeasured')).toContain('overflow: clip;');
 
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.c-character-virtual-grid')).toContain('--character-grid-card-min: 9.0625rem;');

@@ -2,9 +2,17 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterPrefetchTrigger } from './CharacterCard';
+import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '../config/versions';
 import type { CharacterRecord, PortraitVariant } from '../domain/character';
+import type { GalleryFeaturedRow } from '../domain/galleryOrdering';
+
+type CharacterRouteTarget = {
+  href: import('next').Route;
+  displayPath?: import('next').Route;
+};
 
 interface VirtualizedCharacterGridProps {
   characters: CharacterRecord[];
@@ -15,16 +23,16 @@ interface VirtualizedCharacterGridProps {
   onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
   freezeMeasurements?: boolean;
   portraitVariant?: PortraitVariant;
-  getRouteTarget?: (character: CharacterRecord) => {
-    href: import('next').Route;
-    displayPath?: import('next').Route;
-  };
+  getRouteTarget?: (character: CharacterRecord) => CharacterRouteTarget;
+  featuredRow?: GalleryFeaturedRow;
+  onColumnCountChange?: (columns: number) => void;
 }
 
 type GridMetrics = {
   columns: number;
   gapPx: number;
   rowHeightPx: number;
+  featuredRowChromePx: number;
   scrollMargin: number;
 };
 
@@ -33,11 +41,39 @@ type VirtualGridStyle = CSSProperties & {
   '--virtual-row-start'?: string;
 };
 
+type LoadingGridRow = {
+  kind: 'loading';
+};
+
+type CharacterGridRow = {
+  kind: 'characters';
+  characters: CharacterRecord[];
+  characterRowIndex: number;
+};
+
+type GridRow = LoadingGridRow | CharacterGridRow;
+
+interface CharacterRowGridProps {
+  row: GridRow;
+  columns: number;
+  columnsMeasured: boolean;
+  featuredCount?: number;
+  version: VersionKey;
+  favoriteNames: Set<string>;
+  onToggleFavorite: (name: string) => void;
+  onOpen: (character: CharacterRecord) => void;
+  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
+  portraitVariant?: PortraitVariant;
+  getRouteTarget?: (character: CharacterRecord) => CharacterRouteTarget;
+}
+
 const INITIAL_STATIC_CARD_COUNT = 12;
 const VIRTUALIZATION_THRESHOLD = INITIAL_STATIC_CARD_COUNT;
+const RESPONSIVE_SKELETON_CARD_COUNT = 8;
 const DEFAULT_GRID_CARD_MIN_REM = 11.125;
 const DEFAULT_GRID_GAP_REM = 1;
 const DEFAULT_CARD_BODY_HEIGHT_REM = 8.5;
+const DEFAULT_FEATURED_ROW_CHROME_REM = 1.375;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -95,11 +131,92 @@ function chunkCharacters(characters: CharacterRecord[], columns: number): Charac
   return rows;
 }
 
+function buildGridRows(
+  characters: CharacterRecord[],
+  columns: number,
+  includeLoadingRow: boolean,
+): GridRow[] {
+  const characterRows = chunkCharacters(characters, columns).map((row, characterRowIndex) => ({
+    kind: 'characters' as const,
+    characters: row,
+    characterRowIndex,
+  }));
+
+  return includeLoadingRow
+    ? [{ kind: 'loading' }, ...characterRows]
+    : characterRows;
+}
+
+function CharacterRowGrid({
+  row,
+  columns,
+  columnsMeasured,
+  featuredCount,
+  version,
+  favoriteNames,
+  onToggleFavorite,
+  onOpen,
+  onPrefetch,
+  portraitVariant,
+  getRouteTarget,
+}: CharacterRowGridProps) {
+  const isLoading = row.kind === 'loading';
+  const characters = isLoading ? [] : row.characters;
+  const confirmedFeaturedCount = !isLoading
+    ? Math.min(Math.max(featuredCount ?? 0, 0), characters.length)
+    : 0;
+  const isFeatured = confirmedFeaturedCount > 0;
+  const className = [
+    'c-character-virtual-grid__row-grid',
+    isLoading ? 'c-character-virtual-grid__row-grid--loading' : '',
+    isLoading && !columnsMeasured ? 'c-character-virtual-grid__row-grid--unmeasured' : '',
+    isFeatured ? 'c-character-virtual-grid__row-grid--featured' : '',
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div
+      className={className}
+      role={isFeatured ? 'group' : undefined}
+      aria-label={isFeatured ? `本周热榜，共 ${confirmedFeaturedCount} 位人物` : undefined}
+      aria-hidden={isLoading ? 'true' : undefined}
+    >
+      {isFeatured ? (
+        <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
+          <Flame aria-hidden="true" />
+          <span>本周热榜</span>
+        </span>
+      ) : null}
+
+      {isLoading
+        ? Array.from({
+            length: columnsMeasured ? columns : RESPONSIVE_SKELETON_CARD_COUNT,
+          }, (_, index) => (
+            <CharacterCardSkeleton key={index} index={index} />
+          ))
+        : characters.map((character) => (
+            <CharacterCard
+              key={character.id}
+              character={character}
+              version={version}
+              favorite={favoriteNames.has(character.name)}
+              onToggleFavorite={onToggleFavorite}
+              onOpen={onOpen}
+              onPrefetch={onPrefetch}
+              portraitVariant={portraitVariant}
+              routeTarget={getRouteTarget?.(character)}
+              imageLoading={row.characterRowIndex === 0 ? 'eager' : 'lazy'}
+            />
+          ))}
+    </div>
+  );
+}
+
 function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
   return (
     current.columns !== next.columns
     || Math.abs(current.gapPx - next.gapPx) > METRIC_DELTA
     || Math.abs(current.rowHeightPx - next.rowHeightPx) > METRIC_DELTA
+    || Math.abs(current.featuredRowChromePx - next.featuredRowChromePx) > METRIC_DELTA
     || Math.abs(current.scrollMargin - next.scrollMargin) > METRIC_DELTA
   );
 }
@@ -110,6 +227,11 @@ function measureGrid(element: HTMLElement): GridMetrics {
   const gapPx = readCssLength(style, '--character-grid-gap', DEFAULT_GRID_GAP_REM);
   const cardMinPx = readCssLength(style, '--character-grid-card-min', DEFAULT_GRID_CARD_MIN_REM);
   const bodyHeightPx = readCssLength(style, '--character-card-body-height', DEFAULT_CARD_BODY_HEIGHT_REM);
+  const featuredRowChromePx = readCssLength(
+    style,
+    '--featured-row-chrome-block-size',
+    DEFAULT_FEATURED_ROW_CHROME_REM,
+  );
   const columns = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
   const cardWidth = Math.max(cardMinPx, (width - gapPx * (columns - 1)) / columns);
   const measuredCardHeight = element.querySelector<HTMLElement>('.c-character-card')?.getBoundingClientRect().height;
@@ -122,6 +244,7 @@ function measureGrid(element: HTMLElement): GridMetrics {
     columns,
     gapPx,
     rowHeightPx,
+    featuredRowChromePx,
     scrollMargin,
   };
 }
@@ -136,24 +259,42 @@ export function VirtualizedCharacterGrid({
   freezeMeasurements = false,
   portraitVariant,
   getRouteTarget,
+  featuredRow,
+  onColumnCountChange,
 }: VirtualizedCharacterGridProps) {
   const gridRef = useRef<HTMLElement | null>(null);
+  const reportedColumnCountRef = useRef<number | null>(null);
   const hydrated = useHydrated();
   const cachedMetrics = freezeMeasurements ? gridMetricsCache.get(version) : undefined;
+  const [columnsMeasured, setColumnsMeasured] = useState(() => cachedMetrics !== undefined);
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
     columns: cachedMetrics?.columns ?? 1,
     gapPx: cachedMetrics?.gapPx ?? DEFAULT_GRID_GAP_REM * 16,
     rowHeightPx: cachedMetrics?.rowHeightPx ?? (DEFAULT_GRID_CARD_MIN_REM * CARD_IMAGE_HEIGHT_RATIO + DEFAULT_CARD_BODY_HEIGHT_REM) * 16,
+    featuredRowChromePx: cachedMetrics?.featuredRowChromePx ?? DEFAULT_FEATURED_ROW_CHROME_REM * 16,
     scrollMargin: cachedMetrics?.scrollMargin ?? 0,
   }));
 
   useBrowserLayoutEffect(() => {
-    if (freezeMeasurements || !hydrated || !gridRef.current) return undefined;
+    if (!hydrated || !gridRef.current) return undefined;
     const element = gridRef.current;
+    const reportColumnCount = (columns: number) => {
+      if (!onColumnCountChange || reportedColumnCountRef.current === columns) return;
+      reportedColumnCountRef.current = columns;
+      onColumnCountChange(columns);
+    };
+
+    if (cachedMetrics) {
+      reportColumnCount(cachedMetrics.columns);
+      setColumnsMeasured(true);
+    }
+    if (freezeMeasurements) return undefined;
 
     const updateMetrics = () => {
       const next = measureGrid(element);
       gridMetricsCache.set(version, next);
+      reportColumnCount(next.columns);
+      setColumnsMeasured(true);
       setMetrics((current) => (hasMetricChanged(current, next) ? next : current));
     };
 
@@ -170,15 +311,32 @@ export function VirtualizedCharacterGrid({
       observer?.disconnect();
       window.removeEventListener('resize', updateMetrics);
     };
-  }, [characters.length, freezeMeasurements, hydrated, version]);
+  }, [cachedMetrics, characters.length, freezeMeasurements, hydrated, onColumnCountChange, version]);
 
-  const rows = useMemo(() => chunkCharacters(characters, metrics.columns), [characters, metrics.columns]);
+  const isFeaturedRowLoading = featuredRow?.state === 'loading';
+  const hasFeaturedCharacterRow = featuredRow?.state === 'ready' && featuredRow.count > 0;
+  const rows = useMemo(
+    () => buildGridRows(characters, metrics.columns, isFeaturedRowLoading),
+    [characters, isFeaturedRowLoading, metrics.columns],
+  );
   const shouldVirtualize = hydrated && characters.length > VIRTUALIZATION_THRESHOLD;
   const rowVirtualizer = useWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
-    estimateSize: () => metrics.rowHeightPx,
+    estimateSize: (index) => {
+      const row = rows[index];
+      const isFeaturedCharacterRow = hasFeaturedCharacterRow
+        && row?.kind === 'characters'
+        && row.characterRowIndex === 0;
+      return metrics.rowHeightPx + (isFeaturedCharacterRow ? metrics.featuredRowChromePx : 0);
+    },
     gap: metrics.gapPx,
-    getItemKey: (index) => rows[index]?.[0]?.id ?? index,
+    getItemKey: (index) => {
+      const row = rows[index];
+      if (!row) return index;
+      return row.kind === 'loading'
+        ? 'featured-loading'
+        : row.characters[0]?.id ?? index;
+    },
     overscan: 2,
     scrollMargin: metrics.scrollMargin,
     enabled: shouldVirtualize && rows.length > 0,
@@ -187,7 +345,16 @@ export function VirtualizedCharacterGrid({
   useEffect(() => {
     if (freezeMeasurements) return;
     rowVirtualizer.measure();
-  }, [freezeMeasurements, metrics.columns, metrics.gapPx, metrics.rowHeightPx, rowVirtualizer]);
+  }, [
+    freezeMeasurements,
+    hasFeaturedCharacterRow,
+    metrics.columns,
+    metrics.featuredRowChromePx,
+    metrics.gapPx,
+    metrics.rowHeightPx,
+    rowVirtualizer,
+    rows.length,
+  ]);
   const gridStyle: VirtualGridStyle = {
     '--virtual-grid-columns': String(metrics.columns),
   };
@@ -196,22 +363,38 @@ export function VirtualizedCharacterGrid({
     const staticCharacters = hydrated
       ? characters
       : characters.slice(0, INITIAL_STATIC_CARD_COUNT);
+    const staticRows = buildGridRows(staticCharacters, metrics.columns, isFeaturedRowLoading);
 
     return (
-      <section ref={gridRef} className="c-character-virtual-grid c-character-virtual-grid--static l-character-grid" aria-label="人物列表" style={gridStyle}>
-        {staticCharacters.map((character, index) => (
-          <CharacterCard
-            key={character.id}
-            character={character}
-            version={version}
-            favorite={favoriteNames.has(character.name)}
-            onToggleFavorite={onToggleFavorite}
-            onOpen={onOpen}
-            onPrefetch={onPrefetch}
-            portraitVariant={portraitVariant}
-            routeTarget={getRouteTarget?.(character)}
-            imageLoading={index < metrics.columns ? 'eager' : 'lazy'}
-          />
+      <section
+        ref={gridRef}
+        className="c-character-virtual-grid c-character-virtual-grid--static"
+        aria-label="人物列表"
+        aria-busy={isFeaturedRowLoading ? 'true' : undefined}
+        style={gridStyle}
+      >
+        {staticRows.map((row, index) => (
+          <div
+            key={row.kind === 'loading' ? 'featured-loading' : row.characters[0]?.id ?? index}
+            className="c-character-virtual-grid__static-row"
+            data-index={index}
+          >
+            <CharacterRowGrid
+              row={row}
+              columns={metrics.columns}
+              columnsMeasured={columnsMeasured}
+              featuredCount={row.kind === 'characters' && row.characterRowIndex === 0 && featuredRow?.state === 'ready'
+                ? featuredRow.count
+                : undefined}
+              version={version}
+              favoriteNames={favoriteNames}
+              onToggleFavorite={onToggleFavorite}
+              onOpen={onOpen}
+              onPrefetch={onPrefetch}
+              portraitVariant={portraitVariant}
+              getRouteTarget={getRouteTarget}
+            />
+          </div>
         ))}
       </section>
     );
@@ -220,10 +403,17 @@ export function VirtualizedCharacterGrid({
   const virtualRows = rowVirtualizer.getVirtualItems();
 
   return (
-    <section ref={gridRef} className="c-character-virtual-grid" aria-label="人物列表" style={gridStyle}>
+    <section
+      ref={gridRef}
+      className="c-character-virtual-grid"
+      aria-label="人物列表"
+      aria-busy={isFeaturedRowLoading ? 'true' : undefined}
+      style={gridStyle}
+    >
       <div className="c-character-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
         {virtualRows.map((virtualRow) => {
-          const row = rows[virtualRow.index] ?? [];
+          const row = rows[virtualRow.index];
+          if (!row) return null;
           const rowStyle: VirtualGridStyle = {
             '--virtual-row-start': `${virtualRow.start - rowVirtualizer.options.scrollMargin}px`,
           };
@@ -236,22 +426,21 @@ export function VirtualizedCharacterGrid({
               data-index={virtualRow.index}
               style={rowStyle}
             >
-              <div className="c-character-virtual-grid__row-grid">
-                {row.map((character) => (
-                  <CharacterCard
-                    key={character.id}
-                    character={character}
-                    version={version}
-                    favorite={favoriteNames.has(character.name)}
-                    onToggleFavorite={onToggleFavorite}
-                    onOpen={onOpen}
-                    onPrefetch={onPrefetch}
-                    portraitVariant={portraitVariant}
-                    routeTarget={getRouteTarget?.(character)}
-                    imageLoading={virtualRow.index === 0 ? 'eager' : 'lazy'}
-                  />
-                ))}
-              </div>
+              <CharacterRowGrid
+                row={row}
+                columns={metrics.columns}
+                columnsMeasured={columnsMeasured}
+                featuredCount={row.kind === 'characters' && row.characterRowIndex === 0 && featuredRow?.state === 'ready'
+                  ? featuredRow.count
+                  : undefined}
+                version={version}
+                favoriteNames={favoriteNames}
+                onToggleFavorite={onToggleFavorite}
+                onOpen={onOpen}
+                onPrefetch={onPrefetch}
+                portraitVariant={portraitVariant}
+                getRouteTarget={getRouteTarget}
+              />
             </div>
           );
         })}
