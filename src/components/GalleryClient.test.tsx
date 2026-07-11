@@ -645,7 +645,7 @@ describe('GalleryClient', () => {
     ]);
     const weekly = {
       schemaVersion: 1,
-      asOf: new Date(APPLAUSE_TEST_NOW).toISOString(),
+      asOf: new Date(APPLAUSE_TEST_NOW - 1_000).toISOString(),
       timezone: 'Asia/Shanghai',
       periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
@@ -653,7 +653,7 @@ describe('GalleryClient', () => {
         week: initialCounts.get(characterId) ?? 0,
       })),
     };
-    const fullAsOf = new Date(APPLAUSE_TEST_NOW + 1_000).toISOString();
+    const fullAsOf = new Date(APPLAUSE_TEST_NOW).toISOString();
     const full = {
       schemaVersion: 1,
       asOf: fullAsOf,

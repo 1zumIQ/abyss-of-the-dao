@@ -4,8 +4,13 @@ import type { ApplauseEnvironment } from './config';
 export type ApplauseStorageKeyspace = {
   counts: string;
   sourceLimit(sourceIdentifier: string): string;
-  globalLimit: string;
 };
+
+export const APPLAUSE_GLOBAL_LIMIT_FIELDS = Object.freeze({
+  bucket: '_:rl:global:v1:bucket',
+  writes: '_:rl:global:v1:writes',
+  deltas: '_:rl:global:v1:deltas',
+});
 
 export function createApplauseStorageKeyspace(
   environment: ApplauseEnvironment,
@@ -15,7 +20,6 @@ export function createApplauseStorageKeyspace(
   return Object.freeze({
     counts: `${namespace}:counts`,
     sourceLimit: (sourceIdentifier: string) => `${namespace}:rl:source:${sourceIdentifier}`,
-    globalLimit: `${namespace}:rl:global`,
   });
 }
 
@@ -47,17 +51,16 @@ export function getApplauseCountFields(
 export function getApplauseWriteKeys(
   environment: ApplauseEnvironment,
   sourceIdentifier: string,
-): [string, string, string] {
+): [string, string] {
   return getApplauseWriteKeysFor(createApplauseStorageKeyspace(environment), sourceIdentifier);
 }
 
 export function getApplauseWriteKeysFor(
   keyspace: ApplauseStorageKeyspace,
   sourceIdentifier: string,
-): [string, string, string] {
+): [string, string] {
   return [
     keyspace.counts,
     keyspace.sourceLimit(sourceIdentifier),
-    keyspace.globalLimit,
   ];
 }

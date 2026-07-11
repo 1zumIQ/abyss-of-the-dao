@@ -1,15 +1,42 @@
 import 'server-only';
 
 import {
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
+  APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorCode,
   type ApplauseErrorResponse,
 } from '../../applause/contracts';
 
-export const APPLAUSE_SUCCESS_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=0, must-revalidate',
-  'Vercel-CDN-Cache-Control': 'public, s-maxage=60',
-} as const;
+const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+
+export type ApplauseSuccessCachePolicy = {
+  originAgeSeconds: number;
+  sharedMaxAgeSeconds: number;
+};
+
+export function getApplauseSuccessCachePolicy(
+  snapshotAtMs: number,
+  freshUntilMs: number,
+  responseAtMs: number,
+): ApplauseSuccessCachePolicy {
+  if (![snapshotAtMs, freshUntilMs, responseAtMs].every(Number.isFinite)) {
+    throw new Error('Invalid applause cache policy timestamp');
+  }
+  if (snapshotAtMs > responseAtMs || freshUntilMs < snapshotAtMs) {
+    throw new Error('Invalid applause cache policy ordering');
+  }
+  return {
+    originAgeSeconds: Math.max(0, Math.ceil((responseAtMs - snapshotAtMs) / 1000)),
+    sharedMaxAgeSeconds: Math.max(
+      0,
+      Math.min(
+        APPLAUSE_FULL_CHAIN_FRESH_MS / 1000,
+        Math.floor((freshUntilMs - responseAtMs) / 1000),
+      ),
+    ),
+  };
+}
 
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
   INVALID_REQUEST: '请求格式无效',
@@ -30,10 +57,23 @@ function bodyResponse(
   return new Response(head ? null : JSON.stringify(body), { ...init, headers });
 }
 
-export function applauseSuccessResponse(body: unknown, head = false): Response {
+export function applauseSuccessResponse(
+  body: unknown,
+  head: boolean,
+  cachePolicy: ApplauseSuccessCachePolicy,
+  cacheTag: string,
+): Response {
+  const sharedCacheControl = cachePolicy.sharedMaxAgeSeconds > 0
+    ? `public, s-maxage=${cachePolicy.sharedMaxAgeSeconds}`
+    : 'no-store';
   return bodyResponse(body, {
     status: 200,
-    headers: APPLAUSE_SUCCESS_CACHE_HEADERS,
+    headers: {
+      'Cache-Control': APPLAUSE_BROWSER_CACHE_CONTROL,
+      'Vercel-CDN-Cache-Control': sharedCacheControl,
+      'Vercel-Cache-Tag': cacheTag,
+      [APPLAUSE_ORIGIN_AGE_HEADER]: String(cachePolicy.originAgeSeconds),
+    },
   }, head);
 }
 

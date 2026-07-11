@@ -181,7 +181,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - `本周` 行始终使用固定的低饱和细框与轻微底色，作为触发徽标对应的主维度；它不是可交互选项，不增加 hover、选中语义或额外图标。
 - Popover 不展示日期范围、时区说明或历史数据。
 - 周榜按钮只依赖首屏轻量 `/rankings/weekly`。完整五维 `/rankings` 只能在用户实际点击打开 Popover 后按需发起；hover、focus、触摸意图与组件挂载不得预取。首开时本周行可立即复用周榜，其余尚未知行使用与最终布局同形的骨架。
-- 客户端 `60s` 不是从收包时重新计时，而是与 CDN 共享同一条全链路新鲜度预算。使用响应 `asOf` 以及可用的 HTTP `Age` 计算剩余本地新鲜时间；已经在 CDN 消耗的时间必须扣除。
+- 客户端 `60s` 不是从收包时重新计时，而是与 Runtime Cache、CDN 共享同一条全链路新鲜度预算。使用响应 `asOf`、`X-Applause-Origin-Age` 与 HTTP `Age` 计算剩余本地新鲜时间；两层共享缓存已经消耗的时间必须扣除。
 - 完整快照在同一周期内超过全链路新鲜截止时间后，只有再次打开才后台刷新；刷新时保留旧徽标与数字并显示轻量“更新中”。失败保留仍有效旧数据，不自动重试。
 - POST 成功响应会更新完整统计，并以 `appliedAt` 为基准获得最多 `60s` 本地新鲜期。
 - 统计 Popover 的五项数字只显示最近一次完整榜单 GET 或 POST 成功确认的服务端值，不叠加 pending 或 in-flight 乐观增量。点赞反馈 Popover 的乐观本周值可以在发送期间暂时高于统计 Popover 的本周值；POST 成功后五项数字一起更新，但徽标和 `#N` 仍保持最近一次完整榜单快照结果。累计 `total` 只属于热度统计，不作为点赞按钮或 gallery 排序数据源。
@@ -385,23 +385,27 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 
 ## 5. 缓存契约
 
-两个 GET 使用相同的短暂 Vercel CDN 缓存策略：
+两个 GET 使用 `Vercel CDN → Vercel Runtime Cache → Redis` 的分层共享快照缓存：
 
 - 成功响应明确设置 `Cache-Control: public, max-age=0, must-revalidate`。浏览器可以保存响应，但不能把它作为 fresh 响应直接复用，每次 HTTP 复用前都必须重新验证；本地 `60s` 内的应用状态复用不等于浏览器 HTTP cache 的 fresh 复用。
-- 成功响应明确设置 `Vercel-CDN-Cache-Control: public, s-maxage=60`，只控制 Vercel CDN。
-- Vercel CDN 新鲜期为 `60s`，不额外设置 `stale-while-revalidate`。这保留“响应最多约 60 秒旧”的上限，同时把每个 POP 的常态回源频率从约每 30 秒降为约每 60 秒。
-- 一次 GET 完成时，响应在正常缓存条件下可能包含最多约 `60s` 前的真实统计；该约束不等于页面会主动每 `60s` 获取新数据。
+- Runtime Cache 缓存完整、可直接返回的公共响应 DTO，而不是 `Map` 或未带时间的计数中间值。缓存命中必须保留首次 Redis 快照的原始 `asOf`，不能在命中时盖成当前时间。
+- weekly 与 full 使用独立的版本化缓存键；键包含部署环境、公共 schema 版本、活跃人物登记表指纹以及对应 period ID。Runtime Cache 跨部署保留，因此 registry/schema 变化必须自然切换到新键，不能依赖旧部署的 TTL 或 tag 自动协调。
+- 周榜依次查 weekly entry、同周期 full entry 的周维度投影，最后才执行轻量周榜 Redis 读取；完整榜单不能由周榜反向合成。完整榜单 Redis miss 后同时写入 full entry 与保持完全相同 `asOf` 的 weekly 投影。同一实例、同一响应形态和 period cache key 的并发 miss 只允许一个在途读取；weekly 在真正发出轻量 HMGET 前必须再次探测并复用已可见的同周期 full flight，使同一轮同时发起的 weekly/full 只执行 full HMGET。若 weekly HMGET 已经发出，后来才到达的 full 请求不得取消或重放该读取。
+- 每个 entry 的 `freshUntil` 固定为 `min(asOf + 60s, 相关自然周期的最早结束边界)`；weekly 只取周边界，full 取日、周、月、年的最早边界。写入 Runtime Cache 的 TTL 是从写入时刻到 `freshUntil` 的剩余秒数，读取命中后仍必须重新验证原始 `asOf`、period、registry 与 `freshUntil`，不得因缓存 TTL 的取整重新获得新鲜期。
+- 返回 Function 时按 `freshUntil - responseNow` 向下取整动态设置 `Vercel-CDN-Cache-Control: public, s-maxage=N`，`N` 最大为 `60`；剩余不足 `1s` 时 CDN 指令改为 `no-store`。不使用 `stale-while-revalidate`，因此 Runtime 与 CDN 两层不会串联成约 `120s` 的新鲜期。
+- 成功响应额外设置整数秒 `X-Applause-Origin-Age`，表示在 Function/Runtime Cache 层已经消耗的快照年龄；CDN 缓存该响应时保留该值，浏览器再与 CDN `Age` 相加。HEAD 与 GET 使用同一快照、年龄和动态 TTL，只省略响应体。
+- Runtime Cache 是降本层而不是可用性依赖：初始化、读取或解析失败都退化为原有 Redis 读取；Redis 成功后通过 Next.js `after()` 在响应完成后回填，调度或写入失败不能增加响应延迟或把成功改成失败。Runtime Cache entry 与两个榜单 CDN 响应使用同一个环境级公共 tag，供人工修正、迁移和紧急纠错时统一失效。常规 invalidate 是 stale-while-revalidate 语义，不能承诺立即撤回旧值；必须立即不可见的纠错使用运维手册规定的 foreground delete，并承担受控 cache stampede 风险。
 - 客户端不得为正常 GET 添加 cachebuster、`cache: 'no-store'`、`Pragma: no-cache` 或其他绕过/强制同步重验证共享 CDN 的选项；使用浏览器默认请求缓存行为。
-- POST 成功后不主动清除 CDN；当前文档使用 POST 响应中的权威数字校准。
+- 普通 POST 成功后不逐次清除 Runtime Cache 或 CDN：高频失效会持续打冷缓存，而且只清 Runtime Cache 不能撤回已经位于 CDN 的合法旧响应。当前文档仍使用 POST 响应中的权威数字校准；人工数据修正或迁移后必须按运维流程失效公共 tag。
 - POST 与所有应用错误响应使用 `no-store`。
 
 客户端本地新鲜度计算遵循：
 
-- 以响应体 `asOf` 表示的服务端快照时间为基准，并把合法 `Age` 响应头作为 CDN 已消耗时间的下限。
+- 以响应体 `asOf` 表示的服务端快照时间为基准，把合法 `X-Applause-Origin-Age + Age` 作为两层共享缓存已消耗时间的下限；两个头都只接受规范非负整数秒，任一无效值按 `0` 处理并对有效部分做安全饱和相加。
 - `remainingFreshMs = clamp(0, 60000, 60000 - observedAgeMs)`；本地截止时间以收包时的单调时钟加该剩余值保存，不能直接保存客户端墙钟绝对时间。
-- `observedAgeMs` 至少包含合法 `Age`，并在客户端墙钟可合理比较时取 `now - asOf` 与 `Age` 的较大值。无效时间戳不得重新获得完整本地新鲜期。
+- `observedAgeMs` 至少包含合法的两层缓存年龄之和，并在客户端墙钟可合理比较时取 `now - asOf` 与该和的较大值。无效时间戳不得重新获得完整本地新鲜期。
 - POST 不经过 CDN，以 `appliedAt` 同样计算最多 `60s`；客户端时钟异常时最多只允许收包后 `60s`，不能延长。
-- total 使用上述全链路截止；day/week/month/year 各自再计算 `periodRemainingMs`，其展示截止为 `min(totalFreshDeadline, 对应北京时间周期结束边界)`。轻量周榜只计算 week 截止；完整榜单同时保存全链路截止和四个周期边界。边界判断以响应 `asOf/appliedAt + observedAgeMs` 建立服务器时间锚点，并用收包后的单调时钟推进；不能仅依赖可能错误的客户端墙钟，也不能让 HTTP `Age` 已经跨过的周期重新变新鲜。
+- total 使用上述全链路截止；day/week/month/year 各自再计算 `periodRemainingMs`，其展示截止为 `min(totalFreshDeadline, 对应北京时间周期结束边界)`。轻量周榜只计算 week 截止；完整榜单同时保存全链路截止和四个周期边界。边界判断以响应 `asOf/appliedAt + observedAgeMs` 建立服务器时间锚点，并用收包后的单调时钟推进；不能仅依赖可能错误的客户端墙钟，也不能让两层共享缓存年龄已经跨过的周期重新变新鲜。
 
 禁止所有 GET 查询参数，避免正常客户端产生任意缓存组合。当前 Vercel WAF 的 Query 条件必须预先指定参数名，不能可靠表达“任意查询参数存在”，因此：
 
@@ -450,7 +454,7 @@ V1 使用数据布局版本 `v2`。所有永久计数只占用一个环境级 Re
 applause:v2:{environment}:counts
 ```
 
-Hash 字段把统计维度、周期和十进制人物 ID 编码在同一命名空间，值是规范的非负十进制整数：
+人物字段把统计维度、周期和十进制人物 ID 编码在同一命名空间，值是规范的非负十进制整数：
 
 ```text
 t:{characterId}
@@ -460,19 +464,28 @@ m:{YYYY-MM}:{characterId}
 y:{YYYY}:{characterId}
 ```
 
-字段永久保留，因此仍能保留每个历史日、周、月、年的聚合结果；单 Hash 只改变物理布局，不改变周期语义。当前尚未上线，不提供 `v1` 旧键兼容或线上迁移路径，旧键也不参与任何读取。
+同一个 Hash 还保留三个不会与人物字段碰撞的全站一分钟 limiter 元数据字段，值同样是规范非负十进制整数：
+
+```text
+_:rl:global:v1:bucket
+_:rl:global:v1:writes
+_:rl:global:v1:deltas
+```
+
+人物周期字段永久保留，因此仍能保留每个历史日、周、月、年的聚合结果。全站 limiter 字段不保存历史，每分钟覆盖；为减少成功写入的 Redis 调用数，它们不设置单独 TTL，并随 counts Hash 持久存在。普通读取只显式请求 `d:/w:/m:/y:/t:` 人物字段，绝不返回或解析 `_:rl:` 保留字段。数据布局继续使用 `v2`，既有人物计数无需迁移；旧独立 `applause:v2:{environment}:rl:global` String 不再参与新实现的读取或写入，但首次发布必须通过仓库的受控 migration CLI 把它持久化为 canonical 非 JSON retirement sentinel，并严格验证 exact value 与 `PTTL = -1`，使仍可访问的旧三键部署在解码阶段 fail closed。只要旧部署仍有 Redis 写权限就不得删除该 sentinel。
 
 ### 6.3 读写方式
 
 - Redis 客户端必须仅在服务端懒初始化，避免 `next build` 静态评估时要求运行时环境变量。
-- 轻量周榜 GET 先由 `asOf` 推导唯一的 `weekId`，再对全部活跃人物的 `w:{weekId}:{characterId}` 字段执行一次 `HMGET`，并以当前活跃人物目录补齐零值；Redis 中退役人物字段保留但不返回。不得为获得周榜执行逐人物读取或读取累计字段。
+- 轻量周榜先按第 5 节读取共享 Runtime Cache；只有 miss 才由 `asOf` 推导唯一的 `weekId`，再对全部活跃人物的 `w:{weekId}:{characterId}` 字段执行一次 `HMGET`，并以当前活跃人物目录补齐零值；Redis 中退役人物字段保留但不返回。不得为周榜 cold miss 执行逐人物读取、读取累计字段或强制读取完整五维。
 - Redis 字段不存在是合法零值；读取层只对“字段不存在”补 `0`，不能把类型错误、非整数、负数或不安全整数当作零。补零不写回 Redis。
-- 完整榜单 GET 按 `characterId` 升序展平全部活跃人物当前日、周、月、年与总计的 `5 × activeCount` 个字段，并只执行一次 `HMGET`。单条 Redis 命令天然来自同一执行时点，不再需要 `MULTI`、Pipeline、逐人物命令或额外排名结构。
+- 完整榜单先按第 5 节读取共享 Runtime Cache；只有 miss 才按 `characterId` 升序展平全部活跃人物当前日、周、月、年与总计的 `5 × activeCount` 个字段，并只执行一次 `HMGET`。单条 Redis 命令天然来自同一执行时点，不再需要 `MULTI`、Pipeline、逐人物命令或额外排名结构。
 - POST 只执行一次逻辑原子脚本操作。同一脚本先读取一次 Redis `TIME`，再依次完成来源请求窗口、全站请求熔断、来源三个增量窗口、全站增量熔断、最多 `50 × 5 = 250` 个计数字段预检和整批累计；应用层不得在限流与计数之间插入其他 Redis 操作。
-- 脚本固定使用三个环境隔离的 `KEYS`：永久计数 Hash、当前 HMAC 来源的临时限流 String、全站临时限流 String。限流状态以版本化紧凑 JSON 数组保存，来源键 TTL 为 `48h + 1s`，全站键 TTL 为 `2m + 1s`；原始 IP、人物 ID 和 delta 不进入限流键或限流状态。
+- 脚本固定使用两个环境隔离的 `KEYS`：永久 counts Hash 与当前 HMAC 来源的临时限流 String。来源四个滑动窗口继续以版本化紧凑 JSON 数组保存并使用 `48h + 1s` TTL；全站请求/增量固定窗口使用 counts Hash 中的三个数值保留字段，不保存来源、人物 ID 或 delta，也不设置额外 Redis key/TTL。
+- 全站字段全部缺失时初始化当前分钟零值；bucket 已落后当前 Redis 分钟时直接重建当前分钟零值，即使旧 writes/deltas 已损坏也不会让无效历史状态永久锁死服务。当前分钟字段部分缺失、非规范整数、越界，或 bucket 位于未来时必须 fail closed；人工修复只允许按运维流程精确删除这三个字段，使下一次脚本安全重建。
 - Lua 脚本必须在任何计数写入前完成请求参数、限流状态和全部计数字段验证：缺失计数字段视为 `0`；既有值必须是规范的非负十进制整数且不超过 `Number.MAX_SAFE_INTEGER`；每个 `old + delta` 也必须不超过该上限。任一计数类型错误、格式错误、负数、不安全或加法越界时，脚本返回稳定内部失败标记且整批计数零写入，API 映射为 `503 no-store + Retry-After: 60`。
-- 只有全部 `5 × N` 项预检通过后，脚本才用一次 `HSET field value ...` 写入所有新值，并按请求人物顺序返回每个人物五项新值。所有限流 `SET ... PX` 必须位于最终计数 `HSET` 之前，且 `HSET` 必须是脚本最后一条可能写入 Redis 的命令；这样任何后续失败都不会出现“计数已增加但限流状态未持久化”。
-- Lua 声明 `#!lua flags=allow-key-locking`，并把脚本访问的三个键全部列入 `KEYS`；同一键空间内的限流判定、预检与累计之间没有 TOCTOU，同时不以全局锁阻塞共享 KV 中与 applause 无关的键。成功单人物或多人物脚本内部稳定执行 `TIME + 2 GET + HMGET + 2 SET + HSET = 7` 个 Redis 调用；这是单个 Lua 命令内部的执行步骤，不是七个外部 REST 请求，且批次人物数不会线性增加调用数。
+- 脚本在 source 请求窗允许后，用一次 `HMGET` 同时读取三个全站保留字段与全部 `5 × N` 计数字段。只有全部 admission 和计数预检通过后，最终一次 `HSET field value ...` 才同时写入全站保留字段与所有人物新值，并按请求人物顺序返回五项新值。source 的 `SET ... PX` 必须位于最终 `HSET` 之前，且 `HSET` 必须是脚本最后一条可能写入 Redis 的命令；这样任何后续失败都不会出现“计数已增加但限流状态未持久化”。继续禁止逐字段 `HINCRBY`。
+- Lua 声明 `#!lua flags=allow-key-locking`，并把脚本访问的两个键全部列入 `KEYS`；同一键空间内的限流判定、预检与累计之间没有 TOCTOU，同时不以全局锁阻塞共享 KV 中与 applause 无关的键。成功单人物或多人物脚本内部稳定执行 `TIME + GET source + HMGET global-and-counts + SET source + HSET global-and-counts = 5` 个调用；连同外层 warm `EVALSHA` 按 Upstash command-cost 口径为 `6`，比旧布局的 `8` 减少 `25%`。它仍然只有一个外部 REST request，且批次人物数不会线性增加调用数。
 - 运行时只创建并复用一个 `Redis.createScript(APPLAUSE_WRITE_SCRIPT)` 对象。热路径发一个外部 `EVALSHA`；只有错误属于 `UpstashError` 且错误文本以明确的 `NOSCRIPT` token 开头时，才证明该次 `EVALSHA` 未执行写入并允许恰好一次 `EVAL` fallback。不能直接使用 SDK 按任意 `noscript` 子串判断的宽松 `exec()`；timeout、abort、网络错误、其他 Redis operational error、畸形结果和 fallback 自身失败都不得触发第二次写入或第三次请求。
 - 热路径每批 POST 对应一个外部 Redis command/request；若服务端脚本缓存缺失，冷路径临时对应 `EVALSHA miss + EVAL` 两个 command/request。脚本缓存位于 Upstash 服务端，Vercel Function 冷启动本身不等于 `NOSCRIPT`。同一冷路径的两个底层命令必须共享一个总计 `2s` 的 operation deadline 和同一个 AbortSignal，而不是各自重新获得 `2s`。
 - Applause 计数键只能由本服务及经过显式设计的数据迁移写入，禁止把人工随意修改 Redis 当作受支持操作。读取到负数、非整数、超出 JavaScript 安全整数范围或其他不变量破坏时必须返回 `503`，不能夹成零或部分成功。
@@ -673,7 +686,7 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 
 来源超限返回 `429 + Retry-After`；全站熔断及其他应用层服务不可用均返回 `503 + Retry-After: 60`。
 
-GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任意查询参数，合法读取各只执行一条 `HMGET`，并由 Vercel WAF 的 `IP + JA4 / 10s` 固定窗口、自动 DDoS 缓解与 `60s` CDN 共享缓存共同保护。这样恶意无效 GET 不消耗 Upstash，合法 CDN MISS 也只计一次 Redis 命令。
+GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任意查询参数，再由 Vercel WAF 的 `IP + JA4 / 10s` 固定窗口、自动 DDoS 缓解、动态剩余 TTL 的 CDN 与区域共享 Runtime Cache 共同保护。合法 Runtime Cache hit 不访问 Redis；weekly/full 双重 miss 各仍最多执行原有一条 `HMGET`。恶意无效 GET 不创建缓存或 Redis 请求。
 
 阈值必须为正常官方客户端流量保留明确冗余：
 
@@ -688,15 +701,15 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - HMAC IP 的 POST 请求与三个增量限制使用滑动窗口；四个窗口打包在一个来源状态值中，但仍分别维护当前桶和前一桶，不把多个阈值降格成同一个计数器。
 - 对规范化后的当前桶值 `C`、上一桶值 `P`、窗口 `W`、当前桶内偏移 `x`、待消费增量 `I` 和上限 `L`，admission 固定为 `C + P × (1 - x/W) + I <= L`。被拒绝时，若 `C + I <= L`，最早候选偏移为 `ceil(W × (C + P + I - L) / P)`；否则必须跨桶，候选为下一桶起点加 `ceil(W × (C + I - L) / C)`。等式时已经允许；Lua 必须用同一 admission predicate 校验候选毫秒及其前一毫秒，修正浮点边界，而不能直接返回下一桶边界。
 - 来源增量的“天”窗口明确为滚动 `24h`，不是北京时间自然日；`20,000/天` 与 `5,000/天` 仅是展示写法。
-- 全站 POST 请求与全站点赞增量熔断使用固定窗口，并打包在一个全站状态值中。
+- 全站 POST 请求与全站点赞增量熔断使用同一个一分钟固定桶，并打包在 counts Hash 的三个数值保留字段中。
 - 使用函数实例内的有界来源拒绝缓存，已收到 Redis 来源级拒绝的 HMAC identifier 在剩余等待时间内直接返回同一 `429`，不再访问 Redis。缓存最多 `2,048` 项；写入时清理过期项，仍满时淘汰最早项。缓存淘汰只能导致下一次重新由 Redis 判定，不能放行已命中的缓存项。全站固定窗口熔断后也按脚本返回的剩余时间在当前实例缓存，期间直接返回 `503`，避免熔断流量继续消耗 Redis。所有本地到期判断使用单调时钟。
 - Redis 操作共享实例级故障熔断：首次 operational failure 后打开 `30s`，期间读写快速失败而不继续放大 KV 请求；到期只允许一个 half-open 探针，成功后关闭，失败则重新打开。熔断只改变失败成本，不把失败伪装成成功或零值。
 - 不启用 Upstash Analytics、Telemetry、动态阈值或保护扩展，避免任何与核心判定无关的命令和数据副本。
 - POST 固定执行顺序为：在内存中完成 `4KiB` 有界请求体读取与严格校验 → 检查实例内来源拒绝缓存 → 单次原子 Lua 内按“来源请求 → 全站请求 → 来源三个增量窗口 → 全站增量 → 全部计数字段预检 → 持久化限流状态 → 最终 HSET 计数”执行。无效请求体和未知人物不得访问 Upstash。
 - Lua 内采用保守扣减且不退款：来源请求已通过后若全站请求拒绝，仍保存来源请求消耗；全站请求已通过后若任一来源增量窗口拒绝，保存来源请求、全站请求及其他已允许来源窗口的消耗；来源窗口拒绝时不进入全站增量和计数写入。
-- GET 固定执行顺序为：校验查询参数 → 懒初始化存储 → 周榜单次 `HMGET N` 字段或完整榜单单次 `HMGET 5N` 字段。无效 GET 不创建 Redis 客户端、不读取计数，也没有应用层 Redis limiter。
+- GET 固定执行顺序为：校验查询参数 → 校验并懒初始化环境服务 → 读取对应 Runtime Cache DTO → weekly miss 再读取同周期 full DTO → 最终 miss 才执行周榜单次 `HMGET N` 字段或完整榜单单次 `HMGET 5N` 字段 → best-effort 回填缓存。无效 GET 不创建 Runtime/Redis 操作，不读取计数，也没有应用层 Redis limiter。
 - 任何脚本执行超时、网络异常、畸形返回、限流状态损坏或计数字段损坏均 fail closed 为 `503 + Retry-After: 60`，POST 不重试、不补偿。来源明确超限才返回 `429`；全站明确超限仍映射为 `503`。
-- 限流键按环境隔离并固定为 `applause:v2:{environment}:rl:source:{HMAC-or-unknown}` 与 `applause:v2:{environment}:rl:global`。来源状态只保存计数桶，不保存人物、delta、请求体或原始 IP。
+- 临时限流键按环境隔离并只保留 `applause:v2:{environment}:rl:source:{HMAC-or-unknown}`；来源状态只保存计数桶，不保存人物、delta、请求体或原始 IP。全站状态位于 `counts` 的 `_:rl:global:v1:*` 数值字段，不含来源信息。
 - 任一来源增量窗口拒绝后，Lua 必须基于本次保守扣减后的最终 source state，为来源请求窗和三个来源增量窗重新计算“相同批次在静止来源状态下全部通过”的最早时间并取最大值，避免重试被刚才已通过但已扣减的窗口再次拒绝。应用由 `ceil(retryAfterMs / 1000)` 计算 `Retry-After`，范围为 `1..172,800s`；全站固定窗口仍使用桶重置语义并映射为 `503 + Retry-After: 60`。
 
 ### 8.5 可观测性与隐私
@@ -757,7 +770,7 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - Upstash 临时限流键包含 HMAC identifier 且有窗口 TTL，永久人物聚合键不包含任何来源信息；Analytics 保持关闭。
 - 单次逻辑原子脚本操作总计 `2s` 与浏览器 `10s` 截止时间；冷 miss 的 `EVALSHA + EVAL` 共享同一个服务端 AbortSignal，任何超时或畸形脚本结果必须映射为 `503` 而不是成功。
 - 单脚本内多窗口保守扣减、固定检查顺序、最长来源 `Retry-After` 选择，以及后置失败不返还前置额度。
-- 计数、来源限流和全站限流三个键按环境与用途完全隔离；来源键只包含 HMAC 或 `unknown`，永久计数 Hash 不含来源信息。
+- counts Hash 与来源限流 String 两个键按环境与用途隔离；来源键只包含 HMAC 或 `unknown`，counts Hash 的人物字段和全站保留字段都不含来源信息。
 - HMAC 使用 SHA-256、密钥至少 `32` 字节且三环境不同；缺失、过短或非法密钥 fail closed，轮换只重置来源限流而不影响人物计数。
 - 只接受规范化的单一 `x-vercel-forwarded-for` IP；等价 IPv6 写法得到同一 HMAC，逗号链、端口、伪造回退头与非法值均进入共享 `unknown`。
 - `unknown` 使用 `12 POST/10s` 与 `200/10s、1,000/10min、5,000/day` 增量窗口；所有非法头值共享同一额度。
@@ -767,23 +780,24 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 ### 11.2 存储与 API
 
 - 单 Hash 字段计算、Lua `KEYS/ARGV` 编码与请求顺序返回值映射。
-- 轻量周榜与完整五维榜单 GET 都只使用单条 `HMGET`；完整榜单一次读取 `5 × activeCount` 字段，并发 POST 之间不能产生五项混合快照。
+- 轻量周榜与完整五维榜单在 Runtime Cache miss 后都只使用单条 `HMGET`；完整榜单一次读取 `5 × activeCount` 字段，并发 POST 之间不能产生五项混合快照。普通读取不得把三个全站 limiter 保留字段混入公共 DTO。
 - 并发 Lua 执行对相同人物的“HMGET 预检 + 最终 HSET”不丢失累加；限流判定、预检与写入之间不能穿插其他命令。
-- Opt-in provider contract 测试必须在真实 KV 的随机临时命名空间执行完整 Lua，至少验证并发累加、Redis 执行时钟限流、精确 two-bucket retry、唯一 SHA 的 `NOSCRIPT → EVAL` cache-miss 路径与预检失败零部分写入，结束后只清理本次测试精确数据键，不能执行全局 `SCRIPT FLUSH`。
+- Opt-in provider contract 测试必须在真实 KV 的随机临时命名空间执行完整 Lua，至少验证并发累加、Redis 执行时钟限流、精确 two-bucket retry、唯一 SHA 的 `NOSCRIPT → EVAL` cache-miss 路径、全站请求/增量拒绝、保留字段当前桶损坏 fail closed、旧桶自愈、新两键脚本忽略 standalone global retirement sentinel、冻结的旧 v2 三键脚本在同一 sentinel 下 fail closed 且零人物写入，以及预检失败零部分人物写入；结束后只清理本次测试精确数据键，不能执行全局 `SCRIPT FLUSH`。
 - 对缺失字段、规范边界值、`Number.MAX_SAFE_INTEGER - delta`、任一项越界、负数、非整数、错误 Hash 类型和不安全旧值逐项测试；任何预检失败都必须整批零写入，不能留下部分字段。
 - Applause Redis 客户端明确为零重试且不改变 Share 存储客户端；模拟 EVALSHA/EVAL 已执行但响应丢失时不得重放。只有明确 `UpstashError + leading NOSCRIPT` 可以从未执行的 EVALSHA 安全降级一次；普通 Error 即使消息包含 `noscript` 也不得 fallback。
 - 底层逻辑脚本操作在总计 `2s` 主动取消，超时路径为 `503 no-store`；冷 miss 两条命令使用同一 AbortSignal，不得各自重置截止时间，其已发送脚本的最终结果允许不确定。
 - 模拟 Lua 预检内部失败标记、畸形返回、abort、timeout、网络失败、WRONGTYPE 和其他 Upstash operational error 时返回 `503` 且不 fallback；fallback EVAL 失败时不得产生第三个请求。非法或不安全存储值不得作为零返回。
 - 轻量周榜为所有 active 人物补齐当前周零值，并返回与 `asOf` 一致的 `timezone / periods.week`；不读取或返回其他维度。完整榜单为所有 active 人物补齐五项零值，并返回同一 `asOf` 下的四个 period ID 与五项 counts。
-- 空 Production/Preview/Development 命名空间中，缺失字段按活跃目录返回零且 Redis 保持无预写；第一次 POST 只创建涉及人物的当前五项字段。
+- 空 Production/Preview/Development 命名空间中，缺失人物字段按活跃目录返回零且 Redis 保持无预写；第一次成功 POST 创建涉及人物的当前五项字段以及三个全站 limiter 保留字段。
 - 任一环境的计数不会被 seed 或复制到另一环境。
 - 两个榜单 GET 都排除退役人物，POST 中出现未知或退役 ID 时拒绝整批且不写入。
 - 旧集合 GET/HEAD 返回 `405 + Allow: POST` 且无别名/重定向；旧单人物 route 文件删除并使用普通 `404`。
 - GET 查询参数、POST 非 JSON 与所有硬上限按契约拒绝。
 - 两个 HEAD 与对应 GET 共用校验与缓存但无响应体；OPTIONS、PUT、PATCH、DELETE 及错误资源/方法组合在应用层返回 `405 no-store`，写入资源精确 `Allow: POST`，榜单资源精确 `Allow: GET, HEAD`。
 - GET `asOf` 在派生周期与 Redis 读取前捕获；POST 的 `appliedAt` 与四个统计 period ID 使用请求开始时同一个逻辑时间，跨日/周/月/年边界不会混用两个时点；限流桶则只使用 Redis Lua 执行时钟。
-- GET CDN/浏览器缓存头正确；POST 和错误为 `no-store`。
-- 客户端从 `asOf` 与 `Age` 扣除 CDN 已消耗时间，全链路本地复用不超过约 `60s`；无效时间戳不能获得新的完整新鲜期。
+- Runtime Cache 键包含版本、环境、schema、registry 指纹和 period，缓存值严格验证；weekly/full hit 时 Redis 零调用，full miss 回填同 `asOf` 的 weekly 投影，相同周期并发 miss 只读一次，缓存故障无损退化为 Redis。
+- GET 浏览器缓存头固定为必须重验证，CDN `s-maxage` 按 `freshUntil` 动态缩短且不足一秒为 `no-store`；POST 和错误为 `no-store`。
+- 客户端从 `asOf`、`X-Applause-Origin-Age + Age` 扣除 Runtime/CDN 已消耗时间，全链路本地复用不超过约 `60s`；未来、无效时间戳不能获得新的完整新鲜期。
 - day/week/month/year 的本地展示截止分别不晚于对应北京时间周期边界；跨界响应只保留仍有效周期与 total，不能把昨日/上周/上月/去年数字显示为当前。
 - 不返回 CORS 允许头。
 - 假存储、脚本限流结果与缺失配置路径均可确定性测试。

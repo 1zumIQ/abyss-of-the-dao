@@ -1,5 +1,7 @@
 import {
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
+  APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseCounts,
@@ -45,7 +47,6 @@ export type {
   ApplauseWeeklyRankingSnapshot,
 } from './client-store-contract';
 
-const FULL_CHAIN_FRESH_MS = 60_000;
 const ACTIVE_REQUEST_TIMEOUT_MS = 10_000;
 const IDLE_FLUSH_MS = 1_000;
 const MAX_FLUSH_MS = 3_000;
@@ -65,6 +66,10 @@ type Freshness = {
   totalDeadlineMono: number;
   periodDeadlinesMono: Record<ApplausePeriodKey, number>;
   periodBoundaryDeadlinesMono: Record<ApplausePeriodKey, number>;
+};
+
+type FreshnessOptions = {
+  rejectFutureTimestamp: boolean;
 };
 
 type CharacterEntry = {
@@ -118,21 +123,39 @@ function parseAgeMs(value: string | null): number {
   return Math.min(Number.MAX_SAFE_INTEGER, seconds * 1000);
 }
 
+function responseCacheAgeMs(response: Response): number {
+  const cdnAgeMs = parseAgeMs(response.headers.get('Age'));
+  const originAgeMs = parseAgeMs(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER));
+  return originAgeMs > Number.MAX_SAFE_INTEGER - cdnAgeMs
+    ? Number.MAX_SAFE_INTEGER
+    : originAgeMs + cdnAgeMs;
+}
+
 function computeFreshness(
   timestamp: string,
-  ageHeader: string | null,
+  cacheAgeMs: number,
   periods: Partial<ApplausePeriods> | undefined,
   env: ApplauseClientEnvironment,
+  options: FreshnessOptions,
 ): Freshness | null {
   const authorityAtMs = parseCanonicalIsoTimestamp(timestamp);
   if (authorityAtMs === null) return null;
   const receiptWallMs = env.wallNow();
   const receiptMono = env.monoNow();
+  if (
+    options.rejectFutureTimestamp
+    && Number.isFinite(receiptWallMs)
+    && authorityAtMs > receiptWallMs
+  ) return null;
   const wallAgeMs = Number.isFinite(receiptWallMs) && receiptWallMs >= authorityAtMs
     ? receiptWallMs - authorityAtMs
     : 0;
-  const observedAgeMs = Math.max(parseAgeMs(ageHeader), wallAgeMs);
-  const remainingMs = Math.max(0, Math.min(FULL_CHAIN_FRESH_MS, FULL_CHAIN_FRESH_MS - observedAgeMs));
+  const observedAgeMs = Math.max(cacheAgeMs, wallAgeMs);
+  const remainingMs = Math.min(
+    APPLAUSE_FULL_CHAIN_FRESH_MS,
+    APPLAUSE_FULL_CHAIN_FRESH_MS - observedAgeMs,
+  );
+  if (remainingMs <= 0) return null;
   const serverAtReceiptMs = authorityAtMs + observedAgeMs;
   const periodDeadlinesMono = Object.fromEntries(APPLAUSE_PERIOD_KEYS.map((period) => {
     const periodId = periods?.[period];
@@ -659,7 +682,13 @@ export class ApplauseStore implements ApplauseStorePort {
       if (response.status === 200) {
         const parsed = parseApplauseWeeklyResponse(await safeJson(response));
         const freshness = parsed
-          ? computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env)
+          ? computeFreshness(
+            parsed.asOf,
+            responseCacheAgeMs(response),
+            parsed.periods,
+            this.env,
+            { rejectFutureTimestamp: true },
+          )
           : null;
         if (!parsed || !freshness || freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()) {
           this.markWeeklyReadFailed();
@@ -759,7 +788,13 @@ export class ApplauseStore implements ApplauseStorePort {
       if (response.status === 200) {
         const parsed = parseApplauseRankingResponse(await safeJson(response));
         const freshness = parsed
-          ? computeFreshness(parsed.asOf, response.headers.get('Age'), parsed.periods, this.env)
+          ? computeFreshness(
+            parsed.asOf,
+            responseCacheAgeMs(response),
+            parsed.periods,
+            this.env,
+            { rejectFutureTimestamp: true },
+          )
           : null;
         if (!parsed || !freshness) {
           this.markRankingReadFailed();
@@ -939,7 +974,13 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private applyPostSuccess(batch: PendingBatch, response: ReturnType<typeof parseApplausePostResponse> & {}): void {
-    const freshness = computeFreshness(response.appliedAt, null, response.periods, this.env);
+    const freshness = computeFreshness(
+      response.appliedAt,
+      0,
+      response.periods,
+      this.env,
+      { rejectFutureTimestamp: false },
+    );
     if (!freshness) {
       this.removeInFlight(batch);
       this.emitNotice('点赞失败');

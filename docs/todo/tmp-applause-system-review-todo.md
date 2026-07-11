@@ -2,7 +2,8 @@
 
 Status: completed implementation record
 Source: full applause-system review on 2026-07-11
-Scope: the first three confirmed optimization items from that review.
+Scope: confirmed and implemented optimization items from that review and its
+Redis cost follow-up.
 
 This file records the original review findings and their completed resolution. Keep
 `docs/applause-counter-spec.md` and `docs/applause-counter-operations.md`
@@ -182,3 +183,53 @@ Resolution (2026-07-11):
   `12,987B → 373B` request bodies (`-12,614B / -97.13%`) and median latency
   `70.42ms → 60.91ms` (`-9.51ms / -13.50%`). Latency is a point-in-time network
   measurement, not an SLA.
+
+## 4. Fold the global limiter into the counts Hash
+
+- Priority: P1
+- Status: DONE
+
+Resolution (2026-07-11):
+
+- Replaced the three-key script model with counts Hash plus source limiter.
+  Global minute bucket, writes, and deltas now use three numeric `_:rl:*`
+  reserved fields in the existing `v2` Hash; historical character counts do
+  not move and source state retains its `48h + 1s` TTL.
+- One `HMGET` reads global metadata plus all batch count fields, and the final
+  `HSET` writes metadata plus all validated counts. The batched preflight is
+  retained and `HINCRBY` remains prohibited.
+- Warm success falls from `8` to `6` Upstash command-cost units while remaining
+  one external `EVALSHA` request. Persisted rejection paths remain conservative
+  and do not claim an artificial command reduction.
+- Unit and real-provider tests cover the two-key structure, global request and
+  delta denials, current-bucket corruption, stale-bucket recovery, legacy-key
+  retirement-sentinel isolation, concurrent accumulation, and zero partial
+  character writes. The rollout keeps that invalid legacy value without TTL so
+  superseded three-key deployments permanently fail closed instead of silently
+  resuming against a split limiter. A dry-run-by-default migration CLI invokes
+  the canonical helper and verifies the exact value plus `PTTL = -1` before the
+  maintenance window can resume writes.
+
+## 5. Share ranking snapshots through Vercel Runtime Cache
+
+- Priority: P1
+- Status: DONE
+
+Resolution (2026-07-11):
+
+- Added a typed Runtime Cache adapter and ranking snapshot service between the
+  Route Handlers and Redis repository. Versioned weekly/full keys include the
+  environment, schema, active-registry fingerprint, and period IDs.
+- Full reads backfill an exact same-`asOf` weekly projection; weekly misses can
+  project a full entry before issuing the original lightweight weekly HMGET.
+  Same-shape period misses singleflight, and weekly checks for an already
+  visible same-period full flight before dispatching Redis. Already-dispatched
+  weekly reads remain non-cancelable.
+- Cached values retain their original authority time and are strictly parsed.
+  Runtime reads are best effort and writes run through Next.js `after()`, so
+  cache failure never delays the response or converts a successful Redis read
+  into API failure.
+- Runtime and CDN caching share one `60s`/period-boundary budget. Dynamic CDN
+  TTL plus `X-Applause-Origin-Age` prevents either server or client from
+  resetting freshness when a Runtime entry is returned through a fresh CDN
+  response.

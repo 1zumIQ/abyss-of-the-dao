@@ -7,15 +7,20 @@ import {
   type ApplauseRankingResponse,
   type ApplauseWeeklyResponse,
 } from '../../applause/contracts';
+import { parseCanonicalIsoTimestamp } from '../../applause/client-response';
 import { getBeijingPeriods } from '../../applause/periods';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import type { ApplauseEnvironment } from './config';
 import { BoundedExpiryCache } from './expiry-cache';
+import {
+  getApplauseRankingCacheTag,
+  getApplauseRankingSnapshotFreshUntilMs,
+} from './ranking-cache';
 import { parseApplausePostRequest } from './request';
 import {
   applauseErrorResponse,
   applausePostSuccessResponse,
   applauseSuccessResponse,
+  getApplauseSuccessCachePolicy,
 } from './response';
 import { getApplauseRuntimeServices, type ApplauseRuntimeServices } from './runtime';
 
@@ -53,14 +58,26 @@ const defaultDependencies = {
   monotonicNow: () => performance.now(),
 } satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
 
-const ACTIVE_CHARACTER_IDS = Object.freeze(
-  ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
-);
+type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklyResponse;
 
-function requireSnapshotValue<T>(snapshot: ReadonlyMap<number, T>, characterId: number): T {
-  const value = snapshot.get(characterId);
-  if (value === undefined) throw new Error('Incomplete applause rankings snapshot');
-  return value;
+function rankingSnapshotResponse(
+  snapshot: ApplauseRankingSnapshot,
+  responseAt: Date,
+  head: boolean,
+  environment: ApplauseEnvironment,
+): Response {
+  const snapshotAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
+  const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
+  const responseAtMs = responseAt.getTime();
+  if (snapshotAtMs === null || freshUntilMs === null || !Number.isFinite(responseAtMs)) {
+    throw new Error('Invalid applause ranking snapshot cache metadata');
+  }
+  return applauseSuccessResponse(
+    snapshot,
+    head,
+    getApplauseSuccessCachePolicy(snapshotAtMs, freshUntilMs, responseAtMs),
+    getApplauseRankingCacheTag(environment),
+  );
 }
 
 function retryAfterSeconds(retryAfterMs: number): number {
@@ -162,21 +179,11 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const weeks = await services.repository.readWeeklyRankings(
-        ACTIVE_CHARACTER_IDS,
-        periods.week,
-      );
-      const body: ApplauseWeeklyResponse = {
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        asOf: asOf.toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods: { week: periods.week },
-        characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
-          characterId,
-          week: requireSnapshotValue(weeks, characterId),
-        })),
-      };
-      return applauseSuccessResponse(body, head);
+      const snapshot = await services.rankingSnapshots.readWeekly(asOf);
+      if (snapshot.periods.week !== periods.week) {
+        throw new Error('Applause weekly snapshot period mismatch');
+      }
+      return rankingSnapshotResponse(snapshot, deps.now(), head, services.config.environment);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
@@ -197,18 +204,16 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
     const periods = getBeijingPeriods(asOf);
     try {
-      const rankings = await services.repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
-      const body: ApplauseRankingResponse = {
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        asOf: asOf.toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods,
-        characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
-          characterId,
-          counts: requireSnapshotValue(rankings, characterId),
-        })),
-      };
-      return applauseSuccessResponse(body, head);
+      const snapshot = await services.rankingSnapshots.readFull(asOf);
+      if (
+        snapshot.periods.day !== periods.day
+        || snapshot.periods.week !== periods.week
+        || snapshot.periods.month !== periods.month
+        || snapshot.periods.year !== periods.year
+      ) {
+        throw new Error('Applause ranking snapshot period mismatch');
+      }
+      return rankingSnapshotResponse(snapshot, deps.now(), head, services.config.environment);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }

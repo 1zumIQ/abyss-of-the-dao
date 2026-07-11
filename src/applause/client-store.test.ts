@@ -1,5 +1,6 @@
 import type { ApplauseClientEnvironment } from './client-store';
 import { ApplauseStore } from './client-store';
+import { APPLAUSE_ORIGIN_AGE_HEADER } from './contracts';
 import { getBeijingPeriods } from './periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
 
@@ -355,6 +356,105 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('adds Runtime Cache origin age to CDN Age within one freshness budget', async () => {
+    const env = new FakeClientEnvironment();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      weeklyBody(5, new Date(env.wall).toISOString()),
+      200,
+      { Age: '19', [APPLAUSE_ORIGIN_AGE_HEADER]: '40' },
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+    await env.advance(999);
+    await store.ensureWeeklyRanking();
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+
+    await env.advance(2);
+    void store.ensureWeeklyRanking();
+    expect(env.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a malformed Runtime Cache origin age header', async () => {
+    const env = new FakeClientEnvironment();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      weeklyBody(5, new Date(env.wall).toISOString()),
+      200,
+      { Age: '1', [APPLAUSE_ORIGIN_AGE_HEADER]: 'not-an-integer' },
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+    await env.advance(58_999);
+    await store.ensureWeeklyRanking();
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+
+    await env.advance(2);
+    void store.ensureWeeklyRanking();
+    expect(env.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a future asOf', 1, '0', '0'],
+    ['an exhausted 60s shared-cache age', 0, '40', '20'],
+    ['an over-budget 61s shared-cache age', 0, '40', '21'],
+  ])('rejects weekly rankings with %s before publishing authority', async (
+    _caseName,
+    asOfOffsetMs,
+    originAge,
+    cdnAge,
+  ) => {
+    const env = new FakeClientEnvironment();
+    const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
+    const asOf = new Date(env.wall + asOfOffsetMs).toISOString();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      weeklyBody(5, asOf),
+      200,
+      { Age: cdnAge, [APPLAUSE_ORIGIN_AGE_HEADER]: originAge },
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+
+    expect(store.getWeeklyRankingSnapshot()).toEqual({ state: 'failed', refreshing: false });
+    expect(store.getCharacterSnapshot(characterId)).toMatchObject({
+      confirmedWeek: undefined,
+      readState: 'failed',
+    });
+  });
+
+  it.each([
+    ['a future asOf', 1, '0', '0'],
+    ['an exhausted 60s shared-cache age', 0, '40', '20'],
+    ['an over-budget 61s shared-cache age', 0, '40', '21'],
+  ])('rejects full rankings with %s before publishing authority', async (
+    _caseName,
+    asOfOffsetMs,
+    originAge,
+    cdnAge,
+  ) => {
+    const env = new FakeClientEnvironment();
+    const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
+    const asOf = new Date(env.wall + asOfOffsetMs).toISOString();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      rankingBody(5, asOf),
+      200,
+      { Age: cdnAge, [APPLAUSE_ORIGIN_AGE_HEADER]: originAge },
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureRankings();
+
+    expect(store.getRankingSnapshot()).toEqual({ state: 'failed', refreshing: false });
+    expect(store.getWeeklyRankingSnapshot()).toEqual({ state: 'idle', refreshing: false });
+    expect(store.getCharacterSnapshot(characterId)).toMatchObject({
+      confirmedWeek: undefined,
+      statsTotal: undefined,
+      periods: {},
+      readState: 'idle',
+    });
+  });
+
   it('keeps the full five-dimension request lazy and deduplicates its first explicit read', async () => {
     const env = new FakeClientEnvironment();
     let resolveRankings: ((response: Response) => void) | undefined;
@@ -382,6 +482,7 @@ describe('ApplauseStore', () => {
 
   it('lets a newer full snapshot atomically replace weekly rankings and keeps unknown competitors', async () => {
     const env = new FakeClientEnvironment();
+    env.wall = Date.parse('2026-07-10T12:00:02.000Z');
     const futureId = 999_999;
     const full = rankingBody(10, '2026-07-10T12:00:01.000Z');
     full.characters[0] = {
@@ -417,6 +518,7 @@ describe('ApplauseStore', () => {
 
   it('uses an older full snapshot for five dimensions without regressing a newer weekly snapshot', async () => {
     const env = new FakeClientEnvironment();
+    env.wall = Date.parse('2026-07-10T12:00:03.000Z');
     const weeklyAsOf = '2026-07-10T12:00:02.000Z';
     const fullAsOf = '2026-07-10T12:00:01.000Z';
     env.fetchMock.mockImplementation(async (input) => (

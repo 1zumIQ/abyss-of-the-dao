@@ -4,6 +4,7 @@ import {
   UpstashApplauseRepository,
 } from './store';
 import {
+  APPLAUSE_GLOBAL_LIMIT_FIELDS,
   createApplauseStorageKeyspace,
   getApplauseCountFields,
   getApplauseCountsKey,
@@ -161,6 +162,20 @@ describe('UpstashApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it('uses two write keys and reserves a non-colliding global limiter namespace', () => {
+    expect(getApplauseWriteKeys('production', 'source-hmac')).toEqual([
+      'applause:v2:production:counts',
+      'applause:v2:production:rl:source:source-hmac',
+    ]);
+    expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
+      '_:rl:global:v1:bucket',
+      '_:rl:global:v1:writes',
+      '_:rl:global:v1:deltas',
+    ]);
+    expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS).every((field) => field.startsWith('_:')))
+      .toBe(true);
+  });
+
   it('uses stricter source thresholds for the shared unknown bucket', async () => {
     const execute = jest.fn(async () => [1, 1, 2, 3, 4, 5]);
     const store = repository({} as never, 'preview', () => 0, execute);
@@ -274,12 +289,23 @@ describe('UpstashApplauseRepository', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('9007199254740991');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("TIME")');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 2');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('decode_state(redis.call("GET", KEYS[2]), 17)');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HMGET", KEYS[1], unpack(fields))');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HSET", KEYS[1], unpack(writes))');
+    for (const field of Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)) {
+      expect(APPLAUSE_WRITE_SCRIPT).toContain(JSON.stringify(field));
+    }
     expect(APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HMGET"')).toBeLessThan(
       APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HSET"'),
     );
     expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return result')).toBe(true);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("GET"/gu)).toHaveLength(1);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HMGET"/gu)).toHaveLength(1);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(1);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HSET"/gu)).toHaveLength(1);
+    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('KEYS[3]');
+    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('GLOBAL_TTL_MS');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('HINCRBY');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('EVALSHA');
   });
