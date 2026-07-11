@@ -87,6 +87,16 @@ function retryAfterSeconds(retryAfterMs: number): number {
   );
 }
 
+/** Global fuse product ceiling (1-minute bucket) — distinct from source 172800s max. */
+const GLOBAL_FUSE_MAX_RETRY_AFTER_SECONDS = 60;
+
+function globalFuseRetryAfterSeconds(retryAfterMs: number): number {
+  return Math.min(
+    GLOBAL_FUSE_MAX_RETRY_AFTER_SECONDS,
+    Math.max(1, Math.ceil(retryAfterMs / 1000)),
+  );
+}
+
 function hasQueryParameters(request: Request): boolean {
   return new URL(request.url).searchParams.size > 0;
 }
@@ -241,7 +251,16 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
         sourceUnknown: source.unknown,
       });
       if (result.kind === 'global-rate-limited') {
-        return serviceUnavailable(deps, services, route, request.method, 'write-limit');
+        // Keep 503 to hide the global fuse, but plumb the real minute-bucket
+        // remaining time (product ceiling 60s) so clients need not wait a full
+        // minute when the fuse resets sooner.
+        const seconds = globalFuseRetryAfterSeconds(result.retryAfterMs);
+        report(deps, services, route, request.method, 'write-limit', 'SERVICE_UNAVAILABLE');
+        return applauseErrorResponse({
+          status: 503,
+          code: 'SERVICE_UNAVAILABLE',
+          retryAfterSeconds: seconds,
+        });
       }
       if (result.kind === 'source-rate-limited') {
         const seconds = retryAfterSeconds(result.retryAfterMs);

@@ -236,7 +236,13 @@ export class ApplauseStore implements ApplauseStorePort {
   private firstPendingMono?: number;
   private lastClickMono?: number;
   private cursorAfterId?: number;
-  private inFlightBatch?: PendingBatch;
+  /**
+   * Transport single-flight handle: set for the lifetime of a live POST fetch.
+   * Must NOT be cleared by optimistic wipe / service cooldown — only when the
+   * network call settles — so drain/keepalive never stack a second POST.
+   * Optimistic entry.inFlight ownership is separate and generation-gated.
+   */
+  private networkWriteOutstanding?: PendingBatch;
   private networkGeneration = 0;
   private hiddenEpochFlushed = false;
   private lifecycleCleanup?: () => void;
@@ -423,20 +429,34 @@ export class ApplauseStore implements ApplauseStorePort {
       this.applyCandidateIfReady(entry);
       this.notifyCharacter(characterId);
     }
-    this.inFlightBatch = undefined;
+    // Intentionally leave networkWriteOutstanding: a live fetch must still
+    // occupy the single-flight slot until it settles (spec: at most one POST).
     if (invalidateNetwork) this.networkGeneration += 1;
   }
 
-  private enterServiceCooldown(): void {
+  private enterServiceCooldown(retryAfterSeconds = SERVICE_COOLDOWN_SECONDS): void {
+    const seconds = Math.min(
+      SERVICE_COOLDOWN_SECONDS,
+      Math.max(1, retryAfterSeconds),
+    );
     this.clearAllOptimistic(true);
     this.readDisabledUntilMono = Math.max(
       this.readDisabledUntilMono,
-      this.env.monoNow() + SERVICE_COOLDOWN_SECONDS * 1000,
+      this.env.monoNow() + seconds * 1000,
     );
-    this.setWriteCooldown(SERVICE_COOLDOWN_SECONDS);
+    this.setWriteCooldown(seconds);
     this.markWeeklyReadFailed();
     this.markRankingReadFailed();
     this.emitNotice('点赞失败');
+  }
+
+  private serviceCooldownSeconds(response: Response): number {
+    return retryAfterSeconds(
+      response,
+      SERVICE_COOLDOWN_SECONDS,
+      this.env.wallNow(),
+      SERVICE_COOLDOWN_SECONDS,
+    );
   }
 
   private markWeeklyReadFailed(): void {
@@ -721,7 +741,7 @@ export class ApplauseStore implements ApplauseStorePort {
           MAX_READ_RETRY_AFTER_SECONDS,
         ));
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown();
+        this.enterServiceCooldown(this.serviceCooldownSeconds(response));
         return;
       }
       this.markWeeklyReadFailed();
@@ -859,7 +879,7 @@ export class ApplauseStore implements ApplauseStorePort {
           MAX_READ_RETRY_AFTER_SECONDS,
         ));
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown();
+        this.enterServiceCooldown(this.serviceCooldownSeconds(response));
         return;
       }
       this.markRankingReadFailed();
@@ -908,7 +928,12 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private scheduleDrain(): void {
-    if (this.inFlightBatch || this.isHidden() || this.isWriteDisabled() || this.pendingEntries().length === 0) return;
+    if (
+      this.networkWriteOutstanding
+      || this.isHidden()
+      || this.isWriteDisabled()
+      || this.pendingEntries().length === 0
+    ) return;
     const now = this.env.monoNow();
     const idleDelay = Math.max(0, IDLE_FLUSH_MS - (now - (this.lastClickMono ?? now)));
     const maxDelay = Math.max(0, MAX_FLUSH_MS - (now - (this.firstPendingMono ?? now)));
@@ -955,12 +980,12 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private async drain(keepalive = false): Promise<void> {
-    if (this.inFlightBatch || this.isWriteDisabled()) return;
+    if (this.networkWriteOutstanding || this.isWriteDisabled()) return;
     if (!keepalive && this.isHidden()) return;
     this.clearSchedulerTimers();
     const batch = this.sealBatch();
     if (!batch) return;
-    this.inFlightBatch = batch;
+    this.networkWriteOutstanding = batch;
     await this.sendBatch(batch, keepalive);
   }
 
@@ -981,14 +1006,22 @@ export class ApplauseStore implements ApplauseStorePort {
       this.env,
       { rejectFutureTimestamp: false },
     );
+    // Only this batch's generation may release inFlight. A stale 200 (e.g. after
+    // service-cooldown generation bump + a newer batch sealed) must still merge
+    // server counts via Math.max, but must not steal the newer batch's ownership.
+    const ownsInFlight = batch.generation === this.networkGeneration;
     if (!freshness) {
-      this.removeInFlight(batch);
-      this.emitNotice('点赞失败');
+      if (ownsInFlight) {
+        this.removeInFlight(batch);
+        this.emitNotice('点赞失败');
+      }
       return;
     }
     for (const applied of response.applied) {
       const entry = this.entry(applied.characterId);
-      entry.inFlight = Math.max(0, entry.inFlight - applied.delta);
+      if (ownsInFlight) {
+        entry.inFlight = Math.max(0, entry.inFlight - applied.delta);
+      }
       this.mergeButtonAuthority(entry, {
         value: applied.counts.week,
         periodId: response.periods.week,
@@ -1017,15 +1050,20 @@ export class ApplauseStore implements ApplauseStorePort {
       const response = keepalive
         ? await this.env.fetch('/api/v1/characters/applause', init)
         : await this.activeFetch('/api/v1/characters/applause', init);
-      if (batch.generation !== this.networkGeneration) return;
       if (response.status === 200) {
+        // Successful writes are authoritative even if a concurrent GET 503/403
+        // advanced networkGeneration and cleared optimistic state. Applying the
+        // POST body restores server-confirmed counts instead of snapping back.
         const parsed = parseApplausePostResponse(await safeJson(response), batch.increments);
         if (parsed) this.applyPostSuccess(batch, parsed);
-        else {
+        else if (batch.generation === this.networkGeneration) {
           this.removeInFlight(batch);
           this.emitNotice('点赞失败');
         }
-      } else if (response.status === 429) {
+        return;
+      }
+      if (batch.generation !== this.networkGeneration) return;
+      if (response.status === 429) {
         this.clearAllOptimistic(false);
         this.setWriteCooldown(retryAfterSeconds(
           response,
@@ -1035,7 +1073,7 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
         this.emitNotice('点赞太快了，请稍后再试');
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown();
+        this.enterServiceCooldown(this.serviceCooldownSeconds(response));
       } else {
         this.clearAllOptimistic(false);
         this.emitNotice('点赞失败');
@@ -1046,7 +1084,9 @@ export class ApplauseStore implements ApplauseStorePort {
         this.emitNotice('点赞失败');
       }
     } finally {
-      if (this.inFlightBatch === batch) this.inFlightBatch = undefined;
+      if (this.networkWriteOutstanding === batch) {
+        this.networkWriteOutstanding = undefined;
+      }
       if (this.pendingEntries().length === 0) {
         this.firstPendingMono = undefined;
         this.lastClickMono = undefined;
@@ -1070,7 +1110,8 @@ export class ApplauseStore implements ApplauseStorePort {
     this.clearSchedulerTimers();
     if (!this.hiddenEpochFlushed) {
       this.hiddenEpochFlushed = true;
-      if (!this.inFlightBatch) void this.drain(true);
+      // Single-flight: never stack keepalive on a live network write.
+      if (!this.networkWriteOutstanding) void this.drain(true);
     }
     if (trueUnload) this.discardPending();
   }

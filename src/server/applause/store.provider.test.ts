@@ -47,6 +47,9 @@ describeProvider('Upstash applause repository provider contract', () => {
     'legacy-global-source',
     'retired-writer-source',
     'global-delta-source',
+    'peer-delta-source',
+    'corrupt-limiter-source',
+    'peer-later-deny-source',
   ];
   let redis: Redis;
   let keyspace: ApplauseStorageKeyspace;
@@ -188,6 +191,128 @@ describeProvider('Upstash applause repository provider contract', () => {
     );
     expect(String(stored?.[fields[0]])).toBe('-1');
     expect(String(stored?.[fields[4]])).toBe('8');
+  });
+
+  it('does not burn source or global limiters when a character count field is corrupt', async () => {
+    const store = repository();
+    const characterId = 9_000_013;
+    const sourceIdentifier = sourceIdentifiers[13];
+    const sourceKey = keyspace.sourceLimit(sourceIdentifier);
+    const fields = getApplauseCountFields(characterId, periods);
+    const nowMs = await redisTimeWithWindowMargin(10_000, 2_000);
+    const bucket10s = Math.floor(nowMs / 10_000);
+    const bucket10m = Math.floor(nowMs / 600_000);
+    const bucket24h = Math.floor(nowMs / 86_400_000);
+    const sourceState = [
+      1,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10m, 0, bucket10m - 1, 0,
+      bucket24h, 0, bucket24h - 1, 0,
+    ];
+    await redis.set(sourceKey, sourceState, { px: 172_801_000 });
+    await redis.hset(keyspace.counts, {
+      [fields[0]]: '-1',
+      [fields[4]]: '3',
+    });
+    await clearGlobalFields();
+
+    await expect(store.apply([{ characterId, delta: 1 }], periods, {
+      sourceIdentifier,
+      sourceUnknown: false,
+    })).rejects.toBeInstanceOf(ApplauseStorageError);
+
+    await expect(redis.get(sourceKey)).resolves.toEqual(sourceState);
+    const global = await redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    );
+    expect(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket] ?? null).toBeNull();
+    expect(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes] ?? null).toBeNull();
+    expect(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas] ?? null).toBeNull();
+  });
+
+  it('does not charge longer peer delta windows when the 10s delta window denies', async () => {
+    const store = repository();
+    const characterId = 9_000_012;
+    const sourceIdentifier = sourceIdentifiers[12];
+    const sourceKey = keyspace.sourceLimit(sourceIdentifier);
+    const nowMs = await redisTimeWithWindowMargin(10_000, 2_000);
+    const bucket10s = Math.floor(nowMs / 10_000);
+    const bucket10m = Math.floor(nowMs / 600_000);
+    const bucket24h = Math.floor(nowMs / 86_400_000);
+    // Source write empty; 10s delta exhausted; 10m/24h empty.
+    const sourceState = [
+      1,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10s, 300, bucket10s - 1, 0,
+      bucket10m, 0, bucket10m - 1, 0,
+      bucket24h, 0, bucket24h - 1, 0,
+    ];
+    await redis.set(sourceKey, sourceState, { px: 172_801_000 });
+    await clearGlobalFields();
+
+    await expect(store.apply(
+      [{ characterId, delta: 1 }],
+      periods,
+      { sourceIdentifier, sourceUnknown: false },
+    )).resolves.toEqual(expect.objectContaining({
+      kind: 'source-rate-limited',
+      retryAfterMs: expect.any(Number),
+    }));
+
+    const stored = await redis.get(sourceKey) as number[] | null;
+    expect(Array.isArray(stored)).toBe(true);
+    // 0-based: write current [2], delta10s current [6], delta10m [10], delta24h [14]
+    expect(stored![2]).toBe(1); // prior-stage source write charged
+    expect(stored![6]).toBe(300); // 10s remains at limit (uncharged further)
+    expect(stored![10]).toBe(0); // longer peer uncharged
+    expect(stored![14]).toBe(0);
+    const global = await redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    );
+    // Global write stage ran and was charged before source-delta denial.
+    expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(1);
+  });
+
+  it('does not charge an earlier peer when a later peer delta window denies', async () => {
+    // Critical historical bug: sequential consume charged 10s (allow) then 10m denied
+    // still persisted the 10s charge. prepare-all must leave 10s uncharged.
+    const store = repository();
+    const characterId = 9_000_014;
+    const sourceIdentifier = sourceIdentifiers[14];
+    const sourceKey = keyspace.sourceLimit(sourceIdentifier);
+    const nowMs = await redisTimeWithWindowMargin(10_000, 2_000);
+    const bucket10s = Math.floor(nowMs / 10_000);
+    const bucket10m = Math.floor(nowMs / 600_000);
+    const bucket24h = Math.floor(nowMs / 86_400_000);
+    // 10s empty (would allow); 10m full (denies); 24h empty.
+    const sourceState = [
+      1,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10m, 3_000, bucket10m - 1, 0,
+      bucket24h, 0, bucket24h - 1, 0,
+    ];
+    await redis.set(sourceKey, sourceState, { px: 172_801_000 });
+    await clearGlobalFields();
+
+    await expect(store.apply(
+      [{ characterId, delta: 1 }],
+      periods,
+      { sourceIdentifier, sourceUnknown: false },
+    )).resolves.toEqual(expect.objectContaining({
+      kind: 'source-rate-limited',
+      retryAfterMs: expect.any(Number),
+    }));
+
+    const stored = await redis.get(sourceKey) as number[] | null;
+    expect(Array.isArray(stored)).toBe(true);
+    expect(stored![2]).toBe(1); // source write prior stage charged
+    expect(stored![6]).toBe(0); // earlier peer that would have allowed stays uncharged
+    expect(stored![10]).toBe(3_000); // denying window unchanged
+    expect(stored![14]).toBe(0);
   });
 
   it('stores global fixed windows in reserved count fields and rejects at the request limit', async () => {

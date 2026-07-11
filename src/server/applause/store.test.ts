@@ -11,9 +11,14 @@ import {
   getApplauseWeekField,
   getApplauseWriteKeys,
 } from './storage-keys';
+import {
+  slidingAllowsAt as modelSlidingAllowsAt,
+  slidingRetryAtMs as modelSlidingRetryAtMs,
+} from './write-admission-model';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
 import type { ApplauseWriteExecutor } from './write-script-executor';
 
+/** Thin adapter over the single TS sliding oracle in write-admission-model. */
 type SlidingWindowScenario = {
   current: number;
   previous: number;
@@ -23,54 +28,29 @@ type SlidingWindowScenario = {
   limit: number;
 };
 
-function ceilDivide(numerator: bigint, denominator: bigint): bigint {
-  return (numerator + denominator - 1n) / denominator;
-}
-
-function firstAllowedOffset({
-  current,
-  previous,
-  windowMs,
-  increment,
-  limit,
-}: Omit<SlidingWindowScenario, 'nowMs'>): number | undefined {
-  if (increment > limit || current + increment > limit) return undefined;
-  const excess = current + previous + increment - limit;
-  if (excess <= 0 || previous === 0) return 0;
-  return Number(ceilDivide(
-    BigInt(excess) * BigInt(windowMs),
-    BigInt(previous),
-  ));
-}
-
 function slidingRetryAtMs(scenario: SlidingWindowScenario): number {
-  const bucketStart = Math.floor(scenario.nowMs / scenario.windowMs) * scenario.windowMs;
-  const offset = scenario.nowMs - bucketStart;
-  const allowedOffset = firstAllowedOffset(scenario);
-  if (allowedOffset !== undefined) {
-    return allowedOffset <= offset ? scenario.nowMs : bucketStart + allowedOffset;
-  }
-  const nextOffset = firstAllowedOffset({
-    ...scenario,
-    current: 0,
-    previous: scenario.current,
+  const retryAt = modelSlidingRetryAtMs({
+    currentValue: scenario.current,
+    previousValue: scenario.previous,
+    nowMs: scenario.nowMs,
+    windowMs: scenario.windowMs,
+    increment: scenario.increment,
+    limit: scenario.limit,
   });
-  if (nextOffset === undefined) throw new Error('Increment exceeds the sliding-window limit');
-  return bucketStart + scenario.windowMs + nextOffset;
+  if (retryAt === undefined) throw new Error('Increment exceeds the sliding-window limit');
+  return retryAt;
 }
 
 function slidingAllowsAt(scenario: SlidingWindowScenario, atMs: number): boolean {
-  const initialBucket = Math.floor(scenario.nowMs / scenario.windowMs);
-  const bucket = Math.floor(atMs / scenario.windowMs);
-  const offset = atMs % scenario.windowMs;
-  const [current, previous] = bucket === initialBucket
-    ? [scenario.current, scenario.previous]
-    : bucket === initialBucket + 1
-      ? [0, scenario.current]
-      : [0, 0];
-  const usageNumerator = BigInt(current + scenario.increment) * BigInt(scenario.windowMs)
-    + BigInt(previous) * BigInt(scenario.windowMs - offset);
-  return usageNumerator <= BigInt(scenario.limit) * BigInt(scenario.windowMs);
+  return modelSlidingAllowsAt({
+    currentValue: scenario.current,
+    previousValue: scenario.previous,
+    nowMs: scenario.nowMs,
+    atMs,
+    windowMs: scenario.windowMs,
+    increment: scenario.increment,
+    limit: scenario.limit,
+  });
 }
 
 describe('UpstashApplauseRepository', () => {
@@ -239,25 +219,57 @@ describe('UpstashApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a failure circuit without logging raw upstream errors', async () => {
+  it('opens a failure circuit after repeated operational failures without logging raw upstream errors', async () => {
     let nowMono = 0;
     const error = new Error('secret upstream URL and response');
     const execute = jest.fn(async () => { throw error; });
     const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const store = repository({} as never, 'development', () => nowMono, execute);
 
+    // Default circuit opens after 3 failures in the rolling window.
     await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
       .rejects.toBeInstanceOf(ApplauseStorageError);
     await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
       .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(execute).toHaveBeenCalledTimes(1);
+    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
+      .rejects.toBeInstanceOf(ApplauseStorageError);
+    expect(execute).toHaveBeenCalledTimes(3);
+
+    // Circuit is open: fail fast without another Redis call.
+    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
+      .rejects.toBeInstanceOf(ApplauseStorageError);
+    expect(execute).toHaveBeenCalledTimes(3);
     expect(log).not.toHaveBeenCalled();
 
     nowMono = 30_000;
     await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
       .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(4);
     log.mockRestore();
+  });
+
+  it('does not open the failure circuit for deterministic script FAILURE results', async () => {
+    const execute = jest.fn(async () => [-1]);
+    const store = repository({} as never, 'development', () => 0, execute);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expect(store.apply([{ characterId: 62, delta: 1 }], periods, context))
+        .rejects.toMatchObject({ name: 'ApplauseStorageError', opensCircuit: false });
+    }
+    expect(execute).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not open the failure circuit for deterministic corrupt ranking fields', async () => {
+    const field = getApplauseWeekField(1, periods.week);
+    const hmget = jest.fn(async () => ({ [field]: '-1' }));
+    const store = repository({ hmget } as never, 'preview');
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expect(store.readWeeklyRankings([1], periods.week))
+        .rejects.toMatchObject({ name: 'ApplauseStorageError', opensCircuit: false });
+    }
+    // Circuit stays closed: every corrupt read still reaches Redis HMGET.
+    expect(hmget).toHaveBeenCalledTimes(5);
   });
 
   it.each([[-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], ['01'], ['bad']])(
@@ -358,12 +370,28 @@ describe('applause sliding-window retry contract', () => {
 
     expect(Math.max(...retries)).toBe(retries[3]);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('source_write_retry');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('math.max(\n    source_write_retry');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('math.max(\n    source_write_retry, delta_10s_reset');
   });
 
   it('uses the exact sliding admission helper instead of the next bucket boundary', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toContain('local function first_allowed_sliding_offset');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('local function sliding_retry_at');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('return false, (bucket + 1) * window');
+  });
+
+  it('orders count precheck before post-HMGET limiter consumption in the production script', () => {
+    // Executable corrupt-count → no-persist coverage: write-admission-model.test.ts
+    // + store.provider.test.ts. This is only a secondary Lua ordering guard.
+    const hmgetAt = APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HMGET"');
+    const countPrecheckAt = APPLAUSE_WRITE_SCRIPT.indexOf(
+      'Validate all count fields before further limiter consumption',
+    );
+    const persistDefAt = APPLAUSE_WRITE_SCRIPT.indexOf('local function persist(');
+    const globalWriteAt = APPLAUSE_WRITE_SCRIPT.indexOf('consume_global(\n  global, 2');
+    const peerDeltaAt = APPLAUSE_WRITE_SCRIPT.indexOf('Same-stage peer delta windows');
+    expect(countPrecheckAt).toBeGreaterThan(hmgetAt);
+    expect(persistDefAt).toBeGreaterThan(countPrecheckAt);
+    expect(globalWriteAt).toBeGreaterThan(persistDefAt);
+    expect(peerDeltaAt).toBeGreaterThan(globalWriteAt);
   });
 });

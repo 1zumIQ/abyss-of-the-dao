@@ -273,7 +273,7 @@ describe('applause API handlers', () => {
     }));
   });
 
-  it('maps a global write fuse denial to fail-closed 503', async () => {
+  it('maps a global write fuse denial to fail-closed 503 with the script retry budget', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
@@ -287,7 +287,40 @@ describe('applause API handlers', () => {
       body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
     }));
     expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('10');
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: '服务暂时不可用',
+        retryAfterSeconds: 10,
+      },
+    });
+  });
+
+  it('caps global fuse Retry-After at 60 seconds', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: { apply: async () => ({ kind: 'global-rate-limited', retryAfterMs: 120_000 }) },
+      }),
+      now: () => NOW,
+    });
+    const response = await handlers.post(new Request(WRITE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: character.characterId, delta: 1 }] }),
+    }));
+    expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: '服务暂时不可用',
+        retryAfterSeconds: 60,
+      },
+    });
   });
 
   it('fails closed on missing config without leaking details', async () => {
