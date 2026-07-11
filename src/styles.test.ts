@@ -226,7 +226,7 @@ describe('styles', () => {
   it('lays out the virtualized character grid with responsive units', () => {
     expect(readRule('.c-character-virtual-grid')).toContain('--character-grid-card-min: 11.125rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('--character-grid-gap: 1rem;');
-    expect(readRule('.c-character-virtual-grid')).toContain('--featured-row-chrome-block-size: 1.375rem;');
+    expect(readRule('.c-character-virtual-grid')).toContain('--featured-row-chrome-block-size: 2.125rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__spacer')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__row')).toContain('position: absolute;');
@@ -236,9 +236,11 @@ describe('styles', () => {
     expect(readRule('.c-character-virtual-grid__row-grid')).toContain('grid-template-columns: repeat(var(--virtual-grid-columns), minmax(0, 1fr));');
     expect(readRule('.c-character-virtual-grid__row-grid')).toContain('gap: var(--character-grid-gap);');
     expect(readRule('.c-character-virtual-grid__row-grid--featured::before')).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.46);');
-    expect(readRule('.c-character-virtual-grid__row-grid--featured::before')).toContain('inset: 0.4375rem -0.5rem 0.25rem;');
-    expect(readRule('.c-character-virtual-grid__row-grid--featured')).toContain('padding-block: calc(var(--featured-row-chrome-block-size) - 0.5rem) 0.5rem;');
+    expect(readRule('.c-character-virtual-grid__row-grid--featured::before')).toContain('inset: 0.5rem -0.5rem 0.5rem;');
+    expect(readRule('.c-character-virtual-grid__row-grid--featured')).toContain('padding-block: calc(var(--featured-row-chrome-block-size) - 1rem) 1rem;');
     expect(readRule('.c-character-virtual-grid__featured-label')).toContain('background: var(--bg);');
+    expect(readRule('.c-character-virtual-grid__featured-label')).toContain('top: 0.5rem;');
+    expect(readRule('.c-character-virtual-grid__featured-label')).toContain('transform: translateY(-50%);');
     expect(readRule('.c-character-virtual-grid__row-grid--loading')).toContain('pointer-events: none;');
     expect(readRule('.c-character-virtual-grid__row-grid--unmeasured')).toContain('grid-template-columns: repeat(auto-fill, minmax(var(--character-grid-card-min), 1fr));');
     expect(readRule('.c-character-virtual-grid__row-grid--unmeasured')).toContain('grid-auto-flow: column;');

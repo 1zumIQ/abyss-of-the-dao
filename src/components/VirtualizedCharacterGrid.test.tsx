@@ -64,7 +64,7 @@ function installLayoutMocks(initialGridWidth = 1248) {
         if (property === '--character-grid-card-min') return '11.125rem';
         if (property === '--character-grid-gap') return '1rem';
         if (property === '--character-card-body-height') return '8.5rem';
-        if (property === '--featured-row-chrome-block-size') return '1.375rem';
+        if (property === '--featured-row-chrome-block-size') return '2.125rem';
       }
 
       return '';
@@ -253,8 +253,10 @@ describe('VirtualizedCharacterGrid', () => {
     const featuredGroup = await screen.findByRole('group', { name: '本周热榜，共 6 位人物' });
     expect(featuredGroup).toHaveClass('c-character-virtual-grid__row-grid--featured');
     expect(featuredGroup.querySelectorAll('.c-character-card')).toHaveLength(6);
-    expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveTextContent('本周热榜');
-    expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveAttribute('aria-hidden', 'true');
+    const featuredLabel = featuredGroup.querySelector('.c-character-virtual-grid__featured-label');
+    expect(featuredLabel).toHaveAttribute('aria-hidden', 'true');
+    expect(featuredLabel).not.toHaveTextContent('本周热榜');
+    expect(featuredLabel?.querySelector('svg')).not.toBeNull();
     expect(container.querySelectorAll('.c-character-virtual-grid__row-grid--featured')).toHaveLength(1);
   });
 
@@ -371,7 +373,7 @@ describe('VirtualizedCharacterGrid', () => {
         | MockWindowVirtualizerOptions
         | undefined;
 
-      expect(latestOptions?.estimateSize(0)).toBe(449);
+      expect(latestOptions?.estimateSize(0)).toBe(461);
       expect(latestOptions?.estimateSize(1)).toBe(427);
     });
 
@@ -398,7 +400,7 @@ describe('VirtualizedCharacterGrid', () => {
       | MockWindowVirtualizerOptions
       | undefined;
 
-    expect(firstFrozenOptions?.estimateSize(0)).toBe(449);
+    expect(firstFrozenOptions?.estimateSize(0)).toBe(461);
     expect(firstFrozenOptions?.estimateSize(1)).toBe(427);
     expect(onColumnCountChange).toHaveBeenCalledWith(6);
   });
