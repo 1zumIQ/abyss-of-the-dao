@@ -14,7 +14,8 @@
 - 客户端合批发送，服务端合批写入 Upstash。
 - GET 使用短暂共享缓存。
 - Upstash 凭据和所有 Upstash 操作仅存在于服务端。
-- 不登录、不校验身份、不验证 API Key，不承诺防止分布式刷高计数。
+- 不登录、不校验 Cookie/账号身份、不验证 API Key，不承诺防止分布式刷高计数。
+- POST 写入使用 Origin 白名单与 `Sec-Fetch-Site` 同源软校验，抬高无头脚本与跨站浏览器滥用门槛；这不是密码学鉴权。
 - API 具备明确的版本、输入上限、错误结构和缓存契约，但不提供第三方接入扩展。
 
 ## 2. 统计对象与语义
@@ -226,9 +227,29 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 
 ## 4. 公共 API
 
-API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允许头；服务端也不校验 Origin、身份、Cookie 或 API Key。`POST /api/v1/characters/applause` 只接受 JSON，并严格执行格式、大小与人物存在性校验；该路径不再提供 GET/HEAD。两个榜单读取资源同时支持标准 `HEAD`，与对应 GET 共用校验、缓存和限流语义但不返回响应体。
+API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允许头；服务端不校验 Cookie、登录身份或 API Key。`POST /api/v1/characters/applause` 在解析请求体之前先做轻量浏览器来源校验（见第 4.0 节），再只接受 JSON，并严格执行格式、大小与人物存在性校验；该路径不再提供 GET/HEAD。两个榜单读取资源同时支持标准 `HEAD`，与对应 GET 共用校验、缓存和限流语义但不返回响应体。
 
 应用层必须显式处理 Next.js 支持的非契约方法：写入资源只允许 `POST`，两个榜单资源只允许 `GET / HEAD`；其他方法在没有 WAF 的环境返回统一 `405 no-store` 和精确 `Allow`。旧 `GET/HEAD /api/v1/characters/applause` 不提供别名或重定向；旧单人物 `/api/v1/characters/{规范名称}/applause` 路由整体删除。Preview 与 Production 中，专用 WAF 非法方法规则可以先返回非 JSON `403`，客户端不能假定所有平台拦截响应都采用应用错误结构。
+
+### 4.0 POST 浏览器来源校验（软证明）
+
+仅写入资源 `POST /api/v1/characters/applause` 在读取 body 与访问 Redis 之前执行。目标是抬高无头脚本与跨站页面滥用的门槛，**不是**密码学鉴权，也不能替代第 8 节限流。
+
+规则：
+
+- 必须提供合法 `Origin` 请求头：值为浏览器发送的裸 origin（`scheme://host[:port]`），拒绝缺失、空串、opaque 字符串 `null`、带 path/query/hash 或无法解析的值。
+- `Origin` 必须落在允许集合中。集合始终包含**本次请求自身部署 origin**（与 `getRequestOrigin` 一致），并并入：
+  - `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_CANONICAL_ORIGIN` 的 origin（若配置）
+  - `NEXT_PUBLIC_LEGACY_ORIGINS` 逗号列表（若配置；与域名迁移白名单共用）
+  - `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_BRANCH_URL` / `VERCEL_URL` 规范化后的 `https://…` origin（若配置）
+  - 可选环境变量 `APPLAUSE_ALLOWED_ORIGINS`（逗号分隔 origin 列表，供额外双域名运维场景）
+- 若存在 `Sec-Fetch-Site`，其值必须恰好为 `same-origin`；拒绝 `cross-site` / `same-site` / `none` 及其他值。
+- **缺 `Sec-Fetch-Site` 时**：在 `Origin` 已通过的前提下允许（兼容部分运维 `curl` 与旧环境；真正浏览器跨站请求会由浏览器写入非 `same-origin` 的 `Sec-Fetch-Site`）。
+- **不校验 `Referer`**：官方 embed iframe 使用 `referrerpolicy="no-referrer"`，且 sandbox 含 `allow-same-origin`；点赞仍由 iframe 内 daoyuan 文档发起同源 POST，`Origin` 为自有站且 `Sec-Fetch-Site` 为 `same-origin`。
+- 校验失败返回应用层 `403 FORBIDDEN` + `no-store`，不读 body、不初始化 applause Redis 服务、不写入限流键。
+- 非浏览器客户端仍可伪造这些头；本校验只降低低成本脚本与浏览器跨站写的成功率，分布式刷票仍受第 8 节约束且 V1 不承诺杜绝。
+
+官方客户端无需改动：同源 `fetch` 会自动附带正确的 `Origin` 与 `Sec-Fetch-Site: same-origin`（含 `/embed` iframe 内点赞）。
 
 ### 4.1 轻量周榜
 
@@ -374,15 +395,16 @@ API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允
 状态码：
 
 - `400 INVALID_REQUEST`：无效 UTF-8/JSON、非法顶层或字段、无效 schema、空 increments、未知或退役人物 ID、重复 ID、非法 delta 或 GET/HEAD 带查询参数。
+- `403 FORBIDDEN`：POST 未通过第 4.0 节浏览器来源校验（缺失/非法/非白名单 Origin，或 `Sec-Fetch-Site` 不是 `same-origin`）。应用 JSON 结构；不设置 `Retry-After`。官方客户端按第 3.7 节对 `403` 的服务冷却语义处理。
 - `405 METHOD_NOT_ALLOWED`：没有 WAF 时调用资源未允许的方法；使用统一应用错误结构并设置 `no-store`。写入资源返回 `Allow: POST`，两个榜单资源返回 `Allow: GET, HEAD`；WAF 提前返回的 `403` 不承诺 `Allow`。
 - `413 PAYLOAD_TOO_LARGE`：原始请求体、批次数或整批增量超过硬上限。
 - `415 UNSUPPORTED_MEDIA_TYPE`：POST 不是受支持的 UTF-8 `application/json` 或使用了非 identity Content-Encoding。
 - `429 RATE_LIMITED`：来源级限流。
 - `503 SERVICE_UNAVAILABLE`：全站熔断、配置缺失、限流检查失败或 Upstash 不可用。配置/存储类 `503` 固定 `Retry-After: 60`；全站熔断 `503` 使用 `Retry-After: min(60, ceil(retryAfterMs / 1000))`，并与响应体 `retryAfterSeconds` 一致。
 
-公开应用错误只使用以上六个 code。已删除的单人物路由与其他不存在路径使用框架普通 `404`，不再保留 applause 专用 `NOT_FOUND` code。`message` 使用稳定但非机器契约的简短中文文案；客户端不得解析文案。`retryAfterSeconds` 只允许出现在 `RATE_LIMITED` 与 `SERVICE_UNAVAILABLE`，并与 `Retry-After` 头表达同一等待秒数。错误体不得包含字段级详情、人物 ID、请求片段、原始异常、Upstash 响应或内部失败阶段。
+公开应用错误只使用以上七个 code。已删除的单人物路由与其他不存在路径使用框架普通 `404`，不再保留 applause 专用 `NOT_FOUND` code。`message` 使用稳定但非机器契约的简短中文文案；客户端不得解析文案。`retryAfterSeconds` 只允许出现在 `RATE_LIMITED` 与 `SERVICE_UNAVAILABLE`，并与 `Retry-After` 头表达同一等待秒数。错误体不得包含字段级详情、人物 ID、请求片段、原始异常、Upstash 响应或内部失败阶段。
 
-WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用上述 JSON 结构；客户端必须仅根据 HTTP 状态安全处理非 JSON 平台响应。官方 applause 客户端正常方法收到 `403` 时按第 3.7 节的紧急停用语义处理。
+WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用上述 JSON 结构；客户端必须仅根据 HTTP 状态安全处理非 JSON 平台响应。官方 applause 客户端正常方法收到任意 `403`（含应用 `FORBIDDEN` 与平台紧急停用）时按第 3.7 节的紧急停用语义处理。
 
 ## 5. 缓存契约
 
@@ -766,7 +788,8 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - 请求体大小、批次数、唯一 ID、单项 delta、总 delta 与已知人物校验。
 - `Content-Length` 早拒绝、无长度/伪造长度下的 `4,097` 字节流取消、非法 UTF-8、Content-Type 参数、非 identity 编码、空 increments 与未知字段校验。
 - 统一错误状态与 `Retry-After` 映射。
-- 六个公开错误 code 与状态映射固定；错误体不泄露字段详情、人物、请求片段、原始异常或上游响应。
+- 七个公开错误 code 与状态映射固定；错误体不泄露字段详情、人物、请求片段、原始异常或上游响应。
+- POST 在 body/Redis 之前拒绝缺失 Origin、非法 Origin、非白名单 Origin 与非 `same-origin` 的 `Sec-Fetch-Site`；`/embed` 同源 iframe（无 Referer）在合法 Origin 下仍可通过。
 - 成功请求不产生日志，应用 `429` 固定 `1%` 无身份采样，`503` 使用严格字段白名单并按失败分类进行实例内 `30s` 去重；测试断言原始 IP、HMAC、人物、delta、URL/query、请求体与原始 Error 不会进入日志。
 - Upstash 临时限流键包含 HMAC identifier 且有窗口 TTL，永久人物聚合键不包含任何来源信息；Analytics 保持关闭。
 - 单次逻辑原子脚本操作总计 `2s` 与浏览器 `10s` 截止时间；冷 miss 的 `EVALSHA + EVAL` 共享同一个服务端 AbortSignal，任何超时或畸形脚本结果必须映射为 `503` 而不是成功。
