@@ -2016,15 +2016,18 @@ img {
 }
 
 .c-applause-count-popover__badge .c-applause-rank-badge__image {
-  filter: drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.4));
+  /* Tinted depth only; pulse glint is on the parent so PNG craft stays readable. */
+  filter: drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42));
 }
 
 .c-applause-count-popover__badge[data-pulse="true"] {
-  animation: c-applause-count-badge-pulse 360ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  /* Heart leads (0ms); badge settles ~1 frame later for seal-like weight. */
+  animation: c-applause-count-badge-pulse 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
 }
 
 .c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] {
   animation-name: c-applause-count-badge-pulse-ranked;
+  animation-duration: 460ms;
 }
 
 .c-applause-count-popover__heart {
@@ -2036,7 +2039,7 @@ img {
 }
 
 .c-applause-count-popover__heart[data-pulse="true"] {
-  animation: c-applause-count-heart-pulse 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: c-applause-count-heart-pulse 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .c-applause-count-popover__number {
@@ -2146,13 +2149,13 @@ img {
 @keyframes c-applause-count-heart-pulse {
   0% {
     color: #dd6464;
-    filter: drop-shadow(0 0 0.125rem rgba(207, 78, 78, 0.2));
-    transform: scale(0.92);
+    filter: drop-shadow(0 0 0.125rem rgba(207, 78, 78, 0.18));
+    transform: scale(0.94);
   }
-  55% {
-    color: #ef7979;
-    filter: drop-shadow(0 0 0.5rem rgba(221, 100, 100, 0.5));
-    transform: scale(1.16);
+  50% {
+    color: #e87878;
+    filter: drop-shadow(0 0 0.35rem rgba(207, 78, 78, 0.36));
+    transform: scale(1.1);
   }
   100% {
     color: #dd6464;
@@ -2161,51 +2164,57 @@ img {
   }
 }
 
+/* Neutral / unranked: quiet lift, no spin — matches unranked disc restraint. */
 @keyframes c-applause-count-badge-pulse {
   0% {
-    opacity: 0.72;
-    filter: brightness(0.96);
-    transform: scale(0.82) rotate(-6deg);
+    opacity: 0.86;
+    filter: brightness(0.97);
+    transform: scale(0.93);
   }
-  48% {
+  42% {
     opacity: 1;
-    filter: brightness(1.08);
-    transform: scale(1.18) rotate(3deg);
+    filter: brightness(1.03);
+    transform: scale(1.05);
   }
   100% {
     opacity: 1;
     filter: brightness(1);
-    transform: scale(1) rotate(0deg);
+    transform: scale(1);
   }
 }
 
+/*
+ * Ranked: jade-seal settle.
+ * Small scale envelope + brief warm gold glint (project --gold-bright family).
+ * No rotation, no neon halo — craft of the rank PNG stays primary.
+ */
 @keyframes c-applause-count-badge-pulse-ranked {
   0% {
-    opacity: 0.78;
+    opacity: 0.9;
     filter:
       brightness(0.98)
-      drop-shadow(0 0 0.0625rem rgba(228, 200, 120, 0.12));
-    transform: scale(0.84) rotate(-8deg);
+      drop-shadow(0 0 0 rgba(228, 200, 120, 0));
+    transform: scale(0.94);
   }
-  42% {
+  38% {
     opacity: 1;
     filter:
-      brightness(1.14)
-      drop-shadow(0 0 0.45rem rgba(228, 200, 120, 0.55));
-    transform: scale(1.22) rotate(4deg);
+      brightness(1.05)
+      drop-shadow(0 0 0.22rem rgba(228, 200, 120, 0.3));
+    transform: scale(1.07);
   }
-  72% {
+  68% {
     filter:
-      brightness(1.06)
-      drop-shadow(0 0 0.28rem rgba(228, 200, 120, 0.36));
-    transform: scale(1.04) rotate(-1deg);
+      brightness(1.02)
+      drop-shadow(0 0 0.14rem rgba(228, 200, 120, 0.18));
+    transform: scale(1.015);
   }
   100% {
     opacity: 1;
     filter:
       brightness(1)
-      drop-shadow(0 0 0.125rem rgba(228, 200, 120, 0.18));
-    transform: scale(1) rotate(0deg);
+      drop-shadow(0 0.0625rem 0.1rem rgba(228, 200, 120, 0.12));
+    transform: scale(1);
   }
 }
 
