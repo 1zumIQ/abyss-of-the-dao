@@ -3022,12 +3022,6 @@ img {
   height: 1.08rem;
 }
 
-.c-loading-skeleton--gender {
-  width: 1.1rem;
-  height: 1.1rem;
-  border-radius: 999rem;
-}
-
 .c-loading-skeleton--affiliation {
   width: 4.25rem;
   height: 0.85rem;
@@ -3072,12 +3066,18 @@ img {
 
 .c-loading-skeleton--modal-title {
   width: min(14rem, 48vw);
-  height: 1.55rem;
+  height: var(--modal-header-title-size, 1.55rem);
+}
+
+.c-loading-skeleton--gender {
+  width: var(--modal-header-chip-height, 1.5rem);
+  height: var(--modal-header-chip-height, 1.5rem);
+  border-radius: 999rem;
 }
 
 .c-loading-skeleton--version-tag {
   width: 3.25rem;
-  height: 1.6rem;
+  height: var(--modal-header-chip-height, 1.5rem);
   border-radius: 999rem;
 }
 
@@ -3141,6 +3141,21 @@ img {
   --modal-media-width: clamp(var(--modal-media-min-width),
       calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667)),
       var(--modal-media-max-width));
+  /*
+   * Header track: one shared vertical rhythm for title, chips, and action buttons.
+   * Track height matches control buttons so absolute controls center with the title row.
+   */
+  --modal-content-padding: 1.5rem;
+  --modal-header-control-size: 2.125rem;
+  --modal-header-control-icon-size: 1.25rem;
+  --modal-header-track-height: var(--modal-header-control-size);
+  --modal-header-chip-height: 1.5rem;
+  --modal-header-title-size: 1.55rem;
+  --modal-header-inline-gap: 0.5rem;
+  --modal-header-block-nudge: -0.375rem;
+  --modal-header-controls-offset: calc(
+    var(--modal-content-padding) + var(--modal-header-block-nudge)
+  );
   position: relative;
   display: flex;
   flex-direction: row;
@@ -3440,7 +3455,7 @@ img {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1.5rem;
+  padding: var(--modal-content-padding, 1.5rem);
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
@@ -3457,16 +3472,17 @@ img {
 }
 
 .c-character-modal__content h2 {
-  font-size: 1.55rem;
+  font-size: var(--modal-header-title-size, 1.55rem);
 }
 
 .c-character-modal__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--modal-header-inline-gap, 0.5rem);
   width: 100%;
-  margin-top: -0.375rem;
+  min-height: var(--modal-header-track-height, 2.125rem);
+  margin-top: var(--modal-header-block-nudge, -0.375rem);
 }
 
 .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
@@ -3474,36 +3490,57 @@ img {
 }
 
 .c-character-modal__title-stack {
-  display: block;
+  display: flex;
+  align-items: center;
   min-width: 0;
+  min-height: var(--modal-header-track-height, 2.125rem);
+  flex: 1 1 auto;
 }
 
 .c-character-modal__title-row {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: var(--modal-header-inline-gap, 0.5rem);
   min-width: 0;
   max-width: 100%;
+  min-height: var(--modal-header-track-height, 2.125rem);
 }
 
 .c-character-modal__title-row h2 {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  line-height: 1;
+  font-size: var(--modal-header-title-size, 1.55rem);
+  line-height: 1.15;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Title-row chips (gender + version) share one height and center on the track. */
+.c-character-modal__title-row .c-character-gender-symbol {
+  width: var(--modal-header-chip-height, 1.5rem);
+  height: var(--modal-header-chip-height, 1.5rem);
+  font-size: 0.8125rem;
+}
+
+/*
+ * Beat shadcn SelectTrigger size utilities (data-[size=sm]:h-7, py-2, text-sm)
+ * so version pill matches the shared chip height.
+ */
+.c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
 .c-character-modal__version-tag {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  min-height: 1.6rem;
-  padding: 0.2rem 0.5rem;
+  box-sizing: border-box;
+  width: auto;
+  height: var(--modal-header-chip-height, 1.5rem);
+  min-height: var(--modal-header-chip-height, 1.5rem);
+  max-height: var(--modal-header-chip-height, 1.5rem);
+  padding: 0 0.5rem;
   border: 0.0625rem solid rgba(211, 177, 99, 0.3);
   border-radius: 999rem;
   color: var(--gold-bright);
@@ -3535,6 +3572,7 @@ img {
   outline-offset: 0.125rem;
 }
 
+.c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag svg,
 .c-character-modal__version-tag svg {
   width: 0.875rem;
   height: 0.875rem;
@@ -3588,8 +3626,9 @@ img {
 .c-character-modal__header-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--modal-header-inline-gap, 0.5rem);
   flex-shrink: 0;
+  min-height: var(--modal-header-track-height, 2.125rem);
 }
 
 .c-character-modal__header-actions .c-character-modal__close-btn {
@@ -3626,8 +3665,8 @@ img {
 }
 
 .c-character-modal__control-btn {
-  --icon-button-size: 2.125rem;
-  --icon-button-icon-size: 1.25rem;
+  --icon-button-size: var(--modal-header-control-size, 2.125rem);
+  --icon-button-icon-size: var(--modal-header-control-icon-size, 1.25rem);
   flex: 0 0 auto;
   box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.15);
 }
@@ -3668,11 +3707,13 @@ img {
 
 .c-character-modal__absolute-controls {
   position: absolute;
-  top: 1.125rem;
-  right: 1.125rem;
+  top: var(--modal-header-controls-offset, 1.125rem);
+  right: var(--modal-header-controls-offset, 1.125rem);
   z-index: var(--z-modal-absolute);
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  height: var(--modal-header-track-height, 2.125rem);
 }
 
 .c-icon-button:hover {
@@ -4091,8 +4132,8 @@ img {
 
 .c-character-modal__back-btn {
   position: absolute;
-  top: 1.125rem;
-  left: 1.125rem;
+  top: var(--modal-header-controls-offset, 1.125rem);
+  left: var(--modal-header-controls-offset, 1.125rem);
   z-index: var(--z-modal-absolute);
 }
 
@@ -4961,6 +5002,15 @@ img {
     --modal-mobile-content-padding: 0.9375rem;
     --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-action-size: 1.875rem;
+    /* Keep header track / chips in the same alignment model on mobile. */
+    --modal-content-padding: var(--modal-mobile-content-padding);
+    --modal-header-control-size: var(--modal-mobile-action-size);
+    --modal-header-control-icon-size: 1rem;
+    --modal-header-track-height: var(--modal-mobile-action-size);
+    --modal-header-chip-height: 1.5rem;
+    --modal-header-inline-gap: 0.5rem;
+    --modal-header-block-nudge: 0;
+    --modal-header-controls-offset: 0.625rem;
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
     --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
@@ -4991,12 +5041,12 @@ img {
   }
 
   .c-character-modal__title-row {
-    gap: 0.5rem;
+    gap: var(--modal-header-inline-gap);
   }
 
   .c-character-modal__header {
-    gap: 0.5rem;
-    min-height: 1.875rem;
+    gap: var(--modal-header-inline-gap);
+    min-height: var(--modal-header-track-height);
   }
 
   .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
@@ -5082,27 +5132,30 @@ img {
   }
 
   .c-character-modal__absolute-controls {
-    top: 0.625rem;
-    right: 0.625rem;
+    top: var(--modal-header-controls-offset);
+    right: var(--modal-header-controls-offset);
   }
 
   .c-character-modal__back-btn {
-    top: 0.625rem;
-    left: 0.625rem;
+    top: var(--modal-header-controls-offset);
+    left: var(--modal-header-controls-offset);
   }
 
   .c-character-modal__absolute-controls .c-desktop-only {
     display: none !important;
   }
 
+  .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
   .c-character-modal__version-tag {
     gap: 0.125rem;
-    height: 1.5rem;
-    min-height: 1.5rem;
-    padding: 0.0625rem 0.25rem;
+    height: var(--modal-header-chip-height);
+    min-height: var(--modal-header-chip-height);
+    max-height: var(--modal-header-chip-height);
+    padding: 0 0.25rem;
     font-size: 0.68rem;
   }
 
+  .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag svg,
   .c-character-modal__version-tag svg {
     width: 0.625rem;
     height: 0.625rem;
@@ -5115,7 +5168,7 @@ img {
 
   .c-loading-skeleton--version-tag {
     width: 2.75rem;
-    height: 1.5rem;
+    height: var(--modal-header-chip-height);
   }
 
   .c-character-modal--state {
@@ -5332,7 +5385,7 @@ img {
   }
 
   .c-character-modal__title-row .c-character-gender-symbol {
-    display: none;
+    display: none; /* Gender moves into info grid on mobile. */
   }
 
   .c-info-grid div {

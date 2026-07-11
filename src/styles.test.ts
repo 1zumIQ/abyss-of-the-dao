@@ -510,15 +510,27 @@ describe('styles', () => {
   });
 
   it('styles modal version controls with responsive units', () => {
-    expect(readRule('.c-character-modal__title-stack')).toContain('display: block;');
+    expect(readRule('.c-character-modal')).toContain('--modal-header-track-height: var(--modal-header-control-size);');
+    expect(readRule('.c-character-modal')).toContain('--modal-header-chip-height: 1.5rem;');
+    expect(readRule('.c-character-modal')).toContain('--modal-header-controls-offset: calc(');
+    expect(readRule('.c-character-modal__title-stack')).toContain('display: flex;');
+    expect(readRule('.c-character-modal__title-stack')).toContain('align-items: center;');
+    expect(readRule('.c-character-modal__title-stack')).toContain('min-height: var(--modal-header-track-height, 2.125rem);');
     expect(readRule('.c-character-modal__title-row')).toContain('display: flex;');
-    expect(readRule('.c-character-modal__title-row')).toContain('gap: 0.625rem;');
+    expect(readRule('.c-character-modal__title-row')).toContain('align-items: center;');
+    expect(readRule('.c-character-modal__title-row')).toContain('gap: var(--modal-header-inline-gap, 0.5rem);');
+    expect(readRule('.c-character-modal__title-row')).toContain('min-height: var(--modal-header-track-height, 2.125rem);');
     expect(readRule('.c-character-modal__title-row h2')).toContain('text-overflow: ellipsis;');
-    expect(readRule('.c-character-modal__version-tag')).toContain('padding: 0.2rem 0.5rem;');
+    expect(readRule('.c-character-modal__title-row h2')).toContain('line-height: 1.15;');
+    expect(readRule('.c-character-modal__header')).toContain('min-height: var(--modal-header-track-height, 2.125rem);');
+    expect(readRule('.c-character-modal__header')).toContain('align-items: center;');
+    expect(readRule('.c-character-modal__version-tag')).toContain('height: var(--modal-header-chip-height, 1.5rem);');
+    expect(readRule('.c-character-modal__version-tag')).toContain('padding: 0 0.5rem;');
     expect(readRule('.c-character-modal__version-tag')).toContain('border-radius: 999rem;');
     expect(readRule('.c-character-modal__version-tag')).toContain('cursor: pointer;');
-    expect(readRule('.c-character-modal__control-btn')).toContain('--icon-button-size: 2.125rem;');
-    expect(readRule('.c-character-modal__control-btn')).toContain('--icon-button-icon-size: 1.25rem;');
+    expect(readRule('.c-character-modal__title-row .c-character-gender-symbol')).toContain('height: var(--modal-header-chip-height, 1.5rem);');
+    expect(readRule('.c-character-modal__control-btn')).toContain('--icon-button-size: var(--modal-header-control-size, 2.125rem);');
+    expect(readRule('.c-character-modal__control-btn')).toContain('--icon-button-icon-size: var(--modal-header-control-icon-size, 1.25rem);');
     expect(readRule('.c-character-action-button')).toContain('width: var(--icon-button-size);');
     expect(readRule('.c-character-action-button svg')).toContain('width: var(--icon-button-icon-size);');
     expect(readRule('.c-icon-button')).toContain('width: var(--icon-button-size);');
@@ -529,20 +541,24 @@ describe('styles', () => {
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('position: relative;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('top: auto;');
     expect(readRule('.c-character-modal__header-actions .c-character-modal__close-btn')).toContain('right: auto;');
-    expect(readRule('.c-character-modal__absolute-controls')).toContain('top: 1.125rem;');
-    expect(readRule('.c-character-modal__absolute-controls')).toContain('right: 1.125rem;');
-    expect(readRule('.c-character-modal__back-btn')).toContain('top: 1.125rem;');
-    expect(readRule('.c-character-modal__back-btn')).toContain('left: 1.125rem;');
+    expect(readRule('.c-character-modal__absolute-controls')).toContain('top: var(--modal-header-controls-offset, 1.125rem);');
+    expect(readRule('.c-character-modal__absolute-controls')).toContain('right: var(--modal-header-controls-offset, 1.125rem);');
+    expect(readRule('.c-character-modal__absolute-controls')).toContain('align-items: center;');
+    expect(readRule('.c-character-modal__absolute-controls')).toContain('height: var(--modal-header-track-height, 2.125rem);');
+    expect(readRule('.c-character-modal__back-btn')).toContain('top: var(--modal-header-controls-offset, 1.125rem);');
+    expect(readRule('.c-character-modal__back-btn')).toContain('left: var(--modal-header-controls-offset, 1.125rem);');
     expect(readRule('.c-character-modal__back-btn')).toContain('z-index: var(--z-modal-absolute);');
     expect(readRule('.c-character-modal__state')).toContain('min-height: 12rem;');
     expect(readRule('.c-character-modal__content')).toContain('position: relative;');
+    expect(readRule('.c-character-modal__content')).toContain('padding: var(--modal-content-padding, 1.5rem);');
 
     const mobileMarker = '@media (max-width: 45rem)';
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__title-row')).toContain('gap: 0.5rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('gap: 0.5rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__title-row')).toContain('gap: var(--modal-header-inline-gap);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('gap: var(--modal-header-inline-gap);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: var(--modal-header-track-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-gap: 0.375rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-action-size: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-header-track-height: var(--modal-mobile-action-size);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).not.toContain('--modal-mobile-action-count');
     expect(readRuleAfter(mobileMarker, '.c-character-modal:not(.c-character-modal--state) .c-character-modal__header')).toContain('var(--modal-mobile-action-inline-size, var(--modal-mobile-action-size))');
     expect(readRuleAfter(mobileMarker, '.c-character-modal[data-mobile-action-fallback="true"]:not(.c-character-modal--state) .c-character-modal__header')).toContain('padding-right: 0;');
@@ -572,13 +588,13 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal__action-drawer[data-open="true"]')).toContain('transform: translateY(0) scale(1);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: var(--modal-mobile-action-size);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-icon-size: 1rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('top: 0.625rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('right: 0.625rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__back-btn')).toContain('top: 0.625rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__back-btn')).toContain('left: 0.625rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('top: var(--modal-header-controls-offset);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__absolute-controls')).toContain('right: var(--modal-header-controls-offset);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__back-btn')).toContain('top: var(--modal-header-controls-offset);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__back-btn')).toContain('left: var(--modal-header-controls-offset);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('gap: 0.125rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('height: 1.5rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('padding: 0.0625rem 0.25rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('height: var(--modal-header-chip-height);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__version-tag')).toContain('padding: 0 0.25rem;');
   });
 
   it('keeps the mobile modal summary from stretching the header row', () => {
@@ -587,7 +603,7 @@ describe('styles', () => {
     const actionMenuRule = readRuleAfter(mobileMarker, '.c-character-modal__mobile-action-menu');
 
     expect(summaryRule).toContain('grid-auto-rows: max-content;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: 1.875rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__header')).toContain('min-height: var(--modal-header-track-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__control-btn')).toContain('--icon-button-size: var(--modal-mobile-action-size);');
     expect(actionMenuRule).toContain('top: calc(var(--modal-mobile-content-padding) - var(--modal-mobile-action-gap));');
     expect(actionMenuRule).toContain('gap: var(--modal-mobile-action-gap);');
