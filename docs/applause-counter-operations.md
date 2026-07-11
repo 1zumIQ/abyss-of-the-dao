@@ -15,7 +15,7 @@ APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 个随机字节>
 
 - 三个环境必须使用不同的 HMAC 密钥。
 - 本地 production build 通过 `VERCEL_ENV=development` 明确选择 Development 命名空间，不能依赖 `NODE_ENV`。
-- 缺少或错误配置时，只有 `/api/v1/characters/**/applause` fail closed 为 `503 + Retry-After: 60`；网站其他页面仍可启动。
+- 缺少或错误配置时，只有 `/api/v1/characters/applause` 写入与其 `/rankings`、`/rankings/weekly` 读取 fail closed 为 `503 + Retry-After: 60`；网站其他页面仍可启动。
 - `.env*.local` 已被仓库忽略。密钥只放入本地未跟踪环境文件或 Vercel Secret，不写入本文档。
 
 ## 本地 production 验证
@@ -30,9 +30,11 @@ pnpm preview
 启动前需通过未跟踪环境文件或进程环境显式提供上述 Development 配置。然后验证：
 
 ```bash
+curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings/weekly
+curl -I http://127.0.0.1:3000/api/v1/characters/applause/rankings/weekly
+curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings
+curl -I http://127.0.0.1:3000/api/v1/characters/applause/rankings
 curl -i http://127.0.0.1:3000/api/v1/characters/applause
-curl -I http://127.0.0.1:3000/api/v1/characters/applause
-curl -i http://127.0.0.1:3000/api/v1/characters/%E6%9E%97%E8%8B%A5%E6%82%A0/applause
 ```
 
 成功 GET 应包含：
@@ -54,7 +56,8 @@ pnpm test:applause:redis
 
 ## 成本边界
 
-- 批量 GET 无论返回多少活跃人物都只执行一次 `HMGET`；单人物 GET 同样只执行一次 `HMGET`。
+- 轻量周榜无论返回多少活跃人物都只执行一次 `HMGET`，当前 `166` 人读取 `166` 个 week 字段。完整榜单同样只执行一次 `HMGET`，当前按需读取 `166 × 5 = 830` 个字段；不维护 Sorted Set，也不按人物重复扫描。
+- 首屏只请求轻量周榜。完整榜单仅在用户实际打开统计 Popover 后请求，并由同一文档和 `60s` CDN 缓存跨人物共享；hover/focus 不预取。
 - CDN 以 `s-maxage=60` 共享成功 GET，不再在 30 秒时提前后台回源；在持续访问下，每个 POP 的常态 Function/KV 回源频率约减半，同时数据年龄上限仍为约 60 秒。
 - 每批 POST 是一次逻辑原子脚本操作。warm 路径只发一个外部 `EVALSHA` command/request；仅当 Upstash 明确返回 `NOSCRIPT` 时，cold 路径才追加恰好一个 `EVAL`。若 `B` 是 POST 批次数、`C` 是服务端脚本 cache miss 次数，则外部 Redis commands/requests 为 `B + C`，Vercel Function 冷启动本身不增加 `C`。
 - 成功 Lua 内部稳定执行 `TIME + 2 GET + HMGET + 2 SET + HSET = 7` 个内部调用；它们不应与外部 REST/request 或 Upstash 按 command 计费口径混为八条请求。warm 优化不降低每批的一条 command 费用，主要减少 Function 到 Upstash 的请求体、序列化和时延；cold miss 暂时多一条 command。
@@ -78,16 +81,16 @@ applause:v2:development:rl:global
 
 如果必须保留既有 `v2` 计数，只能在已知应撤回人物、增量和所属 day/week/month/year 的情况下使用一次性 Lua 脚本原子修正同一 Hash 中的五个字段。禁止分别手工修改字段，以免中途失败后造成周期与 total 不一致。
 
-清理完成后先通过批量接口确认当前周计数，再对本次涉及的每个人物使用规范名称单人物接口确认五项统计和 `total`。批量接口不再返回累计总计，不能用它验证 `total`：
+清理完成后先通过轻量周榜确认当前周计数，再通过完整榜单确认五项统计和 `total`。两个响应都只返回永久人物 ID；按 `characterId` 定位本次涉及人物：
 
 ```bash
-curl -i http://127.0.0.1:3000/api/v1/characters/applause
-curl -i http://127.0.0.1:3000/api/v1/characters/%E6%9E%97%E8%8B%A5%E6%82%A0/applause
+curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings/weekly
+curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings
 ```
 
 ## 发布与 WAF
 
-本地实现完成不等于获准发布。当前 Development、Preview、Production 已分别配置独立 HMAC Secret；五条 WAF 规则也已原子发布并回读，三条保护规则 active、两条紧急停用规则 inactive。后续固定顺序为：本地确认 → `dev` Preview → WAF dry-run 确认完全复用 → Preview 验证 → 用户确认 → 发布 `main`。
+本地实现完成不等于获准发布。当前 Development、Preview、Production 已分别配置独立 HMAC Secret。旧五条 WAF 规则针对旧读取路径；切换到 `/rankings` 与 `/rankings/weekly` 前必须先更新本地规则清单并完成 dry-run，确认三条保护规则 active、两条紧急停用规则 inactive，再按授权执行原子发布和回读。后续固定顺序为：本地确认 → `dev` Preview → WAF dry-run → 按授权发布新规则 → Preview 验证 → 用户确认 → 发布 `main`。
 
 WAF 配置由以下命令维护：
 
@@ -96,4 +99,6 @@ pnpm sync:applause:waf
 pnpm sync:applause:waf --apply
 ```
 
-第一条命令始终只读；第二条只在没有外部草稿且确有缺失规则时暂存、完整校验并原子发布。五条规则中，非法方法拒绝和两个速率规则保持 active；Preview、Production 紧急停用规则保持 inactive。规则只允许匹配 applause API，不得修改现有地区拒绝、Bot Protection、CRS、其他 `/api` 或页面。
+第一条命令始终只读；第二条只在没有外部草稿且确有待原位更新或缺失规则时暂存、回读完整草稿、校验并原子发布。唯一同名的托管规则沿用现有 ID 原位更新，只有缺失项才新增；重名或缺少 ID 时直接停止。五条规则中，非法方法拒绝和两个速率规则保持 active；Preview、Production 紧急停用规则保持 inactive。规则只允许匹配 applause API，不得修改现有地区拒绝、Bot Protection、CRS、IP、其他 `/api`、页面、非 applause 规则的任何字段或既有规则优先级。失败后只有能证明草稿完全由本次托管规则变更产生时才自动丢弃；无法排除并发变更时保留草稿并停止，交由人工核对。
+
+截至 2026-07-11，本地只读 dry-run 报告 `1 reusable, 4 to update, 0 to add`；本次实现未执行 `--apply`，没有暂存或发布 WAF 变更。

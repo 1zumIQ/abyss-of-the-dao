@@ -4,11 +4,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request) {
-  return applauseHandlers.bulkGet(request);
+  return applauseMethodNotAllowed('write', request.method);
 }
 
 export function HEAD(request: Request) {
-  return applauseHandlers.bulkGet(request, true);
+  return applauseMethodNotAllowed('write', request.method);
 }
 
 export function POST(request: Request) {
@@ -16,18 +16,17 @@ export function POST(request: Request) {
 }
 
 export function OPTIONS(request: Request) {
-  return applauseMethodNotAllowed('bulk', request.method);
+  return applauseMethodNotAllowed('write', request.method);
 }
 
 export function PUT(request: Request) {
-  return applauseMethodNotAllowed('bulk', request.method);
+  return applauseMethodNotAllowed('write', request.method);
 }
 
 export function PATCH(request: Request) {
-  return applauseMethodNotAllowed('bulk', request.method);
+  return applauseMethodNotAllowed('write', request.method);
 }
 
 export function DELETE(request: Request) {
-  return applauseMethodNotAllowed('bulk', request.method);
+  return applauseMethodNotAllowed('write', request.method);
 }
-

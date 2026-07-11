@@ -13,7 +13,6 @@ export const APPLAUSE_SUCCESS_CACHE_HEADERS = {
 
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
   INVALID_REQUEST: '请求格式无效',
-  NOT_FOUND: '人物不存在',
   METHOD_NOT_ALLOWED: '请求方法不受支持',
   PAYLOAD_TOO_LARGE: '请求体过大',
   UNSUPPORTED_MEDIA_TYPE: '仅支持 UTF-8 JSON',
@@ -46,7 +45,7 @@ export function applausePostSuccessResponse(body: unknown): Response {
 }
 
 export function applauseErrorResponse(options: {
-  status: 400 | 404 | 405 | 413 | 415 | 429 | 503;
+  status: 400 | 405 | 413 | 415 | 429 | 503;
   code: ApplauseErrorCode;
   head?: boolean;
   retryAfterSeconds?: number;

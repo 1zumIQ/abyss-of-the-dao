@@ -54,8 +54,9 @@ describe('CharacterDetailView', () => {
     expect(likeButton.textContent).toBe('');
     expect(likeButton.querySelector('.lucide-heart')).toBeInTheDocument();
     expect(likeButton.querySelector('.lucide-heart-plus')).not.toBeInTheDocument();
-    const statsTrigger = screen.getByRole('button', { name: '查看 林若悠 的热度统计' });
-    expect(statsTrigger).toHaveClass('c-icon-button', 'c-character-detail__stats-trigger');
+    const statsTrigger = screen.getByRole('button', { name: /查看 林若悠 的热度统计/ });
+    expect(statsTrigger).not.toHaveClass('c-icon-button');
+    expect(statsTrigger).toHaveClass('c-character-detail__stats-trigger');
     expect(statsTrigger).not.toHaveTextContent('热度统计');
     expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

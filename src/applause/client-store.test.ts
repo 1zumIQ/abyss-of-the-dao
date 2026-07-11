@@ -58,8 +58,7 @@ function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Respo
   });
 }
 
-function singleBody(
-  character = ACTIVE_APPLAUSE_CHARACTERS[0],
+function rankingBody(
   week = 10,
   asOf = '2026-07-10T12:00:00.000Z',
   total = 1_000,
@@ -69,13 +68,20 @@ function singleBody(
     asOf,
     timezone: 'Asia/Shanghai',
     periods: getBeijingPeriods(new Date(asOf)),
-    counts: { day: 1, week, month: 3, year: 4, total },
-    characterId: character.characterId,
-    name: character.name,
+    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+      characterId: character.characterId,
+      counts: {
+        day: index === 0 ? 1 : 0,
+        week: index === 0 ? week : 0,
+        month: index === 0 ? 3 : 0,
+        year: index === 0 ? 4 : 0,
+        total: index === 0 ? total : 0,
+      },
+    })),
   };
 }
 
-function bulkBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
+function weeklyBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
   return {
     schemaVersion: 1,
     asOf,
@@ -83,7 +89,6 @@ function bulkBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
     periods: { week: getBeijingPeriods(new Date(asOf)).week },
     characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
       characterId: character.characterId,
-      name: character.name,
       week: index === 0 ? week : 0,
     })),
   };
@@ -110,13 +115,10 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
         }),
       });
     }
-    if (String(input) === '/api/v1/characters/applause') {
-      return jsonResponse(bulkBody(week, new Date(env.wall).toISOString()));
+    if (String(input) === '/api/v1/characters/applause/rankings/weekly') {
+      return jsonResponse(weeklyBody(week, new Date(env.wall).toISOString()));
     }
-    const character = ACTIVE_APPLAUSE_CHARACTERS.find((item) => (
-      String(input).includes(encodeURIComponent(item.name))
-    )) ?? ACTIVE_APPLAUSE_CHARACTERS[0];
-    return jsonResponse(singleBody(character, week, new Date(env.wall).toISOString(), 1_000 + week));
+    return jsonResponse(rankingBody(week, new Date(env.wall).toISOString(), 1_000 + week));
   });
 }
 
@@ -126,7 +128,7 @@ describe('ApplauseStore', () => {
     installSuccessfulApi(env);
     const store = new ApplauseStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     expect(store.getCharacterSnapshot(character.characterId).displayWeek).toBe(10);
 
     store.applaud(character.characterId);
@@ -150,7 +152,7 @@ describe('ApplauseStore', () => {
     installSuccessfulApi(env);
     const store = new ApplauseStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
 
     store.applaud(character.characterId);
     await env.advance(800);
@@ -173,11 +175,11 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let resolvePost: ((response: Response) => void) | undefined;
     env.fetchMock.mockImplementation(async (_input, init) => {
-      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       return new Promise<Response>((resolve) => { resolvePost = resolve; });
     });
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     for (let index = 0; index < 7; index += 1) {
       store.applaud(character.characterId);
       await env.advance(400);
@@ -211,7 +213,7 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let postAttempts = 0;
     env.fetchMock.mockImplementation(async (_input, init) => {
-      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       postAttempts += 1;
       if (postAttempts === 1) throw new TypeError('network failed');
       const request = JSON.parse(String(init.body)) as { increments: Array<{ characterId: number; delta: number }> };
@@ -227,7 +229,7 @@ describe('ApplauseStore', () => {
       });
     });
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayWeek: 10, optimisticDelta: 0 });
@@ -245,10 +247,10 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockImplementation(async (_input, init) => (
       init?.method === 'POST'
         ? new Response('rate', { status: 429, headers: { 'Retry-After': '2' } })
-        : jsonResponse(singleBody(character))
+        : jsonResponse(weeklyBody())
     ));
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
@@ -270,10 +272,10 @@ describe('ApplauseStore', () => {
     writeEnv.fetchMock.mockImplementation(async (_input, init) => (
       init?.method === 'POST'
         ? new Response('rate', { status: 429, headers: { 'Retry-After': '200000' } })
-        : jsonResponse(singleBody(character))
+        : jsonResponse(weeklyBody())
     ));
     const writeStore = new ApplauseStore(writeEnv.value);
-    await writeStore.ensureCharacter(character.characterId);
+    await writeStore.ensureWeeklyRanking();
     writeStore.applaud(character.characterId);
     await writeEnv.advance(1_000);
 
@@ -285,7 +287,7 @@ describe('ApplauseStore', () => {
       headers: { 'Retry-After': '200000' },
     }));
     const readStore = new ApplauseStore(readEnv.value);
-    await readStore.ensureCharacter(character.characterId);
+    await readStore.ensureWeeklyRanking();
 
     expect(readStore.getGlobalSnapshot().readDisabledUntilMono).toBe(86_400_000);
     expect(readStore.getGlobalSnapshot().writeDisabled).toBe(false);
@@ -309,7 +311,7 @@ describe('ApplauseStore', () => {
       });
     });
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -321,12 +323,12 @@ describe('ApplauseStore', () => {
     env.wall = Date.parse('2026-07-10T16:00:01.000Z');
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockResolvedValue(jsonResponse(
-      singleBody(character, 2, '2026-07-10T15:59:59.000Z', 10),
+      rankingBody(2, '2026-07-10T15:59:59.000Z', 10),
       200,
       { Age: '2' },
     ));
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureRankings();
     const snapshot = store.getCharacterSnapshot(character.characterId);
     expect(snapshot.periods.day).toBeUndefined();
     expect(snapshot.periods.week?.value).toBe(2);
@@ -335,22 +337,152 @@ describe('ApplauseStore', () => {
     expect(snapshot.statsTotal?.value).toBe(10);
   });
 
-  it('deduplicates concurrent bulk reads and deducts CDN Age from local freshness', async () => {
+  it('deduplicates concurrent weekly reads and deducts CDN Age from local freshness', async () => {
     const env = new FakeClientEnvironment();
-    let resolveBulk: ((response: Response) => void) | undefined;
-    env.fetchMock.mockImplementation(async () => new Promise<Response>((resolve) => { resolveBulk = resolve; }));
+    let resolveWeekly: ((response: Response) => void) | undefined;
+    env.fetchMock.mockImplementation(async () => new Promise<Response>((resolve) => { resolveWeekly = resolve; }));
     const store = new ApplauseStore(env.value);
-    const firstRead = store.ensureBulk();
-    const secondRead = store.ensureBulk();
+    const firstRead = store.ensureWeeklyRanking();
+    const secondRead = store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
-    resolveBulk?.(jsonResponse(bulkBody(5, new Date(env.wall).toISOString()), 200, { Age: '59' }));
+    resolveWeekly?.(jsonResponse(weeklyBody(5, new Date(env.wall).toISOString()), 200, { Age: '59' }));
     await Promise.all([firstRead, secondRead]);
     await env.advance(999);
-    await store.ensureBulk();
+    await store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
     await env.advance(2);
-    void store.ensureBulk();
+    void store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the full five-dimension request lazy and deduplicates its first explicit read', async () => {
+    const env = new FakeClientEnvironment();
+    let resolveRankings: ((response: Response) => void) | undefined;
+    env.fetchMock.mockImplementation(async (input) => {
+      if (String(input).endsWith('/rankings/weekly')) return jsonResponse(weeklyBody());
+      return new Promise<Response>((resolve) => { resolveRankings = resolve; });
+    });
+    const store = new ApplauseStore(env.value);
+    const cleanup = store.registerWeeklyConsumer();
+    await env.flush();
+
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(env.fetchMock.mock.calls[0][0]).endsWith('/rankings/weekly')).toBe(true);
+    expect(store.getRankingSnapshot()).toEqual({ state: 'idle', refreshing: false });
+
+    const first = store.ensureRankings();
+    const second = store.ensureRankings();
+    expect(env.fetchMock).toHaveBeenCalledTimes(2);
+    resolveRankings?.(jsonResponse(rankingBody()));
+    await Promise.all([first, second]);
+
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'ready', refreshing: false });
+    cleanup();
+  });
+
+  it('lets a newer full snapshot atomically replace weekly rankings and keeps unknown competitors', async () => {
+    const env = new FakeClientEnvironment();
+    const futureId = 999_999;
+    const full = rankingBody(10, '2026-07-10T12:00:01.000Z');
+    full.characters[0] = {
+      ...full.characters[0],
+      counts: { ...full.characters[0].counts, week: 10 },
+    };
+    full.characters.push({
+      characterId: futureId,
+      counts: { day: 20, week: 20, month: 20, year: 20, total: 20 },
+    });
+    env.fetchMock.mockImplementation(async (input) => (
+      String(input).endsWith('/rankings/weekly')
+        ? jsonResponse(weeklyBody(10))
+        : jsonResponse(full)
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+    const weeklyBefore = store.getWeeklyRankingSnapshot();
+    await store.ensureRankings();
+
+    const weeklyAfter = store.getWeeklyRankingSnapshot();
+    expect(weeklyAfter).not.toBe(weeklyBefore);
+    expect(weeklyAfter.authorityAtMs).toBe(Date.parse(full.asOf));
+    expect(weeklyAfter.rankings?.get(futureId)).toMatchObject({ rank: 1, badgeTier: 'rank-1' });
+    expect(weeklyAfter.rankings?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toMatchObject({
+      rank: 2,
+      badgeTier: 'rank-2',
+    });
+    expect(store.getRankingSnapshot().counts?.has(futureId)).toBe(true);
+    expect(store.getRankingSnapshot().rankings?.total.get(futureId)).toMatchObject({ rank: 2 });
+  });
+
+  it('uses an older full snapshot for five dimensions without regressing a newer weekly snapshot', async () => {
+    const env = new FakeClientEnvironment();
+    const weeklyAsOf = '2026-07-10T12:00:02.000Z';
+    const fullAsOf = '2026-07-10T12:00:01.000Z';
+    env.fetchMock.mockImplementation(async (input) => (
+      String(input).endsWith('/rankings/weekly')
+        ? jsonResponse(weeklyBody(30, weeklyAsOf))
+        : jsonResponse(rankingBody(10, fullAsOf, 2_000))
+    ));
+    const store = new ApplauseStore(env.value);
+    const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
+
+    await store.ensureWeeklyRanking();
+    const weeklyBefore = store.getWeeklyRankingSnapshot();
+    await store.ensureRankings();
+
+    expect(store.getRankingSnapshot()).toMatchObject({
+      state: 'ready',
+      authorityAtMs: Date.parse(fullAsOf),
+    });
+    expect(store.getRankingSnapshot().counts?.get(characterId)?.total).toBe(2_000);
+    expect(store.getWeeklyRankingSnapshot()).toBe(weeklyBefore);
+    expect(store.getWeeklyRankingSnapshot()).toMatchObject({
+      authorityAtMs: Date.parse(weeklyAsOf),
+    });
+    expect(store.getWeeklyRankingSnapshot().counts?.get(characterId)).toBe(30);
+    expect(store.getCharacterSnapshot(characterId).confirmedWeek).toBe(30);
+  });
+
+  it('updates confirmed five-dimension counts after POST without mutating either rank snapshot', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env, 10);
+    const store = new ApplauseStore(env.value);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+
+    await store.ensureRankings();
+    const weeklyRankingBefore = store.getWeeklyRankingSnapshot();
+    const rankingBefore = store.getRankingSnapshot();
+    store.applaud(character.characterId);
+    await env.advance(1_000);
+
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 11,
+      statsTotal: { value: 1_011 },
+    });
+    expect(store.getWeeklyRankingSnapshot()).toBe(weeklyRankingBefore);
+    expect(store.getRankingSnapshot()).toBe(rankingBefore);
+    expect(rankingBefore.counts?.get(character.characterId)?.week).toBe(10);
+  });
+
+  it('retains a valid full snapshot while a stale refresh fails', async () => {
+    const env = new FakeClientEnvironment();
+    let requestCount = 0;
+    env.fetchMock.mockImplementation(async () => {
+      requestCount += 1;
+      return requestCount === 1
+        ? jsonResponse(rankingBody())
+        : new Response('unavailable', { status: 502 });
+    });
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureRankings();
+    const counts = store.getRankingSnapshot().counts;
+    await env.advance(60_001);
+    await store.ensureRankings();
+
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'ready', refreshing: false });
+    expect(store.getRankingSnapshot().counts).toBe(counts);
   });
 
   it('keeps the weekly ranking snapshot fixed when a confirmed POST updates the button count', async () => {
@@ -359,7 +491,7 @@ describe('ApplauseStore', () => {
     const store = new ApplauseStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
 
-    await store.ensureBulk();
+    await store.ensureWeeklyRanking();
     const rankingBefore = store.getWeeklyRankingSnapshot();
     expect(rankingBefore).toMatchObject({ state: 'ready', weekId: '2026-W28' });
     expect(rankingBefore.counts?.get(character.characterId)).toBe(10);
@@ -375,11 +507,11 @@ describe('ApplauseStore', () => {
     expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(10);
   });
 
-  it('invalidates the old week and performs one boundary refresh for mounted bulk consumers', async () => {
+  it('invalidates the old week and performs one boundary refresh for mounted weekly consumers', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
     const store = new ApplauseStore(env.value);
-    const cleanup = store.registerBulkConsumer();
+    const cleanup = store.registerWeeklyConsumer();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     await env.flush();
 
@@ -400,7 +532,7 @@ describe('ApplauseStore', () => {
     env.wall = Date.parse('2026-07-12T16:00:01.000Z');
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockResolvedValue(jsonResponse(
-      singleBody(character, 10, '2026-07-12T15:59:59.000Z'),
+      weeklyBody(10, '2026-07-12T15:59:59.000Z'),
       200,
       { Age: '2' },
     ));
@@ -425,13 +557,13 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockImplementation(async (_input, init) => {
-      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       return new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
       });
     });
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
@@ -448,11 +580,11 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockImplementation(async (_input, init) => {
-      if (init?.method !== 'POST') return jsonResponse(singleBody(character));
+      if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       return new Promise<Response>(() => undefined);
     });
     const store = new ApplauseStore(env.value);
-    await store.ensureCharacter(character.characterId);
+    await store.ensureWeeklyRanking();
     const cleanup = store.startLifecycle();
     const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
     try {

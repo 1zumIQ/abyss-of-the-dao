@@ -34,6 +34,39 @@ describe('applause Firewall contract', () => {
     ]);
   });
 
+  it('scopes write and ranking methods to the three current API resources only', () => {
+    const unsupported = APPLAUSE_FIREWALL_RULES[0];
+    const writeGroup = unsupported.conditionGroup[0].conditions;
+    const rankingsGroup = unsupported.conditionGroup[1].conditions;
+    expect(writeGroup).toEqual(expect.arrayContaining([
+      { type: 'path', op: 're', value: '^/api/v1/characters/applause/?$' },
+      { type: 'method', op: 'ninc', value: ['POST'] },
+    ]));
+    expect(rankingsGroup).toEqual(expect.arrayContaining([
+      {
+        type: 'path',
+        op: 're',
+        value: '^/api/v1/characters/applause/rankings(?:/weekly)?/?$',
+      },
+      { type: 'method', op: 'ninc', value: ['GET', 'HEAD'] },
+    ]));
+
+    const readPath = APPLAUSE_FIREWALL_RULES[1].conditionGroup[0].conditions
+      .find((condition) => condition.type === 'path')?.value;
+    const emergencyPath = APPLAUSE_FIREWALL_RULES[3].conditionGroup[0].conditions
+      .find((condition) => condition.type === 'path')?.value;
+    expect(readPath).toBe('^/api/v1/characters/applause/rankings(?:/weekly)?/?$');
+    expect(emergencyPath)
+      .toBe('^/api/v1/characters/applause(?:/rankings(?:/weekly)?)?/?$');
+
+    const allApplause = new RegExp(String(emergencyPath), 'u');
+    expect(allApplause.test('/api/v1/characters/applause')).toBe(true);
+    expect(allApplause.test('/api/v1/characters/applause/rankings')).toBe(true);
+    expect(allApplause.test('/api/v1/characters/applause/rankings/weekly/')).toBe(true);
+    expect(allApplause.test('/api/v1/characters/角色/applause')).toBe(false);
+    expect(allApplause.test('/api/v1/characters/applause/rankings/daily')).toBe(false);
+  });
+
   it('is idempotent across harmless API normalization fields and ordering', () => {
     const remote = APPLAUSE_FIREWALL_RULES.map((rule, index) => ({
       ...canonicalizeFirewallRule(rule),
@@ -49,14 +82,28 @@ describe('applause Firewall contract', () => {
         },
       },
       valid: true,
+      validationErrors: null,
     })) as FirewallRule[];
 
-    expect(planApplauseFirewallRules(remote)).toEqual({ add: [], reuse: remote });
+    expect(planApplauseFirewallRules(remote)).toEqual({ add: [], reuse: remote, update: [] });
   });
 
-  it('adds missing rules and stops on same-name drift', () => {
+  it('adds missing rules and plans same-ID updates for same-name drift', () => {
     expect(planApplauseFirewallRules([]).add).toEqual(APPLAUSE_FIREWALL_RULES);
+    const drifted = { ...APPLAUSE_FIREWALL_RULES[0], id: 'managed-rule', active: false };
+    expect(planApplauseFirewallRules([drifted]).update).toEqual([{
+      id: 'managed-rule',
+      current: drifted,
+      desired: APPLAUSE_FIREWALL_RULES[0],
+    }]);
+  });
+
+  it('refuses ambiguous or identity-less managed rule migrations', () => {
     const drifted = { ...APPLAUSE_FIREWALL_RULES[0], active: false };
-    expect(() => planApplauseFirewallRules([drifted])).toThrow(/differs/u);
+    expect(() => planApplauseFirewallRules([drifted])).toThrow(/without an ID/u);
+    expect(() => planApplauseFirewallRules([
+      { ...APPLAUSE_FIREWALL_RULES[0], id: 'one' },
+      { ...APPLAUSE_FIREWALL_RULES[0], id: 'two' },
+    ])).toThrow(/Duplicate/u);
   });
 });

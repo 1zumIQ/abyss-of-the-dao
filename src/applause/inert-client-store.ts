@@ -1,6 +1,7 @@
 import type {
   ApplauseCharacterSnapshot,
   ApplauseGlobalSnapshot,
+  ApplauseRankingSnapshot,
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
 } from './client-store-contract';
@@ -12,7 +13,14 @@ const IDLE_GLOBAL_SNAPSHOT: ApplauseGlobalSnapshot = Object.freeze({
   readDisabled: false,
   readDisabledUntilMono: 0,
 });
-const IDLE_WEEKLY_SNAPSHOT: ApplauseWeeklyRankingSnapshot = Object.freeze({ state: 'idle' });
+const IDLE_WEEKLY_SNAPSHOT: ApplauseWeeklyRankingSnapshot = Object.freeze({
+  state: 'idle',
+  refreshing: false,
+});
+const IDLE_RANKING_SNAPSHOT: ApplauseRankingSnapshot = Object.freeze({
+  state: 'idle',
+  refreshing: false,
+});
 const RESOLVED = Promise.resolve();
 
 export class InertApplauseStore implements ApplauseStorePort {
@@ -28,7 +36,11 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   subscribeWeeklyRanking = (): (() => void) => NOOP;
 
+  subscribeRanking = (): (() => void) => NOOP;
+
   getWeeklyRankingSnapshot = (): ApplauseWeeklyRankingSnapshot => IDLE_WEEKLY_SNAPSHOT;
+
+  getRankingSnapshot = (): ApplauseRankingSnapshot => IDLE_RANKING_SNAPSHOT;
 
   getCharacterSnapshot = (characterId: number): ApplauseCharacterSnapshot => {
     let snapshot = this.characterSnapshots.get(characterId);
@@ -48,15 +60,13 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   getGlobalSnapshot = (): ApplauseGlobalSnapshot => IDLE_GLOBAL_SNAPSHOT;
 
-  registerBulkConsumer = (): (() => void) => NOOP;
+  registerWeeklyConsumer = (): (() => void) => NOOP;
 
   registerCharacterConsumer = (): (() => void) => NOOP;
 
-  ensureBulk = (): Promise<void> => RESOLVED;
+  ensureWeeklyRanking = (): Promise<void> => RESOLVED;
 
-  ensureCharacter = (): Promise<void> => RESOLVED;
-
-  ensureStats = (): Promise<void> => RESOLVED;
+  ensureRankings = (): Promise<void> => RESOLVED;
 
   applaud = (): boolean => false;
 

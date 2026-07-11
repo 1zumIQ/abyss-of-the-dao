@@ -21,7 +21,7 @@ import { useGalleryFilters } from './gallery/useGalleryFilters';
 import { useGalleryOrdering } from './gallery/useGalleryOrdering';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
-import { useApplauseBulkConsumer, useApplauseStore } from './ApplauseProvider';
+import { useApplauseStore, useApplauseWeeklyConsumer } from './ApplauseProvider';
 import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 
 interface GalleryClientProps {
@@ -39,7 +39,7 @@ export function GalleryClient(props: GalleryClientProps) {
 }
 
 function GalleryClientContent({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
-  const weeklyRanking = useApplauseBulkConsumer();
+  const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
   const router = useRouter();
   const pathname = usePathname();
@@ -108,6 +108,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     weeklyRanking,
     featuredColumnCount: gridColumnCount,
     featureEnabled: !isFilteredView,
+    freezeWeeklyRanking: freezeGridMeasurements,
   });
   const {
     characterSequenceEntries,
@@ -159,7 +160,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   }, [router, setDefaultVersion, version]);
 
   const changeRankedSort = useCallback((enabled: boolean) => {
-    if (enabled) void applauseStore.ensureBulk();
+    if (enabled) void applauseStore.ensureWeeklyRanking();
     void setOrderMode(enabled ? 'ranked' : 'discovery');
   }, [applauseStore, setOrderMode]);
 

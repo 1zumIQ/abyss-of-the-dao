@@ -1099,8 +1099,8 @@ function CharacterModalShellContent({
 
   const prepareStatsOpen = useCallback(() => {
     closeIncompatibleOverlays();
-    if (isMobileViewport) setIsActionDrawerOpen(true);
-  }, [closeIncompatibleOverlays, isMobileViewport, setIsActionDrawerOpen]);
+    setIsActionDrawerOpen(false);
+  }, [closeIncompatibleOverlays, setIsActionDrawerOpen]);
 
   const prepareShareOpen = useCallback(() => {
     setIsStatsOpen(false);
@@ -1337,6 +1337,14 @@ function CharacterModalShellContent({
         character={character}
         className="c-character-modal__control-btn c-character-modal__applause"
       />
+      <ApplauseStatsPopover
+        character={character}
+        className="c-character-modal__control-btn c-character-modal__stats-trigger"
+        triggerRef={statsTriggerRef}
+        open={isStatsOpen}
+        onOpenChange={setIsStatsOpen}
+        onBeforeOpen={prepareStatsOpen}
+      />
       {surfacePolicy.showWikiLink ? <EmbedWikiLink href={characterWikiPath} /> : null}
       <ActionDrawer
         key={characterFrameStateKey}
@@ -1350,24 +1358,15 @@ function CharacterModalShellContent({
         closeIcon={<X className="size-5" />}
         open={isActionDrawerOpen}
         onOpenChange={(open) => {
-          if (!open && isStatsOpen) {
+          if (open) {
             setIsStatsOpen(false);
-            return;
+            closeIncompatibleOverlays();
           }
           setIsActionDrawerOpen(open);
         }}
       >
         {({ closeDrawer }) => (
           <>
-            <ApplauseStatsPopover
-              character={character}
-              className="c-character-modal__control-btn c-character-modal__stats-trigger"
-              triggerRef={statsTriggerRef}
-              open={isStatsOpen}
-              onOpenChange={setIsStatsOpen}
-              onBeforeOpen={prepareStatsOpen}
-              drawerOwnerId="c-character-modal__action-drawer"
-            />
             <ShareButton
               characterName={character.name}
               fragment={shareFragment}

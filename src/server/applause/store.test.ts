@@ -97,21 +97,40 @@ describe('UpstashApplauseRepository', () => {
     const hmget = jest.fn(async () => ({ [fields[0]]: 12, [fields[2]]: '7' }));
     const store = repository({ hmget } as never, 'preview');
 
-    await expect(store.readWeeks([1, 2, 3], periods.week)).resolves.toEqual(new Map([
+    await expect(store.readWeeklyRankings([1, 2, 3], periods.week)).resolves.toEqual(new Map([
       [1, 12], [2, 0], [3, 7],
     ]));
     expect(hmget).toHaveBeenCalledWith('applause:v2:preview:counts', ...fields);
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('reads all five character counters atomically with one HMGET', async () => {
-    const fields = getApplauseCountFields(62, periods);
+  it('reads all five counters for every ranked character atomically with one HMGET', async () => {
+    const characterIds = [7, 62];
+    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
     const hmget = jest.fn(async () => Object.fromEntries(fields.map((field, index) => [field, index + 1])));
     const store = repository({ hmget } as never);
 
-    await expect(store.readCharacter(62, periods)).resolves.toEqual({
-      day: 1, week: 2, month: 3, year: 4, total: 5,
-    });
+    await expect(store.readRankings(characterIds, periods)).resolves.toEqual(new Map([
+      [7, { day: 1, week: 2, month: 3, year: 4, total: 5 }],
+      [62, { day: 6, week: 7, month: 8, year: 9, total: 10 }],
+    ]));
+    expect(hmget).toHaveBeenCalledWith(getApplauseCountsKey('development'), ...fields);
+    expect(hmget).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills every missing full-ranking field with zero in the same HMGET snapshot', async () => {
+    const characterIds = [7, 62];
+    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
+    const hmget = jest.fn(async () => ({
+      [fields[1]]: '3',
+      [fields[9]]: 4,
+    }));
+    const store = repository({ hmget } as never);
+
+    await expect(store.readRankings(characterIds, periods)).resolves.toEqual(new Map([
+      [7, { day: 0, week: 3, month: 0, year: 0, total: 0 }],
+      [62, { day: 0, week: 0, month: 0, year: 0, total: 4 }],
+    ]));
     expect(hmget).toHaveBeenCalledWith(getApplauseCountsKey('development'), ...fields);
     expect(hmget).toHaveBeenCalledTimes(1);
   });
@@ -233,9 +252,23 @@ describe('UpstashApplauseRepository', () => {
       const store = repository({
         hmget: async () => ({ [field]: stored }),
       } as never, 'preview');
-      await expect(store.readWeeks([1], periods.week)).rejects.toBeInstanceOf(ApplauseStorageError);
+      await expect(store.readWeeklyRankings([1], periods.week))
+        .rejects.toBeInstanceOf(ApplauseStorageError);
     },
   );
+
+  it('fails the complete rankings snapshot when any stored dimension is invalid', async () => {
+    const characterIds = [1, 2];
+    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
+    const hmget = jest.fn(async () => Object.fromEntries(
+      fields.map((field, index) => [field, index === 7 ? '-1' : index]),
+    ));
+    const store = repository({ hmget } as never);
+
+    await expect(store.readRankings(characterIds, periods))
+      .rejects.toBeInstanceOf(ApplauseStorageError);
+    expect(hmget).toHaveBeenCalledTimes(1);
+  });
 
   it('packs counters into one hash and leaves no post-write fallible command', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);

@@ -12,14 +12,14 @@
 - `discovery`：无搜索和筛选时突出一个真实本周热榜首行，其余人物稳定随机；有搜索或筛选时全部候选稳定随机。
 - `ranked`：使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；只有无搜索和筛选时保留首行热榜框选。
 
-该能力不是独立排行榜，也不是服务端排序。它不增加新 API、不轮询、不把排序结果写入存储，也不让单人物点赞或乐观计数改变当前列表顺序。
+该能力不是独立排行榜，也不是服务端排序。它只消费 applause 的轻量周榜快照，不增加 Gallery 专用 API、不轮询、不把排序结果写入存储，也不让 POST 确认计数或乐观计数改变当前列表顺序。
 
 ## 2. 术语
 
 - **候选集**：只经过搜索、性别、世界、境界、势力和收藏裁剪的人物数组。
 - **最终数组**：候选集经过 `discovery` 或 `ranked` 策略后的唯一人物顺序。可见卡片和 modal 前后人物序列必须共用它。
 - **允许热榜首行**：`isFilteredView === false`。版本、立绘偏好和 modal 状态不参与判断。
-- **完整周榜快照**：批量 GET 一次性验证后发布的 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整快照。
+- **完整周榜快照**：`/api/v1/characters/applause/rankings/weekly`，或更新的完整 `/rankings` 周维度，一次性验证后发布的 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整快照。
 - **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数，不是固定 Top N。
 - **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由 CSS token `--featured-row-chrome-block-size` 定义。
 
@@ -137,14 +137,16 @@ weekCount 降序
 
 ## 7. 周榜加载、失败与重试
 
-Gallery bulk consumer 在挂载和周边界校准时负责 `ensureBulk()`；搜索、筛选、滚动和单卡挂载不能发起额外批量读取。在途请求共享同一 Promise。
+Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`；搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
 
 失败后的规则分两类：
 
-- malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架并稳定随机降级；不会后台自动重试。用户显式重新开启 ranked 可以再次调用 `ensureBulk()`。
+- malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架并稳定随机降级；不会后台自动重试。用户显式重新开启 ranked 可以再次调用 `ensureWeeklyRanking()`。
 - `429`、WAF `403`、`503` 或其他服务冷却：排序按钮不能绕过读取或服务 cooldown。只有 cooldown 到期后的新显式操作、重新挂载或完整页面加载才可能真正发出请求。
 
-按钮在失败状态仍可关闭；如果 ranked 意图保留，显示“本周热度暂不可用”。单人物 GET、POST 或乐观点赞只更新按钮数字，不修改完整周榜 Map 或当前顺序。
+按钮在失败状态仍可关闭；如果 ranked 意图保留，显示“本周热度暂不可用”。POST 或乐观点赞只更新逐人物反馈数字，不修改完整周榜 Map、徽标或当前顺序。
+
+人物 modal 打开时，Gallery 使用打开瞬间的周榜快照冻结背景排序与前后人物序列。期间较新的 weekly/full 快照仍可立即更新 modal 内徽标，但只能在 modal 关闭后原子应用到 Gallery 顺序，且不能改写滚动位置。
 
 ## 8. 响应式首行与 SSR
 

@@ -1,4 +1,5 @@
-import type { ApplausePeriodKey } from './contracts';
+import type { ApplauseCounts, ApplausePeriodKey, ApplausePeriods } from './contracts';
+import type { ApplauseRankedCount, ApplauseRankings } from './ranking';
 
 export type ApplauseReadState = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -28,11 +29,24 @@ export type ApplauseCharacterSnapshot = {
 
 export type ApplauseWeeklyRankingSnapshot = {
   state: ApplauseReadState;
+  refreshing: boolean;
   weekId?: string;
   counts?: ReadonlyMap<number, number>;
+  rankings?: ReadonlyMap<number, ApplauseRankedCount>;
   authorityAtMs?: number;
   freshDeadlineMono?: number;
   boundaryDeadlineMono?: number;
+};
+
+export type ApplauseRankingSnapshot = {
+  state: ApplauseReadState;
+  refreshing: boolean;
+  periods?: Readonly<ApplausePeriods>;
+  counts?: ReadonlyMap<number, ApplauseCounts>;
+  rankings?: ApplauseRankings;
+  authorityAtMs?: number;
+  freshDeadlineMono?: number;
+  periodBoundaryDeadlinesMono?: Readonly<Record<ApplausePeriodKey, number>>;
 };
 
 export type ApplauseNotice = {
@@ -63,14 +77,15 @@ export interface ApplauseStorePort {
   subscribeCharacter(characterId: number, listener: () => void): () => void;
   subscribeGlobal(listener: () => void): () => void;
   subscribeWeeklyRanking(listener: () => void): () => void;
+  subscribeRanking(listener: () => void): () => void;
   getWeeklyRankingSnapshot(): ApplauseWeeklyRankingSnapshot;
+  getRankingSnapshot(): ApplauseRankingSnapshot;
   getCharacterSnapshot(characterId: number): ApplauseCharacterSnapshot;
   getGlobalSnapshot(): ApplauseGlobalSnapshot;
-  registerBulkConsumer(): () => void;
+  registerWeeklyConsumer(): () => void;
   registerCharacterConsumer(characterId: number): () => void;
-  ensureBulk(): Promise<void>;
-  ensureCharacter(characterId: number): Promise<void>;
-  ensureStats(characterId: number): Promise<void>;
+  ensureWeeklyRanking(): Promise<void>;
+  ensureRankings(): Promise<void>;
   applaud(characterId: number): boolean;
   startLifecycle(): () => void;
 }

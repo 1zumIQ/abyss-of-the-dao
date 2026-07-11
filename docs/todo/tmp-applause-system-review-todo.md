@@ -98,8 +98,8 @@ Resolution (2026-07-11):
     producing duplicate GET/POST requests.
   - Gallery, standalone detail, normal modal, and embed behavior retain their
     current sharing boundaries.
-  - Bulk GET and per-character GET de-duplication still pass under rapid route
-    transitions and concurrent consumer mounts.
+  - Weekly and lazy full-ranking GET de-duplication still pass under rapid
+    route transitions and concurrent consumer mounts.
   - Record before/after minified and compressed chunk sizes from a fresh
     production build.
 
@@ -112,9 +112,9 @@ Resolution (2026-07-11):
   standalone-character, and character-modal consumer trees. The Store remains
   attached across route transitions; intercepted modals share it, while embed
   iframes remain isolated by their separate browser documents.
-- Strict Mode and concurrent-boundary tests verify one installation; existing
-  bulk/single GET de-duplication, optimistic click, modal, gallery, standalone,
-  and embed-oriented component tests remain green.
+- Strict Mode and concurrent-boundary tests verify one installation; weekly
+  and lazy full-ranking GET de-duplication, optimistic click, modal, gallery,
+  standalone, and embed-oriented component tests remain green.
 - Fresh production build comparison:
   - before shared core: `45,553B` minified / `13,280B` gzip / `11,126B` Brotli;
   - after consumer core: `42,881B` minified / about `12,528B` gzip / about

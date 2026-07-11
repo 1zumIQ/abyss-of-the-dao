@@ -6,7 +6,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { CharacterData, CharacterRecord } from '../domain/character';
 import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
 import { GalleryClient } from './GalleryClient';
-import { ModalInteractionProvider } from './ModalInteractionProvider';
+import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from './RouteModalCoordinator';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
@@ -226,6 +226,16 @@ const data = {
   characters: [lin, qiao, han],
 } satisfies CharacterData;
 
+function ModalSequenceProbe() {
+  const { state } = useModalInteraction();
+  return (
+    <output
+      data-testid="modal-sequence"
+      data-sequence={state.characterSequenceEntries.map((entry) => entry.name).join('|')}
+    />
+  );
+}
+
 function renderGallery(
   backgroundSearch?: string,
   applauseStore?: ApplauseStore,
@@ -243,6 +253,7 @@ function renderGallery(
       >
         <RouteModalCoordinatorProvider>
           <GalleryClient initialData={initialData} initialVersion="v51" />
+          <ModalSequenceProbe />
         </RouteModalCoordinatorProvider>
       </ModalInteractionProvider>
     </UserPreferencesProvider>
@@ -276,7 +287,6 @@ function createWeeklyRankingStore(counts: ReadonlyMap<number, number>): Applause
     periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
     characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
       characterId: character.characterId,
-      name: character.name,
       week: counts.get(character.characterId) ?? 0,
     })),
   };
@@ -617,6 +627,73 @@ describe('GalleryClient', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');
+    });
+  });
+
+  it('freezes weekly ordering and modal sequence until the opening modal closes', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?sort=ranked');
+    const initialCounts = new Map([
+      [qiao.id, 30],
+      [lin.id, 20],
+      [han.id, 10],
+    ]);
+    const latestCounts = new Map([
+      [lin.id, 40],
+      [han.id, 30],
+      [qiao.id, 20],
+    ]);
+    const weekly = {
+      schemaVersion: 1,
+      asOf: new Date(APPLAUSE_TEST_NOW).toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
+        characterId,
+        week: initialCounts.get(characterId) ?? 0,
+      })),
+    };
+    const fullAsOf = new Date(APPLAUSE_TEST_NOW + 1_000).toISOString();
+    const full = {
+      schemaVersion: 1,
+      asOf: fullAsOf,
+      timezone: 'Asia/Shanghai',
+      periods: getBeijingPeriods(new Date(fullAsOf)),
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => {
+        const week = latestCounts.get(characterId) ?? 0;
+        return {
+          characterId,
+          counts: { day: week, week, month: week, year: week, total: week },
+        };
+      }),
+    };
+    const store = createTestApplauseStore(jest.fn(async (input) => new Response(
+      JSON.stringify(String(input).endsWith('/rankings/weekly') ? weekly : full),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as typeof fetch);
+    await store.ensureWeeklyRanking();
+    renderGallery(undefined, store);
+
+    const readNames = () => Array.from(
+      screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'),
+    ).map((node) => node.textContent);
+    await waitFor(() => {
+      expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
+      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '乔梦玉|林若悠|韩立');
+    });
+
+    await user.click(screen.getByTestId('open-乔梦玉'));
+    await act(async () => {
+      await store.ensureRankings();
+    });
+
+    expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
+    expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '乔梦玉|林若悠|韩立');
+
+    await user.click(screen.getByRole('button', { name: '取消打开详情' }));
+    await waitFor(() => {
+      expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
+      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '林若悠|韩立|乔梦玉');
     });
   });
 

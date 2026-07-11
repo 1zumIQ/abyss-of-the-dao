@@ -22,8 +22,16 @@ export type FirewallRule = {
         keys: string[];
         action: string;
       } | null;
+      [key: string]: unknown;
     };
+    [key: string]: unknown;
   };
+  [key: string]: unknown;
+};
+
+export type FirewallConfiguration = {
+  rules: FirewallRule[];
+  [key: string]: unknown;
 };
 
 const DEPLOYED_ENVIRONMENTS: FirewallCondition = {
@@ -32,9 +40,9 @@ const DEPLOYED_ENVIRONMENTS: FirewallCondition = {
   value: ['preview', 'production'],
 };
 
-const ALL_APPLAUSE_PATH = '^/api/v1/characters/(?:applause|[^/]+/applause)/?$';
-const BULK_APPLAUSE_PATH = '^/api/v1/characters/applause/?$';
-const SINGLE_APPLAUSE_PATH = '^/api/v1/characters/[^/]+/applause/?$';
+const ALL_APPLAUSE_PATH = '^/api/v1/characters/applause(?:/rankings(?:/weekly)?)?/?$';
+const WRITE_APPLAUSE_PATH = '^/api/v1/characters/applause/?$';
+const RANKINGS_APPLAUSE_PATH = '^/api/v1/characters/applause/rankings(?:/weekly)?/?$';
 
 function rateLimitAction(limit: number) {
   return {
@@ -60,14 +68,14 @@ export const APPLAUSE_FIREWALL_RULES: FirewallRule[] = [
       {
         conditions: [
           DEPLOYED_ENVIRONMENTS,
-          { type: 'path', op: 're', value: BULK_APPLAUSE_PATH },
-          { type: 'method', op: 'ninc', value: ['GET', 'HEAD', 'POST'] },
+          { type: 'path', op: 're', value: WRITE_APPLAUSE_PATH },
+          { type: 'method', op: 'ninc', value: ['POST'] },
         ],
       },
       {
         conditions: [
           DEPLOYED_ENVIRONMENTS,
-          { type: 'path', op: 're', value: SINGLE_APPLAUSE_PATH },
+          { type: 'path', op: 're', value: RANKINGS_APPLAUSE_PATH },
           { type: 'method', op: 'ninc', value: ['GET', 'HEAD'] },
         ],
       },
@@ -82,7 +90,7 @@ export const APPLAUSE_FIREWALL_RULES: FirewallRule[] = [
       conditions: [
         DEPLOYED_ENVIRONMENTS,
         { type: 'method', op: 'inc', value: ['GET', 'HEAD'] },
-        { type: 'path', op: 're', value: ALL_APPLAUSE_PATH },
+        { type: 'path', op: 're', value: RANKINGS_APPLAUSE_PATH },
       ],
     }],
     action: rateLimitAction(60),
@@ -95,7 +103,7 @@ export const APPLAUSE_FIREWALL_RULES: FirewallRule[] = [
       conditions: [
         DEPLOYED_ENVIRONMENTS,
         { type: 'method', op: 'eq', value: 'POST' },
-        { type: 'path', op: 're', value: BULK_APPLAUSE_PATH },
+        { type: 'path', op: 're', value: WRITE_APPLAUSE_PATH },
       ],
     }],
     action: rateLimitAction(30),
@@ -153,6 +161,65 @@ function stableSerialize(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function unexpectedRecordFields(
+  value: unknown,
+  allowedKeys: ReadonlySet<string>,
+): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => !allowedKeys.has(key)),
+  );
+}
+
+const RULE_FIELDS = new Set([
+  'id',
+  'name',
+  'description',
+  'active',
+  'conditionGroup',
+  'action',
+  'valid',
+  'validationErrors',
+]);
+const ACTION_FIELDS = new Set(['mitigate']);
+const MITIGATE_FIELDS = new Set(['action', 'rateLimit', 'redirect', 'actionDuration']);
+const RATE_LIMIT_FIELDS = new Set(['algo', 'window', 'limit', 'keys', 'action']);
+const CONDITION_GROUP_FIELDS = new Set(['conditions']);
+const CONDITION_FIELDS = new Set(['type', 'op', 'value', 'key', 'neg']);
+
+function unexpectedManagedRuleFields(rule: FirewallRule): unknown {
+  const mitigate = rule.action.mitigate;
+  const rateLimit = mitigate.rateLimit;
+  return {
+    rule: {
+      ...unexpectedRecordFields(rule, RULE_FIELDS),
+      ...(rule.valid === undefined || rule.valid === true ? {} : { valid: rule.valid }),
+      ...(rule.validationErrors === undefined || rule.validationErrors === null
+        ? {}
+        : { validationErrors: rule.validationErrors }),
+    },
+    action: unexpectedRecordFields(rule.action, ACTION_FIELDS),
+    mitigate: {
+      ...unexpectedRecordFields(mitigate, MITIGATE_FIELDS),
+      ...(mitigate.redirect === undefined || mitigate.redirect === null
+        ? {}
+        : { redirect: mitigate.redirect }),
+      ...(mitigate.actionDuration === undefined || mitigate.actionDuration === null
+        ? {}
+        : { actionDuration: mitigate.actionDuration }),
+    },
+    rateLimit: rateLimit == null
+      ? {}
+      : unexpectedRecordFields(rateLimit, RATE_LIMIT_FIELDS),
+    conditionGroups: rule.conditionGroup.map((group) => ({
+      group: unexpectedRecordFields(group, CONDITION_GROUP_FIELDS),
+      conditions: group.conditions.map((condition) => (
+        unexpectedRecordFields(condition, CONDITION_FIELDS)
+      )),
+    })),
+  };
+}
+
 export function canonicalizeFirewallRule(rule: FirewallRule): FirewallRule {
   const groups = rule.conditionGroup.map(({ conditions }) => ({
     conditions: conditions
@@ -184,15 +251,49 @@ export function canonicalizeFirewallRule(rule: FirewallRule): FirewallRule {
 }
 
 export function firewallRuleFingerprint(rule: FirewallRule): string {
-  return stableSerialize(canonicalizeFirewallRule(rule));
+  return stableSerialize({
+    rule: canonicalizeFirewallRule(rule),
+    unexpected: unexpectedManagedRuleFields(rule),
+  });
 }
+
+export function rawFirewallFingerprint(value: unknown): string {
+  return stableSerialize(value);
+}
+
+// Active and draft configs have different server-owned identities and change journals.
+// Everything else, including future unknown fields, remains part of preservation checks.
+const FIREWALL_CONFIG_SERVER_METADATA_FIELDS = new Set([
+  'changes',
+  'id',
+  'updatedAt',
+  'version',
+]);
+
+function semanticFirewallConfigFields(
+  config: FirewallConfiguration,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(config).filter(([key]) => (
+      key !== 'rules' && !FIREWALL_CONFIG_SERVER_METADATA_FIELDS.has(key)
+    )),
+  );
+}
+
+export type FirewallRuleUpdate = {
+  id: string;
+  current: FirewallRule;
+  desired: FirewallRule;
+};
 
 export function planApplauseFirewallRules(currentRules: FirewallRule[]): {
   add: FirewallRule[];
   reuse: FirewallRule[];
+  update: FirewallRuleUpdate[];
 } {
   const add: FirewallRule[] = [];
   const reuse: FirewallRule[] = [];
+  const update: FirewallRuleUpdate[] = [];
 
   for (const desired of APPLAUSE_FIREWALL_RULES) {
     const matches = currentRules.filter((rule) => rule.name === desired.name);
@@ -204,28 +305,24 @@ export function planApplauseFirewallRules(currentRules: FirewallRule[]): {
       continue;
     }
     if (firewallRuleFingerprint(matches[0]) !== firewallRuleFingerprint(desired)) {
-      throw new Error(`Firewall rule differs from the repository contract: ${desired.name}`);
+      const id = matches[0].id;
+      if (!id) {
+        throw new Error(`Firewall rule cannot be updated without an ID: ${desired.name}`);
+      }
+      update.push({ id, current: matches[0], desired });
+      continue;
     }
     reuse.push(matches[0]);
   }
 
-  return { add, reuse };
+  return { add, reuse, update };
 }
 
-export function firewallPreservationFingerprint(config: {
-  firewallEnabled?: boolean;
-  crs?: unknown;
-  managedRules?: unknown;
-  ips?: unknown;
-  rules: FirewallRule[];
-}): string {
+export function firewallPreservationFingerprint(config: FirewallConfiguration): string {
   return stableSerialize({
-    firewallEnabled: config.firewallEnabled,
-    crs: config.crs,
-    managedRules: config.managedRules,
-    ips: config.ips,
+    topLevel: semanticFirewallConfigFields(config),
     rules: config.rules
       .filter((rule) => !APPLAUSE_FIREWALL_RULE_NAMES.has(rule.name))
-      .map((rule) => ({ id: rule.id, rule: canonicalizeFirewallRule(rule) })),
+      .map((rule) => rule),
   });
 }

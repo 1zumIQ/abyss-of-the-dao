@@ -85,13 +85,15 @@ describeProvider('Upstash applause repository provider contract', () => {
     ]);
 
     expect(results.every((result) => result.kind === 'applied')).toBe(true);
-    await expect(store.readCharacter(characterId, periods)).resolves.toEqual({
-      day: 7,
-      week: 7,
-      month: 7,
-      year: 7,
-      total: 7,
-    });
+    await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
+      [characterId, {
+        day: 7,
+        week: 7,
+        month: 7,
+        year: 7,
+        total: 7,
+      }],
+    ]));
   });
 
   it('enforces the source request limit using Redis execution time', async () => {
@@ -150,13 +152,15 @@ describeProvider('Upstash applause repository provider contract', () => {
 
       expect(evalsha).toHaveBeenCalledTimes(2);
       expect(evalCommand).toHaveBeenCalledTimes(1);
-      await expect(store.readCharacter(characterId, periods)).resolves.toEqual({
-        day: 2,
-        week: 2,
-        month: 2,
-        year: 2,
-        total: 2,
-      });
+      await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
+        [characterId, {
+          day: 2,
+          week: 2,
+          month: 2,
+          year: 2,
+          total: 2,
+        }],
+      ]));
     } finally {
       evalsha.mockRestore();
       evalCommand.mockRestore();
