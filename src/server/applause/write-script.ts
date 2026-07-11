@@ -1,3 +1,5 @@
+import { APPLAUSE_GLOBAL_LIMIT_FIELDS } from './storage-keys';
+
 export const APPLAUSE_WRITE_SOURCE_DENIED = 0 as const;
 export const APPLAUSE_WRITE_APPLIED = 1 as const;
 export const APPLAUSE_WRITE_GLOBAL_DENIED = 2 as const;
@@ -11,9 +13,12 @@ local GLOBAL_DENIED = ${APPLAUSE_WRITE_GLOBAL_DENIED}
 local FAILURE = ${APPLAUSE_WRITE_FAILURE}
 
 local SOURCE_TTL_MS = 172801000
-local GLOBAL_TTL_MS = 121000
 local GLOBAL_WRITE_LIMIT = 2000
 local GLOBAL_DELTA_LIMIT = 100000
+local GLOBAL_BUCKET_FIELD = ${JSON.stringify(APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket)}
+local GLOBAL_WRITES_FIELD = ${JSON.stringify(APPLAUSE_GLOBAL_LIMIT_FIELDS.writes)}
+local GLOBAL_DELTAS_FIELD = ${JSON.stringify(APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas)}
+local GLOBAL_FIELD_COUNT = 3
 
 local function canonical_integer_text(value, minimum, maximum)
   if type(value) ~= "string" then
@@ -93,11 +98,6 @@ local function new_source_state(now)
     bucket10m, 0, bucket10m - 1, 0,
     bucket24h, 0, bucket24h - 1, 0,
   }
-end
-
-local function new_global_state(now)
-  local bucket1m = math.floor(now / 60000)
-  return { 1, bucket1m, 0, bucket1m, 0 }
 end
 
 local function normalize_sliding(state, offset, bucket)
@@ -204,32 +204,54 @@ local function consume_sliding(state, offset, now, window, increment, limit)
   return true, now, false
 end
 
-local function consume_fixed(state, offset, now, window, increment, limit)
-  local bucket = math.floor(now / window)
-  local stored_bucket = state[offset]
-  local stored_value = state[offset + 1]
-  if stored_bucket > bucket then
-    return nil, true, 0
-  end
-  if stored_bucket < bucket then
-    stored_bucket = bucket
-    stored_value = 0
-  end
-  stored_value = stored_value + increment
-  if stored_value > MAX_SAFE then
-    return nil, true, 0
-  end
-  state[offset] = stored_bucket
-  state[offset + 1] = stored_value
-  return stored_value <= limit, false, (bucket + 1) * window
+local function is_missing(value)
+  return value == false or value == nil
 end
 
-local function persist_limits(source, global)
-  redis.call("SET", KEYS[2], cjson.encode(source), "PX", SOURCE_TTL_MS)
-  redis.call("SET", KEYS[3], cjson.encode(global), "PX", GLOBAL_TTL_MS)
+local function decode_global_state(raw_bucket, raw_writes, raw_deltas, now)
+  local current_bucket = math.floor(now / 60000)
+  if is_missing(raw_bucket) and is_missing(raw_writes) and is_missing(raw_deltas) then
+    return { current_bucket, 0, 0 }, false
+  end
+
+  local bucket = canonical_integer_text(raw_bucket, 0, MAX_SAFE)
+  if bucket == nil or bucket > current_bucket then
+    return nil, true
+  end
+  if bucket < current_bucket then
+    return { current_bucket, 0, 0 }, false
+  end
+
+  local writes = canonical_integer_text(raw_writes, 0, MAX_SAFE)
+  local deltas = canonical_integer_text(raw_deltas, 0, MAX_SAFE)
+  if writes == nil or deltas == nil then
+    return nil, true
+  end
+  return { current_bucket, writes, deltas }, false
 end
 
-if #KEYS ~= 3 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
+local function consume_global(state, value_index, now, increment, limit)
+  local bucket = math.floor(now / 60000)
+  if state[1] ~= bucket then
+    return nil, true, 0
+  end
+  local updated = state[value_index] + increment
+  if updated > MAX_SAFE then
+    return nil, true, 0
+  end
+  state[value_index] = updated
+  return updated <= limit, false, (bucket + 1) * 60000
+end
+
+local function global_writes(global)
+  return {
+    GLOBAL_BUCKET_FIELD, global[1],
+    GLOBAL_WRITES_FIELD, global[2],
+    GLOBAL_DELTAS_FIELD, global[3],
+  }
+end
+
+if #KEYS ~= 2 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
   return { FAILURE }
 end
 
@@ -295,22 +317,40 @@ if not source_write_allowed then
   return { SOURCE_DENIED, retry_after_ms(source_write_reset, now) }
 end
 
-local global, global_invalid = decode_state(redis.call("GET", KEYS[3]), 5)
+local fields = {
+  GLOBAL_BUCKET_FIELD,
+  GLOBAL_WRITES_FIELD,
+  GLOBAL_DELTAS_FIELD,
+}
+for pair_index = 1, pair_count do
+  local id = ids[pair_index]
+  local field_offset = GLOBAL_FIELD_COUNT + (pair_index - 1) * 5
+  fields[field_offset + 1] = "d:" .. day .. ":" .. id
+  fields[field_offset + 2] = "w:" .. week .. ":" .. id
+  fields[field_offset + 3] = "m:" .. month .. ":" .. id
+  fields[field_offset + 4] = "y:" .. year .. ":" .. id
+  fields[field_offset + 5] = "t:" .. id
+end
+
+local stored = redis.call("HMGET", KEYS[1], unpack(fields))
+local global, global_invalid = decode_global_state(stored[1], stored[2], stored[3], now)
 if global_invalid then
   return { FAILURE }
 end
-if global == nil then
-  global = new_global_state(now)
+
+local function persist(source_state, writes)
+  redis.call("SET", KEYS[2], cjson.encode(source_state), "PX", SOURCE_TTL_MS)
+  redis.call("HSET", KEYS[1], unpack(writes))
 end
 
-local global_write_allowed, global_write_invalid, global_write_reset = consume_fixed(
-  global, 2, now, 60000, 1, GLOBAL_WRITE_LIMIT
+local global_write_allowed, global_write_invalid, global_write_reset = consume_global(
+  global, 2, now, 1, GLOBAL_WRITE_LIMIT
 )
 if global_write_invalid then
   return { FAILURE }
 end
 if not global_write_allowed then
-  persist_limits(source, global)
+  persist(source, global_writes(global))
   return { GLOBAL_DENIED, retry_after_ms(global_write_reset, now) }
 end
 
@@ -349,52 +389,39 @@ if not delta_10s_allowed or not delta_10m_allowed or not delta_24h_allowed then
   )
 end
 if denied_reset > 0 then
-  persist_limits(source, global)
+  persist(source, global_writes(global))
   return { SOURCE_DENIED, retry_after_ms(denied_reset, now) }
 end
 
-local global_delta_allowed, global_delta_invalid, global_delta_reset = consume_fixed(
-  global, 4, now, 60000, total_delta, GLOBAL_DELTA_LIMIT
+local global_delta_allowed, global_delta_invalid, global_delta_reset = consume_global(
+  global, 3, now, total_delta, GLOBAL_DELTA_LIMIT
 )
 if global_delta_invalid then
   return { FAILURE }
 end
 if not global_delta_allowed then
-  persist_limits(source, global)
+  persist(source, global_writes(global))
   return { GLOBAL_DENIED, retry_after_ms(global_delta_reset, now) }
 end
 
-local fields = {}
-for pair_index = 1, pair_count do
-  local id = ids[pair_index]
-  local field_offset = (pair_index - 1) * 5
-  fields[field_offset + 1] = "d:" .. day .. ":" .. id
-  fields[field_offset + 2] = "w:" .. week .. ":" .. id
-  fields[field_offset + 3] = "m:" .. month .. ":" .. id
-  fields[field_offset + 4] = "y:" .. year .. ":" .. id
-  fields[field_offset + 5] = "t:" .. id
-end
-
-local stored = redis.call("HMGET", KEYS[1], unpack(fields))
 local result = { APPLIED }
-local writes = {}
+local writes = global_writes(global)
 for pair_index = 1, pair_count do
   local delta = deltas[pair_index]
   for count_index = 1, 5 do
-    local flat_index = (pair_index - 1) * 5 + count_index
+    local flat_index = GLOBAL_FIELD_COUNT + (pair_index - 1) * 5 + count_index
     local old = canonical_stored_count(stored[flat_index])
     if old == nil or old + delta > MAX_SAFE then
-      persist_limits(source, global)
+      persist(source, global_writes(global))
       return { FAILURE }
     end
     local updated = old + delta
-    writes[(flat_index - 1) * 2 + 1] = fields[flat_index]
-    writes[(flat_index - 1) * 2 + 2] = updated
+    writes[#writes + 1] = fields[flat_index]
+    writes[#writes + 1] = updated
     result[#result + 1] = updated
   end
 end
 
-persist_limits(source, global)
-redis.call("HSET", KEYS[1], unpack(writes))
+persist(source, writes)
 return result
 `;

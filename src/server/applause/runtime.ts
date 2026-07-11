@@ -1,7 +1,14 @@
 import 'server-only';
 
 import { Redis } from '@upstash/redis';
+import { getCache } from '@vercel/functions';
+import { after } from 'next/server';
 import { getApplauseSourceIdentifier, readApplauseRuntimeConfig, type ApplauseRuntimeConfig } from './config';
+import { createVercelRuntimeRankingCache } from './ranking-cache';
+import {
+  createApplauseRankingSnapshotService,
+  type ApplauseRankingSnapshots,
+} from './ranking-snapshots';
 import { createRedisOperationDeadline } from './redis-operation-deadline';
 import { createApplauseStorageKeyspace } from './storage-keys';
 import { UpstashApplauseRepository, type ApplauseRepository } from './store';
@@ -10,6 +17,7 @@ import { createApplauseWriteExecutor } from './write-script-executor';
 export type ApplauseRuntimeServices = {
   config: ApplauseRuntimeConfig;
   repository: ApplauseRepository;
+  rankingSnapshots: ApplauseRankingSnapshots;
   identifySource(header: string | null): { identifier: string; unknown: boolean };
 };
 
@@ -40,13 +48,26 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
     enableTelemetry: false,
   });
   const writeExecutor = createApplauseWriteExecutor(redis);
+  const repository = new UpstashApplauseRepository(redis, {
+    keyspace: createApplauseStorageKeyspace(config.environment),
+    writeExecutor,
+    runRedisOperation: deadline.run,
+  });
+  const rankingCache = createVercelRuntimeRankingCache({
+    environment: config.environment,
+    getRuntimeCache: () => getCache({
+      namespace: 'daoyuan-applause',
+      namespaceSeparator: ':',
+    }),
+  });
 
   cachedServices = {
     config,
-    repository: new UpstashApplauseRepository(redis, {
-      keyspace: createApplauseStorageKeyspace(config.environment),
-      writeExecutor,
-      runRedisOperation: deadline.run,
+    repository,
+    rankingSnapshots: createApplauseRankingSnapshotService(repository, rankingCache, {
+      schedule(task) {
+        after(task);
+      },
     }),
     identifySource(header) {
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);

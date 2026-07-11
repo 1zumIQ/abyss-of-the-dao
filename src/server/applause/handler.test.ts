@@ -1,4 +1,7 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
+import { APPLAUSE_ORIGIN_AGE_HEADER } from '../../applause/contracts';
+import type { ApplauseRankingSnapshotCache } from './ranking-cache';
+import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
 import type { ApplauseRuntimeServices } from './runtime';
 import type { ApplauseRepository } from './store';
 import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureLog } from './handler';
@@ -10,8 +13,32 @@ const WRITE_URL = 'https://example.test/api/v1/characters/applause';
 
 function runtime(options: {
   repository?: Partial<ApplauseRepository>;
+  rankingSnapshots?: Partial<ApplauseRankingSnapshots>;
 } = {}): ApplauseRuntimeServices {
   const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
+  const repository: ApplauseRepository = {
+    readWeeklyRankings: async (ids) => new Map(ids.map((id) => [
+      id,
+      id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
+    ])),
+    readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
+    apply: async (increments) => ({
+      kind: 'applied',
+      applied: increments.map((increment) => ({ ...increment, counts })),
+    }),
+    ...options.repository,
+  };
+  const emptyCache: ApplauseRankingSnapshotCache = {
+    getWeekly: async () => undefined,
+    setWeekly: async () => undefined,
+    getFull: async () => undefined,
+    setFull: async () => undefined,
+  };
+  const rankingSnapshots = createApplauseRankingSnapshotService(repository, emptyCache, {
+    schedule(task) {
+      void task();
+    },
+  });
   return {
     config: {
       environment: 'development',
@@ -20,17 +47,11 @@ function runtime(options: {
       ipHmacSecret: new Uint8Array(32),
     },
     identifySource: () => ({ identifier: 'source', unknown: false }),
-    repository: {
-      readWeeklyRankings: async (ids) => new Map(ids.map((id) => [
-        id,
-        id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
-      ])),
-      readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
-      apply: async (increments) => ({
-        kind: 'applied',
-        applied: increments.map((increment) => ({ ...increment, counts })),
-      }),
-      ...options.repository,
+    repository,
+    rankingSnapshots: {
+      readWeekly: rankingSnapshots.readWeekly.bind(rankingSnapshots),
+      readFull: rankingSnapshots.readFull.bind(rankingSnapshots),
+      ...options.rankingSnapshots,
     },
   };
 }
@@ -42,6 +63,10 @@ describe('applause API handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=60');
+    expect(response.headers.get('Vercel-Cache-Tag')).toBe(
+      'applause-rankings:v1:development',
+    );
+    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('0');
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
     expect(body.asOf).toBe(NOW.toISOString());
@@ -56,6 +81,50 @@ describe('applause API handlers', () => {
     expect(body.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
       [...body.characters.map((item: { characterId: number }) => item.characterId)].sort((a, b) => a - b),
     );
+  });
+
+  it('preserves a cached snapshot age and only grants the remaining CDN lifetime', async () => {
+    const cachedAt = new Date(NOW.getTime() - 40_000);
+    const periods = { week: '2026-W28' } as const;
+    const readWeekly = jest.fn(async () => ({
+      schemaVersion: 1 as const,
+      asOf: cachedAt.toISOString(),
+      timezone: 'Asia/Shanghai' as const,
+      periods,
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
+    }));
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
+      now: () => NOW,
+    });
+
+    const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('40');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=20');
+    expect((await response.json()).asOf).toBe(cachedAt.toISOString());
+  });
+
+  it('disables CDN storage when less than one second of snapshot freshness remains', async () => {
+    const cachedAt = new Date(NOW.getTime() - 59_500);
+    const readWeekly = async () => ({
+      schemaVersion: 1 as const,
+      asOf: cachedAt.toISOString(),
+      timezone: 'Asia/Shanghai' as const,
+      periods: { week: '2026-W28' },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
+    });
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
+      now: () => NOW,
+    });
+
+    const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('60');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
   });
 
   it('returns one complete five-dimensional rankings snapshot without derived fields', async () => {

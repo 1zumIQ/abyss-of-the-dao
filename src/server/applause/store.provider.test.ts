@@ -9,7 +9,14 @@ import { parseEnv } from 'node:util';
 import { Redis } from '@upstash/redis';
 import { getBeijingPeriods } from '../../applause/periods';
 import { readRedisRestConfig } from '../redis-rest-config';
+import { LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT } from './__fixtures__/legacy-three-key-write-script';
 import {
+  APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
+  getApplauseLegacyGlobalLimiterKey,
+  retireApplauseLegacyGlobalLimiter,
+} from './legacy-global-limiter';
+import {
+  APPLAUSE_GLOBAL_LIMIT_FIELDS,
   createApplauseStorageKeyspace,
   getApplauseCountFields,
   getApplauseWriteKeysFor,
@@ -23,6 +30,8 @@ const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
 
 const describeProvider = providerEnabled ? describe : describe.skip;
 
+jest.setTimeout(30_000);
+
 describeProvider('Upstash applause repository provider contract', () => {
   const periods = getBeijingPeriods(new Date('2026-07-10T12:00:00.000Z'));
   const sourceIdentifiers = [
@@ -32,9 +41,17 @@ describeProvider('Upstash applause repository provider contract', () => {
     'corrupt-source',
     'cache-source',
     'sliding-source',
+    'global-limit-source',
+    'global-corrupt-source',
+    'global-expired-source',
+    'legacy-global-source',
+    'retired-writer-source',
+    'global-delta-source',
   ];
   let redis: Redis;
   let keyspace: ApplauseStorageKeyspace;
+  let providerRoot: string;
+  let legacyGlobalLimitKey: string;
 
   beforeAll(() => {
     const fileEnv = parseEnv(readFileSync(resolve(process.cwd(), '.env.local'), 'utf8'));
@@ -46,17 +63,16 @@ describeProvider('Upstash applause repository provider contract', () => {
       enableAutoPipelining: false,
       enableTelemetry: false,
     });
-    keyspace = createApplauseStorageKeyspace(
-      'development',
-      `applause:provider-test:${randomUUID()}`,
-    );
+    providerRoot = `applause:provider-test:${randomUUID()}`;
+    keyspace = createApplauseStorageKeyspace('development', providerRoot);
+    legacyGlobalLimitKey = getApplauseLegacyGlobalLimiterKey('development', providerRoot);
   });
 
   afterAll(async () => {
     if (!redis || !keyspace) return;
     const keys = [
       keyspace.counts,
-      keyspace.globalLimit,
+      legacyGlobalLimitKey,
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
     ];
     await Promise.all(keys.map((key) => redis.del(key)));
@@ -68,6 +84,35 @@ describeProvider('Upstash applause repository provider contract', () => {
       keyspace,
       writeExecutor: createApplauseWriteExecutor(redis, script),
     });
+  }
+
+  async function redisTimeMs(): Promise<number> {
+    const [seconds, microseconds] = await redis.time();
+    return seconds * 1_000 + Math.floor(microseconds / 1_000);
+  }
+
+  async function redisTimeWithWindowMargin(
+    windowMs: number,
+    minimumRemainingMs: number,
+  ): Promise<number> {
+    let nowMs = await redisTimeMs();
+    const remainingMs = windowMs - (nowMs % windowMs);
+    if (remainingMs <= minimumRemainingMs) {
+      await new Promise<void>((resolveDelay) => {
+        setTimeout(resolveDelay, remainingMs + 50);
+      });
+      nowMs = await redisTimeMs();
+    }
+    return nowMs;
+  }
+
+  async function currentGlobalBucket(): Promise<number> {
+    const nowMs = await redisTimeWithWindowMargin(60_000, 5_000);
+    return Math.floor(nowMs / 60_000);
+  }
+
+  async function clearGlobalFields(): Promise<void> {
+    await redis.hdel(keyspace.counts, ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS));
   }
 
   it('atomically combines concurrent increments through the real Lua runtime', async () => {
@@ -99,15 +144,24 @@ describeProvider('Upstash applause repository provider contract', () => {
   it('enforces the source request limit using Redis execution time', async () => {
     const store = repository();
     const characterId = 9_000_002;
-    const results = await Promise.all(Array.from({ length: 25 }, () => store.apply(
+    const sourceIdentifier = sourceIdentifiers[2];
+    const nowMs = await redisTimeWithWindowMargin(10_000, 2_000);
+    const bucket10s = Math.floor(nowMs / 10_000);
+    const bucket10m = Math.floor(nowMs / 600_000);
+    const bucket24h = Math.floor(nowMs / 86_400_000);
+    await redis.set(keyspace.sourceLimit(sourceIdentifier), [
+      1,
+      bucket10s, 24, bucket10s - 1, 0,
+      bucket10s, 0, bucket10s - 1, 0,
+      bucket10m, 0, bucket10m - 1, 0,
+      bucket24h, 0, bucket24h - 1, 0,
+    ], { px: 172_801_000 });
+
+    await expect(store.apply(
       [{ characterId, delta: 1 }],
       periods,
-      { sourceIdentifier: sourceIdentifiers[2], sourceUnknown: false },
-    )));
-
-    expect(results.filter((result) => result.kind === 'applied')).toHaveLength(24);
-    const denial = results.find((result) => result.kind === 'source-rate-limited');
-    expect(denial).toEqual(expect.objectContaining({
+      { sourceIdentifier, sourceUnknown: false },
+    )).resolves.toEqual(expect.objectContaining({
       kind: 'source-rate-limited',
       retryAfterMs: expect.any(Number),
     }));
@@ -134,6 +188,217 @@ describeProvider('Upstash applause repository provider contract', () => {
     );
     expect(String(stored?.[fields[0]])).toBe('-1');
     expect(String(stored?.[fields[4]])).toBe('8');
+  });
+
+  it('stores global fixed windows in reserved count fields and rejects at the request limit', async () => {
+    const store = repository();
+    const characterId = 9_000_007;
+    const bucket = await currentGlobalBucket();
+    try {
+      await redis.hset(keyspace.counts, {
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]: bucket,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.writes]: 2_000,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas]: 0,
+      });
+
+      await expect(store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[6],
+        sourceUnknown: false,
+      })).resolves.toEqual(expect.objectContaining({
+        kind: 'global-rate-limited',
+        retryAfterMs: expect.any(Number),
+      }));
+
+      const global = await redis.hmget<Record<string, unknown>>(
+        keyspace.counts,
+        ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+      );
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket])).toBe(bucket);
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(2_001);
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas])).toBe(0);
+      await expect(repository().readRankings([characterId], periods)).resolves.toEqual(new Map([
+        [characterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+      ]));
+    } finally {
+      await clearGlobalFields();
+    }
+  });
+
+  it('fails closed for corrupt, partial, or future global metadata without changing counts', async () => {
+    const store = repository();
+    const characterId = 9_000_008;
+    const bucket = await currentGlobalBucket();
+    try {
+      await redis.hset(keyspace.counts, {
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]: bucket,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.writes]: 'invalid',
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas]: 0,
+      });
+
+      await expect(store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[7],
+        sourceUnknown: false,
+      })).rejects.toBeInstanceOf(ApplauseStorageError);
+      await expect(repository().readRankings([characterId], periods)).resolves.toEqual(new Map([
+        [characterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+      ]));
+
+      await clearGlobalFields();
+      await redis.hset(keyspace.counts, {
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]: bucket,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas]: 0,
+      });
+      await expect(store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[7],
+        sourceUnknown: false,
+      })).rejects.toBeInstanceOf(ApplauseStorageError);
+
+      await clearGlobalFields();
+      await redis.hset(keyspace.counts, {
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]: bucket + 1,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.writes]: 0,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas]: 0,
+      });
+      await expect(store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[7],
+        sourceUnknown: false,
+      })).rejects.toBeInstanceOf(ApplauseStorageError);
+      await expect(repository().readRankings([characterId], periods)).resolves.toEqual(new Map([
+        [characterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+      ]));
+    } finally {
+      await clearGlobalFields();
+    }
+  });
+
+  it('persists conservative global accounting when the delta limit rejects a batch', async () => {
+    const store = repository();
+    const characterId = 9_000_011;
+    const bucket = await currentGlobalBucket();
+    try {
+      await redis.hset(keyspace.counts, {
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]: bucket,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.writes]: 0,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas]: 100_000,
+      });
+
+      await expect(store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[11],
+        sourceUnknown: false,
+      })).resolves.toEqual(expect.objectContaining({
+        kind: 'global-rate-limited',
+        retryAfterMs: expect.any(Number),
+      }));
+
+      const global = await redis.hmget<Record<string, unknown>>(
+        keyspace.counts,
+        ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+      );
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket])).toBe(bucket);
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(1);
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas])).toBe(100_001);
+      await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
+        [characterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+      ]));
+    } finally {
+      await clearGlobalFields();
+    }
+  });
+
+  it('resets expired global metadata before validating stale counters', async () => {
+    const store = repository();
+    const characterId = 9_000_009;
+    const currentBucket = await currentGlobalBucket();
+    try {
+      await redis.hset(keyspace.counts, {
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]: currentBucket - 1,
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.writes]: 'invalid',
+        [APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas]: 'invalid',
+      });
+
+      await expect(store.apply([{ characterId, delta: 2 }], periods, {
+        sourceIdentifier: sourceIdentifiers[8],
+        sourceUnknown: false,
+      })).resolves.toEqual(expect.objectContaining({ kind: 'applied' }));
+
+      const global = await redis.hmget<Record<string, unknown>>(
+        keyspace.counts,
+        ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+      );
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket])).toBe(currentBucket);
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(1);
+      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas])).toBe(2);
+    } finally {
+      await clearGlobalFields();
+    }
+  });
+
+  it('retirement fence lets the new writer proceed and permanently fails the old writer closed', async () => {
+    const store = repository();
+    const currentCharacterId = 9_000_010;
+    const legacyCharacterId = 9_000_012;
+    const legacySourceIdentifier = sourceIdentifiers[10];
+    const legacySourceKey = keyspace.sourceLimit(legacySourceIdentifier);
+    try {
+      await expect(retireApplauseLegacyGlobalLimiter(
+        redis,
+        'development',
+        providerRoot,
+      )).resolves.toEqual({
+        key: legacyGlobalLimitKey,
+        value: APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
+        pttl: -1,
+      });
+      await expect(redis.get(legacyGlobalLimitKey))
+        .resolves.toBe(APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL);
+      await expect(redis.pttl(legacyGlobalLimitKey)).resolves.toBe(-1);
+
+      await expect(store.apply([{ characterId: currentCharacterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[9],
+        sourceUnknown: false,
+      })).resolves.toEqual(expect.objectContaining({ kind: 'applied' }));
+      await expect(redis.get(legacyGlobalLimitKey))
+        .resolves.toBe(APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL);
+      await expect(redis.pttl(legacyGlobalLimitKey)).resolves.toBe(-1);
+
+      const nowMs = await redisTimeMs();
+      const bucket10s = Math.floor(nowMs / 10_000);
+      const bucket10m = Math.floor(nowMs / 600_000);
+      const bucket24h = Math.floor(nowMs / 86_400_000);
+      const legacySourceState = [
+        1,
+        bucket10s, 0, bucket10s - 1, 0,
+        bucket10s, 0, bucket10s - 1, 0,
+        bucket10m, 0, bucket10m - 1, 0,
+        bucket24h, 0, bucket24h - 1, 0,
+      ];
+      await redis.set(legacySourceKey, legacySourceState, { px: 172_801_000 });
+
+      const legacyResult = await createApplauseWriteExecutor(
+        redis,
+        LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT,
+      ).execute(
+        [keyspace.counts, legacySourceKey, legacyGlobalLimitKey],
+        [
+          '24', '300', '3000', '20000',
+          periods.day, periods.week, periods.month, periods.year,
+          String(legacyCharacterId), '1',
+        ],
+      );
+
+      expect(legacyResult).toEqual([-1]);
+      await expect(store.readRankings([legacyCharacterId], periods)).resolves.toEqual(new Map([
+        [legacyCharacterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+      ]));
+      await expect(redis.get(legacySourceKey)).resolves.toEqual(legacySourceState);
+      await expect(redis.get(legacyGlobalLimitKey))
+        .resolves.toBe(APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL);
+      await expect(redis.pttl(legacyGlobalLimitKey)).resolves.toBe(-1);
+    } finally {
+      await redis.del(legacyGlobalLimitKey);
+      await clearGlobalFields();
+    }
+    await expect(redis.exists(legacyGlobalLimitKey)).resolves.toBe(0);
   });
 
   it('falls back once for a unique script cache miss and uses EVALSHA afterward', async () => {
