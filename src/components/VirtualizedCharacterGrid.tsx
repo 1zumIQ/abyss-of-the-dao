@@ -73,7 +73,7 @@ const RESPONSIVE_SKELETON_CARD_COUNT = 8;
 const DEFAULT_GRID_CARD_MIN_REM = 11.125;
 const DEFAULT_GRID_GAP_REM = 1;
 const DEFAULT_CARD_BODY_HEIGHT_REM = 8.5;
-const DEFAULT_FEATURED_ROW_CHROME_REM = 1.375;
+const DEFAULT_FEATURED_ROW_CHROME_REM = 2.125;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -183,7 +183,6 @@ function CharacterRowGrid({
       {isFeatured ? (
         <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
           <Flame aria-hidden="true" />
-          <span>本周热榜</span>
         </span>
       ) : null}
 
