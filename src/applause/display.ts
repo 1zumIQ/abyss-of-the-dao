@@ -3,6 +3,14 @@ import type { ApplauseCharacterSnapshot } from './client-store-contract';
 const fullFormatter = new Intl.NumberFormat('zh-CN');
 
 export type ApplauseDisplayValue = {
+  /**
+   * Display mode for the button / popover copy:
+   * - `confirmed`: absolute week total is available. `displayWeek` already
+   *   folds in any in-flight optimistic delta (see client-store), so this is
+   *   absolute-total copy — not a claim that every click is server-acked.
+   * - `optimistic`: no absolute baseline yet; show relative `+delta` only.
+   * - `loading` / `failed`: no usable number.
+   */
   kind: 'confirmed' | 'optimistic' | 'loading' | 'failed';
   numericValue?: number;
   text: string;
@@ -12,6 +20,16 @@ export function formatFullApplauseCount(value: number): string {
   return fullFormatter.format(value);
 }
 
+/**
+ * Maps a character snapshot to UI display.
+ *
+ * Important: when `displayWeek` is defined it already equals
+ * `confirmedWeek + optimisticDelta`. Returning `kind: 'confirmed'` in that
+ * branch is intentional absolute-total presentation and must not be flipped
+ * to `optimistic` solely because `optimisticDelta > 0` (that would either
+ * double-count or change announcement copy to treat the absolute total as a
+ * relative click count).
+ */
 export function getApplauseDisplayValue(
   snapshot: Pick<ApplauseCharacterSnapshot, 'displayWeek' | 'optimisticDelta' | 'readState'>,
 ): ApplauseDisplayValue {

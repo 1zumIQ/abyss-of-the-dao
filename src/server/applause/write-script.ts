@@ -185,7 +185,11 @@ local function sliding_retry_at(current_value, previous_value, now, window, incr
   return bucket_start + window + next_bucket_offset, false
 end
 
-local function consume_sliding(state, offset, now, window, increment, limit)
+-- Prepare a sliding window for admission:
+--   * MAY rewrite bucket rollover metadata into state (safe / intended to persist)
+--   * NEVER charges the current-bucket counter (that is commit_sliding only)
+-- Name is intentionally not "inspect" — this is not a pure read.
+local function prepare_sliding(state, offset, now, window, increment, limit)
   local bucket = math.floor(now / window)
   local current_value, previous_value, invalid = normalize_sliding(state, offset, bucket)
   if invalid then
@@ -200,7 +204,25 @@ local function consume_sliding(state, offset, now, window, increment, limit)
   if retry_at > now then
     return false, retry_at, false
   end
-  state[offset + 1] = current_value + increment
+  return true, now, false
+end
+
+local function commit_sliding(state, offset, increment)
+  state[offset + 1] = state[offset + 1] + increment
+end
+
+-- Prior-stage consume: charge immediately (later stages do not refund).
+local function consume_sliding(state, offset, now, window, increment, limit)
+  local allowed, retry_at, invalid = prepare_sliding(
+    state, offset, now, window, increment, limit
+  )
+  if invalid then
+    return nil, 0, true
+  end
+  if not allowed then
+    return false, retry_at, false
+  end
+  commit_sliding(state, offset, increment)
   return true, now, false
 end
 
@@ -338,6 +360,20 @@ if global_invalid then
   return { FAILURE }
 end
 
+-- Validate all count fields before further limiter consumption so corrupt or
+-- overflowing character fields fail closed without burning source/global budgets.
+-- Source-write may already be charged in the local table; FAILURE never persists.
+for pair_index = 1, pair_count do
+  local delta = deltas[pair_index]
+  for count_index = 1, 5 do
+    local flat_index = GLOBAL_FIELD_COUNT + (pair_index - 1) * 5 + count_index
+    local old = canonical_stored_count(stored[flat_index])
+    if old == nil or old + delta > MAX_SAFE then
+      return { FAILURE }
+    end
+  end
+end
+
 local function persist(source_state, writes)
   redis.call("SET", KEYS[2], cjson.encode(source_state), "PX", SOURCE_TTL_MS)
   redis.call("HSET", KEYS[1], unpack(writes))
@@ -354,44 +390,39 @@ if not global_write_allowed then
   return { GLOBAL_DENIED, retry_after_ms(global_write_reset, now) }
 end
 
-local denied_reset = 0
-local delta_10s_allowed, delta_10s_reset, delta_10s_invalid = consume_sliding(
+-- Same-stage peer delta windows: prepare all three without charging, then either
+-- commit every window on full allow or charge none of them on denial. Prior stages
+-- (source write / global write) remain conservatively consumed and may persist.
+local delta_10s_allowed, delta_10s_reset, delta_10s_invalid = prepare_sliding(
   source, 6, now, 10000, total_delta, source_delta_10s_limit
 )
-local delta_10m_allowed, delta_10m_reset, delta_10m_invalid = consume_sliding(
+local delta_10m_allowed, delta_10m_reset, delta_10m_invalid = prepare_sliding(
   source, 10, now, 600000, total_delta, source_delta_10m_limit
 )
-local delta_24h_allowed, delta_24h_reset, delta_24h_invalid = consume_sliding(
+local delta_24h_allowed, delta_24h_reset, delta_24h_invalid = prepare_sliding(
   source, 14, now, 86400000, total_delta, source_delta_24h_limit
 )
 if delta_10s_invalid or delta_10m_invalid or delta_24h_invalid then
   return { FAILURE }
 end
 if not delta_10s_allowed or not delta_10m_allowed or not delta_24h_allowed then
+  -- Source write already charged; recompute its retry against that final state.
+  -- Peer delta windows were not charged — use prepare retry_at values as-is.
   local source_write_retry, source_write_retry_invalid = sliding_retry_at(
     source[3], source[5], now, 10000, 1, source_write_limit
   )
-  local delta_10s_retry, delta_10s_retry_invalid = sliding_retry_at(
-    source[7], source[9], now, 10000, total_delta, source_delta_10s_limit
-  )
-  local delta_10m_retry, delta_10m_retry_invalid = sliding_retry_at(
-    source[11], source[13], now, 600000, total_delta, source_delta_10m_limit
-  )
-  local delta_24h_retry, delta_24h_retry_invalid = sliding_retry_at(
-    source[15], source[17], now, 86400000, total_delta, source_delta_24h_limit
-  )
-  if source_write_retry_invalid or delta_10s_retry_invalid
-    or delta_10m_retry_invalid or delta_24h_retry_invalid then
+  if source_write_retry_invalid then
     return { FAILURE }
   end
-  denied_reset = math.max(
-    source_write_retry, delta_10s_retry, delta_10m_retry, delta_24h_retry
+  local denied_reset = math.max(
+    source_write_retry, delta_10s_reset, delta_10m_reset, delta_24h_reset
   )
-end
-if denied_reset > 0 then
   persist(source, global_writes(global))
   return { SOURCE_DENIED, retry_after_ms(denied_reset, now) }
 end
+commit_sliding(source, 6, total_delta)
+commit_sliding(source, 10, total_delta)
+commit_sliding(source, 14, total_delta)
 
 local global_delta_allowed, global_delta_invalid, global_delta_reset = consume_global(
   global, 3, now, total_delta, GLOBAL_DELTA_LIMIT
@@ -411,8 +442,8 @@ for pair_index = 1, pair_count do
   for count_index = 1, 5 do
     local flat_index = GLOBAL_FIELD_COUNT + (pair_index - 1) * 5 + count_index
     local old = canonical_stored_count(stored[flat_index])
+    -- Counts were pre-validated; re-check remains a defensive invariant.
     if old == nil or old + delta > MAX_SAFE then
-      persist(source, global_writes(global))
       return { FAILURE }
     end
     local updated = old + delta

@@ -12,6 +12,7 @@ import {
 } from './storage-keys';
 import {
   APPLAUSE_WRITE_APPLIED,
+  APPLAUSE_WRITE_FAILURE,
   APPLAUSE_WRITE_GLOBAL_DENIED,
   APPLAUSE_WRITE_SOURCE_DENIED,
 } from './write-script';
@@ -35,9 +36,17 @@ type ApplauseRedis = Pick<Redis, 'hmget'>;
 type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 
 export class ApplauseStorageError extends Error {
-  constructor() {
+  /**
+   * Operational / transport failures trip the process circuit.
+   * Deterministic script rejections (corrupt fields, bad args) keep Redis
+   * healthy signals intact and must not open the circuit.
+   */
+  readonly opensCircuit: boolean;
+
+  constructor(options: { opensCircuit?: boolean } = {}) {
     super('Applause storage operation failed');
     this.name = 'ApplauseStorageError';
+    this.opensCircuit = options.opensCircuit ?? true;
   }
 }
 
@@ -45,18 +54,24 @@ function parseStoredCount(value: unknown): number {
   if (value === null || value === undefined) return 0;
   if (typeof value === 'number') {
     if (Number.isSafeInteger(value) && value >= 0) return value;
-    throw new ApplauseStorageError();
+    // Deterministic corrupt field — Redis answered; do not open the circuit.
+    throw new ApplauseStorageError({ opensCircuit: false });
   }
   if (typeof value !== 'string' || !/^(?:0|[1-9]\d*)$/.test(value)) {
-    throw new ApplauseStorageError();
+    throw new ApplauseStorageError({ opensCircuit: false });
   }
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 0) throw new ApplauseStorageError();
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new ApplauseStorageError({ opensCircuit: false });
+  }
   return parsed;
 }
 
 function countsFromValues(values: readonly unknown[]): ApplauseCounts {
-  if (values.length !== 5) throw new ApplauseStorageError();
+  if (values.length !== 5) {
+    // Unexpected local shape (not a Redis field payload) — treat as operational.
+    throw new ApplauseStorageError();
+  }
   return {
     day: parseStoredCount(values[0]),
     week: parseStoredCount(values[1]),
@@ -136,9 +151,16 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       this.failureCircuit.succeed(permit);
       return result;
     } catch (error) {
-      this.failureCircuit.fail(permit);
-      if (error instanceof ApplauseStorageError) throw error;
-      throw new ApplauseStorageError();
+      const storageError = error instanceof ApplauseStorageError
+        ? error
+        : new ApplauseStorageError();
+      if (storageError.opensCircuit) {
+        this.failureCircuit.fail(permit);
+      } else {
+        // Redis completed a deterministic rejection — treat as healthy probe.
+        this.failureCircuit.succeed(permit);
+      }
+      throw storageError;
     }
   }
 
@@ -251,10 +273,15 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         this.globalDeniedUntilMono = this.monotonicNow() + retryAfterMs;
         return { kind: 'global-rate-limited', retryAfterMs };
       }
+      if (result.length === 1 && result[0] === APPLAUSE_WRITE_FAILURE) {
+        // Script-level deterministic rejection (corrupt counts, bad args, etc.).
+        throw new ApplauseStorageError({ opensCircuit: false });
+      }
       if (
         result[0] !== APPLAUSE_WRITE_APPLIED
         || result.length !== 1 + increments.length * 5
       ) {
+        // Malformed EVAL payload is an operational failure.
         throw new ApplauseStorageError();
       }
       const appliedResult = result;

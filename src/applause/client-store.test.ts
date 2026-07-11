@@ -267,6 +267,146 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   });
 
+  it('applies a successful POST even when a concurrent GET service cooldown advanced the generation', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let resolvePost: ((response: Response) => void) | undefined;
+    let rankingCalls = 0;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        return new Promise<Response>((resolve) => { resolvePost = resolve; });
+      }
+      rankingCalls += 1;
+      if (rankingCalls === 1) {
+        return jsonResponse(weeklyBody(10));
+      }
+      return new Response('unavailable', {
+        status: 503,
+        headers: { 'Retry-After': '12' },
+      });
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureWeeklyRanking();
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
+
+    // Concurrent ranking read trips service cooldown and bumps networkGeneration
+    // while the POST is still in flight.
+    await store.ensureRankings();
+    expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(true);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
+
+    const appliedAt = new Date(env.wall).toISOString();
+    resolvePost?.(jsonResponse({
+      schemaVersion: 1,
+      appliedAt,
+      timezone: 'Asia/Shanghai',
+      periods: getBeijingPeriods(new Date(appliedAt)),
+      applied: [{
+        characterId: character.characterId,
+        delta: 1,
+        counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
+      }],
+    }));
+    await env.flush();
+
+    // Write confirmation must win over the read-driven generation invalidation.
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 11,
+      displayWeek: 11,
+      optimisticDelta: 0,
+    });
+    // Service cooldown should honor the shorter Retry-After from the 503.
+    expect(store.getGlobalSnapshot().writeDisabledUntilMono).toBe(env.mono + 12_000);
+  });
+
+  it('keeps single-flight network writes: Batch B waits for A after service cooldown', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const postResolvers: Array<(response: Response) => void> = [];
+    let rankingCalls = 0;
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      if (init?.method === 'POST') {
+        return new Promise<Response>((resolve) => { postResolvers.push(resolve); });
+      }
+      rankingCalls += 1;
+      if (rankingCalls === 1) return jsonResponse(weeklyBody(10));
+      return new Response('unavailable', {
+        status: 503,
+        headers: { 'Retry-After': '5' },
+      });
+    });
+    const store = new ApplauseStore(env.value);
+    await store.ensureWeeklyRanking();
+
+    // Batch A network in flight
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    expect(postResolvers).toHaveLength(1);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
+
+    // Concurrent GET 503 wipes optimistic + bumps generation; A fetch still outstanding.
+    await store.ensureRankings();
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      optimisticDelta: 0,
+      writeDisabled: true,
+    });
+
+    // Cooldown ends; user clicks form Batch B pending — must NOT network-send while A is live.
+    await env.advance(5_000);
+    expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
+    store.applaud(character.characterId);
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    expect(postResolvers).toHaveLength(1);
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(2);
+
+    // A 200 merges confirmed counts (generation mismatch → no inFlight steal).
+    const appliedAtA = new Date(env.wall).toISOString();
+    postResolvers[0]!(jsonResponse({
+      schemaVersion: 1,
+      appliedAt: appliedAtA,
+      timezone: 'Asia/Shanghai',
+      periods: getBeijingPeriods(new Date(appliedAtA)),
+      applied: [{
+        characterId: character.characterId,
+        delta: 1,
+        counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
+      }],
+    }));
+    await env.flush();
+    // Drain is scheduled after A settles; fire idle/0 timers so B can seal.
+    await env.advance(0);
+    // After A settles, drain seals B (single-flight free).
+    expect(postResolvers).toHaveLength(2);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 11,
+      optimisticDelta: 2,
+      displayWeek: 13,
+    });
+
+    // Batch B success settles its own ownership.
+    const appliedAtB = new Date(env.wall).toISOString();
+    postResolvers[1]!(jsonResponse({
+      schemaVersion: 1,
+      appliedAt: appliedAtB,
+      timezone: 'Asia/Shanghai',
+      periods: getBeijingPeriods(new Date(appliedAtB)),
+      applied: [{
+        characterId: character.characterId,
+        delta: 2,
+        counts: { day: 13, week: 13, month: 13, year: 13, total: 1_013 },
+      }],
+    }));
+    await env.flush();
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 13,
+      optimisticDelta: 0,
+      displayWeek: 13,
+    });
+  });
+
   it('honors two-bucket write cooldowns while retaining the 24h read cooldown cap', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const writeEnv = new FakeClientEnvironment();
