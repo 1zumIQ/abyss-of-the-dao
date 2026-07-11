@@ -90,7 +90,7 @@ curl -i http://127.0.0.1:3000/api/v1/characters/applause/rankings
 
 ## 发布与 WAF
 
-本地实现完成不等于获准发布。当前 Development、Preview、Production 已分别配置独立 HMAC Secret。旧五条 WAF 规则针对旧读取路径；切换到 `/rankings` 与 `/rankings/weekly` 前必须先更新本地规则清单并完成 dry-run，确认三条保护规则 active、两条紧急停用规则 inactive，再按授权执行原子发布和回读。后续固定顺序为：本地确认 → `dev` Preview → WAF dry-run → 按授权发布新规则 → Preview 验证 → 用户确认 → 发布 `main`。
+本地实现完成不等于获准发布。当前 Development、Preview、Production 已分别配置独立 HMAC Secret。五条 WAF 规则已经覆盖 POST 写入路径以及 `/rankings`、`/rankings/weekly` 读取路径；每次调整都必须先完成 dry-run，确认三条保护规则 active、两条紧急停用规则 inactive，再按授权执行原子发布和回读。后续固定顺序为：本地确认 → `dev` Preview → WAF dry-run → 按授权发布新规则 → Preview 验证 → 用户确认 → 发布 `main`。
 
 WAF 配置由以下命令维护：
 
@@ -101,4 +101,4 @@ pnpm sync:applause:waf --apply
 
 第一条命令始终只读；第二条只在没有外部草稿且确有待原位更新或缺失规则时暂存、回读完整草稿、校验并原子发布。唯一同名的托管规则沿用现有 ID 原位更新，只有缺失项才新增；重名或缺少 ID 时直接停止。五条规则中，非法方法拒绝和两个速率规则保持 active；Preview、Production 紧急停用规则保持 inactive。规则只允许匹配 applause API，不得修改现有地区拒绝、Bot Protection、CRS、IP、其他 `/api`、页面、非 applause 规则的任何字段或既有规则优先级。失败后只有能证明草稿完全由本次托管规则变更产生时才自动丢弃；无法排除并发变更时保留草稿并停止，交由人工核对。
 
-截至 2026-07-11，本地只读 dry-run 报告 `1 reusable, 4 to update, 0 to add`；本次实现未执行 `--apply`，没有暂存或发布 WAF 变更。
+截至 2026-07-11，WAF active version 为 `6`，发布后回读及只读 dry-run 均报告 `5 reusable, 0 to update, 0 to add`，且不存在未发布草稿。

@@ -34,7 +34,7 @@ function config(rules: FirewallRule[]): FirewallConfig {
     updatedAt: '2026-07-11T00:00:00.000Z',
     changes: [],
     ownerId: 'team-owner',
-    projectKey: 'project-key',
+    projectKey: 'project-key#active',
     firewallEnabled: true,
     crs: { enabled: true },
     managedRules: { botProtection: 'log' },
@@ -47,6 +47,7 @@ function draftConfig(rules: FirewallRule[]): FirewallConfig {
   return {
     ...config(rules),
     id: 'draft-config',
+    projectKey: 'project-key#draft',
     version: 'draft',
     updatedAt: '2026-07-11T00:01:00.000Z',
     changes: [{ action: 'rules.update', id: 'managed-0' }],
