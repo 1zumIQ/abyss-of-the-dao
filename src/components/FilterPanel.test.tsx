@@ -2,9 +2,19 @@ import type { ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '../domain/character';
-import { FilterPanel } from './FilterPanel';
+import { FilterPanel, VersionControl } from './FilterPanel';
 
 describe('FilterPanel', () => {
+  it('names the version select when it participates in a form', () => {
+    const { container } = render(
+      <form>
+        <VersionControl version="v52" onVersionChange={jest.fn()} />
+      </form>,
+    );
+
+    expect(container.querySelector('select[name="gallery-version"]')).not.toBeNull();
+  });
+
   it('places the ranked sort switch between portrait default and favorites-only', () => {
     const onRankedSortEnabledChange = jest.fn();
     render(
@@ -130,6 +140,7 @@ describe('FilterPanel', () => {
     rerender(<FilterPanel {...defaultProps} query="林" resultCount={1} activeFilterCount={1} />);
 
     const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    expect(searchbox).toHaveAttribute('id', 'character-search');
     const searchGroup = searchbox.closest('[data-slot="input-group"]');
     expect(searchGroup).not.toBeNull();
 
