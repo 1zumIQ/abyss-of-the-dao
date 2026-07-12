@@ -70,6 +70,10 @@ export type { ApplauseQuotaSnapshot } from './quota';
 
 // The final propagation headroom is reserved for one foreground request.
 const ACTIVE_REQUEST_TIMEOUT_MS = APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+// The lazy five-dimension read can pay a cold route/function startup cost.
+// Its response is still rejected by computeFreshness when the authority has
+// expired, so a wider transport deadline does not extend data freshness.
+const FULL_RANKING_REQUEST_TIMEOUT_MS = 10_000;
 const IDLE_FLUSH_MS = 1_000;
 const MAX_FLUSH_MS = 3_000;
 const MAX_BATCH_CHARACTERS = 50;
@@ -164,6 +168,17 @@ function responseCacheAgeMs(response: Response): number {
   return originAgeMs > Number.MAX_SAFE_INTEGER - cdnAgeMs
     ? Number.MAX_SAFE_INTEGER
     : originAgeMs + cdnAgeMs;
+}
+
+function nextRankingRefreshDelayMs(
+  freshDeadlineMono: number | undefined,
+  nowMono: number,
+): number | undefined {
+  if (freshDeadlineMono === undefined || freshDeadlineMono <= nowMono) return undefined;
+  const headroomStartMono = freshDeadlineMono - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+  return headroomStartMono > nowMono
+    ? headroomStartMono - nowMono
+    : freshDeadlineMono - nowMono;
 }
 
 function computeFreshness(
@@ -935,9 +950,13 @@ export class ApplauseStore implements ApplauseStorePort {
     this.notifyCharacter(characterId);
   }
 
-  private async activeFetch(input: string, init?: RequestInit): Promise<Response> {
+  private async activeFetch(
+    input: string,
+    init?: RequestInit,
+    timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
     const controller = new AbortController();
-    const timer = this.env.setTimeout(() => controller.abort(), ACTIVE_REQUEST_TIMEOUT_MS);
+    const timer = this.env.setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await this.env.fetch(input, { ...init, signal: controller.signal });
     } finally {
@@ -1121,11 +1140,8 @@ export class ApplauseStore implements ApplauseStorePort {
       || boundaryDeadlineMono - now <= APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS
     ) return;
 
-    const delayMs = freshDeadlineMono - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - now;
-    if (delayMs <= 0) {
-      void this.ensureWeeklyRankingInternal(true);
-      return;
-    }
+    const delayMs = nextRankingRefreshDelayMs(freshDeadlineMono, now);
+    if (delayMs === undefined) return;
     this.weeklyRefreshTimer = this.env.setTimeout(() => {
       this.weeklyRefreshTimer = undefined;
       if (this.weeklyConsumerCount === 0 || this.isHidden()) return;
@@ -1158,11 +1174,8 @@ export class ApplauseStore implements ApplauseStorePort {
       || earliestPeriodBoundaryDeadlineMono <= freshDeadlineMono
     ) return;
 
-    const delayMs = freshDeadlineMono - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - now;
-    if (delayMs <= 0) {
-      void this.ensureRankingsInternal(true);
-      return;
-    }
+    const delayMs = nextRankingRefreshDelayMs(freshDeadlineMono, now);
+    if (delayMs === undefined) return;
     this.rankingRefreshTimer = this.env.setTimeout(() => {
       this.rankingRefreshTimer = undefined;
       if (this.rankingConsumerCount === 0 || this.isHidden()) return;
@@ -1590,7 +1603,11 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private async fetchRankings(revisions: ReadonlyMap<number, number>, generation: number): Promise<void> {
     try {
-      const response = await this.activeFetch('/api/v1/characters/applause/rankings');
+      const response = await this.activeFetch(
+        '/api/v1/characters/applause/rankings',
+        undefined,
+        FULL_RANKING_REQUEST_TIMEOUT_MS,
+      );
       if (generation !== this.networkGeneration) return;
       if (response.status === 200) {
         const parsed = parseApplauseRankingResponse(await safeJson(response));

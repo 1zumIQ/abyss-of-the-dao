@@ -308,7 +308,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
           );
         } catch {
           // Historical data is decorative: an invalid snapshot must not turn a
-          // valid current-week ranking into a failed request or a current-week fallback.
+          // valid current-week ranking into a failed request.
           previous = undefined;
         }
       }

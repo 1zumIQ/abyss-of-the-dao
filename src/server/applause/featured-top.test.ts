@@ -95,7 +95,7 @@ describe('weekly featured Top N resolver', () => {
     });
   });
 
-  it('marks historical failures unavailable instead of turning them into a current-week fallback', async () => {
+  it('falls back to the current Top N when the optional historical read is unavailable', async () => {
     const currentCounts = new Map(candidates.map((character, index) => [character.id, index]));
 
     const result = await resolveFeaturedTopByVersion({
@@ -105,10 +105,11 @@ describe('weekly featured Top N resolver', () => {
       loadDataset: loadDataset(),
     });
 
-    expect(result).toEqual(Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
-      version,
-      { state: 'unavailable' },
-    ])));
+    for (const version of CONCRETE_VERSION_KEYS) {
+      expect(result[version]).toMatchObject({
+        state: 'ready', source: 'current', weekId: '2026-W28',
+      });
+    }
   });
 
   it('isolates malformed metadata to its version instead of hiding other versions’ historical Top N', async () => {

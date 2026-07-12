@@ -86,20 +86,19 @@ export async function resolveFeaturedTopByVersion({
   previousCounts,
   loadDataset = loadDatasetIndex,
 }: FeaturedTopResolutionInput): Promise<ApplauseFeaturedTopByVersion> {
-  if (!previousCounts) return unavailableFeaturedTopByVersion();
-
   const entries = await Promise.all(CONCRETE_VERSION_KEYS.map(async (version) => {
     try {
       const dataset = await loadDataset(version);
       const candidates = dataset.characters.filter(({ id }) => ACTIVE_CHARACTER_IDS.has(id));
-      const usePrevious = hasPositiveCount(candidates, previousCounts);
+      const usePrevious = previousCounts !== undefined
+        && hasPositiveCount(candidates, previousCounts);
       return [
         version,
         resolveTop(
           usePrevious ? 'previous' : 'current',
           usePrevious ? previousWeekId : currentWeekId,
           candidates,
-          usePrevious ? previousCounts : currentCounts,
+          usePrevious && previousCounts ? previousCounts : currentCounts,
         ),
       ] as const;
     } catch {

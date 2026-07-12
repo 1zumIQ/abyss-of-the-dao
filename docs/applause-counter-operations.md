@@ -57,7 +57,7 @@ X-Applause-Origin-Age: <非负整数秒>
 Vercel-CDN-Cache-Control: public, s-maxage=<1..11 的安全剩余整数秒>
 ```
 
-首次新鲜榜单读取的源站值通常接近 `X-Applause-Origin-Age: 0` 与 `s-maxage=11`。Runtime Cache、CDN 和客户端共用 `15s` 传播预算；服务端预留最后 `4s` 给缓存 miss 与一次前台请求，其中排行榜 Redis `HMGET` 最多使用 `3s`，最后 `1s` 留给 Function 处理和响应回程，因此 `X-Applause-Origin-Age` 的向上取整和 HTTP `Age` 不会让缓存年龄加传输时间超过该预算。Redis/Runtime Cache 已消耗的时间会继续保守缩短它。剩余不足 `4s` 时 `Vercel-CDN-Cache-Control` 为 `no-store`。Vercel 会消费并从部署响应中剥离这个内部 CDN 指令，所以 Preview/Production 的浏览器 Network 或 `curl` **不应**期待看到该头；本地/单元测试验证应用生成值，部署验证改看可见的 `Cache-Control`、`Age`、`x-vercel-cache`、Runtime Logs 与 Observability → Runtime Cache。`x-vercel-cache` 只表示 CDN 层，不能证明 Runtime Cache miss。
+首次新鲜榜单读取的源站值通常接近 `X-Applause-Origin-Age: 0` 与 `s-maxage=11`。Runtime Cache、CDN 和客户端共用 `15s` 传播预算；服务端预留最后 `4s` 给缓存 miss 与一次前台请求，其中排行榜 Redis 读取最多使用 `3s`，最后 `1s` 留给 Function 处理和响应回程，因此 `X-Applause-Origin-Age` 的向上取整和 HTTP `Age` 不会让缓存年龄加传输时间超过该预算。Redis/Runtime Cache 已消耗的时间会继续保守缩短它。剩余不足 `4s` 时 `Vercel-CDN-Cache-Control` 为 `no-store`。首次按需完整榜单读取的浏览器传输截止为 `10s`，用于容纳冷 Route/Function 启动；响应仍按原始 `asOf + Age` 验证并拒绝过期数据，不能借此延长 `15s` 新鲜期。Vercel 会消费并从部署响应中剥离这个内部 CDN 指令，所以 Preview/Production 的浏览器 Network 或 `curl` **不应**期待看到该头；本地/单元测试验证应用生成值，部署验证改看可见的 `Cache-Control`、`Age`、`x-vercel-cache`、Runtime Logs 与 Observability → Runtime Cache。`x-vercel-cache` 只表示 CDN 层，不能证明 Runtime Cache miss。
 
 成功 quota GET/HEAD 固定为 `204`，没有响应体或 `Content-Type`。Route Handler/本地源站应生成：
 
@@ -91,10 +91,10 @@ pnpm test:applause:redis
 
 ## 成本边界
 
-- 轻量周榜 Runtime Cache miss 时无论返回多少活跃人物都只执行一次 Redis `HMGET`，当前 `166` 人读取 `166` 个 week 字段。完整榜单 miss 同样只执行一次 `HMGET`，当前按需读取 `166 × 5 = 830` 个字段；不维护 Sorted Set，也不按人物重复扫描。
-- 首屏只请求轻量周榜。完整榜单仅在用户实际打开统计 Popover 后请求；hover/focus 不预取。weekly/full 使用独立的区域共享 Runtime Cache entry；完整榜单 Redis miss 会以同一 `asOf` 回填周榜，周榜 entry 独立淘汰时可从同周期 full entry 投影，完整榜单不能从周榜反向合成。同一实例、同一响应形态和周期的 miss 使用 singleflight；weekly 在发出轻量 HMGET 前还会复用已经可见的同周期 full flight。已经发出的 Redis 请求不取消或重放，因此更晚到达的 full 请求不会尝试撤销在途 weekly HMGET。
-- Runtime Cache 和 CDN 共用从原始 `asOf` 开始的 `15s` 总预算，并按自然周期边界进一步缩短；其中最多 `11s` 用于共享缓存，最后 `4s` 保留给一次 cache miss 与前台请求；排行榜 Redis `HMGET` 在该余量中最多 `3s`，另留 `1s` 给 Function 与响应回程。不会把多层缓存串成更长窗口。Runtime Cache 回填通过 Next.js `after()` 在响应完成后执行，不进入成功响应的关键延迟路径；跨实例/区域命中率以 Vercel Observability 为准。
-- 已挂载的周榜 consumer 与已打开的完整统计 Popover 会在共享缓存窗口结束时单飞 revalidate；同一浏览器文档各自最多一条定时器，隐藏页暂停，读取失败不自动重试。这样成功 POST 保持现有最多 `3s` 的合批后，活跃表面会在整条 `15s` 传播预算内看见权威值，而不是等待下一次路由或手动重开。
+- 轻量周榜 Runtime Cache miss 时执行一次 Redis pipeline 外部请求，其中包含本周与上一周各一条 `HMGET`；当前 `166` 人共读取 `166 + 166` 个 week 字段。本周命令必须成功且完整，上一周命令可选失败，此时直接使用本周 Top N。完整榜单 miss 独立执行一条 `HMGET`，当前按需读取 `166 × 5 = 830` 个字段；不维护 Sorted Set，也不按人物重复扫描。
+- 首屏只请求轻量周榜。完整榜单仅在用户实际打开统计 Popover 后请求；hover/focus 不预取。weekly/full 使用独立的区域共享 Runtime Cache entry 与 singleflight，不互相投影或等待；同一实例、同一响应形态和周期的并发 miss 只执行一次对应读取。已经发出的 Redis 请求不取消或重放。
+- Runtime Cache 和 CDN 共用从原始 `asOf` 开始的 `15s` 总预算，并按自然周期边界进一步缩短；其中最多 `11s` 用于共享缓存，最后 `4s` 保留给一次 cache miss 与前台请求；排行榜 Redis 读取在该余量中最多 `3s`，另留 `1s` 给 Function 与响应回程。不会把多层缓存串成更长窗口。Runtime Cache 回填通过 Next.js `after()` 在响应完成后执行，不进入成功响应的关键延迟路径；跨实例/区域命中率以 Vercel Observability 为准。
+- 已挂载的周榜 consumer 与已打开的完整统计 Popover 会在共享缓存窗口结束时单飞 revalidate；同一浏览器文档各自最多一条定时器，隐藏页暂停，读取失败不自动重试。若 headroom 内的刷新仍返回同一份 authority，下一次检查等待到该 authority 真正过期，不能用零延迟定时器自旋。这样成功 POST 保持现有最多 `3s` 的合批后，活跃表面会在整条 `15s` 传播预算内看见权威值，而不是等待下一次路由或手动重开。
 - quota 不在首屏、Provider 或 Popover 挂载时请求。每个 top-level page session 每个北京时间自然日最多一次独立 quota GET；`sessionStorage` 使刷新不增加请求，正常空白新标签页各自一次，存储受限时允许刷新后额外一次。浏览器复制/opener 可能克隆 marker 并省略副本 GET，这是明确接受的降本退化；POST 仍返回权威快照。`BroadcastChannel` 不产生服务端流量，hint 只驻留内存，也不能为一个空 page session 创建请求标记或硬禁用写入。
 - 每个 quota GET 执行一次只读逻辑脚本 request，warm 预期为内部 `TIME + GET` 加外层 `EVALSHA` 共 `3` 个 Upstash command-cost 单位；不读取 counts、不创建/续期 key。cold `NOSCRIPT` 才增加一个 `EVAL` request。该成本必须由真实 provider contract 与 Upstash 指标验证后才能标记为已测。
 - 每批 POST 是一次逻辑原子脚本操作。warm 路径只发一个外部 `EVALSHA` REST request；仅当 Upstash 明确返回 `NOSCRIPT` 时，cold 路径才追加恰好一个 `EVAL`。若 `B` 是 POST 批次数、`C` 是服务端脚本 cache miss 次数，则外部脚本 requests 为 `B + C`，Vercel Function 冷启动本身不增加 `C`。
