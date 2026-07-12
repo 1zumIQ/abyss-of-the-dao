@@ -109,6 +109,17 @@ describe('character detail route', () => {
     ]);
   });
 
+  it('omits the Markdown alternate while preserving canonical HTML metadata when disabled', async () => {
+    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
+
+    expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(metadata.alternates?.types).toBeUndefined();
+    expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+  });
+
   it('canonicalizes alias metadata URLs without exposing alias paths', async () => {
     stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
