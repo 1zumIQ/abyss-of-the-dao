@@ -1,5 +1,9 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
-import { APPLAUSE_ORIGIN_AGE_HEADER } from '../../applause/contracts';
+import {
+  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
+  APPLAUSE_ORIGIN_AGE_HEADER,
+} from '../../applause/contracts';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
 import type { ApplauseRuntimeServices } from './runtime';
@@ -88,7 +92,7 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=60');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=11');
     expect(response.headers.get('Vercel-Cache-Tag')).toBe(
       'applause-rankings:v1:development',
     );
@@ -110,7 +114,7 @@ describe('applause API handlers', () => {
   });
 
   it('preserves a cached snapshot age and only grants the remaining CDN lifetime', async () => {
-    const cachedAt = new Date(NOW.getTime() - 40_000);
+    const cachedAt = new Date(NOW.getTime() - 4_000);
     const periods = { week: '2026-W28' } as const;
     const readWeekly = jest.fn(async () => ({
       schemaVersion: 1 as const,
@@ -127,13 +131,15 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('40');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=20');
+    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('4');
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=7');
     expect((await response.json()).asOf).toBe(cachedAt.toISOString());
   });
 
-  it('disables CDN storage when less than one second of snapshot freshness remains', async () => {
-    const cachedAt = new Date(NOW.getTime() - 59_500);
+  it('disables CDN storage when only delivery headroom remains', async () => {
+    const cachedAt = new Date(
+      NOW.getTime() - (APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS + 500),
+    );
     const readWeekly = async () => ({
       schemaVersion: 1 as const,
       asOf: cachedAt.toISOString(),
@@ -149,7 +155,7 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('60');
+    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('12');
     expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
   });
 

@@ -1,6 +1,12 @@
 export const APPLAUSE_SCHEMA_VERSION = 1 as const;
 export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
-export const APPLAUSE_FULL_CHAIN_FRESH_MS = 60_000;
+// A successful applause write must be observable through the complete
+// write → Runtime Cache → CDN → active-client path within this budget.
+export const APPLAUSE_FULL_CHAIN_FRESH_MS = 15_000;
+// Reserve the final four seconds for a cache miss and one active client
+// request. This keeps shared entries useful for up to eleven seconds while
+// preventing cache age plus delivery time from exceeding the 15s contract.
+export const APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS = 4_000;
 export const APPLAUSE_ORIGIN_AGE_HEADER = 'X-Applause-Origin-Age';
 export const APPLAUSE_QUOTA_POLICY = 'applause-day' as const;
 export const APPLAUSE_DAILY_QUOTA_THRESHOLD = 200;

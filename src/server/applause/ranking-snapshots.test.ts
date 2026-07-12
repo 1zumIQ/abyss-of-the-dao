@@ -2,7 +2,12 @@
  * @jest-environment node
  */
 
-import type { ApplauseCounts, ApplausePeriods } from '../../applause/contracts';
+import {
+  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
+  type ApplauseCounts,
+  type ApplausePeriods,
+} from '../../applause/contracts';
 import { getBeijingPeriods } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import {
@@ -127,6 +132,27 @@ describe('ApplauseRankingSnapshotService', () => {
     expect(repository.readWeeklyRankings).toHaveBeenCalledTimes(1);
     expect(repository.readRankings).not.toHaveBeenCalled();
     expect(first.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
+  });
+
+  it('regenerates a full snapshot instead of returning the final cache-guard second', async () => {
+    let nowMs = AS_OF_MS;
+    const runtime = fakeRuntimeCache();
+    const cache = createCache(runtime.boundary, () => nowMs);
+    const repository = createRepository();
+    const backgroundTasks = controlledBackgroundTasks();
+    const service = new ApplauseRankingSnapshotService(
+      repository,
+      cache,
+      backgroundTasks.scheduler,
+    );
+
+    await service.readFull(new Date(nowMs));
+    await backgroundTasks.flush();
+    nowMs += APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+    const refreshed = await service.readFull(new Date(nowMs));
+
+    expect(refreshed.asOf).toBe(new Date(nowMs).toISOString());
+    expect(repository.readRankings).toHaveBeenCalledTimes(2);
   });
 
   it('backfills weekly from a full Redis snapshot with the same authority time', async () => {

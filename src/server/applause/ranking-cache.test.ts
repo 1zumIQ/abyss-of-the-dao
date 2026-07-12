@@ -7,6 +7,10 @@ import type {
   ApplauseRankingResponse,
   ApplauseWeeklyResponse,
 } from '../../applause/contracts';
+import {
+  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
+} from '../../applause/contracts';
 import { getBeijingPeriods } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import {
@@ -103,7 +107,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
           getApplauseRankingCacheTag('preview'),
           getApplauseWeeklyRankingCacheTag('preview'),
         ],
-        ttl: 60,
+        ttl: 11,
       },
     );
     expect(runtime.set).toHaveBeenNthCalledWith(
@@ -116,7 +120,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
           getApplauseRankingCacheTag('preview'),
           getApplauseFullRankingCacheTag('preview'),
         ],
-        ttl: 60,
+        ttl: 11,
       },
     );
     expect(getApplauseRankingCacheTag('production')).not.toBe(
@@ -125,7 +129,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
   });
 
   it('caps full freshness at the first period boundary and preserves weekly freshness', async () => {
-    const boundaryAsOf = '2026-07-10T15:59:30.000Z';
+    const boundaryAsOf = '2026-07-10T15:59:50.000Z';
     const boundaryAtMs = Date.parse(boundaryAsOf);
     const runtime = fakeRuntimeCache();
     const cache = createVercelRuntimeRankingCache({
@@ -137,12 +141,14 @@ describe('Vercel applause Runtime Cache adapter', () => {
     const full = fullSnapshot(boundaryAsOf);
 
     expect(getApplauseRankingSnapshotFreshUntilMs(full)).toBe(Date.parse('2026-07-10T16:00:00.000Z'));
-    expect(getApplauseRankingSnapshotFreshUntilMs(weekly)).toBe(boundaryAtMs + 60_000);
+    expect(getApplauseRankingSnapshotFreshUntilMs(weekly)).toBe(
+      boundaryAtMs + APPLAUSE_FULL_CHAIN_FRESH_MS,
+    );
 
     await cache.setFull(full);
     await cache.setWeekly(weekly);
-    expect(runtime.set.mock.calls[0][2]).toEqual(expect.objectContaining({ ttl: 30 }));
-    expect(runtime.set.mock.calls[1][2]).toEqual(expect.objectContaining({ ttl: 60 }));
+    expect(runtime.set.mock.calls[0][2]).toEqual(expect.objectContaining({ ttl: 6 }));
+    expect(runtime.set.mock.calls[1][2]).toEqual(expect.objectContaining({ ttl: 11 }));
   });
 
   it('parses typed DTOs and treats null, malformed, mismatched, and expired values as misses', async () => {
@@ -179,12 +185,32 @@ describe('Vercel applause Runtime Cache adapter', () => {
 
     runtime.values.set(weeklyKey, weeklySnapshot());
     await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
-    nowMs = AS_OF_MS + 60_000;
+    nowMs = AS_OF_MS + APPLAUSE_FULL_CHAIN_FRESH_MS;
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
     nowMs = AS_OF_MS;
     runtime.values.set(weeklyKey, weeklySnapshot('2026-07-10T12:00:10.000Z'));
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+  });
+
+  it('treats the final delivery headroom as a cache miss', async () => {
+    let nowMs = AS_OF_MS;
+    const runtime = fakeRuntimeCache();
+    const cache = createVercelRuntimeRankingCache({
+      environment: 'development',
+      getRuntimeCache: () => runtime.boundary,
+      now: () => nowMs,
+      registryFingerprint: 'registry-fixture',
+    });
+    const weekly = weeklySnapshot();
+    const full = fullSnapshot();
+
+    await cache.setWeekly(weekly);
+    await cache.setFull(full);
+    nowMs += APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+
+    await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+    await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
   });
 
   it('keeps Runtime Cache factory, read, and write failures best effort', async () => {

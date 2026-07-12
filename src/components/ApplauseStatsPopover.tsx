@@ -21,6 +21,7 @@ import {
 import {
   useApplauseCharacter,
   useApplauseRanking,
+  useApplauseRankingConsumer,
   useApplauseStore,
   useApplauseWeeklyRanking,
 } from './ApplauseProvider';
@@ -94,6 +95,8 @@ export function ApplauseStatsPopover({
   const restoreFocusRef = useRef(false);
   const open = controlledOpen ?? internalOpen;
 
+  useApplauseRankingConsumer(open);
+
   const changeOpen = useCallback((next: boolean, restoreFocus = false) => {
     restoreFocusRef.current = restoreFocus;
     if (controlledOpen === undefined) setInternalOpen(next);
@@ -157,8 +160,6 @@ export function ApplauseStatsPopover({
       restoreFocusRef.current = false;
       return undefined;
     }
-    void store.ensureRankings();
-
     const onPointerDown = (event: PointerEvent) => {
       const path = event.composedPath();
       if (path.includes(contentRef.current as EventTarget) || path.includes(triggerRef.current as EventTarget)) return;

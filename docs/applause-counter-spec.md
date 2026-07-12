@@ -110,14 +110,14 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 
 “人物弹窗”只指已经解析到真实人物记录的 `kind: found` 详情壳。人物仅存在于其他受支持版本、当前版本显示“暂无人物设定”的 `MissingCharacterModalShell` 不显示点赞或热度统计，也不触发 applause GET；用户切换到实际包含该人物的版本后再进入正常详情能力。
 
-同一浏览器文档内的卡片、详情和弹窗共享本地计数状态。V1 不使用 WebSocket、轮询或跨标签页同步人物计数；其他标签页和其他访客在下一次榜单 GET 或刷新后看到短缓存允许范围内的真实计数。唯一跨标签页通道是同源、仅包含额度快照的 `BroadcastChannel`，见第 7.1 节。
+同一浏览器文档内的卡片、详情和弹窗共享本地计数状态。V1 不使用 WebSocket 或跨标签页同步人物计数；活跃榜单表面只在 `15s` 传播预算内执行一次受控 revalidate，不建立持续实时连接。其他标签页和其他访客在其活跃榜单 revalidate、下一次榜单 GET 或刷新后看到短缓存允许范围内的真实计数。唯一跨标签页通道是同源、仅包含额度快照的 `BroadcastChannel`，见第 7.1 节。
 
 初始取数按数据层级决定：
 
 - 任何实际人物卡片、独立详情、嵌入人物页或人物弹窗 consumer 挂载时，都只确保一份轻量周榜 `GET /api/v1/characters/applause/rankings/weekly`；卡片、按钮、周榜徽标以及从列表打开的弹窗共享这份本周基准。
-- consumer 每次挂载时检查周榜快照：从未成功读取或全链路 fresh deadline 已过时发起一次新请求，仍新鲜时直接复用。筛选、排序、搜索、虚拟卡片挂载/卸载和滚动不得触发新请求。
-- 多个 consumer 同时挂载或路由快速往返时共享同一个周榜在途 Promise；页面持续停留时不轮询。北京时间自然周边界是唯一例外：仍有 consumer 时旧周基准立即失效，并只发起一次新周请求。
-- 完整五维榜单 `GET /api/v1/characters/applause/rankings` 不在首屏、hover、focus、触摸意图或 Provider 挂载时预取；只有用户实际打开任一热度统计 Popover 且完整快照缺失、过期或跨界时才按需请求。
+- consumer 每次挂载时检查周榜快照：从未成功读取、已进入最后 `4s` delivery headroom 或跨界时发起一次新请求，仍可安全复用时直接复用。筛选、排序、搜索、虚拟卡片挂载/卸载和滚动不得触发新请求。
+- 多个 consumer 同时挂载或路由快速往返时共享同一个周榜在途 Promise；只要仍有活跃 consumer，document 级单一计时器会在共享缓存最多 `11s` 的窗口结束时发起一次 revalidate。隐藏页暂停，读取失败不自动重试。北京时间自然周边界仍是例外：仍有 consumer 时旧周基准立即失效，并只发起一次新周请求。
+- 完整五维榜单 `GET /api/v1/characters/applause/rankings` 不在首屏、hover、focus、触摸意图或 Provider 挂载时预取；只有用户实际打开任一热度统计 Popover 且完整快照缺失、进入 delivery headroom 或跨界时才按需请求。Popover 保持打开时也复用同一个 document 级单一计时器在共享缓存窗口结束时 revalidate；关闭即停止。
 - 同一文档内两个榜单各自全局去重并各自共享一个在途 Promise；完整榜单成功后由所有人物 Popover 复用，不能按人物重复扫描全榜。
 - 个性化额度不随 Provider、榜单或 Popover 挂载预取。每个没有当日 request marker 的 top-level page session 只在第一次有效点赞时发起一次 `GET /api/v1/characters/applause/quota`；刷新沿用 marker，之后连续点击只使用 POST 返回的权威 `RateLimit` 快照校准。浏览器复制 page session 的明确退化见第 7.1 节。
 - Applause 状态 Provider 自身挂载时不得自动请求；由真实 consumer 安装完整 Store 并触发上述矩阵，避免设定页等无关表面产生流量。
@@ -205,12 +205,12 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - `本周` 行始终使用固定的低饱和细框与轻微底色，作为触发徽标对应的主维度；它不是可交互选项，不增加 hover、选中语义或额外图标。
 - Popover 不展示日期范围、时区说明或历史数据。
 - 周榜按钮只依赖首屏轻量 `/rankings/weekly`。完整五维 `/rankings` 只能在用户实际点击打开 Popover 后按需发起；hover、focus、触摸意图与组件挂载不得预取。首开时本周行可立即复用周榜，其余尚未知行使用与最终布局同形的骨架。
-- 客户端 `60s` 不是从收包时重新计时，而是与 Runtime Cache、CDN 共享同一条全链路新鲜度预算。使用响应 `asOf`、`X-Applause-Origin-Age` 与 HTTP `Age` 计算剩余本地新鲜时间；两层共享缓存已经消耗的时间必须扣除。
-- 完整快照在同一周期内超过全链路新鲜截止时间后，只有再次打开才后台刷新；刷新时保留旧徽标与数字并显示轻量“更新中”。失败保留仍有效旧数据，不自动重试。
-- POST 成功响应会更新完整统计，并以 `appliedAt` 为基准获得最多 `60s` 本地新鲜期。
+- 客户端 `15s` 不是从收包时重新计时，而是与 Runtime Cache、CDN 共享同一条全链路新鲜度预算。使用响应 `asOf`、`X-Applause-Origin-Age` 与 HTTP `Age` 计算剩余本地新鲜时间；两层共享缓存已经消耗的时间必须扣除。服务端在 Runtime/CDN TTL 中预留最后 `4s` 的 cache-miss 与请求余量，因此共享缓存最多 `11s`，不能让首个 Popover 因边界缓存超出传播预算。
+- 完整快照在同一周期内进入最后 `4s` delivery headroom 后，已打开的 Popover 在后台刷新；刷新时保留旧徽标与数字并显示轻量“更新中”。关闭后的 Popover 不轮询，失败保留仍有效旧数据且不自动重试。
+- POST 成功响应会更新完整统计，并以 `appliedAt` 为基准获得最多 `15s` 本地新鲜期。
 - 统计 Popover 的五项数字只显示最近一次完整榜单 GET 或 POST 成功确认的服务端值，不叠加 pending 或 in-flight 乐观增量。点赞反馈 Popover 的乐观本周值可以在发送期间暂时高于统计 Popover 的本周值；POST 成功后五项数字一起更新。若完整榜 `ready` 且 period 匹配，同一响应还单调 patch 完整榜 counts 并重算五维徽标与 total `#N`；否则徽标/`#N` 仍保持上一份完整榜结果直到下次成功 GET。累计 `total` 不作为点赞按钮或 gallery 排序数据源。
 - 四个周期字段的可展示期限还必须分别 clamp 到其 `periods` 对应周期的北京时间结束边界；总计不受周期边界影响。页面跨日/周/月/年后，已经结束周期的数字立即停止作为“今日/本周/本月/今年”展示，不能沿用旧值或伪装成 `0`；尚未跨界的较长周期和 total 继续有效。
-- 打开 Popover 时，只要任一需要展示的周期字段已经跨界，即使原全链路 `60s` 新鲜期尚未结束，也发起一次正常完整榜单 GET。若 CDN 仍返回 period ID 已结束的旧快照，只合并仍有效的更长周期与 total，已跨期字段显示“暂时无法读取热度统计”；不得 cache-bust、自动重试或补发第二次请求。
+- 打开 Popover 时，只要任一需要展示的周期字段已经跨界，即使原全链路 `15s` 新鲜期尚未结束，也发起一次正常完整榜单 GET。若 CDN 仍返回 period ID 已结束的旧快照，只合并仍有效的更长周期与 total，已跨期字段显示“暂时无法读取热度统计”；不得 cache-bust、自动重试或补发第二次请求。
 - Popover 已经打开时跨越周期边界，只通过一次本地边界计时使对应旧字段失效，不自动发网络请求；用户关闭后再次打开才按上一条触发读取。
 - `/rankings/weekly` 与 `/rankings` 都可提供完整周维度权威。客户端比较 `asOf`，只允许较新的完整响应合入共享周榜；同 `weekId` 时与本地 counts 逐人 max 后再重算 rank，较旧响应不能回退按钮、徽标、Gallery 或周榜行。完整榜单读取失败时，已经成功的轻量周榜仍可单独展示本周行，其余无旧数据的维度显示不可用。
 - 从 Gallery 打开人物 modal 后，Store 与徽标可立即接受更新的周榜快照，但当前背景 Gallery 顺序及 modal 前后人物序列必须冻结；关闭 modal 后才原子应用最新排序，不得在查看人物期间改变导航对象或自动改写滚动位置。
@@ -221,7 +221,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 人物 modal 必须由统一 overlay 仲裁层登记 Drawer、统计 Popover 和其他交互型子浮层；Escape/outside/trigger handoff 必须在仲裁层消费后再决定是否传给人物 modal，不能依赖各组件互不知情的 document 监听器。
 - 同一人物 modal 任意时刻只允许一个交互型子浮层。打开统计 Popover 必须先关闭 Drawer、术语 Popover 与分享评论 Popover；打开 Drawer、分享 Dialog 或图片预览必须先关闭统计 Popover以及其他不兼容子浮层。
 - 子浮层仲裁必须统一控制 DOM 状态、焦点恢复目标和 Escape/outside 优先级；切换浮层时不得让旧浮层的关闭回调把焦点抢回已失效的触发器，也不得由同一个 Escape 或指针事件连续关闭新浮层、Drawer 或人物 modal。
-- Popover 持续打开或页面始终没有触发新的 GET 时不自动刷新，数据可以继续变旧；V1 不轮询。“约 `60s`”只约束一次 GET 完成时及其本地复用窗口，不承诺长驻页面持续实时。
+- Popover 持续打开时会在共享缓存窗口结束时单飞 revalidate，页面中的周榜 consumer 同理；二者都受 `15s` 传播预算约束、隐藏页暂停、关闭 Popover 后停止。V1 不承诺 WebSocket 级实时，也不对失败读取自动重试。
 
 ### 3.7 加载与失败
 
@@ -462,12 +462,12 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 
 两个榜单 GET 使用 `Vercel CDN → Vercel Runtime Cache → Redis` 的分层共享快照缓存：
 
-- 成功响应明确设置 `Cache-Control: public, max-age=0, must-revalidate`。浏览器可以保存响应，但不能把它作为 fresh 响应直接复用，每次 HTTP 复用前都必须重新验证；本地 `60s` 内的应用状态复用不等于浏览器 HTTP cache 的 fresh 复用。
+- 成功响应明确设置 `Cache-Control: public, max-age=0, must-revalidate`。浏览器可以保存响应，但不能把它作为 fresh 响应直接复用，每次 HTTP 复用前都必须重新验证；本地 `15s` 内的应用状态复用不等于浏览器 HTTP cache 的 fresh 复用。
 - Runtime Cache 缓存完整、可直接返回的公共响应 DTO，而不是 `Map` 或未带时间的计数中间值。缓存命中必须保留首次 Redis 快照的原始 `asOf`，不能在命中时盖成当前时间。
 - weekly 与 full 使用独立的版本化缓存键；键包含部署环境、公共 schema 版本、活跃人物登记表指纹以及对应 period ID。Runtime Cache 跨部署保留，因此 registry/schema 变化必须自然切换到新键，不能依赖旧部署的 TTL 或 tag 自动协调。
 - 周榜依次查 weekly entry、同周期 full entry 的周维度投影，最后才执行轻量周榜 Redis 读取；完整榜单不能由周榜反向合成。完整榜单 Redis miss 后同时写入 full entry 与保持完全相同 `asOf` 的 weekly 投影。同一实例、同一响应形态和 period cache key 的并发 miss 只允许一个在途读取；weekly 在真正发出轻量 HMGET 前必须再次探测并复用已可见的同周期 full flight，使同一轮同时发起的 weekly/full 只执行 full HMGET。若 weekly HMGET 已经发出，后来才到达的 full 请求不得取消或重放该读取。
-- 每个 entry 的 `freshUntil` 固定为 `min(asOf + 60s, 相关自然周期的最早结束边界)`；weekly 只取周边界，full 取日、周、月、年的最早边界。写入 Runtime Cache 的 TTL 是从写入时刻到 `freshUntil` 的剩余秒数，读取命中后仍必须重新验证原始 `asOf`、period、registry 与 `freshUntil`，不得因缓存 TTL 的取整重新获得新鲜期。
-- 返回 Function 时按 `freshUntil - responseNow` 向下取整动态设置 `Vercel-CDN-Cache-Control: public, s-maxage=N`，`N` 最大为 `60`；剩余不足 `1s` 时 CDN 指令改为 `no-store`。不使用 `stale-while-revalidate`，因此 Runtime 与 CDN 两层不会串联成约 `120s` 的新鲜期。该头是 Vercel 内部 CDN 指令，平台会消费并从部署响应中剥离；源站/单元测试验证生成值，浏览器与部署 `curl` 改用 `Cache-Control`、`Age`、`x-vercel-cache` 和 Observability 验证实际行为。
+- 每个 entry 的 `freshUntil` 固定为 `min(asOf + 15s, 相关自然周期的最早结束边界)`；weekly 只取周边界，full 取日、周、月、年的最早边界。写入 Runtime Cache 的 TTL 是从写入时刻到 `freshUntil` 扣除 `4s` delivery headroom 后的剩余秒数，读取命中后仍必须重新验证原始 `asOf`、period、registry 与 `freshUntil`，不得因缓存 TTL 的取整重新获得新鲜期。
+- 返回 Function 时按 `freshUntil - responseNow` 扣除 `4s` delivery headroom 后向下取整动态设置 `Vercel-CDN-Cache-Control: public, s-maxage=N`，`N` 最大为 `11`；安全余量不足 `4s` 时 CDN 指令改为 `no-store`。不使用 `stale-while-revalidate`，因此 Runtime 与 CDN 两层不会串联成额外新鲜期。该头是 Vercel 内部 CDN 指令，平台会消费并从部署响应中剥离；源站/单元测试验证生成值，浏览器与部署 `curl` 改用 `Cache-Control`、`Age`、`x-vercel-cache` 和 Observability 验证实际行为。
 - 成功响应额外设置整数秒 `X-Applause-Origin-Age`，表示在 Function/Runtime Cache 层已经消耗的快照年龄；CDN 缓存该响应时保留该值，浏览器再与 CDN `Age` 相加。HEAD 与 GET 使用同一快照、年龄和动态 TTL，只省略响应体。
 - Runtime Cache 是降本层而不是可用性依赖：初始化、读取或解析失败都退化为原有 Redis 读取；Redis 成功后通过 Next.js `after()` 在响应完成后回填，调度或写入失败不能增加响应延迟或把成功改成失败。Runtime Cache entry 与两个榜单 CDN 响应使用同一个环境级公共 tag，供人工修正、迁移和紧急纠错时统一失效。常规 invalidate 是 stale-while-revalidate 语义，不能承诺立即撤回旧值；必须立即不可见的纠错使用运维手册规定的 foreground delete，并承担受控 cache stampede 风险。
 - 客户端不得为正常 GET 添加 cachebuster、`cache: 'no-store'`、`Pragma: no-cache` 或其他绕过/强制同步重验证共享 CDN 的选项；使用浏览器默认请求缓存行为。
@@ -478,9 +478,9 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 客户端本地新鲜度计算遵循：
 
 - 以响应体 `asOf` 表示的服务端快照时间为基准，把合法 `X-Applause-Origin-Age + Age` 作为两层共享缓存已消耗时间的下限；两个头都只接受规范非负整数秒，任一无效值按 `0` 处理并对有效部分做安全饱和相加。
-- `remainingFreshMs = clamp(0, 60000, 60000 - observedAgeMs)`；本地截止时间以收包时的单调时钟加该剩余值保存，不能直接保存客户端墙钟绝对时间。
+- `remainingFreshMs = clamp(0, 15000, 15000 - observedAgeMs)`；本地截止时间以收包时的单调时钟加该剩余值保存，不能直接保存客户端墙钟绝对时间。
 - `observedAgeMs` 至少包含合法的两层缓存年龄之和，并在客户端墙钟可合理比较时取 `now - asOf` 与该和的较大值。无效时间戳不得重新获得完整本地新鲜期。
-- POST 不经过 CDN，以 `appliedAt` 同样计算最多 `60s`；客户端时钟异常时最多只允许收包后 `60s`，不能延长。
+- POST 不经过 CDN，以 `appliedAt` 同样计算最多 `15s`；客户端时钟异常时最多只允许收包后 `15s`，不能延长。
 - total 使用上述全链路截止；day/week/month/year 各自再计算 `periodRemainingMs`，其展示截止为 `min(totalFreshDeadline, 对应北京时间周期结束边界)`。轻量周榜只计算 week 截止；完整榜单同时保存全链路截止和四个周期边界。边界判断以响应 `asOf/appliedAt + observedAgeMs` 建立服务器时间锚点，并用收包后的单调时钟推进；不能仅依赖可能错误的客户端墙钟，也不能让两层共享缓存年龄已经跨过的周期重新变新鲜。
 
 禁止三个 GET 资源的所有查询参数，避免正常客户端产生任意缓存组合或用 query 影响个性化额度身份。当前 Vercel WAF 的 Query 条件必须预先指定参数名，不能可靠表达“任意查询参数存在”，因此：
@@ -520,7 +520,7 @@ Redis REST 连接只读取 Vercel KV 注入的 `KV_REST_API_URL` 与 `KV_REST_AP
 - 不自动使用内存计数器，不把配置错误或服务不可用伪装成零。
 - 页面其他静态功能继续可用，点赞区域进入不可用状态。
 - 默认单元测试通过显式注入假存储运行；另有显式 opt-in 的 provider contract 测试使用唯一临时命名空间连接真实 KV，执行完整 Lua，并在结束时精确删除测试键。
-- GET 计数读取与 POST 原子写入的单次截止时间均为 `2s`。使用单一、服务端懒初始化且零重试的 Redis 客户端，并通过每次请求新建的 `AbortSignal` 真正取消超时网络操作。
+- 周榜与完整榜单 GET 的单次 Redis 截止时间为 `3s`；浏览器 `4s` 主动取消保留最后 `1s` 给 Function 处理与响应回程。POST 原子写入和 quota script 仍为 `2s`。使用单一、服务端懒初始化且零重试的 Redis 客户端，并通过每次请求新建的 `AbortSignal` 真正取消超时网络操作。
 
 ### 6.2 计数键
 
@@ -630,7 +630,7 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 合并与展示分离：GET/POST 中的 total 始终按 total 单调规则处理；某周期响应的 period ID 若在服务器时间锚点上已经结束，只能作为历史快照丢弃，不能替换当前标签。仍有效的 week/month/year 可逐项合并，不因 day 已跨界而整包丢弃；已有更新的当前周期值继续保留。
 - 两个榜单 GET 即使乱序到达也按上述规则合并按钮基准；不得因为请求完成顺序直接覆盖状态。周榜仅当 `asOf` 严格新于本地 `authorityAtMs` 时合入：若 `weekId` 相同且本地已有 counts，则对每个 `characterId` 取 `max(incoming, local)` 后再整图重算 rank（保护 POST patch 抬高的计数，并保留本地多出的未知竞争者 ID）；`weekId` 不同则整包替换为 incoming。完整五维排名同理：仅更权威时间可合入；四维 period ID 均相同时逐人逐维 max 后重算，任一 period 切换则整包替换。不得用两个残缺响应拼接出全员榜。
 - GET 失败不能清除同一当前周已有成功 GET 或 POST 的按钮数字；反馈中的 `—` 只用于当前周从未获得任何服务端权威值的情况。周榜 GET 失败必须把无旧快照的周榜状态设为 failed，使 gallery 移除首行 skeleton、热榜框与标签并回退当前 document seed 的全量稳定随机顺序，但不删除仍有效按钮数字；请求中的 `ranked` 状态继续保留并显示不可用。完整榜单 GET 失败不得破坏已有周榜或仍有效旧完整数据。
-- 到达已确认 `weekId` 的北京时间结束边界时，旧周按钮基准和共享周榜快照立即失效，即使 nominal `60s` 尚未结束；旧周数字不能作为新周的 `0`。任一 applause consumer 仍挂载时共享一次轻量周榜 GET；没有 consumer 时不发请求。完整榜单中 day/week/month/year 到达各自边界时只使对应维度失效，Popover 保持打开时不自动请求。
+- 到达已确认 `weekId` 的北京时间结束边界时，旧周按钮基准和共享周榜快照立即失效，即使 nominal `15s` 尚未结束；旧周数字不能作为新周的 `0`。任一 applause consumer 仍挂载时共享一次轻量周榜 GET；没有 consumer 时不发请求。完整榜单中 day/week/month/year 到达各自边界时只使对应维度失效，Popover 保持打开时不自动请求。
 - Popover 五项不读取 pending/in-flight；其权威合并与按钮乐观本周值分离。
 - 官方客户端只把 exact `200` 视为成功，并在应用 JSON 前验证资源自己的 `schemaVersion`、时间、timezone、period ID、按数值升序且唯一的正安全整数 `characterId`、非负安全整数 counts，以及数组完整性。榜单必须包含旧客户端已知的每个 active ID；来自更新部署的未知 ID 不能被忽略，必须保留为排名竞争者并参与共享领域函数计算。缺少任一已知 active ID、period 与 `asOf` 不匹配或任一条目非法时，按钮与排名都不得部分应用。POST `applied` 必须与本次请求的 ID、delta 和顺序一一对应。其他 `2xx`、未知 schema、非 JSON、缺字段、不安全数字或错误 POST 映射都不得部分应用。
 - 到达当前有效 reset deadline（有 localSnapshot 时用服务端锚点，否则用 request marker 的本地 fallback）时，客户端自动清除该日额度请求标记、localSnapshot、broadcast hint、quota-only 乐观投影和对应 `sessionStorage`，把圆环重置为 muted unknown `200`，并只解除“额度耗尽”这一项禁用；不能越过仍有效的来源/服务冷却。后台节流可能延迟 timer，因此 `pageshow`、恢复为 visible 以及每次读取 disabled 状态前都必须同步检查过期，不能让休眠标签页在零点后继续卡死。人物确认计数、榜单以及真实 applause pending/inFlight delta 都不重置或重放。下一次有效点赞再发起新日唯一额度 GET；旧日迟到响应继续按 day ID 丢弃，新日执行完成的在途 POST 可建立新日权威快照。
@@ -666,8 +666,8 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 榜单 GET 网络错误不建立写入冷却；榜单 GET `429` 只暂停榜单读取，榜单 GET `503` 则建立全文档服务冷却（有效 `Retry-After` 或默认 `60s`），非成功迟到响应失效，但 exact `200` POST 确认仍可应用。额度 GET 的任何失败只把额度保持 unknown/标为 stale，保留本日已请求标记，不建立冷却、不撤回 POST 乐观值且不显示全局提示。
 - 官方榜单 GET 或 POST 收到 WAF `403` 时与应用 `503` 使用相同的全文档服务冷却、清空与迟到非成功响应失效规则；quota GET 的 `403` 只降级元数据。平台响应缺少 `Retry-After` 时，前一类请求直接使用 `60s`。
 - 冷却期间的新点击不计入乐观状态，也不排队；冷却结束后恢复正常交互。
-- 浏览器端 applause GET 与普通 POST 在文档执行上下文保持活跃时截止时间为 `10s`，使用 `AbortController` 主动取消。GET 超时按对应读取失败处理；POST 超时按网络写失败处理，撤回并丢弃该批，不查询、重试或补偿。
-- 真正卸载时发出的 keepalive 可能在页面 JS 上下文销毁后继续，由于计时器可能暂停或消失，客户端不保证还能在 `10s` 主动取消或观察结果；卸载前必须先移除持久 localSnapshot，使下一文档不会把 pre-write 值恢复为 authoritative。该请求只受浏览器 best-effort 行为以及服务端统一 Redis `2s` 截止保护，仍不得用第二请求、Beacon 或持久队列补偿。
+- 浏览器端 applause GET 与普通 POST 在文档执行上下文保持活跃时截止时间为 `4s`，使用 `AbortController` 主动取消，为 `15s` 传播预算保留 delivery headroom。GET 超时按对应读取失败处理；POST 超时按网络写失败处理，撤回并丢弃该批，不查询、重试或补偿。
+- 真正卸载时发出的 keepalive 可能在页面 JS 上下文销毁后继续，由于计时器可能暂停或消失，客户端不保证还能主动取消或观察结果；卸载前必须先移除持久 localSnapshot，使下一文档不会把 pre-write 值恢复为 authoritative。该请求只受浏览器 best-effort 行为以及服务端写入 Redis `2s` 截止保护，仍不得用第二请求、Beacon 或持久队列补偿。
 - POST 在浏览器超时后仍可能已由服务端完成；客户端继续遵守“不保证成功”，不能因这种不确定性延长等待或重放请求。
 - 榜单 GET 的畸形或不一致 `2xx` 按读取失败处理并保留已有权威值；quota GET 的畸形 `204` 只按额度元数据失败处理。POST 的畸形或不一致 JSON `2xx` 按结果不确定的网络写失败处理，只撤回并丢弃该在途批次，不能重放；POST JSON 合法而 quota 头畸形时计数仍成功，响应等待期间形成的新 pending 仍可首次发送。
 
@@ -894,7 +894,7 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - POST 在 body/Redis 之前拒绝缺失 Origin、非法 Origin、非白名单 Origin 与非 `same-origin` 的 `Sec-Fetch-Site`；`/embed` 同源 iframe（无 Referer）在合法 Origin 下仍可通过。
 - 成功请求不产生日志，应用 `429` 固定 `1%` 无身份采样，`503` 使用严格字段白名单并按失败分类进行实例内 `30s` 去重；测试断言原始 IP、原始 JA4、任一 HMAC、人物、delta、URL/query、请求体与原始 Error 不会进入日志。
 - Upstash 的 source 与 fingerprint-day 临时限流键只包含 HMAC identifier 或 canonical `unknown` 且各有正确 TTL，永久人物聚合键不包含任何来源信息；Analytics 保持关闭。
-- 单次逻辑原子脚本操作总计 `2s` 与浏览器 `10s` 截止时间；冷 miss 的 `EVALSHA + EVAL` 共享同一个服务端 AbortSignal，任何超时或畸形脚本结果必须映射为 `503` 而不是成功。
+- 写入/额度脚本操作总计 `2s`、排行榜 Redis 读取为 `3s`，浏览器 active 请求截止为 `4s`，并保留最后 `1s` 给 Function 处理与响应回程；冷 miss 的 `EVALSHA + EVAL` 共享同一个服务端 AbortSignal，任何超时或畸形脚本结果必须映射为 `503` 而不是成功。
 - 单脚本内多窗口保守扣减、固定检查顺序、最长来源 `Retry-After` 选择，以及后置失败不返还前置额度。
 - counts Hash、HMAC IP source String 与匿名来源 fingerprint-day String 三个键按环境与用途隔离；两个临时键只包含 HMAC 或 `unknown`，counts Hash 的人物字段和全站保留字段都不含来源信息。
 - HMAC 使用 SHA-256、密钥至少 `32` 字节且三环境不同；既有 IP identifier 保持稳定，新增指纹使用版本化 domain separation 与无歧义字段编码。缺失、过短或非法密钥 fail closed；轮换重置两类临时身份但不影响人物计数。
@@ -925,9 +925,9 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - 三个 HEAD 与对应 GET 共用校验/限流语义且无响应体；榜单 HEAD 共用缓存，quota HEAD 保持 private no-store。OPTIONS、PUT、PATCH、DELETE 及错误资源/方法组合在应用层返回 `405 no-store`，写入资源精确 `Allow: POST`，三个读取资源精确 `Allow: GET, HEAD`。
 - GET `asOf` 在派生周期与 Redis 读取前捕获；POST 的 `appliedAt` 与四个统计 period ID 使用请求开始时同一个逻辑时间，跨日/周/月/年边界不会混用两个时点；来源、指纹自然日与全站限流桶只使用 Redis Lua 执行时钟。
 - Runtime Cache 键包含版本、环境、schema、registry 指纹和 period，缓存值严格验证；weekly/full hit 时 Redis 零调用，full miss 回填同 `asOf` 的 weekly 投影，相同周期并发 miss 只读一次，缓存故障无损退化为 Redis。
-- 榜单 GET 浏览器缓存头固定为必须重验证，源站 CDN 指令的 `s-maxage` 按 `freshUntil` 动态缩短且不足一秒为 `no-store`；quota GET/HEAD 固定 `204 + Cache-Control: private, no-store`，POST 和错误为 `no-store`。Route Handler/单元测试另断言生成正确的 `Vercel-CDN-Cache-Control`，部署后的浏览器/`curl` 则断言该平台内部指令已被剥离，不能同时要求客户端可见。
+- 榜单 GET 浏览器缓存头固定为必须重验证，源站 CDN 指令的 `s-maxage` 按 `freshUntil` 动态缩短且不足 `4s` delivery headroom 为 `no-store`；quota GET/HEAD 固定 `204 + Cache-Control: private, no-store`，POST 和错误为 `no-store`。Route Handler/单元测试另断言生成正确的 `Vercel-CDN-Cache-Control`，部署后的浏览器/`curl` 则断言该平台内部指令已被剥离，不能同时要求客户端可见。
 - quota `204`、POST exact `200` 与匿名来源指纹自然日 `429` 返回合法 `Date + RateLimit`；来源短期 `429`、共享榜单、其他应用错误和模拟 WAF 响应均不承诺该头。成功 POST JSON byte/schema 契约保持不变，`r=0` 可合法伴随 exact `200`；自然日 `429` 的 `Retry-After` 与 `t` 指向同一零点并由客户端优先采用前者。测试还需固定 `-11` Structured Field 解析与应用自定义点赞增量 unit，不能把 `r` 当成通用请求数硬配额。
-- 客户端从 `asOf`、`X-Applause-Origin-Age + Age` 扣除 Runtime/CDN 已消耗时间，全链路本地复用不超过约 `60s`；未来、无效时间戳不能获得新的完整新鲜期。
+- 客户端从 `asOf`、`X-Applause-Origin-Age + Age` 扣除 Runtime/CDN 已消耗时间，全链路本地复用不超过 `15s`；共享缓存最多 `11s`，未来、无效时间戳不能获得新的完整新鲜期。
 - day/week/month/year 的本地展示截止分别不晚于对应北京时间周期边界；跨界响应只保留仍有效周期与 total，不能把昨日/上周/上月/去年数字显示为当前。
 - 不返回 CORS 允许头。
 - 假存储、脚本限流结果与缺失配置路径均可确定性测试。
@@ -951,7 +951,7 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - GET `429` 与写入 `429` 的无效/缺失 `Retry-After` 都回退 `10s`；合法 delta-seconds/HTTP-date 分别最多 clamp 到读取 `86,400s`、写入 `172,800s`。
 - 官方榜单 GET/POST 收到 WAF 紧急停用 `403` 时按 `503` 等价语义清空、失效旧响应并冷却 `60s`；quota GET 的平台 `403` 只降级额度元数据，后续 POST 自身若被拒绝再进入服务冷却。平台非 JSON 响应和缺少 `Retry-After` 不得导致解析错误或绕过冷却。
 - 网络错误和浏览器超时只撤回在途批次，保留响应等待期间形成且尚未尝试发送的新批次。
-- 文档执行上下文活跃时 applause GET/POST 在 `10s` 主动取消；真正 unload 的 keepalive 不承诺客户端 Abort 或可观察结果，只由浏览器 best-effort 与服务端截止兜底。
+- 文档执行上下文活跃时 applause GET/POST 在 `4s` 主动取消；真正 unload 的 keepalive 不承诺客户端 Abort 或可观察结果，只由浏览器 best-effort 与服务端截止兜底。
 - 同一 hidden epoch 的 `visibilitychange/pagehide` 只允许一次 keepalive flush；完成回调在 hidden 中不 drain，只有 visible/pageshow 重置 latch 并恢复。
 - 客户端只接受榜单/POST exact `200` 与合法 schema，以及 quota exact `204` 与合法 header-only 契约；畸形榜单 GET 保留仍有效的按钮权威值但使本次排名快照失败，畸形 POST JSON 按结果不确定只丢在途批次且不重放。POST JSON 合法但额度头畸形时只降级额度。未知新增人物不会使旧客户端失败，但旧客户端已知的全部 active 人物必须完整存在后才能原子应用批量快照。
 - 卡片点赞阻止导航，卡片其他区域仍导航。
@@ -977,8 +977,8 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - 可复用排名领域函数覆盖零值排除、竞争排名并列跳号、第 `1..7` 独立徽标、`8..10 / 11..100 / 101+` 档位和 total `#N`；未知新 ID 保留为竞争者，不因客户端没有人物详情而忽略。
 - 可复用徽标组件覆盖 runtime PNG、中性未上榜、同形 loading 骨架、失败 `?`、稳定命中区、tooltip/无障碍文本、focus/hover/active 和 reduced-motion；人物卡片本次不渲染徽标。
 - Popover 五项只显示服务端确认值，不显示乐观增量；POST 成功后统一更新数字，并在完整榜 `ready` 且 period 匹配时同步 patch 徽标与 total `#N`；失败时无需回滚 Popover。
-- Popover 保持打开时不轮询；关闭后重开只在全链路新鲜期已过时后台刷新并保留旧值。
-- 在日/周/月/年边界前后验证每项独立失效：已打开 Popover 到点隐藏旧字段但不请求，边界后首次打开即使 nominal `60s` 仍未结束也请求一次；CDN 再返回旧 period 时不绕缓存、不重试、不显示旧值，仍有效的更长周期和 total 保留。
+- Popover 保持打开时在共享缓存窗口结束后单飞 revalidate；关闭后重开只在已进入 delivery headroom 或跨界时后台刷新并保留旧值。
+- 在日/周/月/年边界前后验证每项独立失效：已打开 Popover 到点隐藏旧字段但不请求，边界后首次打开即使 nominal `15s` 仍未结束也请求一次；CDN 再返回旧 period 时不绕缓存、不重试、不显示旧值，仍有效的更长周期和 total 保留。
 - 独立详情 hero 操作组在桌面与移动端均保持 `点赞 → 周榜徽标 → 分享`，移动端 `nowrap` 且不挤压标题；不新增独立页 Drawer。
 - 普通移动 modal 的动作带保持 `点赞 → 周榜徽标 → Drawer`，embed 保持 `点赞 → 周榜徽标 → Wiki → Drawer`，DOM、视觉和 Tab 顺序一致；固定动作尺寸在长人物名、性别/版本控件下不得覆盖、裁切、换行动作带或产生横向滚动。
 - 在 `20rem / 23.4375rem / 26.875rem / 45rem` 视口覆盖 `… / — / +N / 0 / 9→10 / 99→100 / 999→1,000 / 最大安全本周值` 及 quota `unknown 200 / 173 / 1 / 0 / stale`；验证一行布局、圆环/分隔线、Popover 翻转、横向避让、指向角、平滑宽度变化以及 modal portal 归属，按钮和动作带本身不得因数字变化产生布局跳动。

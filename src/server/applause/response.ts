@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
@@ -74,13 +75,17 @@ export function getApplauseSuccessCachePolicy(
   if (snapshotAtMs > responseAtMs || freshUntilMs < snapshotAtMs) {
     throw new Error('Invalid applause cache policy ordering');
   }
+  // Origin age rounds up and HTTP Age is an integer number of seconds. Reserve
+  // the delivery headroom so cache age plus the next foreground request cannot
+  // consume the client's full 15s propagation budget at receipt.
+  const remainingSharedMs = freshUntilMs - responseAtMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
   return {
     originAgeSeconds: Math.max(0, Math.ceil((responseAtMs - snapshotAtMs) / 1000)),
     sharedMaxAgeSeconds: Math.max(
       0,
       Math.min(
-        APPLAUSE_FULL_CHAIN_FRESH_MS / 1000,
-        Math.floor((freshUntilMs - responseAtMs) / 1000),
+        (APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS) / 1000,
+        Math.floor(remainingSharedMs / 1000),
       ),
     ),
   };
