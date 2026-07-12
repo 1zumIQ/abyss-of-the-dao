@@ -94,71 +94,52 @@ describe('UpstashApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('reads current and previous week counters in one Redis pipeline while preserving missing fields', async () => {
+  it('reads current and previous week counters in one HMGET while preserving missing fields', async () => {
     const currentFields = [1, 2, 3].map((id) => getApplauseWeekField(id, periods.week));
     const previousWeek = '2026-W27';
     const previousFields = [1, 2, 3].map((id) => getApplauseWeekField(id, previousWeek));
-    const hmget = jest.fn();
-    type TestPipeline = {
-      hmget: (...args: unknown[]) => TestPipeline;
-      exec: (options: { keepErrors: true }) => Promise<unknown[]>;
-    };
-    const pipeline: TestPipeline = {
-      hmget: (...args) => {
-        hmget(...args);
-        return pipeline;
-      },
-      exec: jest.fn(async () => [
-        { result: { [currentFields[0]]: 12, [currentFields[2]]: '7' } },
-        { result: { [previousFields[0]]: 4, [previousFields[2]]: '6' } },
-      ]),
-    };
-    const pipelineFactory = jest.fn(() => pipeline);
-    const store = repository({ pipeline: pipelineFactory } as never, 'preview');
+    const hmget = jest.fn(async () => ({
+      [currentFields[0]]: 12,
+      [currentFields[2]]: '7',
+      [previousFields[0]]: 4,
+      [previousFields[2]]: '6',
+    }));
+    const store = repository({ hmget } as never, 'preview');
 
     await expect(store.readWeeklyRankingPair([1, 2, 3], periods.week, previousWeek)).resolves.toEqual({
       current: new Map([[1, 12], [2, 0], [3, 7]]),
       previous: new Map([[1, 4], [2, 0], [3, 6]]),
     });
-    expect(pipelineFactory).toHaveBeenCalledTimes(1);
-    expect(hmget).toHaveBeenNthCalledWith(
-      1,
+    expect(hmget).toHaveBeenCalledWith(
       'applause:v2:preview:counts',
       ...currentFields,
-    );
-    expect(hmget).toHaveBeenNthCalledWith(
-      2,
-      'applause:v2:preview:counts',
       ...previousFields,
     );
-    expect(pipeline.exec).toHaveBeenCalledWith({ keepErrors: true });
+    expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps current rankings available when the historical pipeline command errors or is corrupt', async () => {
+  it('keeps current rankings available when historical fields are corrupt', async () => {
     const currentField = getApplauseWeekField(1, periods.week);
     const previousWeek = '2026-W27';
     const previousField = getApplauseWeekField(1, previousWeek);
-    const responses = [
-      [{ result: { [currentField]: 8 } }, { result: null, error: 'ERR historical' }],
-      [{ result: { [currentField]: 8 } }, { result: { [previousField]: '-1' } }],
-    ];
-    let responseIndex = 0;
-    type TestPipeline = {
-      hmget: (...args: unknown[]) => TestPipeline;
-      exec: (options: { keepErrors: true }) => Promise<unknown[]>;
-    };
-    const pipeline: TestPipeline = {
-      hmget: () => pipeline,
-      exec: async () => responses[responseIndex++],
-    };
-    const store = repository({ pipeline: () => pipeline } as never, 'preview');
+    const hmget = jest.fn(async () => ({
+      [currentField]: 8,
+      [previousField]: '-1',
+    }));
+    const store = repository({ hmget } as never, 'preview');
 
     await expect(store.readWeeklyRankingPair([1], periods.week, previousWeek)).resolves.toEqual({
       current: new Map([[1, 8]]),
     });
-    await expect(store.readWeeklyRankingPair([1], periods.week, previousWeek)).resolves.toEqual({
-      current: new Map([[1, 8]]),
-    });
+  });
+
+  it('fails the complete weekly read when the combined Redis command fails', async () => {
+    const store = repository({
+      hmget: async () => { throw new Error('redis unavailable'); },
+    } as never, 'preview');
+
+    await expect(store.readWeeklyRankingPair([1], periods.week, '2026-W27'))
+      .rejects.toThrow('Applause storage operation failed');
   });
 
   it('reads all five counters for every ranked character atomically with one HMGET', async () => {

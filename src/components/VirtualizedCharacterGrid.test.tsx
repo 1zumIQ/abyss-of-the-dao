@@ -78,7 +78,6 @@ function installLayoutMocks(initialGridWidth = 1248) {
         if (property === '--character-card-body-height') return '8.5rem';
         if (property === '--featured-row-padding-block-start') return '1.125rem';
         if (property === '--featured-row-padding-block-end') return '0.5rem';
-        if (property === '--featured-row-chrome-block-size') return '1.625rem';
       }
 
       return '';

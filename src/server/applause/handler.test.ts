@@ -2,9 +2,10 @@ import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import { CONCRETE_VERSION_KEYS } from '../../config/versions';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+  APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
-  type ApplauseWeeklyResponse,
+  type ApplauseWeeklySnapshot,
 } from '../../applause/contracts';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
@@ -26,7 +27,7 @@ const QUOTA = {
 
 function currentFeaturedTopByVersion(
   weekId: string,
-): ApplauseWeeklyResponse['featuredTopByVersion'] {
+): ApplauseWeeklySnapshot['featuredTopByVersion'] {
   return Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
     version,
     {
@@ -38,7 +39,7 @@ function currentFeaturedTopByVersion(
         week: 5,
       }],
     },
-  ])) as ApplauseWeeklyResponse['featuredTopByVersion'];
+  ])) as ApplauseWeeklySnapshot['featuredTopByVersion'];
 }
 
 function writePost(
@@ -120,11 +121,14 @@ describe('applause API handlers', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=11');
     expect(response.headers.get('Vercel-Cache-Tag')).toBe(
-      'applause-rankings:v1:development',
+      'applause-rankings:v2:development',
     );
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('0');
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
+    expect(Object.keys(body)).toEqual([
+      'schemaVersion', 'asOf', 'timezone', 'periods', 'characters', 'featuredTopByVersion',
+    ]);
     expect(body.asOf).toBe(NOW.toISOString());
     expect(body.timezone).toBe('Asia/Shanghai');
     expect(body.periods).toEqual({ week: '2026-W28' });
@@ -134,9 +138,19 @@ describe('applause API handlers', () => {
     expect(body.characters[0]).not.toHaveProperty('rank');
     expect(body.characters[0]).not.toHaveProperty('badgeTier');
     expect(body.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
-    expect(body.featuredTopByVersion.v52).toEqual(expect.objectContaining({
+    const featuredTopHeader = JSON.parse(
+      response.headers.get(APPLAUSE_FEATURED_TOP_HEADER) ?? 'null',
+    );
+    expect(Buffer.byteLength(response.headers.get(APPLAUSE_FEATURED_TOP_HEADER) ?? '', 'ascii'))
+      .toBeLessThan(4_096);
+    expect(featuredTopHeader).toMatchObject({
+      schemaVersion: 1,
+      asOf: NOW.toISOString(),
+    });
+    expect(featuredTopHeader.featuredTopByVersion.v52).toEqual(expect.objectContaining({
       state: 'ready', source: 'current', weekId: '2026-W28',
     }));
+    expect(featuredTopHeader.featuredTopByVersion).toEqual(body.featuredTopByVersion);
     expect(body.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
       [...body.characters.map((item: { characterId: number }) => item.characterId)].sort((a, b) => a - b),
     );
@@ -238,6 +252,7 @@ describe('applause API handlers', () => {
     expect(await weeklyHead.text()).toBe('');
     expect(await rankingsHead.text()).toBe('');
     expect(weeklyHead.status).toBe(200);
+    expect(weeklyHead.headers.get(APPLAUSE_FEATURED_TOP_HEADER)).not.toBeNull();
     expect(rankingsHead.status).toBe(200);
   });
 

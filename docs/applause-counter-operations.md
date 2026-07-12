@@ -2,7 +2,7 @@
 
 实现契约以 [`docs/applause-counter-spec.md`](./applause-counter-spec.md) 为准。本文件只记录不含密钥的运行步骤；不得把真实 Upstash Token 或 `APPLAUSE_IP_HMAC_SECRET` 提交到仓库、命令日志或测试产物。
 
-状态（2026-07-12）：匿名来源指纹自然日触发阈值、quota API、IETF 草案 `RateLimit` 数据流、客户端额度圆环、quota-only 跨标签页同步及仓库 WAF 清单已经本地实现，并通过默认自动化测试、production build、Playwright 核心交互流程与本地 `vercel dev` quota GET/HEAD 只读冒烟。完整的 opt-in 真实 KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行，不得据此宣称线上环境已经具备该能力；本轮没有向真实 KV 发送 POST，也不执行 Redis、远端 WAF、Preview 或 Production 变更。
+状态（2026-07-13）：匿名来源指纹自然日触发阈值、quota API、IETF 草案 `RateLimit` 数据流、客户端额度圆环、quota-only 跨标签页同步及仓库 WAF 清单已经本地实现，并通过默认自动化测试、production build、Playwright 核心交互流程与本地 `vercel dev` quota GET/HEAD 只读冒烟。完整的 opt-in 真实 KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行，不得据此宣称线上环境已经具备该能力；本轮没有向真实 KV 发送 POST，也不执行 Redis、远端 WAF、Preview 或 Production 变更。
 
 ## 运行时配置
 
@@ -55,9 +55,12 @@ Vercel 部署会向 Function 提供 `x-vercel-forwarded-for` 与 `x-vercel-ja4-d
 Cache-Control: public, max-age=0, must-revalidate
 X-Applause-Origin-Age: <非负整数秒>
 Vercel-CDN-Cache-Control: public, s-maxage=<1..11 的安全剩余整数秒>
+X-Applause-Featured-Top: <版本化 JSON；仅 weekly>
 ```
 
-首次新鲜榜单读取的源站值通常接近 `X-Applause-Origin-Age: 0` 与 `s-maxage=11`。Runtime Cache、CDN 和客户端共用 `15s` 传播预算；服务端预留最后 `4s` 给缓存 miss 与一次前台请求，其中排行榜 Redis 读取最多使用 `3s`，最后 `1s` 留给 Function 处理和响应回程，因此 `X-Applause-Origin-Age` 的向上取整和 HTTP `Age` 不会让缓存年龄加传输时间超过该预算。Redis/Runtime Cache 已消耗的时间会继续保守缩短它。剩余不足 `4s` 时 `Vercel-CDN-Cache-Control` 为 `no-store`。首次按需完整榜单读取的浏览器传输截止为 `10s`，用于容纳冷 Route/Function 启动；响应仍按原始 `asOf + Age` 验证并拒绝过期数据，不能借此延长 `15s` 新鲜期。Vercel 会消费并从部署响应中剥离这个内部 CDN 指令，所以 Preview/Production 的浏览器 Network 或 `curl` **不应**期待看到该头；本地/单元测试验证应用生成值，部署验证改看可见的 `Cache-Control`、`Age`、`x-vercel-cache`、Runtime Logs 与 Observability → Runtime Cache。`x-vercel-cache` 只表示 CDN 层，不能证明 Runtime Cache miss。
+当前发布必须继续返回六字段 weekly body：稳定的 `schemaVersion / asOf / timezone / periods / characters` 五字段核心，加上现网客户端依赖的 `featuredTopByVersion`。同一响应同时附加 `X-Applause-Featured-Top` JSON header，header 的 `schemaVersion` 为 `1` 且 `asOf` 与 body 一致；现网客户端可继续使用 body 并忽略新增 header，新客户端接受五/六字段 body 且合法 header 优先。只有在兼容 bundle 已覆盖且仍打开的旧页面退出后，才允许通过独立后续服务端发布移除第六字段；本轮不得直接切换为五字段 body。
+
+首次新鲜榜单读取的源站值通常接近 `X-Applause-Origin-Age: 0` 与 `s-maxage=11`。Runtime Cache、CDN 和客户端共用 `15s` 传播预算；服务端预留最后 `4s` 给缓存 miss 与一次前台请求，所有 Redis 逻辑操作统一使用 `2s` deadline，余量继续留给 Function 处理和响应回程。Redis/Runtime Cache 已消耗的时间会保守缩短可缓存时间；剩余不足 `4s` 时 `Vercel-CDN-Cache-Control` 为 `no-store`。只有没有完整榜单基线的首次 cold full 读取使用 `10s` 浏览器传输截止；已有基线的 revalidate 使用 `4s`。响应始终按原始 `asOf + Age` 验证并拒绝过期数据，不能借此延长 `15s` 新鲜期。Vercel 会消费并从部署响应中剥离内部 CDN 指令，所以 Preview/Production 的浏览器 Network 或 `curl` **不应**期待看到该头；本地/单元测试验证应用生成值，部署验证改看可见的 `Cache-Control`、`Age`、`x-vercel-cache`、Runtime Logs 与 Observability → Runtime Cache。`x-vercel-cache` 只表示 CDN 层，不能证明 Runtime Cache miss。
 
 成功 quota GET/HEAD 固定为 `204`，没有响应体或 `Content-Type`。Route Handler/本地源站应生成：
 
@@ -91,10 +94,11 @@ pnpm test:applause:redis
 
 ## 成本边界
 
-- 轻量周榜 Runtime Cache miss 时执行一次 Redis pipeline 外部请求，其中包含本周与上一周各一条 `HMGET`；当前 `166` 人共读取 `166 + 166` 个 week 字段。本周命令必须成功且完整，上一周命令可选失败，此时直接使用本周 Top N。完整榜单 miss 独立执行一条 `HMGET`，当前按需读取 `166 × 5 = 830` 个字段；不维护 Sorted Set，也不按人物重复扫描。
+- 轻量周榜 Runtime Cache miss 时对同一 counts Hash 执行一条 `HMGET`，字段按本周 `166` 项后接上一周 `166` 项，共读取 `332` 个 week 字段。命令失败或本周切片非法会使整次读取失败；上一周切片非法时直接使用本周 Top N。完整榜单 miss 独立执行一条 `HMGET`，当前按需读取 `166 × 5 = 830` 个字段；不维护 Sorted Set，也不按人物重复扫描。
+- 榜单 Runtime Cache 使用 `v2` 键；weekly key 除环境、公共 schema、活跃 registry 指纹和周 ID 外，还包含由 `[version, id, name, realmTier]` 生成的数据集指纹，防止静态排序元数据变化后复用旧 featured Top。full key 不依赖该数据集指纹。
 - 首屏只请求轻量周榜。完整榜单仅在用户实际打开统计 Popover 后请求；hover/focus 不预取。weekly/full 使用独立的区域共享 Runtime Cache entry 与 singleflight，不互相投影或等待；同一实例、同一响应形态和周期的并发 miss 只执行一次对应读取。已经发出的 Redis 请求不取消或重放。
-- Runtime Cache 和 CDN 共用从原始 `asOf` 开始的 `15s` 总预算，并按自然周期边界进一步缩短；其中最多 `11s` 用于共享缓存，最后 `4s` 保留给一次 cache miss 与前台请求；排行榜 Redis 读取在该余量中最多 `3s`，另留 `1s` 给 Function 与响应回程。不会把多层缓存串成更长窗口。Runtime Cache 回填通过 Next.js `after()` 在响应完成后执行，不进入成功响应的关键延迟路径；跨实例/区域命中率以 Vercel Observability 为准。
-- 已挂载的周榜 consumer 与已打开的完整统计 Popover 会在共享缓存窗口结束时单飞 revalidate；同一浏览器文档各自最多一条定时器，隐藏页暂停，读取失败不自动重试。若 headroom 内的刷新仍返回同一份 authority，下一次检查等待到该 authority 真正过期，不能用零延迟定时器自旋。这样成功 POST 保持现有最多 `3s` 的合批后，活跃表面会在整条 `15s` 传播预算内看见权威值，而不是等待下一次路由或手动重开。
+- Runtime Cache 和 CDN 共用从原始 `asOf` 开始的 `15s` 总预算，并按自然周期边界进一步缩短；其中最多 `11s` 用于共享缓存，最后 `4s` 保留给一次 cache miss 与前台请求。排行榜读取、写入与 quota Redis 操作统一使用 `2s` deadline，且不会把多层缓存串成更长窗口。Runtime Cache 回填通过 Next.js `after()` 在响应完成后执行，不进入成功响应的关键延迟路径；跨实例/区域命中率以 Vercel Observability 为准。
+- 已挂载的周榜 consumer 与已打开的完整统计 Popover 会在共享缓存窗口结束时单飞 revalidate；同一浏览器文档各自最多一条定时器，隐藏页暂停，读取失败不自动重试。已有完整榜单基线的 revalidate 与 weekly 一样使用 `4s` 浏览器截止，只有无基线首次 cold full 使用 `10s`。若 headroom 内的刷新仍返回同一份 authority，下一次检查等待到该 authority 真正过期，不能用零延迟定时器自旋。这样成功 POST 保持现有最多 `3s` 的合批后，活跃表面会在整条 `15s` 传播预算内看见权威值，而不是等待下一次路由或手动重开。
 - quota 不在首屏、Provider 或 Popover 挂载时请求。每个 top-level page session 每个北京时间自然日最多一次独立 quota GET；`sessionStorage` 使刷新不增加请求，正常空白新标签页各自一次，存储受限时允许刷新后额外一次。浏览器复制/opener 可能克隆 marker 并省略副本 GET，这是明确接受的降本退化；POST 仍返回权威快照。`BroadcastChannel` 不产生服务端流量，hint 只驻留内存，也不能为一个空 page session 创建请求标记或硬禁用写入。
 - 每个 quota GET 执行一次只读逻辑脚本 request，warm 预期为内部 `TIME + GET` 加外层 `EVALSHA` 共 `3` 个 Upstash command-cost 单位；不读取 counts、不创建/续期 key。cold `NOSCRIPT` 才增加一个 `EVAL` request。该成本必须由真实 provider contract 与 Upstash 指标验证后才能标记为已测。
 - 每批 POST 是一次逻辑原子脚本操作。warm 路径只发一个外部 `EVALSHA` REST request；仅当 Upstash 明确返回 `NOSCRIPT` 时，cold 路径才追加恰好一个 `EVAL`。若 `B` 是 POST 批次数、`C` 是服务端脚本 cache miss 次数，则外部脚本 requests 为 `B + C`，Vercel Function 冷启动本身不增加 `C`。
@@ -132,15 +136,15 @@ _:rl:global:v1:deltas
 任何人工计数修正、迁移或紧急纠错完成后，必须同时处理 Runtime Cache 与 CDN 的环境公共 tag。两个榜单响应和 Runtime entry 使用同一个 tag；远端命令中的 tag 必须与响应所在的 `VERCEL_ENV` 完全一致。Preview / Production 的常规低风险失效分别使用：
 
 ```bash
-vercel cache invalidate --tag applause-rankings:v1:preview
-vercel cache invalidate --tag applause-rankings:v1:production
+vercel cache invalidate --tag applause-rankings:v2:preview
+vercel cache invalidate --tag applause-rankings:v2:production
 ```
 
 `invalidate` 会把命中项标记为 stale；下一次请求仍可先收到旧值并在后台重验证。使用该路径时，必须等待最长 `15s` 的全链路预算耗尽后再做“纠错已对外生效”的回读确认。若错误数据在这段时间内也绝不能再返回，使用显式前台删除：
 
 ```bash
-vercel cache dangerously-delete --tag applause-rankings:v1:preview --yes
-vercel cache dangerously-delete --tag applause-rankings:v1:production --yes
+vercel cache dangerously-delete --tag applause-rankings:v2:preview --yes
+vercel cache dangerously-delete --tag applause-rankings:v2:production --yes
 ```
 
 以上每次操作只执行目标环境对应的一条命令，不能为修复 Preview 顺带清除 Production。前台删除会让下一次请求阻塞到 origin 重新生成，并可能在并发流量下形成 cache stampede，所以只用于人工迁移或紧急纠错，不用于普通 POST。两个命令都必须在已链接到目标 Vercel 项目且明确选择正确 scope 的工作区执行。本地 `development` Runtime Cache 不属于远端 CLI 的 Preview/Production 失效面；本地纠错等待最多 `15s` 或重启 `vercel dev`，不能用 `development` tag 的远端 no-op 代替，也不能用本地回读代替远端验证。

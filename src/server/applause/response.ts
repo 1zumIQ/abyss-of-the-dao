@@ -116,18 +116,19 @@ export function applauseSuccessResponse(
   head: boolean,
   cachePolicy: ApplauseSuccessCachePolicy,
   cacheTag: string,
+  metadataHeaders?: HeadersInit,
 ): Response {
   const sharedCacheControl = cachePolicy.sharedMaxAgeSeconds > 0
     ? `public, s-maxage=${cachePolicy.sharedMaxAgeSeconds}`
     : 'no-store';
+  const headers = new Headers(metadataHeaders);
+  headers.set('Cache-Control', APPLAUSE_BROWSER_CACHE_CONTROL);
+  headers.set('Vercel-CDN-Cache-Control', sharedCacheControl);
+  headers.set('Vercel-Cache-Tag', cacheTag);
+  headers.set(APPLAUSE_ORIGIN_AGE_HEADER, String(cachePolicy.originAgeSeconds));
   return bodyResponse(body, {
     status: 200,
-    headers: {
-      'Cache-Control': APPLAUSE_BROWSER_CACHE_CONTROL,
-      'Vercel-CDN-Cache-Control': sharedCacheControl,
-      'Vercel-Cache-Tag': cacheTag,
-      [APPLAUSE_ORIGIN_AGE_HEADER]: String(cachePolicy.originAgeSeconds),
-    },
+    headers,
   }, head);
 }
 

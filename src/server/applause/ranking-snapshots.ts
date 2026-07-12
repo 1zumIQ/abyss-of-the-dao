@@ -5,7 +5,7 @@ import {
   type ApplauseCounts,
   type ApplausePeriods,
   type ApplauseRankingResponse,
-  type ApplauseWeeklyResponse,
+  type ApplauseWeeklySnapshot,
 } from '../../applause/contracts';
 import { getBeijingPeriods, getPreviousBeijingWeekId } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
@@ -21,7 +21,7 @@ const ACTIVE_CHARACTER_IDS = Object.freeze(
 );
 
 export interface ApplauseRankingSnapshots {
-  readWeekly(asOf: Date): Promise<ApplauseWeeklyResponse>;
+  readWeekly(asOf: Date): Promise<ApplauseWeeklySnapshot>;
   readFull(asOf: Date): Promise<ApplauseRankingResponse>;
 }
 
@@ -45,7 +45,7 @@ function fullFlightKey(periods: ApplausePeriods): string {
 }
 
 export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots {
-  private readonly weeklyFlights = new Map<string, Promise<ApplauseWeeklyResponse>>();
+  private readonly weeklyFlights = new Map<string, Promise<ApplauseWeeklySnapshot>>();
   private readonly fullFlights = new Map<string, Promise<ApplauseRankingResponse>>();
 
   constructor(
@@ -69,7 +69,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     return request;
   }
 
-  private async getWeeklyCache(weekId: string): Promise<ApplauseWeeklyResponse | undefined> {
+  private async getWeeklyCache(weekId: string): Promise<ApplauseWeeklySnapshot | undefined> {
     try {
       return await this.cache.getWeekly(weekId);
     } catch {
@@ -101,7 +101,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     }
   }
 
-  readWeekly(asOf: Date): Promise<ApplauseWeeklyResponse> {
+  readWeekly(asOf: Date): Promise<ApplauseWeeklySnapshot> {
     const periods = requireValidAsOf(asOf);
     return this.singleflight(this.weeklyFlights, periods.week, async () => {
       const weekly = await this.getWeeklyCache(periods.week);
@@ -124,7 +124,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
       } catch {
         // Historical Top N is optional. Current-week rankings remain authoritative.
       }
-      const snapshot: ApplauseWeeklyResponse = {
+      const snapshot: ApplauseWeeklySnapshot = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
         timezone: 'Asia/Shanghai',

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
@@ -10,7 +11,12 @@ import {
 } from './data-cleaner';
 import { loadExtractionConfig } from './extraction-config';
 import { scopeOverlayImagesToVersion } from './build-data';
+import { CONCRETE_VERSION_KEYS } from '../src/config/versions';
 import { AFFILIATIONS } from '../src/domain/character';
+import {
+  DATASET_INDEX_SCHEMA_VERSION,
+  type DatasetIndex,
+} from '../src/domain/datasetIndex';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/《道渊》4.9版本.json');
@@ -255,13 +261,9 @@ describe('real data build', () => {
       );
 
       const publicDataPath = path.join(testOutputRoot, 'public/data');
-      const datasetIndex = JSON.parse(fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/index.json'), 'utf8')) as {
-        schemaVersion: number;
-        sourceVersion: string;
-        generatedAt: string;
-        stats: ReturnType<typeof buildCharacterData>['stats'];
-        characters: Array<{ id: number; name: string; aliases: string[]; realmTier: string }>;
-      };
+      const datasetIndex = JSON.parse(
+        fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/index.json'), 'utf8'),
+      ) as DatasetIndex;
       const linCharacterFile = JSON.parse(
         fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/characters/2.json'), 'utf8'),
       ) as {
@@ -281,9 +283,13 @@ describe('real data build', () => {
         };
       };
       const manifest = fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/manifest.ts'), 'utf8');
+      const indexManifest = fs.readFileSync(
+        path.join(testOutputRoot, 'src/gen/datasets/index-manifest.ts'),
+        'utf8',
+      );
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
-      expect(datasetIndex.schemaVersion).toBe(1);
+      expect(datasetIndex.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
       expect(datasetIndex.sourceVersion).toBe('v52');
       expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
       expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
@@ -323,8 +329,32 @@ describe('real data build', () => {
         aliases: ['玉灵宫圣女', '空明幻体'],
         realmTier: linCharacterFile.character.realmTier,
       });
-      expect(manifest).toContain("v52: () => import('./v52/index.json')");
       expect(manifest).toContain(`${linEntry?.id}: () => import('./v52/characters/${linEntry?.id}.json')`);
+      expect(manifest).not.toContain('datasetIndexLoaders');
+      expect(manifest).not.toContain('export type DatasetIndex =');
+
+      const indexes = Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+        version,
+        JSON.parse(fs.readFileSync(
+          path.join(testOutputRoot, `src/gen/datasets/${version}/index.json`),
+          'utf8',
+        )) as DatasetIndex,
+      ])) as Record<(typeof CONCRETE_VERSION_KEYS)[number], DatasetIndex>;
+      const fingerprintTuples = CONCRETE_VERSION_KEYS.flatMap((version) => (
+        [...indexes[version].characters]
+          .sort((left, right) => left.id - right.id)
+          .map(({ id, name, realmTier }) => [version, id, name, realmTier])
+      ));
+      const expectedFingerprint = createHash('sha256')
+        .update(JSON.stringify(fingerprintTuples))
+        .digest('hex');
+      expect(indexManifest.match(/^export /gm)).toHaveLength(2);
+      expect(indexManifest).toContain(
+        `APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT = '${expectedFingerprint}'`,
+      );
+      for (const version of CONCRETE_VERSION_KEYS) {
+        expect(indexManifest).toContain(`${version}: () => import('./${version}/index.json')`);
+      }
 
       const loreIndex = JSON.parse(
         fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/lore/index.json'), 'utf8'),

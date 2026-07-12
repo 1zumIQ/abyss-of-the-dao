@@ -8,7 +8,7 @@ import {
   APPLAUSE_SCHEMA_VERSION,
   type ApplausePeriods,
   type ApplauseRankingResponse,
-  type ApplauseWeeklyResponse,
+  type ApplauseWeeklySnapshot,
 } from '../../applause/contracts';
 import {
   parseApplauseRankingResponse,
@@ -18,8 +18,9 @@ import {
 import { getApplausePeriodEndMs } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import type { ApplauseEnvironment } from './config';
+import { APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT } from '../../gen/datasets/index-manifest';
 
-export const APPLAUSE_RANKING_CACHE_VERSION = 'v1' as const;
+export const APPLAUSE_RANKING_CACHE_VERSION = 'v2' as const;
 const CACHE_TAG_ROOT = `applause-rankings:${APPLAUSE_RANKING_CACHE_VERSION}`;
 
 export const APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT = createHash('sha256')
@@ -39,13 +40,13 @@ export interface RuntimeCacheBoundary {
 }
 
 export interface ApplauseRankingSnapshotCache {
-  getWeekly(weekId: string): Promise<ApplauseWeeklyResponse | undefined>;
-  setWeekly(snapshot: ApplauseWeeklyResponse): Promise<void>;
+  getWeekly(weekId: string): Promise<ApplauseWeeklySnapshot | undefined>;
+  setWeekly(snapshot: ApplauseWeeklySnapshot): Promise<void>;
   getFull(periods: ApplausePeriods): Promise<ApplauseRankingResponse | undefined>;
   setFull(snapshot: ApplauseRankingResponse): Promise<void>;
 }
 
-type RankingSnapshot = ApplauseWeeklyResponse | ApplauseRankingResponse;
+type RankingSnapshot = ApplauseWeeklySnapshot | ApplauseRankingResponse;
 
 function isFullSnapshot(snapshot: RankingSnapshot): snapshot is ApplauseRankingResponse {
   return 'day' in snapshot.periods;
@@ -99,8 +100,14 @@ export function getApplauseWeeklyRankingCacheKey(
   environment: ApplauseEnvironment,
   weekId: string,
   registryFingerprint = APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT,
+  featuredTopDatasetFingerprint: string = APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT,
 ): string {
-  return `${cacheKeyPrefix(environment, registryFingerprint)}:weekly:${weekId}`;
+  return [
+    cacheKeyPrefix(environment, registryFingerprint),
+    'weekly',
+    `dataset-${featuredTopDatasetFingerprint}`,
+    weekId,
+  ].join(':');
 }
 
 export function getApplauseFullRankingCacheKey(
@@ -127,9 +134,12 @@ export function createVercelRuntimeRankingCache(options: {
   getRuntimeCache: () => RuntimeCacheBoundary;
   now?: () => number;
   registryFingerprint?: string;
+  featuredTopDatasetFingerprint?: string;
 }): ApplauseRankingSnapshotCache {
   const now = options.now ?? Date.now;
   const registryFingerprint = options.registryFingerprint ?? APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT;
+  const featuredTopDatasetFingerprint = options.featuredTopDatasetFingerprint
+    ?? APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT;
   let runtimeCache: RuntimeCacheBoundary | undefined;
 
   function resolveRuntimeCache(): RuntimeCacheBoundary {
@@ -182,6 +192,7 @@ export function createVercelRuntimeRankingCache(options: {
           options.environment,
           weekId,
           registryFingerprint,
+          featuredTopDatasetFingerprint,
         ));
         const snapshot = parseApplauseWeeklyResponse(value);
         return snapshot?.periods.week === weekId && isFresh(snapshot) ? snapshot : undefined;
@@ -196,6 +207,7 @@ export function createVercelRuntimeRankingCache(options: {
           options.environment,
           snapshot.periods.week,
           registryFingerprint,
+          featuredTopDatasetFingerprint,
         ),
         snapshot,
         'applause-weekly-rankings',
