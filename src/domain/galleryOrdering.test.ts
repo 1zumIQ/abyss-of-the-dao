@@ -46,6 +46,7 @@ function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderi
     query: '',
     shuffleSeed: 0x1234_5678,
     weeklyRanking: { state: 'ready', counts: completeCounts },
+    featuredTop: { state: 'ready', source: 'current', characterIds: [] },
     featuredColumnCount: 3,
     featureEnabled: true,
     ...overrides,
@@ -87,7 +88,7 @@ describe('gallery discovery ordering', () => {
     expect(ids(result).slice(0, 3)).toEqual([2, 4, 5]);
     expect(ids(result).slice(3)).toEqual(ids(randomOrder).filter((id) => !new Set([2, 4, 5]).has(id)));
     expect(new Set(ids(result)).size).toBe(candidates.length);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'current' });
     expect(result.appliedMode).toBe('random');
   });
 
@@ -112,7 +113,22 @@ describe('gallery discovery ordering', () => {
       '赵月',
       '周宁',
     ]);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 5 });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 5, source: 'current' });
+  });
+
+  it('caps a current-week fallback row at seven characters', () => {
+    const manyCandidates = Array.from({ length: 8 }, (_, index) => (
+      character(index + 21, `角色${index + 1}`, '金丹期')
+    ));
+    const counts = new Map(manyCandidates.map((item, index) => [item.id, 100 - index]));
+    const result = orderGalleryCharacters(manyCandidates, options({
+      weeklyRanking: { state: 'ready', counts },
+      featuredColumnCount: 12,
+    }));
+
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 7, source: 'current' });
+    expect(ids(result).slice(0, 7)).toEqual(manyCandidates.slice(0, 7).map(({ id }) => id));
+    expect(new Set(ids(result)).size).toBe(manyCandidates.length);
   });
 });
 
@@ -146,10 +162,54 @@ describe('gallery ranked ordering', () => {
     expect(result.featuredRow).toBeUndefined();
   });
 
-  it('keeps the featured-row marker when ranking an unfiltered gallery', () => {
+  it('keeps the current-week featured row when ranking an unfiltered gallery', () => {
     const result = orderGalleryCharacters(candidates, options({ mode: 'ranked' }));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3 });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'current' });
     expect(result.appliedMode).toBe('ranked');
+  });
+
+  it('pins the previous-week Top N before the remaining current-week ranked order', () => {
+    const counts = new Map([[1, 100], [2, 80], [3, 60], [4, 40], [5, 20], [6, 0]]);
+    const result = orderGalleryCharacters(candidates, options({
+      mode: 'ranked',
+      weeklyRanking: { state: 'ready', counts },
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        characterIds: [5, 3, 1],
+      },
+    }));
+
+    expect(ids(result)).toEqual([5, 3, 1, 2, 4, 6]);
+    expect(new Set(ids(result)).size).toBe(candidates.length);
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.appliedMode).toBe('ranked');
+  });
+
+  it('keeps current-week ranking but hides the first row when historical Top N is unavailable', () => {
+    const counts = new Map([[1, 20], [2, 50], [3, 10], [4, 40], [5, 30], [6, 0]]);
+    const ranked = orderGalleryCharacters(candidates, options({
+      mode: 'ranked',
+      weeklyRanking: { state: 'ready', counts },
+      featuredTop: { state: 'unavailable' },
+    }));
+    const rankedBaseline = orderGalleryCharacters(candidates, options({
+      mode: 'ranked',
+      weeklyRanking: { state: 'ready', counts },
+      featureEnabled: false,
+    }));
+    const discovery = orderGalleryCharacters(candidates, options({
+      weeklyRanking: { state: 'ready', counts },
+      featuredTop: { state: 'unavailable' },
+    }));
+    const discoveryBaseline = orderGalleryCharacters(candidates, options({ featureEnabled: false }));
+
+    expect(ids(ranked)).toEqual(ids(rankedBaseline));
+    expect(ranked.featuredRow).toBeUndefined();
+    expect(ranked.appliedMode).toBe('ranked');
+    expect(ids(discovery)).toEqual(ids(discoveryBaseline));
+    expect(discovery.featuredRow).toBeUndefined();
+    expect(discovery.appliedMode).toBe('random');
   });
 });
 

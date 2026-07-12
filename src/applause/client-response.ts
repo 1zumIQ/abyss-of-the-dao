@@ -1,8 +1,11 @@
 import {
+  APPLAUSE_FEATURED_TOP_LIMIT,
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   isNonNegativeSafeInteger,
   type ApplauseCounts,
+  type ApplauseFeaturedTop,
+  type ApplauseFeaturedTopByVersion,
   type ApplauseIncrement,
   type ApplausePeriods,
   type ApplausePostResponse,
@@ -12,11 +15,16 @@ import {
   type ApplauseWeeklyPeriods,
   type ApplauseWeeklyResponse,
 } from './contracts';
-import { getBeijingPeriods, periodsMatchInstant } from './periods';
+import {
+  getBeijingPeriods,
+  getPreviousBeijingWeekId,
+  periodsMatchInstant,
+} from './periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getApplauseCharacterById,
 } from './registry';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -80,9 +88,71 @@ function validateCompleteCharacterIds(characterIds: readonly number[]): boolean 
   });
 }
 
+function parseFeaturedTopCharacters(value: unknown): ApplauseWeeklyCharacter[] | null {
+  if (
+    !Array.isArray(value)
+    || value.length === 0
+    || value.length > APPLAUSE_FEATURED_TOP_LIMIT
+  ) return null;
+
+  const characters: ApplauseWeeklyCharacter[] = [];
+  const seenIds = new Set<number>();
+  for (const raw of value) {
+    const parsed = parseWeeklyCharacter(raw);
+    const registered = parsed && getApplauseCharacterById(parsed.characterId);
+    if (!parsed || registered?.status !== 'active' || seenIds.has(parsed.characterId)) return null;
+    seenIds.add(parsed.characterId);
+    characters.push(parsed);
+  }
+  return characters;
+}
+
+function parseFeaturedTop(
+  value: unknown,
+  currentWeekId: string,
+  previousWeekId: string,
+): ApplauseFeaturedTop | null {
+  if (!isPlainObject(value) || typeof value.state !== 'string') return null;
+  if (value.state === 'unavailable') {
+    return hasExactKeys(value, ['state']) ? { state: 'unavailable' } : null;
+  }
+  if (
+    value.state !== 'ready'
+    || !hasExactKeys(value, ['state', 'source', 'weekId', 'characters'])
+    || (value.source !== 'previous' && value.source !== 'current')
+    || typeof value.weekId !== 'string'
+    || value.weekId !== (value.source === 'previous' ? previousWeekId : currentWeekId)
+  ) return null;
+
+  const characters = parseFeaturedTopCharacters(value.characters);
+  if (!characters) return null;
+  return {
+    state: 'ready',
+    source: value.source,
+    weekId: value.weekId,
+    characters,
+  };
+}
+
+function parseFeaturedTopByVersion(
+  value: unknown,
+  currentWeekId: string,
+  previousWeekId: string,
+): ApplauseFeaturedTopByVersion | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, CONCRETE_VERSION_KEYS)) return null;
+
+  const featuredTopByVersion = {} as ApplauseFeaturedTopByVersion;
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const featuredTop = parseFeaturedTop(value[version], currentWeekId, previousWeekId);
+    if (!featuredTop) return null;
+    featuredTopByVersion[version] = featuredTop;
+  }
+  return featuredTopByVersion;
+}
+
 export function parseApplauseWeeklyResponse(value: unknown): ApplauseWeeklyResponse | null {
   if (!isPlainObject(value) || !hasExactKeys(value, [
-    'schemaVersion', 'asOf', 'timezone', 'periods', 'characters',
+    'schemaVersion', 'asOf', 'timezone', 'periods', 'characters', 'featuredTopByVersion',
   ])) return null;
   const authorityAtMs = parseCanonicalIsoTimestamp(value.asOf);
   if (
@@ -93,6 +163,12 @@ export function parseApplauseWeeklyResponse(value: unknown): ApplauseWeeklyRespo
   ) return null;
   const periods = parseWeeklyPeriods(value.periods, authorityAtMs);
   if (!periods) return null;
+  const featuredTopByVersion = parseFeaturedTopByVersion(
+    value.featuredTopByVersion,
+    periods.week,
+    getPreviousBeijingWeekId(new Date(authorityAtMs)),
+  );
+  if (!featuredTopByVersion) return null;
 
   const seenIds = new Set<number>();
   const characters: ApplauseWeeklyCharacter[] = [];
@@ -111,6 +187,7 @@ export function parseApplauseWeeklyResponse(value: unknown): ApplauseWeeklyRespo
     timezone: 'Asia/Shanghai',
     periods,
     characters,
+    featuredTopByVersion,
   };
 }
 

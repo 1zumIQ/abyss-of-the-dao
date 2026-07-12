@@ -13,6 +13,7 @@ import {
 } from '../../applause/contracts';
 import { getBeijingPeriods } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
+import { CONCRETE_VERSION_KEYS } from '../../config/versions';
 import {
   createVercelRuntimeRankingCache,
   getApplauseFullRankingCacheKey,
@@ -40,6 +41,18 @@ function weeklySnapshot(asOf = AS_OF): ApplauseWeeklyResponse {
       characterId,
       week: index,
     })),
+    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+      version,
+      {
+        state: 'ready' as const,
+        source: 'current' as const,
+        weekId: periods.week,
+        characters: [{
+          characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+          week: 0,
+        }],
+      },
+    ])) as ApplauseWeeklyResponse['featuredTopByVersion'],
   };
 }
 

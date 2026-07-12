@@ -13,6 +13,7 @@ import { resetPrefetchedRoutes } from '../navigation/prefetch';
 import { ApplauseStore } from '../applause/client-store';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { getBeijingPeriods } from '../applause/periods';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import { ApplauseProvider } from './ApplauseProvider';
 import type { GalleryFeaturedRow } from '../domain/galleryOrdering';
 
@@ -117,6 +118,7 @@ jest.mock('./VirtualizedCharacterGrid', () => ({
       data-freeze-measurements={freezeMeasurements ? 'true' : 'false'}
       data-featured-state={featuredRow?.state ?? 'hidden'}
       data-featured-count={featuredRow?.state === 'ready' ? featuredRow.count : undefined}
+      data-featured-source={featuredRow?.state === 'ready' ? featuredRow.source : undefined}
     >
       <li>
         <button type="button" data-testid="measure-grid-2" onClick={() => onColumnCountChange?.(2)}>
@@ -269,31 +271,53 @@ function renderGallery(
 
 const APPLAUSE_TEST_NOW = Date.parse('2026-07-10T12:00:00.000Z');
 
-function createTestApplauseStore(activeFetch: typeof fetch): ApplauseStore {
+function createTestApplauseStore(
+  activeFetch: typeof fetch,
+  now = APPLAUSE_TEST_NOW,
+): ApplauseStore {
   return new ApplauseStore({
     fetch: activeFetch,
-    wallNow: () => APPLAUSE_TEST_NOW,
+    wallNow: () => now,
     monoNow: () => 0,
     setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
     clearTimeout: (timer) => globalThis.clearTimeout(timer),
   });
 }
 
-function createWeeklyRankingStore(counts: ReadonlyMap<number, number>): ApplauseStore {
+function createWeeklyRankingStore(
+  counts: ReadonlyMap<number, number>,
+  featuredTopState: 'ready' | 'unavailable' = 'ready',
+  now = APPLAUSE_TEST_NOW,
+): ApplauseStore {
+  const weekId = getBeijingPeriods(new Date(now)).week;
   const body = {
     schemaVersion: 1,
-    asOf: new Date(APPLAUSE_TEST_NOW).toISOString(),
+    asOf: new Date(now).toISOString(),
     timezone: 'Asia/Shanghai',
-    periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
+    periods: { week: weekId },
     characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
       characterId: character.characterId,
       week: counts.get(character.characterId) ?? 0,
     })),
+    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+      version,
+      featuredTopState === 'ready'
+        ? {
+          state: 'ready',
+          source: 'current',
+          weekId,
+          characters: [{
+            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+            week: counts.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId) ?? 0,
+          }],
+        }
+        : { state: 'unavailable' },
+    ])),
   };
   return createTestApplauseStore(jest.fn(async () => new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
-  })) as typeof fetch);
+  })) as typeof fetch, now);
 }
 
 describe('GalleryClient', () => {
@@ -366,6 +390,57 @@ describe('GalleryClient', () => {
       '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=ranked',
       { scroll: false },
     );
+  });
+
+  it('shows the historical Top N fallback toast only for an active ranked gallery', async () => {
+    window.history.replaceState({}, '', '/v51?sort=ranked');
+    const store = createWeeklyRankingStore(new Map([
+      [lin.id, 30],
+      [han.id, 20],
+      [qiao.id, 10],
+    ]), 'unavailable');
+
+    renderGallery(undefined, store);
+
+    await waitFor(() => {
+      expect(screen.getByText('上周 Top N 暂不可用，已按本周排序')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
+  });
+
+  it('does not show the historical Top N fallback toast in discovery', async () => {
+    const store = createWeeklyRankingStore(new Map([
+      [lin.id, 30],
+      [han.id, 20],
+      [qiao.id, 10],
+    ]), 'unavailable');
+
+    renderGallery(undefined, store);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
+    });
+    expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
+  });
+
+  it('shows the historical Top N fallback toast at most once per document week across remounts', async () => {
+    window.history.replaceState({}, '', '/v51?sort=ranked');
+    const store = createWeeklyRankingStore(new Map([
+      [lin.id, 30],
+      [han.id, 20],
+      [qiao.id, 10],
+    ]), 'unavailable', APPLAUSE_TEST_NOW + 7 * 24 * 60 * 60 * 1_000);
+    const first = renderGallery(undefined, store);
+
+    await screen.findByText('上周 Top N 暂不可用，已按本周排序');
+    first.unmount();
+
+    renderGallery(undefined, store);
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
+    });
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
   });
 
   it('promotes one measured weekly row in discovery without duplicating the random tail', async () => {
@@ -630,7 +705,7 @@ describe('GalleryClient', () => {
     });
   });
 
-  it('freezes weekly ordering and modal sequence until the opening modal closes', async () => {
+  it('keeps weekly ordering independent from a full-ranking refresh during modal transitions', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=ranked');
     const initialCounts = new Map([
@@ -652,6 +727,15 @@ describe('GalleryClient', () => {
         characterId,
         week: initialCounts.get(characterId) ?? 0,
       })),
+      featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+        version,
+        {
+          state: 'ready',
+          source: 'current',
+          weekId: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week,
+          characters: [{ characterId: lin.id, week: initialCounts.get(lin.id) ?? 0 }],
+        },
+      ])),
     };
     const fullAsOf = new Date(APPLAUSE_TEST_NOW).toISOString();
     const full = {
@@ -692,8 +776,8 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
     await waitFor(() => {
-      expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
-      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '林若悠|韩立|乔梦玉');
+      expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
+      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '乔梦玉|林若悠|韩立');
     });
   });
 

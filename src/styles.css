@@ -1605,7 +1605,8 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  gap: 0.25rem;
+  padding-inline: 0.125rem;
   color: rgba(228, 200, 120, 0.88);
   /* Soft page-bg halo follows the flame silhouette (no rectangular patch). */
   background: transparent;
@@ -1623,6 +1624,14 @@ img {
   height: 0.875rem;
   fill: currentColor;
   stroke-width: 1.75;
+}
+
+.c-character-virtual-grid__featured-label-text {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .c-character-card {
@@ -6296,6 +6305,7 @@ img {
   height: 1.75rem;
 }
 
+.c-gallery-toast,
 .c-share-toast {
   position: fixed;
   top: 1.5rem;

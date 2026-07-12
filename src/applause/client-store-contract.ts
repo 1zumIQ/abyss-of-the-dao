@@ -1,4 +1,9 @@
-import type { ApplauseCounts, ApplausePeriodKey, ApplausePeriods } from './contracts';
+import type {
+  ApplauseCounts,
+  ApplauseFeaturedTopByVersion,
+  ApplausePeriodKey,
+  ApplausePeriods,
+} from './contracts';
 import type { ApplauseRankedCount, ApplauseRankings } from './ranking';
 import type { ApplauseQuotaSnapshot } from './quota';
 
@@ -34,6 +39,7 @@ export type ApplauseWeeklyRankingSnapshot = {
   weekId?: string;
   counts?: ReadonlyMap<number, number>;
   rankings?: ReadonlyMap<number, ApplauseRankedCount>;
+  featuredTopByVersion?: Readonly<ApplauseFeaturedTopByVersion>;
   authorityAtMs?: number;
   freshDeadlineMono?: number;
   boundaryDeadlineMono?: number;

@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../applause/client-store';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import { ApplauseProvider } from './ApplauseProvider';
 import { CharacterCardApplausePill } from './CharacterCardApplausePill';
 
@@ -10,15 +11,28 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
   const env: ApplauseClientEnvironment = {
     fetch: jest.fn(async () => {
       const asOf = new Date(wallNow).toISOString();
+      const weekId = getBeijingPeriods(new Date(asOf)).week;
       return new Response(JSON.stringify({
         schemaVersion: 1,
         asOf,
         timezone: 'Asia/Shanghai',
-        periods: { week: getBeijingPeriods(new Date(asOf)).week },
+        periods: { week: weekId },
         characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
           characterId: character.characterId,
           week: character.characterId === rankedCharacterId ? 10 : 0,
         })),
+        featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+          version,
+          {
+            state: 'ready',
+            source: 'current',
+            weekId,
+            characters: [{
+              characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+              week: 0,
+            }],
+          },
+        ])),
       }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },

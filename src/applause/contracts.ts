@@ -1,3 +1,5 @@
+import type { ConcreteVersionKey } from '../config/versions';
+
 export const APPLAUSE_SCHEMA_VERSION = 1 as const;
 export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
 // A successful applause write must be observable through the complete
@@ -12,6 +14,7 @@ export const APPLAUSE_QUOTA_POLICY = 'applause-day' as const;
 export const APPLAUSE_DAILY_QUOTA_THRESHOLD = 200;
 export const APPLAUSE_DAILY_QUOTA_MAX_APPLIED = 399;
 export const APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS = 86_400;
+export const APPLAUSE_FEATURED_TOP_LIMIT = 7;
 
 export const APPLAUSE_PERIOD_KEYS = ['day', 'week', 'month', 'year'] as const;
 export type ApplausePeriodKey = (typeof APPLAUSE_PERIOD_KEYS)[number];
@@ -35,12 +38,28 @@ export type ApplauseWeeklyCharacter = {
   week: number;
 };
 
+export type ApplauseFeaturedTopSource = 'previous' | 'current';
+
+export type ApplauseFeaturedTop =
+  | {
+    state: 'ready';
+    source: ApplauseFeaturedTopSource;
+    weekId: string;
+    characters: ApplauseWeeklyCharacter[];
+  }
+  | {
+    state: 'unavailable';
+  };
+
+export type ApplauseFeaturedTopByVersion = Record<ConcreteVersionKey, ApplauseFeaturedTop>;
+
 export type ApplauseWeeklyResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
   timezone: 'Asia/Shanghai';
   periods: ApplauseWeeklyPeriods;
   characters: ApplauseWeeklyCharacter[];
+  featuredTopByVersion: ApplauseFeaturedTopByVersion;
 };
 
 export type ApplauseRankingCharacter = {

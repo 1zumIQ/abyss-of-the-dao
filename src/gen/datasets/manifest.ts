@@ -9,7 +9,7 @@ export type DatasetIndex = {
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: CharacterData['stats'];
-  characters: Array<{ id: number; name: string; aliases: string[] }>;
+  characters: Array<{ id: number; name: string; aliases: string[]; realmTier: CharacterRecord['realmTier'] }>;
 };
 
 export type DatasetCharacterFile = {

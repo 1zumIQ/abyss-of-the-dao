@@ -260,7 +260,7 @@ describe('real data build', () => {
         sourceVersion: string;
         generatedAt: string;
         stats: ReturnType<typeof buildCharacterData>['stats'];
-        characters: Array<{ id: number; name: string; aliases: string[] }>;
+        characters: Array<{ id: number; name: string; aliases: string[]; realmTier: string }>;
       };
       const linCharacterFile = JSON.parse(
         fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/characters/2.json'), 'utf8'),
@@ -271,6 +271,7 @@ describe('real data build', () => {
           id: number;
           name: string;
           aliases: string[];
+          realmTier: string;
           image: string;
           imageOg?: string;
           imageThumb?: string;
@@ -320,6 +321,7 @@ describe('real data build', () => {
         id: linCharacterFile.character.id,
         name: '林若悠',
         aliases: ['玉灵宫圣女', '空明幻体'],
+        realmTier: linCharacterFile.character.realmTier,
       });
       expect(manifest).toContain("v52: () => import('./v52/index.json')");
       expect(manifest).toContain(`${linEntry?.id}: () => import('./v52/characters/${linEntry?.id}.json')`);

@@ -4,6 +4,7 @@ import { ApplauseStore, type ApplauseClientEnvironment } from '../applause/clien
 import { APPLAUSE_FULL_CHAIN_FRESH_MS, type ApplauseCounts } from '../applause/contracts';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider, useApplauseCharacterConsumer } from './ApplauseProvider';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
@@ -65,6 +66,15 @@ function rankingResponses() {
       timezone: 'Asia/Shanghai',
       periods: { week: periods.week },
       characters: characters.map(({ characterId, counts }) => ({ characterId, week: counts.week })),
+      featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+        version,
+        {
+          state: 'ready',
+          source: 'current',
+          weekId: periods.week,
+          characters: [{ characterId: target.characterId, week: targetCounts.week }],
+        },
+      ])),
     },
     full: {
       schemaVersion: 1,

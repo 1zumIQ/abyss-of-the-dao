@@ -7,10 +7,12 @@ import {
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseCounts,
+  type ApplauseFeaturedTopByVersion,
   type ApplauseIncrement,
   type ApplausePeriodKey,
   type ApplausePeriods,
 } from './contracts';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
@@ -241,6 +243,26 @@ function addSafely(base: number | undefined, delta: number): number | undefined 
   if (base === undefined) return undefined;
   const result = base + delta;
   return Number.isSafeInteger(result) ? result : Number.MAX_SAFE_INTEGER;
+}
+
+function mergeFeaturedTopByVersion(
+  current: ApplauseWeeklyRankingSnapshot,
+  weekId: string,
+  incoming: ApplauseFeaturedTopByVersion,
+): ApplauseFeaturedTopByVersion {
+  if (current.weekId !== weekId || !current.featuredTopByVersion) return incoming;
+
+  const merged = {} as ApplauseFeaturedTopByVersion;
+  for (const version of CONCRETE_VERSION_KEYS) {
+    const next = incoming[version];
+    const previous = current.featuredTopByVersion[version];
+    // A prior successful historical row stays visible through a failed
+    // revalidation of that optional source, until the current week expires.
+    merged[version] = next.state === 'unavailable' && previous.state === 'ready'
+      ? previous
+      : next;
+  }
+  return merged;
 }
 
 export class ApplauseStore implements ApplauseStorePort {
@@ -1297,7 +1319,12 @@ export class ApplauseStore implements ApplauseStorePort {
             revisions.get(character.characterId) ?? 0,
           );
         }
-        this.publishNewerWeeklySnapshot(counts, parsed.periods.week, freshness);
+        this.publishNewerWeeklySnapshot(
+          counts,
+          parsed.periods.week,
+          freshness,
+          parsed.featuredTopByVersion,
+        );
         this.scheduleWeekBoundary();
         return;
       }
@@ -1322,6 +1349,7 @@ export class ApplauseStore implements ApplauseStorePort {
     counts: ReadonlyMap<number, number>,
     weekId: string,
     freshness: Freshness,
+    featuredTopByVersion: ApplauseFeaturedTopByVersion,
   ): void {
     const current = this.weeklyRankingSnapshot;
     const currentAuthorityAtMs = current.authorityAtMs;
@@ -1350,14 +1378,17 @@ export class ApplauseStore implements ApplauseStorePort {
       weekId,
       counts: mergedCounts,
       rankings: rankApplauseDimension(mergedCounts),
+      featuredTopByVersion: mergeFeaturedTopByVersion(
+        current,
+        weekId,
+        featuredTopByVersion,
+      ),
       authorityAtMs: freshness.authorityAtMs,
       freshDeadlineMono: freshness.periodDeadlinesMono.week,
       boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
     });
-    // A newer full ranking can project a newer weekly snapshot while the
-    // existing weekly timer still points at the old deadline. Re-arm here so
-    // the active Gallery keeps its own revalidation ownership after a
-    // Popover closes.
+    // Re-arm after every newer weekly snapshot so the active Gallery retains
+    // ownership of its next revalidation independently from full rankings.
     this.weeklyReadRetryBlocked = false;
     this.scheduleWeeklyRefresh();
   }
@@ -1451,6 +1482,7 @@ export class ApplauseStore implements ApplauseStorePort {
       weekId,
       counts,
       rankings: rankApplauseDimension(counts),
+      featuredTopByVersion: current.featuredTopByVersion,
       authorityAtMs: Math.max(current.authorityAtMs ?? 0, freshness.authorityAtMs),
       freshDeadlineMono: current.freshDeadlineMono,
       boundaryDeadlineMono: current.boundaryDeadlineMono,
@@ -1595,16 +1627,6 @@ export class ApplauseStore implements ApplauseStorePort {
 
         this.publishNewerFullRankingSnapshot(counts, parsed.periods, freshness);
 
-        if (freshness.periodBoundaryDeadlinesMono.week > this.env.monoNow()) {
-          this.publishNewerWeeklySnapshot(
-            new Map(parsed.characters.map((character) => [
-              character.characterId,
-              character.counts.week,
-            ])),
-            parsed.periods.week,
-            freshness,
-          );
-        }
         this.scheduleWeekBoundary();
         return;
       }

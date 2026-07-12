@@ -1,8 +1,10 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
+import { CONCRETE_VERSION_KEYS } from '../../config/versions';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
+  type ApplauseWeeklyResponse,
 } from '../../applause/contracts';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
@@ -21,6 +23,23 @@ const QUOTA = {
   redisNowMs: NOW.getTime(),
   resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
 };
+
+function currentFeaturedTopByVersion(
+  weekId: string,
+): ApplauseWeeklyResponse['featuredTopByVersion'] {
+  return Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+    version,
+    {
+      state: 'ready',
+      source: 'current',
+      weekId,
+      characters: [{
+        characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+        week: 5,
+      }],
+    },
+  ])) as ApplauseWeeklyResponse['featuredTopByVersion'];
+}
 
 function writePost(
   body: string,
@@ -48,6 +67,13 @@ function runtime(options: {
       id,
       id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
     ])),
+    readWeeklyRankingPair: async (ids) => ({
+      current: new Map(ids.map((id) => [
+        id,
+        id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
+      ])),
+      previous: new Map(ids.map((id) => [id, 0])),
+    }),
     readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
     readQuota: async () => QUOTA,
     apply: async (increments) => ({
@@ -108,6 +134,9 @@ describe('applause API handlers', () => {
     expect(body.characters[0]).not.toHaveProperty('rank');
     expect(body.characters[0]).not.toHaveProperty('badgeTier');
     expect(body.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
+    expect(body.featuredTopByVersion.v52).toEqual(expect.objectContaining({
+      state: 'ready', source: 'current', weekId: '2026-W28',
+    }));
     expect(body.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
       [...body.characters.map((item: { characterId: number }) => item.characterId)].sort((a, b) => a - b),
     );
@@ -122,6 +151,7 @@ describe('applause API handlers', () => {
       timezone: 'Asia/Shanghai' as const,
       periods,
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
+      featuredTopByVersion: currentFeaturedTopByVersion(periods.week),
     }));
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
@@ -146,6 +176,7 @@ describe('applause API handlers', () => {
       timezone: 'Asia/Shanghai' as const,
       periods: { week: '2026-W28' },
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
+      featuredTopByVersion: currentFeaturedTopByVersion('2026-W28'),
     });
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),

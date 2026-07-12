@@ -41,6 +41,15 @@ export function getBeijingPeriods(date: Date): ApplausePeriods {
   };
 }
 
+/** Returns the ISO week immediately preceding the Beijing-local week containing `date`. */
+export function getPreviousBeijingWeekId(date: Date): string {
+  const timestampMs = date.getTime();
+  if (!Number.isFinite(timestampMs)) {
+    throw new Error('Invalid applause period date');
+  }
+  return getBeijingPeriods(new Date(timestampMs - 7 * DAY_MS)).week;
+}
+
 function parseDateParts(value: string): { year: number; month: number; day: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
@@ -101,4 +110,3 @@ export function periodsMatchInstant(periods: ApplausePeriods, timestampMs: numbe
   const expected = getBeijingPeriods(new Date(timestampMs));
   return APPLAUSE_PERIOD_KEYS.every((period) => periods[period] === expected[period]);
 }
-

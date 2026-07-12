@@ -114,7 +114,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 
 初始取数按数据层级决定：
 
-- 任何实际人物卡片、独立详情、嵌入人物页或人物弹窗 consumer 挂载时，都只确保一份轻量周榜 `GET /api/v1/characters/applause/rankings/weekly`；卡片、按钮、周榜徽标以及从列表打开的弹窗共享这份本周基准。
+- 任何实际人物卡片、独立详情、嵌入人物页或人物弹窗 consumer 挂载时，都只确保一份轻量周榜 `GET /api/v1/characters/applause/rankings/weekly`；卡片、按钮、周榜徽标以及从列表打开的弹窗共享其本周全量基准。该单一响应还携带每个支持版本的 featured Top 状态：`ready` 时含来源 `previous | current`、对应 `weekId` 与最多 7 位人物，`unavailable` 则明确表示历史首行不能使用。Gallery 复用它，不新增第二次榜单请求。
 - consumer 每次挂载时检查周榜快照：从未成功读取、已进入最后 `4s` delivery headroom 或跨界时发起一次新请求，仍可安全复用时直接复用。筛选、排序、搜索、虚拟卡片挂载/卸载和滚动不得触发新请求。
 - 多个 consumer 同时挂载或路由快速往返时共享同一个周榜在途 Promise；只要仍有活跃 consumer，document 级单一计时器会在共享缓存最多 `11s` 的窗口结束时发起一次 revalidate。隐藏页暂停，读取失败不自动重试。北京时间自然周边界仍是例外：仍有 consumer 时旧周基准立即失效，并只发起一次新周请求。
 - 完整五维榜单 `GET /api/v1/characters/applause/rankings` 不在首屏、hover、focus、触摸意图或 Provider 挂载时预取；只有用户实际打开任一热度统计 Popover 且完整快照缺失、进入 delivery headroom 或跨界时才按需请求。Popover 保持打开时也复用同一个 document 级单一计时器在共享缓存窗口结束时 revalidate；关闭即停止。
@@ -135,18 +135,18 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 人物选择管线必须拆成可复用的候选裁剪、搜索相关性、周榜快照、稳定随机、排序策略和响应式分行阶段，不得把规则堆回单一 `.filter(...).sort(...)` 链。搜索只按现有优先级生成相关性；性别、世界、境界、势力和收藏只裁剪候选集，不参与相关性计分。
 - 每个浏览器 document 创建一次随机 seed，并以非枚举 document 属性而不是模块变量、组件状态或 Web Storage 保存；完整刷新或新开标签页生成新 seed。同一 document 内的搜索、筛选、排序切换、窗口尺寸变化、打开或关闭 modal 及返回 gallery 都复用该 seed，候选人物的随机相对顺序不得反复变化。
 - “存在搜索或筛选”统一定义为：`normalizeSearchQuery(query)` 非空，或人物性别、世界、境界、势力任一不是默认值，或“仅看收藏”开启；纯空白查询不算搜索。切换数据版本、切换立绘偏好、打开或关闭 modal 不属于该条件。搜索或筛选与首行热榜及其视觉框选严格互斥。
-- 无搜索和筛选时，`discovery` 的完整响应式首行按 `本周点赞数降序 → 境界从低到高 → 中文名 zh-CN 升序 → characterId 升序` 选择；未知境界排在已知境界之后，本周零赞人物作为合法并列项继续补满一行。第二行起使用当前 document seed 的稳定随机顺序。
-- 首行人物数不是固定 Top N，而是当前 gallery 网格实际一行的列数。响应式列数、首行骨架数量、热榜抽取和虚拟行分组必须复用同一网格模型；窗口尺寸改变只允许按新列数重组首行，不能重新生成随机 seed。SSR/未测量阶段必须输出一条 CSS 响应式骨架而不是一张全宽巨型卡片；测量后才收敛为精确列数。
+- 无搜索和筛选时，`discovery` 的完整响应式首行使用当前版本 resolved featured Top：上一周该版本任一人物有赞时按上一周 `点赞数降序 → 境界从低到高 → 中文名 zh-CN 升序 → characterId 升序`；若上一周该版本全员为零或字段不存在，则回退同规则的本周 Top。第二行起使用当前 document seed 的稳定随机顺序。
+- 首行人物数不是固定 Top N，而是 `min(当前 gallery 网格实际列数, 7, 候选数)`。响应式列数、首行骨架数量、Top 抽取和虚拟行分组必须复用同一网格模型；窗口尺寸改变只允许按新列数重组首行，不能重新生成随机 seed。SSR/未测量阶段必须输出一条 CSS 响应式骨架而不是一张全宽巨型卡片；测量后才收敛为精确列数。
 - 存在搜索或筛选时，`discovery` 对裁剪后的全部候选使用稳定随机顺序，不展示首行热榜、热榜标签或首行骨架。
 - `ranked` 对全部候选固定使用 `搜索相关性 → 本周点赞数降序 → 境界从低到高 → 中文名 zh-CN 升序 → characterId 升序`。无搜索词时所有人物相关性相同；筛选条件仍只裁剪候选，不增加排序权重。
-- 无搜索和筛选的 `ranked` 首行与 `discovery` 使用同一组真实周榜人物并保留热榜框选，第二行起继续执行完整排序；存在搜索或筛选时即使处于 `ranked`，也不展示首行热榜或框选。
+- 无搜索和筛选的 `ranked` 首行与 `discovery` 使用同一组 resolved featured Top 并保留框选；首行人物从本周完整 ranked 数组中移除，第二行起对剩余人物继续执行本周完整排序。存在搜索或筛选时即使处于 `ranked`，也不展示首行或框选。
 - 热榜首行不是独立推荐区、sticky 区或永久保留区。它只是最终 gallery 顺序中的第 0 个普通虚拟行，与其余行共同滚动、挂载、卸载，并进入同一 modal 前后人物序列。
-- 周榜就绪后，首行使用一个连续的克制细框包住整行，而不是逐卡加框。上边框嵌入小尺寸 `Flame + 本周热榜` 标签；使用低饱和暖金、轻微内描边和既有墨黑偏绿背景，不使用渐变、动画、明显发光或额外占行标题。ready 行只暴露一个名称为“本周热榜，共 N 位人物”的 group；可见标签对读屏隐藏，避免重复播报。
-- 无可用周榜快照且当前视图允许首行热榜时，首行显示整行 skeleton，不显示热榜框、标签或热榜语义。SSR 尚无 document seed 时只输出该响应式骨架；hydration 取得 seed 后，第二行起才可立即展示稳定随机候选区。未测量时骨架保持单一视觉行，测量后使用精确列数。存在搜索或筛选时不显示该 skeleton；loading 行对读屏隐藏，列表使用 `aria-busy`。
-- 周榜仍在加载时启用 `ranked`，必须保留当前 skeleton 与稳定随机候选顺序，不得先应用缺少周赞的半套排序。完整快照只触发一次原子切换。
-- 周榜只接受一次完整批量响应生成的不可变 `characterId → weekCount` 快照。响应未完整验证前不得部分应用，也不得把 unknown 当作 `0`；验证完成后才一次性从随机候选区抽出实际首行 Top N，随机尾部不重复这些人物且保持剩余人物原相对顺序。`ranked` 同样只能基于这份完整快照一次性生成最终顺序。
-- 周榜读取失败、超时或响应不完整时，立即移除首行 skeleton，按当前 document seed 展示全部候选的稳定随机顺序，并移除热榜框与标签。若用户请求了 `ranked`，URL 与 switch 仍保持请求状态并标记“本周热度暂不可用”，但不得伪装成已经完成排序；同一 document 不由计时器自动重试。malformed/incomplete `200`、网络错误或超时可由之后显式重新开启或 consumer 重新挂载触发请求；`429 / 403 / 503` 必须先服从读取或服务 cooldown，排序按钮和 consumer 都不能绕过它。
-- 乐观点击只更新按钮反馈中的本周数字，不得修改周榜快照、徽标、首行或 gallery 顺序。POST 成功在已有同周 `ready` 完整周榜基线上可单调 patch 该人物 week 并整图重算 rank，从而更新徽标与 Gallery；无基线时仍只改按钮数字，直到下一次成功的 `/rankings/weekly` 或含完整周维度的 `/rankings`。
+- 周榜就绪后，首行使用一个连续的克制细框包住整行，而不是逐卡加框。上边框嵌入小尺寸 `Flame + 上周 Top N` 或 `Flame + 本周 Top N` 标签；使用低饱和暖金、轻微内描边和既有墨黑偏绿背景，不使用渐变、动画、明显发光或额外占行标题。ready 行只暴露一个名称为“上周 Top N，共 N 位人物”或“本周 Top N，共 N 位人物”的 group；可见标签对读屏隐藏，避免重复播报。
+- 尚无本周全量 Map 且当前视图允许首行时，首行显示整行 skeleton，不显示框、标签或 Top 语义。SSR 尚无 document seed 时只输出该响应式骨架；hydration 取得 seed 后，第二行起才可立即展示稳定随机候选区。未测量时骨架保持单一视觉行，测量后使用精确列数及 7 位上限。存在搜索或筛选时不显示该 skeleton；loading 行对读屏隐藏，列表使用 `aria-busy`。本周 Map ready 但当前版本 featured Top 为 `unavailable` 时，不重新显示骨架。
+- 周榜仍在加载时启用 `ranked`，必须保留当前 skeleton 与稳定随机候选顺序，不得先应用缺少本周数据的半套排序。本周 Map ready 后才触发一次原子切换；当前版本 featured Top 为 `ready` 时同时应用首行，为 `unavailable` 时应用无首行的降级分支。
+- 周榜只接受一次完整批量响应生成的不可变本周 `characterId → weekCount` Map，加上每个支持版本的 featured Top 状态。响应未完整验证前不得部分应用，也不得把 unknown 当作 `0`；本周 Map 完整验证后才一次性应用排序。当前版本 `ready` 时抽出实际首行 Top N；`discovery` 的随机尾部不重复这些人物且保持剩余人物原相对顺序；`ranked` 的本周排序尾部同样不得重复首行人物。`unavailable` 不是 partial top，不能把缺项当成 0 或当前周回退。
+- 本周 Map 读取失败、超时或响应不完整时，立即移除首行 skeleton，按当前 document seed 展示全部候选的稳定随机顺序，并移除框与标签。若用户请求了 `ranked`，URL 与 switch 仍保持请求状态并标记“本周热度暂不可用”，但不得伪装成已经完成排序。若本周 Map 有效但当前版本 resolved featured Top 读取失败，则 `ranked` 继续按本周完整排序而不显示首行，并在该 document / 自然周仅 toast 一次“上周 Top N 暂不可用，已按本周排序”；`discovery` 安静地显示稳定随机。已成功取得的同周 Top 在后台刷新失败时保留至周边界。malformed/incomplete `200`、网络错误或超时可由之后显式重新开启或 consumer 重新挂载触发请求；`429 / 403 / 503` 必须先服从读取或服务 cooldown，排序按钮和 consumer 都不能绕过它。
+- 乐观点击只更新按钮反馈中的本周数字。POST 成功在已有同周 `ready` 完整周榜基线上可单调 patch 该人物 week 并整图重算本周 ranked 与徽标；本周 Top N 回退源也立即重算，上一周 Top N 作为历史快照保持不变。无基线时仍只改按钮数字，直到下一次成功的 `/rankings/weekly` 或含完整周维度的 `/rankings`。
 - 切换模式、快照到达、读取失败和响应式首行重组都不得自动改变窗口滚动位置；用户需要查看榜首时使用已有“返回顶部”按钮。ready 首行增加的视觉 chrome 必须计入第 0 个虚拟行 estimate，在 chrome 加入/移除和 frozen modal background 重挂载时保持同一几何来源，不得与下一行重叠或持续抖动。
 - 周榜响应必须携带与 `asOf` 一致的北京时间 `weekId`。到达该周结束边界时立即废弃旧周按钮基准和周榜快照；若任一 applause consumer 仍挂载则只读取一次新周快照，并严格复用上述 skeleton、稳定随机、失败降级与原子切换契约。这是周期校准，不是轮询。
 
@@ -629,7 +629,7 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 五项统计记录各自的 period ID 与最近权威时间。相同 period ID 只接受不减值；period ID 改变时，仅当响应 `asOf/appliedAt` 晚于当前权威时间才替换对应周期值。POST 权威响应优先于更旧 GET。
 - 合并与展示分离：GET/POST 中的 total 始终按 total 单调规则处理；某周期响应的 period ID 若在服务器时间锚点上已经结束，只能作为历史快照丢弃，不能替换当前标签。仍有效的 week/month/year 可逐项合并，不因 day 已跨界而整包丢弃；已有更新的当前周期值继续保留。
 - 两个榜单 GET 即使乱序到达也按上述规则合并按钮基准；不得因为请求完成顺序直接覆盖状态。周榜仅当 `asOf` 严格新于本地 `authorityAtMs` 时合入：若 `weekId` 相同且本地已有 counts，则对每个 `characterId` 取 `max(incoming, local)` 后再整图重算 rank（保护 POST patch 抬高的计数，并保留本地多出的未知竞争者 ID）；`weekId` 不同则整包替换为 incoming。完整五维排名同理：仅更权威时间可合入；四维 period ID 均相同时逐人逐维 max 后重算，任一 period 切换则整包替换。不得用两个残缺响应拼接出全员榜。
-- GET 失败不能清除同一当前周已有成功 GET 或 POST 的按钮数字；反馈中的 `—` 只用于当前周从未获得任何服务端权威值的情况。周榜 GET 失败必须把无旧快照的周榜状态设为 failed，使 gallery 移除首行 skeleton、热榜框与标签并回退当前 document seed 的全量稳定随机顺序，但不删除仍有效按钮数字；请求中的 `ranked` 状态继续保留并显示不可用。完整榜单 GET 失败不得破坏已有周榜或仍有效旧完整数据。
+- GET 失败不能清除同一当前周已有成功 GET 或 POST 的按钮数字；反馈中的 `—` 只用于当前周从未获得任何服务端权威值的情况。本周 Map GET 失败必须把无旧快照的周榜状态设为 failed，使 gallery 移除首行 skeleton、框与标签并回退当前 document seed 的全量稳定随机顺序，但不删除仍有效按钮数字；请求中的 `ranked` 状态继续保留并显示不可用。结构完整的 weekly 响应若只把当前版本 featured Top 标为 `unavailable`，不是本周 Map 失败：`ranked` 使用本周排序且仅 toast 一次，`discovery` 稳定随机；已有同周 `ready` featured Top 则保留。完整榜单 GET 失败不得破坏已有周榜或仍有效旧完整数据。
 - 到达已确认 `weekId` 的北京时间结束边界时，旧周按钮基准和共享周榜快照立即失效，即使 nominal `15s` 尚未结束；旧周数字不能作为新周的 `0`。任一 applause consumer 仍挂载时共享一次轻量周榜 GET；没有 consumer 时不发请求。完整榜单中 day/week/month/year 到达各自边界时只使对应维度失效，Popover 保持打开时不自动请求。
 - Popover 五项不读取 pending/in-flight；其权威合并与按钮乐观本周值分离。
 - 官方客户端只把 exact `200` 视为成功，并在应用 JSON 前验证资源自己的 `schemaVersion`、时间、timezone、period ID、按数值升序且唯一的正安全整数 `characterId`、非负安全整数 counts，以及数组完整性。榜单必须包含旧客户端已知的每个 active ID；来自更新部署的未知 ID 不能被忽略，必须保留为排名竞争者并参与共享领域函数计算。缺少任一已知 active ID、period 与 `asOf` 不匹配或任一条目非法时，按钮与排名都不得部分应用。POST `applied` 必须与本次请求的 ID、delta 和顺序一一对应。其他 `2xx`、未知 schema、非 JSON、缺字段、不安全数字或错误 POST 映射都不得部分应用。
@@ -966,14 +966,14 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - URL 只接受缺省 `sort` 的 `discovery` 与显式 `sort=ranked`；其他值回退 `discovery` 且不作为别名。`sort=ranked` 可在 Gallery URL 刷新、复制并进入隐藏 modal href/background search；canonical detail display path 不携带该隐藏状态，直接刷新详情不重建 Gallery 排序。排序不计入活跃筛选数，实际 reset 会清除排序。
 - 选择管线分别验证候选裁剪、搜索相关性、周榜快照、稳定随机、排序策略和响应式分行；搜索沿用现有相关性，性别、世界、境界、势力和收藏只裁剪候选，筛选结果、可见卡片和 modal 前后序列使用同一最终数组。
 - 每次完整刷新或新开标签页生成一个新随机 seed；同一 document 内切换搜索、筛选、`discovery / ranked`、窗口宽度、modal 开关及返回 gallery 时随机相对顺序保持稳定，不出现交互触发的重复洗牌。
-- 无搜索和筛选的 `discovery` 首行按 `本周降序 → 境界低到高且未知最后 → 中文名 zh-CN 升序 → characterId`，零赞补满当前实际一行，第二行起稳定随机；normalized query 以及任一非默认人物性别、世界、境界、势力或收藏条件都使全部候选稳定随机且不渲染热榜首行、框、标签或骨架。
-- `ranked` 验证 `搜索相关性 → 本周降序 → 境界低到高且未知最后 → 中文名 zh-CN 升序 → characterId`；筛选只裁剪候选。无搜索和筛选时首行继续框选同一组周榜人物，存在搜索或筛选时取消框选。
-- 在支持的响应式宽度验证首行人数等于实际网格列数，列数、骨架、热榜抽取和虚拟行分组来自同一模型。SSR/未测量状态保持一条响应式骨架且无 hydration mismatch，不能退化为全宽单卡或多行骨架；测量后收敛为精确列数。首行使用单个连续细框与嵌入上边框的 `Flame + 本周热榜` 小标签，不逐卡加框、不 sticky、不独立滚动，并与其余普通虚拟行共同进入 modal 序列。
+- 无搜索和筛选的 `discovery` 首行使用当前版本 `ready` featured Top：上一周有任一该版本人物点赞时使用上周，否则回退本周；人数为 `min(实际列数, 7, 候选数)`，第二行起稳定随机。当前版本 featured `unavailable` 时不渲染首行、框、标签或骨架，直接稳定随机；normalized query 以及任一非默认人物性别、世界、境界、势力或收藏条件也使全部候选稳定随机且不渲染首行。
+- `ranked` 验证 `搜索相关性 → 本周降序 → 境界低到高且未知最后 → 中文名 zh-CN 升序 → characterId`；筛选只裁剪候选。无搜索和筛选且 featured `ready` 时，首行框选它并从本周排序尾部去重；featured `unavailable` 时不显示首行但仍完整本周排序，且每个 document / 周最多一次 toast。存在搜索或筛选时取消框选。
+- 在支持的响应式宽度验证首行人数等于 `min(实际网格列数, 7)`，列数、骨架、Top 抽取和虚拟行分组来自同一模型。SSR/未测量状态保持一条响应式骨架且无 hydration mismatch，不能退化为全宽单卡或多行骨架；测量后收敛为精确列数。首行使用单个连续细框与嵌入上边框的 `Flame + 上周 Top N` 或 `Flame + 本周 Top N` 小标签，不逐卡加框、不 sticky、不独立滚动，并与其余普通虚拟行共同进入 modal 序列。
 - 周榜加载时，允许首行热榜的视图显示一整行 skeleton、隐藏框与标签；SSR seed pending 阶段不承诺随机尾部，hydration 取得 seed 后第二行起立即显示稳定随机候选。搜索或筛选视图不显示首行 skeleton。加载中启用 `ranked` 保持当前呈现，不先应用半套排序。
-- 完整周榜快照验证后只触发一次原子应用；`discovery` 从随机候选中抽出实际 Top N 且尾部去重、剩余随机相对顺序不变，`ranked` 一次性生成完整排序。unknown 不得当作 `0`。乐观点击只更新按钮反馈数字；POST 成功可在同周 `ready` 基线上单调 patch 周榜并重算徽标/排序，无基线时不修改排名快照。
-- 周榜失败、超时或响应不完整时移除 skeleton、框与标签并展示全量稳定随机；`ranked` URL 与 switch 保持请求状态、显示不可用且不伪装成排序完成，同一 document 不自动重试。验证 malformed `200` 的显式重新开启、在途 Promise 去重、`429 / 403 / 503` cooldown 不可被 switch 击穿，以及 cooldown 到期后的新显式操作。自然周边界复用同一 loading、失败降级和原子应用验收。
+- 完整本周 Map 验证后只触发一次原子应用；当前版本 featured `ready` 时，`discovery` 从随机候选中抽出实际 Top N 且尾部去重、`ranked` 把同一 Top N 放到首行并从本周排序尾部去重。unknown 不得当作 `0`。乐观点击只更新按钮反馈数字；POST 成功可在同周 `ready` 基线上单调 patch 周榜并重算徽标/排序，本周回退 Top N 也随之重算，上一周 Top N 不变。
+- 本周 Map 失败、超时或响应不完整时移除 skeleton、框与标签并展示全量稳定随机；`ranked` URL 与 switch 保持请求状态、显示不可用且不伪装成排序完成，同一 document 不自动重试。featured `unavailable` 不是本周失败：`ranked` 仍完整排序、无首行、仅 toast 一次；`discovery` 安静随机。验证 malformed `200` 的显式重新开启、在途 Promise 去重、`429 / 403 / 503` cooldown 不可被 switch 击穿，以及 cooldown 到期后的新显式操作。自然周边界复用同一 loading、失败降级和原子应用验收。
 - 排序 switch 位于 `返回顶部 → 立绘偏好 → 综合排序 → 仅看收藏`，保留 `Flame`，桌面与移动顶部共用同一 `role="switch"` 控件；验证稳定可访问名称、`aria-checked / aria-busy`、失败 title、窄屏不溢出以及任何模式切换或快照状态变化都不自动滚动。搜索框条件 reset 与移动 Sheet“重置条件”清除排序；desktop ranked-only 通过 switch 关闭。
-- ready 首行使用一个名为“本周热榜，共 N 位人物”的 group，可见标签对读屏隐藏；loading 行对读屏隐藏且列表 `aria-busy`。验证 featured chrome 加入/移除时第 0 行重新测量、frozen modal background 恢复 chrome-aware estimate、下一行不重叠且 `scrollY` 不被代码改写。
+- ready 首行使用一个名为“上周 Top N，共 N 位人物”或“本周 Top N，共 N 位人物”的 group，可见标签对读屏隐藏；loading 行对读屏隐藏且列表 `aria-busy`。验证 featured chrome 加入/移除时第 0 行重新测量、frozen modal background 恢复 chrome-aware estimate、下一行不重叠且 `scrollY` 不被代码改写。
 - 可复用排名领域函数覆盖零值排除、竞争排名并列跳号、第 `1..7` 独立徽标、`8..10 / 11..100 / 101+` 档位和 total `#N`；未知新 ID 保留为竞争者，不因客户端没有人物详情而忽略。
 - 可复用徽标组件覆盖 runtime PNG、中性未上榜、同形 loading 骨架、失败 `?`、稳定命中区、tooltip/无障碍文本、focus/hover/active 和 reduced-motion；人物卡片本次不渲染徽标。
 - Popover 五项只显示服务端确认值，不显示乐观增量；POST 成功后统一更新数字，并在完整榜 `ready` 且 period 匹配时同步 patch 徽标与 total `#N`；失败时无需回滚 Popover。

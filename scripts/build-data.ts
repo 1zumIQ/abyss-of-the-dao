@@ -520,7 +520,12 @@ function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof build
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
-    characters: data.characters.map(({ id, name, aliases }) => ({ id, name, aliases })),
+    characters: data.characters.map(({ id, name, aliases, realmTier }) => ({
+      id,
+      name,
+      aliases,
+      realmTier,
+    })),
   });
 
   for (const character of data.characters) {
@@ -576,7 +581,7 @@ function writeDatasetManifest(
     '  sourceVersion: ConcreteVersionKey;',
     '  generatedAt: string;',
     "  stats: CharacterData['stats'];",
-    '  characters: Array<{ id: number; name: string; aliases: string[] }>;',
+    "  characters: Array<{ id: number; name: string; aliases: string[]; realmTier: CharacterRecord['realmTier'] }>;",
     '};',
     '',
     'export type DatasetCharacterFile = {',

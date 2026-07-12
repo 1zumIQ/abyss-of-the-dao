@@ -30,6 +30,17 @@ interface GalleryClientProps {
   initialShareToastMessage?: string;
 }
 
+const unavailableTopNoticeWeeksByDocument = new WeakMap<Document, Set<string>>();
+
+function unavailableTopNoticeWeeksFor(documentValue: Document): Set<string> {
+  let weekIds = unavailableTopNoticeWeeksByDocument.get(documentValue);
+  if (!weekIds) {
+    weekIds = new Set();
+    unavailableTopNoticeWeeksByDocument.set(documentValue, weekIds);
+  }
+  return weekIds;
+}
+
 export function GalleryClient(props: GalleryClientProps) {
   return (
     <ApplauseCoreBoundary>
@@ -56,7 +67,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     setDefaultVersion,
     setDefaultPortraitVariant,
   } = useUserPreferences();
-  const [shareToastMessage, setShareToastMessage] = useState(initialShareToastMessage ?? '');
+  const [toastMessage, setToastMessage] = useState(initialShareToastMessage ?? '');
   const [gridColumnCount, setGridColumnCount] = useState<number>();
   const version = initialVersion;
   const data = initialData;
@@ -103,6 +114,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   });
   const ordering = useGalleryOrdering({
     candidates,
+    version,
     query,
     mode: orderMode,
     weeklyRanking,
@@ -147,11 +159,32 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   }, [fromHome, defaultVersion, version, router]);
 
   useEffect(() => {
-    if (!shareToastMessage) return;
+    if (!toastMessage) return;
 
-    const timeout = window.setTimeout(() => setShareToastMessage(''), 2400);
+    const timeout = window.setTimeout(() => setToastMessage(''), 2400);
     return () => window.clearTimeout(timeout);
-  }, [shareToastMessage]);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    if (
+      orderMode !== 'ranked'
+      || isFilteredView
+      || weeklyRanking.state !== 'ready'
+      || !weeklyRanking.weekId
+      || weeklyRanking.featuredTopByVersion?.[version]?.state !== 'unavailable'
+      || toastMessage
+    ) return;
+
+    const weekId = weeklyRanking.weekId;
+    const weekIds = unavailableTopNoticeWeeksFor(document);
+    if (weekIds.has(weekId)) return;
+    const timeout = window.setTimeout(() => {
+      if (weekIds.has(weekId)) return;
+      weekIds.add(weekId);
+      setToastMessage('上周 Top N 暂不可用，已按本周排序');
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [isFilteredView, orderMode, toastMessage, version, weeklyRanking]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -272,9 +305,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
         </div>
       </div>
 
-      {shareToastMessage ? (
-        <div role="status" className="c-share-toast">
-          {shareToastMessage}
+      {toastMessage ? (
+        <div role="status" className="c-gallery-toast">
+          {toastMessage}
         </div>
       ) : null}
     </main>
