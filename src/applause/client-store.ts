@@ -71,6 +71,10 @@ export type { ApplauseQuotaSnapshot } from './quota';
 
 // The final propagation headroom is reserved for one foreground request.
 const ACTIVE_REQUEST_TIMEOUT_MS = APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+// HTTP Date is only precise to whole seconds. Treat timestamps within the
+// same HTTP second as concurrent so normal cross-machine clock skew cannot
+// turn a valid 200 ranking response into a failed read.
+const HTTP_DATE_PRECISION_MS = 1_000;
 // The lazy five-dimension read can pay a cold route/function startup cost.
 // Its response is still rejected by computeFreshness when the authority has
 // expired, so a wider transport deadline does not extend data freshness.
@@ -97,6 +101,7 @@ type Freshness = {
 
 type FreshnessOptions = {
   rejectFutureTimestamp: boolean;
+  responseDate?: string | null;
 };
 
 type CharacterEntry = {
@@ -171,6 +176,13 @@ function responseCacheAgeMs(response: Response): number {
     : originAgeMs + cdnAgeMs;
 }
 
+function responseDateUpperBoundMs(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return undefined;
+  return parsed + HTTP_DATE_PRECISION_MS - 1;
+}
+
 function nextRankingRefreshDelayMs(
   freshDeadlineMono: number | undefined,
   nowMono: number,
@@ -193,14 +205,28 @@ function computeFreshness(
   if (authorityAtMs === null) return null;
   const receiptWallMs = env.wallNow();
   const receiptMono = env.monoNow();
+  const responseWallUpperBoundMs = responseDateUpperBoundMs(options.responseDate);
+  const comparableWallMs = responseWallUpperBoundMs
+    ?? (Number.isFinite(receiptWallMs)
+      ? receiptWallMs + HTTP_DATE_PRECISION_MS - 1
+      : undefined);
   if (
     options.rejectFutureTimestamp
-    && Number.isFinite(receiptWallMs)
-    && authorityAtMs > receiptWallMs
+    && comparableWallMs !== undefined
+    && authorityAtMs > comparableWallMs
   ) return null;
-  const wallAgeMs = Number.isFinite(receiptWallMs) && receiptWallMs >= authorityAtMs
+  // The server-controlled Date upper bound prevents sub-second cross-machine
+  // skew from looking like a future authority. Keep the client wall age as an
+  // independent conservative signal, while Date and Age/origin-age cover the
+  // response and shared-cache clocks respectively.
+  const clientWallAgeMs = Number.isFinite(receiptWallMs) && receiptWallMs >= authorityAtMs
     ? receiptWallMs - authorityAtMs
     : 0;
+  const responseWallAgeMs = responseWallUpperBoundMs !== undefined
+    && responseWallUpperBoundMs >= authorityAtMs
+    ? responseWallUpperBoundMs - authorityAtMs
+    : 0;
+  const wallAgeMs = Math.max(clientWallAgeMs, responseWallAgeMs);
   const observedAgeMs = Math.max(cacheAgeMs, wallAgeMs);
   const remainingMs = Math.min(
     APPLAUSE_FULL_CHAIN_FRESH_MS,
@@ -1321,7 +1347,10 @@ export class ApplauseStore implements ApplauseStorePort {
             responseCacheAgeMs(response),
             parsed.periods,
             this.env,
-            { rejectFutureTimestamp: true },
+            {
+              rejectFutureTimestamp: true,
+              responseDate: response.headers.get('Date'),
+            },
           )
           : null;
         if (!parsed || !freshness || freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()) {
@@ -1635,7 +1664,10 @@ export class ApplauseStore implements ApplauseStorePort {
             responseCacheAgeMs(response),
             parsed.periods,
             this.env,
-            { rejectFutureTimestamp: true },
+            {
+              rejectFutureTimestamp: true,
+              responseDate: response.headers.get('Date'),
+            },
           )
           : null;
         if (!parsed || !freshness) {

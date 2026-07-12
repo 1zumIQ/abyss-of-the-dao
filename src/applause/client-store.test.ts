@@ -688,8 +688,44 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts a weekly asOf within the response Date second despite clock skew', async () => {
+    const env = new FakeClientEnvironment();
+    const asOf = new Date(env.wall + 121).toISOString();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      weeklyBody(5, asOf),
+      200,
+      { Date: new Date(env.wall).toUTCString() },
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+
+    expect(store.getWeeklyRankingSnapshot()).toMatchObject({
+      state: 'ready',
+      authorityAtMs: env.wall + 121,
+    });
+  });
+
+  it('accepts a full-ranking asOf within the response Date second despite clock skew', async () => {
+    const env = new FakeClientEnvironment();
+    const asOf = new Date(env.wall + 121).toISOString();
+    env.fetchMock.mockResolvedValue(jsonResponse(
+      rankingBody(5, asOf),
+      200,
+      { Date: new Date(env.wall).toUTCString() },
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureRankings();
+
+    expect(store.getRankingSnapshot()).toMatchObject({
+      state: 'ready',
+      authorityAtMs: env.wall + 121,
+    });
+  });
+
   it.each([
-    ['a future asOf', 1, '0', '0'],
+    ['an asOf beyond the response Date second', 1_000, '0', '0'],
     ['an exhausted 15s shared-cache age', 0, '10', '5'],
     ['an over-budget 16s shared-cache age', 0, '10', '6'],
   ])('rejects weekly rankings with %s before publishing authority', async (
@@ -704,7 +740,11 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockResolvedValue(jsonResponse(
       weeklyBody(5, asOf),
       200,
-      { Age: cdnAge, [APPLAUSE_ORIGIN_AGE_HEADER]: originAge },
+      {
+        Age: cdnAge,
+        Date: new Date(env.wall).toUTCString(),
+        [APPLAUSE_ORIGIN_AGE_HEADER]: originAge,
+      },
     ));
     const store = new ApplauseStore(env.value);
 
@@ -718,7 +758,7 @@ describe('ApplauseStore', () => {
   });
 
   it.each([
-    ['a future asOf', 1, '0', '0'],
+    ['an asOf beyond the response Date second', 1_000, '0', '0'],
     ['an exhausted 15s shared-cache age', 0, '10', '5'],
     ['an over-budget 16s shared-cache age', 0, '10', '6'],
   ])('rejects full rankings with %s before publishing authority', async (
@@ -733,7 +773,11 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockResolvedValue(jsonResponse(
       rankingBody(5, asOf),
       200,
-      { Age: cdnAge, [APPLAUSE_ORIGIN_AGE_HEADER]: originAge },
+      {
+        Age: cdnAge,
+        Date: new Date(env.wall).toUTCString(),
+        [APPLAUSE_ORIGIN_AGE_HEADER]: originAge,
+      },
     ));
     const store = new ApplauseStore(env.value);
 

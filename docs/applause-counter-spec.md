@@ -518,7 +518,7 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 
 - 以响应体 `asOf` 表示的服务端快照时间为基准，把合法 `X-Applause-Origin-Age + Age` 作为两层共享缓存已消耗时间的下限；两个头都只接受规范非负整数秒，任一无效值按 `0` 处理并对有效部分做安全饱和相加。
 - `remainingFreshMs = clamp(0, 15000, 15000 - observedAgeMs)`；本地截止时间以收包时的单调时钟加该剩余值保存，不能直接保存客户端墙钟绝对时间。
-- `observedAgeMs` 至少包含合法的两层缓存年龄之和，并在客户端墙钟可合理比较时取 `now - asOf` 与该和的较大值。无效时间戳不得重新获得完整本地新鲜期。
+- `observedAgeMs` 至少包含合法的两层缓存年龄之和。若响应含合法 HTTP `Date`，客户端以该服务端响应时钟的一秒精度上界校验 `asOf` 并估算响应墙钟年龄，同时保留非负的客户端 `now - asOf` 作为独立保守下限；缺少合法 `Date` 时以客户端墙钟的同等一秒精度上界执行未来值校验。`asOf` 落在同一个 HTTP 秒内（最多 `999ms` 的跨机器时钟偏差）仍视为同时发生，超过该上界的未来时间戳必须拒绝。该容忍只解决服务器与浏览器时钟的亚秒偏差，剩余新鲜期仍从收包单调时钟扣除 `observedAgeMs`，不能重新获得超过 `15s` 的本地新鲜期。
 - POST 不经过 CDN，以 `appliedAt` 同样计算最多 `15s`；客户端时钟异常时最多只允许收包后 `15s`，不能延长。
 - total 使用上述全链路截止；day/week/month/year 各自再计算 `periodRemainingMs`，其展示截止为 `min(totalFreshDeadline, 对应北京时间周期结束边界)`。轻量周榜只计算 week 截止；完整榜单同时保存全链路截止和四个周期边界。边界判断以响应 `asOf/appliedAt + observedAgeMs` 建立服务器时间锚点，并用收包后的单调时钟推进；不能仅依赖可能错误的客户端墙钟，也不能让两层共享缓存年龄已经跨过的周期重新变新鲜。
 
@@ -966,7 +966,7 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - Runtime Cache 使用 `v2` 键并包含环境、公共 schema、registry 指纹和 period；weekly 额外包含 `[version, id, name, realmTier]` 数据集指纹，full 不包含。缓存值严格验证；weekly/full hit 时 Redis 零调用，两种响应不互相投影，各自相同周期的并发 miss 只读一次，缓存故障无损退化为对应 Redis 读取。
 - 榜单 GET 浏览器缓存头固定为必须重验证，源站 CDN 指令的 `s-maxage` 按 `freshUntil` 动态缩短且不足 `4s` delivery headroom 为 `no-store`；quota GET/HEAD 固定 `204 + Cache-Control: private, no-store`，POST 和错误为 `no-store`。Route Handler/单元测试另断言生成正确的 `Vercel-CDN-Cache-Control`，部署后的浏览器/`curl` 则断言该平台内部指令已被剥离，不能同时要求客户端可见。
 - quota `204`、POST exact `200` 与匿名来源指纹自然日 `429` 返回合法 `Date + RateLimit`；来源短期 `429`、共享榜单、其他应用错误和模拟 WAF 响应均不承诺该头。成功 POST JSON byte/schema 契约保持不变，`r=0` 可合法伴随 exact `200`；自然日 `429` 的 `Retry-After` 与 `t` 指向同一零点并由客户端优先采用前者。测试还需固定 `-11` Structured Field 解析与应用自定义点赞增量 unit，不能把 `r` 当成通用请求数硬配额。
-- 客户端从 `asOf`、`X-Applause-Origin-Age + Age` 扣除 Runtime/CDN 已消耗时间，全链路本地复用不超过 `15s`；共享缓存最多 `11s`，未来、无效时间戳不能获得新的完整新鲜期。
+- 客户端从 `asOf`、HTTP `Date` 与 `X-Applause-Origin-Age + Age` 扣除 Runtime/CDN 已消耗时间，全链路本地复用不超过 `15s`；共享缓存最多 `11s`。只容忍 HTTP 秒精度内最多 `999ms` 的服务器/浏览器时钟偏差，超过该上界的未来时间戳与其他无效时间戳不能获得新的完整新鲜期。
 - day/week/month/year 的本地展示截止分别不晚于对应北京时间周期边界；跨界响应只保留仍有效周期与 total，不能把昨日/上周/上月/去年数字显示为当前。
 - 不返回 CORS 允许头。
 - 假存储、脚本限流结果与缺失配置路径均可确定性测试。
