@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 import {
+  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
@@ -143,7 +144,10 @@ export function createVercelRuntimeRankingCache(options: {
     return authorityAtMs !== null
       && authorityAtMs <= nowMs
       && freshUntilMs !== null
-      && freshUntilMs > nowMs;
+      // Do not surface a cache entry during the final integer-second guard.
+      // Its response headers could otherwise make the client conservatively
+      // reject the already-near-expired 15s authority budget.
+      && freshUntilMs - nowMs > APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
   }
 
   async function set(
@@ -158,12 +162,13 @@ export function createVercelRuntimeRankingCache(options: {
     const remainingMs = authorityAtMs === null || authorityAtMs > nowMs || freshUntilMs === null
       ? 0
       : Math.min(APPLAUSE_FULL_CHAIN_FRESH_MS, freshUntilMs - nowMs);
-    if (remainingMs <= 0) return;
+    const cacheableRemainingMs = remainingMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+    if (cacheableRemainingMs <= 0) return;
     try {
       await resolveRuntimeCache().set(key, snapshot, {
         name,
         tags,
-        ttl: Math.ceil(remainingMs / 1_000),
+        ttl: Math.ceil(cacheableRemainingMs / 1_000),
       });
     } catch {
       // Runtime Cache is a cost optimization, never an availability dependency.

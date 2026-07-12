@@ -45,4 +45,9 @@ describe('createRedisOperationDeadline', () => {
   it.each([0, -1, 1.5, Number.NaN])('rejects invalid timeout %p', (timeout) => {
     expect(() => createRedisOperationDeadline(timeout)).toThrow(TypeError);
   });
+
+  it.each([0, -1, 1.5, Number.NaN])('rejects invalid override timeout %p', (timeout) => {
+    const deadline = createRedisOperationDeadline(2_000);
+    expect(() => deadline.runWithTimeout(timeout, async () => undefined)).toThrow(TypeError);
+  });
 });

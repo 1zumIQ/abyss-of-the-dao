@@ -108,6 +108,35 @@ describe('UpstashApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
+  it('uses the dedicated ranking-read runner without widening quota or write deadlines', async () => {
+    const characterIds = [7];
+    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
+    const hmget = jest.fn(async () => Object.fromEntries(fields.map((field, index) => [field, index + 1])));
+    let defaultOperations = 0;
+    let rankingReadOperations = 0;
+    const runRedisOperation = async <T>(operation: () => Promise<T>): Promise<T> => {
+      defaultOperations += 1;
+      return operation();
+    };
+    const runRankingReadOperation = async <T>(operation: () => Promise<T>): Promise<T> => {
+      rankingReadOperations += 1;
+      return operation();
+    };
+    const store = new UpstashApplauseRepository({ hmget } as never, {
+      keyspace: createApplauseStorageKeyspace('development'),
+      monotonicNow: () => 0,
+      writeExecutor: { execute: async () => { throw new Error('Unexpected write'); } },
+      quotaExecutor: { execute: async () => { throw new Error('Unexpected quota read'); } },
+      runRedisOperation,
+      runRankingReadOperation,
+    });
+
+    await store.readRankings(characterIds, periods);
+
+    expect(rankingReadOperations).toBe(1);
+    expect(defaultOperations).toBe(0);
+  });
+
   it('fills every missing full-ranking field with zero in the same HMGET snapshot', async () => {
     const characterIds = [7, 62];
     const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));

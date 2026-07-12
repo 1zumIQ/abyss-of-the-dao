@@ -95,6 +95,7 @@ export interface ApplauseStorePort {
   getGlobalSnapshot(): ApplauseGlobalSnapshot;
   getQuotaSnapshot(): ApplauseQuotaSnapshot;
   registerWeeklyConsumer(): () => void;
+  registerRankingConsumer(): () => void;
   registerCharacterConsumer(characterId: number): () => void;
   ensureWeeklyRanking(): Promise<void>;
   ensureRankings(): Promise<void>;

@@ -36,6 +36,12 @@ export type ApplauseRuntimeServices = {
 
 let cachedServices: ApplauseRuntimeServices | undefined;
 let cachedSignature = '';
+const WRITE_REDIS_OPERATION_DEADLINE_MS = 2_000;
+// The 15s propagation budget reserves its final 4s for a cache miss and one
+// active client request. Leave one second for Function work and the response
+// trip, so the HMGET cannot consume the browser's whole 4s request deadline.
+// Writes and quota remain at 2s.
+const RANKING_READ_REDIS_OPERATION_DEADLINE_MS = 3_000;
 
 function configSignature(config: ApplauseRuntimeConfig): string {
   return [
@@ -51,7 +57,7 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
   const signature = configSignature(config);
   if (cachedServices && cachedSignature === signature) return cachedServices;
 
-  const deadline = createRedisOperationDeadline(2_000);
+  const deadline = createRedisOperationDeadline(WRITE_REDIS_OPERATION_DEADLINE_MS);
   const redis = new Redis({
     url: config.redisUrl,
     token: config.redisToken,
@@ -67,6 +73,10 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
     writeExecutor,
     quotaExecutor,
     runRedisOperation: deadline.run,
+    runRankingReadOperation: <T>(operation: () => Promise<T>) => deadline.runWithTimeout(
+      RANKING_READ_REDIS_OPERATION_DEADLINE_MS,
+      operation,
+    ),
   });
   const rankingCache = createVercelRuntimeRankingCache({
     environment: config.environment,

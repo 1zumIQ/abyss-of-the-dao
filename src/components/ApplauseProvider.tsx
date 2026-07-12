@@ -169,6 +169,19 @@ export function useApplauseRanking(): ApplauseRankingSnapshot {
 }
 
 /**
+ * Keeps a visible full-statistics surface inside the applause propagation
+ * budget. Unlike the weekly shell owner, this is only installed while a
+ * statistics Popover is actually open.
+ */
+export function useApplauseRankingConsumer(enabled: boolean): void {
+  const store = useApplauseStore();
+  useEffect(() => {
+    if (!enabled) return undefined;
+    return store.registerRankingConsumer();
+  }, [enabled, store]);
+}
+
+/**
  * Registers character-scoped fetch ownership (currently weekly ranking).
  * Side-effect only — read snapshots via `useApplauseCharacter` /
  * `useApplauseWeeklyRanking`. Differs from `useApplauseWeeklyConsumer`, which

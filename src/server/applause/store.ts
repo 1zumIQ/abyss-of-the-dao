@@ -171,6 +171,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
   private readonly failureCircuit: FailureCircuit;
   private readonly monotonicNow: () => number;
   private readonly runRedisOperation: RunRedisOperation;
+  private readonly runRankingReadOperation: RunRedisOperation;
   private readonly writeExecutor: ApplauseWriteExecutor;
   private readonly quotaExecutor: ApplauseScriptExecutor;
 
@@ -185,6 +186,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       failureCircuit?: FailureCircuit;
       monotonicNow?: () => number;
       runRedisOperation?: RunRedisOperation;
+      runRankingReadOperation?: RunRedisOperation;
     },
   ) {
     this.monotonicNow = options.monotonicNow ?? (() => performance.now());
@@ -192,6 +194,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     this.writeExecutor = options.writeExecutor;
     this.quotaExecutor = options.quotaExecutor;
     this.runRedisOperation = options.runRedisOperation ?? ((operation) => operation());
+    this.runRankingReadOperation = options.runRankingReadOperation ?? this.runRedisOperation;
     this.sourceDenials = options.sourceDenials ?? new BoundedExpiryCache();
     this.fingerprintDenials = options.fingerprintDenials ?? new BoundedExpiryMap();
     this.failureCircuit = options.failureCircuit ?? new FailureCircuit({
@@ -199,11 +202,14 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     });
   }
 
-  private async execute<T>(operation: () => Promise<T>): Promise<T> {
+  private async execute<T>(
+    operation: () => Promise<T>,
+    runRedisOperation = this.runRedisOperation,
+  ): Promise<T> {
     const permit = this.failureCircuit.tryAcquire();
     if (!permit) throw new ApplauseStorageError();
     try {
-      const result = await this.runRedisOperation(operation);
+      const result = await runRedisOperation(operation);
       this.failureCircuit.succeed(permit);
       return result;
     } catch (error) {
@@ -237,7 +243,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         weeks.set(characterIds[index], parseStoredCount(result?.[fields[index]] ?? null));
       }
       return weeks;
-    });
+    }, this.runRankingReadOperation);
   }
 
   async readRankings(
@@ -264,7 +270,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         );
       }
       return rankings;
-    });
+    }, this.runRankingReadOperation);
   }
 
   async readQuota(fingerprintIdentifier: string): Promise<ApplauseQuotaSnapshot> {
