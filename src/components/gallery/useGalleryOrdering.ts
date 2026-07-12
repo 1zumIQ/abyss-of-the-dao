@@ -92,7 +92,16 @@ export function useGalleryOrdering({
         source: featuredTop.source,
         characterIds: featuredTop.characters.map(({ characterId }) => characterId),
       }
-      : featuredTop;
+      : featuredTop?.state === 'unavailable'
+        ? {
+          // The weekly response already contains a complete current-week map.
+          // Keep the Gallery useful when only the optional historical source
+          // failed by deriving an honest current-week Top N locally.
+          state: 'ready',
+          source: 'current',
+          characterIds: [],
+        }
+        : undefined;
 
     return orderGalleryCharacters(candidates, {
       mode,

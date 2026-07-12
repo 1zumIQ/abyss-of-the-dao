@@ -39,11 +39,16 @@ class FakeClientEnvironment {
 
   async advance(ms: number): Promise<void> {
     const target = this.mono + ms;
+    let firedTimerCount = 0;
     while (true) {
       const next = [...this.timers.values()]
         .filter((timer) => timer.at <= target)
         .sort((a, b) => a.at - b.at || a.id - b.id)[0];
       if (!next) break;
+      firedTimerCount += 1;
+      if (firedTimerCount > 64) {
+        throw new Error('Fake timer loop exceeded 64 callbacks');
+      }
       this.timers.delete(next.id);
       const delta = next.at - this.mono;
       this.mono = next.at;
@@ -1073,6 +1078,75 @@ describe('ApplauseStore', () => {
     await env.advance(1);
     expect(rankingGetCount()).toBe(2);
     cleanup();
+  });
+
+  it('waits for authority expiry when proactive full revalidation returns the same headroom snapshot', async () => {
+    const env = new FakeClientEnvironment();
+    const authorityAt = new Date(env.wall).toISOString();
+    env.fetchMock.mockImplementation(async () => jsonResponse(rankingBody(10, authorityAt)));
+    const store = new ApplauseStore(env.value);
+    const cleanup = store.registerRankingConsumer();
+    await env.flush();
+
+    const rankingGetCount = () => env.fetchMock.mock.calls.filter(([input]) => (
+      String(input) === '/api/v1/characters/applause/rankings'
+    )).length;
+    expect(rankingGetCount()).toBe(1);
+
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS);
+    expect(rankingGetCount()).toBe(2);
+    await env.advance(APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - 1);
+    expect(rankingGetCount()).toBe(2);
+    await env.advance(1);
+    expect(rankingGetCount()).toBe(3);
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS);
+    expect(rankingGetCount()).toBe(3);
+    cleanup();
+  });
+
+  it('waits for authority expiry when proactive weekly revalidation returns the same headroom snapshot', async () => {
+    const env = new FakeClientEnvironment();
+    const authorityAt = new Date(env.wall).toISOString();
+    env.fetchMock.mockImplementation(async () => jsonResponse(weeklyBody(10, authorityAt)));
+    const store = new ApplauseStore(env.value);
+    const cleanup = store.registerWeeklyConsumer();
+    await env.flush();
+
+    const weeklyGetCount = () => env.fetchMock.mock.calls.filter(([input]) => (
+      String(input) === '/api/v1/characters/applause/rankings/weekly'
+    )).length;
+    expect(weeklyGetCount()).toBe(1);
+
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS);
+    expect(weeklyGetCount()).toBe(2);
+    await env.advance(APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - 1);
+    expect(weeklyGetCount()).toBe(2);
+    await env.advance(1);
+    expect(weeklyGetCount()).toBe(3);
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS);
+    expect(weeklyGetCount()).toBe(3);
+    cleanup();
+  });
+
+  it('keeps a first cold full-ranking read alive beyond the four-second delivery headroom', async () => {
+    const env = new FakeClientEnvironment();
+    env.fetchMock.mockImplementation((_input, init) => new Promise<Response>((resolve, reject) => {
+      const timer = env.value.setTimeout(() => {
+        resolve(jsonResponse(rankingBody(10, new Date(env.wall).toISOString())));
+      }, APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS + 1_000);
+      init?.signal?.addEventListener('abort', () => {
+        env.value.clearTimeout(timer);
+        reject(new DOMException('Aborted', 'AbortError'));
+      });
+    }));
+    const store = new ApplauseStore(env.value);
+    const request = store.ensureRankings();
+
+    await env.advance(APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS);
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'loading' });
+    await env.advance(1_000);
+    await request;
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'ready' });
   });
 
   it('keeps weekly revalidation timing independent from an open full-ranking consumer', async () => {

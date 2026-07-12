@@ -15,6 +15,17 @@ type MockWindowVirtualizerOptions = {
   scrollMargin?: number;
 };
 
+type MockWindowVirtualizer = {
+  shouldAdjustScrollPositionOnItemSizeChange?: (
+    item: { index: number; start: number },
+    delta: number,
+    instance: {
+      scrollOffset: number | null;
+      scrollDirection: 'forward' | 'backward' | null;
+    },
+  ) => boolean;
+};
+
 jest.mock('@tanstack/react-virtual', () => ({
   useWindowVirtualizer: (options: MockWindowVirtualizerOptions) => (
     mockUseWindowVirtualizer(options)
@@ -347,6 +358,47 @@ describe('VirtualizedCharacterGrid', () => {
     await waitFor(() => {
       expect(mockMeasure).toHaveBeenCalled();
     });
+  });
+
+  it('never lets row-zero featured chrome measurement rewrite the window scroll position', async () => {
+    installLayoutMocks();
+    const characters = makeCharacters(24);
+    const props = {
+      characters,
+      version: 'v52' as const,
+      favoriteNames: new Set<string>(),
+      onToggleFavorite: () => undefined,
+      onOpen: () => undefined,
+    };
+    const { rerender } = render(
+      <VirtualizedCharacterGrid {...props} featuredRow={{ state: 'loading' }} />,
+    );
+
+    rerender(
+      <VirtualizedCharacterGrid
+        {...props}
+        featuredRow={{ state: 'ready', count: 6, source: 'current' }}
+      />,
+    );
+
+    const latestVirtualizer = mockUseWindowVirtualizer.mock.results.at(-1)?.value as
+      | MockWindowVirtualizer
+      | undefined;
+    const shouldAdjust = latestVirtualizer?.shouldAdjustScrollPositionOnItemSizeChange;
+    expect(shouldAdjust).toBeDefined();
+    const forwardInstance = {
+      scrollOffset: 900,
+      scrollDirection: 'forward' as const,
+    };
+
+    expect(shouldAdjust?.({ index: 0, start: 226 }, 26, forwardInstance)).toBe(false);
+    expect(shouldAdjust?.({ index: 1, start: 700 }, 12, forwardInstance)).toBe(true);
+    expect(shouldAdjust?.(
+      { index: 1, start: 700 },
+      12,
+      { ...forwardInstance, scrollDirection: 'backward' },
+    )).toBe(false);
+    expect(shouldAdjust?.({ index: 3, start: 1_200 }, 12, forwardInstance)).toBe(false);
   });
 
   it('uses the rendered card height as the virtual row estimate so cache resets do not shift rows', async () => {

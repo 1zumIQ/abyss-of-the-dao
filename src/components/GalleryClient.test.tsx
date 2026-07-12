@@ -392,7 +392,8 @@ describe('GalleryClient', () => {
     );
   });
 
-  it('shows the historical Top N fallback toast only for an active ranked gallery', async () => {
+  it('shows the historical fallback toast and renders the current Top N in an active ranked gallery', async () => {
+    const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=ranked');
     const store = createWeeklyRankingStore(new Map([
       [lin.id, 30],
@@ -401,14 +402,18 @@ describe('GalleryClient', () => {
     ]), 'unavailable');
 
     renderGallery(undefined, store);
+    await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
       expect(screen.getByText('上周 Top N 暂不可用，已按本周排序')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'current');
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
   });
 
-  it('does not show the historical Top N fallback toast in discovery', async () => {
+  it('silently renders the current Top N fallback in discovery', async () => {
+    const user = userEvent.setup();
     const store = createWeeklyRankingStore(new Map([
       [lin.id, 30],
       [han.id, 20],
@@ -416,11 +421,15 @@ describe('GalleryClient', () => {
     ]), 'unavailable');
 
     renderGallery(undefined, store);
+    await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
     });
     expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'current');
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
   });
 
   it('shows the historical Top N fallback toast at most once per document week across remounts', async () => {

@@ -153,7 +153,7 @@ describe('ApplauseRankingSnapshotService', () => {
     });
   });
 
-  it('keeps current-week rankings successful while historical Top N is unavailable', async () => {
+  it('keeps current-week rankings and Top N successful while the historical read is unavailable', async () => {
     const repository = createRepository({
       readWeeklyRankingPair: jest.fn(async (ids) => ({ current: currentWeeks(ids) })),
     });
@@ -167,7 +167,9 @@ describe('ApplauseRankingSnapshotService', () => {
 
     expect(weekly.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
     expect(Object.values(weekly.featuredTopByVersion)).toEqual(
-      Array.from({ length: 4 }, () => ({ state: 'unavailable' })),
+      Array.from({ length: 4 }, () => expect.objectContaining({
+        state: 'ready', source: 'current', weekId: '2026-W28',
+      })),
     );
   });
 

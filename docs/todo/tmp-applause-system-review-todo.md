@@ -220,16 +220,16 @@ Resolution (2026-07-11):
 - Added a typed Runtime Cache adapter and ranking snapshot service between the
   Route Handlers and Redis repository. Versioned weekly/full keys include the
   environment, schema, active-registry fingerprint, and period IDs.
-- Full reads backfill an exact same-`asOf` weekly projection; weekly misses can
-  project a full entry before issuing the original lightweight weekly HMGET.
-  Same-shape period misses singleflight, and weekly checks for an already
-  visible same-period full flight before dispatching Redis. Already-dispatched
-  weekly reads remain non-cancelable.
+- The 2026-07-12 Top N contract superseded cross-shape projection. Weekly and
+  full entries now remain independent and each same-shape period miss
+  singleflights. A weekly miss sends one pipeline request containing current-
+  and previous-week HMGET commands; a full miss sends one five-dimension HMGET.
+  Already-dispatched reads remain non-cancelable.
 - Cached values retain their original authority time and are strictly parsed.
   Runtime reads are best effort and writes run through Next.js `after()`, so
   cache failure never delays the response or converts a successful Redis read
   into API failure.
-- Runtime and CDN caching share one `60s`/period-boundary budget. Dynamic CDN
+- Runtime and CDN caching share one `15s`/period-boundary budget. Dynamic CDN
   TTL plus `X-Applause-Origin-Age` prevents either server or client from
   resetting freshness when a Runtime entry is returned through a fresh CDN
   response.

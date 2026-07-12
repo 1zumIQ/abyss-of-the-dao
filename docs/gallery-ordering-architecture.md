@@ -20,7 +20,7 @@
 - **最终数组**：候选集经过 `discovery` 或 `ranked` 策略后的唯一人物顺序。可见卡片和 modal 前后人物序列必须共用它。
 - **允许热榜首行**：`isFilteredView === false`。版本、立绘偏好和 modal 状态不参与判断。
 - **完整本周 Map**：`/api/v1/characters/applause/rankings/weekly` 一次性验证后发布的本周 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整本周 Map。
-- **resolved featured Top**：服务端针对一个版本的最终首行候选，状态为 `ready` 或 `unavailable`。`ready` 时包含来源、weekId 与最多 7 位人物：上一周该版本任一人物有点赞时来源为 `previous`；全员为零或字段不存在时来源为 `current`，并使用本周 Top 7。它不是客户端从全站 Top 7 再过滤得到的近似值。`unavailable` 不是“全员为零”，不能触发本周回退。
+- **resolved featured Top**：服务端针对一个版本的最终首行候选，状态为 `ready` 或 `unavailable`。`ready` 时包含来源、weekId 与最多 7 位人物：上一周读取成功且该版本任一人物有点赞时来源为 `previous`；全员为零或历史读取不可用时来源为 `current`，并使用本周 Top 7。它不是客户端从全站 Top 7 再过滤得到的近似值。若单版本静态元数据异常而得到 `unavailable`，客户端仍用已经完整验证的本周 Map 与当前候选集派生本周 Top N；这不是把未知历史数据解释为零。
 - **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数；首行人数为 `min(列数, 7, 候选数)`，不是固定设备断点。
 - **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由 CSS token `--featured-row-chrome-block-size` 定义。
 
@@ -39,11 +39,11 @@
 | `ranked` | 无 | 周榜与列数 ready | resolved Top N + 去重后的本周 ranked 尾部 | 整行框选 |
 | `ranked` | 有 | 周榜 idle/loading | 稳定随机候选，不应用半套排序 | 不渲染骨架、框或标签 |
 | `ranked` | 有 | 周榜 ready | 完整 ranked 数组 | 不框选 |
-| `discovery` | 无 | featured 无法读取、本周可用 | 稳定随机 | 不渲染骨架、框或标签 |
-| `ranked` | 无 | featured 无法读取、本周可用 | 完整本周 ranked 数组 | 不渲染骨架、框或标签；仅 toast 一次 |
+| `discovery` | 无 | featured 无法读取、本周可用 | 本周 Top N + 稳定随机尾部 | 使用本周框与标签，静默降级 |
+| `ranked` | 无 | featured 无法读取、本周可用 | 本周 Top N + 本周 ranked 尾部 | 使用本周框与标签；仅 toast 一次 |
 | 任意 | 任意 | 本周 failed / 不完整 | 稳定随机降级 | 不渲染骨架、框或标签 |
 
-本周失败时，`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。只有 featured 读取失败时，本周 `ranked` 仍然是已完成排序。
+本周失败时，`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。只有 featured 读取失败时，本周 `ranked` 仍然是已完成排序，并使用本周 Top N 首行。
 
 ## 4. 数据流与模块边界
 
@@ -147,7 +147,7 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 - malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架并稳定随机降级；不会后台自动重试。用户显式重新开启 ranked 可以再次调用 `ensureWeeklyRanking()`。
 - `429`、WAF `403`、`503` 或其他服务冷却：排序按钮不能绕过读取或服务 cooldown。只有 cooldown 到期后的新显式操作、重新挂载或完整页面加载才可能真正发出请求。
 
-若本周完整 Map 成功、但每版本 featured Top 不能完整验证，不能把它当成“上一周全零”：`ranked` 保持本周完整排序但移除首行，且每个 document / 自然周最多一次 toast“上周 Top N 暂不可用，已按本周排序”；`discovery` 安静地显示稳定随机。已成功取得的同周 featured Top 在后台刷新失败时保留到周边界，不再次 toast。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；若 featured 来源为 `current`，同样立即重算本周 Top N，来源为 `previous` 则保持历史快照不变。
+若本周完整 Map 成功、但当前版本 featured Top 不能完整验证，不能把它当成“上一周全零”：客户端从完整本周 Map 与当前候选集派生本周 Top N，`ranked` 每个 document / 自然周最多一次 toast“上周 Top N 暂不可用，已按本周排序”，`discovery` 静默降级。服务端的整条历史读取不可用时也直接产出来源为 `current` 的 ready Top N。已成功取得的同周历史 featured Top 在后台刷新失败时保留到周边界，不再次 toast。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；若 featured 来源为 `current`，同样立即重算本周 Top N，来源为 `previous` 则保持历史快照不变。
 
 人物 modal 打开时，Gallery 使用打开瞬间的周榜快照冻结背景排序与前后人物序列。期间较新的 weekly/full 快照仍可立即更新 modal 内徽标，但只能在 modal 关闭后原子应用到 Gallery 顺序，且不能改写滚动位置。
 
@@ -178,6 +178,7 @@ ready 首行会增加 `--featured-row-chrome-block-size` 的纵向空间。该�
 
 - 对 ready 的人物第 0 行把 chrome 高度加入 estimate。
 - featured chrome 加入/移除时重新 measure。
+- 第 0 行在 skeleton、普通行与 featured 行之间切换时禁用 virtualizer 的滚动补偿；其几何变化不得调用 `window.scrollTo`。第 1 行起仍保留非向后滚动时的 above-viewport 补偿。
 - modal 背景冻结且不挂 `measureElement` 时，从 cache 恢复同一 chrome-aware estimate。
 
 ## 9. 首行视觉与无障碍

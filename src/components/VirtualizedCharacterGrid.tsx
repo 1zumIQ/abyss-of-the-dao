@@ -396,6 +396,21 @@ export function VirtualizedCharacterGrid({
     scrollMargin: metrics.scrollMargin,
     enabled: shouldVirtualize && rows.length > 0,
   });
+  // TanStack only exposes this as a mutable Virtualizer instance field (not a
+  // hook option). Assign during render so it is active before measureElement
+  // runs. Row zero intentionally changes between skeleton, ordinary, and
+  // featured chrome; default above-viewport compensation would rewrite
+  // window.scrollY on presentation-only remeasures.
+  // eslint-disable-next-line react-hooks/immutability -- TanStack Virtual instance config API
+  rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
+    item,
+    _delta,
+    instance,
+  ) => {
+    if (item.index === 0) return false;
+    return item.start < (instance.scrollOffset ?? 0)
+      && instance.scrollDirection !== 'backward';
+  };
 
   useEffect(() => {
     if (freezeMeasurements) return;
