@@ -175,6 +175,7 @@ function SearchField({ query, onQueryChange, onReset, showReset }: SearchFieldPr
   return (
     <InputGroup className="c-filter-panel__search">
       <InputGroupInput
+        id="character-search"
         role="searchbox"
         aria-label="搜索人物"
         value={query}
@@ -255,6 +256,7 @@ export function VersionControl({
         <span>{label}</span>
       </label>
       <Select
+        name="gallery-version"
         value={version}
         onValueChange={(value) => {
           onVersionChange(value as VersionKey);
