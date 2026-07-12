@@ -21,11 +21,11 @@ describe('ApplauseRankBadge', () => {
   });
 
   it.each([
-    ['rank-1', 1, '/rank-logos/runtime/rank-1.png'],
-    ['rank-7', 7, '/rank-logos/runtime/rank-7.png'],
-    ['rank-10', 8, '/rank-logos/runtime/rank-10.png'],
-    ['rank-100', 42, '/rank-logos/runtime/rank-100.png'],
-    ['rank-100-plus', 101, '/rank-logos/runtime/rank-100-plus.png'],
+    ['rank-1', 1, '/rank-logos/runtime/rank-1.webp'],
+    ['rank-7', 7, '/rank-logos/runtime/rank-7.webp'],
+    ['rank-10', 8, '/rank-logos/runtime/rank-10.webp'],
+    ['rank-100', 42, '/rank-logos/runtime/rank-100.webp'],
+    ['rank-100-plus', 101, '/rank-logos/runtime/rank-100-plus.webp'],
   ] as const)('renders the %s runtime asset', (tier, rank, src) => {
     const { container } = render(
       <ApplauseRankBadge visual={{ state: 'ranked', tier, rank }} />,
