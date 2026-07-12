@@ -1909,27 +1909,68 @@ img {
   color: rgba(208, 107, 97, 0.76);
 }
 
-.c-character-card__applause-actions {
-  --character-card-applause-action-size: 1.875rem;
-  --character-card-rank-badge-size: var(--character-card-applause-action-size);
+.c-character-card__applause-pill {
+  --character-card-applause-button-size: 1.625rem;
+  --character-card-applause-icon-size: 0.8125rem;
+  --character-card-rank-badge-size: 1.375rem;
   position: absolute;
-  right: 0.5rem;
-  bottom: calc(8.5rem + 0.5rem);
+  right: 0.25rem;
+  bottom: calc(8.5rem + 0.4375rem);
   z-index: 3;
   display: flex;
-  align-items: flex-end;
-  gap: 0.125rem;
-  min-block-size: var(--character-card-applause-action-size);
+  align-items: center;
+  min-block-size: var(--character-card-applause-button-size);
   overflow: visible;
   pointer-events: none;
 }
 
+.c-character-card__applause-pill[data-has-rank="true"] {
+  gap: 0.0625rem;
+  min-block-size: calc(var(--character-card-applause-button-size) + 0.125rem);
+  padding: 0.0625rem 0.0625rem 0.0625rem 0.125rem;
+  border: 0.0625rem solid rgba(228, 200, 120, 0.38);
+  border-radius: 62.4375rem;
+  background: rgba(8, 10, 7, 0.94);
+  box-shadow:
+    0 0.125rem 0.5rem rgba(0, 0, 0, 0.22),
+    inset 0 0.0625rem 0 rgba(242, 234, 216, 0.04);
+}
+
+.c-character-card__applause-pill .c-character-action-button {
+  --icon-button-size: var(--character-card-applause-button-size);
+  --icon-button-icon-size: var(--character-card-applause-icon-size);
+  pointer-events: auto;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button {
+  position: relative;
+  border-color: transparent;
+  border-radius: 0 62.4375rem 62.4375rem 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  inline-size: 0.0625rem;
+  border-radius: 62.4375rem;
+  background: rgba(228, 200, 120, 0.32);
+  pointer-events: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button:hover:not(:disabled) {
+  background: rgba(242, 234, 216, 0.055);
+}
+
 .c-character-card__rank-badge {
   display: grid;
-  place-items: end center;
+  place-items: center;
   flex: 0 0 var(--character-card-rank-badge-size);
   inline-size: var(--character-card-rank-badge-size);
-  block-size: var(--character-card-applause-action-size);
+  block-size: var(--character-card-rank-badge-size);
   overflow: visible;
 }
 
@@ -1938,17 +1979,13 @@ img {
 }
 
 .c-character-card__rank-badge .c-applause-rank-badge[data-tier] {
-  /* Gallery icons share the button track instead of inheriting popover scaling. */
+  /* The badge remains inside the smaller pill track without clipping. */
   --rank-badge-image-scale: 100%;
   --rank-badge-image-shift-y: 0%;
 }
 
 .c-character-card__rank-badge .c-applause-rank-badge__image {
   aspect-ratio: 1 / 1;
-}
-
-.c-character-card__applause-actions .c-character-action-button {
-  pointer-events: auto;
 }
 
 .c-character-card__favorite {
@@ -3285,10 +3322,9 @@ img {
   border-radius: 0;
 }
 
-.c-loading-skeleton--card-rank,
 .c-loading-skeleton--card-applause {
-  width: 1.875rem;
-  height: 1.875rem;
+  width: var(--character-card-applause-button-size);
+  height: var(--character-card-applause-button-size);
   border-radius: 999rem;
 }
 

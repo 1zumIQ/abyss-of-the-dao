@@ -1,26 +1,23 @@
-'use client';
-
-import { useApplauseCharacter } from './ApplauseProvider';
-import { ApplauseRankBadge, applauseRankBadgeLabel } from './ApplauseRankBadge';
-import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
+import {
+  ApplauseRankBadge,
+  applauseRankBadgeLabel,
+  type ApplauseRankBadgeVisual,
+} from './ApplauseRankBadge';
 
 interface CharacterCardRankBadgeProps {
-  characterId: number;
+  visual: Extract<ApplauseRankBadgeVisual, { state: 'ranked' }>;
   className?: string;
 }
 
 /**
- * Card-specific rank presentation. It owns the non-interactive rank surface
- * so the badge can be scaled and positioned independently of the applause
- * button's hit target.
+ * Card-specific rank presentation. Data ownership stays with its parent so
+ * this visual surface can be reused inside compact card controls without
+ * creating a second ranking subscription.
  */
 export function CharacterCardRankBadge({
-  characterId,
+  visual,
   className = '',
 }: CharacterCardRankBadgeProps) {
-  const snapshot = useApplauseCharacter(characterId);
-  const visual = useApplauseRankBadgeVisual(characterId, snapshot.weekId);
-
   return (
     <span
       className={[
