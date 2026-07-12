@@ -8,7 +8,6 @@ import { unified } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import { stringify as stringifyYaml } from 'yaml';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../config/versions';
-import { resolveMetadataBaseUrl } from '../config/site';
 import {
   characterAffiliations,
   defaultCharacterPortraitAsset,
@@ -26,6 +25,7 @@ import {
 import type { CharacterNavigationEntry, CharacterModalLoreLinkEntry } from './character-data';
 import { loadDatasetIndex, loadLoreIndex } from './dataset';
 import type { LoreCharacterLink, LoreIndexEntry } from './lore-data';
+import { absoluteAgentUrl } from './agent-markdown-paths';
 
 type FrontmatterValue = string | string[];
 type FrontmatterRecord = Record<string, FrontmatterValue>;
@@ -73,19 +73,6 @@ const remarkParse = unwrapDefault<Plugin<[], string, Root>>(
 const remarkStringify = unwrapDefault<Plugin<[Record<string, unknown>?], Root, string>>(
   remarkStringifyModule.default ?? remarkStringifyModule,
 );
-
-export function characterMarkdownPath(version: VersionKey, name: string): `/md/${VersionKey}/characters/${string}` {
-  return `/md/${version}/characters/${encodeURIComponent(name)}`;
-}
-
-export function loreMarkdownPath(version: VersionKey, entry: Pick<LoreRecord, 'id' | 'category' | 'title'>): `/md/${VersionKey}/lore/${string}/${string}` {
-  const publicPath = loreEntryPath(version, entry);
-  return `/md${publicPath}` as `/md/${VersionKey}/lore/${string}/${string}`;
-}
-
-export function absoluteAgentUrl(path: string): string {
-  return new URL(path, resolveMetadataBaseUrl()).toString();
-}
 
 export function createMarkdownDetailResponse(markdown: string, canonicalUrl: string, options: DetailResponseOptions = {}): Response {
   return new Response(markdown, {

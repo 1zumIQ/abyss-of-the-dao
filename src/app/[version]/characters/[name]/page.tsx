@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import { isAgentFriendlyEnabled } from '../../../../config/agent-friendly.cjs';
 import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
 import { StandaloneCharacterPage } from '../../../../components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
-import { absoluteAgentUrl, characterMarkdownPath } from '../../../../server/agent-markdown';
+import { absoluteAgentUrl, characterMarkdownPath } from '../../../../server/agent-markdown-paths';
 import { getAllCharacterRouteParams, getCharacterDetailRouteData, resolveCharacterRouteName } from '../../../../server/character-data';
 
 type CharacterPageParams = {
@@ -24,18 +25,20 @@ export async function generateMetadata({ params }: { params: Promise<CharacterPa
   if (!resolution) return {};
 
   const url = characterPath(version, resolution.canonicalName);
-  const markdownUrl = absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName));
+  const alternates = isAgentFriendlyEnabled()
+    ? {
+      canonical: url,
+      types: {
+        'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)),
+      },
+    }
+    : { canonical: url };
   const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}`;
 
   return {
     title: `${resolution.canonicalName} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
     description: resolution.character.identity || resolution.character.description || resolution.character.rawText.slice(0, 120),
-    alternates: {
-      canonical: url,
-      types: {
-        'text/markdown': markdownUrl,
-      },
-    },
+    alternates,
     openGraph: {
       title: `${resolution.canonicalName} - 《道渊》人物小全`,
       description: resolution.character.identity || resolution.character.description || undefined,

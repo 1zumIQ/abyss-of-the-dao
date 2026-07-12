@@ -16,6 +16,22 @@
 
 `docs/superpowers/specs` 下的 dated 文件是当时的设计决策记录；维护当前 Gallery 排序时应先阅读上面的当前态文档，不要直接照搬历史 Vite、`public/data.json` 或旧默认排序模型。
 
+## Agent-Friendly Markdown 构建开关
+
+`DAOYUAN_ENABLE_AGENT_FRIENDLY` 是构建期环境变量，控制人物/词条 Markdown、内容协商和 agent discovery surface。
+
+- 只接受小写 `true` 或 `false`；未设置默认 `true`，其它值会在 `pnpm build` 的数据和 script 构建之前失败。
+- Preview 环境应显式设为 `false`，缩短日常部署；Production 应显式设为 `true`，保留已发布的 agent-friendly 能力。
+- 关闭时，`/md/...`、`/sitemap.md`、`/llms.txt` 都返回 `404`；即使详情 URL 带 `Accept: text/markdown` 也仍返回 HTML，详情 HTML 也不会声明 Markdown alternate。
+- 该变量不是密钥。部署值在 Vercel 环境变量中配置，不提交 `.env*` 文件。
+
+本地检查两种构建状态：
+
+```bash
+DAOYUAN_ENABLE_AGENT_FRIENDLY=false pnpm build
+DAOYUAN_ENABLE_AGENT_FRIENDLY=true pnpm build
+```
+
 下面的流程统一用 `5.3` / `v53` 举例。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
 
 ## 新版本接入流程
@@ -262,5 +278,6 @@ pnpm release:script:prod
 pnpm test --runInBand
 pnpm typecheck
 pnpm lint
+pnpm validate:agent-friendly
 pnpm build
 ```

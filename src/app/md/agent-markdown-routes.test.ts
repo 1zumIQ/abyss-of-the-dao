@@ -3,6 +3,10 @@ import { GET as getDirectCharacter } from './[version]/characters/[name]/route';
 import { GET as getDirectLore } from './[version]/lore/[category]/[entry]/route';
 import { GET as getNegotiatedCharacter } from './negotiated/[version]/characters/[name]/route';
 import { GET as getNegotiatedLore } from './negotiated/[version]/lore/[category]/[entry]/route';
+import {
+  generateCharacterMarkdownStaticParams,
+  generateLoreMarkdownStaticParams,
+} from '../../server/agent-markdown-routes';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -63,6 +67,17 @@ describe('agent Markdown route handlers', () => {
     expect(response.headers.get('link')).toBe('<https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C>; rel="canonical"');
     expect(body).toContain('type: "lore"');
     expect(body).toContain('# 境界');
+  });
+
+  it('returns not found and skips static params when agent-friendly output is disabled', async () => {
+    stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+
+    await expect(generateCharacterMarkdownStaticParams()).resolves.toEqual([]);
+    await expect(generateLoreMarkdownStaticParams()).resolves.toEqual([]);
+    await expect(getDirectCharacter(new Request('https://dao.example.com'), {
+      params: Promise.resolve({ version: 'v52', name: '林若悠' }),
+    })).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(notFoundMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns not found for invalid or non-canonical lore routes', async () => {
