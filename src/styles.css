@@ -1626,7 +1626,9 @@ img {
 }
 
 .c-character-card {
-  --character-card-action-inline-center: 1.4375rem;
+  --character-card-action-inline-shift: -0.25rem;
+  --character-card-applause-inline-end: calc(0.5rem + var(--character-card-action-inline-shift));
+  --character-card-favorite-inline-center: calc(1.4375rem + var(--character-card-action-inline-shift));
   position: relative;
   overflow: visible;
   border: 0.0625rem solid rgba(194, 163, 91, 0.22);
@@ -1911,10 +1913,10 @@ img {
 
 .c-character-card__applause-pill {
   --character-card-applause-button-size: 1.625rem;
-  --character-card-applause-icon-size: 0.8125rem;
+  --character-card-applause-icon-size: 0.9375rem;
   --character-card-rank-badge-size: 1.375rem;
   position: absolute;
-  right: 0.25rem;
+  right: var(--character-card-applause-inline-end);
   bottom: calc(8.5rem + 0.4375rem);
   z-index: 3;
   display: flex;
@@ -1940,6 +1942,11 @@ img {
   --icon-button-size: var(--character-card-applause-button-size);
   --icon-button-icon-size: var(--character-card-applause-icon-size);
   pointer-events: auto;
+}
+
+.c-character-card__applause-pill .c-character-action-button > svg {
+  width: var(--character-card-applause-icon-size);
+  height: var(--character-card-applause-icon-size);
 }
 
 .c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button {
@@ -1991,7 +1998,7 @@ img {
 .c-character-card__favorite {
   position: absolute;
   top: -0.75rem;
-  right: var(--character-card-action-inline-center);
+  right: var(--character-card-favorite-inline-center);
   bottom: auto;
   z-index: 3;
   translate: 50% 0;
