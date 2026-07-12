@@ -18,6 +18,7 @@ import type {
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
 } from '../applause/client-store-contract';
+import type { ApplauseQuotaSnapshot } from '../applause/quota';
 import { InertApplauseStore } from '../applause/inert-client-store';
 import {
   APPLAUSE_FEEDBACK_ANNOUNCE_EVENT,
@@ -115,6 +116,15 @@ export function useApplauseGlobal(): ApplauseGlobalSnapshot {
     store.subscribeGlobal,
     store.getGlobalSnapshot,
     store.getGlobalSnapshot,
+  );
+}
+
+export function useApplauseQuota(): ApplauseQuotaSnapshot {
+  const store = useApplauseStore();
+  return useSyncExternalStore(
+    store.subscribeQuota,
+    store.getQuotaSnapshot,
+    store.getQuotaSnapshot,
   );
 }
 

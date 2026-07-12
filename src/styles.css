@@ -1998,7 +1998,9 @@ img {
 
 .c-applause-count-popover__badge,
 .c-applause-count-popover__heart,
-.c-applause-count-popover__number {
+.c-applause-count-popover__number,
+.c-applause-count-popover__divider,
+.c-applause-quota-ring {
   position: relative;
   z-index: 1;
 }
@@ -2079,6 +2081,94 @@ img {
   align-items: center;
   justify-content: flex-end;
   min-inline-size: max-content;
+}
+
+.c-applause-count-popover__divider {
+  flex: 0 0 auto;
+  inline-size: 0.0625rem;
+  block-size: 1.375rem;
+  margin-inline: 0.0625rem;
+  background: rgba(228, 200, 120, 0.22);
+}
+
+.c-applause-quota-ring {
+  --applause-quota-ring-color: rgba(214, 195, 148, 0.28);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: rgba(242, 234, 216, 0.52);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-applause-quota-ring__graphic,
+.c-applause-quota-ring__number {
+  grid-area: 1 / 1;
+}
+
+.c-applause-quota-ring__graphic {
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.c-applause-quota-ring__track,
+.c-applause-quota-ring__value {
+  fill: none;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.c-applause-quota-ring__track {
+  stroke: rgba(228, 217, 185, 0.12);
+}
+
+.c-applause-quota-ring__value {
+  stroke: var(--applause-quota-ring-color);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: var(--applause-quota-offset);
+  transition:
+    stroke-dashoffset 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    stroke 180ms ease;
+}
+
+.c-applause-quota-ring__number {
+  color: currentColor;
+  font-size: 0.5625rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.c-applause-quota-ring[data-state="unknown"] .c-applause-quota-ring__track {
+  stroke-dasharray: 2.5 3.5;
+}
+
+.c-applause-quota-ring[data-state="provisional"] {
+  --applause-quota-ring-color: rgba(214, 195, 148, 0.38);
+  color: rgba(242, 234, 216, 0.62);
+}
+
+.c-applause-quota-ring[data-state="authoritative"] {
+  --applause-quota-ring-color: #d2b565;
+  color: #ead9a9;
+}
+
+.c-applause-quota-ring[data-state="stale"] {
+  --applause-quota-ring-color: rgba(210, 181, 101, 0.32);
+  color: rgba(234, 217, 169, 0.58);
+}
+
+.c-applause-quota-ring[data-state="stale"] .c-applause-quota-ring__value {
+  stroke-dasharray: 4 3;
+}
+
+.c-applause-quota-ring[data-state="exhausted"] {
+  --applause-quota-ring-color: #ad625f;
+  color: #d88a84;
 }
 
 .c-applause-count-popover__slot {
@@ -2725,6 +2815,10 @@ img {
   }
 
   .c-applause-count-popover__number {
+    transition: none;
+  }
+
+  .c-applause-quota-ring__value {
     transition: none;
   }
 

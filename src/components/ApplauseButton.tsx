@@ -10,6 +10,8 @@ import {
   useState,
 } from 'react';
 import { Heart } from 'lucide-react';
+import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '../applause/contracts';
+import type { ApplauseQuotaSnapshot } from '../applause/quota';
 import type { CharacterRecord } from '../domain/character';
 import {
   applauseDisplayEquals,
@@ -46,6 +48,14 @@ import {
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
 const FEEDBACK_EXIT_MS = 100;
+const UNKNOWN_QUOTA_SNAPSHOT: ApplauseQuotaSnapshot = Object.freeze({
+  state: 'unknown',
+  limit: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  remaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  pending: 0,
+  inFlight: 0,
+  hasLocalAuthority: false,
+});
 
 function transitionDirection(
   previous: ApplauseDisplayValue,
@@ -114,6 +124,7 @@ export function ApplauseButton({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const characterIdRef = useRef(character.id);
   const displayRef = useRef(display);
+  const quotaRef = useRef(UNKNOWN_QUOTA_SNAPSHOT);
   const openRef = useRef(false);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const exitTimerRef = useRef<number | undefined>(undefined);
@@ -169,13 +180,16 @@ export function ApplauseButton({
     }, FEEDBACK_AUTO_CLOSE_MS);
   }, [clearCloseTimer, clearExitTimer]);
 
-  const scheduleAnnouncement = useCallback((nextDisplay: ApplauseDisplayValue) => {
+  const scheduleAnnouncement = useCallback((
+    nextDisplay: ApplauseDisplayValue,
+    nextQuota = quotaRef.current,
+  ) => {
     if (announcementTimerRef.current !== undefined) {
       window.clearTimeout(announcementTimerRef.current);
     }
     announcementTimerRef.current = window.setTimeout(() => {
       announcementTimerRef.current = undefined;
-      announceApplauseFeedback(formatApplauseAnnouncement(nextDisplay));
+      announceApplauseFeedback(formatApplauseAnnouncement(nextDisplay, nextQuota));
     }, ANNOUNCEMENT_DEBOUNCE_MS);
   }, []);
 
@@ -209,8 +223,18 @@ export function ApplauseButton({
       to: display,
     }));
     scheduleClose();
-    scheduleAnnouncement(display);
+    scheduleAnnouncement(display, quotaRef.current);
   }, [character.id, clearCloseTimer, clearExitTimer, display, scheduleAnnouncement, scheduleClose]);
+
+  const handleQuotaSnapshot = useCallback((
+    nextQuota: ApplauseQuotaSnapshot,
+    changed: boolean,
+  ) => {
+    quotaRef.current = nextQuota;
+    if (!changed || !openRef.current) return;
+    scheduleClose();
+    scheduleAnnouncement(displayRef.current, nextQuota);
+  }, [scheduleAnnouncement, scheduleClose]);
 
   useEffect(() => {
     const onFeedbackOpen = (event: Event) => {
@@ -272,15 +296,18 @@ export function ApplauseButton({
       >
         <Heart aria-hidden="true" />
       </CharacterActionButton>
-      <ApplauseCountPopover
-        open={open}
-        ownerId={ownerId}
-        rendered={rendered}
-        triggerRef={triggerRef}
-        transition={transition}
-        rankBadgeVisual={rankBadgeVisual}
-        onRequestClose={closeFeedback}
-      />
+      {rendered ? (
+        <ApplauseCountPopover
+          open={open}
+          ownerId={ownerId}
+          rendered={rendered}
+          triggerRef={triggerRef}
+          transition={transition}
+          rankBadgeVisual={rankBadgeVisual}
+          onQuotaSnapshot={handleQuotaSnapshot}
+          onRequestClose={closeFeedback}
+        />
+      ) : null}
     </>
   );
 }

@@ -35,7 +35,20 @@ function createRepository(overrides: Partial<ApplauseRepository> = {}): Applause
   return {
     readWeeklyRankings: jest.fn(async (ids) => new Map(ids.map((id, index) => [id, index + 10]))),
     readRankings: jest.fn(async (ids) => new Map(ids.map((id, index) => [id, counts(index)]))),
-    apply: jest.fn(async () => ({ kind: 'applied' as const, applied: [] })),
+    readQuota: jest.fn(async () => ({
+      appliedDelta: 0,
+      redisNowMs: AS_OF_MS,
+      resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
+    })),
+    apply: jest.fn(async () => ({
+      kind: 'applied' as const,
+      applied: [],
+      quota: {
+        appliedDelta: 0,
+        redisNowMs: AS_OF_MS,
+        resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
+      },
+    })),
     ...overrides,
   };
 }

@@ -4,6 +4,7 @@ import type { ApplauseEnvironment } from './config';
 export type ApplauseStorageKeyspace = {
   counts: string;
   sourceLimit(sourceIdentifier: string): string;
+  fingerprintDayLimit(fingerprintIdentifier: string): string;
 };
 
 export const APPLAUSE_GLOBAL_LIMIT_FIELDS = Object.freeze({
@@ -20,6 +21,9 @@ export function createApplauseStorageKeyspace(
   return Object.freeze({
     counts: `${namespace}:counts`,
     sourceLimit: (sourceIdentifier: string) => `${namespace}:rl:source:${sourceIdentifier}`,
+    fingerprintDayLimit: (fingerprintIdentifier: string) => (
+      `${namespace}:rl:fingerprint-day:v1:${fingerprintIdentifier}`
+    ),
   });
 }
 
@@ -51,16 +55,30 @@ export function getApplauseCountFields(
 export function getApplauseWriteKeys(
   environment: ApplauseEnvironment,
   sourceIdentifier: string,
-): [string, string] {
-  return getApplauseWriteKeysFor(createApplauseStorageKeyspace(environment), sourceIdentifier);
+  fingerprintIdentifier = sourceIdentifier,
+): [string, string, string] {
+  return getApplauseWriteKeysFor(
+    createApplauseStorageKeyspace(environment),
+    sourceIdentifier,
+    fingerprintIdentifier,
+  );
 }
 
 export function getApplauseWriteKeysFor(
   keyspace: ApplauseStorageKeyspace,
   sourceIdentifier: string,
-): [string, string] {
+  fingerprintIdentifier = sourceIdentifier,
+): [string, string, string] {
   return [
     keyspace.counts,
     keyspace.sourceLimit(sourceIdentifier),
+    keyspace.fingerprintDayLimit(fingerprintIdentifier),
   ];
+}
+
+export function getApplauseQuotaKeyFor(
+  keyspace: ApplauseStorageKeyspace,
+  fingerprintIdentifier: string,
+): string {
+  return keyspace.fingerprintDayLimit(fingerprintIdentifier);
 }

@@ -5,6 +5,10 @@ import type {
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
 } from './client-store-contract';
+import {
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+} from './contracts';
+import type { ApplauseQuotaSnapshot } from './quota';
 
 const NOOP = () => undefined;
 const IDLE_GLOBAL_SNAPSHOT: ApplauseGlobalSnapshot = Object.freeze({
@@ -20,6 +24,14 @@ const IDLE_WEEKLY_SNAPSHOT: ApplauseWeeklyRankingSnapshot = Object.freeze({
 const IDLE_RANKING_SNAPSHOT: ApplauseRankingSnapshot = Object.freeze({
   state: 'idle',
   refreshing: false,
+});
+const IDLE_QUOTA_SNAPSHOT: ApplauseQuotaSnapshot = Object.freeze({
+  state: 'unknown',
+  limit: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  remaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  pending: 0,
+  inFlight: 0,
+  hasLocalAuthority: false,
 });
 const RESOLVED = Promise.resolve();
 
@@ -37,6 +49,8 @@ export class InertApplauseStore implements ApplauseStorePort {
   subscribeWeeklyRanking = (): (() => void) => NOOP;
 
   subscribeRanking = (): (() => void) => NOOP;
+
+  subscribeQuota = (): (() => void) => NOOP;
 
   getWeeklyRankingSnapshot = (): ApplauseWeeklyRankingSnapshot => IDLE_WEEKLY_SNAPSHOT;
 
@@ -59,6 +73,8 @@ export class InertApplauseStore implements ApplauseStorePort {
   };
 
   getGlobalSnapshot = (): ApplauseGlobalSnapshot => IDLE_GLOBAL_SNAPSHOT;
+
+  getQuotaSnapshot = (): ApplauseQuotaSnapshot => IDLE_QUOTA_SNAPSHOT;
 
   registerWeeklyConsumer = (): (() => void) => NOOP;
 

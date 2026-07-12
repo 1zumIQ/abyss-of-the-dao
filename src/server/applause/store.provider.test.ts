@@ -23,8 +23,9 @@ import {
   type ApplauseStorageKeyspace,
 } from './storage-keys';
 import { ApplauseStorageError, UpstashApplauseRepository } from './store';
+import { APPLAUSE_QUOTA_SCRIPT } from './quota-script';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
-import { createApplauseWriteExecutor } from './write-script-executor';
+import { createApplauseScriptExecutor, createApplauseWriteExecutor } from './write-script-executor';
 
 const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
 
@@ -50,6 +51,17 @@ describeProvider('Upstash applause repository provider contract', () => {
     'peer-delta-source',
     'corrupt-limiter-source',
     'peer-later-deny-source',
+    'soft-210-source',
+    'soft-399-source',
+    'quota-read-source',
+    'fingerprint-corrupt-source',
+    'fingerprint-wrongtype-source',
+    'source-wrongtype-source',
+    'quota-cache-source',
+    'expired-fingerprint-source',
+    'concurrent-threshold-source-a',
+    'concurrent-threshold-source-b',
+    'concurrent-threshold-fingerprint',
   ];
   let redis: Redis;
   let keyspace: ApplauseStorageKeyspace;
@@ -77,15 +89,20 @@ describeProvider('Upstash applause repository provider contract', () => {
       keyspace.counts,
       legacyGlobalLimitKey,
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
+      ...sourceIdentifiers.map((source) => keyspace.fingerprintDayLimit(source)),
     ];
     await Promise.all(keys.map((key) => redis.del(key)));
     await expect(redis.exists(...keys)).resolves.toBe(0);
   });
 
-  function repository(script = APPLAUSE_WRITE_SCRIPT): UpstashApplauseRepository {
+  function repository(
+    script = APPLAUSE_WRITE_SCRIPT,
+    quotaScript = APPLAUSE_QUOTA_SCRIPT,
+  ): UpstashApplauseRepository {
     return new UpstashApplauseRepository(redis, {
       keyspace,
       writeExecutor: createApplauseWriteExecutor(redis, script),
+      quotaExecutor: createApplauseScriptExecutor(redis, quotaScript),
     });
   }
 
@@ -112,6 +129,18 @@ describeProvider('Upstash applause repository provider contract', () => {
   async function currentGlobalBucket(): Promise<number> {
     const nowMs = await redisTimeWithWindowMargin(60_000, 5_000);
     return Math.floor(nowMs / 60_000);
+  }
+
+  async function currentFingerprintDay(): Promise<{
+    bucket: number;
+    nowMs: number;
+    resetAtMs: number;
+    ttlMs: number;
+  }> {
+    const nowMs = await redisTimeMs();
+    const bucket = Math.floor((nowMs + 28_800_000) / 86_400_000);
+    const resetAtMs = (bucket + 1) * 86_400_000 - 28_800_000;
+    return { bucket, nowMs, resetAtMs, ttlMs: resetAtMs - nowMs + 1_000 };
   }
 
   async function clearGlobalFields(): Promise<void> {
@@ -142,6 +171,207 @@ describeProvider('Upstash applause repository provider contract', () => {
         total: 7,
       }],
     ]));
+  });
+
+  it('reads missing and current quota state without creating or extending the key', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[17];
+    const fingerprintKey = keyspace.fingerprintDayLimit(identifier);
+    const before = await redisTimeMs();
+    const missing = await store.readQuota(identifier);
+    const after = await redisTimeMs();
+    expect(missing).toEqual({
+      appliedDelta: 0,
+      redisNowMs: expect.any(Number),
+      resetAtMs: expect.any(Number),
+    });
+    expect(missing.redisNowMs).toBeGreaterThanOrEqual(before);
+    expect(missing.redisNowMs).toBeLessThanOrEqual(after);
+    expect(await redis.exists(fingerprintKey)).toBe(0);
+
+    const day = await currentFingerprintDay();
+    await redis.set(fingerprintKey, [1, day.bucket, 27], { px: day.ttlMs });
+    const ttlBefore = await redis.pttl(fingerprintKey);
+    await expect(store.readQuota(identifier)).resolves.toEqual({
+      appliedDelta: 27,
+      redisNowMs: expect.any(Number),
+      resetAtMs: day.resetAtMs,
+    });
+    const ttlAfter = await redis.pttl(fingerprintKey);
+    expect(ttlAfter).toBeGreaterThan(0);
+    expect(ttlAfter).toBeLessThanOrEqual(ttlBefore);
+  });
+
+  it('admits a whole 190 + 20 batch, then rejects the next batch without writes', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[15];
+    const fingerprintKey = keyspace.fingerprintDayLimit(identifier);
+    const characterId = 9_000_015;
+    const day = await currentFingerprintDay();
+    await redis.set(fingerprintKey, [1, day.bucket, 190], { px: day.ttlMs });
+
+    const applied = await store.apply([{ characterId, delta: 20 }], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      fingerprintIdentifier: identifier,
+    });
+    expect(applied).toEqual(expect.objectContaining({
+      kind: 'applied',
+      quota: expect.objectContaining({ appliedDelta: 210, resetAtMs: day.resetAtMs }),
+    }));
+    await expect(redis.get(fingerprintKey)).resolves.toEqual([1, day.bucket, 210]);
+    const sourceBefore = await redis.get(keyspace.sourceLimit(identifier));
+    const globalBefore = await redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    );
+
+    await expect(store.apply([{ characterId, delta: 1 }], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      fingerprintIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'fingerprint-rate-limited',
+      quota: expect.objectContaining({ appliedDelta: 210, resetAtMs: day.resetAtMs }),
+    }));
+    await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
+      [characterId, { day: 20, week: 20, month: 20, year: 20, total: 20 }],
+    ]));
+    await expect(redis.get(keyspace.sourceLimit(identifier))).resolves.toEqual(sourceBefore);
+    await expect(redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    )).resolves.toEqual(globalBefore);
+  });
+
+  it('allows the maximum 199 + 200 terminal state of 399', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[16];
+    const fingerprintKey = keyspace.fingerprintDayLimit(identifier);
+    const day = await currentFingerprintDay();
+    await redis.set(fingerprintKey, [1, day.bucket, 199], { px: day.ttlMs });
+    const increments = [
+      { characterId: 9_000_016, delta: 100 },
+      { characterId: 9_000_017, delta: 100 },
+    ];
+
+    await expect(store.apply(increments, periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      fingerprintIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'applied',
+      quota: expect.objectContaining({ appliedDelta: 399 }),
+    }));
+    await expect(redis.get(fingerprintKey)).resolves.toEqual([1, day.bucket, 399]);
+    const pttl = await redis.pttl(fingerprintKey);
+    expect(pttl).toBeGreaterThan(0);
+    expect(pttl).toBeLessThanOrEqual(day.ttlMs);
+  });
+
+  it('serializes concurrent batches at the fingerprint threshold', async () => {
+    const store = repository();
+    const fingerprintIdentifier = sourceIdentifiers[25];
+    const fingerprintKey = keyspace.fingerprintDayLimit(fingerprintIdentifier);
+    const characterId = 9_000_021;
+    const day = await currentFingerprintDay();
+    await redis.set(fingerprintKey, [1, day.bucket, 199], { px: day.ttlMs });
+
+    const results = await Promise.all([
+      store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[23],
+        sourceUnknown: false,
+        fingerprintIdentifier,
+      }),
+      store.apply([{ characterId, delta: 1 }], periods, {
+        sourceIdentifier: sourceIdentifiers[24],
+        sourceUnknown: false,
+        fingerprintIdentifier,
+      }),
+    ]);
+    expect(results.map(({ kind }) => kind).sort()).toEqual([
+      'applied',
+      'fingerprint-rate-limited',
+    ]);
+    await expect(redis.get(fingerprintKey)).resolves.toEqual([1, day.bucket, 200]);
+    await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
+      [characterId, { day: 1, week: 1, month: 1, year: 1, total: 1 }],
+    ]));
+  });
+
+  it('treats an expired fingerprint bucket as zero even when its old delta is corrupt', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[22];
+    const fingerprintKey = keyspace.fingerprintDayLimit(identifier);
+    const characterId = 9_000_022;
+    const day = await currentFingerprintDay();
+    await redis.set(fingerprintKey, [1, day.bucket - 1, 'corrupt-old-delta'], { px: day.ttlMs });
+
+    await expect(store.readQuota(identifier)).resolves.toEqual(expect.objectContaining({
+      appliedDelta: 0,
+      resetAtMs: day.resetAtMs,
+    }));
+    await expect(redis.get(fingerprintKey)).resolves.toEqual([
+      1, day.bucket - 1, 'corrupt-old-delta',
+    ]);
+    await expect(store.apply([{ characterId, delta: 2 }], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      fingerprintIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'applied',
+      quota: expect.objectContaining({ appliedDelta: 2 }),
+    }));
+    await expect(redis.get(fingerprintKey)).resolves.toEqual([1, day.bucket, 2]);
+  });
+
+  it('fails closed for corrupt or WRONGTYPE fingerprint/source state before count writes', async () => {
+    const store = repository();
+    const corruptIdentifier = sourceIdentifiers[18];
+    const fingerprintWrongType = sourceIdentifiers[19];
+    const sourceWrongType = sourceIdentifiers[20];
+    const characterIds = [9_000_018, 9_000_019, 9_000_020];
+    const day = await currentFingerprintDay();
+
+    await redis.set(
+      keyspace.fingerprintDayLimit(corruptIdentifier),
+      [1, day.bucket, 400],
+      { px: day.ttlMs },
+    );
+    await expect(store.readQuota(corruptIdentifier)).rejects.toBeInstanceOf(ApplauseStorageError);
+    await expect(store.apply([{ characterId: characterIds[0], delta: 1 }], periods, {
+      sourceIdentifier: corruptIdentifier,
+      sourceUnknown: false,
+      fingerprintIdentifier: corruptIdentifier,
+    })).rejects.toBeInstanceOf(ApplauseStorageError);
+
+    const fingerprintKey = keyspace.fingerprintDayLimit(fingerprintWrongType);
+    await redis.hset(fingerprintKey, { wrong: 'type' });
+    await expect(store.apply([{ characterId: characterIds[1], delta: 1 }], periods, {
+      sourceIdentifier: fingerprintWrongType,
+      sourceUnknown: false,
+      fingerprintIdentifier: fingerprintWrongType,
+    })).rejects.toBeInstanceOf(ApplauseStorageError);
+
+    const sourceKey = keyspace.sourceLimit(sourceWrongType);
+    await redis.set(
+      keyspace.fingerprintDayLimit(sourceWrongType),
+      [1, day.bucket, 0],
+      { px: day.ttlMs },
+    );
+    await redis.hset(sourceKey, { wrong: 'type' });
+    await expect(store.apply([{ characterId: characterIds[2], delta: 1 }], periods, {
+      sourceIdentifier: sourceWrongType,
+      sourceUnknown: false,
+      fingerprintIdentifier: sourceWrongType,
+    })).rejects.toBeInstanceOf(ApplauseStorageError);
+
+    await expect(store.readRankings(characterIds, periods)).resolves.toEqual(new Map(
+      characterIds.map((characterId) => [
+        characterId,
+        { day: 0, week: 0, month: 0, year: 0, total: 0 },
+      ]),
+    ));
   });
 
   it('enforces the source request limit using Redis execution time', async () => {
@@ -551,6 +781,28 @@ describeProvider('Upstash applause repository provider contract', () => {
           total: 2,
         }],
       ]));
+    } finally {
+      evalsha.mockRestore();
+      evalCommand.mockRestore();
+    }
+  });
+
+  it('uses an independent quota script SHA with one cold fallback and warm EVALSHA reads', async () => {
+    const uniqueQuotaScript = `${APPLAUSE_QUOTA_SCRIPT}\n-- provider-quota-cache-${randomUUID()}`;
+    const evalsha = jest.spyOn(redis, 'evalsha');
+    const evalCommand = jest.spyOn(redis, 'eval');
+    try {
+      const store = repository(APPLAUSE_WRITE_SCRIPT, uniqueQuotaScript);
+      const identifier = sourceIdentifiers[21];
+      await expect(store.readQuota(identifier)).resolves.toEqual(expect.objectContaining({
+        appliedDelta: 0,
+      }));
+      await expect(store.readQuota(identifier)).resolves.toEqual(expect.objectContaining({
+        appliedDelta: 0,
+      }));
+      expect(evalsha).toHaveBeenCalledTimes(2);
+      expect(evalCommand).toHaveBeenCalledTimes(1);
+      expect(await redis.exists(keyspace.fingerprintDayLimit(identifier))).toBe(0);
     } finally {
       evalsha.mockRestore();
       evalCommand.mockRestore();

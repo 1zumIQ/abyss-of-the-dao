@@ -1,5 +1,6 @@
 import type { ApplauseCounts, ApplausePeriodKey, ApplausePeriods } from './contracts';
 import type { ApplauseRankedCount, ApplauseRankings } from './ranking';
+import type { ApplauseQuotaSnapshot } from './quota';
 
 export type ApplauseReadState = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -51,7 +52,7 @@ export type ApplauseRankingSnapshot = {
 
 export type ApplauseNotice = {
   id: number;
-  message: '点赞太快了，请稍后再试' | '点赞失败';
+  message: '点赞太快了，请稍后再试' | '今日点赞额度已用尽，明日再来' | '点赞失败';
 };
 
 export type ApplauseGlobalSnapshot = {
@@ -64,12 +65,21 @@ export type ApplauseGlobalSnapshot = {
 
 type Timer = ReturnType<typeof globalThis.setTimeout>;
 
+export type ApplauseSessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export type ApplauseBroadcastChannel = Pick<
+  BroadcastChannel,
+  'addEventListener' | 'removeEventListener' | 'postMessage' | 'close'
+>;
+
 export type ApplauseClientEnvironment = {
   fetch: typeof globalThis.fetch;
   wallNow: () => number;
   monoNow: () => number;
   setTimeout: (callback: () => void, delayMs: number) => Timer;
   clearTimeout: (timer: Timer) => void;
+  sessionStorage?: ApplauseSessionStorage;
+  createBroadcastChannel?: (name: string) => ApplauseBroadcastChannel;
 };
 
 export interface ApplauseStorePort {
@@ -78,10 +88,12 @@ export interface ApplauseStorePort {
   subscribeGlobal(listener: () => void): () => void;
   subscribeWeeklyRanking(listener: () => void): () => void;
   subscribeRanking(listener: () => void): () => void;
+  subscribeQuota(listener: () => void): () => void;
   getWeeklyRankingSnapshot(): ApplauseWeeklyRankingSnapshot;
   getRankingSnapshot(): ApplauseRankingSnapshot;
   getCharacterSnapshot(characterId: number): ApplauseCharacterSnapshot;
   getGlobalSnapshot(): ApplauseGlobalSnapshot;
+  getQuotaSnapshot(): ApplauseQuotaSnapshot;
   registerWeeklyConsumer(): () => void;
   registerCharacterConsumer(characterId: number): () => void;
   ensureWeeklyRanking(): Promise<void>;

@@ -1,6 +1,9 @@
+import { createHmac } from 'node:crypto';
 import {
   ApplauseConfigError,
+  getApplauseFingerprintIdentifier,
   getApplauseSourceIdentifier,
+  normalizeTrustedVercelJa4,
   normalizeTrustedVercelIp,
   readApplauseRuntimeConfig,
 } from './config';
@@ -62,6 +65,40 @@ describe('applause runtime config and source identity', () => {
     'not-an-ip',
   ])('places invalid trusted header %s in the shared unknown bucket', (value) => {
     expect(getApplauseSourceIdentifier(value, Buffer.alloc(32))).toEqual({
+      identifier: 'unknown',
+      unknown: true,
+    });
+  });
+
+  it('derives a domain-separated fingerprint from canonical IP and opaque JA4', () => {
+    const secret = Buffer.alloc(32, 5);
+    const message = 'applause-browser-fingerprint:v1\u000020:2001:db8:0:0:0:0:0:1\u000021:t13d1516h2_8daaf61527';
+    const expected = createHmac('sha256', secret).update(message, 'ascii').digest('hex');
+    expect(getApplauseFingerprintIdentifier(
+      '2001:0db8::1',
+      't13d1516h2_8daaf61527',
+      secret,
+    )).toEqual({ identifier: expected, unknown: false });
+    expect(expected).not.toBe(getApplauseSourceIdentifier('2001:db8::1', secret).identifier);
+  });
+
+  it.each([
+    [null, null],
+    ['', null],
+    [' value ', null],
+    ['UPPERCASE', null],
+    ['a,b', null],
+    ['valid_ja4', 'valid_ja4'],
+  ])('normalizes JA4 %p to %p', (raw, expected) => {
+    expect(normalizeTrustedVercelJa4(raw)).toBe(expected);
+  });
+
+  it('shares one unknown-ja4 bucket per canonical IP and ignores JA4 when IP is invalid', () => {
+    const secret = Buffer.alloc(32, 9);
+    expect(getApplauseFingerprintIdentifier('203.0.113.7', null, secret)).toEqual(
+      getApplauseFingerprintIdentifier('203.0.113.7', 'INVALID', secret),
+    );
+    expect(getApplauseFingerprintIdentifier(null, 'valid_ja4', secret)).toEqual({
       identifier: 'unknown',
       unknown: true,
     });

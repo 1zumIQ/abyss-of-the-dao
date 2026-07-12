@@ -1,0 +1,115 @@
+import {
+  APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  getClientBeijingDayWindow,
+  parseApplauseQuotaBroadcastMessage,
+  parseApplauseQuotaHeaders,
+  parseApplauseQuotaSessionRecord,
+} from './quota';
+
+const DATE = 'Fri, 10 Jul 2026 12:00:00 GMT';
+const RESET_AT = Date.parse('2026-07-10T16:00:00.000Z');
+
+function headers(rateLimit = '"applause-day";r=173;t=14400', date = DATE): Headers {
+  return new Headers({ Date: date, RateLimit: rateLimit });
+}
+
+describe('applause quota header contract', () => {
+  it('parses the pinned policy against the independent Beijing midnight', () => {
+    expect(parseApplauseQuotaHeaders(headers(), 250)).toEqual({
+      policy: 'applause-day',
+      dayId: '2026-07-10',
+      remaining: 173,
+      resetAtEpochMs: RESET_AT,
+      resetDeadlineMono: 14_400_250,
+    });
+  });
+
+  it('ignores well-formed unknown policies but rejects duplicate target policies', () => {
+    expect(parseApplauseQuotaHeaders(headers(
+      '"another-policy";flag;token=abc/def;note="ok", "applause-day";t=14400;r=173',
+    ), 0)?.remaining).toBe(173);
+    expect(parseApplauseQuotaHeaders(headers(
+      '"applause-day";r=173;t=14400, "applause-day";r=172;t=14400',
+    ), 0)).toBeNull();
+  });
+
+  it.each([
+    null,
+    'applause-day;r=173;t=14400',
+    '"applause-day";r=201;t=14400',
+    '"applause-day";r=173;t=0',
+    '"applause-day";r=173;t=86401',
+    '"applause-day";r=173;t=14400;q=200',
+    '"applause-day";r=173;r=172;t=14400',
+    '"applause-day";r=173;t=14398',
+    '"another-policy";invalid=@, "applause-day";r=173;t=14400',
+  ])('rejects malformed or inconsistent RateLimit %p', (rateLimit) => {
+    const value = rateLimit === null ? new Headers({ Date: DATE }) : headers(rateLimit);
+    expect(parseApplauseQuotaHeaders(value, 0)).toBeNull();
+  });
+
+  it.each([
+    'Fri, 10 Jul 2026 12:00:00 UTC',
+    'Fri, 10 Jul 2026 12:00:00 GMT, Fri, 10 Jul 2026 12:00:00 GMT',
+    'invalid',
+  ])('rejects a non-canonical Date anchor %p', (date) => {
+    expect(parseApplauseQuotaHeaders(headers(undefined, date), 0)).toBeNull();
+  });
+});
+
+describe('applause quota persistence contract', () => {
+  const record = {
+    schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+    request: {
+      dayId: '2026-07-10',
+      resetAtEpochMs: RESET_AT,
+      hasLocalAuthority: true,
+    },
+    localSnapshot: {
+      policy: 'applause-day',
+      dayId: '2026-07-10',
+      remaining: 17,
+      resetAtEpochMs: RESET_AT,
+    },
+  };
+
+  it('restores only an internally consistent unexpired local authority', () => {
+    expect(parseApplauseQuotaSessionRecord(
+      JSON.stringify(record),
+      Date.parse('2026-07-10T12:00:00.000Z'),
+    )).toEqual(record);
+    expect(parseApplauseQuotaSessionRecord(JSON.stringify(record), RESET_AT)).toBeNull();
+  });
+
+  it('rejects authority flags without a snapshot and snapshots without authority', () => {
+    expect(parseApplauseQuotaSessionRecord(JSON.stringify({
+      ...record,
+      localSnapshot: undefined,
+    }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
+    expect(parseApplauseQuotaSessionRecord(JSON.stringify({
+      ...record,
+      request: { ...record.request, hasLocalAuthority: false },
+    }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
+  });
+
+  it('keeps broadcast payloads quota-only and strictly versioned', () => {
+    const broadcast = {
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      ...record.localSnapshot,
+    };
+    expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(broadcast);
+    expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, characterId: 62 })).toBeNull();
+    expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 2 })).toBeNull();
+  });
+
+  it('computes the local marker window at Beijing midnight', () => {
+    expect(getClientBeijingDayWindow(Date.parse('2026-07-10T15:59:59.000Z'))).toEqual({
+      dayId: '2026-07-10',
+      resetAtEpochMs: RESET_AT,
+    });
+    expect(getClientBeijingDayWindow(RESET_AT)).toEqual({
+      dayId: '2026-07-11',
+      resetAtEpochMs: Date.parse('2026-07-11T16:00:00.000Z'),
+    });
+  });
+});

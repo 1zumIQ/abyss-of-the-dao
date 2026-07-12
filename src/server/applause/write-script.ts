@@ -1,8 +1,13 @@
+import {
+  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+} from '../../applause/contracts';
 import { APPLAUSE_GLOBAL_LIMIT_FIELDS } from './storage-keys';
 
 export const APPLAUSE_WRITE_SOURCE_DENIED = 0 as const;
 export const APPLAUSE_WRITE_APPLIED = 1 as const;
 export const APPLAUSE_WRITE_GLOBAL_DENIED = 2 as const;
+export const APPLAUSE_WRITE_FINGERPRINT_DENIED = 3 as const;
 export const APPLAUSE_WRITE_FAILURE = -1 as const;
 
 export const APPLAUSE_WRITE_SCRIPT = String.raw`#!lua flags=allow-key-locking
@@ -10,9 +15,15 @@ local MAX_SAFE = 9007199254740991
 local SOURCE_DENIED = ${APPLAUSE_WRITE_SOURCE_DENIED}
 local APPLIED = ${APPLAUSE_WRITE_APPLIED}
 local GLOBAL_DENIED = ${APPLAUSE_WRITE_GLOBAL_DENIED}
+local FINGERPRINT_DENIED = ${APPLAUSE_WRITE_FINGERPRINT_DENIED}
 local FAILURE = ${APPLAUSE_WRITE_FAILURE}
 
 local SOURCE_TTL_MS = 172801000
+local BEIJING_OFFSET_MS = 28800000
+local DAY_MS = 86400000
+local FINGERPRINT_TTL_SAFETY_MS = 1000
+local FINGERPRINT_THRESHOLD = ${APPLAUSE_DAILY_QUOTA_THRESHOLD}
+local FINGERPRINT_MAX_APPLIED = ${APPLAUSE_DAILY_QUOTA_MAX_APPLIED}
 local GLOBAL_WRITE_LIMIT = 2000
 local GLOBAL_DELTA_LIMIT = 100000
 local GLOBAL_BUCKET_FIELD = ${JSON.stringify(APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket)}
@@ -63,6 +74,41 @@ local function valid_stored_integer(value)
     and value >= 0
     and value <= MAX_SAFE
     and value % 1 == 0
+end
+
+local function valid_stored_integer_between(value, minimum, maximum)
+  return type(value) == "number"
+    and value >= minimum
+    and value <= maximum
+    and value % 1 == 0
+end
+
+local function decode_fingerprint_state(raw, current_bucket)
+  if raw == false or raw == nil then
+    return { 1, current_bucket, 0 }, false
+  end
+  if type(raw) ~= "string" then
+    return nil, true
+  end
+  local decoded_ok, decoded = pcall(cjson.decode, raw)
+  if not decoded_ok or type(decoded) ~= "table" or #decoded ~= 3 then
+    return nil, true
+  end
+  if not valid_stored_integer_between(decoded[1], 1, 1)
+    or not valid_stored_integer_between(decoded[2], 0, MAX_SAFE) then
+    return nil, true
+  end
+  local stored_bucket = decoded[2]
+  if stored_bucket > current_bucket then
+    return nil, true
+  end
+  if stored_bucket < current_bucket then
+    return { 1, current_bucket, 0 }, false
+  end
+  if not valid_stored_integer_between(decoded[3], 0, FINGERPRINT_MAX_APPLIED) then
+    return nil, true
+  end
+  return decoded, false
 end
 
 local function decode_state(raw, expected_length)
@@ -273,7 +319,7 @@ local function global_writes(global)
   }
 end
 
-if #KEYS ~= 2 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
+if #KEYS ~= 3 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
   return { FAILURE }
 end
 
@@ -321,7 +367,25 @@ for pair_index = 1, pair_count do
   end
 end
 
-local source, source_invalid = decode_state(redis.call("GET", KEYS[2]), 17)
+local day_bucket = math.floor((now + BEIJING_OFFSET_MS) / DAY_MS)
+local fingerprint_reset_at = (day_bucket + 1) * DAY_MS - BEIJING_OFFSET_MS
+local raw_fingerprint = redis.pcall("GET", KEYS[3])
+if type(raw_fingerprint) == "table" and raw_fingerprint.err ~= nil then
+  return { FAILURE }
+end
+local fingerprint, fingerprint_invalid = decode_fingerprint_state(raw_fingerprint, day_bucket)
+if fingerprint_invalid then
+  return { FAILURE }
+end
+if fingerprint[3] >= FINGERPRINT_THRESHOLD then
+  return { FINGERPRINT_DENIED, fingerprint[3], now, fingerprint_reset_at }
+end
+
+local raw_source = redis.pcall("GET", KEYS[2])
+if type(raw_source) == "table" and raw_source.err ~= nil then
+  return { FAILURE }
+end
+local source, source_invalid = decode_state(raw_source, 17)
 if source_invalid then
   return { FAILURE }
 end
@@ -374,7 +438,7 @@ for pair_index = 1, pair_count do
   end
 end
 
-local function persist(source_state, writes)
+local function persist_limiter_state(source_state, writes)
   redis.call("SET", KEYS[2], cjson.encode(source_state), "PX", SOURCE_TTL_MS)
   redis.call("HSET", KEYS[1], unpack(writes))
 end
@@ -386,7 +450,7 @@ if global_write_invalid then
   return { FAILURE }
 end
 if not global_write_allowed then
-  persist(source, global_writes(global))
+  persist_limiter_state(source, global_writes(global))
   return { GLOBAL_DENIED, retry_after_ms(global_write_reset, now) }
 end
 
@@ -417,7 +481,7 @@ if not delta_10s_allowed or not delta_10m_allowed or not delta_24h_allowed then
   local denied_reset = math.max(
     source_write_retry, delta_10s_reset, delta_10m_reset, delta_24h_reset
   )
-  persist(source, global_writes(global))
+  persist_limiter_state(source, global_writes(global))
   return { SOURCE_DENIED, retry_after_ms(denied_reset, now) }
 end
 commit_sliding(source, 6, total_delta)
@@ -431,11 +495,17 @@ if global_delta_invalid then
   return { FAILURE }
 end
 if not global_delta_allowed then
-  persist(source, global_writes(global))
+  persist_limiter_state(source, global_writes(global))
   return { GLOBAL_DENIED, retry_after_ms(global_delta_reset, now) }
 end
 
-local result = { APPLIED }
+local fingerprint_applied = fingerprint[3] + total_delta
+if fingerprint_applied < 1 or fingerprint_applied > FINGERPRINT_MAX_APPLIED then
+  return { FAILURE }
+end
+fingerprint[3] = fingerprint_applied
+
+local result = { APPLIED, fingerprint_applied, now, fingerprint_reset_at }
 local writes = global_writes(global)
 for pair_index = 1, pair_count do
   local delta = deltas[pair_index]
@@ -453,6 +523,14 @@ for pair_index = 1, pair_count do
   end
 end
 
-persist(source, writes)
+redis.call("SET", KEYS[2], cjson.encode(source), "PX", SOURCE_TTL_MS)
+redis.call(
+  "SET",
+  KEYS[3],
+  cjson.encode(fingerprint),
+  "PX",
+  fingerprint_reset_at - now + FINGERPRINT_TTL_SAFETY_MS
+)
+redis.call("HSET", KEYS[1], unpack(writes))
 return result
 `;

@@ -115,6 +115,11 @@ describe('ApplauseButton', () => {
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveAttribute('data-pulse', 'true');
     expect(badge?.querySelector('.c-applause-rank-badge')).toBeInTheDocument();
+    expect(feedback?.querySelector('.c-applause-count-popover__divider')).toBeInTheDocument();
+    const quotaRing = feedback?.querySelector('.c-applause-quota-ring');
+    expect(quotaRing).toHaveAttribute('data-state', 'unknown');
+    expect(quotaRing).toHaveAttribute('data-remaining', '200');
+    expect(quotaRing?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('200');
     expect(feedback?.querySelectorAll('button')).toHaveLength(0);
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');

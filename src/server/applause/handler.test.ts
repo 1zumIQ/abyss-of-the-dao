@@ -9,8 +9,14 @@ import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureL
 const NOW = new Date('2026-07-10T12:00:00.000Z');
 const WEEKLY_URL = 'https://example.test/api/v1/characters/applause/rankings/weekly';
 const RANKINGS_URL = 'https://example.test/api/v1/characters/applause/rankings';
+const QUOTA_URL = 'https://example.test/api/v1/characters/applause/quota';
 const WRITE_URL = 'https://example.test/api/v1/characters/applause';
 const WRITE_ORIGIN = 'https://example.test';
+const QUOTA = {
+  appliedDelta: 27,
+  redisNowMs: NOW.getTime(),
+  resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
+};
 
 function writePost(
   body: string,
@@ -39,9 +45,11 @@ function runtime(options: {
       id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
     ])),
     readRankings: async (ids) => new Map(ids.map((id) => [id, counts])),
+    readQuota: async () => QUOTA,
     apply: async (increments) => ({
       kind: 'applied',
       applied: increments.map((increment) => ({ ...increment, counts })),
+      quota: QUOTA,
     }),
     ...options.repository,
   };
@@ -64,6 +72,7 @@ function runtime(options: {
       ipHmacSecret: new Uint8Array(32),
     },
     identifySource: () => ({ identifier: 'source', unknown: false }),
+    identifyFingerprint: () => ({ identifier: 'fingerprint', unknown: false }),
     repository,
     rankingSnapshots: {
       readWeekly: rankingSnapshots.readWeekly.bind(rankingSnapshots),
@@ -195,6 +204,47 @@ describe('applause API handlers', () => {
     expect(rankingsHead.status).toBe(200);
   });
 
+  it('returns a header-only private quota snapshot and shares it with HEAD', async () => {
+    const readQuota = jest.fn(async () => QUOTA);
+    const identifyFingerprint = jest.fn(() => ({ identifier: 'fingerprint', unknown: false }));
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => ({
+        ...runtime({ repository: { readQuota } }),
+        identifyFingerprint,
+      }),
+    });
+    const requestHeaders = {
+      'x-vercel-forwarded-for': '203.0.113.7',
+      'x-vercel-ja4-digest': 't13d1516h2_example',
+    };
+    const response = await handlers.quotaGet(new Request(QUOTA_URL, { headers: requestHeaders }));
+    const head = await handlers.quotaGet(new Request(QUOTA_URL, {
+      method: 'HEAD',
+      headers: requestHeaders,
+    }), true);
+
+    for (const item of [response, head]) {
+      expect(item.status).toBe(204);
+      expect(item.headers.get('Content-Type')).toBeNull();
+      expect(item.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(item.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+      expect(item.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
+      expect(item.headers.get('RateLimit')).toBe('"applause-day";r=173;t=14400');
+      await expect(item.text()).resolves.toBe('');
+    }
+    expect(readQuota).toHaveBeenCalledTimes(2);
+    expect(readQuota).toHaveBeenCalledWith('fingerprint');
+    expect(identifyFingerprint).toHaveBeenCalledWith('203.0.113.7', 't13d1516h2_example');
+  });
+
+  it('rejects quota query parameters before runtime initialization', async () => {
+    const getRuntimeServices = jest.fn(() => runtime());
+    const handlers = createApplauseHandlers({ getRuntimeServices });
+    const response = await handlers.quotaGet(new Request(`${QUOTA_URL}?x=1`));
+    expect(response.status).toBe(400);
+    expect(getRuntimeServices).not.toHaveBeenCalled();
+  });
+
   it('rejects an invalid POST before initializing Redis', async () => {
     const getRuntimeServices = jest.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
@@ -246,6 +296,8 @@ describe('applause API handlers', () => {
       ],
     })));
     expect(response.status).toBe(200);
+    expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
+    expect(response.headers.get('RateLimit')).toBe('"applause-day";r=173;t=14400');
     const body = await response.json();
     expect(body.appliedAt).toBe(NOW.toISOString());
     expect(body.applied.map((item: { characterId: number }) => item.characterId)).toEqual([
@@ -254,6 +306,11 @@ describe('applause API handlers', () => {
     ]);
     expect(apply.mock.calls[0][1]).toEqual({
       day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026',
+    });
+    expect(apply.mock.calls[0][2]).toEqual({
+      sourceIdentifier: 'source',
+      sourceUnknown: false,
+      fingerprintIdentifier: 'fingerprint',
     });
   });
 
@@ -302,6 +359,28 @@ describe('applause API handlers', () => {
     await expect(response.json()).resolves.toEqual(expect.objectContaining({
       error: expect.objectContaining({ retryAfterSeconds: 172_800 }),
     }));
+  });
+
+  it('returns the authoritative daily quota on fingerprint rejection only', async () => {
+    const exhausted = { ...QUOTA, appliedDelta: 210 };
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: {
+          apply: async () => ({ kind: 'fingerprint-rate-limited', quota: exhausted }),
+        },
+      }),
+      now: () => NOW,
+    });
+    const response = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: character.characterId, delta: 1 }],
+    })));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('14400');
+    expect(response.headers.get('RateLimit')).toBe('"applause-day";r=0;t=14400');
+    expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
   });
 
   it('maps a global write fuse denial to fail-closed 503 with the script retry budget', async () => {

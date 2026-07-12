@@ -40,9 +40,9 @@ const DEPLOYED_ENVIRONMENTS: FirewallCondition = {
   value: ['preview', 'production'],
 };
 
-const ALL_APPLAUSE_PATH = '^/api/v1/characters/applause(?:/rankings(?:/weekly)?)?/?$';
+const ALL_APPLAUSE_PATH = '^/api/v1/characters/applause(?:/(?:quota|rankings(?:/weekly)?))?/?$';
 const WRITE_APPLAUSE_PATH = '^/api/v1/characters/applause/?$';
-const RANKINGS_APPLAUSE_PATH = '^/api/v1/characters/applause/rankings(?:/weekly)?/?$';
+const READ_APPLAUSE_PATH = '^/api/v1/characters/applause/(?:quota|rankings(?:/weekly)?)/?$';
 
 function rateLimitAction(limit: number) {
   return {
@@ -75,7 +75,7 @@ export const APPLAUSE_FIREWALL_RULES: FirewallRule[] = [
       {
         conditions: [
           DEPLOYED_ENVIRONMENTS,
-          { type: 'path', op: 're', value: RANKINGS_APPLAUSE_PATH },
+          { type: 'path', op: 're', value: READ_APPLAUSE_PATH },
           { type: 'method', op: 'ninc', value: ['GET', 'HEAD'] },
         ],
       },
@@ -90,7 +90,7 @@ export const APPLAUSE_FIREWALL_RULES: FirewallRule[] = [
       conditions: [
         DEPLOYED_ENVIRONMENTS,
         { type: 'method', op: 'inc', value: ['GET', 'HEAD'] },
-        { type: 'path', op: 're', value: RANKINGS_APPLAUSE_PATH },
+        { type: 'path', op: 're', value: READ_APPLAUSE_PATH },
       ],
     }],
     action: rateLimitAction(60),

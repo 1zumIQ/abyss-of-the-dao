@@ -4,12 +4,31 @@ import {
   commitSliding,
   consumeSliding,
   currentValueAt,
+  decideFingerprintDayAdmission,
   makeSourceState,
   precheckCharacterCountFields,
   prepareSliding,
   simulatePostHmgetAdmission,
 } from './write-admission-model';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
+
+describe('write admission model (fingerprint natural day)', () => {
+  it.each([
+    [190, 20, { kind: 'applied', appliedDelta: 210 }],
+    [199, 200, { kind: 'applied', appliedDelta: 399 }],
+    [200, 1, { kind: 'denied', appliedDelta: 200 }],
+    [399, 1, { kind: 'denied', appliedDelta: 399 }],
+    [400, 1, { kind: 'invalid' }],
+  ] as const)('decides %i + %i with whole-batch soft admission', (used, batch, expected) => {
+    expect(decideFingerprintDayAdmission(used, batch)).toEqual(expected);
+  });
+
+  it('stays aligned with the production threshold and terminal bound', () => {
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if fingerprint[3] >= FINGERPRINT_THRESHOLD');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('fingerprint[3] + total_delta');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('FINGERPRINT_MAX_APPLIED');
+  });
+});
 
 describe('write admission model (peer delta stage)', () => {
   const nowMs = 1_000_000; // mid-bucket for 10s / 10m / 24h
