@@ -288,11 +288,13 @@ function createWeeklyRankingStore(
   counts: ReadonlyMap<number, number>,
   featuredTopState: 'ready' | 'unavailable' = 'ready',
   now = APPLAUSE_TEST_NOW,
+  authorityOffsetMs = 0,
 ): ApplauseStore {
-  const weekId = getBeijingPeriods(new Date(now)).week;
+  const asOf = now + authorityOffsetMs;
+  const weekId = getBeijingPeriods(new Date(asOf)).week;
   const body = {
     schemaVersion: 1,
-    asOf: new Date(now).toISOString(),
+    asOf: new Date(asOf).toISOString(),
     timezone: 'Asia/Shanghai',
     periods: { week: weekId },
     characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
@@ -316,7 +318,10 @@ function createWeeklyRankingStore(
   };
   return createTestApplauseStore(jest.fn(async () => new Response(JSON.stringify(body), {
     status: 200,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Date: new Date(now).toUTCString(),
+    },
   })) as typeof fetch, now);
 }
 
@@ -471,6 +476,26 @@ describe('GalleryClient', () => {
       .map((node) => node.textContent);
     expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(new Set(names).size).toBe(3);
+    expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
+    expect(window.location.search).not.toContain('sort');
+  });
+
+  it('renders discovery Top N without a flame toggle when the response clock leads by milliseconds', async () => {
+    const user = userEvent.setup();
+    const store = createWeeklyRankingStore(new Map([
+      [qiao.id, 50],
+      [lin.id, 30],
+      [han.id, 20],
+    ]), 'ready', APPLAUSE_TEST_NOW, 121);
+
+    renderGallery(undefined, store);
+    await user.click(screen.getByTestId('measure-grid-2'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
+    });
     expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
     expect(window.location.search).not.toContain('sort');
   });
