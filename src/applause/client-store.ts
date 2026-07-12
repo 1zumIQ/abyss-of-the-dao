@@ -358,7 +358,9 @@ export class ApplauseStore implements ApplauseStorePort {
       this.removeQuotaSession();
       return;
     }
-    const localSnapshot = this.localQuota && this.hasReceivedLocalQuota
+    const localSnapshot = this.localQuota
+      && this.hasReceivedLocalQuota
+      && this.localQuotaFresh
       ? quotaAuthorityToValue(this.localQuota)
       : undefined;
     const record: ApplauseQuotaSessionRecord = {
@@ -953,9 +955,14 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private markQuotaStale(): void {
-    if (!this.localQuota || !this.localQuotaFresh) return;
+    if (!this.localQuota) return;
+    const changed = this.localQuotaFresh;
     this.localQuotaFresh = false;
-    this.notifyQuota();
+    // A stale in-memory value remains useful as a muted hint, but must not be
+    // restored as authoritative after refresh. Keep only the daily request
+    // marker in sessionStorage until a later valid local header re-anchors it.
+    this.persistQuotaSession();
+    if (changed) this.notifyQuota();
   }
 
   private acceptQuotaBroadcast(event: MessageEvent): void {
@@ -1649,6 +1656,9 @@ export class ApplauseStore implements ApplauseStorePort {
       const response = keepalive
         ? await this.env.fetch('/api/v1/characters/applause', init)
         : await this.activeFetch('/api/v1/characters/applause', init);
+      // A server-side script may have committed before a 5xx was produced or
+      // its response was lost. The old quota can no longer remain authoritative.
+      if (response.status >= 500) this.markQuotaStale();
       if (response.status === 200) {
         // Successful writes are authoritative even if a concurrent GET 503/403
         // advanced networkGeneration and cleared optimistic state. Applying the
@@ -1710,6 +1720,8 @@ export class ApplauseStore implements ApplauseStorePort {
         this.emitNotice('点赞失败');
       }
     } catch {
+      // Fetch rejection/abort does not prove the server-side script did not run.
+      this.markQuotaStale();
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.emitNotice('点赞失败');
@@ -1750,7 +1762,13 @@ export class ApplauseStore implements ApplauseStorePort {
       // Single-flight: never stack keepalive on a live network write.
       if (!this.networkWriteOutstanding) void this.drain(true);
     }
-    if (trueUnload) this.discardPending();
+    if (trueUnload) {
+      // The document may disappear before an outstanding keepalive response can
+      // refresh persisted authority, so the next page session must restore only
+      // the request marker rather than the pre-write quota snapshot.
+      if (this.networkWriteOutstanding) this.markQuotaStale();
+      this.discardPending();
+    }
   }
 
   startLifecycle = (): (() => void) => {

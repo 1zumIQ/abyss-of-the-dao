@@ -75,11 +75,11 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 1. 清空该站点当前标签页的 `sessionStorage`，首次点击时圆环先显示 muted `200`；quota request marker 在 GET 派发前写入，并发出现一次 quota GET 与正常合批 POST。quota 先后到达都不能让同日剩余量回升。
 2. 在同一标签页连续点击、切换人物、关闭/重开 Popover 和刷新页面；本日不得再发 quota GET，之后只用 POST `RateLimit` 校准。
 3. 用 `noopener` 或浏览器正常新建一个空标签页；即使先收到同源 `r=0` quota 广播，也只能写内存 hint 并显示 muted provisional `0`，不得持久化、禁用首击或撤回首批 pending，首次点击仍应发一次 quota GET；若本地 GET 返回 `r>0`，必须覆盖更低 hint 并恢复正常样式。再用浏览器“复制标签页”或 opener 克隆做兼容性验证：若初始 `sessionStorage` 被复制，副本允许继承 marker、localSnapshot 与 `hasLocalAuthority` 并跳过独立 GET；继承态仍允许写入时，其下一批 POST 必须继续校准权威额度。Broadcast 与 storage 使用版本化 quota schema，且不得包含人物、点击、IP、JA4、HMAC 或批次。
-4. 模拟 quota 失败或移除 POST `RateLimit`；合法 POST JSON 仍应成功，计数不回滚、无全局错误提示，圆环只进入 unknown/stale。刷新后同一本地自然日不得因失败再发 GET；本地 fallback 零点清除 marker，后续合法 POST 头应恢复并重锚服务端自然日。
+4. 模拟 quota 失败、移除 POST `RateLimit`、POST 网络异常或 `5xx`；合法 POST JSON 仍应成功，计数不回滚，其他不确定写入按既有规则撤回，圆环只进入 unknown/stale。已有 stale 数字可留在当前页，但 `sessionStorage` 必须只保留 `hasLocalAuthority=false` 的当日 request marker、不得保留 localSnapshot；刷新恢复 muted unknown `200` 且不得重发 GET。本地 fallback 零点清除 marker，后续合法 POST 头应恢复并重锚服务端自然日。另在 `pagehide.persisted=false` 且 keepalive/既有 POST 仍在途时确认卸载前已执行同一持久降级。
 5. 模拟权威 `r=0`：成功 POST 仍完整应用且无错误提示，但必须撤回/丢弃其响应等待期间形成的后续 pending，再让全页停写；quota 在首批发出前返回 `r=0` 时撤回未发送增量并显示“今日点赞额度已用尽，明日再来”，已在途 POST 不强制取消。
 6. 到 reset deadline 后，按钮自动恢复、圆环回到 muted `200`、当日 quota 持久态被清理；人物计数不重置，下一次点击才发新日 quota GET。把页面置于后台跨过零点再恢复 visible/pageshow，仍必须在读取 disabled 状态前同步完成清理，不能等待被节流的 timer。
 
-当前本地验收已经运行 `pnpm test --runInBand`（`152` 个 suite、`1,349` 个 test 通过，两个 opt-in suite 共 `21` 个 test 按设计跳过）、`pnpm typecheck`、`pnpm lint`、`pnpm build` 与 `pnpm test:e2e`（`13` 个 Playwright test 通过）。新增 Playwright 流程使用 pathname 全覆盖的路由 mock 验证首击仅一次 quota GET、unknown `200`、POST 权威 `170`、刷新不再 GET、移动端几何与控制台无错误，不会写真实 Redis；另以本地 `vercel dev` 对已配置 Development provider 只读执行 quota GET/HEAD，确认二者均为 `204`、零字节、无 `Content-Type`，并携带推进中的 `Date`、`RateLimit` 与 `private, no-store`。这两类证据仍不替代下述 opt-in Lua provider contract、完整手工浏览器矩阵或部署 CDN/WAF 验收。
+当前本地验收已经运行 `pnpm test --runInBand`（`152` 个 suite、`1,353` 个 test 通过，两个 opt-in suite 共 `21` 个 test 按设计跳过）、`pnpm typecheck`、`pnpm lint`、`pnpm build` 与 `pnpm test:e2e`（`13` 个 Playwright test 通过）。新增 Playwright 流程使用 pathname 全覆盖的路由 mock 验证首击仅一次 quota GET、unknown `200`、POST 权威 `170`、刷新不再 GET、移动端几何与控制台无错误，不会写真实 Redis；另以本地 `vercel dev` 对已配置 Development provider 只读执行 quota GET/HEAD，确认二者均为 `204`、零字节、无 `Content-Type`，并携带推进中的 `Date`、`RateLimit` 与 `private, no-store`。这两类证据仍不替代下述 opt-in Lua provider contract、完整手工浏览器矩阵或部署 CDN/WAF 验收。
 
 需要验证真实 KV/Lua provider contract 时执行：
 
