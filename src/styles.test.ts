@@ -183,8 +183,30 @@ describe('styles', () => {
     expect(readRule('.c-character-card')).toContain('--character-card-action-inline-center: 1.4375rem;');
     expect(readRule('.c-character-card__favorite')).toContain('right: var(--character-card-action-inline-center);');
     expect(readRule('.c-character-card__favorite')).toContain('translate: 50% 0;');
-    expect(readRule('.c-character-card__applause')).toContain('right: var(--character-card-action-inline-center);');
-    expect(readRule('.c-character-card__applause')).toContain('translate: 50% 0;');
+    expect(readRule('.c-character-card__applause-actions')).toContain('right: 0.5rem;');
+    expect(readRule('.c-character-card__applause-actions')).toContain('display: flex;');
+    expect(readRule('.c-character-card__applause-actions')).toContain('align-items: flex-end;');
+    expect(readRule('.c-character-card__applause-actions')).toContain('overflow: visible;');
+    expect(readRule('.c-character-card__applause-actions')).toContain('pointer-events: none;');
+    expect(readRule('.c-character-card__rank-badge')).toContain(
+      'block-size: var(--character-card-applause-action-size);',
+    );
+    expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge')).toContain(
+      '--rank-badge-size: var(--character-card-rank-badge-size);',
+    );
+    expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge[data-tier]')).toContain(
+      '--rank-badge-image-scale: 100%;',
+    );
+    expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge__image')).toContain(
+      'aspect-ratio: 1 / 1;',
+    );
+    expect(readRulesWithSelectorPrefix('.c-character-card__open-btn > img').join('\n')).toContain(
+      'aspect-ratio: 2 / 3;',
+    );
+    expect(readRule('.c-character-card:hover .c-character-card__open-btn > img')).toContain('transform: scale(1.025);');
+    const cardActionSkeletonRules = readRulesWithSelectorPrefix('.c-loading-skeleton--card-').join('\n');
+    expect(cardActionSkeletonRules).toContain('width: 1.875rem;');
+    expect(cardActionSkeletonRules).toContain('height: 1.875rem;');
     expect(readRule('.c-character-card__favorite')).toContain('bottom: auto;');
     expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-size: 2.75rem;');
     expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-icon-size: 0.9375rem;');
@@ -633,7 +655,7 @@ describe('styles', () => {
     expect(readRule('.c-applause-stats-trigger:hover .c-applause-rank-badge__image')).toContain(
       'brightness(1.08)',
     );
-    expect(readRule('.c-applause-rank-badge__image')).toContain('drop-shadow(');
+    expect(readRulesWithSelectorPrefix('.c-applause-rank-badge__image').join('\n')).toContain('drop-shadow(');
     expect(readRule('.c-character-detail__hero')).toContain('flex-wrap: nowrap;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex: 0 0 auto;');
     expect(readRule('.c-character-detail__hero-actions')).toContain('flex-wrap: nowrap;');

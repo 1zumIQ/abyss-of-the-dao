@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from 'react';
 import { Heart } from 'lucide-react';
 import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '../applause/contracts';
@@ -29,7 +30,6 @@ import {
 import {
   useApplauseCharacter,
   useApplauseStore,
-  useApplauseWeeklyRanking,
 } from './ApplauseProvider';
 import {
   ApplauseCountPopover,
@@ -37,13 +37,10 @@ import {
   type ApplauseCountTransition,
 } from './ApplauseCountPopover';
 import {
-  resolveApplauseRankBadgeVisual,
-  type ApplauseRankBadgeVisual,
-} from './ApplauseRankBadge';
-import {
   CharacterActionButton,
   type CharacterActionButtonSize,
 } from './CharacterActionButton';
+import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
@@ -80,6 +77,43 @@ function staticTransition(display: ApplauseDisplayValue, revision: number): Appl
   };
 }
 
+function ApplauseFeedbackPopover({
+  characterId,
+  characterWeekId,
+  open,
+  ownerId,
+  rendered,
+  triggerRef,
+  transition,
+  onQuotaSnapshot,
+  onRequestClose,
+}: {
+  characterId: number;
+  characterWeekId: string | undefined;
+  open: boolean;
+  ownerId: string;
+  rendered: boolean;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  transition: ApplauseCountTransition;
+  onQuotaSnapshot: (quota: ApplauseQuotaSnapshot, changed: boolean) => void;
+  onRequestClose: () => void;
+}) {
+  const rankBadgeVisual = useApplauseRankBadgeVisual(characterId, characterWeekId);
+
+  return (
+    <ApplauseCountPopover
+      open={open}
+      ownerId={ownerId}
+      rendered={rendered}
+      triggerRef={triggerRef}
+      transition={transition}
+      rankBadgeVisual={rankBadgeVisual}
+      onQuotaSnapshot={onQuotaSnapshot}
+      onRequestClose={onRequestClose}
+    />
+  );
+}
+
 export function ApplauseButton({
   character,
   size = 'standard',
@@ -91,35 +125,11 @@ export function ApplauseButton({
 }) {
   const store = useApplauseStore();
   const snapshot = useApplauseCharacter(character.id);
-  const weeklyRanking = useApplauseWeeklyRanking();
   const display = useMemo(() => getApplauseDisplayValue({
     displayWeek: snapshot.displayWeek,
     optimisticDelta: snapshot.optimisticDelta,
     readState: snapshot.readState,
   }), [snapshot.displayWeek, snapshot.optimisticDelta, snapshot.readState]);
-  const rankBadgeVisual = useMemo((): ApplauseRankBadgeVisual => {
-    const nowMono = store.getMonoNow();
-    const hasCurrentWeeklyRanking = weeklyRanking.boundaryDeadlineMono !== undefined
-      && weeklyRanking.boundaryDeadlineMono > nowMono
-      && weeklyRanking.weekId !== undefined
-      && (snapshot.weekId === undefined || snapshot.weekId === weeklyRanking.weekId);
-    return resolveApplauseRankBadgeVisual(
-      hasCurrentWeeklyRanking ? weeklyRanking.rankings?.get(character.id) : undefined,
-      hasCurrentWeeklyRanking
-        ? weeklyRanking.state
-        : weeklyRanking.state === 'idle' || weeklyRanking.state === 'loading'
-          ? 'loading'
-          : 'failed',
-    );
-  }, [
-    character.id,
-    snapshot.weekId,
-    store,
-    weeklyRanking.boundaryDeadlineMono,
-    weeklyRanking.rankings,
-    weeklyRanking.state,
-    weeklyRanking.weekId,
-  ]);
   const ownerId = `c-applause-feedback-${useId()}`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const characterIdRef = useRef(character.id);
@@ -265,7 +275,10 @@ export function ApplauseButton({
       <CharacterActionButton
         ref={triggerRef}
         actionSize={size}
-        className={['c-applause-button', className].filter(Boolean).join(' ')}
+        className={[
+          'c-applause-button',
+          className,
+        ].filter(Boolean).join(' ')}
         aria-label={label}
         title={label}
         aria-expanded={open}
@@ -297,13 +310,14 @@ export function ApplauseButton({
         <Heart aria-hidden="true" />
       </CharacterActionButton>
       {rendered ? (
-        <ApplauseCountPopover
+        <ApplauseFeedbackPopover
+          characterId={character.id}
+          characterWeekId={snapshot.weekId}
           open={open}
           ownerId={ownerId}
           rendered={rendered}
           triggerRef={triggerRef}
           transition={transition}
-          rankBadgeVisual={rankBadgeVisual}
           onQuotaSnapshot={handleQuotaSnapshot}
           onRequestClose={closeFeedback}
         />

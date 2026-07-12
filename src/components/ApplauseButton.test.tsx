@@ -126,6 +126,22 @@ describe('ApplauseButton', () => {
     expect(parentClick).not.toHaveBeenCalled();
   });
 
+  it('keeps weekly-rank presentation out of the compact applause action', () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    render(
+      <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
+        <ApplauseButton character={{ id: character.characterId, name: character.name }} size="compact" />
+      </ApplauseProvider>,
+    );
+
+    const button = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
+    expect(button).toHaveClass('c-applause-button');
+    expect(button).not.toHaveClass('c-applause-button--with-rank');
+    expect(button.querySelector('.c-applause-rank-badge')).not.toBeInTheDocument();
+    expect(button.querySelector('.lucide-heart')).toBeInTheDocument();
+    expect(button).not.toHaveAttribute('aria-describedby');
+  });
+
   it('rolls downward without a success pulse when a failed write is discarded', async () => {
     let timerId = 0;
     const timers = new Map<number, { callback: () => void; delayMs: number }>();
