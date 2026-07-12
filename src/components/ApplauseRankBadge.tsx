@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- These pre-sized transparent PNGs are tiny UI glyphs served directly from public/. */
+/* eslint-disable @next/next/no-img-element -- These pre-sized transparent lossless WebPs are tiny UI glyphs served directly from public/. */
 
 import type { ApplauseReadState } from '../applause/client-store-contract';
 import type { ApplauseBadgeTier, ApplauseRankedCount } from '../applause/ranking';
@@ -10,16 +10,16 @@ export type ApplauseRankBadgeVisual =
   | { state: 'failed' };
 
 const RANK_LOGO_SRC: Record<ApplauseBadgeTier, string> = {
-  'rank-1': '/rank-logos/runtime/rank-1.png',
-  'rank-2': '/rank-logos/runtime/rank-2.png',
-  'rank-3': '/rank-logos/runtime/rank-3.png',
-  'rank-4': '/rank-logos/runtime/rank-4.png',
-  'rank-5': '/rank-logos/runtime/rank-5.png',
-  'rank-6': '/rank-logos/runtime/rank-6.png',
-  'rank-7': '/rank-logos/runtime/rank-7.png',
-  'rank-10': '/rank-logos/runtime/rank-10.png',
-  'rank-100': '/rank-logos/runtime/rank-100.png',
-  'rank-100-plus': '/rank-logos/runtime/rank-100-plus.png',
+  'rank-1': '/rank-logos/runtime/rank-1.webp',
+  'rank-2': '/rank-logos/runtime/rank-2.webp',
+  'rank-3': '/rank-logos/runtime/rank-3.webp',
+  'rank-4': '/rank-logos/runtime/rank-4.webp',
+  'rank-5': '/rank-logos/runtime/rank-5.webp',
+  'rank-6': '/rank-logos/runtime/rank-6.webp',
+  'rank-7': '/rank-logos/runtime/rank-7.webp',
+  'rank-10': '/rank-logos/runtime/rank-10.webp',
+  'rank-100': '/rank-logos/runtime/rank-100.webp',
+  'rank-100-plus': '/rank-logos/runtime/rank-100-plus.webp',
 };
 
 export function resolveApplauseRankBadgeVisual(

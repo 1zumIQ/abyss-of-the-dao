@@ -220,7 +220,7 @@ describe('ApplauseStatsPopover', () => {
     await waitFor(() => {
       expect(trigger.querySelector('img')).toHaveAttribute(
         'src',
-        '/rank-logos/runtime/rank-2.png',
+        '/rank-logos/runtime/rank-2.webp',
       );
     });
     expect(trigger).not.toHaveClass('c-icon-button');
