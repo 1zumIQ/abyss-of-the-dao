@@ -1,7 +1,7 @@
 # Gallery 发现与综合排序架构
 
 状态：当前实现与维护契约
-更新时间：2026-07-12
+更新时间：2026-07-13
 
 人物列表的产品规则以 [`docs/applause-counter-spec.md` 第 3.2 节](./applause-counter-spec.md#32-人物列表发现与综合排序) 为准。本文只展开当前实现的数据流、状态边界、响应式网格和维护方法；涉及 applause API、读取冷却、自然周边界或批量快照合法性的修改，必须同时更新主 spec。
 
@@ -12,17 +12,17 @@
 - `discovery`：无搜索和筛选时突出一个由上一周决定的 Top N 首行，其余人物稳定随机；上一周对当前版本全员为零时，首行回退本周 Top N。有搜索或筛选时全部候选稳定随机。
 - `ranked`：始终使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；无搜索和筛选时把同一组上周（或本周回退）Top N 置于第 0 行，剩余人物继续按本周完整排序。
 
-该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：快照含本周全量计数，以及服务端按版本预先裁剪的最多 7 位首行人物。不新增 Gallery 专用请求、不轮询、不把排序结果写入存储。
+该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：当前安全迁移阶段继续返回包含 `featuredTopByVersion` 的六字段 body，同时在版本化 `X-Applause-Featured-Top` JSON header 携带同一份服务端按版本预先裁剪的最多 7 位首行人物；新客户端接受五/六字段 body，并以合法 header 为准。不新增 Gallery 专用请求、不轮询、不把排序结果写入存储。
 
 ## 2. 术语
 
 - **候选集**：只经过搜索、性别、世界、境界、势力和收藏裁剪的人物数组。
 - **最终数组**：候选集经过 `discovery` 或 `ranked` 策略后的唯一人物顺序。可见卡片和 modal 前后人物序列必须共用它。
 - **允许热榜首行**：`isFilteredView === false`。版本、立绘偏好和 modal 状态不参与判断。
-- **完整本周 Map**：`/api/v1/characters/applause/rankings/weekly` 一次性验证后发布的本周 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整本周 Map。
-- **resolved featured Top**：服务端针对一个版本的最终首行候选，状态为 `ready` 或 `unavailable`。`ready` 时包含来源、weekId 与最多 7 位人物：上一周读取成功且该版本任一人物有点赞时来源为 `previous`；全员为零或历史读取不可用时来源为 `current`，并使用本周 Top 7。它不是客户端从全站 Top 7 再过滤得到的近似值。若单版本静态元数据异常而得到 `unavailable`，客户端仍用已经完整验证的本周 Map 与当前候选集派生本周 Top N；这不是把未知历史数据解释为零。
+- **完整本周 Map**：`/api/v1/characters/applause/rankings/weekly` 兼容的五/六字段 V1 body 一次性验证后发布的本周 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整本周 Map。
+- **resolved featured Top**：同一响应的版本化 `X-Applause-Featured-Top` JSON header 针对每个版本给出的最终首行候选，状态为 `ready` 或 `unavailable`；header 的 `asOf` 必须与 body 一致。`ready` 时包含来源、weekId 与最多 7 位人物：上一周读取成功且该版本任一人物有点赞时来源为 `previous`；全员为零或历史读取不可用时来源为 `current`，并使用本周 Top 7。它不是客户端从全站 Top 7 再过滤得到的近似值。若单版本静态元数据异常而得到 `unavailable`，客户端仍用已经完整验证的本周 Map 与当前候选集派生本周 Top N；这不是把未知历史数据解释为零。
 - **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数；首行人数为 `min(列数, 7, 候选数)`，不是固定设备断点。
-- **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由 CSS token `--featured-row-chrome-block-size` 定义。
+- **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由实际渲染使用的 `--featured-row-padding-block-start` 与 `--featured-row-padding-block-end` 相加得到。
 
 ## 3. 状态模型
 
@@ -140,7 +140,7 @@ weekCount 降序
 
 ## 7. 周榜加载、失败与重试
 
-Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`；同一次响应原子包含本周全量排序依据和每版本 featured Top 状态。搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
+Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`；同一次 HTTP 响应的兼容五/六字段 body 与版本化 featured header 经过同一 `asOf` 校验后，原子发布本周全量排序依据和每版本 featured Top 状态，合法 header 优先。featured 元数据缺失或局部非法只让对应版本降级为 `unavailable`，不能污染已经完整验证的本周 Map。搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
 
 本周读取失败后的规则分两类：
 
@@ -170,11 +170,12 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 - `--character-grid-card-min`
 - `--character-grid-gap`
 - `--character-card-body-height`
-- `--featured-row-chrome-block-size`
+- `--featured-row-padding-block-start`
+- `--featured-row-padding-block-end`
 
 列数、卡片行高、骨架、人物 chunk 和 virtualizer estimate 不得各自维护不同断点或魔法数字。
 
-ready 首行会增加 `--featured-row-chrome-block-size` 的纵向空间。该变化属于周榜 ready 的一次原子切换；不能造成持续抖动、自动改写 `scrollY` 或与下一行书签重叠。virtualizer 必须：
+ready 首行增加的纵向空间等于 `--featured-row-padding-block-start + --featured-row-padding-block-end`；virtualizer 直接读取并相加这两个真实 padding token，不维护可能漂移的派生总量 token，也不把 `--character-grid-gap` 重复计入。该变化属于周榜 ready 的一次原子切换；不能造成持续抖动、自动改写 `scrollY` 或与下一行书签重叠。virtualizer 必须：
 
 - 对 ready 的人物第 0 行把 chrome 高度加入 estimate。
 - featured chrome 加入/移除时重新 measure。

@@ -5,7 +5,7 @@
 import type {
   ApplausePeriods,
   ApplauseRankingResponse,
-  ApplauseWeeklyResponse,
+  ApplauseWeeklySnapshot,
 } from '../../applause/contracts';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -30,7 +30,7 @@ const AS_OF = '2026-07-10T12:00:00.000Z';
 const AS_OF_MS = Date.parse(AS_OF);
 const PERIODS = getBeijingPeriods(new Date(AS_OF_MS));
 
-function weeklySnapshot(asOf = AS_OF): ApplauseWeeklyResponse {
+function weeklySnapshot(asOf = AS_OF): ApplauseWeeklySnapshot {
   const periods = getBeijingPeriods(new Date(asOf));
   return {
     schemaVersion: 1,
@@ -52,7 +52,7 @@ function weeklySnapshot(asOf = AS_OF): ApplauseWeeklyResponse {
           week: 0,
         }],
       },
-    ])) as ApplauseWeeklyResponse['featuredTopByVersion'],
+    ])) as ApplauseWeeklySnapshot['featuredTopByVersion'],
   };
 }
 
@@ -103,6 +103,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
       getRuntimeCache: () => runtime.boundary,
       now: () => AS_OF_MS,
       registryFingerprint: 'registry-fixture',
+      featuredTopDatasetFingerprint: 'dataset-fixture',
     });
     const weekly = weeklySnapshot();
     const full = fullSnapshot();
@@ -112,7 +113,12 @@ describe('Vercel applause Runtime Cache adapter', () => {
 
     expect(runtime.set).toHaveBeenNthCalledWith(
       1,
-      getApplauseWeeklyRankingCacheKey('preview', PERIODS.week, 'registry-fixture'),
+      getApplauseWeeklyRankingCacheKey(
+        'preview',
+        PERIODS.week,
+        'registry-fixture',
+        'dataset-fixture',
+      ),
       weekly,
       {
         name: 'applause-weekly-rankings',
@@ -139,6 +145,17 @@ describe('Vercel applause Runtime Cache adapter', () => {
     expect(getApplauseRankingCacheTag('production')).not.toBe(
       getApplauseRankingCacheTag('preview'),
     );
+    expect(getApplauseWeeklyRankingCacheKey(
+      'preview',
+      PERIODS.week,
+      'registry-fixture',
+      'dataset-a',
+    )).not.toBe(getApplauseWeeklyRankingCacheKey(
+      'preview',
+      PERIODS.week,
+      'registry-fixture',
+      'dataset-b',
+    ));
   });
 
   it('caps full freshness at the first period boundary and preserves weekly freshness', async () => {

@@ -222,8 +222,9 @@ Resolution (2026-07-11):
   environment, schema, active-registry fingerprint, and period IDs.
 - The 2026-07-12 Top N contract superseded cross-shape projection. Weekly and
   full entries now remain independent and each same-shape period miss
-  singleflights. A weekly miss sends one pipeline request containing current-
-  and previous-week HMGET commands; a full miss sends one five-dimension HMGET.
+  singleflights. A weekly miss sends one HMGET against the shared counts Hash,
+  with current-week fields followed by previous-week fields; a full miss sends
+  one five-dimension HMGET.
   Already-dispatched reads remain non-cancelable.
 - Cached values retain their original authority time and are strictly parsed.
   Runtime reads are best effort and writes run through Next.js `after()`, so

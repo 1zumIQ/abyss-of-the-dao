@@ -1,5 +1,7 @@
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { findDatasetCharacterByName, loadFortuneIndex } from './dataset';
+import { DATASET_INDEX_SCHEMA_VERSION } from '../domain/datasetIndex';
+import { findDatasetCharacterByName, loadDatasetIndex, loadFortuneIndex } from './dataset';
+import { isDatasetIndex } from './dataset-index';
 
 describe('dataset lookup', () => {
   afterEach(() => {
@@ -24,6 +26,30 @@ describe('dataset lookup', () => {
 
   it('returns null for blank names without loading a character module', async () => {
     await expect(findDatasetCharacterByName('v51', '   ')).resolves.toBeNull();
+  });
+
+  it('strictly validates the generated v2 dataset index contract', async () => {
+    const index = await loadDatasetIndex('v52');
+    expect(index.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
+    expect(isDatasetIndex(index, 'v52')).toBe(true);
+
+    expect(isDatasetIndex({ ...index, schemaVersion: 1 }, 'v52')).toBe(false);
+    expect(isDatasetIndex({ ...index, sourceVersion: 'v51' }, 'v52')).toBe(false);
+    expect(isDatasetIndex({ ...index, unexpected: true }, 'v52')).toBe(false);
+    expect(isDatasetIndex({
+      ...index,
+      stats: { ...index.stats, characterCount: index.stats.characterCount + 1 },
+    }, 'v52')).toBe(false);
+    expect(isDatasetIndex({
+      ...index,
+      characters: [...index.characters].reverse(),
+    }, 'v52')).toBe(false);
+    expect(isDatasetIndex({
+      ...index,
+      characters: index.characters.map((entry, indexPosition) => (
+        indexPosition === 0 ? { ...entry, realmTier: 'invalid' } : entry
+      )),
+    }, 'v52')).toBe(false);
   });
 
   it('lazy-loads fortune indexes from generated modules without self-fetching static files', async () => {

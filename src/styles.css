@@ -1504,15 +1504,14 @@ img {
    * - Frame inset is internal space between the gold border and cards.
    * - Block padding is the only in-flow chrome; inter-row spacing is solely
    *   --character-grid-gap (never double-count bottom pad + gap).
-   * - chrome-block-size = padding-start + padding-end (virtualizer estimate).
+   * - The virtualizer reads and sums the two real padding tokens below so a
+   *   derived total cannot drift from rendered geometry.
    */
   --featured-frame-inset-block: 0.5rem;
   --featured-frame-outset-inline: 0.5rem;
   --featured-row-padding-block-start: 1.125rem;
   /* Keep equal to inset-block so the frame bottom sits on the row edge. */
   --featured-row-padding-block-end: 0.5rem;
-  /* start + end; virtualizer estimate extra. Do not include --character-grid-gap. */
-  --featured-row-chrome-block-size: 1.625rem;
   position: relative;
   width: 100%;
 }

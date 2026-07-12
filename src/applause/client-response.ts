@@ -1,5 +1,6 @@
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
+  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
   isNonNegativeSafeInteger,
@@ -13,7 +14,7 @@ import {
   type ApplauseRankingResponse,
   type ApplauseWeeklyCharacter,
   type ApplauseWeeklyPeriods,
-  type ApplauseWeeklyResponse,
+  type ApplauseWeeklySnapshot,
 } from './contracts';
 import {
   getBeijingPeriods,
@@ -100,7 +101,11 @@ function parseFeaturedTopCharacters(value: unknown): ApplauseWeeklyCharacter[] |
   for (const raw of value) {
     const parsed = parseWeeklyCharacter(raw);
     const registered = parsed && getApplauseCharacterById(parsed.characterId);
-    if (!parsed || registered?.status !== 'active' || seenIds.has(parsed.characterId)) return null;
+    if (
+      !parsed
+      || (registered && registered.status !== 'active')
+      || seenIds.has(parsed.characterId)
+    ) return null;
     seenIds.add(parsed.characterId);
     characters.push(parsed);
   }
@@ -138,22 +143,55 @@ function parseFeaturedTopByVersion(
   value: unknown,
   currentWeekId: string,
   previousWeekId: string,
-): ApplauseFeaturedTopByVersion | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, CONCRETE_VERSION_KEYS)) return null;
+): ApplauseFeaturedTopByVersion {
+  const record = isPlainObject(value) ? value : {};
 
   const featuredTopByVersion = {} as ApplauseFeaturedTopByVersion;
   for (const version of CONCRETE_VERSION_KEYS) {
-    const featuredTop = parseFeaturedTop(value[version], currentWeekId, previousWeekId);
-    if (!featuredTop) return null;
-    featuredTopByVersion[version] = featuredTop;
+    featuredTopByVersion[version] = parseFeaturedTop(
+      record[version],
+      currentWeekId,
+      previousWeekId,
+    ) ?? { state: 'unavailable' };
   }
   return featuredTopByVersion;
 }
 
-export function parseApplauseWeeklyResponse(value: unknown): ApplauseWeeklyResponse | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, [
+function parseFeaturedTopHeader(
+  rawHeader: string | null | undefined,
+  asOf: string,
+  currentWeekId: string,
+  previousWeekId: string,
+): ApplauseFeaturedTopByVersion | undefined {
+  if (!rawHeader) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(rawHeader);
+  } catch {
+    return undefined;
+  }
+  if (
+    !isPlainObject(value)
+    || !hasExactKeys(value, ['schemaVersion', 'asOf', 'featuredTopByVersion'])
+    || value.schemaVersion !== APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION
+    || value.asOf !== asOf
+    || !isPlainObject(value.featuredTopByVersion)
+  ) return undefined;
+  return parseFeaturedTopByVersion(value.featuredTopByVersion, currentWeekId, previousWeekId);
+}
+
+export function parseApplauseWeeklyResponse(
+  value: unknown,
+  featuredTopHeader?: string | null,
+): ApplauseWeeklySnapshot | null {
+  if (!isPlainObject(value)) return null;
+  const legacyShape = hasExactKeys(value, [
+    'schemaVersion', 'asOf', 'timezone', 'periods', 'characters',
+  ]);
+  const featuredShape = hasExactKeys(value, [
     'schemaVersion', 'asOf', 'timezone', 'periods', 'characters', 'featuredTopByVersion',
-  ])) return null;
+  ]);
+  if (!legacyShape && !featuredShape) return null;
   const authorityAtMs = parseCanonicalIsoTimestamp(value.asOf);
   if (
     value.schemaVersion !== APPLAUSE_SCHEMA_VERSION
@@ -163,12 +201,18 @@ export function parseApplauseWeeklyResponse(value: unknown): ApplauseWeeklyRespo
   ) return null;
   const periods = parseWeeklyPeriods(value.periods, authorityAtMs);
   if (!periods) return null;
-  const featuredTopByVersion = parseFeaturedTopByVersion(
-    value.featuredTopByVersion,
+  const previousWeekId = getPreviousBeijingWeekId(new Date(authorityAtMs));
+  const featuredTopByVersion = parseFeaturedTopHeader(
+    featuredTopHeader,
+    value.asOf as string,
     periods.week,
-    getPreviousBeijingWeekId(new Date(authorityAtMs)),
+    previousWeekId,
+  ) ?? parseFeaturedTopByVersion(
+    // Transitional compatibility with the already-deployed six-key body.
+    featuredShape ? value.featuredTopByVersion : undefined,
+    periods.week,
+    previousWeekId,
   );
-  if (!featuredTopByVersion) return null;
 
   const seenIds = new Set<number>();
   const characters: ApplauseWeeklyCharacter[] = [];

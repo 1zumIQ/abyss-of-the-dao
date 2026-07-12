@@ -1,6 +1,7 @@
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_ORIGIN_AGE_HEADER,
@@ -271,11 +272,18 @@ function mergeFeaturedTopByVersion(
   for (const version of CONCRETE_VERSION_KEYS) {
     const next = incoming[version];
     const previous = current.featuredTopByVersion[version];
-    // A prior successful historical row stays visible through a failed
-    // revalidation of that optional source, until the current week expires.
-    merged[version] = next.state === 'unavailable' && previous.state === 'ready'
+    // Previous-week counts are immutable during the current week. Once that
+    // historical row has been observed, a transient historical-read fallback
+    // (`current`) or per-version metadata failure (`unavailable`) must not
+    // replace it until the week changes.
+    const retainPrevious = previous.state === 'ready'
+      && previous.source === 'previous'
+      && (next.state === 'unavailable' || next.source === 'current');
+    merged[version] = retainPrevious
       ? previous
-      : next;
+      : next.state === 'unavailable' && previous.state === 'ready'
+        ? previous
+        : next;
   }
   return merged;
 }
@@ -1303,7 +1311,10 @@ export class ApplauseStore implements ApplauseStorePort {
       const response = await this.activeFetch('/api/v1/characters/applause/rankings/weekly');
       if (generation !== this.networkGeneration) return;
       if (response.status === 200) {
-        const parsed = parseApplauseWeeklyResponse(await safeJson(response));
+        const parsed = parseApplauseWeeklyResponse(
+          await safeJson(response),
+          response.headers.get(APPLAUSE_FEATURED_TOP_HEADER),
+        );
         const freshness = parsed
           ? computeFreshness(
             parsed.asOf,
@@ -1591,7 +1602,10 @@ export class ApplauseStore implements ApplauseStorePort {
       this.entry(character.characterId).revision,
     ]));
     const generation = this.networkGeneration;
-    const request = this.fetchRankings(revisions, generation).finally(() => {
+    const requestTimeoutMs = this.rankingSnapshot.counts
+      ? ACTIVE_REQUEST_TIMEOUT_MS
+      : FULL_RANKING_REQUEST_TIMEOUT_MS;
+    const request = this.fetchRankings(revisions, generation, requestTimeoutMs).finally(() => {
       if (this.rankingRequest === request) {
         this.rankingRequest = undefined;
         this.scheduleRankingRefresh();
@@ -1601,12 +1615,16 @@ export class ApplauseStore implements ApplauseStorePort {
     return request;
   }
 
-  private async fetchRankings(revisions: ReadonlyMap<number, number>, generation: number): Promise<void> {
+  private async fetchRankings(
+    revisions: ReadonlyMap<number, number>,
+    generation: number,
+    requestTimeoutMs: number,
+  ): Promise<void> {
     try {
       const response = await this.activeFetch(
         '/api/v1/characters/applause/rankings',
         undefined,
-        FULL_RANKING_REQUEST_TIMEOUT_MS,
+        requestTimeoutMs,
       );
       if (generation !== this.networkGeneration) return;
       if (response.status === 200) {

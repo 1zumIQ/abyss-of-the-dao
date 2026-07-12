@@ -5,9 +5,11 @@ import type { CharacterData } from '../src/domain/character';
 import type { ImageAssetManifest } from './sync-r2-images';
 import {
   applyImageAssetManifest,
+  buildApplauseFeaturedTopDatasetFingerprint,
   buildChangelog,
   getDatasetCharacterOutputPathForVersion,
   getDatasetFortuneOutputPathForVersion,
+  getDatasetIndexManifestOutputPath,
   getDatasetIndexOutputPathForVersion,
   getDatasetManifestOutputPath,
   getSourcePathForVersion,
@@ -40,6 +42,9 @@ describe('versioned build paths', () => {
 
   it('maps dataset module paths for concrete versions', () => {
     expect(getDatasetManifestOutputPath().replaceAll(path.sep, '/')).toMatch(/src\/gen\/datasets\/manifest\.ts$/);
+    expect(getDatasetIndexManifestOutputPath().replaceAll(path.sep, '/')).toMatch(
+      /src\/gen\/datasets\/index-manifest\.ts$/,
+    );
     expect(getDatasetIndexOutputPathForVersion('v51').replaceAll(path.sep, '/')).toMatch(
       /src\/gen\/datasets\/v51\/index\.json$/,
     );
@@ -49,6 +54,33 @@ describe('versioned build paths', () => {
     expect(getDatasetFortuneOutputPathForVersion('v52').replaceAll(path.sep, '/')).toMatch(
       /src\/gen\/datasets\/v52\/fortunes\/index\.json$/,
     );
+  });
+
+  it('fingerprints only stable featured Top dataset fields independent of input order', () => {
+    const base = {
+      v49: {
+        characters: [
+          { id: 2, name: '乙', realmTier: '筑基期' },
+          { id: 1, name: '甲', realmTier: '炼气期' },
+        ],
+      },
+      v50: { characters: [{ id: 1, name: '甲', realmTier: '金丹期' }] },
+      v51: { characters: [{ id: 1, name: '甲', realmTier: '元婴期' }] },
+      v52: { characters: [{ id: 1, name: '甲', realmTier: '化神期' }] },
+    } as const;
+    const reordered = {
+      ...base,
+      v49: { characters: [...base.v49.characters].reverse() },
+    };
+    const renamed = {
+      ...base,
+      v52: { characters: [{ ...base.v52.characters[0], name: '甲二' }] },
+    };
+
+    const fingerprint = buildApplauseFeaturedTopDatasetFingerprint(base);
+    expect(fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(buildApplauseFeaturedTopDatasetFingerprint(reordered)).toBe(fingerprint);
+    expect(buildApplauseFeaturedTopDatasetFingerprint(renamed)).not.toBe(fingerprint);
   });
 
   it('selects only the requested version image map from source json', () => {

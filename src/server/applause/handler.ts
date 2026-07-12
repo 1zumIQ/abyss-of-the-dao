@@ -1,11 +1,15 @@
 import 'server-only';
 
 import {
+  APPLAUSE_FEATURED_TOP_HEADER,
+  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorCode,
+  type ApplauseFeaturedTopHeader,
   type ApplauseRankingResponse,
   type ApplauseWeeklyResponse,
+  type ApplauseWeeklySnapshot,
 } from '../../applause/contracts';
 import { parseCanonicalIsoTimestamp } from '../../applause/client-response';
 import { getBeijingPeriods } from '../../applause/periods';
@@ -61,13 +65,15 @@ const defaultDependencies = {
   monotonicNow: () => performance.now(),
 } satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
 
-type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklyResponse;
+type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklySnapshot;
 
 function rankingSnapshotResponse(
   snapshot: ApplauseRankingSnapshot,
+  body: ApplauseRankingResponse | ApplauseWeeklyResponse,
   responseAt: Date,
   head: boolean,
   environment: ApplauseEnvironment,
+  metadataHeaders?: HeadersInit,
 ): Response {
   const snapshotAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
   const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
@@ -76,11 +82,39 @@ function rankingSnapshotResponse(
     throw new Error('Invalid applause ranking snapshot cache metadata');
   }
   return applauseSuccessResponse(
-    snapshot,
+    body,
     head,
     getApplauseSuccessCachePolicy(snapshotAtMs, freshUntilMs, responseAtMs),
     getApplauseRankingCacheTag(environment),
+    metadataHeaders,
   );
+}
+
+function weeklySnapshotResponse(
+  snapshot: ApplauseWeeklySnapshot,
+  responseAt: Date,
+  head: boolean,
+  environment: ApplauseEnvironment,
+): Response {
+  const body: ApplauseWeeklyResponse = {
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
+    asOf: snapshot.asOf,
+    timezone: snapshot.timezone,
+    periods: snapshot.periods,
+    characters: snapshot.characters,
+    // Rolling compatibility: production clients currently require this body
+    // field. The versioned header lets the dual-read client ship first; body
+    // removal must happen in a later deployment after that client has aged in.
+    featuredTopByVersion: snapshot.featuredTopByVersion,
+  };
+  const featuredTopHeader: ApplauseFeaturedTopHeader = {
+    schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
+    asOf: snapshot.asOf,
+    featuredTopByVersion: snapshot.featuredTopByVersion,
+  };
+  return rankingSnapshotResponse(snapshot, body, responseAt, head, environment, {
+    [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify(featuredTopHeader),
+  });
 }
 
 function retryAfterSeconds(retryAfterMs: number): number {
@@ -196,7 +230,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       if (snapshot.periods.week !== periods.week) {
         throw new Error('Applause weekly snapshot period mismatch');
       }
-      return rankingSnapshotResponse(snapshot, deps.now(), head, services.config.environment);
+      return weeklySnapshotResponse(snapshot, deps.now(), head, services.config.environment);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
@@ -226,7 +260,13 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       ) {
         throw new Error('Applause ranking snapshot period mismatch');
       }
-      return rankingSnapshotResponse(snapshot, deps.now(), head, services.config.environment);
+      return rankingSnapshotResponse(
+        snapshot,
+        snapshot,
+        deps.now(),
+        head,
+        services.config.environment,
+      );
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }

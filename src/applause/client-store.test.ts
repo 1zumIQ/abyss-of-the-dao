@@ -2,6 +2,7 @@ import type { ApplauseClientEnvironment } from './client-store';
 import { ApplauseStore } from './client-store';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+  APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
 } from './contracts';
@@ -218,6 +219,22 @@ function weeklyBody(
   };
 }
 
+function weeklyResponse(
+  week = 10,
+  asOf = '2026-07-10T12:00:00.000Z',
+  featuredTopState: 'current' | 'previous' | 'unavailable' = 'current',
+): Response {
+  const snapshot = weeklyBody(week, asOf, featuredTopState);
+  const { featuredTopByVersion, ...body } = snapshot;
+  return jsonResponse(body, 200, {
+    [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify({
+      schemaVersion: 1,
+      asOf,
+      featuredTopByVersion,
+    }),
+  });
+}
+
 function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
   let week = initialWeek;
   env.fetchMock.mockImplementation(async (input, init) => {
@@ -247,6 +264,20 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
 }
 
 describe('ApplauseStore', () => {
+  it('consumes featured Top N from the versioned weekly response header', async () => {
+    const env = new FakeClientEnvironment();
+    env.fetchMock.mockResolvedValue(weeklyResponse(10, new Date(env.wall).toISOString(), 'previous'));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+
+    expect(store.getWeeklyRankingSnapshot().featuredTopByVersion?.v52).toMatchObject({
+      state: 'ready',
+      source: 'previous',
+      weekId: '2026-W27',
+    });
+  });
+
   it('shows an immediate optimistic increment and flushes after 1s', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);
@@ -1022,6 +1053,29 @@ describe('ApplauseStore', () => {
     expect(after.featuredTopByVersion?.v51).toMatchObject({ state: 'ready', source: 'previous' });
   });
 
+  it('retains a ready historical Top N through a current-week fallback revalidation', async () => {
+    const env = new FakeClientEnvironment();
+    let phase: 'historical' | 'fallback' = 'historical';
+    env.fetchMock.mockImplementation(async () => weeklyResponse(
+      phase === 'historical' ? 10 : 11,
+      new Date(env.wall).toISOString(),
+      phase === 'historical' ? 'previous' : 'current',
+    ));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+    const historicalTop = store.getWeeklyRankingSnapshot().featuredTopByVersion?.v51;
+    expect(historicalTop).toMatchObject({ state: 'ready', source: 'previous' });
+
+    phase = 'fallback';
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await store.ensureWeeklyRanking();
+
+    const after = store.getWeeklyRankingSnapshot();
+    expect(after.counts?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toBe(11);
+    expect(after.featuredTopByVersion?.v51).toBe(historicalTop);
+  });
+
   it('does not patch rankings from optimistic clicks before POST settles', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
@@ -1147,6 +1201,36 @@ describe('ApplauseStore', () => {
     await env.advance(1_000);
     await request;
     expect(store.getRankingSnapshot()).toMatchObject({ state: 'ready' });
+  });
+
+  it('aborts a proactive full-ranking revalidation inside the four-second headroom', async () => {
+    const env = new FakeClientEnvironment();
+    const authorityAt = new Date(env.wall).toISOString();
+    let rankingCalls = 0;
+    let revalidationAborted = false;
+    env.fetchMock.mockImplementation((_input, init) => {
+      rankingCalls += 1;
+      if (rankingCalls === 1) return Promise.resolve(jsonResponse(rankingBody(10, authorityAt)));
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          revalidationAborted = true;
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+    const store = new ApplauseStore(env.value);
+    const cleanup = store.registerRankingConsumer();
+    await env.flush();
+
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS);
+    expect(rankingCalls).toBe(2);
+    await env.advance(APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - 1);
+    expect(revalidationAborted).toBe(false);
+    await env.advance(1);
+
+    expect(revalidationAborted).toBe(true);
+    expect(store.getRankingSnapshot()).toMatchObject({ state: 'ready', refreshing: false });
+    cleanup();
   });
 
   it('keeps weekly revalidation timing independent from an open full-ranking consumer', async () => {

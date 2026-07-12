@@ -1,6 +1,8 @@
 import type { ConcreteVersionKey } from '../config/versions';
 
 export const APPLAUSE_SCHEMA_VERSION = 1 as const;
+export const APPLAUSE_FEATURED_TOP_HEADER = 'X-Applause-Featured-Top';
+export const APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION = 1 as const;
 export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
 // A successful applause write must be observable through the complete
 // write → Runtime Cache → CDN → active-client path within this budget.
@@ -53,12 +55,27 @@ export type ApplauseFeaturedTop =
 
 export type ApplauseFeaturedTopByVersion = Record<ConcreteVersionKey, ApplauseFeaturedTop>;
 
-export type ApplauseWeeklyResponse = {
+export type ApplauseWeeklyBaseResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
   timezone: 'Asia/Shanghai';
   periods: ApplauseWeeklyPeriods;
   characters: ApplauseWeeklyCharacter[];
+};
+
+/**
+ * Current rolling-deployment body. Keep the additive field until clients that
+ * accept the five-key base body and versioned header have completed rollout.
+ */
+export type ApplauseWeeklyResponse = ApplauseWeeklyBaseResponse & {
+  featuredTopByVersion: ApplauseFeaturedTopByVersion;
+};
+
+export type ApplauseWeeklySnapshot = ApplauseWeeklyResponse;
+
+export type ApplauseFeaturedTopHeader = {
+  schemaVersion: typeof APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION;
+  asOf: string;
   featuredTopByVersion: ApplauseFeaturedTopByVersion;
 };
 

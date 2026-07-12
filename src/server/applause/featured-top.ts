@@ -15,7 +15,7 @@ import {
   selectTopWeeklyCharacters,
   type WeeklySortableCharacter,
 } from '../../domain/galleryOrdering';
-import { loadDatasetIndex } from '../dataset';
+import { loadDatasetIndex } from '../dataset-index';
 
 type FeaturedTopDataset = {
   characters: readonly WeeklySortableCharacter[];

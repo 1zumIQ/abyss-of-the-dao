@@ -45,7 +45,7 @@ const UNKNOWN_SOURCE_LIMITS = {
   delta24h: 5_000,
 } as const;
 
-type ApplauseRedis = Pick<Redis, 'hmget' | 'pipeline'>;
+type ApplauseRedis = Pick<Redis, 'hmget'>;
 type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 
 export class ApplauseStorageError extends Error {
@@ -132,7 +132,7 @@ export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
 
 export type ApplauseWeeklyRankingPair = {
   current: Map<number, number>;
-  /** Omitted when the historical command itself was unavailable or invalid. */
+  /** Omitted when any historical field is invalid. */
   previous?: Map<number, number>;
 };
 
@@ -285,32 +285,32 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       const previousFields = characterIds.map((characterId) => (
         getApplauseWeekField(characterId, previousWeekId)
       ));
-      const responses = await this.redis.pipeline()
-        .hmget<Record<string, unknown>>(this.keyspace.counts, ...currentFields)
-        .hmget<Record<string, unknown>>(this.keyspace.counts, ...previousFields)
-        .exec({ keepErrors: true });
-      const [currentResponse, previousResponse] = responses;
-      if (!currentResponse || !previousResponse) throw new ApplauseStorageError();
-      if (currentResponse.error) throw new ApplauseStorageError({ opensCircuit: false });
+      // Both periods live in the same hash. One HMGET is cheaper, represents a
+      // tighter logical snapshot, and avoids @upstash/redis pipeline error
+      // deserializers throwing before `keepErrors` can expose an optional
+      // historical-command failure.
+      const result = await this.redis.hmget<Record<string, unknown>>(
+        this.keyspace.counts,
+        ...currentFields,
+        ...previousFields,
+      );
 
       const current = this.weeklyCountsFromResult(
         characterIds,
         currentFields,
-        currentResponse.result,
+        result,
       );
       let previous: Map<number, number> | undefined;
-      if (!previousResponse.error) {
-        try {
-          previous = this.weeklyCountsFromResult(
-            characterIds,
-            previousFields,
-            previousResponse.result,
-          );
-        } catch {
-          // Historical data is decorative: an invalid snapshot must not turn a
-          // valid current-week ranking into a failed request.
-          previous = undefined;
-        }
+      try {
+        previous = this.weeklyCountsFromResult(
+          characterIds,
+          previousFields,
+          result,
+        );
+      } catch {
+        // Historical data is decorative: an invalid snapshot must not turn a
+        // valid current-week ranking into a failed request.
+        previous = undefined;
       }
       return { current, ...(previous ? { previous } : {}) };
     }, this.runRankingReadOperation);

@@ -279,7 +279,6 @@ describe('styles', () => {
     expect(readRule('.c-character-virtual-grid')).toContain('--featured-frame-inset-block: 0.5rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('--featured-row-padding-block-start: 1.125rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('--featured-row-padding-block-end: 0.5rem;');
-    expect(readRule('.c-character-virtual-grid')).toContain('--featured-row-chrome-block-size: 1.625rem;');
     expect(readRule('.c-character-virtual-grid')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__spacer')).toContain('position: relative;');
     expect(readRule('.c-character-virtual-grid__row')).toContain('position: absolute;');
