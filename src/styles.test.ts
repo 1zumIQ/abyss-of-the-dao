@@ -180,19 +180,36 @@ describe('styles', () => {
   it('anchors the gallery favorite control as a responsive bookmark marker', () => {
     expect(readRule('.c-character-card__favorite')).toContain('position: absolute;');
     expect(readRule('.c-character-card__favorite')).toContain('top: -0.75rem;');
-    expect(readRule('.c-character-card')).toContain('--character-card-action-inline-center: 1.4375rem;');
-    expect(readRule('.c-character-card__favorite')).toContain('right: var(--character-card-action-inline-center);');
+    expect(readRule('.c-character-card')).toContain('--character-card-action-inline-shift: -0.25rem;');
+    expect(readRule('.c-character-card')).toContain(
+      '--character-card-applause-inline-end: calc(0.5rem + var(--character-card-action-inline-shift));',
+    );
+    expect(readRule('.c-character-card')).toContain(
+      '--character-card-favorite-inline-center: calc(1.4375rem + var(--character-card-action-inline-shift));',
+    );
+    expect(readRule('.c-character-card__favorite')).toContain(
+      'right: var(--character-card-favorite-inline-center);',
+    );
     expect(readRule('.c-character-card__favorite')).toContain('translate: 50% 0;');
-    expect(readRule('.c-character-card__applause-pill')).toContain('right: 0.25rem;');
+    expect(readRule('.c-character-card__applause-pill')).toContain(
+      'right: var(--character-card-applause-inline-end);',
+    );
     expect(readRule('.c-character-card__applause-pill')).toContain('display: flex;');
     expect(readRule('.c-character-card__applause-pill')).toContain('align-items: center;');
     expect(readRule('.c-character-card__applause-pill')).toContain('overflow: visible;');
     expect(readRule('.c-character-card__applause-pill')).toContain('pointer-events: none;');
     expect(readRule('.c-character-card__applause-pill')).toContain('--character-card-applause-button-size: 1.625rem;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('--character-card-applause-icon-size: 0.9375rem;');
     expect(readRule('.c-character-card__applause-pill')).toContain('--character-card-rank-badge-size: 1.375rem;');
     expect(readRule('.c-character-card__applause-pill[data-has-rank="true"]')).toContain('border-radius: 62.4375rem;');
     expect(readRule('.c-character-card__applause-pill[data-has-rank="true"]')).toContain('background: rgba(8, 10, 7, 0.94);');
     expect(readRule('.c-character-card__applause-pill .c-character-action-button')).toContain('pointer-events: auto;');
+    expect(readRule('.c-character-card__applause-pill .c-character-action-button > svg')).toContain(
+      'width: var(--character-card-applause-icon-size);',
+    );
+    expect(readRule('.c-character-card__applause-pill .c-character-action-button > svg')).toContain(
+      'height: var(--character-card-applause-icon-size);',
+    );
     const pillButtonRule = readRule('.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button');
     expect(pillButtonRule).toContain('position: relative;');
     expect(pillButtonRule).not.toContain('border-left-color:');
