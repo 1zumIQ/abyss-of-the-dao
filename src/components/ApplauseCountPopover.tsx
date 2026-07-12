@@ -12,10 +12,13 @@ import {
 import { createPortal } from 'react-dom';
 import { Heart } from 'lucide-react';
 import type { ApplauseDisplayValue } from '../applause/display';
+import type { ApplauseQuotaSnapshot } from '../applause/quota';
 import {
   ApplauseRankBadge,
   type ApplauseRankBadgeVisual,
 } from './ApplauseRankBadge';
+import { ApplauseQuotaRing } from './ApplauseQuotaRing';
+import { useApplauseQuota } from './ApplauseProvider';
 
 export type ApplauseCountDirection = 'up' | 'down' | 'none';
 
@@ -120,6 +123,7 @@ export function ApplauseCountPopover({
   triggerRef,
   transition,
   rankBadgeVisual,
+  onQuotaSnapshot,
   onRequestClose,
 }: {
   open: boolean;
@@ -128,12 +132,27 @@ export function ApplauseCountPopover({
   triggerRef: RefObject<HTMLButtonElement | null>;
   transition: ApplauseCountTransition;
   rankBadgeVisual: ApplauseRankBadgeVisual;
+  onQuotaSnapshot: (quota: ApplauseQuotaSnapshot, changed: boolean) => void;
   onRequestClose: () => void;
 }) {
+  const quota = useApplauseQuota();
+  const previousQuotaRef = useRef<ApplauseQuotaSnapshot | undefined>(undefined);
   const [portalRoot, setPortalRoot] = useState<HTMLElement>();
   const [placement, setPlacement] = useState<'top' | 'bottom'>('top');
   const [position, setPosition] = useState<PositionedStyle>();
   const contentRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const previous = previousQuotaRef.current;
+    const changed = Boolean(previous && (
+      previous.state !== quota.state
+      || previous.remaining !== quota.remaining
+      || previous.hasLocalAuthority !== quota.hasLocalAuthority
+      || previous.dayId !== quota.dayId
+    ));
+    previousQuotaRef.current = quota;
+    onQuotaSnapshot(quota, changed);
+  }, [onQuotaSnapshot, quota]);
 
   useLayoutEffect(() => {
     if (!open && !rendered) return;
@@ -262,6 +281,8 @@ export function ApplauseCountPopover({
         aria-hidden="true"
       />
       <AnimatedNumber transition={transition} />
+      <span className="c-applause-count-popover__divider" />
+      <ApplauseQuotaRing quota={quota} />
     </div>,
     portalRoot,
   );

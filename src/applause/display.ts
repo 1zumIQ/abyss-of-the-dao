@@ -1,4 +1,5 @@
 import type { ApplauseCharacterSnapshot } from './client-store-contract';
+import type { ApplauseQuotaSnapshot } from './quota';
 
 const fullFormatter = new Intl.NumberFormat('zh-CN');
 
@@ -51,15 +52,25 @@ export function getApplauseDisplayValue(
   return { kind: 'loading', text: '…' };
 }
 
-export function formatApplauseAnnouncement(display: ApplauseDisplayValue): string {
+export function formatApplauseAnnouncement(
+  display: ApplauseDisplayValue,
+  quota?: ApplauseQuotaSnapshot,
+): string {
+  let message: string;
   if (display.kind === 'confirmed' && display.numericValue !== undefined) {
-    return `本周共 ${formatFullApplauseCount(display.numericValue)} 次点赞`;
+    message = `本周共 ${formatFullApplauseCount(display.numericValue)} 次点赞`;
+  } else if (display.kind === 'optimistic' && display.numericValue !== undefined) {
+    message = `本次已点赞 ${formatFullApplauseCount(display.numericValue)} 次，本周总数正在确认`;
+  } else if (display.kind === 'failed') {
+    message = '暂时无法读取点赞数';
+  } else {
+    message = '点赞数正在读取';
   }
-  if (display.kind === 'optimistic' && display.numericValue !== undefined) {
-    return `本次已点赞 ${formatFullApplauseCount(display.numericValue)} 次，本周总数正在确认`;
+  if (quota?.state === 'exhausted') return `${message}，今日额度已用尽`;
+  if (quota?.state === 'authoritative') {
+    return `${message}，今日剩余 ${formatFullApplauseCount(quota.remaining)} 次`;
   }
-  if (display.kind === 'failed') return '暂时无法读取点赞数';
-  return '点赞数正在读取';
+  return message;
 }
 
 export function applauseDisplayEquals(left: ApplauseDisplayValue, right: ApplauseDisplayValue): boolean {

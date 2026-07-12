@@ -1,4 +1,4 @@
-import { BoundedExpiryCache } from './expiry-cache';
+import { BoundedExpiryCache, BoundedExpiryMap } from './expiry-cache';
 
 describe('BoundedExpiryCache', () => {
   it('expires entries and evicts the oldest live entry at capacity', () => {
@@ -20,5 +20,18 @@ describe('BoundedExpiryCache', () => {
     cache.set('first', 4_000, 1_000);
     expect(cache.get('second', 1_000)).toBe(3_000);
     expect(cache.get('first', 1_000)).toBe(4_000);
+  });
+});
+
+describe('BoundedExpiryMap', () => {
+  it('stores structured values, expires them, and evicts the oldest live entry', () => {
+    const cache = new BoundedExpiryMap<{ remaining: number }>(2);
+    cache.set('a', { remaining: 3 }, 10, 0);
+    cache.set('b', { remaining: 2 }, 20, 0);
+    expect(cache.get('a', 1)).toEqual({ remaining: 3 });
+    cache.set('c', { remaining: 1 }, 30, 1);
+    expect(cache.get('a', 1)).toBeUndefined();
+    expect(cache.get('b', 1)).toEqual({ remaining: 2 });
+    expect(cache.get('b', 20)).toBeUndefined();
   });
 });

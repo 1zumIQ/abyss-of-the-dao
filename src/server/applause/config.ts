@@ -86,3 +86,30 @@ export function getApplauseSourceIdentifier(
     unknown: false,
   };
 }
+
+const UNKNOWN_JA4 = 'unknown-ja4';
+
+export function normalizeTrustedVercelJa4(value: string | null): string | null {
+  if (value == null || value !== value.trim()) return null;
+  return /^[a-z0-9_]{1,128}$/.test(value) ? value : null;
+}
+
+export function getApplauseFingerprintIdentifier(
+  trustedIpHeader: string | null,
+  trustedJa4Header: string | null,
+  secret: Uint8Array,
+): { identifier: string; unknown: boolean } {
+  const normalizedIp = normalizeTrustedVercelIp(trustedIpHeader);
+  if (!normalizedIp) return { identifier: 'unknown', unknown: true };
+
+  const normalizedJa4 = normalizeTrustedVercelJa4(trustedJa4Header) ?? UNKNOWN_JA4;
+  const message = [
+    'applause-browser-fingerprint:v1',
+    `${Buffer.byteLength(normalizedIp, 'ascii')}:${normalizedIp}`,
+    `${Buffer.byteLength(normalizedJa4, 'ascii')}:${normalizedJa4}`,
+  ].join('\u0000');
+  return {
+    identifier: createHmac('sha256', secret).update(message, 'ascii').digest('hex'),
+    unknown: false,
+  };
+}

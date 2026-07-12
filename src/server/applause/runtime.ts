@@ -3,22 +3,35 @@ import 'server-only';
 import { Redis } from '@upstash/redis';
 import { getCache } from '@vercel/functions';
 import { after } from 'next/server';
-import { getApplauseSourceIdentifier, readApplauseRuntimeConfig, type ApplauseRuntimeConfig } from './config';
+import {
+  getApplauseFingerprintIdentifier,
+  getApplauseSourceIdentifier,
+  readApplauseRuntimeConfig,
+  type ApplauseRuntimeConfig,
+} from './config';
 import { createVercelRuntimeRankingCache } from './ranking-cache';
 import {
   createApplauseRankingSnapshotService,
   type ApplauseRankingSnapshots,
 } from './ranking-snapshots';
 import { createRedisOperationDeadline } from './redis-operation-deadline';
+import { APPLAUSE_QUOTA_SCRIPT } from './quota-script';
 import { createApplauseStorageKeyspace } from './storage-keys';
 import { UpstashApplauseRepository, type ApplauseRepository } from './store';
-import { createApplauseWriteExecutor } from './write-script-executor';
+import {
+  createApplauseScriptExecutor,
+  createApplauseWriteExecutor,
+} from './write-script-executor';
 
 export type ApplauseRuntimeServices = {
   config: ApplauseRuntimeConfig;
   repository: ApplauseRepository;
   rankingSnapshots: ApplauseRankingSnapshots;
   identifySource(header: string | null): { identifier: string; unknown: boolean };
+  identifyFingerprint(
+    ipHeader: string | null,
+    ja4Header: string | null,
+  ): { identifier: string; unknown: boolean };
 };
 
 let cachedServices: ApplauseRuntimeServices | undefined;
@@ -48,9 +61,11 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
     enableTelemetry: false,
   });
   const writeExecutor = createApplauseWriteExecutor(redis);
+  const quotaExecutor = createApplauseScriptExecutor(redis, APPLAUSE_QUOTA_SCRIPT);
   const repository = new UpstashApplauseRepository(redis, {
     keyspace: createApplauseStorageKeyspace(config.environment),
     writeExecutor,
+    quotaExecutor,
     runRedisOperation: deadline.run,
   });
   const rankingCache = createVercelRuntimeRankingCache({
@@ -71,6 +86,9 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
     }),
     identifySource(header) {
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);
+    },
+    identifyFingerprint(ipHeader, ja4Header) {
+      return getApplauseFingerprintIdentifier(ipHeader, ja4Header, config.ipHmacSecret);
     },
   };
   cachedSignature = signature;

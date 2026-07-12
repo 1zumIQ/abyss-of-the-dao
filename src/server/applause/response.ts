@@ -1,12 +1,17 @@
 import 'server-only';
 
 import {
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
+  APPLAUSE_QUOTA_POLICY,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorCode,
   type ApplauseErrorResponse,
 } from '../../applause/contracts';
+import type { ApplauseQuotaSnapshot } from './store';
 
 const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
@@ -14,6 +19,49 @@ export type ApplauseSuccessCachePolicy = {
   originAgeSeconds: number;
   sharedMaxAgeSeconds: number;
 };
+
+export type ApplauseQuotaResponseMetadata = {
+  date: string;
+  rateLimit: string;
+  remaining: number;
+  resetAfterSeconds: number;
+};
+
+export function getApplauseQuotaResponseMetadata(
+  snapshot: ApplauseQuotaSnapshot,
+): ApplauseQuotaResponseMetadata {
+  const { appliedDelta, redisNowMs, resetAtMs } = snapshot;
+  const resetAfterMs = resetAtMs - redisNowMs;
+  if (
+    !Number.isSafeInteger(appliedDelta)
+    || appliedDelta < 0
+    || appliedDelta > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
+    || !Number.isFinite(redisNowMs)
+    || redisNowMs <= 0
+    || !Number.isSafeInteger(resetAtMs)
+    || resetAfterMs <= 0
+    || resetAfterMs > APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS * 1000
+  ) {
+    throw new Error('Invalid applause quota response metadata');
+  }
+  const remaining = Math.max(0, APPLAUSE_DAILY_QUOTA_THRESHOLD - appliedDelta);
+  const resetAfterSeconds = Math.min(
+    APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+    Math.max(1, Math.ceil(resetAfterMs / 1000)),
+  );
+  return {
+    date: new Date(redisNowMs).toUTCString(),
+    rateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${resetAfterSeconds}`,
+    remaining,
+    resetAfterSeconds,
+  };
+}
+
+function setQuotaHeaders(headers: Headers, quota: ApplauseQuotaSnapshot): void {
+  const metadata = getApplauseQuotaResponseMetadata(quota);
+  headers.set('Date', metadata.date);
+  headers.set('RateLimit', metadata.rateLimit);
+}
 
 export function getApplauseSuccessCachePolicy(
   snapshotAtMs: number,
@@ -78,11 +126,27 @@ export function applauseSuccessResponse(
   }, head);
 }
 
-export function applausePostSuccessResponse(body: unknown): Response {
+export function applausePostSuccessResponse(
+  body: unknown,
+  quota: ApplauseQuotaSnapshot,
+): Response {
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  setQuotaHeaders(headers, quota);
   return bodyResponse(body, {
     status: 200,
-    headers: { 'Cache-Control': 'no-store' },
+    headers,
   }, false);
+}
+
+export function applauseQuotaResponse(
+  quota: ApplauseQuotaSnapshot,
+): Response {
+  const headers = new Headers({
+    'Cache-Control': 'private, no-store',
+    'Vercel-CDN-Cache-Control': 'no-store',
+  });
+  setQuotaHeaders(headers, quota);
+  return new Response(null, { status: 204, headers });
 }
 
 export function applauseErrorResponse(options: {
@@ -91,6 +155,7 @@ export function applauseErrorResponse(options: {
   head?: boolean;
   retryAfterSeconds?: number;
   allow?: string;
+  quota?: ApplauseQuotaSnapshot;
 }): Response {
   const body: ApplauseErrorResponse = {
     schemaVersion: APPLAUSE_SCHEMA_VERSION,
@@ -107,5 +172,6 @@ export function applauseErrorResponse(options: {
     headers.set('Retry-After', String(options.retryAfterSeconds));
   }
   if (options.allow) headers.set('Allow', options.allow);
+  if (options.quota) setQuotaHeaders(headers, options.quota);
   return bodyResponse(body, { status: options.status, headers }, options.head ?? false);
 }

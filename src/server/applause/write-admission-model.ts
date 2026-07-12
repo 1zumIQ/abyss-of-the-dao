@@ -26,7 +26,39 @@
  * - Count precheck runs before post-HMGET limiter consumption; FAILURE never persists.
  */
 
+import {
+  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+} from '../../applause/contracts';
+
 export const SOURCE_STATE_LENGTH = 17;
+
+export type FingerprintDayDecision =
+  | { kind: 'invalid' }
+  | { kind: 'denied'; appliedDelta: number }
+  | { kind: 'applied'; appliedDelta: number };
+
+/** Pure oracle for the Lua soft batch-admission threshold. */
+export function decideFingerprintDayAdmission(
+  appliedDelta: number,
+  batchDelta: number,
+): FingerprintDayDecision {
+  if (
+    !Number.isSafeInteger(appliedDelta)
+    || appliedDelta < 0
+    || appliedDelta > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
+    || !Number.isSafeInteger(batchDelta)
+    || batchDelta < 1
+    || batchDelta > APPLAUSE_DAILY_QUOTA_THRESHOLD
+  ) return { kind: 'invalid' };
+  if (appliedDelta >= APPLAUSE_DAILY_QUOTA_THRESHOLD) {
+    return { kind: 'denied', appliedDelta };
+  }
+  const updated = appliedDelta + batchDelta;
+  return updated <= APPLAUSE_DAILY_QUOTA_MAX_APPLIED
+    ? { kind: 'applied', appliedDelta: updated }
+    : { kind: 'invalid' };
+}
 
 /** 1-based Lua offsets, converted to 0-based index accessors below. */
 export const SOURCE_OFFSETS = {

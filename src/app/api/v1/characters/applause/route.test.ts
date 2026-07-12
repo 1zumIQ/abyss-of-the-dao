@@ -13,6 +13,11 @@ import {
   GET as WEEKLY_GET,
   POST as WEEKLY_POST,
 } from './rankings/weekly/route';
+import {
+  GET as QUOTA_GET,
+  HEAD as QUOTA_HEAD,
+  POST as QUOTA_POST,
+} from './quota/route';
 import { resetApplauseRuntimeForTests } from '../../../../../server/applause/runtime';
 
 describe('applause route integration', () => {
@@ -33,6 +38,7 @@ describe('applause route integration', () => {
     for (const [handler, url] of [
       [RANKINGS_GET, 'https://example.test/api/v1/characters/applause/rankings'],
       [WEEKLY_GET, 'https://example.test/api/v1/characters/applause/rankings/weekly'],
+      [QUOTA_GET, 'https://example.test/api/v1/characters/applause/quota'],
     ] as const) {
       const response = await handler(new Request(url));
       expect(response.status).toBe(503);
@@ -48,6 +54,12 @@ describe('applause route integration', () => {
     ));
     expect(response.status).toBe(503);
     expect(await response.text()).toBe('');
+    const quota = await QUOTA_HEAD(new Request(
+      'https://example.test/api/v1/characters/applause/quota',
+      { method: 'HEAD' },
+    ));
+    expect(quota.status).toBe(503);
+    expect(await quota.text()).toBe('');
   });
 
   it('returns the exact application 405 contract for unsupported methods', async () => {
@@ -72,6 +84,10 @@ describe('applause route integration', () => {
       'https://example.test/api/v1/characters/applause/rankings/weekly',
       { method: 'POST' },
     ));
+    const quotaPost = QUOTA_POST(new Request(
+      'https://example.test/api/v1/characters/applause/quota',
+      { method: 'POST' },
+    ));
 
     for (const response of [writeGet, writeHead, writeOptions, writePut]) {
       expect(response.status).toBe(405);
@@ -79,7 +95,7 @@ describe('applause route integration', () => {
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
     expect(await writeHead.text()).toBe('');
-    for (const response of [rankingsPost, weeklyPost]) {
+    for (const response of [rankingsPost, weeklyPost, quotaPost]) {
       expect(response.status).toBe(405);
       expect(response.headers.get('Allow')).toBe('GET, HEAD');
       expect(response.headers.get('Cache-Control')).toBe('no-store');

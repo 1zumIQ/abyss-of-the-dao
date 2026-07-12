@@ -20,12 +20,14 @@ import { parseApplausePostRequest } from './request';
 import {
   applauseErrorResponse,
   applausePostSuccessResponse,
+  applauseQuotaResponse,
   applauseSuccessResponse,
+  getApplauseQuotaResponseMetadata,
   getApplauseSuccessCachePolicy,
 } from './response';
 import { getApplauseRuntimeServices, type ApplauseRuntimeServices } from './runtime';
 
-type ApplauseRouteName = 'write' | 'rankings' | 'weekly-rankings';
+type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';
 type ApplauseMethodContract = 'write' | 'rankings';
 type FailureStage =
   | 'config'
@@ -230,6 +232,26 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
   }
 
+  async function quotaGet(request: Request, head = false): Promise<Response> {
+    const route = 'quota' as const;
+    if (hasQueryParameters(request)) {
+      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
+    }
+    const resolved = getServices(deps, route, request.method, head);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
+    const fingerprint = services.identifyFingerprint(
+      request.headers.get('x-vercel-forwarded-for'),
+      request.headers.get('x-vercel-ja4-digest'),
+    );
+    try {
+      const quota = await services.repository.readQuota(fingerprint.identifier);
+      return applauseQuotaResponse(quota);
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    }
+  }
+
   async function post(request: Request): Promise<Response> {
     const route = 'write' as const;
     // Browser attestation before body read / Redis: reject cross-origin and
@@ -250,11 +272,16 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     }
 
     const source = services.identifySource(request.headers.get('x-vercel-forwarded-for'));
+    const fingerprint = services.identifyFingerprint(
+      request.headers.get('x-vercel-forwarded-for'),
+      request.headers.get('x-vercel-ja4-digest'),
+    );
     const periods = getBeijingPeriods(appliedAt);
     try {
       const result = await services.repository.apply(parsed.value.increments, periods, {
         sourceIdentifier: source.identifier,
         sourceUnknown: source.unknown,
+        fingerprintIdentifier: fingerprint.identifier,
       });
       if (result.kind === 'global-rate-limited') {
         // Keep 503 to hide the global fuse, but plumb the real minute-bucket
@@ -277,19 +304,29 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
           retryAfterSeconds: seconds,
         });
       }
+      if (result.kind === 'fingerprint-rate-limited') {
+        const { resetAfterSeconds } = getApplauseQuotaResponseMetadata(result.quota);
+        report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
+        return applauseErrorResponse({
+          status: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: resetAfterSeconds,
+          quota: result.quota,
+        });
+      }
       return applausePostSuccessResponse({
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         appliedAt: appliedAt.toISOString(),
         timezone: 'Asia/Shanghai',
         periods,
         applied: result.applied,
-      });
+      }, result.quota);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
     }
   }
 
-  return { weeklyGet, rankingsGet, post };
+  return { weeklyGet, rankingsGet, quotaGet, post };
 }
 
 export const applauseHandlers = createApplauseHandlers();

@@ -34,19 +34,19 @@ describe('applause Firewall contract', () => {
     ]);
   });
 
-  it('scopes write and ranking methods to the three current API resources only', () => {
+  it('scopes write and read methods to the four applause API resources only', () => {
     const unsupported = APPLAUSE_FIREWALL_RULES[0];
     const writeGroup = unsupported.conditionGroup[0].conditions;
-    const rankingsGroup = unsupported.conditionGroup[1].conditions;
+    const readGroup = unsupported.conditionGroup[1].conditions;
     expect(writeGroup).toEqual(expect.arrayContaining([
       { type: 'path', op: 're', value: '^/api/v1/characters/applause/?$' },
       { type: 'method', op: 'ninc', value: ['POST'] },
     ]));
-    expect(rankingsGroup).toEqual(expect.arrayContaining([
+    expect(readGroup).toEqual(expect.arrayContaining([
       {
         type: 'path',
         op: 're',
-        value: '^/api/v1/characters/applause/rankings(?:/weekly)?/?$',
+        value: '^/api/v1/characters/applause/(?:quota|rankings(?:/weekly)?)/?$',
       },
       { type: 'method', op: 'ninc', value: ['GET', 'HEAD'] },
     ]));
@@ -55,12 +55,13 @@ describe('applause Firewall contract', () => {
       .find((condition) => condition.type === 'path')?.value;
     const emergencyPath = APPLAUSE_FIREWALL_RULES[3].conditionGroup[0].conditions
       .find((condition) => condition.type === 'path')?.value;
-    expect(readPath).toBe('^/api/v1/characters/applause/rankings(?:/weekly)?/?$');
+    expect(readPath).toBe('^/api/v1/characters/applause/(?:quota|rankings(?:/weekly)?)/?$');
     expect(emergencyPath)
-      .toBe('^/api/v1/characters/applause(?:/rankings(?:/weekly)?)?/?$');
+      .toBe('^/api/v1/characters/applause(?:/(?:quota|rankings(?:/weekly)?))?/?$');
 
     const allApplause = new RegExp(String(emergencyPath), 'u');
     expect(allApplause.test('/api/v1/characters/applause')).toBe(true);
+    expect(allApplause.test('/api/v1/characters/applause/quota')).toBe(true);
     expect(allApplause.test('/api/v1/characters/applause/rankings')).toBe(true);
     expect(allApplause.test('/api/v1/characters/applause/rankings/weekly/')).toBe(true);
     expect(allApplause.test('/api/v1/characters/角色/applause')).toBe(false);

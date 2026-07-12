@@ -16,7 +16,7 @@ import {
   slidingRetryAtMs as modelSlidingRetryAtMs,
 } from './write-admission-model';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
-import type { ApplauseWriteExecutor } from './write-script-executor';
+import type { ApplauseScriptExecutor, ApplauseWriteExecutor } from './write-script-executor';
 
 /** Thin adapter over the single TS sliding oracle in write-admission-model. */
 type SlidingWindowScenario = {
@@ -55,8 +55,13 @@ function slidingAllowsAt(scenario: SlidingWindowScenario, atMs: number): boolean
 
 describe('UpstashApplauseRepository', () => {
   const nowMs = Date.parse('2026-07-10T12:00:00.000Z');
+  const resetAtMs = Date.parse('2026-07-10T16:00:00.000Z');
   const periods = getBeijingPeriods(new Date(nowMs));
-  const context = { sourceIdentifier: 'source-hmac', sourceUnknown: false };
+  const context = {
+    sourceIdentifier: 'source-hmac',
+    sourceUnknown: false,
+    fingerprintIdentifier: 'fingerprint-hmac',
+  };
 
   function repository(
     redis: ConstructorParameters<typeof UpstashApplauseRepository>[0],
@@ -65,11 +70,15 @@ describe('UpstashApplauseRepository', () => {
     execute: ApplauseWriteExecutor['execute'] = async () => {
       throw new Error('Unexpected applause write in read-only test');
     },
+    quotaExecute: ApplauseScriptExecutor['execute'] = async () => {
+      throw new Error('Unexpected applause quota read');
+    },
   ) {
     return new UpstashApplauseRepository(redis, {
       keyspace: createApplauseStorageKeyspace(environment),
       monotonicNow,
       writeExecutor: { execute },
+      quotaExecutor: { execute: quotaExecute },
     });
   }
 
@@ -116,8 +125,34 @@ describe('UpstashApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
+  it('reads quota with one independent script and no count access', async () => {
+    const hmget = jest.fn();
+    const quotaExecute = jest.fn(async () => [1, 27, nowMs, resetAtMs]);
+    const store = repository(
+      { hmget } as never,
+      'preview',
+      () => 0,
+      undefined,
+      quotaExecute,
+    );
+
+    await expect(store.readQuota('fingerprint-hmac')).resolves.toEqual({
+      appliedDelta: 27,
+      redisNowMs: nowMs,
+      resetAtMs,
+    });
+    expect(quotaExecute).toHaveBeenCalledWith([
+      'applause:v2:preview:rl:fingerprint-day:v1:fingerprint-hmac',
+    ], []);
+    expect(hmget).not.toHaveBeenCalled();
+  });
+
   it('uses one atomic script execution for write admission and the complete count batch', async () => {
-    const execute = jest.fn(async () => [1, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15]);
+    const execute = jest.fn(async () => [
+      1, 3, nowMs, resetAtMs,
+      1, 2, 3, 4, 5,
+      11, 12, 13, 14, 15,
+    ]);
     const store = repository({} as never, 'production', () => 0, execute);
     const increments = [
       { characterId: 7, delta: 2 },
@@ -130,9 +165,10 @@ describe('UpstashApplauseRepository', () => {
         { characterId: 7, delta: 2, counts: { day: 1, week: 2, month: 3, year: 4, total: 5 } },
         { characterId: 3, delta: 1, counts: { day: 11, week: 12, month: 13, year: 14, total: 15 } },
       ],
+      quota: { appliedDelta: 3, redisNowMs: nowMs, resetAtMs },
     });
     expect(execute).toHaveBeenCalledWith(
-      getApplauseWriteKeys('production', 'source-hmac'),
+      getApplauseWriteKeys('production', 'source-hmac', 'fingerprint-hmac'),
       [
         '24', '300', '3000', '20000',
         periods.day, periods.week, periods.month, periods.year,
@@ -142,10 +178,11 @@ describe('UpstashApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('uses two write keys and reserves a non-colliding global limiter namespace', () => {
-    expect(getApplauseWriteKeys('production', 'source-hmac')).toEqual([
+  it('uses three purpose-separated write keys and a non-colliding global limiter namespace', () => {
+    expect(getApplauseWriteKeys('production', 'source-hmac', 'fingerprint-hmac')).toEqual([
       'applause:v2:production:counts',
       'applause:v2:production:rl:source:source-hmac',
+      'applause:v2:production:rl:fingerprint-day:v1:fingerprint-hmac',
     ]);
     expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
       '_:rl:global:v1:bucket',
@@ -157,11 +194,11 @@ describe('UpstashApplauseRepository', () => {
   });
 
   it('uses stricter source thresholds for the shared unknown bucket', async () => {
-    const execute = jest.fn(async () => [1, 1, 2, 3, 4, 5]);
+    const execute = jest.fn(async () => [1, 1, nowMs, resetAtMs, 1, 2, 3, 4, 5]);
     const store = repository({} as never, 'preview', () => 0, execute);
 
     await store.apply([{ characterId: 62, delta: 1 }], periods, {
-      sourceIdentifier: 'unknown', sourceUnknown: true,
+      sourceIdentifier: 'unknown', sourceUnknown: true, fingerprintIdentifier: 'unknown',
     });
 
     const call = execute.mock.calls[0] as unknown[] | undefined;
@@ -201,6 +238,41 @@ describe('UpstashApplauseRepository', () => {
     await expect(store.apply(increments, periods, context))
       .resolves.toEqual({ kind: 'source-rate-limited', retryAfterMs: 9_999 });
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('advances cached fingerprint denial metadata with monotonic time and no Redis call', async () => {
+    let nowMono = 100;
+    const execute = jest.fn(async () => [3, 210, nowMs, resetAtMs]);
+    const store = repository({} as never, 'development', () => nowMono, execute);
+    const increments = [{ characterId: 62, delta: 1 }];
+
+    await expect(store.apply(increments, periods, context)).resolves.toEqual({
+      kind: 'fingerprint-rate-limited',
+      quota: { appliedDelta: 210, redisNowMs: nowMs, resetAtMs },
+    });
+    nowMono = 2_100;
+    await expect(store.apply(increments, periods, context)).resolves.toEqual({
+      kind: 'fingerprint-rate-limited',
+      quota: { appliedDelta: 210, redisNowMs: nowMs + 2_000, resetAtMs },
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a fingerprint denial below the admission threshold', [3, 199, nowMs, resetAtMs]],
+    ['a successful batch whose quota total is smaller than the batch', [
+      1, 0, nowMs, resetAtMs, 1, 1, 1, 1, 1,
+    ]],
+  ])('fails closed for %s', async (_caseName, result) => {
+    const store = repository(
+      {} as never,
+      'development',
+      () => 0,
+      async () => result,
+    );
+
+    await expect(store.apply([{ characterId: 62, delta: 1 }], periods, context))
+      .rejects.toBeInstanceOf(ApplauseStorageError);
   });
 
   it('rejects a tripped global fuse from the instance cache without Redis', async () => {
@@ -301,8 +373,9 @@ describe('UpstashApplauseRepository', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('9007199254740991');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("TIME")');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 2');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('decode_state(redis.call("GET", KEYS[2]), 17)');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 3');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[3])');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[2])');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HMGET", KEYS[1], unpack(fields))');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HSET", KEYS[1], unpack(writes))');
     for (const field of Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)) {
@@ -312,11 +385,10 @@ describe('UpstashApplauseRepository', () => {
       APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HSET"'),
     );
     expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return result')).toBe(true);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("GET"/gu)).toHaveLength(1);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(2);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HMGET"/gu)).toHaveLength(1);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(1);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HSET"/gu)).toHaveLength(1);
-    expect(APPLAUSE_WRITE_SCRIPT).not.toContain('KEYS[3]');
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(2);
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('KEYS[3]');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('GLOBAL_TTL_MS');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('HINCRBY');
     expect(APPLAUSE_WRITE_SCRIPT).not.toContain('EVALSHA');
@@ -386,7 +458,7 @@ describe('applause sliding-window retry contract', () => {
     const countPrecheckAt = APPLAUSE_WRITE_SCRIPT.indexOf(
       'Validate all count fields before further limiter consumption',
     );
-    const persistDefAt = APPLAUSE_WRITE_SCRIPT.indexOf('local function persist(');
+    const persistDefAt = APPLAUSE_WRITE_SCRIPT.indexOf('local function persist_limiter_state(');
     const globalWriteAt = APPLAUSE_WRITE_SCRIPT.indexOf('consume_global(\n  global, 2');
     const peerDeltaAt = APPLAUSE_WRITE_SCRIPT.indexOf('Same-stage peer delta windows');
     expect(countPrecheckAt).toBeGreaterThan(hmgetAt);

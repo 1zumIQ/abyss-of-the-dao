@@ -1,8 +1,10 @@
 # 人物点赞与热度统计 V1 规格
 
-状态：当前实现与验收的规范来源。
-更新时间：2026-07-11
-作用范围：`codex/like-counter` worktree。
+状态：当前本地实现与验收的规范来源；匿名来源指纹自然日触发阈值、额度快照 API、客户端额度数据流、圆环 UI 与仓库 WAF 清单已实现，默认自动化、production build、Playwright 核心流程与真实 Development quota 只读冒烟已通过。完整的 opt-in KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行。
+更新时间：2026-07-12
+作用范围：DaoYuan 人物 applause 系统。
+
+实施边界：本轮只改动本地代码、测试、规格、运维文档与仓库 WAF 清单，不代表远端 WAF 或线上能力已经变化。真实 KV provider、WAF dry-run/apply、Preview 验证与发布仍分别需要独立授权；本次明确不为仍可访问的历史 Vercel Deployment URL 建立新指纹阈值的写入协议栅栏。
 
 ## 1. 目标
 
@@ -16,6 +18,8 @@
 - Upstash 凭据和所有 Upstash 操作仅存在于服务端。
 - 不登录、不校验 Cookie/账号身份、不验证 API Key，不承诺防止分布式刷高计数。
 - POST 写入使用 Origin 白名单与 `Sec-Fetch-Site` 同源软校验，抬高无头脚本与跨站浏览器滥用门槛；这不是密码学鉴权。
+- 应用层使用 Vercel 注入的 IP 与 JA4 派生不可逆的匿名来源指纹，并设置北京时间自然日触发阈值；不使用 Cookie、客户端主动指纹库或客户端自报身份。
+- 客户端通过仅含 IETF 草案 `RateLimit` 响应头的个性化额度快照获知当日剩余入场额度；不接收、保存或展示匿名来源指纹。
 - API 具备明确的版本、输入上限、错误结构和缓存契约，但不提供第三方接入扩展。
 
 ## 2. 统计对象与语义
@@ -33,6 +37,18 @@
 - 每次离散点击、触摸或键盘激活永久增加 `1`。
 - 没有取消、减一或“已点赞”状态。
 - 同一访客可以重复点赞很多次，但仍受流量与增量限流约束。
+
+#### 2.2.1 匿名来源指纹自然日触发阈值
+
+- 每个部署环境分别按第 8.2 节的匿名来源指纹统计；同一指纹对全站全部人物共享一个北京时间自然日用量，不按人物拆分额度。
+- 计量单位是成功写入的人物点赞增量，不是浏览器点击事件包、人物数或 POST 批次数。一批多人物增量按 `sum(delta)` 计量。
+- `200` 是**批次入场触发阈值**，不是人物增量的硬上限：Lua 开始裁决该批时，若当日已成功用量 `< 200`，整批在其他所有校验与限流也通过后全部生效；允许该批把用量推过 `200`。
+- 现有单批总增量硬上限为 `200`，因此理论单日最高成功用量是 `199 + 200 = 399`。规格和界面不得把该规则描述成“最多只能成功 200 次”。
+- Lua 开始裁决该批时，若当日已成功用量 `>= 200`，整批零写入并返回应用层 `429 RATE_LIMITED`；`Retry-After` 精确指向下一个北京时间零点。
+- 无效请求、计数字段预检失败、来源/全站限流拒绝、存储失败以及指纹阈值拒绝都不增加指纹日用量。只有与人物五项计数一起完成的成功 Lua 写入才增加日用量。
+- 并发 POST 由同一 Redis Lua 原子串行裁决。若多批同时观察到接近阈值的状态，只允许 Redis 实际先执行且入场时仍 `< 200` 的批次越额；后续批次看到 `>= 200` 后必须拒绝。
+- 服务端只通过 `RateLimit: "applause-day";r=<remaining>;t=<seconds>` 返回距 `200` 入场阈值的非负剩余量与距下一个北京时间零点的秒数；不返回当日已用量、指纹值、人物分布或阈值专用 JSON 字段。`remaining = max(0, 200 - appliedDelta)`，所以成功越额批次可直接把 `r` 从正数变为 `0`。
+- 客户端展示的“今日剩余额度”是**下一批仍可入场前的阈值距离**，不是本批最多还能成功多少次；本地圆环到 `0` 不能阻止仍可能合法的整批越额，只有服务端权威 `r=0` 才关闭后续写入。
 
 ### 2.3 五项统计
 
@@ -94,7 +110,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 
 “人物弹窗”只指已经解析到真实人物记录的 `kind: found` 详情壳。人物仅存在于其他受支持版本、当前版本显示“暂无人物设定”的 `MissingCharacterModalShell` 不显示点赞或热度统计，也不触发 applause GET；用户切换到实际包含该人物的版本后再进入正常详情能力。
 
-同一浏览器文档内的卡片、详情和弹窗共享本地计数状态。V1 不使用 WebSocket、轮询或 `BroadcastChannel`；其他标签页和其他访客在下一次 GET 或刷新后看到短缓存允许范围内的真实计数。
+同一浏览器文档内的卡片、详情和弹窗共享本地计数状态。V1 不使用 WebSocket、轮询或跨标签页同步人物计数；其他标签页和其他访客在下一次榜单 GET 或刷新后看到短缓存允许范围内的真实计数。唯一跨标签页通道是同源、仅包含额度快照的 `BroadcastChannel`，见第 7.1 节。
 
 初始取数按数据层级决定：
 
@@ -103,8 +119,9 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 多个 consumer 同时挂载或路由快速往返时共享同一个周榜在途 Promise；页面持续停留时不轮询。北京时间自然周边界是唯一例外：仍有 consumer 时旧周基准立即失效，并只发起一次新周请求。
 - 完整五维榜单 `GET /api/v1/characters/applause/rankings` 不在首屏、hover、focus、触摸意图或 Provider 挂载时预取；只有用户实际打开任一热度统计 Popover 且完整快照缺失、过期或跨界时才按需请求。
 - 同一文档内两个榜单各自全局去重并各自共享一个在途 Promise；完整榜单成功后由所有人物 Popover 复用，不能按人物重复扫描全榜。
+- 个性化额度不随 Provider、榜单或 Popover 挂载预取。每个没有当日 request marker 的 top-level page session 只在第一次有效点赞时发起一次 `GET /api/v1/characters/applause/quota`；刷新沿用 marker，之后连续点击只使用 POST 返回的权威 `RateLimit` 快照校准。浏览器复制 page session 的明确退化见第 7.1 节。
 - Applause 状态 Provider 自身挂载时不得自动请求；由真实 consumer 安装完整 Store 并触发上述矩阵，避免设定页等无关表面产生流量。
-- 全局状态必须使用稳定外部 store，并分离逐人物确认计数、轻量周榜快照和完整五维快照。按钮按人物 ID 订阅；Gallery 只订阅周榜投影；单人物点击只通知该人物。POST 成功若单调 patch 了周榜/完整榜快照，则通过周榜或完整榜订阅通知徽标与 Gallery，不得因此让每个虚拟卡片各自重算排名。
+- 全局状态必须使用稳定外部 store，并分离逐人物确认计数、轻量周榜快照、完整五维快照和全站额度 slice。按钮按人物 ID 订阅；Gallery 只订阅周榜投影；额度圆环只订阅额度 slice；单人物点击不能让每个虚拟卡片重算额度或排名。POST 成功若单调 patch 了周榜/完整榜快照，则通过周榜或完整榜订阅通知徽标与 Gallery。
 
 ### 3.2 人物列表发现与综合排序
 
@@ -157,20 +174,24 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 ### 3.5 点赞反馈 Popover
 
 - 每次有效点击同时增加 `1` 并打开锚定当前按钮的 compact 点赞反馈 Popover；Popover 已打开时继续点击只累计并更新数字，不切换为关闭。
-- Popover 仅使用一行显示“红色实心 `Heart` 图标 + 完整本周点赞数”，不显示“当前赞数”“热度”等可见文字。未知状态继续使用 `… / +N / —`；当前周基准未知时的 `+N` 表示本页尚未确认的乐观增量。
+- Popover 只使用一行，信息顺序固定为“周榜徽标 · 红色实心 `Heart` + 完整本周点赞数 │ 今日剩余额度圆环”。不显示“当前赞数”“热度”等冗余可见文字；当前周未知状态继续使用 `… / +N / —`，其中 `+N` 表示本页尚未确认的乐观增量。
+- 今日额度使用独立、可复用的 `ApplauseQuotaRing`，不能与逐位滚动的本周数字耦合。任何快照到达前圆环中心固定显示 `200`，但使用低对比、虚线或等价的 muted unknown 样式，不能暗示服务端已经确认仍有 `200`；可用快照到达后显示 `max(0, r - pending - inFlight)`。仅由 `BroadcastChannel` 到达且当前 page session 尚未收到本地 quota GET/POST 权威头的值使用同样 muted 的 provisional 样式。
+- 本 page session 已有本地权威锚点时，`r > 0` 使用克制暖金圆弧，本地权威 `r = 0` 使用低饱和红；圆弧按 `clamp(r / 200, 0, 1)` 绘制。权威快照后，点击以全局 `pending + inFlight` 乐观扣减圆环并在失败时回滚；本地显示到 `0` 仍不禁用按钮。任何只由广播降低到的 provisional `r=0` 都不能封锁点击或取消 pending；只有本 page session 当日从合法 quota GET、POST exact `200` 或指纹日 `429` 直接收到的本地权威快照已经为 `r=0` 时才禁用。
+- 典型软阈值交互必须成立：服务端权威 `r=10` 时用户连续点击 `20` 次，前 `10` 次后圆环可以保持显示 `0`，后 `10` 次仍正常进入同一批；若服务端从当日 `190` 接受整批 `20`，最终以成功响应的 `r=0` 校准并只禁止下一批。
+- 圆弧变化约 `180ms`，不使用渐变、发光、呼吸或循环动画；`prefers-reduced-motion: reduce` 下直接切换最终状态。未知或已知但暂时 stale 的快照保持 muted，stale 可以继续显示最后已知数字但必须在视觉上区别于当前权威值。
 - 首次点击必须捕获点击前显示值作为动画起点，再滚动到本次乐观增加后的值；不能因 Popover 与状态更新在同一事件中发生而跳过第一次增长动画。
 - 完整数值使用 `Intl.NumberFormat('zh-CN')` 和 tabular numerals。数字跨位或增加分组符时保持单行，容器宽度约 `160ms` 平滑调整，锚点不能横跳或溢出视口；任何合法安全整数都不能紧凑化或截断。
 - 数字采用逐位里程表动画：增长向上滚动，失败回滚向下滚动，未改变的数字与既有分组符保持静止；单次约 `200ms`。连续快速点击直接追赶最新值，不排队播放旧动画。
 - 每次数值增长时红心做一次轻微放大回弹并短暂增强红色光晕；失败回滚不播放成功回弹。Popover 打开时约 `140ms` 轻微上浮、淡入并由 `0.96` 缩放至 `1`，关闭时约 `100ms` 淡出。
 - `prefers-reduced-motion: reduce` 下禁用数字滚动、红心回弹、宽度补间与 Popover 进出动效，直接切换最终内容。
 - 默认定位在按钮正上方并显示小指向角；上方空间不足时翻到下方，横向位置必须约束在视口或当前 `l-modal-wrapper` 边界内。modal 中的 portal 归属当前 wrapper，不能被 modal 裁切或遗留到其他人物。
-- Popover 是无交互短暂反馈，不获得焦点、不含按钮或链接并使用 `pointer-events: none`。点击页面其他位置会关闭它，但不能取消、阻止或延迟原目标动作；`Escape` 只关闭提示并消费该次 Escape，焦点始终留在原点赞按钮。
-- 最后一次有效点击后约 `1.5s` 自动关闭；连续点击重置计时。Popover 仍打开时发生实际服务端校准或失败回滚，重新获得约 `1.5s` 展示时间；已经关闭时异步响应不能重新弹出。
+- Popover 是无交互短暂反馈，设置 `aria-hidden="true"`，不获得焦点、不含按钮或链接并使用 `pointer-events: none`。点击页面其他位置会关闭它，但不能取消、阻止或延迟原目标动作；`Escape` 只关闭提示并消费该次 Escape，焦点始终留在原点赞按钮。
+- 最后一次有效点击后约 `1.5s` 自动关闭；连续点击重置计时。Popover 仍打开时发生 POST/额度 GET 的权威额度校准、计数校准或失败回滚，重新获得约 `1.5s` 展示时间；已经关闭时任何异步响应都不能重新弹出。
 - 同一浏览器文档只允许一个点赞反馈 Popover；同一人物在卡片与弹窗中共享计数状态，但只有实际点击的按钮显示反馈，背景实例不得同时弹出。
 - 与五项热度统计 Popover 互斥：点击点赞按钮时，同一次点击关闭统计、完成点赞并打开反馈；点击统计按钮时立即关闭点赞反馈。反馈本身不算交互型子浮层，但不能与统计 Popover 同时可见。
 - 写入冷却或服务冷却期间保持原生禁用语义：按钮不响应、不创建批次且不打开新反馈。若失败发生时反馈已打开，先显示回滚动画，再按正常计时关闭。
-- 点赞按钮可访问名称固定为“为 {人物名} 点赞”。视觉数字不逐次触发 live announcement；停止连续点击后防抖合并播报一次“本周共 N 次点赞”。未知基准使用语义等价的状态播报，不能把 `+N` 伪装成权威本周值。
-- 视觉使用既有墨黑偏绿背景、细金色描边、暖白数字与克制阴影，红色实心 Heart 是唯一新增高饱和强调色；不得加入渐变或明显毛玻璃。
+- 点赞按钮可访问名称固定为“为 {人物名} 点赞”。Popover 继续对辅助技术隐藏且不逐次触发 live announcement；停止连续点击后防抖合并一次“本周共 N 次点赞，今日剩余 R 次”。本 page session 尚未取得本地权威锚点时，unknown 与 provisional 都不播报剩余量；可执行的权威 `r=0` 读作“今日额度已用尽”。未知本周基准使用语义等价的状态播报，不能把 `+N` 伪装成权威本周值。
+- 视觉使用既有墨黑偏绿背景、细金色描边、暖白数字与克制阴影；红色实心 Heart 和额度用尽态是受控强调色，不得加入渐变或明显毛玻璃。
 
 ### 3.6 热度统计查询
 
@@ -207,31 +228,34 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 未知计数不能伪装成 `0`。
 - 初始读取中，点击后在反馈 Popover 显示 `…`；图标按钮本身仍可点击且不显示占位文案。
 - 当前周基准未知时，点击后在反馈 Popover 暂时显示 `+N`；成功 POST 后替换为权威本周数。
-- GET 失败且没有成功 POST 时，反馈 Popover 显示 `—`。
+- 榜单 GET 失败且没有成功 POST 时，反馈 Popover 的本周数显示 `—`。
+- 额度初始态固定显示 muted `200`。额度 GET 失败/超时、响应缺少或包含畸形 `RateLimit`，以及成功 POST 的 `RateLimit` 缺失/畸形，都只使额度保持 unknown 或把最后已知值标为 stale：不得把 otherwise-valid POST 改成失败、撤回已经由合法 POST JSON 确认的计数、建立写入/服务冷却或显示全局失败提示。后续任一合法 POST 头可自动恢复权威状态。
 - 写入失败时撤回该批乐观增量，并直接丢弃，不自动重试，也不承诺成功。
-- `429` 显示“点赞太快了，请稍后再试”。
+- 普通应用层/WAF 写入 `429` 显示“点赞太快了，请稍后再试”。应用层 POST `429` 若携带合法 `RateLimit` 且精确策略 `"applause-day"` 的 `r=0`，改为显示“今日点赞额度已用尽，明日再来”。
 - `503`、网络错误或其他通用写入失败统一显示“点赞失败”。
 - 相同全局提示在 `10s` 内去重，不提供重试按钮。
 - 统计 GET 失败只在 Popover 内显示“暂时无法读取热度统计”；用户可关闭后重新打开查询。
-- 写入收到 `429` 后，按 `Retry-After` 临时禁用当前文档内所有点赞按钮；没有有效时间时默认禁用 `10s`。
+- 写入收到普通 `429` 后，按 `Retry-After` 临时禁用当前文档内所有点赞按钮；没有有效时间时默认禁用 `10s`。匿名来源指纹自然日拒绝的 POST `429` 同时返回 `Retry-After` 与 `RateLimit t`，二者都指向下一个北京时间零点；客户端以通过校验的额度 reset deadline 禁用到该时刻。
+- 最终越额成功批次若返回 exact `200` 与本地权威 `r=0`，该批仍完整成功并正常合并全部人物计数，不回滚、不显示错误提示；合并成功结果后立即撤回并丢弃响应等待期间累积的全部未发送 pending、清除发送 timer，并禁止当前文档之后的新点击与批次。pending 回滚不能减掉刚由该成功响应确认的 inFlight 增量。
+- 第一次点击并发发出的额度 GET 若先返回权威 `r=0`：立即撤回并丢弃尚未发送的额度乐观增量且不发送空/必败 POST，并显示“今日点赞额度已用尽，明日再来”；已经发出的 POST 不强制取消，等待其自身结果决定成功合并或失败回滚。响应到达时形成的其他未发送 pending 同样撤回。
 - 客户端解析 `Retry-After` 时同时接受非负 delta-seconds 与合法 HTTP-date，以当前时间换算后向上取整到整秒；GET 读取冷却最多 clamp 到 `86,400s`，POST 写入冷却最多 clamp 到 `172,800s`，以覆盖 `24h` 滑动窗口跨两个桶的最坏解禁时间。非法、为零、已过期或无法解析的值使用对应默认冷却时间。
 - `429` 冷却期间不增加乐观数字、不创建待发送批次；热度统计查询仍可使用。
 - 写入收到 `429` 时，撤回并丢弃失败的在途批次以及响应到达时所有尚未发送的乐观增量，清空发送计时器后进入冷却；冷却结束不会自动恢复或发送这些增量。
 - 应用层 `503` 的 `Retry-After` 分两类：配置缺失、存储/脚本失败、畸形返回等使用固定 `60`；全站熔断（global fuse）使用 `min(60, ceil(retryAfterMs / 1000))` 以反映分钟桶剩余时间。客户端解析后以该秒数建立全文档服务冷却（上限仍为 `60s`）；缺少或无效头时回退 `60s`。
 - 客户端收到 `503` 后与 `429` 一样撤回并清空乐观 pending/inFlight 及尚未发送的全部增量，并按上述 `Retry-After` 暂停当前文档；网络 single-flight 占用仍保持到该 POST fetch 结束，冷却结束后的新批次不得与之并发。已发送且最终返回 exact `200` 的 POST 体仍应合并服务端权威计数（不因 generation 抬高丢弃已落库确认），且仅当该批次仍持有当前 generation 时才释放 inFlight；非成功写路径与畸形 `200` 仍受 generation 门禁。
-- 官方 applause GET/POST 被已启用的 WAF 紧急停用规则以平台 `403` 拒绝时，客户端按服务不可用处理：不要求 JSON 或 `Retry-After`，撤回并清空全部现有增量、使旧非成功响应失效并进入全文档 `60s` 冷却；提示与 `503` 相同。普通页面与其他 API 的 `403` 不属于本状态机。
+- 官方榜单 GET 或 POST 被已启用的 WAF 紧急停用规则以平台 `403` 拒绝时，客户端按服务不可用处理：不要求 JSON 或 `Retry-After`，撤回并清空全部现有增量、使旧非成功响应失效并进入全文档 `60s` 冷却；提示与 `503` 相同。quota GET 的平台 `403` 仍只降级额度元数据，普通页面与其他 API 的 `403` 不属于本状态机。
 - 网络错误或浏览器超时只撤回并丢弃实际失败的在途批次；请求在途期间产生、尚未发送的新批次可以继续作为自己的第一次请求，不能包含或重放失败批次的 delta。
-- GET 网络错误或 GET `429` 不禁用点赞 POST。GET `429` 为整个浏览器文档建立一个由轻量周榜与完整榜单共享的读取冷却；缺少或带无效 `Retry-After` 时默认 `10s`，合法值使用同一 `86,400s` 上限。冷却内任何 applause GET 都不得发送，统计按钮可以打开并展示已有周榜或旧数据，没有权威值的行显示读取失败。
+- 榜单 GET 网络错误或 GET `429` 不禁用点赞 POST。榜单 GET `429` 为整个浏览器文档建立一个只由轻量周榜与完整榜单共享的读取冷却；缺少或带无效 `Retry-After` 时默认 `10s`，合法值使用同一 `86,400s` 上限。额度 GET 不加入该冷却：它的任何非成功、非 `204`、畸形头或网络错误都只按额度元数据失败降级，且本日不自动重试。
 - 官方客户端理论上不应收到的写入 `400 / 405 / 413 / 415` 仍按不可恢复整批失败处理：撤回并丢弃失败在途批次及当时所有 pending、清空调度器、显示通用“点赞失败”，不自动重试；它们不建立定时冷却，后续新的用户点击可创建新批次。
 - 任何其他 applause `5xx` 按 `503` 的服务冷却处理；任何其他写入 `4xx`（除已有专门语义的 `403 / 429`）按上述不可恢复客户端契约失败处理。其他 GET 非成功状态只作为读取失败并保留已有权威值。不得因为错误体不是 JSON 而抛出未处理异常。
-- 任意 applause GET 收到 `503` 时进入全文档服务冷却（`Retry-After` 有效则用其秒数，否则 `60s`），与写入 `503` 一样清空所有 pending 并撤回当前乐观增量；非成功的在途写入/读取响应失效，但迟到的 exact `200` POST 仍合并权威计数且不得释放更新批次的 inFlight 所有权。冷却期间统计按钮可打开但不发请求。
-- 同一 document 的 GET 服务冷却结束后不由计时器自动重试、刷新或轮询；下一次需要 applause 数据的显式用户操作（点赞、打开统计或重新开启综合排序）或 applause consumer 重新挂载才可触发新请求。完整页面加载会创建新 document，并按 consumer 首次挂载规则重新判断读取。任何 GET 失败都不清除既有权威数字。
+- 任一榜单 GET 收到 `503` 时进入全文档服务冷却（`Retry-After` 有效则用其秒数，否则 `60s`），与写入 `503` 一样清空所有 pending 并撤回当前乐观增量；额度 GET `503` 仍只降级额度 UI。非成功的在途写入/榜单读取响应失效，但迟到的 exact `200` POST 仍合并权威计数且不得释放更新批次的 inFlight 所有权。冷却期间统计按钮可打开但不发请求。
+- 同一 document 的榜单 GET 服务冷却结束后不由计时器自动重试、刷新或轮询；下一次需要榜单数据的显式用户操作（点赞、打开统计或重新开启综合排序）或 applause consumer 重新挂载才可触发新请求。任何榜单 GET 失败都不清除既有权威数字；额度 GET 的每日一次标记和恢复规则见第 7.2 节。
 
 ## 4. 公共 API
 
-API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允许头；服务端不校验 Cookie、登录身份或 API Key。`POST /api/v1/characters/applause` 在解析请求体之前先做轻量浏览器来源校验（见第 4.0 节），再只接受 JSON，并严格执行格式、大小与人物存在性校验；该路径不再提供 GET/HEAD。两个榜单读取资源同时支持标准 `HEAD`，与对应 GET 共用校验、缓存和限流语义但不返回响应体。
+API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允许头；服务端不校验 Cookie、登录身份或 API Key。`POST /api/v1/characters/applause` 在解析请求体之前先做轻量浏览器来源校验（见第 4.0 节），再只接受 JSON，并严格执行格式、大小与人物存在性校验；该路径不再提供 GET/HEAD。两个榜单资源与一个额度资源同时支持标准 `HEAD`，与对应 GET 共用校验和限流语义但不返回响应体；只有两个榜单资源使用共享缓存，额度资源始终个性化且 `no-store`。四个 Route Handler 都显式使用 Node.js runtime 与动态执行（`runtime = "nodejs"`、`dynamic = "force-dynamic"`）；新增 quota 路由沿用同一配置，不能在构建期静态化。
 
-应用层必须显式处理 Next.js 支持的非契约方法：写入资源只允许 `POST`，两个榜单资源只允许 `GET / HEAD`；其他方法在没有 WAF 的环境返回统一 `405 no-store` 和精确 `Allow`。旧 `GET/HEAD /api/v1/characters/applause` 不提供别名或重定向；旧单人物 `/api/v1/characters/{规范名称}/applause` 路由整体删除。Preview 与 Production 中，专用 WAF 非法方法规则可以先返回非 JSON `403`，客户端不能假定所有平台拦截响应都采用应用错误结构。
+应用层必须显式处理 Next.js 支持的非契约方法：写入资源只允许 `POST`，三个读取资源只允许 `GET / HEAD`；其他方法在没有 WAF 的环境返回统一 `405 no-store` 和精确 `Allow`。旧 `GET/HEAD /api/v1/characters/applause` 不提供别名或重定向；旧单人物 `/api/v1/characters/{规范名称}/applause` 路由整体删除。Preview 与 Production 中，专用 WAF 非法方法规则可以先返回非 JSON `403`，客户端不能假定所有平台拦截响应都采用应用错误结构。
 
 ### 4.0 POST 浏览器来源校验（软证明）
 
@@ -318,7 +342,33 @@ API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允
 }
 ```
 
-### 4.3 批量累计
+### 4.3 个性化当日额度快照
+
+`GET /api/v1/characters/applause/quota`
+
+- `HEAD /api/v1/characters/applause/quota` 使用相同状态与响应头且没有响应体；官方客户端只调用 GET。
+- 不接受任何查询参数，不接受客户端提供的 identifier，也不读取 Cookie、人物 ID 或榜单状态。服务端按第 8.2 节从本次请求的 Vercel IP 与 JA4 派生与 POST 完全相同的匿名来源指纹。
+- 成功固定返回 `204 No Content`，没有 JSON、空对象或占位字节，也不设置 `Content-Type`；源站 Route Handler 固定生成 `Cache-Control: private, no-store`、`Vercel-CDN-Cache-Control: no-store`、合法 HTTP `Date` 与下述 `RateLimit`。Vercel 部署会消费并剥离 `Vercel-CDN-Cache-Control`，因此浏览器和部署后的 `curl` 不以该内部 CDN 指令可见为验收条件。
+- 额度读取是纯元数据操作：使用 Redis `TIME` 与 fingerprint-day 状态计算当前北京时间自然日用量，不创建、续期或修改任何 Redis key，也不消费来源、全站或指纹额度。
+- key 缺失或保存的是已结束自然日时，逻辑 `appliedDelta=0` 并返回 `r=200`；当前日状态必须按第 6.2.1 节严格验证，损坏、未来 bucket、配置缺失或 Redis 失败按统一应用错误返回，不得伪装成 `200`。
+
+额度响应头固定采用 [`draft-ietf-httpapi-ratelimit-headers-11`](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-ratelimit-headers-11) 的 `RateLimit` Structured Field 语法。V1 明确钉住 `-11`；它仍是 work in progress 的 Internet-Draft，不是已发布 RFC，后续草案或 RFC 改变语法/语义时必须作为显式 API 契约迁移，不能静默跟随：
+
+```http
+HTTP/1.1 204 No Content
+Date: Sun, 12 Jul 2026 08:00:00 GMT
+Cache-Control: private, no-store
+Vercel-CDN-Cache-Control: no-store
+RateLimit: "applause-day";r=173;t=28800
+```
+
+- policy identifier 必须精确为字符串 `"applause-day"`。`r = max(0, 200 - appliedDelta)`，是 `0..200` 的整数；`t = ceil((nextBeijingMidnightMs - redisNowMs) / 1000)`，是 `1..86,400` 的整数秒。正常脚本响应的 `Date` 必须由同一次 Redis `TIME` 规范化成 HTTP 秒精度；第 8.4 节指纹拒绝 cache hit 则只能由缓存的 Redis epoch 加单调 elapsed 推进，二者都禁止改用 Function 墙钟。按该 `Date` 计算的 `Date + t` 必须落在其下一个北京时间零点，最多只允许 HTTP 秒级序列化造成的 `1s` 误差。该 policy 的 quota unit 由本 API 文档在带外定义为“成功写入的点赞增量”，不是请求数；不了解本契约的通用客户端不能从该头推断每次 POST 可发送的批次大小。
+- `r` 是到软入场门槛的提示值，不是硬保证：官方客户端通常不应在 `t` 内提交超过 `r` 的增量，但为遵守第 2.2 节已冻结的整批软入场语义，允许最后一个在 `appliedDelta < 200` 时入场的合法批次整体越过 `r`，随后权威 `r=0` 才停止写入。这是有意采用的产品级例外，不能把 `RateLimit` 描述成通用客户端可无条件互操作的硬配额。
+- 服务端不发送 `RateLimit-Policy`：`q=200;w=86400` 会把软批次入场错误表达成硬配额，且草案登记的 quota unit 不能准确声明“成功点赞增量”；固定 policy 字段无法如实表达最大 `399` 的终态。服务端也不发送 `pk` 或任何自定义指纹参数，避免暴露可跨请求关联的分区键。
+- `RateLimit` 只允许出现在额度 GET/HEAD 的 `204`、写入 POST 的 exact `200`，以及应用生成的匿名来源指纹自然日拒绝 `429`。来源短期 `429`、两个共享榜单、页面、其他应用错误与 WAF 平台响应都不得依赖或承诺该头；这样来源短期 `Retry-After` 不会早于同一响应中日额度 `t` 的结束时刻而违反草案建议。
+- 所有携带该头的应用响应都必须携带与生成快照时刻一致的合法 `Date`；客户端只解析 exact `"applause-day"`，忽略未知 policy，并校验 `Date + t` 与从 `Date` 独立推导的下一北京时间零点误差不超过 `1s`。缺失、重复冲突、Structured Field 非法、`r/t` 越界、Date 非法或零点不一致都按额度元数据失败处理，不能影响 otherwise-valid POST JSON。
+
+### 4.4 批量累计
 
 `POST /api/v1/characters/applause`
 
@@ -348,7 +398,7 @@ API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允
 - 人物 ID 必须存在于永久身份登记表中，并且当前至少存在于一个受支持版本；未知或退役 ID 使整批返回 `400`，不写入任何人物。
 - 超过单批上限时，官方客户端必须拆批；这不禁止后续继续点赞。
 
-成功响应使用 `200`，表示 Upstash 原子写脚本已经完成：
+成功响应使用 `200`，表示 Upstash 原子写脚本已经完成。响应 JSON schema 保持不变，并额外返回第 4.3 节的合法 `Date` 与 `RateLimit`；旧客户端忽略新响应头后仍可按原契约工作。成功越额批次允许携带 `r=0`，不能因此把 `200` 改判为失败：
 
 服务端在请求开始时读取一次 UTC 时间；该同一个时间同时作为 `appliedAt`，并在 `Asia/Shanghai` 决定整批四个统计 period ID。`appliedAt` 是本次增量的统计归属时间，不是脚本完成时间；`200` 本身才表示原子 Lua 已完成并返回全部结果。来源与全站限流窗口不使用该应用墙钟，而由 Lua 在 Redis 真正开始执行时读取 Redis `TIME`，避免多区域请求乱序或实例时钟偏差把较晚到达的脚本误判成“时间倒退”。`applied` 必须保持请求 `increments` 的顺序，不能按 Redis 命令结果或人物 ID 重新排序。
 
@@ -379,7 +429,7 @@ API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允
 }
 ```
 
-### 4.4 错误响应
+### 4.5 错误响应
 
 应用返回的错误使用统一结构：
 
@@ -398,10 +448,10 @@ API 前缀固定为 `/api/v1`。浏览器调用保持同源，不设置 CORS 允
 
 - `400 INVALID_REQUEST`：无效 UTF-8/JSON、非法顶层或字段、无效 schema、空 increments、未知或退役人物 ID、重复 ID、非法 delta 或 GET/HEAD 带查询参数。
 - `403 FORBIDDEN`：POST 未通过第 4.0 节浏览器来源校验（缺失/非法/非白名单 Origin，或 `Sec-Fetch-Site` 不是 `same-origin`）。应用 JSON 结构；不设置 `Retry-After`。官方客户端按第 3.7 节对 `403` 的服务冷却语义处理。
-- `405 METHOD_NOT_ALLOWED`：没有 WAF 时调用资源未允许的方法；使用统一应用错误结构并设置 `no-store`。写入资源返回 `Allow: POST`，两个榜单资源返回 `Allow: GET, HEAD`；WAF 提前返回的 `403` 不承诺 `Allow`。
+- `405 METHOD_NOT_ALLOWED`：没有 WAF 时调用资源未允许的方法；使用统一应用错误结构并设置 `no-store`。写入资源返回 `Allow: POST`，三个读取资源返回 `Allow: GET, HEAD`；WAF 提前返回的 `403` 不承诺 `Allow`。
 - `413 PAYLOAD_TOO_LARGE`：原始请求体、批次数或整批增量超过硬上限。
 - `415 UNSUPPORTED_MEDIA_TYPE`：POST 不是受支持的 UTF-8 `application/json` 或使用了非 identity Content-Encoding。
-- `429 RATE_LIMITED`：来源级限流。
+- `429 RATE_LIMITED`：HMAC IP 来源级滑动限流，或匿名来源指纹当日已在批次入场时达到触发阈值。前者只返回对应滑动窗口最早解禁时间且不携带 `RateLimit`；后者返回权威 `RateLimit`，其中 `r=0`，`RateLimit t` 与 `Retry-After` 都指向同一个下一北京时间零点。客户端收到同时存在的两个头时仍以 `Retry-After` 为冷却优先依据，并用合法 `RateLimit` 恢复额度状态。
 - `503 SERVICE_UNAVAILABLE`：全站熔断、配置缺失、限流检查失败或 Upstash 不可用。配置/存储类 `503` 固定 `Retry-After: 60`；全站熔断 `503` 使用 `Retry-After: min(60, ceil(retryAfterMs / 1000))`，并与响应体 `retryAfterSeconds` 一致。
 
 公开应用错误只使用以上七个 code。已删除的单人物路由与其他不存在路径使用框架普通 `404`，不再保留 applause 专用 `NOT_FOUND` code。`message` 使用稳定但非机器契约的简短中文文案；客户端不得解析文案。`retryAfterSeconds` 只允许出现在 `RATE_LIMITED` 与 `SERVICE_UNAVAILABLE`，并与 `Retry-After` 头表达同一等待秒数。错误体不得包含字段级详情、人物 ID、请求片段、原始异常、Upstash 响应或内部失败阶段。
@@ -410,18 +460,19 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 
 ## 5. 缓存契约
 
-两个 GET 使用 `Vercel CDN → Vercel Runtime Cache → Redis` 的分层共享快照缓存：
+两个榜单 GET 使用 `Vercel CDN → Vercel Runtime Cache → Redis` 的分层共享快照缓存：
 
 - 成功响应明确设置 `Cache-Control: public, max-age=0, must-revalidate`。浏览器可以保存响应，但不能把它作为 fresh 响应直接复用，每次 HTTP 复用前都必须重新验证；本地 `60s` 内的应用状态复用不等于浏览器 HTTP cache 的 fresh 复用。
 - Runtime Cache 缓存完整、可直接返回的公共响应 DTO，而不是 `Map` 或未带时间的计数中间值。缓存命中必须保留首次 Redis 快照的原始 `asOf`，不能在命中时盖成当前时间。
 - weekly 与 full 使用独立的版本化缓存键；键包含部署环境、公共 schema 版本、活跃人物登记表指纹以及对应 period ID。Runtime Cache 跨部署保留，因此 registry/schema 变化必须自然切换到新键，不能依赖旧部署的 TTL 或 tag 自动协调。
 - 周榜依次查 weekly entry、同周期 full entry 的周维度投影，最后才执行轻量周榜 Redis 读取；完整榜单不能由周榜反向合成。完整榜单 Redis miss 后同时写入 full entry 与保持完全相同 `asOf` 的 weekly 投影。同一实例、同一响应形态和 period cache key 的并发 miss 只允许一个在途读取；weekly 在真正发出轻量 HMGET 前必须再次探测并复用已可见的同周期 full flight，使同一轮同时发起的 weekly/full 只执行 full HMGET。若 weekly HMGET 已经发出，后来才到达的 full 请求不得取消或重放该读取。
 - 每个 entry 的 `freshUntil` 固定为 `min(asOf + 60s, 相关自然周期的最早结束边界)`；weekly 只取周边界，full 取日、周、月、年的最早边界。写入 Runtime Cache 的 TTL 是从写入时刻到 `freshUntil` 的剩余秒数，读取命中后仍必须重新验证原始 `asOf`、period、registry 与 `freshUntil`，不得因缓存 TTL 的取整重新获得新鲜期。
-- 返回 Function 时按 `freshUntil - responseNow` 向下取整动态设置 `Vercel-CDN-Cache-Control: public, s-maxage=N`，`N` 最大为 `60`；剩余不足 `1s` 时 CDN 指令改为 `no-store`。不使用 `stale-while-revalidate`，因此 Runtime 与 CDN 两层不会串联成约 `120s` 的新鲜期。
+- 返回 Function 时按 `freshUntil - responseNow` 向下取整动态设置 `Vercel-CDN-Cache-Control: public, s-maxage=N`，`N` 最大为 `60`；剩余不足 `1s` 时 CDN 指令改为 `no-store`。不使用 `stale-while-revalidate`，因此 Runtime 与 CDN 两层不会串联成约 `120s` 的新鲜期。该头是 Vercel 内部 CDN 指令，平台会消费并从部署响应中剥离；源站/单元测试验证生成值，浏览器与部署 `curl` 改用 `Cache-Control`、`Age`、`x-vercel-cache` 和 Observability 验证实际行为。
 - 成功响应额外设置整数秒 `X-Applause-Origin-Age`，表示在 Function/Runtime Cache 层已经消耗的快照年龄；CDN 缓存该响应时保留该值，浏览器再与 CDN `Age` 相加。HEAD 与 GET 使用同一快照、年龄和动态 TTL，只省略响应体。
 - Runtime Cache 是降本层而不是可用性依赖：初始化、读取或解析失败都退化为原有 Redis 读取；Redis 成功后通过 Next.js `after()` 在响应完成后回填，调度或写入失败不能增加响应延迟或把成功改成失败。Runtime Cache entry 与两个榜单 CDN 响应使用同一个环境级公共 tag，供人工修正、迁移和紧急纠错时统一失效。常规 invalidate 是 stale-while-revalidate 语义，不能承诺立即撤回旧值；必须立即不可见的纠错使用运维手册规定的 foreground delete，并承担受控 cache stampede 风险。
 - 客户端不得为正常 GET 添加 cachebuster、`cache: 'no-store'`、`Pragma: no-cache` 或其他绕过/强制同步重验证共享 CDN 的选项；使用浏览器默认请求缓存行为。
 - 普通 POST 成功后不逐次清除 Runtime Cache 或 CDN：高频失效会持续打冷缓存，而且只清 Runtime Cache 不能撤回已经位于 CDN 的合法旧响应。当前文档仍使用 POST 响应中的权威数字校准；人工数据修正或迁移后必须按运维流程失效公共 tag。
+- 个性化额度 GET/HEAD 不进入浏览器共享缓存、CDN 或 Runtime Cache，固定使用 `Cache-Control: private, no-store` 与 `Vercel-CDN-Cache-Control: no-store`。不得把 fingerprint-day 结果写入公共 tag、SWR/React Query 共享 cache、Service Worker 或任何跨访客缓存。
 - POST 与所有应用错误响应使用 `no-store`。
 
 客户端本地新鲜度计算遵循：
@@ -432,7 +483,7 @@ WAF 返回的 `429`、非法方法 `403` 或紧急停用 `403` 不保证使用�
 - POST 不经过 CDN，以 `appliedAt` 同样计算最多 `60s`；客户端时钟异常时最多只允许收包后 `60s`，不能延长。
 - total 使用上述全链路截止；day/week/month/year 各自再计算 `periodRemainingMs`，其展示截止为 `min(totalFreshDeadline, 对应北京时间周期结束边界)`。轻量周榜只计算 week 截止；完整榜单同时保存全链路截止和四个周期边界。边界判断以响应 `asOf/appliedAt + observedAgeMs` 建立服务器时间锚点，并用收包后的单调时钟推进；不能仅依赖可能错误的客户端墙钟，也不能让两层共享缓存年龄已经跨过的周期重新变新鲜。
 
-禁止所有 GET 查询参数，避免正常客户端产生任意缓存组合。当前 Vercel WAF 的 Query 条件必须预先指定参数名，不能可靠表达“任意查询参数存在”，因此：
+禁止三个 GET 资源的所有查询参数，避免正常客户端产生任意缓存组合或用 query 影响个性化额度身份。当前 Vercel WAF 的 Query 条件必须预先指定参数名，不能可靠表达“任意查询参数存在”，因此：
 
 - WAF 的 GET 请求限流覆盖包括随机查询字符串在内的所有 URL 变体。
 - Route Handler 负责对任意查询参数返回 `400`。
@@ -458,7 +509,7 @@ Production V1 不执行任何计数 seed 或跨环境导入，所有活跃人物
 
 Redis REST 连接只读取 Vercel KV 注入的 `KV_REST_API_URL` 与 `KV_REST_API_TOKEN`；不得读取 SDK 兼容别名 `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`，避免同一仓库存在两套含义相同但可能漂移的配置来源。Share 与 applause 服务共同遵守这一连接配置契约，但各自保持独立客户端与重试策略。
 
-来源 HMAC 密钥使用固定环境变量名 `APPLAUSE_IP_HMAC_SECRET`，其值为标准 Base64 编码的随机字节。Production、Preview 与 Development 必须分别配置不同的至少 `32` 个随机字节，不得跨环境复用；密钥只允许存在于 Vercel Secret 环境变量和本地未跟踪环境文件中。
+来源 HMAC 密钥继续使用固定环境变量名 `APPLAUSE_IP_HMAC_SECRET`，不增加第二个密钥或配置别名。其值为标准 Base64 编码的随机字节；Production、Preview 与 Development 必须分别配置不同的至少 `32` 个随机字节，不得跨环境复用。实现对既有 HMAC IP identifier 与新增匿名来源指纹使用明确、不可歧义的消息编码；新增指纹使用版本化 domain prefix，不能直接拼接裸字段。密钥只允许存在于 Vercel Secret 环境变量和本地未跟踪环境文件中。
 
 ### 6.1.1 配置缺失
 
@@ -497,7 +548,22 @@ _:rl:global:v1:writes
 _:rl:global:v1:deltas
 ```
 
-人物周期字段永久保留，因此仍能保留每个历史日、周、月、年的聚合结果。全站 limiter 字段不保存历史，每分钟覆盖；为减少成功写入的 Redis 调用数，它们不设置单独 TTL，并随 counts Hash 持久存在。普通读取只显式请求 `d:/w:/m:/y:/t:` 人物字段，绝不返回或解析 `_:rl:` 保留字段。数据布局继续使用 `v2`，既有人物计数无需迁移；旧独立 `applause:v2:{environment}:rl:global` String 不再参与新实现的读取或写入，但首次发布必须通过仓库的受控 migration CLI 把它持久化为 canonical 非 JSON retirement sentinel，并严格验证 exact value 与 `PTTL = -1`，使仍可访问的旧三键部署在解码阶段 fail closed。只要旧部署仍有 Redis 写权限就不得删除该 sentinel。
+人物周期字段永久保留，因此仍能保留每个历史日、周、月、年的聚合结果。全站 limiter 字段不保存历史，每分钟覆盖；为减少成功写入的 Redis 调用数，它们不设置单独 TTL，并随 counts Hash 持久存在。普通读取只显式请求 `d:/w:/m:/y:/t:` 人物字段，绝不返回或解析 `_:rl:` 保留字段。数据布局继续使用 `v2`，既有人物计数无需迁移；旧独立 `applause:v2:{environment}:rl:global` String 不再参与当前或目标 writer，但首次发布必须通过仓库的受控 migration CLI 把它持久化为 canonical 非 JSON retirement sentinel，并严格验证 exact value 与 `PTTL = -1`，使仍可访问的 standalone-global 三键部署在解码阶段 fail closed。只要对应旧部署仍有 Redis 写权限就不得删除该 sentinel。
+
+#### 6.2.1 匿名来源指纹自然日状态
+
+每个匿名来源指纹最多存在一个环境隔离的临时 String：
+
+```text
+applause:v2:{environment}:rl:fingerprint-day:v1:{fingerprintIdentifier}
+```
+
+- `fingerprintIdentifier` 只允许是第 8.2 节得到的 HMAC 十六进制 identifier，或 IP 也缺失时唯一的 canonical `unknown`；不得把原始 IP、JA4、User-Agent、Cookie 或人物 ID 编码进键。
+- String 使用严格版本化的紧凑 JSON 数组 `[1, beijingDayBucket, appliedDelta]`。`beijingDayBucket = floor((redisUnixMs + 28,800,000) / 86,400,000)`，时间只来自同一次 Lua 内的 Redis `TIME`；`appliedDelta` 是该自然日已经成功写入的全人物增量总和。
+- key 缺失时当前日逻辑值为 `0`。数组长度、版本与 day bucket 必须先严格验证；bucket 早于当前日时直接在内存中重建为当前日 `0`，即使旧 `appliedDelta` 已损坏也不能让过期状态永久锁死服务。bucket 等于当前日时，`appliedDelta` 必须是规范整数且位于 `0..399`：`399` 是“入场旧值最多 `199` + 单批最多 `200`”可达的严格上界，`400+` 不可能由合法 writer 产生，必须作为损坏 fail closed 为 `503`，不能伪装成普通额度耗尽。bucket 位于未来或当前值非法同样 fail closed，不能另开新身份或夹成零。
+- 每次成功写入将该 key 的 TTL 设为“距离下一个北京时间零点的毫秒数 + `1,000ms` 安全余量”。边界后一秒内即使旧 key 尚未物理过期，day bucket 不同也必须按新日 `0` 处理；没有后续请求时由 TTL 自动清理。
+- 该状态只记录临时伪名化聚合用量，不记录人物分布、单次事件、请求体或失败尝试。它不进入榜单读取、Runtime Cache 或日志；公共响应只允许把它投影成第 4.3 节的非负 `r` 与零点倒计时 `t`，不得返回 `appliedDelta`、day bucket、key 或 identifier。
+- 新增该临时键不改变永久 `v2` 人物计数布局，不需要计数迁移，也不修改既有 standalone-global retirement sentinel。本次明确不增加用于阻止旧两键 Deployment URL 绕过新阈值的版本栅栏。
 
 ### 6.3 读写方式
 
@@ -505,19 +571,22 @@ _:rl:global:v1:deltas
 - 轻量周榜先按第 5 节读取共享 Runtime Cache；只有 miss 才由 `asOf` 推导唯一的 `weekId`，再对全部活跃人物的 `w:{weekId}:{characterId}` 字段执行一次 `HMGET`，并以当前活跃人物目录补齐零值；Redis 中退役人物字段保留但不返回。不得为周榜 cold miss 执行逐人物读取、读取累计字段或强制读取完整五维。
 - Redis 字段不存在是合法零值；读取层只对“字段不存在”补 `0`，不能把类型错误、非整数、负数或不安全整数当作零。补零不写回 Redis。
 - 完整榜单先按第 5 节读取共享 Runtime Cache；只有 miss 才按 `characterId` 升序展平全部活跃人物当前日、周、月、年与总计的 `5 × activeCount` 个字段，并只执行一次 `HMGET`。单条 Redis 命令天然来自同一执行时点，不再需要 `MULTI`、Pipeline、逐人物命令或额外排名结构。
-- POST 只执行一次逻辑原子脚本操作。同一脚本先读取一次 Redis `TIME`，再依次完成来源请求窗口、全站请求熔断、来源三个增量窗口、全站增量熔断、最多 `50 × 5 = 250` 个计数字段预检和整批累计；应用层不得在限流与计数之间插入其他 Redis 操作。
-- 脚本固定使用两个环境隔离的 `KEYS`：永久 counts Hash 与当前 HMAC 来源的临时限流 String。来源四个滑动窗口继续以版本化紧凑 JSON 数组保存并使用 `48h + 1s` TTL；全站请求/增量固定窗口使用 counts Hash 中的三个数值保留字段，不保存来源、人物 ID 或 delta，也不设置额外 Redis key/TTL。
+- 个性化额度 GET 不读取人物 counts，也不走 Runtime Cache。它使用独立、只读的版本化 Lua 脚本，在一个外部脚本 request 内执行一次 Redis `TIME` 与一次 `GET fingerprint-day`，严格解码当前日状态并返回 `appliedDelta` 与下一零点毫秒数；脚本不得执行任何写命令、创建缺失 key、续期 TTL 或消费 limiter。warm 路径预期为外层 `EVALSHA + TIME + GET = 3` 个 provider command-cost 单位，冷 `NOSCRIPT → EVAL` 与总计 `2s` deadline 沿用 writer 的严格安全规则；精确成本必须由真实 provider contract 验证后才能标为已测。
+- POST 只执行一次逻辑原子脚本操作。同一脚本读取一次 Redis `TIME`，并在同一原子裁决中完成匿名来源指纹自然日入场判断、来源请求窗口、全站请求熔断、来源三个增量窗口、全站增量熔断、最多 `50 × 5 = 250` 个计数字段预检、指纹成功用量累计与整批人物累计；应用层不得在限流与计数之间插入第二个 Redis 操作。
+- 脚本固定使用三个环境隔离的 `KEYS`：永久 counts Hash、当前 HMAC IP 来源的临时滑动限流 String、当前匿名来源指纹的临时自然日状态 String。来源四个滑动窗口继续以版本化紧凑 JSON 数组保存并使用 `48h + 1s` TTL；指纹状态按第 6.2.1 节只保留到下一个北京时间零点后的安全余量；全站请求/增量固定窗口继续使用 counts Hash 中的三个数值保留字段。
 - 全站字段全部缺失时初始化当前分钟零值；bucket 已落后当前 Redis 分钟时直接重建当前分钟零值，即使旧 writes/deltas 已损坏也不会让无效历史状态永久锁死服务。当前分钟字段部分缺失、非规范整数、越界，或 bucket 位于未来时必须 fail closed；人工修复只允许按运维流程精确删除这三个字段，使下一次脚本安全重建。
 - Lua 脚本必须在任何计数写入前完成请求参数、限流状态和全部计数字段验证：缺失计数字段视为 `0`；既有值必须是规范的非负十进制整数且不超过 `Number.MAX_SAFE_INTEGER`；每个 `old + delta` 也必须不超过该上限。任一计数类型错误、格式错误、负数、不安全或加法越界时，脚本返回稳定内部失败标记且整批计数零写入，API 映射为 `503 no-store + Retry-After: 60`。
-- 脚本在 source 请求窗允许后，用一次 `HMGET` 同时读取三个全站保留字段与全部 `5 × N` 计数字段。只有全部 admission 和计数预检通过后，最终一次 `HSET field value ...` 才同时写入全站保留字段与所有人物新值，并按请求人物顺序返回五项新值。source 的 `SET ... PX` 必须位于最终 `HSET` 之前，且 `HSET` 必须是脚本最后一条可能写入 Redis 的命令；这样任何后续失败都不会出现“计数已增加但限流状态未持久化”。继续禁止逐字段 `HINCRBY`。
-- Lua 声明 `#!lua flags=allow-key-locking`，并把脚本访问的两个键全部列入 `KEYS`；同一键空间内的限流判定、预检与累计之间没有 TOCTOU，同时不以全局锁阻塞共享 KV 中与 applause 无关的键。成功单人物或多人物脚本内部稳定执行 `TIME + GET source + HMGET global-and-counts + SET source + HSET global-and-counts = 5` 个调用；连同外层 warm `EVALSHA` 按 Upstash command-cost 口径为 `6`，比旧布局的 `8` 减少 `25%`。它仍然只有一个外部 REST request，且批次人物数不会线性增加调用数。
-- 运行时只创建并复用一个 `Redis.createScript(APPLAUSE_WRITE_SCRIPT)` 对象。热路径发一个外部 `EVALSHA`；只有错误属于 `UpstashError` 且错误文本以明确的 `NOSCRIPT` token 开头时，才证明该次 `EVALSHA` 未执行写入并允许恰好一次 `EVAL` fallback。不能直接使用 SDK 按任意 `noscript` 子串判断的宽松 `exec()`；timeout、abort、网络错误、其他 Redis operational error、畸形结果和 fallback 自身失败都不得触发第二次写入或第三次请求。
+- Lua 在 `TIME` 后先用独立 `GET fingerprint-day` 读取并严格解码指纹自然日 String。不能用 `MGET source fingerprint-day` 合并：Redis 会把不存在和 WRONGTYPE 都返回 `nil`，无法满足损坏状态 fail-closed。当前日指纹成功用量已经 `>= 200` 时立即返回指纹日拒绝、当前 `appliedDelta`、Redis 时间与距离下一个北京时间零点的毫秒数，不读取 source/counts、不消费其他限流状态、不写任何键。
+- 指纹仍可入场时再用独立 `GET source` 严格解码来源 String，并只在内存中准备 source 请求消费；随后用一次 `HMGET` 同时读取三个全站保留字段与全部 `5 × N` 计数字段并完成全部计数预检。两个 `GET` 的 WRONGTYPE 都必须使脚本在任何写入前失败并映射为 `503`。随后依次裁决全站请求、来源三个 peer 增量窗口与全站增量；任一阶段拒绝都不得增加或持久化 fingerprint-day 用量。应用来源限流 `429` 不发送日额度 `RateLimit`，其脚本结果无需为响应头额外返回 fingerprint 快照；全站 `503` 同样不暴露额度头。
+- 只有全部 admission 和计数预检通过后，才令 `fingerprintAppliedDelta += totalDelta`；该加法允许从 `< 200` 跨过阈值，但结果必须位于 `1..399`，否则按内部状态损坏整批 fail closed。source 与 fingerprint-day 的 `SET ... PX` 都必须位于最终 `HSET` 之前；最终一次 `HSET field value ...` 同时写入全站保留字段与所有人物新值，并按请求人物顺序返回五项新值、成功后的 `fingerprintAppliedDelta`、Redis 时间与零点倒计时。`HSET` 必须是脚本最后一条可能写入 Redis 的命令，继续禁止逐字段 `HINCRBY`。
+- Lua 声明 `#!lua flags=allow-key-locking`，并把脚本访问的三个键全部列入 `KEYS`；同一键空间内的指纹阈值、来源/全站限流、计数预检与累计之间没有 TOCTOU，同时不以全局锁阻塞共享 KV 中与 applause 无关的键。当前本地 writer 的 warm 成功路径内部固定为 `TIME + GET fingerprint + GET source + HMGET global-and-counts + SET source + SET fingerprint + HSET global-and-counts = 7` 个调用；连同外层 `EVALSHA` 按 Upstash command-cost 口径预期为 `8`，比 2026-07-11 已测的两键基线增加 `2`，但仍只有一个外部 REST request，且批次人物数不会线性增加调用数。不能为省一个 command-cost 用会吞掉 WRONGTYPE 的 `MGET`。该 `8` 尚未在本轮真实 provider contract 中重测，不能写成已验证事实。
+- 运行时分别创建并复用恰好一个 `APPLAUSE_WRITE_SCRIPT` 与一个只读 quota script 对象，不为每个请求重新构造。两者热路径都只发一个外部 `EVALSHA`；只有错误属于 `UpstashError` 且错误文本以明确的 `NOSCRIPT` token 开头时，才证明该次 `EVALSHA` 未执行并允许恰好一次 `EVAL` fallback。不能直接使用 SDK 按任意 `noscript` 子串判断的宽松 `exec()`；timeout、abort、网络错误、其他 Redis operational error、畸形结果和 fallback 自身失败都不得触发重放或第三次请求。
 - 热路径每批 POST 对应一个外部 Redis command/request；若服务端脚本缓存缺失，冷路径临时对应 `EVALSHA miss + EVAL` 两个 command/request。脚本缓存位于 Upstash 服务端，Vercel Function 冷启动本身不等于 `NOSCRIPT`。同一冷路径的两个底层命令必须共享一个总计 `2s` 的 operation deadline 和同一个 AbortSignal，而不是各自重新获得 `2s`。
 - Applause 计数键只能由本服务及经过显式设计的数据迁移写入，禁止把人工随意修改 Redis 当作受支持操作。读取到负数、非整数、超出 JavaScript 安全整数范围或其他不变量破坏时必须返回 `503`，不能夹成零或部分成功。
 - 脚本预检失败不自动重试、补偿或改写；应用只记录不含人物、delta、现值、请求体或原始上游错误的稳定失败分类，后续修复必须经过人工检查和显式迁移。
 - Applause 必须使用自己的服务端懒初始化 Redis 客户端，并明确配置 `retry: { retries: 0 }`、`enableAutoPipelining: false` 与逻辑操作总计 `2s` 截止。不得复用或改变现有 Share 存储客户端的重试语义，也不得使用仍可能执行一次重试的模糊布尔配置。
 - 即使 Upstash 已完整执行 `EVALSHA` 或 fallback `EVAL`，响应在网络中丢失时 API 仍可能返回 `503`、客户端仍会撤回乐观值；服务端不得重放该请求。这属于“不保证成功”的既定边界。
-- 不保存单次点赞事件、原始 IP、浏览器指纹或可重放请求日志。
+- 不保存单次点赞事件、原始 IP、原始 JA4、客户端主动浏览器指纹或可重放请求日志；只按 TTL 保存 HMAC 后的匿名来源指纹自然日聚合状态。额度 GET、POST JSON、`RateLimit`、`sessionStorage` 与 `BroadcastChannel` 都不得暴露该 HMAC identifier。
 - API 不提供减一、重置、迁移或管理写入口。
 
 ## 7. 客户端合批与一致性
@@ -534,6 +603,22 @@ _:rl:global:v1:deltas
 
 周榜排名状态必须与逐人物按钮状态分离：它保存 `weekId + characterId → weekCount` 完整图及 `idle / loading / ready / failed` 状态，基线来自最近一次 `/rankings/weekly` 或较新 `/rankings` 投影，并可在同 `weekId` 下被 POST `applied.counts.week` 单调 max patch 后整图重算 rank。完整榜单状态另存 `periods + characterId → 五项 counts` 与五维派生排名；同样仅在 period 全匹配的 `ready` 基线上允许 POST 五项单调 patch。乐观增量不得写入任何排名快照；无 `ready` 完整基线时 POST 只更新按钮/统计 counts，不创建残缺排名。
 
+额度是第四个独立的全局 slice，不按人物拆分。它至少保存 `unknown | provisional | authoritative | stale | exhausted`、本地权威 snapshot、独立的内存 broadcast hint、请求标记，以及全人物合计的 quota pending/inFlight 乐观占用；不得从人物榜单或单个人物状态反推额度。每份 snapshot/hint 都包含 policy、`remaining`、北京时间 day ID 与 reset deadline。圆环在有值时显示 `max(0, min(localRemaining?, broadcastRemaining?) - pending - inFlight)`，unknown 固定显示 muted `200`；只要可见值由更低的 broadcast hint 决定就使用 provisional 样式。broadcast hint 永远不能单独进入 exhausted 或改变可执行的本地权威状态。
+
+每个合法额度快照由响应 `Date`、`RateLimit r/t` 与收包单调时钟建立服务器时间锚点和下一北京时间零点 deadline；先按第 4.3 节验证 `Date + t`，同日多份快照的 reset 时刻取较早者，不能因响应乱序延后零点。客户端维护一个由服务端快照推进的 active day gate：任何合法本地响应或广播携带更晚 day ID 时，先原子清除旧日 localSnapshot、broadcast hint、request marker、exhausted 与 quota-only optimistic，再以新快照建立对应轨道；之后任何更早 day ID 一律丢弃。客户端墙钟 marker 不能阻止服务端 day gate 前进。
+
+在同一 active day 内，本 page session 直接收到的本地 GET/POST 快照与 Broadcast hint 分成两条轨道合并：各自 `remaining` 只取较小值，广播绝不能写低 localSnapshot；圆环只在两个轨道 day ID 相同且等于 active day 时取 min。第一个本地响应直接建立 localSnapshot，并清除在它之前到达的同日 broadcast hint；因此新标签页即使先收到其他指纹可能产生的 `r=0` 广播，也会由自己的 GET 恢复准确本地显示。此后新到达的广播才可作为独立 provisional hint 降低可见值，但不能改变可执行 authority。额度 GET 与首次 POST 可以乱序，同一轨道不能按请求类型或完成顺序让 remaining 回升。POST JSON 的计数权威与 POST `RateLimit` 的额度权威分别校验、分别提交，任一元数据失败不污染另一部分。
+
+额度 slice 只把一个版本化记录写入 `sessionStorage`：`{schemaVersion, request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?:{policy, dayId, remaining, resetAtEpochMs}}`；broadcast hint 只驻留内存，不写持久态。内存中的单调 deadline 不直接持久化，恢复时由绝对 reset 时刻重新建立。记录不保存 IP、JA4、HMAC、人物、点击、pending/inFlight 或 POST 请求体。quota GET 派发前先用客户端墙钟计算北京时间 `request.dayId` 与下一零点 fallback、令 `hasLocalAuthority=false` 并持久化；即使 GET 失败/超时，刷新后本地当日也不自动再请求。后续本 page session 收到合法 GET/POST `Date + t` 时用服务端锚点同时重写 request marker 与 localSnapshot，并令同日 `hasLocalAuthority=true`；广播永远不能写 localSnapshot 或把该位从 false 改成 true。客户端时钟只影响这个降本请求标记，绝不参与服务端额度裁决。
+
+`sessionStorage` 的隔离单位是浏览器 page session：刷新与 BFCache 恢复沿用记录，正常的独立新标签页从空记录开始；站内若主动打开新标签页必须使用 `noopener`。浏览器通过 opener 创建或“复制标签页”时可能克隆初始 `sessionStorage`，此时副本允许继承当日 request marker 并跳过独立 quota GET；V1 不为追求严格复制检测引入 tab fingerprint、跨页握手或服务端身份。该退化只减少一次提示性 GET，第一批 POST 仍总会返回权威额度且服务端限额不受影响。若浏览器禁用 `sessionStorage` 或受限 iframe 无法访问，安静退化为内存状态，允许刷新后多一次额度 GET，不得影响点赞。
+
+恢复持久态时必须先校验 schema、policy、day ID、`hasLocalAuthority`、数字范围与 reset deadline；已过期或畸形数据直接清除并回到 unknown。只有合法 localSnapshot 才能与 `hasLocalAuthority=true` 同时存在；当前日 local `remaining=0` 立即恢复 exhausted/禁用状态直到 deadline，不允许刷新绕过，local `remaining>0` 恢复为 authoritative。false 时不得从持久态恢复额度值；之后收到的广播只建立内存 provisional hint并保留首次点击能力。
+
+同源且同 storage partition 的标签页通过专用 `BroadcastChannel` 只广播从合法 quota GET 或 POST 头得到的版本化最小权威快照 `{schemaVersion, policy, dayId, remaining, resetAtEpochMs}`，并在接收页只合并进内存 broadcast hint；本地 optimistic 值不得广播，也不广播人物计数、点击、pending/inFlight、请求标记、`hasLocalAuthority` 或任何指纹材料。广播不能创建 request marker、写 localSnapshot、置真 `hasLocalAuthority`、进入 exhausted 或取消 pending，因而不能代替该标签页首次点击时的 quota GET；唯一例外是上一段明确接受的浏览器 storage 整体克隆。通道不可用、上下文被 partition 或消息畸形时静默退化为标签页内状态。
+
+由于响应明确不返回 `pk` 或其他分区 identifier，同一 page session 无法证明两个同日快照是否仍属于相同匿名来源指纹。V1 选择隐私优先的保守规则：本地轨道同日不回升，网络或 JA4 变化后可能暂时低估新指纹的服务端额度，最坏保持 exhausted 到该 page session 的自然日清理；不能为修正该 UI 低估而引入可关联 identifier、让广播变成硬 authority 或放宽服务端裁决。正常空 page session 的首次本地 GET 不受旧 broadcast hint 压制。
+
 全局客户端状态容器挂在根布局并同时包住普通页面与站内 modal slot，使列表、独立详情和拦截式弹窗在同一文档内共享；embed iframe 是独立浏览器文档，只在其自身文档内共享。根 Provider 初始只安装无网络、无 registry 依赖的稳定 inert store；gallery、独立人物页与人物 modal 这些真实消费边界在 layout effect 中至多一次安装完整 Store，安装后直到文档销毁都不卸载。无消费者路由的初始客户端 chunk 不得包含完整状态机或人物 registry，Provider 挂载和全局 notice 订阅本身也不得触发数据请求或核心加载。
 
 GET、POST 与本地点击可能并发，必须按以下规则合并：
@@ -548,10 +633,14 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 到达已确认 `weekId` 的北京时间结束边界时，旧周按钮基准和共享周榜快照立即失效，即使 nominal `60s` 尚未结束；旧周数字不能作为新周的 `0`。任一 applause consumer 仍挂载时共享一次轻量周榜 GET；没有 consumer 时不发请求。完整榜单中 day/week/month/year 到达各自边界时只使对应维度失效，Popover 保持打开时不自动请求。
 - Popover 五项不读取 pending/in-flight；其权威合并与按钮乐观本周值分离。
 - 官方客户端只把 exact `200` 视为成功，并在应用 JSON 前验证资源自己的 `schemaVersion`、时间、timezone、period ID、按数值升序且唯一的正安全整数 `characterId`、非负安全整数 counts，以及数组完整性。榜单必须包含旧客户端已知的每个 active ID；来自更新部署的未知 ID 不能被忽略，必须保留为排名竞争者并参与共享领域函数计算。缺少任一已知 active ID、period 与 `asOf` 不匹配或任一条目非法时，按钮与排名都不得部分应用。POST `applied` 必须与本次请求的 ID、delta 和顺序一一对应。其他 `2xx`、未知 schema、非 JSON、缺字段、不安全数字或错误 POST 映射都不得部分应用。
+- 到达当前有效 reset deadline（有 localSnapshot 时用服务端锚点，否则用 request marker 的本地 fallback）时，客户端自动清除该日额度请求标记、localSnapshot、broadcast hint、quota-only 乐观投影和对应 `sessionStorage`，把圆环重置为 muted unknown `200`，并只解除“额度耗尽”这一项禁用；不能越过仍有效的来源/服务冷却。后台节流可能延迟 timer，因此 `pageshow`、恢复为 visible 以及每次读取 disabled 状态前都必须同步检查过期，不能让休眠标签页在零点后继续卡死。人物确认计数、榜单以及真实 applause pending/inFlight delta 都不重置或重放。下一次有效点赞再发起新日唯一额度 GET；旧日迟到响应继续按 day ID 丢弃，新日执行完成的在途 POST 可建立新日权威快照。
 
 ### 7.2 调度
 
-- 点击后立即乐观增加。
+- 点赞入口未处于写入/服务/权威额度耗尽冷却时，点击后立即乐观增加人物计数；存在额度权威基准时同时乐观扣减全局圆环。仅由乐观扣减得到的 `0` 不关闭按钮、不裁剪批次。
+- 每个没有当日 request marker 的 top-level page session 在第一次有效点赞中，同时启动一次独立额度 GET 和既有 POST 合批调度。请求标记在额度 GET 发出前即持久化，因此无论成功、失败或超时，该 page session 本日都不自动发第二次；后续连点、Popover 重开、consumer 重挂载和刷新只使用已保存快照及每个 POST 返回的 `RateLimit`。
+- 额度 GET 与 POST 互不阻塞。额度 GET 先返回 `r>0` 时校准圆环但不改变已排队批次；先返回 `r=0` 时清除所有未发送增量并禁止新写入，若 POST 已经在途则不取消。POST 先返回时立即以其头更新额度，随后额度 GET 只能按同日取较小值合并。
+- 空 page session 的新标签页即使先收到其他标签页广播，仍在自己的首次点赞中发起一次额度 GET；继承了克隆 marker 的标签页按第 7.1 节允许跳过。未点击的标签页不为额度产生网络请求。V1 不轮询、不在午夜自动请求，也不因元数据失败重试。
 - 最后一次点击后 `1s` 发送。
 - 连续点击时最长每 `3s` 强制发送一次。
 - 达到单批上限时立即拆批。
@@ -570,16 +659,17 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 失败批次直接丢弃并撤回，不自动重试。
 - 不引入幂等键、离线队列或 localStorage 重放。
 - 不为页面卸载放宽单在途约束，不使用 `sendBeacon`；真正卸载时未发送增量按既定不保证成功语义丢弃。
-- `429` 后撤回失败在途批次和全部尚未发送增量，清空调度器，再按 `Retry-After` 暂停创建新的网络批次并禁用点赞入口；没有有效时间时使用 `10s`。
+- 普通写入 `429` 后撤回失败在途批次和全部尚未发送增量，清空调度器，再按 `Retry-After` 暂停创建新的网络批次并禁用点赞入口；没有有效时间时使用 `10s`。携带合法 `"applause-day";r=0` 的应用 POST `429` 改为额度耗尽状态，禁用到 `RateLimit t` 对应零点并使用专用提示。
+- exact `200` POST 的 JSON 合法而 `RateLimit` 缺失或畸形时，人物写入仍成功；只把已有额度标为 stale 或保持 unknown。exact `200` 且合法本地 `r=0` 仍是成功：先只确认并释放该 inFlight 批次，再撤回/丢弃全部后续 pending、清 timer 并关闭后续写入，不显示错误，也不能把 pending 与成功 inFlight 一起回滚。
 - `503` 后同样撤回并清空所有现有增量，按响应 `Retry-After`（缺省/无效时 `60s`，且不超过 `60s`）暂停全文档。迟到的 exact `200` POST 仍合并权威计数；仅当该批次仍持有当前 network generation 时才释放其 inFlight，避免偷减后续批次的乐观占用。
 - 网络错误或浏览器超时只丢弃失败的在途批次；在途期间形成的后续批次不包含失败 delta，可以继续首次发送。
-- GET 网络错误不建立写入冷却；GET `429` 只暂停读取，GET `503` 则建立全文档服务冷却（有效 `Retry-After` 或默认 `60s`），非成功迟到响应失效，但 exact `200` POST 确认仍可应用。
-- 官方 applause GET/POST 收到 WAF `403` 时与应用 `503` 使用相同的全文档服务冷却、清空与迟到非成功响应失效规则；平台响应缺少 `Retry-After` 时直接使用 `60s`。
+- 榜单 GET 网络错误不建立写入冷却；榜单 GET `429` 只暂停榜单读取，榜单 GET `503` 则建立全文档服务冷却（有效 `Retry-After` 或默认 `60s`），非成功迟到响应失效，但 exact `200` POST 确认仍可应用。额度 GET 的任何失败只把额度保持 unknown/标为 stale，保留本日已请求标记，不建立冷却、不撤回 POST 乐观值且不显示全局提示。
+- 官方榜单 GET 或 POST 收到 WAF `403` 时与应用 `503` 使用相同的全文档服务冷却、清空与迟到非成功响应失效规则；quota GET 的 `403` 只降级元数据。平台响应缺少 `Retry-After` 时，前一类请求直接使用 `60s`。
 - 冷却期间的新点击不计入乐观状态，也不排队；冷却结束后恢复正常交互。
 - 浏览器端 applause GET 与普通 POST 在文档执行上下文保持活跃时截止时间为 `10s`，使用 `AbortController` 主动取消。GET 超时按对应读取失败处理；POST 超时按网络写失败处理，撤回并丢弃该批，不查询、重试或补偿。
 - 真正卸载时发出的 keepalive 可能在页面 JS 上下文销毁后继续，由于计时器可能暂停或消失，客户端不保证还能在 `10s` 主动取消或观察结果；它只受浏览器 best-effort 行为以及服务端统一 Redis `2s` 截止保护，仍不得用第二请求、Beacon 或持久队列补偿。
 - POST 在浏览器超时后仍可能已由服务端完成；客户端继续遵守“不保证成功”，不能因这种不确定性延长等待或重放请求。
-- GET 的畸形或不一致 `2xx` 按读取失败处理并保留已有权威值；POST 的畸形或不一致 `2xx` 按结果不确定的网络写失败处理，只撤回并丢弃该在途批次，不能重放，响应等待期间形成的新 pending 仍可首次发送。
+- 榜单 GET 的畸形或不一致 `2xx` 按读取失败处理并保留已有权威值；quota GET 的畸形 `204` 只按额度元数据失败处理。POST 的畸形或不一致 JSON `2xx` 按结果不确定的网络写失败处理，只撤回并丢弃该在途批次，不能重放；POST JSON 合法而 quota 头畸形时计数仍成功，响应等待期间形成的新 pending 仍可首次发送。
 
 ## 8. 分层限流
 
@@ -587,29 +677,29 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 
 ### 8.1 Vercel 平台层
 
-Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF Rate Limit 规则和一个非法方法 Deny 规则保护；另外预置 Preview 与 Production 各一条默认 inactive 的紧急停用 Deny 规则。五条规则都只匹配 applause API：
+Vercel 自动 DDoS 缓解保持启用。四个 API 资源的目标配置继续由两个 WAF Rate Limit 规则和一个非法方法 Deny 规则保护；另外保留 Preview 与 Production 各一条默认 inactive 的紧急停用 Deny 规则。新增 quota 路径通过原位扩展四条既有规则完成，不新增第六条规则。五条规则都只匹配 applause API：
 
 - GET 与 HEAD 共用：同一 `IP + JA4` 每 `10s` 最多 `60` 次。
 - POST：同一 `IP + JA4` 每 `10s` 最多 `30` 次。
 - 算法：固定窗口。
 - 超限动作：`429`，不使用 Challenge。
 - 不使用可能扩散到其他路径的持久封禁。
-- 读取规则同时覆盖 `/rankings` 与 `/rankings/weekly` 的 GET/HEAD；POST 规则只覆盖 `/api/v1/characters/applause`；第三条规则在边缘拒绝三个 applause 资源的其他方法，并允许写入资源的 POST 与两个榜单资源的 GET/HEAD。
+- 读取规则同时覆盖 `/quota`、`/rankings` 与 `/rankings/weekly` 的 GET/HEAD；POST 规则只覆盖 `/api/v1/characters/applause`；第三条规则在边缘拒绝四个 applause 资源的其他方法，并允许写入资源的 POST 与三个读取资源的 GET/HEAD。
 - 两条紧急规则可以按环境独立启用；启用后拒绝该环境 applause 路径的所有方法并阻止请求进入 Function，不影响另一环境、其他 `/api` 或页面。V1 不再增加应用环境开关或管理 API。
-- WAF 固定窗口按 Vercel 边缘区域计数，不是跨区域全局总额；共享 Upstash 的应用层来源与全站限制继续承担跨区域保护。规格中的 `60/10s` 与 `30/10s` 不得被描述成全球单一计数器。
+- Vercel 的公开 WAF Rate Limiting 契约没有为本功能提供“全球单一聚合计数器”保证，也不应由本规格自行断言精确的边缘区域归属；其计数作用域视为平台定义。共享 Upstash 的应用层来源与全站限制继续作为跨部署权威保护，规格中的 `60/10s` 与 `30/10s` 只能描述 WAF 规则参数，不能描述成全球单一总额。
 
-本地实现与只读 dry-run 不构成 WAF 发布授权。只有用户另行明确授权后才可执行 `--apply`；变更必须只针对本功能三项 API，不能影响其他 `/api`、页面路由或非 applause Firewall 配置。
+本地实现与只读 dry-run 不构成 WAF 发布授权。只有用户另行明确授权后才可执行 `--apply`；变更必须只针对本功能四个 API 资源，不能影响其他 `/api`、页面路由或非 applause Firewall 配置。由于 quota endpoint 在 WAF 更新前会形成未覆盖读取面，Preview endpoint 部署前必须先完成目标 WAF 原子发布与回读。
 
 #### 8.1.1 当前规则兼容性
 
-2026-07-10 应用并回读的旧路径规则仍是当前远端状态；本次路由重构后的兼容性状态：
+2026-07-11 最后一次授权回读得到 active version `6`；它只是历史基线，本轮文档审查没有重新读取远端，不能称为当前状态。额度 API 目标加入后的已知兼容性为：
 
 - Firewall 已启用。
 - 原有 `Block mainland China traffic` 规则仍为第一优先级，配置与 `deny` 动作未变化。
-- 旧五条 applause 规则已发布；三条保护规则 active，两条紧急停用规则 inactive，但其路径仍覆盖旧集合 GET 与旧单人物 GET，不能保护新的 `/rankings` 资源。
+- 五条 applause 规则已发布；三条保护规则 active，两条紧急停用规则 inactive。它们已经保护根 POST、`/rankings` 与 `/rankings/weekly`，但尚未匹配本规格新增且尚未部署的 `/quota`。
 - Bot Protection 与部分 CRS 规则处于 `log`。
 - applause 规则排在现有地区拒绝规则之后；现有地区拒绝仍优先执行。
-- 新路由发布前必须先让仓库清单与下节目标配置一致，完成只读 dry-run，再在明确授权下原子替换五条由本功能管理的规则并回读。同步不得修改、重排或覆盖原有地区规则、Bot Protection、CRS 或 IP 配置。
+- 仓库 WAF 清单已经与下节四资源目标配置一致；quota 路由发布前仍必须完成只读 dry-run，再在明确授权下原位更新四条受影响规则并原子发布、回读，POST 规则应保持 reusable。同步不得修改、重排或覆盖原有地区规则、Bot Protection、CRS 或 IP 配置。本轮没有执行远端 dry-run/apply。
 
 #### 8.1.2 WAF 配置清单
 
@@ -618,7 +708,7 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 - Active：是。
 - 两个 Condition Group 使用 OR；每组内部条件使用 AND。
 - Group A：Environment 为 Preview 或 Production；Request Path 匹配 `^/api/v1/characters/applause/?$`；Method 不在 `POST`。
-- Group B：Environment 为 Preview 或 Production；Request Path 匹配 `^/api/v1/characters/applause/rankings(?:/weekly)?/?$`；Method 不在 `GET / HEAD`。
+- Group B：Environment 为 Preview 或 Production；Request Path 匹配 `^/api/v1/characters/applause/(?:quota|rankings(?:/weekly)?)/?$`；Method 不在 `GET / HEAD`。
 - Action：`deny`，预期平台响应 `403`。
 - Persistent action：关闭。
 
@@ -627,7 +717,7 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 - Active：是。
 - 条件：Environment 为 Preview 或 Production。
 - 条件：Method 在 `GET / HEAD`。
-- 条件：Request Path 匹配 `^/api/v1/characters/applause/rankings(?:/weekly)?/?$`。
+- 条件：Request Path 匹配 `^/api/v1/characters/applause/(?:quota|rankings(?:/weekly)?)/?$`。
 - Counting keys：`IP + JA4 Digest`。
 - Algorithm：Fixed Window。
 - Window：`10s`。
@@ -652,7 +742,7 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 
 - Active：否，默认关闭。
 - 条件：Environment 为 Preview。
-- 条件：Request Path 匹配 `^/api/v1/characters/applause(?:/rankings(?:/weekly)?)?/?$`。
+- 条件：Request Path 匹配 `^/api/v1/characters/applause(?:/(?:quota|rankings(?:/weekly)?))?/?$`。
 - 不限制 Method；启用时拒绝匹配路径的所有方法。
 - Action：`deny`，预期平台响应 `403`。
 - Persistent action：关闭。
@@ -661,7 +751,7 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 
 - Active：否，默认关闭。
 - 条件：Environment 为 Production。
-- 条件：Request Path 匹配 `^/api/v1/characters/applause(?:/rankings(?:/weekly)?)?/?$`。
+- 条件：Request Path 匹配 `^/api/v1/characters/applause(?:/(?:quota|rankings(?:/weekly)?))?/?$`。
 - 不限制 Method；启用时拒绝匹配路径的所有方法。
 - Action：`deny`，预期平台响应 `403`。
 - Persistent action：关闭。
@@ -675,21 +765,20 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 3. 只有显式 `pnpm sync:applause:waf --apply` 才逐条暂存原位更新与新增。暂存期间 active config 不变化，不删除旧规则，不使用 PUT 覆盖整份配置。
 4. 发布前必须回读完整草稿，确认五条规则均精确匹配、两条紧急规则 inactive、所有非 applause 顶层配置、规则字段及优先级未变。任一步失败都停止发布；只有能证明草稿除本次托管规则原位更新/新增外没有任何变化时才可自动丢弃，否则保留草稿供人工核对，禁止误删并发变更。
 5. 校验通过后用一次 `firewall publish` 原子发布，并最终回读 active config；确认原有地区规则、Bot Protection、CRS、IP 配置和优先级未变化，且再次 dry-run 结果为 `5 reusable, 0 to update, 0 to add`。
-6. 验证五个托管规则只匹配写入资源的合法 POST、两个榜单资源的合法 GET/HEAD、三项资源的非法方法或对应环境紧急停用范围，且旧单人物路径、其他 `/api` 与页面请求都不匹配。
+6. 验证五个托管规则只匹配写入资源的合法 POST、quota 与两个榜单资源的合法 GET/HEAD、四项资源的非法方法或对应环境紧急停用范围，且旧单人物路径、其他 `/api` 与页面请求都不匹配。
 7. 保存应用前后的无敏感信息规则摘要；出现异常时结合 Firewall Audit Log 核对和回滚。
 
-### 8.2 来源标识
+### 8.2 来源与匿名指纹标识
 
-- WAF 使用 Vercel 的 IP 与 JA4。
-- 应用层只读取 Vercel 提供的可信 `x-vercel-forwarded-for`。
-- Vercel 文档定义该头为单一公网客户端 IP。实现只接受 trim 后恰好一个合法 IPv4 或 IPv6 字面量；包含逗号链、端口、IPv6 zone ID、控制字符、空白内嵌内容或其他非 IP 格式时一律视为缺失。
-- IPv4 与 IPv6 必须先转换为稳定规范文本再做 HMAC，避免同一地址的等价写法获得多个限流身份。
-- 不回退读取 `x-forwarded-for`、`x-real-ip`、Cookie、User-Agent 或客户端自报字段。Preview 与 Production 只信任 Vercel 注入的专用头；Development 缺少该头时同样进入 `unknown`，测试通过显式注入覆盖。
-- 原始 IP 在服务端通过秘密盐做 HMAC 后才作为 Upstash 限流标识。
-- HMAC 固定使用 `HMAC-SHA-256(APPLAUSE_IP_HMAC_SECRET, normalizedIp)`；输出只作为当前环境的限流 identifier，不写入响应、日志或永久计数键。
-- 不保存原始 IP，不设置访客 Cookie，不采集额外浏览器指纹。
-- 任一环境的请求若缺少合法可信 IP，进入单一共享的严格 `unknown` 桶，不能绕过限流；不同缺失值或非法字符串不能派生不同 identifier。
-- 三个环境使用独立密钥，避免同一 IP 的 HMAC 标识可跨环境关联。轮换密钥会重置该环境的来源限流身份但不影响人物计数；V1 不保留旧密钥或做双密钥兼容。
+- WAF 继续直接使用 Vercel 的 IP 与 JA4。应用层只读取 Vercel 提供的 `x-vercel-forwarded-for` 与 `x-vercel-ja4-digest`，并派生两个用途分离的 identifier：既有 HMAC IP 来源 identifier 用于短期/滚动限流；匿名来源指纹 identifier 用于北京时间自然日触发阈值。
+- Vercel 文档定义 `x-vercel-forwarded-for` 为单一公网客户端 IP。实现只接受 trim 后恰好一个合法 IPv4 或 IPv6 字面量；包含逗号链、端口、IPv6 zone ID、控制字符、空白内嵌内容或其他非 IP 格式时一律视为缺失。IPv4 与 IPv6 必须先转换为稳定规范文本。
+- JA4 作为 Vercel 提供的 opaque digest 处理：原值必须与 trim 后相同，并匹配 `^[a-z0-9_]{1,128}$`；逗号链、空白、控制字符、非 ASCII、空值或超长值一律非法。非法或缺失值统一使用内部固定 sentinel `unknown-ja4`，不能把不同非法原文变成不同额度桶；不得把当前 JA4 分段长度硬编码为平台永久契约。
+- 不回退读取 `x-forwarded-for`、`x-real-ip`、Cookie、User-Agent、Canvas/WebGL 信号或客户端自报字段。Preview 与 Production 只信任 Vercel 注入的专用头；Development 允许走同一降级语义并由测试显式注入确定性 header。
+- 既有来源 identifier 保持 `HMAC-SHA-256(APPLAUSE_IP_HMAC_SECRET, normalizedIp)`，避免无关地重置当前 IP 滑动窗口。新增匿名来源指纹的 ASCII message 固定为 `applause-browser-fingerprint:v1\0{ipLength}:{normalizedIp}\0{ja4Length}:{normalizedJa4OrSentinel}`，两个 length 均为后随 ASCII 字段的字节数；identifier 为该 message 的 `HMAC-SHA-256` 小写十六进制。禁止改成可碰撞的裸字符串拼接或省略版本 domain。
+- IP 合法而 JA4 缺失或非法时，匿名来源指纹退化为该 IP 对应的单一 `unknown-ja4` 桶；同一 IP 下所有此类请求共享自然日触发阈值。IP 缺失或非法时，不论 JA4 内容为何，来源限流和匿名来源指纹都进入各自唯一的 canonical `unknown` 桶，不能凭 JA4 另开身份。
+- 这只是低摩擦的匿名**来源**指纹，不是浏览器安装实例、账号或密码学身份。IP/TLS 特征变化可能得到新额度，同一网络下相同 TLS 客户端也可能共享额度；产品不承诺“一人一天一个额度”。
+- 原始 IP 与 JA4 只在当前请求内用于派生 HMAC，不写入响应、日志、永久计数或 Redis value。应用不设置访客 Cookie，不加载客户端主动指纹库，也不公开任何 identifier。
+- 三个环境使用独立密钥，避免 identifier 跨环境关联。轮换密钥会重置该环境的 IP 滑动限流与匿名来源指纹自然日状态，但不影响人物计数；V1 不保留旧密钥或做双密钥兼容。
 
 ### 8.3 应用层阈值
 
@@ -704,19 +793,26 @@ Vercel 自动 DDoS 缓解保持启用。三项 API 的目标配置由两个 WAF 
 - 点赞增量：`200/10 秒`、`1,000/10 分钟`、`5,000/天`；任一窗口超限即拒绝整批。
 - 所有缺失或非法可信 IP 的请求共同消耗这一个身份的额度，并继续叠加全站熔断；超限返回来源级 `429 + Retry-After`。
 
+按匿名来源指纹（包括 JA4 降级桶与共享 `unknown`）：
+
+- 全站全部人物共享北京时间自然日 `200` 成功增量的**批次入场触发阈值**。
+- 当前日成功用量 `< 200` 时允许整批继续裁决；其他限制也通过后整批全部生效并可将日用量推高到最多 `399`。当前日成功用量 `>= 200` 时整批拒绝且零写入。
+- 指纹拒绝返回应用层 `429 RATE_LIMITED`，`Retry-After = ceil((nextBeijingMidnightMs - redisNowMs) / 1000)`，范围为 `1..86,400s`。它不复用来源滚动 `24h` 的两桶解禁公式。
+
 全站熔断：
 
 - POST：`2,000 请求/分钟`。
 - 全站点赞增量：`100,000/分钟`。
 
-来源超限返回 `429 + Retry-After`；全站熔断返回 `503 + Retry-After: min(60, ceil(retryAfterMs / 1000))`；配置缺失、存储失败等其他应用层服务不可用返回 `503 + Retry-After: 60`。
+来源滑动窗口超限返回 `429 + Retry-After` 且不发送 `RateLimit`；匿名来源指纹自然日阈值超限返回 `429 + Retry-After + RateLimit`，其中 `Retry-After` 与 `t` 指向同一北京时间零点。全站熔断返回 `503 + Retry-After: min(60, ceil(retryAfterMs / 1000))`；配置缺失、存储失败等其他应用层服务不可用返回 `503 + Retry-After: 60`。这样任一同时携带 `Retry-After` 与 `RateLimit` 的应用响应都满足前者不早于 effective window 结束，客户端仍按草案要求优先采用 `Retry-After`。
 
-GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任意查询参数，再由 Vercel WAF 的 `IP + JA4 / 10s` 固定窗口、自动 DDoS 缓解、动态剩余 TTL 的 CDN 与区域共享 Runtime Cache 共同保护。合法 Runtime Cache hit 不访问 Redis；weekly/full 双重 miss 各仍最多执行原有一条 `HMGET`。恶意无效 GET 不创建缓存或 Redis 请求。
+GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒绝任意查询参数，再由 Vercel WAF 的 `IP + JA4 / 10s` 固定窗口、自动 DDoS 缓解、动态剩余 TTL 的 CDN 与区域共享 Runtime Cache 共同保护；合法 Runtime Cache hit 不访问 Redis，weekly/full 双重 miss 各仍最多执行原有一条 `HMGET`。个性化 quota GET 同样先拒绝查询参数并由 WAF 保护，但为取得当前指纹权威状态，每个实际请求执行第 6.3 节的一次只读 Redis 脚本，不使用共享缓存、不消费任何 limiter，也不创建 key。
 
 阈值必须为正常官方客户端流量保留明确冗余：
 
 - 在未触发批次硬上限的持续点击中，客户端最长每 `3s` 一次 POST，按滑动窗口边界保守估算不超过约 `4 请求/10s`；应用来源上限 `24/10s` 与 WAF 上限 `30/10s` 分别保留约 `6×` 与 `7.5×` 请求冗余。
 - 单批总增量最多 `200`，来源短窗最多 `300/10s`，为一次满批之后保留 `50%` 增量冗余。
+- 指纹自然日规则按整批入场状态判断，而不是按剩余额度切割批次；`190 + 20 = 210` 与 `199 + 200 = 399` 都是合法成功终态，下一批才被拒绝。不得把 `200` 误实现为 `old + delta <= 200` 的硬上限或部分应用。
 - 批次达到硬上限而触发的高频拆批、自动化点击或持续满额请求不属于必须无损通过的正常交互，允许按既定 `429` 语义拒绝。
 - 保守扣减不会退款，因此容量验收必须验证正常点击、一次失败后继续正常使用以及短暂并发读取不会意外触发限流；阈值调整必须显式修改本规格，不能在实现中暗改。
 
@@ -726,108 +822,116 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - HMAC IP 的 POST 请求与三个增量限制使用滑动窗口；四个窗口打包在一个来源状态值中，但仍分别维护当前桶和前一桶，不把多个阈值降格成同一个计数器。
 - 对规范化后的当前桶值 `C`、上一桶值 `P`、窗口 `W`、当前桶内偏移 `x`、待消费增量 `I` 和上限 `L`，admission 固定为 `C + P × (1 - x/W) + I <= L`。被拒绝时，若 `C + I <= L`，最早候选偏移为 `ceil(W × (C + P + I - L) / P)`；否则必须跨桶，候选为下一桶起点加 `ceil(W × (C + I - L) / C)`。等式时已经允许；Lua 必须用同一 admission predicate 校验候选毫秒及其前一毫秒，修正浮点边界，而不能直接返回下一桶边界。
 - 来源增量的“天”窗口明确为滚动 `24h`，不是北京时间自然日；`20,000/天` 与 `5,000/天` 仅是展示写法。
+- 匿名来源指纹的 `200` 触发阈值与上述来源 `24h` 滑动窗口相互独立：它使用 Redis `TIME` 推导的北京时间自然日固定 bucket，在零点立即逻辑归零，不读取 Function 墙钟或请求 `appliedAt`。
 - 全站 POST 请求与全站点赞增量熔断使用同一个一分钟固定桶，并打包在 counts Hash 的三个数值保留字段中。
-- 使用函数实例内的有界来源拒绝缓存，已收到 Redis 来源级拒绝的 HMAC identifier 在剩余等待时间内直接返回同一 `429`，不再访问 Redis。缓存最多 `2,048` 项；写入时清理过期项，仍满时淘汰最早项。缓存淘汰只能导致下一次重新由 Redis 判定，不能放行已命中的缓存项。全站固定窗口熔断后也按脚本返回的剩余时间在当前实例缓存，期间直接返回 `503`，避免熔断流量继续消耗 Redis。所有本地到期判断使用单调时钟。
+- 使用用途分离的函数实例内有界拒绝缓存：来源滑动拒绝只按 HMAC IP identifier 与脚本剩余时间缓存，不保存 fingerprint-day 快照；指纹自然日拒绝按 fingerprint identifier 缓存同一次脚本返回的 `appliedDelta`、Redis epoch、下一北京时间零点与写入缓存时的进程单调时钟；全站固定窗口熔断按分钟剩余时间缓存。指纹 cache hit 以“缓存 Redis epoch + 单调 elapsed”推进估算 Redis now，再从同一估算值共同重算 HTTP `Date`、`RateLimit t` 与 `Retry-After`，三者继续指向同一零点；不能复用逐渐过时的原始 `Date/t`，也不能改用 Function 墙钟。每类缓存最多 `2,048` 项，写入时清理过期项，仍满时淘汰最早项。缓存淘汰只能导致下一次重新由 Redis 判定，不能放行仍命中的缓存项；所有本地到期判断使用单调时钟。不得为了响应头在一次 POST 后追加第二个 Redis read。
 - Redis 操作共享实例级故障熔断：滚动窗口内累计 `N` 次 operational failure（默认 `3/10s`）后打开 `30s`，期间读写快速失败而不继续放大 KV 请求；到期只允许一个 half-open 探针，成功后关闭，失败则重新打开。确定性脚本拒绝（如损坏计数字段）不打开熔断。熔断只改变失败成本，不把失败伪装成成功或零值。
 - 不启用 Upstash Analytics、Telemetry、动态阈值或保护扩展，避免任何与核心判定无关的命令和数据副本。
-- POST 固定执行顺序为：在内存中完成 `4KiB` 有界请求体读取与严格校验 → 检查实例内来源拒绝缓存 → 单次原子 Lua 内按“来源请求 → HMGET 全站与计数字段 → 计数字段预检 → 全站请求 → 来源三个增量窗口（同级 peer 先检查后统一提交） → 全站增量 → 持久化限流状态 → 最终 HSET 计数”执行。无效请求体和未知人物不得访问 Upstash。
+- POST 固定执行顺序为：在内存中完成 `4KiB` 有界请求体读取与严格校验 → 派生 HMAC IP 与匿名来源指纹 → 检查实例内全站/指纹/来源拒绝缓存 → 单次原子 Lua 内按“`GET fingerprint-day` → 指纹日入场判断 → `GET source` → 来源请求 → HMGET 全站与计数字段 → 计数字段预检 → 全站请求 → 来源三个增量窗口（同级 peer 先检查后统一提交） → 全站增量 → 计算成功后的指纹日用量 → 持久化两个临时状态 → 最终 HSET 计数”执行；成功和指纹日拒绝结果返回日额度快照，来源/全站拒绝不为额度头扩充返回值。无效请求体和未知人物不得访问 Upstash。
 - Lua 内采用分阶段保守扣减：来源请求已通过后若全站请求拒绝，仍保存来源请求消耗；全站请求已通过后若来源增量阶段拒绝，保存来源请求与全站请求消耗，但同一阶段的三个来源增量窗口先非变检查、拒绝时互不扣减 peer 额度，全部允许后才统一提交；后续全站增量拒绝时不返还已提交的前置阶段额度。计数字段预检失败不持久化任何限流消耗。
-- GET 固定执行顺序为：校验查询参数 → 校验并懒初始化环境服务 → 读取对应 Runtime Cache DTO → weekly miss 再读取同周期 full DTO → 最终 miss 才执行周榜单次 `HMGET N` 字段或完整榜单单次 `HMGET 5N` 字段 → best-effort 回填缓存。无效 GET 不创建 Runtime/Redis 操作，不读取计数，也没有应用层 Redis limiter。
-- 任何脚本执行超时、网络异常、畸形返回、限流状态损坏或计数字段损坏均 fail closed 为 `503 + Retry-After: 60`，POST 不重试、不补偿。来源明确超限才返回 `429`；全站明确超限仍映射为 `503`，但 `Retry-After` 取 `min(60, ceil(retryAfterMs / 1000))` 以反映分钟桶剩余时间。
-- 临时限流键按环境隔离并只保留 `applause:v2:{environment}:rl:source:{HMAC-or-unknown}`；来源状态只保存计数桶，不保存人物、delta、请求体或原始 IP。全站状态位于 `counts` 的 `_:rl:global:v1:*` 数值字段，不含来源信息。
+- 榜单 GET 固定执行顺序为：校验查询参数 → 校验并懒初始化环境服务 → 读取对应 Runtime Cache DTO → weekly miss 再读取同周期 full DTO → 最终 miss 才执行周榜单次 `HMGET N` 字段或完整榜单单次 `HMGET 5N` 字段 → best-effort 回填缓存。quota GET 固定为：校验查询参数 → 派生匿名来源指纹 → 检查配置/故障熔断 → 执行单次只读额度 Lua → 生成 `204 + Date + RateLimit + private no-store`。无效 GET 不创建 Runtime/Redis 操作，不读取计数，也没有应用层 Redis limiter。
+- 任何脚本执行超时、网络异常、畸形返回、来源/指纹/全站限流状态损坏或计数字段损坏均 fail closed 为 `503 + Retry-After: 60`，POST 不重试、不补偿。来源或指纹明确超限才返回 `429`；全站明确超限仍映射为 `503`，但 `Retry-After` 取 `min(60, ceil(retryAfterMs / 1000))` 以反映分钟桶剩余时间。
+- 临时限流键按环境与用途隔离为 `applause:v2:{environment}:rl:source:{HMAC-or-unknown}` 与 `applause:v2:{environment}:rl:fingerprint-day:v1:{HMAC-or-unknown}`。source 状态只保存滑动计数桶；fingerprint-day 只保存版本、北京时间日 bucket 与成功总增量；二者都不保存人物、请求体、原始 IP 或原始 JA4。全站状态仍位于 `counts` 的 `_:rl:global:v1:*` 数值字段。
 - 任一来源增量窗口拒绝后，Lua 必须基于“已扣减的前置阶段 + 未扣减的 peer 增量窗”状态，为来源请求窗和三个来源增量窗计算“相同批次在静止来源状态下全部通过”的最早时间并取最大值。应用由 `ceil(retryAfterMs / 1000)` 计算来源 `Retry-After`，范围为 `1..172,800s`；全站固定窗口使用桶重置语义并映射为 `503 + Retry-After: min(60, ceil(retryAfterMs / 1000))`。
 
 ### 8.5 可观测性与隐私
 
 - WAF 拦截通过 Vercel Firewall 面板观察。
-- 应用层不记录成功 applause GET/POST，不记录人物、delta、原始 IP、HMAC 标识、请求体、完整 URL/query 或可跨请求关联的访客 ID。
+- 应用层不记录成功 applause GET/POST，不记录人物、delta、原始 IP、原始 JA4、任一 HMAC 标识、请求体、完整 URL/query 或可跨请求关联的访客 ID。
 - 应用层 `429` 固定随机采样 `1%` 的结构化日志，避免攻击流量放大日志成本；采样选择本身不能依据或输出来源标识。
 - 应用层 `503` 只记录严格字段白名单：环境、路由、规范化方法（`GET / HEAD / POST / OTHER`）、失败阶段与错误代码。同一实例内相同分类在 `30s` 内去重，响应仍逐次 fail closed，避免持续故障把日志量和费用放大。
 - 保持 Upstash Rate Limit Analytics 关闭。
 - 容量观察使用 Vercel 已有请求数、HTTP 状态码与 Function 时长指标。
 - “不保存原始 IP”限定为应用不复制或持久化。Vercel Firewall/平台仍会依照项目与服务商保留策略处理 IP、JA4、路径、状态和安全事件；本功能不新增 Log Drain 或二次副本。
-- Upstash 限流算法会在对应窗口 TTL 内保存 HMAC 后的来源 identifier 和计数，这是临时伪名化限流状态而不是永久事件日志；到期后由 Redis 自动删除。人物聚合计数键不得包含来源 identifier。
+- Upstash 限流算法会在对应 TTL 内保存 HMAC 后的 IP 来源滑动状态和匿名来源指纹自然日聚合状态；二者都是临时伪名化限流数据而不是永久事件日志，到期后由 Redis 自动删除。人物聚合计数键不得包含任一 identifier。
+- `RateLimit` 会向当前同源客户端披露该匿名来源指纹距离日入场阈值的剩余量和零点时间，但不披露指纹本身、其他来源状态或人物分布。`sessionStorage` 与 `BroadcastChannel` 只保存/传递 quota 元数据并在自然日截止后清理；不得把它们扩展为访客 ID 或行为事件通道。
 - 结构化错误日志不得直接序列化原始 `Error`、请求对象、响应对象或 Upstash 返回值，避免意外带入敏感字段。
 
 ## 9. 明确不做
 
 - 登录、账号、访客唯一身份或“一人一票”。
+- FingerprintJS、Canvas/WebGL/字体等客户端主动指纹、持久访客 Cookie、localStorage 访客 ID、User-Agent 或客户端自报 identifier；匿名来源指纹只使用 Vercel 服务端注入的 IP 与 JA4。
 - API Key 验证与第三方 API 接入支持。
 - 别名查询。
 - 任意历史周期或范围查询。
 - 独立排行榜页面或按热度筛选。
-- WebSocket、服务端推送、轮询或跨标签页实时同步。
+- WebSocket、服务端推送或轮询；不跨标签页同步人物计数、点击或批次。唯一例外是第 7.1 节同源、quota-only 的 `BroadcastChannel`。
 - 单次事件日志、行为审计或从事件重算聚合。
 - 自动重试、幂等写入键、离线写队列。
 - Upstash SDK 对 applause 读、限流和写请求的隐式网络重试。
 - 公开或管理用的减一、重置、迁移端点。
+- quota JSON body、客户端自报额度/指纹、`RateLimit-Policy`、`pk`、额度轮询或共享 CDN 缓存。
+- 为匿名来源指纹自然日阈值新增旧 Vercel Deployment URL 防绕过栅栏、双写兼容层或 Redis 数据迁移；只有运行目标脚本的新部署保证该阈值。既有 standalone-global retirement sentinel 仍必须保留，不能因本项非目标而删除。
 
 ## 10. 决策状态
 
-当前无已知产品或架构未决项。若后续实现或验收发现会改变契约的新问题，必须重新访谈，不能自行假设。
+匿名来源指纹自然日触发阈值，以及额度 API、`RateLimit` 数据流、标签页持久化、quota-only 跨标签页同步和反馈圆环的产品与架构决策已经完成 `grill-me` 访谈并冻结；代码、默认单元/组件测试、Playwright 核心流程与仓库 WAF 清单已经本地实现并通过，真实 Development quota GET/HEAD 只读冒烟也已通过。完整的 opt-in KV provider contract、跨标签页及全部展示面的浏览器矩阵与远端平台验收仍待独立执行。若后续验收发现会改变身份边界、`200` 入场语义、最大 `399`、成功扣减、自然日边界、额度可见性、错误响应或历史部署范围的新问题，必须重新访谈，不能自行假设。
 
 ## 10.1 发布顺序
 
-1. 只在 `codex/like-counter` worktree 完成实现、自动化测试和本地浏览器验证。
-2. 不自动合并或推送 `dev`、`main`。当前 Development、Preview 与 Production 已分别配置独立的 `APPLAUSE_IP_HMAC_SECRET`；任何轮换仍不得在命令输出、日志或文档中回显值。
-3. 当前远端仍是旧路径规则；2026-07-11 只读 dry-run 为 `1 reusable, 4 to update, 0 to add`，本次没有执行 `--apply`。部署前必须再次只读核对，不能把 dry-run 当成发布。
-4. 用户确认本地结果后，才合并并推送 `dev`，触发 Vercel Preview。
-5. Preview 可访问后再次执行 WAF dry-run；只有获得明确授权才按第 8.1 节原位更新并原子发布五条托管规则，回读确认三条保护规则 active、两条紧急规则 inactive、其他配置和优先级不变。此时 Production 尚无新 applause 代码，不要求 Production API `200`。
-6. Preview 阈值验证使用临时、受控且不落盘的 Deployment Protection bypass，并从非中国大陆出口执行；完成后立即撤销 bypass。无法满足任一条件时停止真实阈值验证，不能绕开既有地区拒绝规则。
-7. Preview 验证通过且用户确认进入 Production 后发布 `main`；Production 已使用独立密钥，不得用 Preview 值覆盖。
-8. `main` 部署完成后才执行 Production 正常 GET/HEAD `200` 冒烟；Production 不执行批量点赞或阈值压测。
-9. Production 不运行 seed，也不复制 Development/Preview 计数；首次读取的缺失字段按零返回，首次成功点赞才创建字段。
+1. 本地实现阶段已经完成 TypeScript、Lua、组件、测试、规格、运维文档与仓库 WAF 清单；默认自动化、production build、Playwright 核心流程和真实 Development quota 只读冒烟已通过，且没有真实点赞 POST、Redis 数据变更或远端平台变更。
+2. 进入远端 WAF 阶段前，仍必须在当前本地工作区完成 opt-in 真实 provider contract 与第 11.4 节完整浏览器矩阵；失败时只修复本地实现并重新验收，不得跳过关卡或把 mock/只读冒烟冒充完整 provider 证据。
+3. 新指纹阈值复用现有 `APPLAUSE_IP_HMAC_SECRET`，不新增或轮换线上密钥；任何既有密钥仍不得在命令输出、日志或文档中回显。
+4. 不为当前两键 writer 建立新的 retirement sentinel，不执行 Redis 数据迁移，也不承诺旧 Deployment URL 执行指纹阈值。既有 standalone-global retirement sentinel 保持原样。
+5. 本地验证通过后，先停下并取得用户对远端 WAF 操作的独立授权；未经授权不得运行远端 dry-run，更不得 `--apply`。先以只读 dry-run 确认当前 active config、无外部草稿、五条规则身份和预期原位更新集合，再单独取得 apply 授权。
+6. 获准 apply 后，在 quota endpoint 部署前原子发布第 8.1.2 节五条规则的目标配置；回读 active config，并再次 dry-run 确认 `5 reusable, 0 to update, 0 to add`、两条紧急规则 inactive、非 applause 配置完全未变。任何不一致都停止，不进入 Preview。
+7. WAF 验证完成后，用户再决定是否推送 `dev` 并部署 Preview；未经该部署授权不合并、不推送。Preview 只验证新部署自身的匿名来源指纹阈值、quota API/UI、环境隔离、真实 Redis 成本与回归行为；Deployment Protection bypass 必须临时受控且不落盘，完成后立即撤销。
+8. Preview 通过后仍需用户独立确认 Production 发布。Production 不运行 seed，不复制 Development/Preview 计数，也不执行破坏性阈值压测。
 
 ## 11. 验收与验证
 
 ### 11.1 单元测试
 
-- `Asia/Shanghai` 日、周、月、年边界，包括 ISO 周跨年。
+- `Asia/Shanghai` 日、周、月、年边界，包括 ISO 周跨年；指纹自然日 bucket、`Retry-After` 与 `RateLimit t` 必须从同一次 Redis `TIME` 推导，并覆盖零点前一毫秒、零点、旧 bucket 安全余量和 Function 时钟偏差。
 - 环境命名空间只接受 `production / preview / development`；缺失或非法 `VERCEL_ENV` 返回 `503`，不能读取或写入任何环境，且不能由 `NODE_ENV` 推断。
 - 人物 ID 与规范名称跨版本稳定不变量。
 - 永久身份登记表只能显式追加或标记退役，不能由数据构建自动重写、删除或复用；退役后重新启用必须沿用原身份。
 - 规范名称必须为 NFC、可安全映射为单一路径段且不命中 `applause / . / ..` 等保留名；非法分隔符、URL 语义字符和控制字符使构建失败。
 - 请求体大小、批次数、唯一 ID、单项 delta、总 delta 与已知人物校验。
 - `Content-Length` 早拒绝、无长度/伪造长度下的 `4,097` 字节流取消、非法 UTF-8、Content-Type 参数、非 identity 编码、空 increments 与未知字段校验。
-- 统一错误状态与 `Retry-After` 映射。
+- 统一错误状态与 `Retry-After` 映射；`RateLimit` Structured Field 只接受 exact `"applause-day"`、`0..200` 整数 `r`、`1..86,400` 整数 `t` 和合法 `Date` 锚点，并要求 `Date + t` 与独立计算的下一北京时间零点误差不超过 `1s`。未知 policy、冲突重复项、越界、零点不一致或畸形字段只使额度元数据失败。
 - 七个公开错误 code 与状态映射固定；错误体不泄露字段详情、人物、请求片段、原始异常或上游响应。
 - POST 在 body/Redis 之前拒绝缺失 Origin、非法 Origin、非白名单 Origin 与非 `same-origin` 的 `Sec-Fetch-Site`；`/embed` 同源 iframe（无 Referer）在合法 Origin 下仍可通过。
-- 成功请求不产生日志，应用 `429` 固定 `1%` 无身份采样，`503` 使用严格字段白名单并按失败分类进行实例内 `30s` 去重；测试断言原始 IP、HMAC、人物、delta、URL/query、请求体与原始 Error 不会进入日志。
-- Upstash 临时限流键包含 HMAC identifier 且有窗口 TTL，永久人物聚合键不包含任何来源信息；Analytics 保持关闭。
+- 成功请求不产生日志，应用 `429` 固定 `1%` 无身份采样，`503` 使用严格字段白名单并按失败分类进行实例内 `30s` 去重；测试断言原始 IP、原始 JA4、任一 HMAC、人物、delta、URL/query、请求体与原始 Error 不会进入日志。
+- Upstash 的 source 与 fingerprint-day 临时限流键只包含 HMAC identifier 或 canonical `unknown` 且各有正确 TTL，永久人物聚合键不包含任何来源信息；Analytics 保持关闭。
 - 单次逻辑原子脚本操作总计 `2s` 与浏览器 `10s` 截止时间；冷 miss 的 `EVALSHA + EVAL` 共享同一个服务端 AbortSignal，任何超时或畸形脚本结果必须映射为 `503` 而不是成功。
 - 单脚本内多窗口保守扣减、固定检查顺序、最长来源 `Retry-After` 选择，以及后置失败不返还前置额度。
-- counts Hash 与来源限流 String 两个键按环境与用途隔离；来源键只包含 HMAC 或 `unknown`，counts Hash 的人物字段和全站保留字段都不含来源信息。
-- HMAC 使用 SHA-256、密钥至少 `32` 字节且三环境不同；缺失、过短或非法密钥 fail closed，轮换只重置来源限流而不影响人物计数。
-- 只接受规范化的单一 `x-vercel-forwarded-for` IP；等价 IPv6 写法得到同一 HMAC，逗号链、端口、伪造回退头与非法值均进入共享 `unknown`。
+- counts Hash、HMAC IP source String 与匿名来源 fingerprint-day String 三个键按环境与用途隔离；两个临时键只包含 HMAC 或 `unknown`，counts Hash 的人物字段和全站保留字段都不含来源信息。
+- HMAC 使用 SHA-256、密钥至少 `32` 字节且三环境不同；既有 IP identifier 保持稳定，新增指纹使用版本化 domain separation 与无歧义字段编码。缺失、过短或非法密钥 fail closed；轮换重置两类临时身份但不影响人物计数。
+- 只接受规范化的单一 `x-vercel-forwarded-for` IP 与 canonical `x-vercel-ja4-digest`；等价 IPv6 写法得到同一身份，JA4 缺失/非法时同一合法 IP 共享 `unknown-ja4` 指纹桶，IP 缺失/非法时不论 JA4 为何都进入共享 `unknown`。逗号链、端口、伪造回退头、Cookie、User-Agent 与客户端 identifier 均不能另开额度。
 - `unknown` 使用 `12 POST/10s` 与 `200/10s、1,000/10min、5,000/day` 增量窗口；所有非法头值共享同一额度。
-- 来源临时拒绝缓存过期清理并限制为 `2,048` 项；轮换 identifier 不能让函数实例内 Map 无界增长。来源与全站拒绝缓存必须按脚本返回的剩余时间自动失效；所有实例缓存使用单调时钟。
+- 指纹触发阈值覆盖全人物累计：`0 + 200 → 200` 成功、`190 + 20 → 210` 成功、`199 + 200 → 399` 成功，随后任意正增量整批 `429`；`200 + 1` 不得成功，`old + delta <= 200` 不得被误用为 admission predicate。当前日持久值 `399` 合法且拒绝下一批，`400`、更大值、负数、非规范整数与不安全整数都必须按损坏 `503`，不能映射成普通 `r=0 / 429`。
+- 指纹用量只在人物计数成功时增加；无效请求、计数预检失败、来源/全站拒绝与 Redis 故障均零扣减。多人物批次按 delta 总和计量，不按 POST 或人物数计量；不同人物与不同浏览器 document 仍共享同一服务端指纹日状态。
+- source、fingerprint-day 与全站拒绝缓存分别过期清理并各限制为 `2,048` 项；轮换 identifier 不能让函数实例内 Map 无界增长。来源拒绝缓存只含来源解禁所需状态且不含日额度快照，来源与全站缓存按脚本剩余时间失效；指纹缓存携带同一次脚本裁决的非识别性额度/Redis 时间锚点并严格到下一个北京时间零点。测试推进单调时钟，断言连续 cache hit 的 `Date` 前进、`t` 与 `Retry-After` 同步递减且仍落在同一零点，不访问 Redis 或 Function 墙钟。
 - 存储故障熔断在 `30s` 内快速失败，到期只放行一个 half-open 探针；成功恢复、失败重开及并发探针抑制都必须确定性测试。
 
 ### 11.2 存储与 API
 
 - 单 Hash 字段计算、Lua `KEYS/ARGV` 编码与请求顺序返回值映射。
 - 轻量周榜与完整五维榜单在 Runtime Cache miss 后都只使用单条 `HMGET`；完整榜单一次读取 `5 × activeCount` 字段，并发 POST 之间不能产生五项混合快照。普通读取不得把三个全站 limiter 保留字段混入公共 DTO。
+- quota GET 的只读 Lua 在一次外部 request 中只执行 `TIME + GET fingerprint-day`；缺失/旧日 key 返回逻辑 `r=200`，当前日状态严格校验，且成功、失败、HEAD 都不得创建或续期任何 key。真实 provider contract 记录 warm/cold 请求数与 command-cost，不能把规格预期当作已测事实。
 - 并发 Lua 执行对相同人物的“HMGET 预检 + 最终 HSET”不丢失累加；限流判定、预检与写入之间不能穿插其他命令。
-- Opt-in provider contract 测试必须在真实 KV 的随机临时命名空间执行完整 Lua，至少验证并发累加、Redis 执行时钟限流、精确 two-bucket retry、唯一 SHA 的 `NOSCRIPT → EVAL` cache-miss 路径、全站请求/增量拒绝、保留字段当前桶损坏 fail closed、旧桶自愈、新两键脚本忽略 standalone global retirement sentinel、冻结的旧 v2 三键脚本在同一 sentinel 下 fail closed 且零人物写入，以及预检失败零部分人物写入；结束后只清理本次测试精确数据键，不能执行全局 `SCRIPT FLUSH`。
+- Opt-in provider contract 测试必须在真实 KV 的随机临时命名空间执行当前读写 Lua，至少验证并发累加、Redis 执行时钟限流、精确 two-bucket retry、北京时间自然日指纹阈值与 TTL、quota 只读快照、两个脚本各自唯一 SHA 的 `NOSCRIPT → EVAL` cache-miss 路径、source/fingerprint-day 任一 WRONGTYPE 在零写入下 fail closed、全站请求/增量拒绝、保留字段当前桶损坏 fail closed、旧桶自愈、当前 fingerprint-day 三键 writer 忽略 standalone-global retirement sentinel、冻结的旧 standalone-global 三键 writer 在同一 sentinel 下 fail closed 且零人物写入，以及任一预检失败零部分人物/指纹用量写入；结束后只清理本次测试精确数据键，不能执行全局 `SCRIPT FLUSH`。
 - 对缺失字段、规范边界值、`Number.MAX_SAFE_INTEGER - delta`、任一项越界、负数、非整数、错误 Hash 类型和不安全旧值逐项测试；任何预检失败都必须整批零写入，不能留下部分字段。
 - Applause Redis 客户端明确为零重试且不改变 Share 存储客户端；模拟 EVALSHA/EVAL 已执行但响应丢失时不得重放。只有明确 `UpstashError + leading NOSCRIPT` 可以从未执行的 EVALSHA 安全降级一次；普通 Error 即使消息包含 `noscript` 也不得 fallback。
 - 底层逻辑脚本操作在总计 `2s` 主动取消，超时路径为 `503 no-store`；冷 miss 两条命令使用同一 AbortSignal，不得各自重置截止时间，其已发送脚本的最终结果允许不确定。
 - 模拟 Lua 预检内部失败标记、畸形返回、abort、timeout、网络失败、WRONGTYPE 和其他 Upstash operational error 时返回 `503` 且不 fallback；fallback EVAL 失败时不得产生第三个请求。非法或不安全存储值不得作为零返回。
 - 轻量周榜为所有 active 人物补齐当前周零值，并返回与 `asOf` 一致的 `timezone / periods.week`；不读取或返回其他维度。完整榜单为所有 active 人物补齐五项零值，并返回同一 `asOf` 下的四个 period ID 与五项 counts。
-- 空 Production/Preview/Development 命名空间中，缺失人物字段按活跃目录返回零且 Redis 保持无预写；第一次成功 POST 创建涉及人物的当前五项字段以及三个全站 limiter 保留字段。
+- 空 Production/Preview/Development 命名空间中，缺失人物字段按活跃目录返回零且 Redis 保持无预写；quota GET 返回 `r=200` 但仍保持无预写；第一次成功 POST 创建涉及人物的当前五项字段、三个全站 limiter 保留字段、source 状态与 fingerprint-day 状态。任一 GET、无效 POST 和被任一 admission 拒绝的 POST 不得预创建 fingerprint-day key。
 - 任一环境的计数不会被 seed 或复制到另一环境。
 - 两个榜单 GET 都排除退役人物，POST 中出现未知或退役 ID 时拒绝整批且不写入。
 - 旧集合 GET/HEAD 返回 `405 + Allow: POST` 且无别名/重定向；旧单人物 route 文件删除并使用普通 `404`。
-- GET 查询参数、POST 非 JSON 与所有硬上限按契约拒绝。
-- 两个 HEAD 与对应 GET 共用校验与缓存但无响应体；OPTIONS、PUT、PATCH、DELETE 及错误资源/方法组合在应用层返回 `405 no-store`，写入资源精确 `Allow: POST`，榜单资源精确 `Allow: GET, HEAD`。
-- GET `asOf` 在派生周期与 Redis 读取前捕获；POST 的 `appliedAt` 与四个统计 period ID 使用请求开始时同一个逻辑时间，跨日/周/月/年边界不会混用两个时点；限流桶则只使用 Redis Lua 执行时钟。
+- 三个 GET 的查询参数、POST 非 JSON 与所有硬上限按契约拒绝。
+- 三个 HEAD 与对应 GET 共用校验/限流语义且无响应体；榜单 HEAD 共用缓存，quota HEAD 保持 private no-store。OPTIONS、PUT、PATCH、DELETE 及错误资源/方法组合在应用层返回 `405 no-store`，写入资源精确 `Allow: POST`，三个读取资源精确 `Allow: GET, HEAD`。
+- GET `asOf` 在派生周期与 Redis 读取前捕获；POST 的 `appliedAt` 与四个统计 period ID 使用请求开始时同一个逻辑时间，跨日/周/月/年边界不会混用两个时点；来源、指纹自然日与全站限流桶只使用 Redis Lua 执行时钟。
 - Runtime Cache 键包含版本、环境、schema、registry 指纹和 period，缓存值严格验证；weekly/full hit 时 Redis 零调用，full miss 回填同 `asOf` 的 weekly 投影，相同周期并发 miss 只读一次，缓存故障无损退化为 Redis。
-- GET 浏览器缓存头固定为必须重验证，CDN `s-maxage` 按 `freshUntil` 动态缩短且不足一秒为 `no-store`；POST 和错误为 `no-store`。
+- 榜单 GET 浏览器缓存头固定为必须重验证，源站 CDN 指令的 `s-maxage` 按 `freshUntil` 动态缩短且不足一秒为 `no-store`；quota GET/HEAD 固定 `204 + Cache-Control: private, no-store`，POST 和错误为 `no-store`。Route Handler/单元测试另断言生成正确的 `Vercel-CDN-Cache-Control`，部署后的浏览器/`curl` 则断言该平台内部指令已被剥离，不能同时要求客户端可见。
+- quota `204`、POST exact `200` 与匿名来源指纹自然日 `429` 返回合法 `Date + RateLimit`；来源短期 `429`、共享榜单、其他应用错误和模拟 WAF 响应均不承诺该头。成功 POST JSON byte/schema 契约保持不变，`r=0` 可合法伴随 exact `200`；自然日 `429` 的 `Retry-After` 与 `t` 指向同一零点并由客户端优先采用前者。测试还需固定 `-11` Structured Field 解析与应用自定义点赞增量 unit，不能把 `r` 当成通用请求数硬配额。
 - 客户端从 `asOf`、`X-Applause-Origin-Age + Age` 扣除 Runtime/CDN 已消耗时间，全链路本地复用不超过约 `60s`；未来、无效时间戳不能获得新的完整新鲜期。
 - day/week/month/year 的本地展示截止分别不晚于对应北京时间周期边界；跨界响应只保留仍有效周期与 total，不能把昨日/上周/上月/去年数字显示为当前。
 - 不返回 CORS 允许头。
 - 假存储、脚本限流结果与缺失配置路径均可确定性测试。
-- 正常官方客户端定时发送与一次失败后的后续正常交互不得因保守扣减误触来源限制；满批高频拆分则必须按硬上限确定性拒绝。
+- 正常官方客户端定时发送与一次失败后的后续正常交互不得因保守扣减误触来源限制；指纹日阈值按整批入场语义确定性裁决，跨阈值成功批次之后的下一批必须拒绝。并发 `190 + 20` 与其他批次时，只能由 Redis 实际执行顺序决定哪一批入场，不能双重读取旧用量后同时放行。
 
 ### 11.3 客户端与组件
 
@@ -836,24 +940,29 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - 全局最多一个在途 POST，响应不会乱序覆盖。
 - 无在途请求时隐藏/离开只发送一个 `keepalive` 批次；已有在途时不并发发送，真正卸载丢弃余量，BFCache 恢复后继续调度。
 - 未知基准下的 `+N`、成功权威校准、失败回滚。
+- quota 初始固定为 muted unknown `200`；取得权威后，跨人物 pending/inFlight 会乐观扣减且失败回滚。本地可见 `0` 不禁用按钮，服务端 exact `200` 的越额批次可以把 `r>0` 直接校准为 `r=0` 并完整成功。
 - 旧 CDN GET 不回退 POST 后同一 `weekId` 的按钮基准，GET 与写入并发时不重复叠加同一 delta；新 `weekId` 可以用较小本周值替换旧周值，weekly/full GET 乱序只接受较新完整周维度。
-- GET 失败保留任何既有权威数字；只有从未成功读取或写入确认的字段显示 `—`。
-- GET `429` 只阻止 Retry-After 内的再次读取而不禁用 POST；GET `503` 禁用全文档点赞（有效 `Retry-After` 或默认 `60s`），统计可打开但不发请求，结束后只由新用户操作重试。
-- GET `503` 与并发 POST 时清空 pending/乐观状态；非成功迟到响应忽略，但 exact `200` POST 仍合并权威计数且不得释放后续批次的 inFlight。
+- 榜单 GET 失败保留任何既有权威数字；只有从未成功读取或写入确认的字段显示 `—`。quota GET 失败只保持 unknown 或 stale，不改变人物数字。
+- 榜单 GET `429` 只阻止 Retry-After 内的再次榜单读取而不禁用 POST；榜单 GET `503` 禁用全文档点赞（有效 `Retry-After` 或默认 `60s`），统计可打开但不发请求，结束后只由新用户操作重试。quota GET 的 `429/403/503`、超时或畸形 `204` 不进入这些冷却。
+- 榜单 GET `503` 与并发 POST 时清空 pending/乐观状态；非成功迟到响应忽略，但 exact `200` POST 仍合并权威计数且不得释放后续批次的 inFlight。quota GET 失败不清空 pending/inFlight。
 - `429` 冷却期间按钮禁用且不排队。
 - `429` 与 `503` 响应会撤回并清空在途和所有 pending；分别按有效 `Retry-After` 或 `10s / 60s` 回退值冷却，结束后不得自动补发旧增量。
+- 指纹日阈值 POST `429 + r=0` 回滚失败增量、显示“今日点赞额度已用尽，明日再来”并禁用到零点；最终成功 POST 的 `r=0` 不回滚该成功批次、不显示错误，但必须回滚并丢弃响应期间形成的全部后续 pending。quota GET 在首次 POST 发出前发现 `r=0` 会取消未发送增量并显示同一提示；POST 已在途时不得强制取消。
 - GET `429` 与写入 `429` 的无效/缺失 `Retry-After` 都回退 `10s`；合法 delta-seconds/HTTP-date 分别最多 clamp 到读取 `86,400s`、写入 `172,800s`。
-- 官方 applause 请求收到 WAF 紧急停用 `403` 时按 `503` 等价语义清空、失效旧响应并冷却 `60s`；平台非 JSON 响应和缺少 `Retry-After` 不得导致解析错误或绕过冷却。
+- 官方榜单 GET/POST 收到 WAF 紧急停用 `403` 时按 `503` 等价语义清空、失效旧响应并冷却 `60s`；quota GET 的平台 `403` 只降级额度元数据，后续 POST 自身若被拒绝再进入服务冷却。平台非 JSON 响应和缺少 `Retry-After` 不得导致解析错误或绕过冷却。
 - 网络错误和浏览器超时只撤回在途批次，保留响应等待期间形成且尚未尝试发送的新批次。
 - 文档执行上下文活跃时 applause GET/POST 在 `10s` 主动取消；真正 unload 的 keepalive 不承诺客户端 Abort 或可观察结果，只由浏览器 best-effort 与服务端截止兜底。
 - 同一 hidden epoch 的 `visibilitychange/pagehide` 只允许一次 keepalive flush；完成回调在 hidden 中不 drain，只有 visible/pageshow 重置 latch 并恢复。
-- 客户端只接受 exact `200` 与合法 schema；畸形 GET 保留仍有效的按钮权威值但使本次排名快照失败，畸形 POST 按结果不确定只丢在途批次且不重放。未知新增人物不会使旧客户端失败，但旧客户端已知的全部 active 人物必须完整存在后才能原子应用批量快照。
+- 客户端只接受榜单/POST exact `200` 与合法 schema，以及 quota exact `204` 与合法 header-only 契约；畸形榜单 GET 保留仍有效的按钮权威值但使本次排名快照失败，畸形 POST JSON 按结果不确定只丢在途批次且不重放。POST JSON 合法但额度头畸形时只降级额度。未知新增人物不会使旧客户端失败，但旧客户端已知的全部 active 人物必须完整存在后才能原子应用批量快照。
 - 卡片点赞阻止导航，卡片其他区域仍导航。
-- 卡片、独立详情与 modal 的点赞按钮都只显示圆形 `HeartPlus` 图标；按钮可访问名称固定且不含数字。点击后的反馈 Popover 对本周 `0 / 9 / 10 / 99 / 100 / 999 / 1,000 / 最大安全整数` 使用完整 `zh-CN` 数字，不使用紧凑格式，并播报“本周共 N 次点赞”。
+- 卡片、独立详情与 modal 的点赞按钮都只显示圆形 `HeartPlus` 图标；按钮可访问名称固定且不含数字。点击后的反馈 Popover 一行显示“周榜徽标 · Heart + 本周数 │ quota ring”，对本周 `0 / 9 / 10 / 99 / 100 / 999 / 1,000 / 最大安全整数` 使用完整 `zh-CN` 数字，不使用紧凑格式；本 page session 的本地权威额度已知时合并播报“本周共 N 次点赞，今日剩余 R 次”，本地权威 `r=0` 播报“今日额度已用尽”，unknown 与 broadcast-only provisional 都不播报额度。
 - 独立详情、站内弹窗、嵌入弹窗与人物卡片都显示正确入口。
 - `MissingCharacterModalShell` 不显示入口且不发 applause GET；切换到存在人物记录的版本后才显示。更新日志卡片本身不显示入口，但其真实人物弹窗显示。
 - 任一实际 applause consumer 首次挂载或周榜过期后只请求一次 `/rankings/weekly`；路由返回会按 fresh deadline 决定是否再请求，筛选、排序与虚拟滚动不触发，自然周边界只校准一次。独立页、embed 与直开弹窗同样复用全局轻量周榜，不请求单人物资源。
 - `/rankings` 只在实际打开 Popover 后请求；hover/focus/touch intent 不预取。同一文档分别去重 weekly 与 full，在新鲜期内切换人物 Popover 不重复请求；无 applause consumer 的页面不会因根 Provider 存在而发请求。
+- quota 不随 consumer/Popover 挂载、hover、focus 或刷新主动请求；每个没有当日 marker 的 top-level page session 只在首次有效点赞发一次，并与第一批 POST 并发。连续点击、路由往返、刷新和失败都不产生第二次；正常新建的空标签页即使先收到广播仍会请求，`noopener` 站内新标签页也必须保持空记录。另覆盖浏览器复制/opener 克隆 `sessionStorage` 的允许退化：副本可继承 marker 并跳过 GET，但首个 POST 仍校准权威额度。禁用/受限 storage 时验证内存降级允许刷新后额外一次但不影响写入。
+- 验证 `sessionStorage` 使用版本化 `{request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?}` schema，GET 派发前即保存带本地下一零点 fallback 且 `hasLocalAuthority=false` 的 marker，刷新/BFCache 复用，合法本地响应的 `Date + t` 重锚、写 localSnapshot 并置真，零点清理；quota-only `BroadcastChannel` 使用版本化权威快照，在独立的内存 hint 轨道中同日只合并较小 remaining、新日替换旧日、迟到旧日不回退，并且不发送人物、点击、pending/inFlight、IP、JA4、HMAC、请求标记或本地权威位。通道不可用时静默退化；广播不能为一个空 page session 创建 marker、写 localSnapshot 或置真该位，broadcast-only `r=0` 保持 provisional、不得禁用首击或撤回首批 pending；首个本地响应必须能覆盖更低的旧 hint。
+- 人为打乱 quota GET 与 POST 返回顺序，验证本地 snapshot 与 broadcast hint 各自同日 remaining 单调不增、首个本地响应不被更低 hint 压制；任一轨道的更新 day 必须原子清除旧日 authority/marker/optimistic 并解除旧日 exhausted，之后旧日迟到响应无效。到 reset deadline 自动重置为 muted `200`，下一次点击才发新日 GET，人物计数保持不变。另在后台跨零点后通过 `pageshow`/visible 恢复，验证无需等待节流 timer 就能同步解除仅额度耗尽禁用。
 - URL 只接受缺省 `sort` 的 `discovery` 与显式 `sort=ranked`；其他值回退 `discovery` 且不作为别名。`sort=ranked` 可在 Gallery URL 刷新、复制并进入隐藏 modal href/background search；canonical detail display path 不携带该隐藏状态，直接刷新详情不重建 Gallery 排序。排序不计入活跃筛选数，实际 reset 会清除排序。
 - 选择管线分别验证候选裁剪、搜索相关性、周榜快照、稳定随机、排序策略和响应式分行；搜索沿用现有相关性，性别、世界、境界、势力和收藏只裁剪候选，筛选结果、可见卡片和 modal 前后序列使用同一最终数组。
 - 每次完整刷新或新开标签页生成一个新随机 seed；同一 document 内切换搜索、筛选、`discovery / ranked`、窗口宽度、modal 开关及返回 gallery 时随机相对顺序保持稳定，不出现交互触发的重复洗牌。
@@ -872,8 +981,8 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - 在日/周/月/年边界前后验证每项独立失效：已打开 Popover 到点隐藏旧字段但不请求，边界后首次打开即使 nominal `60s` 仍未结束也请求一次；CDN 再返回旧 period 时不绕缓存、不重试、不显示旧值，仍有效的更长周期和 total 保留。
 - 独立详情 hero 操作组在桌面与移动端均保持 `点赞 → 周榜徽标 → 分享`，移动端 `nowrap` 且不挤压标题；不新增独立页 Drawer。
 - 普通移动 modal 的动作带保持 `点赞 → 周榜徽标 → Drawer`，embed 保持 `点赞 → 周榜徽标 → Wiki → Drawer`，DOM、视觉和 Tab 顺序一致；固定动作尺寸在长人物名、性别/版本控件下不得覆盖、裁切、换行动作带或产生横向滚动。
-- 在 `20rem / 23.4375rem / 26.875rem / 45rem` 视口覆盖 `… / — / +N / 0 / 9→10 / 99→100 / 999→1,000 / 最大安全本周值`；验证反馈 Popover 翻转、横向避让、指向角、平滑宽度变化以及 modal portal 归属，按钮和动作带本身不得因数字变化产生布局跳动。
-- 验证首次点击从旧值向上滚动、快速连点追赶最新值、失败回滚向下滚动、红心回弹、`1.5s` 重置与自动关闭、关闭后异步响应不重开，以及 reduced-motion 下所有动效直接切换。
+- 在 `20rem / 23.4375rem / 26.875rem / 45rem` 视口覆盖 `… / — / +N / 0 / 9→10 / 99→100 / 999→1,000 / 最大安全本周值` 及 quota `unknown 200 / 173 / 1 / 0 / stale`；验证一行布局、圆环/分隔线、Popover 翻转、横向避让、指向角、平滑宽度变化以及 modal portal 归属，按钮和动作带本身不得因数字变化产生布局跳动。
+- 验证首次点击从旧值向上滚动、快速连点追赶最新值、失败回滚向下滚动、红心回弹、quota 圆弧约 `180ms`、`1.5s` 重置与自动关闭；Popover 打开时 quota/POST 校准重置计时，关闭后异步响应不重开，reduced-motion 下所有动效直接切换。
 - 验证同一人物多个实例只在实际点击处显示反馈；统计与反馈互斥，点击点赞按钮可在同一次事件中关闭统计并成功点赞，点击统计按钮会关闭反馈。
 - 验证反馈不获焦、不吞掉外部链接或按钮动作，Escape 只关闭反馈且焦点留在点赞按钮；无障碍名称保持稳定，连续点击只合并播报一次最终状态。
 - modal 统计 Popover 保持在焦点圈定内；内容点击不关人物 modal，Escape/外部点击只先关 Popover并正确恢复焦点，人物切换不残留上一人物数据。
@@ -887,19 +996,19 @@ GET 不再使用 Upstash 应用层限流：两个固定榜单资源先拒绝任�
 - 按 AGENTS.md 优先复用端口 `3000` 上已有项目；否则使用 `vercel dev`。
 - 另以 production build + `next start` 验证一次；本地显式 `VERCEL_ENV=development` 时 applause 完整可用且只访问 Development 命名空间，删除该显式值后 applause API fail closed、其他页面仍可加载。
 - 在桌面与移动端验证人物列表、独立页、站内弹窗和嵌入页。
-- 观察 Network，证明点击即时显示、请求按约定合批且 Upstash 不从客户端调用。
-- 在 Preview 验证 applause GET 的 `MISS / HIT / STALE` 或等价 Vercel 缓存状态及实际响应头；本地与单元测试只证明应用生成了正确头，不能替代 CDN 验证。
+- 观察 Network，证明点击即时显示、POST 按约定合批、每个没有当日 marker 的 page session 首击只有一次 quota GET，刷新不增加请求，复制 storage 的兼容退化符合第 7.1 节，且 Upstash 不从客户端调用。
+- 在 Preview 验证两个榜单 GET 的 `MISS / HIT / STALE` 或等价 Vercel 缓存状态及实际响应头；quota GET 必须始终 `204 + private no-store`、不产生共享 cache hit，并从真实请求头派生个性化结果。本地与单元测试只证明应用生成了正确头，不能替代 CDN 验证。
 - 依次运行相关 Jest、完整测试、TypeScript、lint 与 build。
 
 ### 11.5 WAF
 
 - 只在 Preview 环境、同一非中国大陆测试源和同一边缘区域的固定窗口内执行达到阈值的真实压测。
 - Preview 当前 Deployment Protection 必须使用临时受控 bypass；bypass 值不得进入仓库、日志或测试产物，验证后立即撤销。
-- 路径迁移后的 WAF 原子发布同时覆盖 Preview 与 Production；三条保护规则 active，两条紧急停用规则 inactive。`main` 部署前 Production 只回读配置和路径保护，允许 API 仍为 `404`。Production 正常 GET/HEAD `200` 冒烟只在 `main` 部署后执行。
+- quota endpoint 部署前，WAF 原子发布必须已经同时覆盖 Preview 与 Production；三条保护规则 active，两条紧急停用规则 inactive。`main` 部署前 Production 只回读配置和路径保护，允许 quota API 仍为 `404`。Production 正常 quota `204` 与榜单 GET/HEAD `200` 冒烟只在 `main` 部署后执行。
 - 压测使用不会通过应用校验的 POST 负载，避免为人物写入测试计数。
 - 应用 POST 请求限制 `24/10s` 早于 WAF `30/10s` 返回 JSON `429`；WAF 阈值必须通过第 `31` 次附近的 Firewall rule 命中、平台响应特征以及未产生对应 Function 调用/应用日志共同证明，不能只断言状态码。
-- 验证 GET 与 HEAD 共用读取计数器、POST 使用独立更严格计数器，非法方法在边缘命中专用 deny。
-- 验证根写入、完整榜单、周榜三个固定路径的可选尾斜杠与随机查询字符串仍命中预期规则；旧 Unicode 单人物路径必须不匹配。
+- 验证 quota/榜单 GET 与 HEAD 共用读取计数器、POST 使用独立更严格计数器，非法方法在边缘命中专用 deny。
+- 验证根写入、quota、完整榜单、周榜四个固定路径的可选尾斜杠与随机查询字符串仍命中预期规则；旧 Unicode 单人物路径必须不匹配。
 - 在 Preview 受控验收中按固定 rule ID 临时启用 Preview 紧急规则，验证 applause 为边缘 `403` 且无 Function 调用、其他 API/页面与 Production 规则不变，随后立即关闭并回读恢复；常规验收禁止启用 Production 紧急规则。
 - 验证其他 `/api` 与页面请求不受五条 applause 规则影响。
 - 重复执行 WAF 应用流程不会产生重复规则；模拟原位更新或新增中途失败时，只有可证明完全属于本次操作的草稿才自动丢弃，含并发或未知变更的草稿必须保留并停止。既有地区、Bot Protection、CRS、IP、非 applause 规则全部字段与优先级保持不变。
