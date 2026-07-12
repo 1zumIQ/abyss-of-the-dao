@@ -40,7 +40,7 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 
-  it('keeps gallery rank and applause as separate compact surfaces', () => {
+  it('keeps applause standalone until the weekly rank is available', () => {
     render(
       <CharacterCard
         character={character}
@@ -65,12 +65,11 @@ describe('CharacterCard', () => {
       'c-character-action-button--compact',
       'c-applause-button',
     );
-    expect(applauseButton.querySelector('.c-applause-rank-badge')).not.toBeInTheDocument();
-
-    const rankBadge = screen.getByRole('img', { name: '排名加载中' });
-    expect(rankBadge).toHaveClass('c-character-card__rank-badge');
-    expect(rankBadge.querySelector('.c-applause-rank-badge')).toBeInTheDocument();
-    expect(rankBadge.parentElement).toHaveClass('c-character-card__applause-actions');
+    const applausePill = applauseButton.closest('.c-character-card__applause-pill');
+    expect(applausePill).toHaveAttribute('data-state', 'loading');
+    expect(applausePill).toHaveAttribute('data-has-rank', 'false');
+    expect(applausePill?.querySelector('.c-applause-rank-badge')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: '排名加载中' })).not.toBeInTheDocument();
   });
 
   it('fills the gallery bookmark marker when the character is collected', () => {

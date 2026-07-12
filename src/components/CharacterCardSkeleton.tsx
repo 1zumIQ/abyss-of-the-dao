@@ -31,8 +31,7 @@ export function CharacterCardSkeleton({ index = 0 }: CharacterCardSkeletonProps)
           </div>
         </div>
       </div>
-      <div className="c-character-card__applause-actions">
-        <LoadingSkeleton className="c-loading-skeleton--card-rank" />
+      <div className="c-character-card__applause-pill" data-has-rank="false">
         <LoadingSkeleton className="c-loading-skeleton--card-applause" />
       </div>
       <LoadingSkeleton className="c-loading-skeleton--favorite-bookmark" />

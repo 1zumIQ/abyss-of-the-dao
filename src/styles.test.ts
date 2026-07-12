@@ -183,13 +183,24 @@ describe('styles', () => {
     expect(readRule('.c-character-card')).toContain('--character-card-action-inline-center: 1.4375rem;');
     expect(readRule('.c-character-card__favorite')).toContain('right: var(--character-card-action-inline-center);');
     expect(readRule('.c-character-card__favorite')).toContain('translate: 50% 0;');
-    expect(readRule('.c-character-card__applause-actions')).toContain('right: 0.5rem;');
-    expect(readRule('.c-character-card__applause-actions')).toContain('display: flex;');
-    expect(readRule('.c-character-card__applause-actions')).toContain('align-items: flex-end;');
-    expect(readRule('.c-character-card__applause-actions')).toContain('overflow: visible;');
-    expect(readRule('.c-character-card__applause-actions')).toContain('pointer-events: none;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('right: 0.25rem;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('display: flex;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('align-items: center;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('overflow: visible;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('pointer-events: none;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('--character-card-applause-button-size: 1.625rem;');
+    expect(readRule('.c-character-card__applause-pill')).toContain('--character-card-rank-badge-size: 1.375rem;');
+    expect(readRule('.c-character-card__applause-pill[data-has-rank="true"]')).toContain('border-radius: 62.4375rem;');
+    expect(readRule('.c-character-card__applause-pill[data-has-rank="true"]')).toContain('background: rgba(8, 10, 7, 0.94);');
+    expect(readRule('.c-character-card__applause-pill .c-character-action-button')).toContain('pointer-events: auto;');
+    const pillButtonRule = readRule('.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button');
+    expect(pillButtonRule).toContain('position: relative;');
+    expect(pillButtonRule).not.toContain('border-left-color:');
+    const pillDividerRule = readRule('.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button::before');
+    expect(pillDividerRule).toContain('inset-block: 0.25rem;');
+    expect(pillDividerRule).toContain('background: rgba(228, 200, 120, 0.32);');
     expect(readRule('.c-character-card__rank-badge')).toContain(
-      'block-size: var(--character-card-applause-action-size);',
+      'block-size: var(--character-card-rank-badge-size);',
     );
     expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge')).toContain(
       '--rank-badge-size: var(--character-card-rank-badge-size);',
@@ -204,9 +215,9 @@ describe('styles', () => {
       'aspect-ratio: 2 / 3;',
     );
     expect(readRule('.c-character-card:hover .c-character-card__open-btn > img')).toContain('transform: scale(1.025);');
-    const cardActionSkeletonRules = readRulesWithSelectorPrefix('.c-loading-skeleton--card-').join('\n');
-    expect(cardActionSkeletonRules).toContain('width: 1.875rem;');
-    expect(cardActionSkeletonRules).toContain('height: 1.875rem;');
+    const cardActionSkeletonRules = readRulesWithSelectorPrefix('.c-loading-skeleton--card-applause').join('\n');
+    expect(cardActionSkeletonRules).toContain('width: var(--character-card-applause-button-size);');
+    expect(cardActionSkeletonRules).toContain('height: var(--character-card-applause-button-size);');
     expect(readRule('.c-character-card__favorite')).toContain('bottom: auto;');
     expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-size: 2.75rem;');
     expect(readRule('.c-favorite-button--bookmark')).toContain('--icon-button-icon-size: 0.9375rem;');
