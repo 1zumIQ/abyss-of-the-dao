@@ -1162,6 +1162,142 @@ describe('ApplauseStore daily quota', () => {
     )).toHaveLength(0);
   });
 
+  it('does not restore a stale pre-write quota as authoritative after refresh', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 173);
+      if (init?.method === 'POST') {
+        const request = JSON.parse(String(init.body)) as {
+          increments: Array<{ characterId: number; delta: number }>;
+        };
+        const appliedAt = new Date(env.wall).toISOString();
+        return jsonResponse({
+          schemaVersion: 1,
+          appliedAt,
+          timezone: 'Asia/Shanghai',
+          periods: getBeijingPeriods(new Date(appliedAt)),
+          applied: request.increments.map((increment) => ({
+            ...increment,
+            counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
+          })),
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = new ApplauseStore(env.value);
+
+    store.applaud(character.characterId);
+    await env.flush();
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 172,
+    });
+
+    await env.advance(1_000);
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'stale',
+      remaining: 173,
+      hasLocalAuthority: true,
+    });
+    const persisted = JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!);
+    expect(persisted.request.hasLocalAuthority).toBe(false);
+    expect(persisted).not.toHaveProperty('localSnapshot');
+
+    const refreshedEnv = new FakeClientEnvironment();
+    refreshedEnv.value.sessionStorage = storage;
+    refreshedEnv.fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
+    const refreshed = new ApplauseStore(refreshedEnv.value);
+    expect(refreshed.getQuotaSnapshot()).toMatchObject({
+      state: 'unknown',
+      remaining: 200,
+      hasLocalAuthority: false,
+    });
+    refreshed.applaud(character.characterId);
+    expect(refreshedEnv.fetchMock.mock.calls.filter(
+      ([input]) => String(input).endsWith('/quota'),
+    )).toHaveLength(0);
+  });
+
+  it.each(['network rejection', 'server 503'] as const)(
+    'marks quota stale after an ambiguous POST %s',
+    async (failure) => {
+      const storage = new MemorySessionStorage();
+      const env = new FakeClientEnvironment();
+      env.value.sessionStorage = storage;
+      env.fetchMock.mockImplementation(async (input, init) => {
+        if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 10);
+        if (init?.method === 'POST') {
+          if (failure === 'network rejection') throw new TypeError('response lost');
+          return jsonResponse({
+            schemaVersion: 1,
+            error: { code: 'SERVICE_UNAVAILABLE', message: '服务暂时不可用' },
+          }, 503, { 'Retry-After': '60' });
+        }
+        return jsonResponse(weeklyBody());
+      });
+      const store = new ApplauseStore(env.value);
+
+      store.applaud(character.characterId);
+      await env.flush();
+      expect(store.getQuotaSnapshot()).toMatchObject({
+        state: 'authoritative',
+        remaining: 9,
+      });
+
+      await env.advance(1_000);
+      expect(store.getQuotaSnapshot()).toMatchObject({
+        state: 'stale',
+        remaining: 10,
+        hasLocalAuthority: true,
+      });
+      const persisted = JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!);
+      expect(persisted.request.hasLocalAuthority).toBe(false);
+      expect(persisted).not.toHaveProperty('localSnapshot');
+    },
+  );
+
+  it('invalidates persisted quota authority before an outstanding keepalive unload', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 173);
+      if (init?.method === 'POST') return new Promise<Response>(() => undefined);
+      return jsonResponse(weeklyBody());
+    });
+    const store = new ApplauseStore(env.value);
+    const cleanup = store.startLifecycle();
+    try {
+      store.applaud(character.characterId);
+      await env.flush();
+      expect(store.getQuotaSnapshot()).toMatchObject({
+        state: 'authoritative',
+        remaining: 172,
+      });
+
+      const pageHide = new Event('pagehide') as PageTransitionEvent;
+      Object.defineProperty(pageHide, 'persisted', { value: false });
+      window.dispatchEvent(pageHide);
+      await env.flush();
+
+      const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      expect(posts).toHaveLength(1);
+      expect(posts[0][1]?.keepalive).toBe(true);
+      expect(store.getQuotaSnapshot()).toMatchObject({
+        state: 'stale',
+        remaining: 172,
+        inFlight: 1,
+      });
+      const persisted = JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!);
+      expect(persisted.request.hasLocalAuthority).toBe(false);
+      expect(persisted).not.toHaveProperty('localSnapshot');
+    } finally {
+      cleanup();
+    }
+  });
+
   it('lets server quota authority replace a client-clock marker from a later day', async () => {
     const storage = new MemorySessionStorage();
     const env = new FakeClientEnvironment();

@@ -609,7 +609,7 @@ applause:v2:{environment}:rl:fingerprint-day:v1:{fingerprintIdentifier}
 
 在同一 active day 内，本 page session 直接收到的本地 GET/POST 快照与 Broadcast hint 分成两条轨道合并：各自 `remaining` 只取较小值，广播绝不能写低 localSnapshot；圆环只在两个轨道 day ID 相同且等于 active day 时取 min。第一个本地响应直接建立 localSnapshot，并清除在它之前到达的同日 broadcast hint；因此新标签页即使先收到其他指纹可能产生的 `r=0` 广播，也会由自己的 GET 恢复准确本地显示。此后新到达的广播才可作为独立 provisional hint 降低可见值，但不能改变可执行 authority。额度 GET 与首次 POST 可以乱序，同一轨道不能按请求类型或完成顺序让 remaining 回升。POST JSON 的计数权威与 POST `RateLimit` 的额度权威分别校验、分别提交，任一元数据失败不污染另一部分。
 
-额度 slice 只把一个版本化记录写入 `sessionStorage`：`{schemaVersion, request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?:{policy, dayId, remaining, resetAtEpochMs}}`；broadcast hint 只驻留内存，不写持久态。内存中的单调 deadline 不直接持久化，恢复时由绝对 reset 时刻重新建立。记录不保存 IP、JA4、HMAC、人物、点击、pending/inFlight 或 POST 请求体。quota GET 派发前先用客户端墙钟计算北京时间 `request.dayId` 与下一零点 fallback、令 `hasLocalAuthority=false` 并持久化；即使 GET 失败/超时，刷新后本地当日也不自动再请求。后续本 page session 收到合法 GET/POST `Date + t` 时用服务端锚点同时重写 request marker 与 localSnapshot，并令同日 `hasLocalAuthority=true`；广播永远不能写 localSnapshot 或把该位从 false 改成 true。客户端时钟只影响这个降本请求标记，绝不参与服务端额度裁决。
+额度 slice 只把一个版本化记录写入 `sessionStorage`：`{schemaVersion, request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?:{policy, dayId, remaining, resetAtEpochMs}}`；broadcast hint 只驻留内存，不写持久态。内存中的单调 deadline 不直接持久化，恢复时由绝对 reset 时刻重新建立。记录不保存 IP、JA4、HMAC、人物、点击、pending/inFlight 或 POST 请求体。quota GET 派发前先用客户端墙钟计算北京时间 `request.dayId` 与下一零点 fallback、令 `hasLocalAuthority=false` 并持久化；即使 GET 失败/超时，刷新后本地当日也不自动再请求。后续本 page session 收到合法 GET/POST `Date + t` 时用服务端锚点同时重写 request marker 与 localSnapshot，并令同日 `hasLocalAuthority=true`；广播永远不能写 localSnapshot 或把该位从 false 改成 true。已有本地快照因 POST 额度头缺失/畸形、网络结果不确定或真正卸载时仍有写入在途而降级为 stale 后，只在当前文档内保留 muted 数字；持久记录必须立即移除 localSnapshot 并把 `hasLocalAuthority` 置回 false，同时保留当日 request marker。刷新因此恢复为 unknown `200` 且不得重发 quota GET，直到后续合法 POST 头重新建立权威快照。客户端时钟只影响这个降本请求标记，绝不参与服务端额度裁决。
 
 `sessionStorage` 的隔离单位是浏览器 page session：刷新与 BFCache 恢复沿用记录，正常的独立新标签页从空记录开始；站内若主动打开新标签页必须使用 `noopener`。浏览器通过 opener 创建或“复制标签页”时可能克隆初始 `sessionStorage`，此时副本允许继承当日 request marker 并跳过独立 quota GET；V1 不为追求严格复制检测引入 tab fingerprint、跨页握手或服务端身份。该退化只减少一次提示性 GET，第一批 POST 仍总会返回权威额度且服务端限额不受影响。若浏览器禁用 `sessionStorage` 或受限 iframe 无法访问，安静退化为内存状态，允许刷新后多一次额度 GET，不得影响点赞。
 
@@ -646,7 +646,7 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 达到单批上限时立即拆批。
 - 全局 pending 使用按数值人物 ID 排序的环形 round-robin drain，并保存跨批次游标。首批从最小 pending ID 开始；每批从游标处遍历当前 pending ID 一轮，每个人物本批最多取 `100`，整批最多 `200` 且最多 `50` 个人物，命中任一上限即封包。下批游标从本批最后访问人物的后一个 pending ID 开始；新人物按 ID 插入环中。持续点击同一人物时拆成多个最多 `100` 的批次，持续低 ID 流量也不能饿死已经等待的其他人物。
 - 任意时刻最多一个 POST 在途（网络 single-flight）；发送期间的新点击进入下一批 pending。服务冷却或乐观清空只撤回 entry 级 pending/inFlight 与 generation，**不得**释放仍在 flight 的网络 single-flight 占用；该 fetch 结束后才允许 drain/keepalive 发出下一个 POST。
-- 页面进入后台或离开时，只有当前没有 POST 网络在途才使用 `fetch(..., { keepalive: true })` 尽力发送一个合法批次；不得为卸载创建第二个并发请求。
+- 页面进入后台或离开时，只有当前没有 POST 网络在途才使用 `fetch(..., { keepalive: true })` 尽力发送一个合法批次；不得为卸载创建第二个并发请求。`pagehide.persisted === false` 的真正卸载只要存在既有或刚发出的网络在途批次，就必须在上下文消失前把持久 localSnapshot 降级为仅 request marker，不能让下一文档把 pre-write 值恢复成 authoritative。
 - 已有 POST 网络在途而页面只是进入后台时，后续批次保留在内存中；在途请求完成时若文档已经 visible 可恢复正常调度，仍为 hidden 则必须继续暂停到 visible/pageshow。
 - 一次 `visibilitychange → hidden` 或 `pagehide` 最多触发上述一个 keepalive 批次；文档保持 hidden 时暂停普通 `1s / 3s` drain，不能在首个 keepalive 完成后继续发送余量。重新 visible 或 BFCache `pageshow` 后才恢复正常调度。
 - 调度器必须维护 `hiddenEpochFlushed` latch：第一次进入 hidden 时置位，同一 hidden epoch 随后发生的 `pagehide`、重复 hidden 事件或 keepalive 完成回调都不能再次 flush；只有真正回到 visible 或 BFCache `pageshow` 才重置。hidden 中任何完成回调都不得恢复普通 drain。
@@ -660,14 +660,14 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 不引入幂等键、离线队列或 localStorage 重放。
 - 不为页面卸载放宽单在途约束，不使用 `sendBeacon`；真正卸载时未发送增量按既定不保证成功语义丢弃。
 - 普通写入 `429` 后撤回失败在途批次和全部尚未发送增量，清空调度器，再按 `Retry-After` 暂停创建新的网络批次并禁用点赞入口；没有有效时间时使用 `10s`。携带合法 `"applause-day";r=0` 的应用 POST `429` 改为额度耗尽状态，禁用到 `RateLimit t` 对应零点并使用专用提示。
-- exact `200` POST 的 JSON 合法而 `RateLimit` 缺失或畸形时，人物写入仍成功；只把已有额度标为 stale 或保持 unknown。exact `200` 且合法本地 `r=0` 仍是成功：先只确认并释放该 inFlight 批次，再撤回/丢弃全部后续 pending、清 timer 并关闭后续写入，不显示错误，也不能把 pending 与成功 inFlight 一起回滚。
-- `503` 后同样撤回并清空所有现有增量，按响应 `Retry-After`（缺省/无效时 `60s`，且不超过 `60s`）暂停全文档。迟到的 exact `200` POST 仍合并权威计数；仅当该批次仍持有当前 network generation 时才释放其 inFlight，避免偷减后续批次的乐观占用。
-- 网络错误或浏览器超时只丢弃失败的在途批次；在途期间形成的后续批次不包含失败 delta，可以继续首次发送。
+- exact `200` POST 的 JSON 合法而 `RateLimit` 缺失或畸形时，人物写入仍成功；只把已有额度标为 stale 或保持 unknown，并按第 7.1 节移除持久 localSnapshot。exact `200` 且合法本地 `r=0` 仍是成功：先只确认并释放该 inFlight 批次，再撤回/丢弃全部后续 pending、清 timer 并关闭后续写入，不显示错误，也不能把 pending 与成功 inFlight 一起回滚。
+- `503` 后同样撤回并清空所有现有增量，按响应 `Retry-After`（缺省/无效时 `60s`，且不超过 `60s`）暂停全文档。由于脚本可能已提交而响应在服务端链路中丢失，任意 POST `5xx` 都把已有额度降级为 stale 并移除持久 localSnapshot。迟到的 exact `200` POST 仍合并权威计数与合法额度头；仅当该批次仍持有当前 network generation 时才释放其 inFlight，避免偷减后续批次的乐观占用。
+- 网络错误或浏览器超时只丢弃失败的在途批次；在途期间形成的后续批次不包含失败 delta，可以继续首次发送。它们不能证明服务端脚本未执行，因此同样把已有额度降级为 stale 并移除持久 localSnapshot。
 - 榜单 GET 网络错误不建立写入冷却；榜单 GET `429` 只暂停榜单读取，榜单 GET `503` 则建立全文档服务冷却（有效 `Retry-After` 或默认 `60s`），非成功迟到响应失效，但 exact `200` POST 确认仍可应用。额度 GET 的任何失败只把额度保持 unknown/标为 stale，保留本日已请求标记，不建立冷却、不撤回 POST 乐观值且不显示全局提示。
 - 官方榜单 GET 或 POST 收到 WAF `403` 时与应用 `503` 使用相同的全文档服务冷却、清空与迟到非成功响应失效规则；quota GET 的 `403` 只降级元数据。平台响应缺少 `Retry-After` 时，前一类请求直接使用 `60s`。
 - 冷却期间的新点击不计入乐观状态，也不排队；冷却结束后恢复正常交互。
 - 浏览器端 applause GET 与普通 POST 在文档执行上下文保持活跃时截止时间为 `10s`，使用 `AbortController` 主动取消。GET 超时按对应读取失败处理；POST 超时按网络写失败处理，撤回并丢弃该批，不查询、重试或补偿。
-- 真正卸载时发出的 keepalive 可能在页面 JS 上下文销毁后继续，由于计时器可能暂停或消失，客户端不保证还能在 `10s` 主动取消或观察结果；它只受浏览器 best-effort 行为以及服务端统一 Redis `2s` 截止保护，仍不得用第二请求、Beacon 或持久队列补偿。
+- 真正卸载时发出的 keepalive 可能在页面 JS 上下文销毁后继续，由于计时器可能暂停或消失，客户端不保证还能在 `10s` 主动取消或观察结果；卸载前必须先移除持久 localSnapshot，使下一文档不会把 pre-write 值恢复为 authoritative。该请求只受浏览器 best-effort 行为以及服务端统一 Redis `2s` 截止保护，仍不得用第二请求、Beacon 或持久队列补偿。
 - POST 在浏览器超时后仍可能已由服务端完成；客户端继续遵守“不保证成功”，不能因这种不确定性延长等待或重放请求。
 - 榜单 GET 的畸形或不一致 `2xx` 按读取失败处理并保留已有权威值；quota GET 的畸形 `204` 只按额度元数据失败处理。POST 的畸形或不一致 JSON `2xx` 按结果不确定的网络写失败处理，只撤回并丢弃该在途批次，不能重放；POST JSON 合法而 quota 头畸形时计数仍成功，响应等待期间形成的新 pending 仍可首次发送。
 
@@ -961,7 +961,7 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - 任一实际 applause consumer 首次挂载或周榜过期后只请求一次 `/rankings/weekly`；路由返回会按 fresh deadline 决定是否再请求，筛选、排序与虚拟滚动不触发，自然周边界只校准一次。独立页、embed 与直开弹窗同样复用全局轻量周榜，不请求单人物资源。
 - `/rankings` 只在实际打开 Popover 后请求；hover/focus/touch intent 不预取。同一文档分别去重 weekly 与 full，在新鲜期内切换人物 Popover 不重复请求；无 applause consumer 的页面不会因根 Provider 存在而发请求。
 - quota 不随 consumer/Popover 挂载、hover、focus 或刷新主动请求；每个没有当日 marker 的 top-level page session 只在首次有效点赞发一次，并与第一批 POST 并发。连续点击、路由往返、刷新和失败都不产生第二次；正常新建的空标签页即使先收到广播仍会请求，`noopener` 站内新标签页也必须保持空记录。另覆盖浏览器复制/opener 克隆 `sessionStorage` 的允许退化：副本可继承 marker 并跳过 GET，但首个 POST 仍校准权威额度。禁用/受限 storage 时验证内存降级允许刷新后额外一次但不影响写入。
-- 验证 `sessionStorage` 使用版本化 `{request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?}` schema，GET 派发前即保存带本地下一零点 fallback 且 `hasLocalAuthority=false` 的 marker，刷新/BFCache 复用，合法本地响应的 `Date + t` 重锚、写 localSnapshot 并置真，零点清理；quota-only `BroadcastChannel` 使用版本化权威快照，在独立的内存 hint 轨道中同日只合并较小 remaining、新日替换旧日、迟到旧日不回退，并且不发送人物、点击、pending/inFlight、IP、JA4、HMAC、请求标记或本地权威位。通道不可用时静默退化；广播不能为一个空 page session 创建 marker、写 localSnapshot 或置真该位，broadcast-only `r=0` 保持 provisional、不得禁用首击或撤回首批 pending；首个本地响应必须能覆盖更低的旧 hint。
+- 验证 `sessionStorage` 使用版本化 `{request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?}` schema，GET 派发前即保存带本地下一零点 fallback 且 `hasLocalAuthority=false` 的 marker，刷新/BFCache 复用，合法本地响应的 `Date + t` 重锚、写 localSnapshot 并置真，零点清理；POST 额度头缺失/畸形、网络异常、`5xx` 或真正卸载时写入仍在途会保留内存 stale 值，但持久态立即移除 localSnapshot 并置回 false，刷新恢复 unknown 且不重复 quota GET。quota-only `BroadcastChannel` 使用版本化权威快照，在独立的内存 hint 轨道中同日只合并较小 remaining、新日替换旧日、迟到旧日不回退，并且不发送人物、点击、pending/inFlight、IP、JA4、HMAC、请求标记或本地权威位。通道不可用时静默退化；广播不能为一个空 page session 创建 marker、写 localSnapshot 或置真该位，broadcast-only `r=0` 保持 provisional、不得禁用首击或撤回首批 pending；首个本地响应必须能覆盖更低的旧 hint。
 - 人为打乱 quota GET 与 POST 返回顺序，验证本地 snapshot 与 broadcast hint 各自同日 remaining 单调不增、首个本地响应不被更低 hint 压制；任一轨道的更新 day 必须原子清除旧日 authority/marker/optimistic 并解除旧日 exhausted，之后旧日迟到响应无效。到 reset deadline 自动重置为 muted `200`，下一次点击才发新日 GET，人物计数保持不变。另在后台跨零点后通过 `pageshow`/visible 恢复，验证无需等待节流 timer 就能同步解除仅额度耗尽禁用。
 - URL 只接受缺省 `sort` 的 `discovery` 与显式 `sort=ranked`；其他值回退 `discovery` 且不作为别名。`sort=ranked` 可在 Gallery URL 刷新、复制并进入隐藏 modal href/background search；canonical detail display path 不携带该隐藏状态，直接刷新详情不重建 Gallery 排序。排序不计入活跃筛选数，实际 reset 会清除排序。
 - 选择管线分别验证候选裁剪、搜索相关性、周榜快照、稳定随机、排序策略和响应式分行；搜索沿用现有相关性，性别、世界、境界、势力和收藏只裁剪候选，筛选结果、可见卡片和 modal 前后序列使用同一最终数组。
