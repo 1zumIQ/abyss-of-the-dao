@@ -5,9 +5,14 @@ import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
 } from './contracts';
-import { getApplausePeriodEndMs, getBeijingPeriods } from './periods';
+import {
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+  getPreviousBeijingWeekId,
+} from './periods';
 import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 
 type Scheduled = { id: number; at: number; callback: () => void };
 
@@ -172,16 +177,39 @@ function rankingBody(
   };
 }
 
-function weeklyBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
+function weeklyBody(
+  week = 10,
+  asOf = '2026-07-10T12:00:00.000Z',
+  featuredTopState: 'current' | 'previous' | 'unavailable' = 'current',
+) {
+  const asOfDate = new Date(asOf);
+  const weekId = getBeijingPeriods(asOfDate).week;
+  const featuredWeekId = featuredTopState === 'previous'
+    ? getPreviousBeijingWeekId(asOfDate)
+    : weekId;
   return {
     schemaVersion: 1,
     asOf,
     timezone: 'Asia/Shanghai',
-    periods: { week: getBeijingPeriods(new Date(asOf)).week },
+    periods: { week: weekId },
     characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
       characterId: character.characterId,
       week: index === 0 ? week : 0,
     })),
+    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+      version,
+      featuredTopState === 'unavailable'
+        ? { state: 'unavailable' }
+        : {
+          state: 'ready',
+          source: featuredTopState,
+          weekId: featuredWeekId,
+          characters: [{
+            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+            week,
+          }],
+        },
+    ])),
   };
 }
 
@@ -710,7 +738,7 @@ describe('ApplauseStore', () => {
     cleanup();
   });
 
-  it('lets a newer full snapshot atomically replace weekly rankings and keeps unknown competitors', async () => {
+  it('keeps weekly rankings independent from a newer full snapshot and retains unknown full competitors', async () => {
     const env = new FakeClientEnvironment();
     env.wall = Date.parse('2026-07-10T12:00:02.000Z');
     const futureId = 999_999;
@@ -735,13 +763,8 @@ describe('ApplauseStore', () => {
     await store.ensureRankings();
 
     const weeklyAfter = store.getWeeklyRankingSnapshot();
-    expect(weeklyAfter).not.toBe(weeklyBefore);
-    expect(weeklyAfter.authorityAtMs).toBe(Date.parse(full.asOf));
-    expect(weeklyAfter.rankings?.get(futureId)).toMatchObject({ rank: 1, badgeTier: 'rank-1' });
-    expect(weeklyAfter.rankings?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toMatchObject({
-      rank: 2,
-      badgeTier: 'rank-2',
-    });
+    expect(weeklyAfter).toBe(weeklyBefore);
+    expect(weeklyAfter.rankings?.has(futureId)).toBe(false);
     expect(store.getRankingSnapshot().counts?.has(futureId)).toBe(true);
     expect(store.getRankingSnapshot().rankings?.total.get(futureId)).toMatchObject({ rank: 2 });
   });
@@ -783,6 +806,7 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const second = ACTIVE_APPLAUSE_CHARACTERS[1];
 
+    await store.ensureWeeklyRanking();
     await store.ensureRankings();
     const weeklyRankingBefore = store.getWeeklyRankingSnapshot();
     const rankingBefore = store.getRankingSnapshot();
@@ -815,6 +839,7 @@ describe('ApplauseStore', () => {
     expect(weeklyAfter.freshDeadlineMono).toBe(freshBefore);
     expect(weeklyAfter.boundaryDeadlineMono).toBe(boundaryBefore);
     expect(weeklyAfter.authorityAtMs).toBeGreaterThanOrEqual(weeklyRankingBefore.authorityAtMs!);
+    expect(weeklyAfter.featuredTopByVersion).toBe(weeklyRankingBefore.featuredTopByVersion);
 
     const rankingAfter = store.getRankingSnapshot();
     expect(rankingAfter).not.toBe(rankingBefore);
@@ -967,6 +992,31 @@ describe('ApplauseStore', () => {
     expect(store.getWeeklyRankingSnapshot().authorityAtMs).toBe(Date.parse('2026-07-10T12:00:10.000Z'));
   });
 
+  it('retains a ready historical Top N through an unavailable weekly revalidation', async () => {
+    const env = new FakeClientEnvironment();
+    let phase: 'initial' | 'unavailable' = 'initial';
+    env.fetchMock.mockImplementation(async () => jsonResponse(weeklyBody(
+      phase === 'initial' ? 10 : 11,
+      new Date(env.wall).toISOString(),
+      phase === 'initial' ? 'previous' : 'unavailable',
+    )));
+    const store = new ApplauseStore(env.value);
+
+    await store.ensureWeeklyRanking();
+    const before = store.getWeeklyRankingSnapshot();
+    const historicalTop = before.featuredTopByVersion?.v51;
+    expect(historicalTop).toMatchObject({ state: 'ready', source: 'previous' });
+
+    phase = 'unavailable';
+    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await store.ensureWeeklyRanking();
+
+    const after = store.getWeeklyRankingSnapshot();
+    expect(after.counts?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toBe(11);
+    expect(after.featuredTopByVersion?.v51).toBe(historicalTop);
+    expect(after.featuredTopByVersion?.v51).toMatchObject({ state: 'ready', source: 'previous' });
+  });
+
   it('does not patch rankings from optimistic clicks before POST settles', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
@@ -1025,7 +1075,7 @@ describe('ApplauseStore', () => {
     cleanup();
   });
 
-  it('rearms weekly revalidation after a full snapshot advances the weekly projection', async () => {
+  it('keeps weekly revalidation timing independent from an open full-ranking consumer', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
     const store = new ApplauseStore(env.value);
@@ -1043,7 +1093,7 @@ describe('ApplauseStore', () => {
     )).length;
     expect(weeklyGetCount()).toBe(1);
 
-    await env.advance(11_000);
+    await env.advance(6_000);
     expect(weeklyGetCount()).toBe(2);
     stopWeekly();
   });

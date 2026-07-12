@@ -1,4 +1,9 @@
-import { getApplausePeriodEndMs, getBeijingPeriods, periodsMatchInstant } from './periods';
+import {
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+  getPreviousBeijingWeekId,
+  periodsMatchInstant,
+} from './periods';
 
 describe('applause Beijing periods', () => {
   it.each([
@@ -18,6 +23,14 @@ describe('applause Beijing periods', () => {
     expect(getApplausePeriodEndMs('year', '2026')).toBe(Date.parse('2026-12-31T16:00:00.000Z'));
   });
 
+  it.each([
+    ['2026-07-10T12:00:00.000Z', '2026-W27'],
+    ['2025-12-28T16:00:00.000Z', '2025-W52'],
+    ['2026-01-04T16:00:00.000Z', '2026-W01'],
+  ])('derives the previous Beijing ISO week for %s', (timestamp, expected) => {
+    expect(getPreviousBeijingWeekId(new Date(timestamp))).toBe(expected);
+  });
+
   it('rejects impossible period ids', () => {
     expect(getApplausePeriodEndMs('day', '2026-02-30')).toBeNull();
     expect(getApplausePeriodEndMs('week', '2026-W54')).toBeNull();
@@ -25,4 +38,3 @@ describe('applause Beijing periods', () => {
     expect(getApplausePeriodEndMs('year', '26')).toBeNull();
   });
 });
-

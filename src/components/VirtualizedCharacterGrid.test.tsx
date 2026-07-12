@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
+import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import type { CharacterRecord } from '../domain/character';
 
@@ -181,7 +182,9 @@ describe('VirtualizedCharacterGrid', () => {
     });
     expect(onColumnCountChange).not.toHaveBeenCalledWith(1);
 
-    layout.setGridWidth(400);
+    act(() => {
+      layout.setGridWidth(400);
+    });
 
     await waitFor(() => {
       expect(onColumnCountChange).toHaveBeenLastCalledWith(2);
@@ -238,7 +241,7 @@ describe('VirtualizedCharacterGrid', () => {
     expect(container.querySelector('.c-character-virtual-grid')).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('marks only the first character row as the labelled weekly feature', async () => {
+  it('marks only the first character row as the labelled current-week feature', async () => {
     installLayoutMocks();
 
     const { container } = render(
@@ -248,18 +251,50 @@ describe('VirtualizedCharacterGrid', () => {
         favoriteNames={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
-        featuredRow={{ state: 'ready', count: 6 }}
+        featuredRow={{ state: 'ready', count: 6, source: 'current' }}
       />,
     );
 
-    const featuredGroup = await screen.findByRole('group', { name: '本周热榜，共 6 位人物' });
+    const featuredGroup = await screen.findByRole('group', { name: '本周 Top 6，共 6 位人物' });
     expect(featuredGroup).toHaveClass('c-character-virtual-grid__row-grid--featured');
     expect(featuredGroup.querySelectorAll('.c-character-card')).toHaveLength(6);
     const featuredLabel = featuredGroup.querySelector('.c-character-virtual-grid__featured-label');
     expect(featuredLabel).toHaveAttribute('aria-hidden', 'true');
-    expect(featuredLabel).not.toHaveTextContent('本周热榜');
+    expect(featuredLabel).toHaveTextContent('本周 Top 6');
     expect(featuredLabel?.querySelector('svg')).not.toBeNull();
     expect(container.querySelectorAll('.c-character-virtual-grid__row-grid--featured')).toHaveLength(1);
+  });
+
+  it('updates the Top number from the measured responsive column count', async () => {
+    const layout = installLayoutMocks();
+
+    function ResponsiveFeaturedGrid() {
+      const [columnCount, setColumnCount] = useState<number>();
+
+      return (
+        <VirtualizedCharacterGrid
+          characters={makeCharacters(8)}
+          version="v50"
+          favoriteNames={new Set()}
+          onToggleFavorite={() => undefined}
+          onOpen={() => undefined}
+          featuredRow={columnCount
+            ? { state: 'ready', count: columnCount, source: 'current' }
+            : { state: 'loading' }}
+          onColumnCountChange={setColumnCount}
+        />
+      );
+    }
+
+    render(<ResponsiveFeaturedGrid />);
+
+    await screen.findByRole('group', { name: '本周 Top 6，共 6 位人物' });
+
+    act(() => {
+      layout.setGridWidth(400);
+    });
+
+    await screen.findByRole('group', { name: '本周 Top 2，共 2 位人物' });
   });
 
   it('applies featured row semantics to virtual row zero', async () => {
@@ -272,7 +307,7 @@ describe('VirtualizedCharacterGrid', () => {
         favoriteNames={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
-        featuredRow={{ state: 'ready', count: 6 }}
+        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
       />,
     );
 
@@ -281,6 +316,8 @@ describe('VirtualizedCharacterGrid', () => {
       expect(virtualRow?.querySelector('.c-character-virtual-grid__row-grid--featured')).not.toBeNull();
       expect(virtualRow?.querySelectorAll('.c-character-card')).toHaveLength(6);
     });
+    const featuredGroup = await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
+    expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveTextContent('上周 Top 6');
   });
 
   it('remeasures virtual rows when featured chrome is removed without changing row count', async () => {
@@ -296,7 +333,7 @@ describe('VirtualizedCharacterGrid', () => {
     const { rerender } = render(
       <VirtualizedCharacterGrid
         {...props}
-        featuredRow={{ state: 'ready', count: 6 }}
+        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
       />,
     );
 
@@ -366,7 +403,7 @@ describe('VirtualizedCharacterGrid', () => {
         favoriteNames={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
-        featuredRow={{ state: 'ready', count: 6 }}
+        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
       />,
     );
 
@@ -394,7 +431,7 @@ describe('VirtualizedCharacterGrid', () => {
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         freezeMeasurements
-        featuredRow={{ state: 'ready', count: 6 }}
+        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
         onColumnCountChange={onColumnCountChange}
       />,
     );

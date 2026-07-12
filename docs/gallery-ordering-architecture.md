@@ -1,7 +1,7 @@
 # Gallery 发现与综合排序架构
 
 状态：当前实现与维护契约
-更新时间：2026-07-11
+更新时间：2026-07-12
 
 人物列表的产品规则以 [`docs/applause-counter-spec.md` 第 3.2 节](./applause-counter-spec.md#32-人物列表发现与综合排序) 为准。本文只展开当前实现的数据流、状态边界、响应式网格和维护方法；涉及 applause API、读取冷却、自然周边界或批量快照合法性的修改，必须同时更新主 spec。
 
@@ -9,18 +9,19 @@
 
 当前 Gallery 同时支持两种展示意图：
 
-- `discovery`：无搜索和筛选时突出一个真实本周热榜首行，其余人物稳定随机；有搜索或筛选时全部候选稳定随机。
-- `ranked`：使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；只有无搜索和筛选时保留首行热榜框选。
+- `discovery`：无搜索和筛选时突出一个由上一周决定的 Top N 首行，其余人物稳定随机；上一周对当前版本全员为零时，首行回退本周 Top N。有搜索或筛选时全部候选稳定随机。
+- `ranked`：始终使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；无搜索和筛选时把同一组上周（或本周回退）Top N 置于第 0 行，剩余人物继续按本周完整排序。
 
-该能力不是独立排行榜，也不是服务端排序。它只消费 applause 的轻量周榜快照，不增加 Gallery 专用 API、不轮询、不把排序结果写入存储，也不让 POST 确认计数或乐观计数改变当前列表顺序。
+该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：快照含本周全量计数，以及服务端按版本预先裁剪的最多 7 位首行人物。不新增 Gallery 专用请求、不轮询、不把排序结果写入存储。
 
 ## 2. 术语
 
 - **候选集**：只经过搜索、性别、世界、境界、势力和收藏裁剪的人物数组。
 - **最终数组**：候选集经过 `discovery` 或 `ranked` 策略后的唯一人物顺序。可见卡片和 modal 前后人物序列必须共用它。
 - **允许热榜首行**：`isFilteredView === false`。版本、立绘偏好和 modal 状态不参与判断。
-- **完整周榜快照**：`/api/v1/characters/applause/rankings/weekly`，或更新的完整 `/rankings` 周维度，一次性验证后发布的 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整快照。
-- **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数，不是固定 Top N。
+- **完整本周 Map**：`/api/v1/characters/applause/rankings/weekly` 一次性验证后发布的本周 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整本周 Map。
+- **resolved featured Top**：服务端针对一个版本的最终首行候选，状态为 `ready` 或 `unavailable`。`ready` 时包含来源、weekId 与最多 7 位人物：上一周该版本任一人物有点赞时来源为 `previous`；全员为零或字段不存在时来源为 `current`，并使用本周 Top 7。它不是客户端从全站 Top 7 再过滤得到的近似值。`unavailable` 不是“全员为零”，不能触发本周回退。
+- **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数；首行人数为 `min(列数, 7, 候选数)`，不是固定设备断点。
 - **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由 CSS token `--featured-row-chrome-block-size` 定义。
 
 ## 3. 状态模型
@@ -31,16 +32,18 @@
 | --- | --- | --- | --- | --- |
 | `discovery` | 无 | seed 尚未就绪 | 暂不输出人物 | SSR 单行响应式骨架 |
 | `discovery` | 无 | 周榜 loading 或列数未知 | seed 就绪后展示稳定随机候选 | 单行骨架，无框和标签 |
-| `discovery` | 无 | 完整周榜与列数 ready | 热榜 Top N + 去重后的稳定随机尾部 | 普通第 0 行，整行框选 |
+| `discovery` | 无 | 完整周榜与列数 ready | resolved Top N + 去重后的稳定随机尾部 | 普通第 0 行，整行框选 |
 | `discovery` | 有 | 任意 | 全部候选稳定随机 | 不渲染骨架、框或标签 |
 | `ranked` | 无 | 周榜 loading | 保留稳定随机候选，不应用半套排序 | 单行骨架 |
-| `ranked` | 无 | 周榜 ready、列数未知 | 完整 ranked 数组 | 单行骨架，测量后框选第 0 行 |
-| `ranked` | 无 | 周榜与列数 ready | 完整 ranked 数组 | 整行框选 |
+| `ranked` | 无 | 周榜 ready、列数未知 | resolved Top N + 去重后的本周 ranked 尾部 | 单行骨架，测量后框选第 0 行 |
+| `ranked` | 无 | 周榜与列数 ready | resolved Top N + 去重后的本周 ranked 尾部 | 整行框选 |
 | `ranked` | 有 | 周榜 idle/loading | 稳定随机候选，不应用半套排序 | 不渲染骨架、框或标签 |
 | `ranked` | 有 | 周榜 ready | 完整 ranked 数组 | 不框选 |
-| 任意 | 任意 | failed / 不完整 | 稳定随机降级 | 不渲染骨架、框或标签 |
+| `discovery` | 无 | featured 无法读取、本周可用 | 稳定随机 | 不渲染骨架、框或标签 |
+| `ranked` | 无 | featured 无法读取、本周可用 | 完整本周 ranked 数组 | 不渲染骨架、框或标签；仅 toast 一次 |
+| 任意 | 任意 | 本周 failed / 不完整 | 稳定随机降级 | 不渲染骨架、框或标签 |
 
-失败时 `ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。
+本周失败时，`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。只有 featured 读取失败时，本周 `ranked` 仍然是已完成排序。
 
 ## 4. 数据流与模块边界
 
@@ -50,7 +53,7 @@ CharacterData
      -> filterCharacters
      -> candidates + isFilteredView + orderMode
   -> useGalleryOrdering
-     -> document seed + weekly snapshot + measured columns
+     -> document seed + current-week snapshot + resolved featured Top + measured columns
      -> orderGalleryCharacters
      -> final characters + featuredRow
   -> VirtualizedCharacterGrid
@@ -65,7 +68,7 @@ CharacterData
 | --- | --- |
 | `src/domain/characterSearch.ts` | 构建可缓存的全文搜索文本，并计算现有搜索相关性层级 |
 | `src/domain/filterCharacters.ts` | 只裁剪候选，不排序 |
-| `src/domain/galleryOrdering.ts` | 稳定随机、完整快照验证、热榜抽取和 ranked comparator |
+| `src/domain/galleryOrdering.ts` | 稳定随机、完整快照验证、resolved Top 注入、去重和 ranked comparator |
 | `src/components/gallery/documentShuffleSeed.ts` | 在真实 `Document` 上创建并保存一次 uint32 seed |
 | `src/components/gallery/useGalleryOrdering.ts` | 连接 SSR/client seed、周榜快照、列数和纯排序模型 |
 | `src/components/gallery/useGalleryFilters.ts` | 管理 URL、modal background search、候选集与活跃筛选判断 |
@@ -124,7 +127,7 @@ filter 阶段只判断是否匹配；只有 `ranked` comparator 读取相关性�
 
 ### 6.3 周榜与最终 tie-break
 
-热榜首行和 ranked 的周榜部分都使用：
+本周 `ranked` 与服务端生成的每版本 Top 7 都使用：
 
 ```text
 weekCount 降序
@@ -133,18 +136,18 @@ weekCount 降序
 → characterId 升序
 ```
 
-`ranked` 在它之前增加搜索相关性。零赞是合法值，会继续按境界、中文名和 ID 补满实际一行。
+`ranked` 在它之前增加搜索相关性。上一周按当前版本全员为零时，服务端改用同一规则从本周选出 Top 7；否则上一周的零赞仍是合法值，会继续按境界、中文名和 ID 补满实际一行。
 
 ## 7. 周榜加载、失败与重试
 
-Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`；搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
+Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`；同一次响应原子包含本周全量排序依据和每版本 featured Top 状态。搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
 
-失败后的规则分两类：
+本周读取失败后的规则分两类：
 
 - malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架并稳定随机降级；不会后台自动重试。用户显式重新开启 ranked 可以再次调用 `ensureWeeklyRanking()`。
 - `429`、WAF `403`、`503` 或其他服务冷却：排序按钮不能绕过读取或服务 cooldown。只有 cooldown 到期后的新显式操作、重新挂载或完整页面加载才可能真正发出请求。
 
-按钮在失败状态仍可关闭；如果 ranked 意图保留，显示“本周热度暂不可用”。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算排序/徽标；无基线时不修改完整周榜 Map。
+若本周完整 Map 成功、但每版本 featured Top 不能完整验证，不能把它当成“上一周全零”：`ranked` 保持本周完整排序但移除首行，且每个 document / 自然周最多一次 toast“上周 Top N 暂不可用，已按本周排序”；`discovery` 安静地显示稳定随机。已成功取得的同周 featured Top 在后台刷新失败时保留到周边界，不再次 toast。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；若 featured 来源为 `current`，同样立即重算本周 Top N，来源为 `previous` 则保持历史快照不变。
 
 人物 modal 打开时，Gallery 使用打开瞬间的周榜快照冻结背景排序与前后人物序列。期间较新的 weekly/full 快照仍可立即更新 modal 内徽标，但只能在 modal 关闭后原子应用到 Gallery 顺序，且不能改写滚动位置。
 
@@ -156,7 +159,7 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 
 1. **seed pending（SSR/hydration）**：服务端不知道 document seed，只输出首行骨架，不输出随机人物尾部。
 2. **columns pending**：客户端已有 seed 后可以显示稳定随机尾部；网格尚未测得精确列数时继续显示响应式单行骨架。
-3. **measured**：网格报告实际列数，骨架数量、人物分行和热榜 Top N 全部使用该列数。
+3. **measured**：网格报告实际列数，骨架数量、人物分行和 Top N 全部使用 `min(列数, 7)` 的同一上限。
 
 未测量骨架当前渲染 8 个 inert placeholder。CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。若未来 shell 最大列数超过 8，必须一起更新常量和 SSR 回归测试。
 
@@ -183,14 +186,14 @@ ready 热榜首行是普通第 0 行，不是独立 section、sticky 区或额�
 
 - 一个连续长方形框包住整行，不给单卡加热榜边框。
 - 使用低饱和暖金、轻内描边和既有墨绿黑背景。
-- `Flame + 本周热榜` 嵌入上边框，不增加独立标题行。
+- `Flame + 上周 Top N` 或 `Flame + 本周 Top N` 嵌入上边框，不增加独立标题行；名称必须与 resolved source 一致。
 - 不使用热榜渐变、动画、强发光或 sticky。
 - featured chrome 的 block 空间进入虚拟行几何，inline 方向可以克制地超出卡片边缘。
 
 无障碍约束：
 
-- ready 行使用一个 `role="group"`，名称为 `本周热榜，共 N 位人物`。
-- 可见的 `Flame + 本周热榜` 标签 `aria-hidden="true"`，避免与 group 名称重复播报。
+- ready 行使用一个 `role="group"`，名称为 `上周 Top N，共 N 位人物` 或 `本周 Top N，共 N 位人物`。
+- 可见的 `Flame + 上周 Top N` / `本周 Top N` 标签 `aria-hidden="true"`，避免与 group 名称重复播报。
 - loading 行整体 `aria-hidden="true"`，人物列表在此期间设置 `aria-busy="true"`。
 - 排序按钮保持 `role="switch"`、稳定名称“按相关性、本周热度、境界和中文名排序”和 Flame 图标。
 

@@ -2,9 +2,11 @@
 
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store-contract';
+import type { VersionKey } from '../../config/versions';
 import type { CharacterRecord } from '../../domain/character';
 import {
   orderGalleryCharacters,
+  type GalleryFeaturedTop,
   type GalleryOrderMode,
   type GalleryOrderingResult,
 } from '../../domain/galleryOrdering';
@@ -12,6 +14,7 @@ import { getOrCreateDocumentShuffleSeed } from './documentShuffleSeed';
 
 type UseGalleryOrderingInput = {
   candidates: readonly CharacterRecord[];
+  version: VersionKey;
   query: string;
   mode: GalleryOrderMode;
   weeklyRanking: ApplauseWeeklyRankingSnapshot;
@@ -53,6 +56,7 @@ export function useRetainedWeeklyRanking(
 
 export function useGalleryOrdering({
   candidates,
+  version,
   query,
   mode,
   weeklyRanking,
@@ -81,11 +85,21 @@ export function useGalleryOrdering({
       };
     }
 
+    const featuredTop = orderingWeeklyRanking.featuredTopByVersion?.[version];
+    const galleryFeaturedTop: GalleryFeaturedTop | undefined = featuredTop?.state === 'ready'
+      ? {
+        state: 'ready',
+        source: featuredTop.source,
+        characterIds: featuredTop.characters.map(({ characterId }) => characterId),
+      }
+      : featuredTop;
+
     return orderGalleryCharacters(candidates, {
       mode,
       query,
       shuffleSeed,
       weeklyRanking: orderingWeeklyRanking,
+      featuredTop: galleryFeaturedTop,
       featuredColumnCount,
       featureEnabled,
     });
@@ -97,5 +111,6 @@ export function useGalleryOrdering({
     query,
     shuffleSeed,
     orderingWeeklyRanking,
+    version,
   ]);
 }

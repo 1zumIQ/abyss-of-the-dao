@@ -1,3 +1,7 @@
+import {
+  APPLAUSE_FEATURED_TOP_LIMIT,
+  type ApplauseFeaturedTopSource,
+} from '../applause/contracts';
 import { realmSortWeight, type CharacterRecord } from './character';
 import { characterSearchRelevance } from './characterSearch';
 
@@ -8,15 +12,28 @@ export interface WeeklyRanking {
   counts?: ReadonlyMap<number, number>;
 }
 
+export type WeeklySortableCharacter = Pick<CharacterRecord, 'id' | 'name' | 'realmTier'>;
+
+export type GalleryFeaturedTop =
+  | {
+    state: 'ready';
+    source: ApplauseFeaturedTopSource;
+    characterIds: readonly number[];
+  }
+  | {
+    state: 'unavailable';
+  };
+
 export type GalleryFeaturedRow =
   | { state: 'loading' }
-  | { state: 'ready'; count: number };
+  | { state: 'ready'; count: number; source: ApplauseFeaturedTopSource };
 
 export interface GalleryOrderingOptions {
   mode: GalleryOrderMode;
   query: string;
   shuffleSeed: number;
   weeklyRanking: WeeklyRanking;
+  featuredTop?: GalleryFeaturedTop;
   featuredColumnCount?: number;
   featureEnabled: boolean;
 }
@@ -68,9 +85,9 @@ function completeWeeklyCounts(
     : undefined;
 }
 
-function compareWeekly(
-  a: CharacterRecord,
-  b: CharacterRecord,
+export function compareWeeklyCharacters(
+  a: WeeklySortableCharacter,
+  b: WeeklySortableCharacter,
   weeklyCounts: ReadonlyMap<number, number>,
 ): number {
   const countA = weeklyCounts.get(a.id)!;
@@ -83,6 +100,17 @@ function compareWeekly(
   const nameDelta = a.name.localeCompare(b.name, 'zh-CN');
   if (nameDelta !== 0) return nameDelta;
   return a.id - b.id;
+}
+
+export function selectTopWeeklyCharacters<T extends WeeklySortableCharacter>(
+  characters: readonly T[],
+  weeklyCounts: ReadonlyMap<number, number>,
+  limit: number,
+): T[] {
+  if (!Number.isSafeInteger(limit) || limit <= 0) return [];
+  return [...characters]
+    .sort((a, b) => compareWeeklyCharacters(a, b, weeklyCounts))
+    .slice(0, limit);
 }
 
 function rankedOrder(
@@ -98,12 +126,37 @@ function rankedOrder(
   return [...characters].sort((a, b) => {
     const relevanceDelta = relevance.get(a)! - relevance.get(b)!;
     if (relevanceDelta !== 0) return relevanceDelta;
-    return compareWeekly(a, b, weeklyCounts);
+    return compareWeeklyCharacters(a, b, weeklyCounts);
   });
 }
 
 function isKnownColumnCount(value: number | undefined): value is number {
   return Number.isSafeInteger(value) && (value ?? 0) > 0;
+}
+
+function resolveFeaturedCharacters(
+  candidates: readonly CharacterRecord[],
+  weeklyCounts: ReadonlyMap<number, number>,
+  featuredTop: GalleryFeaturedTop | undefined,
+  count: number,
+): CharacterRecord[] {
+  if (featuredTop?.state !== 'ready') return [];
+
+  if (featuredTop.source === 'current') {
+    return selectTopWeeklyCharacters(candidates, weeklyCounts, count);
+  }
+
+  const candidatesById = new Map(candidates.map((character) => [character.id, character]));
+  const featuredCharacters: CharacterRecord[] = [];
+  const seenIds = new Set<number>();
+  for (const characterId of featuredTop.characterIds) {
+    if (featuredCharacters.length >= count || seenIds.has(characterId)) continue;
+    const character = candidatesById.get(characterId);
+    if (!character) continue;
+    seenIds.add(characterId);
+    featuredCharacters.push(character);
+  }
+  return featuredCharacters;
 }
 
 export function orderGalleryCharacters(
@@ -129,37 +182,61 @@ export function orderGalleryCharacters(
     return { characters: randomCharacters, appliedMode: 'random' };
   }
 
-  if (options.mode === 'ranked') {
-    const characters = rankedOrder(candidates, options.query, weeklyCounts);
-    if (!options.featureEnabled) return { characters, appliedMode: 'ranked' };
+  if (!options.featureEnabled) {
+    if (options.mode === 'ranked') {
+      return {
+        characters: rankedOrder(candidates, options.query, weeklyCounts),
+        appliedMode: 'ranked',
+      };
+    }
+    return { characters: randomCharacters, appliedMode: 'random' };
+  }
 
+  const orderedCharacters = options.mode === 'ranked'
+    ? rankedOrder(candidates, options.query, weeklyCounts)
+    : randomCharacters;
+  if (options.featuredTop?.state !== 'ready') {
     return {
-      characters,
-      featuredRow: isKnownColumnCount(options.featuredColumnCount)
-        ? { state: 'ready', count: Math.min(options.featuredColumnCount, characters.length) }
-        : { state: 'loading' },
-      appliedMode: 'ranked',
+      characters: orderedCharacters,
+      appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
     };
   }
 
   if (!isKnownColumnCount(options.featuredColumnCount)) {
     return {
-      characters: randomCharacters,
+      characters: orderedCharacters,
       featuredRow: { state: 'loading' },
-      appliedMode: 'random',
+      appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
     };
   }
 
-  const featuredCount = Math.min(options.featuredColumnCount, candidates.length);
-  const featuredCharacters = [...candidates]
-    .sort((a, b) => compareWeekly(a, b, weeklyCounts))
-    .slice(0, featuredCount);
+  const featuredCount = Math.min(
+    options.featuredColumnCount,
+    APPLAUSE_FEATURED_TOP_LIMIT,
+    candidates.length,
+  );
+  const featuredCharacters = resolveFeaturedCharacters(
+    candidates,
+    weeklyCounts,
+    options.featuredTop,
+    featuredCount,
+  );
+  if (featuredCharacters.length === 0) {
+    return {
+      characters: orderedCharacters,
+      appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
+    };
+  }
   const featuredIds = new Set(featuredCharacters.map((character) => character.id));
-  const randomTail = randomCharacters.filter((character) => !featuredIds.has(character.id));
+  const tail = orderedCharacters.filter((character) => !featuredIds.has(character.id));
 
   return {
-    characters: [...featuredCharacters, ...randomTail],
-    featuredRow: { state: 'ready', count: featuredCount },
-    appliedMode: 'random',
+    characters: [...featuredCharacters, ...tail],
+    featuredRow: {
+      state: 'ready',
+      count: featuredCharacters.length,
+      source: options.featuredTop.source,
+    },
+    appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
   };
 }

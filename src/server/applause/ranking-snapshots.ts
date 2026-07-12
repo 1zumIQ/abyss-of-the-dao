@@ -7,8 +7,12 @@ import {
   type ApplauseRankingResponse,
   type ApplauseWeeklyResponse,
 } from '../../applause/contracts';
-import { getBeijingPeriods } from '../../applause/periods';
+import { getBeijingPeriods, getPreviousBeijingWeekId } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
+import {
+  resolveFeaturedTopByVersion,
+  unavailableFeaturedTopByVersion,
+} from './featured-top';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import type { ApplauseRepository } from './store';
 
@@ -38,21 +42,6 @@ function requireValidAsOf(asOf: Date): ApplausePeriods {
 
 function fullFlightKey(periods: ApplausePeriods): string {
   return `full:${periods.day}:${periods.week}:${periods.month}:${periods.year}`;
-}
-
-export function projectApplauseWeeklySnapshot(
-  snapshot: ApplauseRankingResponse,
-): ApplauseWeeklyResponse {
-  return {
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    asOf: snapshot.asOf,
-    timezone: 'Asia/Shanghai',
-    periods: { week: snapshot.periods.week },
-    characters: snapshot.characters.map(({ characterId, counts }) => ({
-      characterId,
-      week: counts.week,
-    })),
-  };
 }
 
 export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots {
@@ -112,40 +101,29 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     }
   }
 
-  private async projectVisibleFullFlight(
-    periods: ApplausePeriods,
-  ): Promise<ApplauseWeeklyResponse | undefined> {
-    const fullFlight = this.fullFlights.get(fullFlightKey(periods));
-    if (!fullFlight) return undefined;
-
-    try {
-      return projectApplauseWeeklySnapshot(await fullFlight);
-    } catch {
-      // A lightweight weekly read can still succeed when the full read fails.
-      return undefined;
-    }
-  }
-
   readWeekly(asOf: Date): Promise<ApplauseWeeklyResponse> {
     const periods = requireValidAsOf(asOf);
     return this.singleflight(this.weeklyFlights, periods.week, async () => {
       const weekly = await this.getWeeklyCache(periods.week);
       if (weekly) return weekly;
 
-      const projectedFlight = await this.projectVisibleFullFlight(periods);
-      if (projectedFlight) return projectedFlight;
-
-      const full = await this.getFullCache(periods);
-      if (full) {
-        const projection = projectApplauseWeeklySnapshot(full);
-        this.scheduleCacheWrites(() => this.cache.setWeekly(projection));
-        return projection;
+      const previousWeekId = getPreviousBeijingWeekId(asOf);
+      const weeks = await this.repository.readWeeklyRankingPair(
+        ACTIVE_CHARACTER_IDS,
+        periods.week,
+        previousWeekId,
+      );
+      let featuredTopByVersion = unavailableFeaturedTopByVersion();
+      try {
+        featuredTopByVersion = await resolveFeaturedTopByVersion({
+          currentWeekId: periods.week,
+          previousWeekId,
+          currentCounts: weeks.current,
+          previousCounts: weeks.previous,
+        });
+      } catch {
+        // Historical Top N is optional. Current-week rankings remain authoritative.
       }
-
-      const lateProjectedFlight = await this.projectVisibleFullFlight(periods);
-      if (lateProjectedFlight) return lateProjectedFlight;
-
-      const weeks = await this.repository.readWeeklyRankings(ACTIVE_CHARACTER_IDS, periods.week);
       const snapshot: ApplauseWeeklyResponse = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
@@ -153,8 +131,9 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
         periods: { week: periods.week },
         characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
           characterId,
-          week: requireSnapshotValue(weeks, characterId),
+          week: requireSnapshotValue(weeks.current, characterId),
         })),
+        featuredTopByVersion,
       };
       this.scheduleCacheWrites(() => this.cache.setWeekly(snapshot));
       return snapshot;
@@ -178,10 +157,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
           counts: requireSnapshotValue<ApplauseCounts>(rankings, characterId),
         })),
       };
-      this.scheduleCacheWrites(
-        () => this.cache.setFull(snapshot),
-        () => this.cache.setWeekly(projectApplauseWeeklySnapshot(snapshot)),
-      );
+      this.scheduleCacheWrites(() => this.cache.setFull(snapshot));
       return snapshot;
     });
   }

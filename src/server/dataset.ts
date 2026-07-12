@@ -11,7 +11,7 @@ import {
   type DatasetLoreFile,
   type DatasetLoreIndex,
 } from '../gen/datasets/manifest';
-import type { CharacterRecord } from '../domain/character';
+import { REALM_TIERS, type CharacterRecord } from '../domain/character';
 import { FORTUNE_CATEGORIES } from '../domain/fortune';
 
 export function requireConcreteVersion(value: unknown): VersionKey {
@@ -80,7 +80,8 @@ function isDatasetIndexEntry(value: unknown): value is DatasetIndex['characters'
     Number.isSafeInteger(entry.id) &&
     typeof entry.name === 'string' &&
     Array.isArray(entry.aliases) &&
-    entry.aliases.every((alias) => typeof alias === 'string')
+    entry.aliases.every((alias) => typeof alias === 'string') &&
+    REALM_TIERS.includes(entry.realmTier as (typeof REALM_TIERS)[number])
   );
 }
 

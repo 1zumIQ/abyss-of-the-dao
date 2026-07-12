@@ -53,12 +53,13 @@ type CharacterGridRow = {
 };
 
 type GridRow = LoadingGridRow | CharacterGridRow;
+type ReadyFeaturedRow = Extract<GalleryFeaturedRow, { state: 'ready' }>;
 
 interface CharacterRowGridProps {
   row: GridRow;
   columns: number;
   columnsMeasured: boolean;
-  featuredCount?: number;
+  featuredRow?: ReadyFeaturedRow;
   version: VersionKey;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
@@ -171,13 +172,13 @@ function buildGridRows(
     : characterRows;
 }
 
-function resolveFeaturedCountForRow(
+function resolveFeaturedRowForRow(
   row: GridRow,
   featuredRow: GalleryFeaturedRow | undefined,
-): number | undefined {
+): ReadyFeaturedRow | undefined {
   if (row.kind !== 'characters' || row.characterRowIndex !== 0) return undefined;
   if (featuredRow?.state !== 'ready' || featuredRow.count <= 0) return undefined;
-  return featuredRow.count;
+  return featuredRow;
 }
 
 function isFeaturedCharacterRow(
@@ -191,10 +192,17 @@ function isFeaturedCharacterRow(
   );
 }
 
-function FeaturedRowMarker() {
+function featuredRowLabel(source: ReadyFeaturedRow['source'], count: number): string {
+  return source === 'previous' ? `上周 Top ${count}` : `本周 Top ${count}`;
+}
+
+function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 'count'>) {
   return (
     <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
       <Flame aria-hidden="true" />
+      <span className="c-character-virtual-grid__featured-label-text">
+        {featuredRowLabel(source, count)}
+      </span>
     </span>
   );
 }
@@ -203,7 +211,7 @@ function CharacterRowGrid({
   row,
   columns,
   columnsMeasured,
-  featuredCount,
+  featuredRow,
   version,
   favoriteNames,
   onToggleFavorite,
@@ -215,9 +223,12 @@ function CharacterRowGrid({
   const isLoading = row.kind === 'loading';
   const characters = isLoading ? [] : row.characters;
   const confirmedFeaturedCount = !isLoading
-    ? Math.min(Math.max(featuredCount ?? 0, 0), characters.length)
+    ? Math.min(Math.max(featuredRow?.count ?? 0, 0), characters.length)
     : 0;
   const isFeatured = confirmedFeaturedCount > 0;
+  const featuredLabel = featuredRow
+    ? featuredRowLabel(featuredRow.source, confirmedFeaturedCount)
+    : '';
   const className = [
     'c-character-virtual-grid__row-grid',
     isLoading ? 'c-character-virtual-grid__row-grid--loading' : '',
@@ -229,10 +240,12 @@ function CharacterRowGrid({
     <div
       className={className}
       role={isFeatured ? 'group' : undefined}
-      aria-label={isFeatured ? `本周热榜，共 ${confirmedFeaturedCount} 位人物` : undefined}
+      aria-label={isFeatured ? `${featuredLabel}，共 ${confirmedFeaturedCount} 位人物` : undefined}
       aria-hidden={isLoading ? 'true' : undefined}
     >
-      {isFeatured ? <FeaturedRowMarker /> : null}
+      {isFeatured && featuredRow ? (
+        <FeaturedRowMarker source={featuredRow.source} count={confirmedFeaturedCount} />
+      ) : null}
 
       {isLoading
         ? Array.from({
@@ -425,7 +438,7 @@ export function VirtualizedCharacterGrid({
               row={row}
               columns={metrics.columns}
               columnsMeasured={columnsMeasured}
-              featuredCount={resolveFeaturedCountForRow(row, featuredRow)}
+              featuredRow={resolveFeaturedRowForRow(row, featuredRow)}
               version={version}
               favoriteNames={favoriteNames}
               onToggleFavorite={onToggleFavorite}
@@ -470,7 +483,7 @@ export function VirtualizedCharacterGrid({
                 row={row}
                 columns={metrics.columns}
                 columnsMeasured={columnsMeasured}
-                featuredCount={resolveFeaturedCountForRow(row, featuredRow)}
+                featuredRow={resolveFeaturedRowForRow(row, featuredRow)}
                 version={version}
                 favoriteNames={favoriteNames}
                 onToggleFavorite={onToggleFavorite}

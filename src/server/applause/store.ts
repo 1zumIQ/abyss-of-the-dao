@@ -45,7 +45,7 @@ const UNKNOWN_SOURCE_LIMITS = {
   delta24h: 5_000,
 } as const;
 
-type ApplauseRedis = Pick<Redis, 'hmget'>;
+type ApplauseRedis = Pick<Redis, 'hmget' | 'pipeline'>;
 type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 
 export class ApplauseStorageError extends Error {
@@ -130,6 +130,12 @@ type FingerprintDenial = ApplauseQuotaSnapshot & {
 
 export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
 
+export type ApplauseWeeklyRankingPair = {
+  current: Map<number, number>;
+  /** Omitted when the historical command itself was unavailable or invalid. */
+  previous?: Map<number, number>;
+};
+
 export type ApplauseQuotaSnapshot = {
   appliedDelta: number;
   redisNowMs: number;
@@ -151,6 +157,11 @@ export type ApplauseWriteContext = {
 
 export interface ApplauseRepository {
   readWeeklyRankings(characterIds: readonly number[], weekId: string): Promise<Map<number, number>>;
+  readWeeklyRankingPair(
+    characterIds: readonly number[],
+    currentWeekId: string,
+    previousWeekId: string,
+  ): Promise<ApplauseWeeklyRankingPair>;
   readRankings(
     characterIds: readonly number[],
     periods: ApplausePeriods,
@@ -226,6 +237,22 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     }
   }
 
+  private weeklyCountsFromResult(
+    characterIds: readonly number[],
+    fields: readonly string[],
+    result: unknown,
+  ): Map<number, number> {
+    if (result !== null && (typeof result !== 'object' || Array.isArray(result))) {
+      throw new ApplauseStorageError();
+    }
+    const hash = result as Record<string, unknown> | null;
+    const weeks = new Map<number, number>();
+    for (let index = 0; index < characterIds.length; index += 1) {
+      weeks.set(characterIds[index], parseStoredCount(hash?.[fields[index]] ?? null));
+    }
+    return weeks;
+  }
+
   async readWeeklyRankings(
     characterIds: readonly number[],
     weekId: string,
@@ -238,11 +265,54 @@ export class UpstashApplauseRepository implements ApplauseRepository {
           this.keyspace.counts,
           ...fields,
         );
-      const weeks = new Map<number, number>();
-      for (let index = 0; index < characterIds.length; index += 1) {
-        weeks.set(characterIds[index], parseStoredCount(result?.[fields[index]] ?? null));
+      return this.weeklyCountsFromResult(characterIds, fields, result);
+    }, this.runRankingReadOperation);
+  }
+
+  async readWeeklyRankingPair(
+    characterIds: readonly number[],
+    currentWeekId: string,
+    previousWeekId: string,
+  ): Promise<ApplauseWeeklyRankingPair> {
+    return this.execute(async () => {
+      if (characterIds.length === 0) {
+        return { current: new Map(), previous: new Map() };
       }
-      return weeks;
+
+      const currentFields = characterIds.map((characterId) => (
+        getApplauseWeekField(characterId, currentWeekId)
+      ));
+      const previousFields = characterIds.map((characterId) => (
+        getApplauseWeekField(characterId, previousWeekId)
+      ));
+      const responses = await this.redis.pipeline()
+        .hmget<Record<string, unknown>>(this.keyspace.counts, ...currentFields)
+        .hmget<Record<string, unknown>>(this.keyspace.counts, ...previousFields)
+        .exec({ keepErrors: true });
+      const [currentResponse, previousResponse] = responses;
+      if (!currentResponse || !previousResponse) throw new ApplauseStorageError();
+      if (currentResponse.error) throw new ApplauseStorageError({ opensCircuit: false });
+
+      const current = this.weeklyCountsFromResult(
+        characterIds,
+        currentFields,
+        currentResponse.result,
+      );
+      let previous: Map<number, number> | undefined;
+      if (!previousResponse.error) {
+        try {
+          previous = this.weeklyCountsFromResult(
+            characterIds,
+            previousFields,
+            previousResponse.result,
+          );
+        } catch {
+          // Historical data is decorative: an invalid snapshot must not turn a
+          // valid current-week ranking into a failed request or a current-week fallback.
+          previous = undefined;
+        }
+      }
+      return { current, ...(previous ? { previous } : {}) };
     }, this.runRankingReadOperation);
   }
 

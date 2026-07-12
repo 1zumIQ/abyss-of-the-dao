@@ -5,6 +5,7 @@ import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '../applause/contracts';
 import { formatFullApplauseCount } from '../applause/display';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
+import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 
@@ -45,15 +46,28 @@ function createTimedWeeklyStore(): {
   const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
   const fetchMock = jest.fn(async () => {
     const asOf = new Date(wallStart + mono).toISOString();
+    const weekId = getBeijingPeriods(new Date(asOf)).week;
     return new Response(JSON.stringify({
       schemaVersion: 1,
       asOf,
       timezone: 'Asia/Shanghai',
-      periods: { week: getBeijingPeriods(new Date(asOf)).week },
+      periods: { week: weekId },
       characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
         characterId: character.characterId,
         week: index === 0 ? 10 : 0,
       })),
+      featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+        version,
+        {
+          state: 'ready',
+          source: 'current',
+          weekId,
+          characters: [{
+            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+            week: 10,
+          }],
+        },
+      ])),
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
