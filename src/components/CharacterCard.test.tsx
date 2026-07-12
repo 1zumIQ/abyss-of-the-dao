@@ -40,7 +40,7 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 
-  it('uses a gallery-only bookmark marker while keeping applause compact', () => {
+  it('keeps gallery rank and applause as separate compact surfaces', () => {
     render(
       <CharacterCard
         character={character}
@@ -63,8 +63,14 @@ describe('CharacterCard', () => {
     expect(applauseButton).toHaveClass(
       'c-character-action-button',
       'c-character-action-button--compact',
-      'c-character-card__applause',
+      'c-applause-button',
     );
+    expect(applauseButton.querySelector('.c-applause-rank-badge')).not.toBeInTheDocument();
+
+    const rankBadge = screen.getByRole('img', { name: '排名加载中' });
+    expect(rankBadge).toHaveClass('c-character-card__rank-badge');
+    expect(rankBadge.querySelector('.c-applause-rank-badge')).toBeInTheDocument();
+    expect(rankBadge.parentElement).toHaveClass('c-character-card__applause-actions');
   });
 
   it('fills the gallery bookmark marker when the character is collected', () => {

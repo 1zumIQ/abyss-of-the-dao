@@ -10,6 +10,7 @@ import type { VersionKey } from '../config/versions';
 import { FavoriteButton } from './FavoriteButton';
 import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 import { ApplauseButton } from './ApplauseButton';
+import { CharacterCardRankBadge } from './CharacterCardRankBadge';
 
 export type CharacterPrefetchTrigger = 'viewport' | 'intent';
 
@@ -118,11 +119,10 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
           </div>
         </div>
       </Link>
-      <ApplauseButton
-        character={character}
-        size="compact"
-        className="c-character-card__applause"
-      />
+      <div className="c-character-card__applause-actions">
+        <CharacterCardRankBadge characterId={character.id} />
+        <ApplauseButton character={character} size="compact" />
+      </div>
       <FavoriteButton
         characterName={character.name}
         favorite={favorite}
