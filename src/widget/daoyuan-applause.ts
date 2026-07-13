@@ -722,8 +722,8 @@ function resolveConfig(element: HTMLElement): {
 } {
   const appOrigin = normalizeOrigin(
     element.getAttribute('app-origin')
-      ?? findScriptAppOrigin()
-      ?? DEFAULT_APP_ORIGIN,
+    ?? findScriptAppOrigin()
+    ?? DEFAULT_APP_ORIGIN,
   ) ?? DEFAULT_APP_ORIGIN;
   const characterId = element.getAttribute('character-id')?.trim() || undefined;
   const version = normalizeVersionKey(element.getAttribute('version')) ?? DEFAULT_VERSION_KEY;
@@ -800,6 +800,17 @@ function createInstanceId(): string {
 }
 
 async function boot(): Promise<void> {
+  const isLocalMode =
+    document.currentScript?.hasAttribute('data-local-mode') === true
+    || document.querySelector(
+      'script[data-daoyuan-applause][data-local-mode]',
+    ) !== null;
+
+  if (isLocalMode) {
+    registerDaoyuanApplauseElement();
+    return;
+  }
+
   const parentWindow = findAccessibleParentTavernWindow(window);
   if (!parentWindow) {
     registerDaoyuanApplauseElement();
