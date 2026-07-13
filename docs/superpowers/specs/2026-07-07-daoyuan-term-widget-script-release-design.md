@@ -331,10 +331,13 @@ pnpm release:script:prod
 The convenience commands run:
 
 ```text
+production clean-worktree preflight
 pnpm build:data
 pnpm build:script
 pnpm publish:script ...
 ```
+
+For production convenience releases, the clean-worktree requirement applies before any build step. After that preflight passes, the wrapper may invoke `publish:script --allow-dirty` because `build:data` can update tracked generated datasets. This internal handoff does not weaken direct `publish:script --channel prod`: direct production publishes still require a clean worktree unless the operator explicitly passes `--allow-dirty`.
 
 `publish:script` uploads from the generated `public/scripts` package to R2 and updates the requested channel.
 

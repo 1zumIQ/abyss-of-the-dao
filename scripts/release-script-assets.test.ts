@@ -72,4 +72,70 @@ describe('releaseScriptAssets', () => {
       '[release:script] purge: skipped',
     ]);
   });
+
+  it('checks production cleanliness before building and allows its generated data changes to publish', async () => {
+    const events: string[] = [];
+    const calls: string[][] = [];
+
+    await releaseScriptAssets({
+      argv: ['--channel', 'prod', '--asset-origin', 'https://cdn.example.com'],
+      getGitStatus: async () => {
+        events.push('git-status');
+        return '';
+      },
+      getGitSha: async () => {
+        events.push('git-sha');
+        return 'a1b2c3d4e5f6';
+      },
+      runPnpm: async (args) => {
+        events.push(args[0]);
+        calls.push(args);
+      },
+      now: () => new Date('2026-07-07T15:30:22.000Z'),
+      log: () => undefined,
+    });
+
+    expect(events).toEqual([
+      'git-status',
+      'git-sha',
+      'build:data',
+      'build:script',
+      'publish:script',
+    ]);
+    expect(calls[2]).toEqual(expect.arrayContaining(['publish:script', '--allow-dirty']));
+  });
+
+  it('rejects a dirty production worktree before running any build step', async () => {
+    const runPnpm = jest.fn(async () => ({}));
+    const getGitSha = jest.fn(async () => 'a1b2c3d4e5f6');
+
+    await expect(releaseScriptAssets({
+      argv: ['--channel', 'prod'],
+      getGitStatus: async () => ' M src/widget/example.ts',
+      getGitSha,
+      runPnpm,
+    })).rejects.toThrow('Production script release requires a clean Git worktree before building');
+
+    expect(getGitSha).not.toHaveBeenCalled();
+    expect(runPnpm).not.toHaveBeenCalled();
+  });
+
+  it('keeps the explicit dirty-production override', async () => {
+    const getGitStatus = jest.fn(async () => ' M src/widget/example.ts');
+    const calls: string[][] = [];
+
+    await releaseScriptAssets({
+      argv: ['--channel', 'prod', '--allow-dirty'],
+      getGitStatus,
+      getGitSha: async () => 'a1b2c3d4e5f6',
+      runPnpm: async (args) => {
+        calls.push(args);
+      },
+      now: () => new Date('2026-07-07T15:30:22.000Z'),
+      log: () => undefined,
+    });
+
+    expect(getGitStatus).not.toHaveBeenCalled();
+    expect(calls[2]).toEqual(expect.arrayContaining(['publish:script', '--allow-dirty']));
+  });
 });
