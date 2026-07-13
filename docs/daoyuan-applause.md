@@ -96,8 +96,17 @@
   type="module"
   src="https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/daoyuan-applause.min.js"
   data-daoyuan-applause
-  data-app-origin="https://your-preview-daoyuan-origin.example"
+  data-app-origin="https://preview.example.com"
 ></script>
+
+<daoyuan-applause
+  character-id="2"
+  version="v52"
+  loading="lazy"
+  aria-label="为林若悠点赞"
+>
+  <span aria-hidden="true">👏 点赞</span>
+</daoyuan-applause>
 ```
 
 `app-origin` 也可以写在组件自身，但组件属性优先于脚本上的 `data-app-origin`：
@@ -105,7 +114,7 @@
 ```html
 <daoyuan-applause
   character-id="2"
-  app-origin="https://your-preview-daoyuan-origin.example"
+  app-origin="https://preview.example.com"
 >
   <span aria-hidden="true">👏</span>
 </daoyuan-applause>
