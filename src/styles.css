@@ -8324,11 +8324,11 @@ img {
 }
 
 .c-auth-dialog__content--prompt {
-  --auth-prompt-accent: #98b6a1;
-  --auth-prompt-accent-strong: #a8c1af;
-  --auth-prompt-accent-ink: #102017;
-  --auth-prompt-border: rgba(233, 240, 235, 0.13);
-  --auth-prompt-surface: #161c19;
+  --auth-prompt-accent: var(--gold);
+  --auth-prompt-accent-strong: var(--gold-bright);
+  --auth-prompt-accent-ink: var(--primary-foreground);
+  --auth-prompt-border: rgba(200, 164, 90, 0.24);
+  --auth-prompt-surface: var(--panel);
   display: grid;
   width: min(calc(100vw - 2rem), 22rem);
   justify-items: stretch;
@@ -8383,7 +8383,7 @@ img {
 
 .c-auth-dialog__content--prompt .c-auth-dialog__close:hover {
   border-color: var(--auth-prompt-border);
-  background: rgba(233, 240, 235, 0.06);
+  background: rgba(242, 234, 216, 0.06);
   color: var(--auth-prompt-accent-strong);
 }
 
@@ -8670,9 +8670,9 @@ img {
   gap: 0.5rem;
   padding: 0.625rem 0.75rem;
   border-color: var(--auth-prompt-border);
-  border-left: 0.125rem solid rgba(152, 182, 161, 0.62);
+  border-left: 0.125rem solid rgba(200, 164, 90, 0.68);
   border-radius: 0.5rem;
-  background: rgba(233, 240, 235, 0.035);
+  background: rgba(200, 164, 90, 0.04);
 }
 
 .c-auth-dialog__content--prompt .c-auth-disclosure svg {
@@ -8764,9 +8764,9 @@ img {
   box-sizing: border-box;
   align-self: center;
   place-items: center;
-  border: 0.0625rem solid rgba(152, 182, 161, 0.32);
+  border: 0.0625rem solid rgba(200, 164, 90, 0.32);
   border-radius: 999rem;
-  background: rgba(152, 182, 161, 0.08);
+  background: rgba(200, 164, 90, 0.08);
   color: var(--auth-prompt-accent);
   line-height: 0;
 }
