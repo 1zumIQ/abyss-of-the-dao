@@ -1,6 +1,6 @@
 import { AUTH_PENDING_REDIRECT_STORAGE_KEY, AUTH_SESSION_STORAGE_RESULT_KEY } from '../../auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from './config';
-import { createOAuthRecoveryResponse } from './callback-response';
+import { createOAuthCallbackResponse, createOAuthRecoveryResponse } from './callback-response';
 
 const CONFIG: DiscordOAuthRuntimeConfig = {
   environment: 'development',
@@ -28,5 +28,22 @@ describe('OAuth callback recovery response', () => {
     expect(html).toContain(AUTH_SESSION_STORAGE_RESULT_KEY);
     expect(html).toContain(AUTH_PENDING_REDIRECT_STORAGE_KEY);
     expect(html).not.toContain('INVALID_OAUTH_RESPONSE');
+  });
+
+  it('publishes popup results through the same-origin channel when opener is unavailable', async () => {
+    const response = createOAuthCallbackResponse(CONFIG, {
+      state: 'a'.repeat(32),
+      verifier: 'v'.repeat(48),
+      surface: 'embed',
+      mode: 'popup',
+      returnTo: '/embed/v52/characters/example',
+      requestId: 'b'.repeat(32),
+    }, { ok: true, grant: 'g'.repeat(32) });
+    const html = await response.text();
+
+    expect(html).toContain('new BroadcastChannel');
+    expect(html).toContain('daoyuan:auth-result-channel:v1');
+    expect(html).toContain('b'.repeat(32));
+    expect(html).toContain('window.close()');
   });
 });

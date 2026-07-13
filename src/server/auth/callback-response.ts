@@ -2,6 +2,7 @@ import 'server-only';
 
 import { NextResponse } from 'next/server';
 import {
+  AUTH_RESULT_CHANNEL_NAME,
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
@@ -28,11 +29,38 @@ function safeJson(value: unknown): string {
     .replace(/\u2029/gu, '\\u2029');
 }
 
-function popupScript(message: AuthResultMessage, targetOrigin: string): string {
+function popupScript(
+  message: AuthResultMessage,
+  targetOrigin: string,
+  requestId?: string,
+): string {
+  const channelName = requestId ? safeJson(AUTH_RESULT_CHANNEL_NAME) : 'null';
+  const requestIdValue = requestId ? safeJson(requestId) : 'null';
   return `
     const message = ${safeJson(message)};
-    if (window.opener && !window.opener.closed) {
-      window.opener.postMessage(message, ${safeJson(targetOrigin)});
+    let delivered = false;
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage(message, ${safeJson(targetOrigin)});
+        delivered = true;
+      }
+    } catch {}
+    if (!delivered && ${requestId ? 'true' : 'false'}) {
+      try {
+        const channel = new BroadcastChannel(${channelName});
+        channel.postMessage({
+          schemaVersion: 1,
+          type: 'auth-result',
+          requestId: ${requestIdValue},
+          message,
+        });
+        channel.close();
+        delivered = true;
+      } catch {}
+    }
+    if (delivered) {
+      // COOP or a sandboxed host may remove window.opener after the OAuth hop,
+      // but a script-opened popup can still close itself in most browsers.
       window.close();
     }
     document.documentElement.dataset.complete = 'true';
@@ -126,10 +154,10 @@ export function createOAuthCallbackResponse(
   };
   const title = result.ok ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '连接失败';
   const description = state.mode === 'popup'
-    ? (state.surface === 'embed' ? '请返回 SillyTavern 继续使用。' : '窗口会自动关闭，你也可以返回原页面。')
+    ? (state.surface === 'embed' ? '登录已完成，页面会自动关闭。' : '窗口会自动关闭，你也可以返回原页面。')
     : '正在返回原页面。';
   const script = state.mode === 'popup'
-    ? popupScript(message, config.authOrigin)
+    ? popupScript(message, config.authOrigin, state.requestId)
     : redirectScript(message, state.returnTo);
   return renderCallbackPage({ title, description, succeeded: result.ok }, script);
 }

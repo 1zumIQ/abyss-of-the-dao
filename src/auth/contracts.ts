@@ -1,4 +1,5 @@
 export const AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth:v1';
+export const AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel:v1';
 export const AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result:v1';
 export const AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect:v1';
 export const AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result:v1';
@@ -34,6 +35,10 @@ export function isAuthSessionKey(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{16,64}$/u.test(value);
 }
 
+export function isAuthRequestId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{16,64}$/u.test(value);
+}
+
 export type AuthResultMessage =
   | {
     type: typeof AUTH_POPUP_MESSAGE_TYPE;
@@ -49,6 +54,13 @@ export type AuthResultMessage =
   };
 
 export type ResolvedAuthResultMessage = AuthResultMessage & { surface: AuthSurface };
+
+export type AuthResultChannelMessage = {
+  schemaVersion: 1;
+  type: 'auth-result';
+  requestId: string;
+  message: AuthResultMessage;
+};
 
 export type PendingAuthRedirect = {
   surface: AuthSurface;
@@ -75,6 +87,15 @@ export function isAuthResultMessage(value: unknown): value is AuthResultMessage 
   return (candidate.surface === undefined || isAuthSurface(candidate.surface))
     && candidate.grant === undefined
     && (candidate.error === 'cancelled' || candidate.error === 'failed');
+}
+
+export function isAuthResultChannelMessage(value: unknown): value is AuthResultChannelMessage {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.schemaVersion === 1
+    && candidate.type === 'auth-result'
+    && isAuthRequestId(candidate.requestId)
+    && isAuthResultMessage(candidate.message);
 }
 
 export function resolveAuthResultMessage(

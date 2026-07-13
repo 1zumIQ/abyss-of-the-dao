@@ -8701,6 +8701,13 @@ img {
   line-height: 1.55;
 }
 
+.c-auth-notice {
+  margin: 0;
+  color: var(--jade);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
 .c-auth-loading {
   display: flex;
   min-height: 10rem;

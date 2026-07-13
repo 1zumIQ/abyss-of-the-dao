@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import {
+  isAuthRequestId,
   isAuthSurface,
   isAuthWindowMode,
   type AuthSurface,
@@ -16,6 +17,7 @@ export type OAuthState = {
   surface: AuthSurface;
   mode: AuthWindowMode;
   returnTo: string;
+  requestId?: string;
 };
 
 function randomBase64Url(bytes: number): string {
@@ -75,6 +77,7 @@ export async function decryptOAuthState(
   const surface = payload.surface;
   const mode = payload.mode;
   const returnTo = payload.returnTo;
+  const requestId = payload.requestId;
   if (
     typeof state !== 'string'
     || !/^[A-Za-z0-9_-]{32,64}$/u.test(state)
@@ -84,8 +87,16 @@ export async function decryptOAuthState(
     || !isAuthWindowMode(mode)
     || typeof returnTo !== 'string'
     || normalizeAuthReturnTo(returnTo, config.authOrigin) !== returnTo
+    || (requestId !== undefined && !isAuthRequestId(requestId))
   ) throw new Error('Invalid OAuth state');
-  return { state, verifier, surface, mode, returnTo };
+  return {
+    state,
+    verifier,
+    surface,
+    mode,
+    returnTo,
+    ...(requestId !== undefined ? { requestId } : {}),
+  };
 }
 
 export function oauthStateCookieName(config: DiscordOAuthRuntimeConfig, state: string): string {
