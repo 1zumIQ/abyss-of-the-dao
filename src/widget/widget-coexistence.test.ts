@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 import './daoyuan-term-widget';
-import { DAOYUAN_APPLAUSE_TAG } from './daoyuan-applause';
+import {
+  DAOYUAN_APPLAUSE_COUNT_TAG,
+  DAOYUAN_APPLAUSE_TAG,
+} from './daoyuan-applause';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 
 describe('term and applause widget coexistence', () => {
@@ -10,7 +13,9 @@ describe('term and applause widget coexistence', () => {
         <div class="mes" is_user="false" is_system="false">
           <div class="mes_text">
             <${DAOYUAN_APPLAUSE_TAG} character-id="2">
-              <span id="third-party-applause-visual">为林雪点赞</span>
+              <span id="third-party-applause-visual">
+                为林雪点赞（<${DAOYUAN_APPLAUSE_COUNT_TAG}>…</${DAOYUAN_APPLAUSE_COUNT_TAG}>）
+              </span>
             </${DAOYUAN_APPLAUSE_TAG}>
           </div>
         </div>
@@ -27,6 +32,7 @@ describe('term and applause widget coexistence', () => {
     }));
     expect(customElements.get('dao-term-widget')).toBeDefined();
     expect(customElements.get(DAOYUAN_APPLAUSE_TAG)).toBeDefined();
+    expect(customElements.get(DAOYUAN_APPLAUSE_COUNT_TAG)).toBeDefined();
     expect(rules.shouldSkipClosestAncestor(visual, document.body)).toBe(true);
   });
 });

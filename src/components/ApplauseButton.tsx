@@ -8,10 +8,12 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { Heart } from 'lucide-react';
 import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '../applause/contracts';
+import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import type { ApplauseQuotaSnapshot } from '../applause/quota';
 import type { CharacterRecord } from '../domain/character';
 import {
@@ -29,6 +31,7 @@ import {
 } from '../applause/feedback-events';
 import {
   useApplauseCharacter,
+  useApplauseQuota,
   useApplauseStore,
 } from './ApplauseProvider';
 import {
@@ -89,7 +92,9 @@ function ApplauseFeedbackPopover({
   triggerRef,
   transition,
   onQuotaSnapshot,
+  onPresentationChange,
   onRequestClose,
+  renderPopover,
 }: {
   characterId: number;
   characterWeekId: string | undefined;
@@ -100,9 +105,32 @@ function ApplauseFeedbackPopover({
   triggerRef: RefObject<HTMLButtonElement | null>;
   transition: ApplauseCountTransition;
   onQuotaSnapshot: (quota: ApplauseQuotaSnapshot, changed: boolean) => void;
+  onPresentationChange?: (presentation: ApplauseFeedbackPresentation | null) => void;
   onRequestClose: () => void;
+  renderPopover: boolean;
 }) {
   const rankBadgeVisual = useApplauseRankBadgeVisual(characterId, characterWeekId);
+  const quota = useApplauseQuota();
+
+  useEffect(() => {
+    onPresentationChange?.({
+      badge: rankBadgeVisual,
+      continuous,
+      currentText: transition.to.text,
+      direction: transition.direction,
+      open,
+      quota: {
+        limit: quota.limit,
+        remaining: quota.remaining,
+        state: quota.state,
+      },
+      revision: transition.revision,
+    });
+  }, [continuous, onPresentationChange, open, quota.limit, quota.remaining, quota.state, rankBadgeVisual, transition.direction, transition.revision, transition.to.text]);
+
+  useEffect(() => () => onPresentationChange?.(null), [onPresentationChange]);
+
+  if (!renderPopover) return null;
 
   return (
     <ApplauseCountPopover
@@ -119,14 +147,42 @@ function ApplauseFeedbackPopover({
   );
 }
 
-export function ApplauseButton({
+type ApplauseLongPressResult = ReturnType<typeof useApplauseLongPress>;
+
+export type ApplauseTriggerRenderState = {
+  authBusy: boolean;
+  disabled: boolean;
+  handlers: ApplauseLongPressResult['handlers'];
+  holdState: ApplauseLongPressResult['holdState'];
+  label: string;
+  open: boolean;
+  ownerId: string;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+};
+
+export type ApplauseControlState = {
+  busy: boolean;
+  count?: number;
+  countText: string;
+  disabled: boolean;
+  displayState: ApplauseDisplayValue['kind'];
+  holdState: ApplauseLongPressResult['holdState'];
+};
+
+export function ApplauseControl({
   character,
-  size = 'standard',
-  className = '',
+  onAction,
+  onFeedbackPresentationChange,
+  onStateChange,
+  renderFeedback = true,
+  renderTrigger,
 }: {
   character: Pick<CharacterRecord, 'id' | 'name'>;
-  size?: CharacterActionButtonSize;
-  className?: string;
+  onAction?: (count: number, continuous: boolean) => void;
+  onFeedbackPresentationChange?: (presentation: ApplauseFeedbackPresentation | null) => void;
+  onStateChange?: (state: ApplauseControlState) => void;
+  renderFeedback?: boolean;
+  renderTrigger: (state: ApplauseTriggerRenderState) => ReactNode;
 }) {
   const store = useApplauseStore();
   const { authorize: requestAuthSession, busy: authBusy } = useApplauseAuthorization(character.id);
@@ -267,7 +323,8 @@ export function ApplauseButton({
     scheduleAnnouncement(displayRef.current, nextQuota);
   }, [scheduleAnnouncement, scheduleClose]);
 
-  const openFeedbackForAccepted = useCallback((_count: number, continuous: boolean) => {
+  const openFeedbackForAccepted = useCallback((count: number, continuous: boolean) => {
+    onAction?.(count, continuous);
     const before = displayRef.current;
     if (!openRef.current) {
       setTransition((current) => staticTransition(before, current.revision + 1));
@@ -285,7 +342,7 @@ export function ApplauseButton({
     } else {
       scheduleClose();
     }
-  }, [clearCloseTimer, clearExitTimer, ownerId, scheduleClose]);
+  }, [clearCloseTimer, clearExitTimer, onAction, ownerId, scheduleClose]);
 
   const handleLongPressStart = useCallback(() => {
     longPressActiveRef.current = true;
@@ -354,30 +411,39 @@ export function ApplauseButton({
     }
   }, [clearCloseTimer, clearExitTimer]);
 
+  useEffect(() => {
+    onStateChange?.({
+      busy: authBusy,
+      ...(display.numericValue === undefined ? {} : { count: display.numericValue }),
+      countText: display.text,
+      disabled: snapshot.writeDisabled,
+      displayState: display.kind,
+      holdState,
+    });
+  }, [
+    authBusy,
+    display.kind,
+    display.numericValue,
+    display.text,
+    holdState,
+    onStateChange,
+    snapshot.writeDisabled,
+  ]);
+
   const label = `为 ${character.name} 点赞`;
 
   return (
     <>
-      <CharacterActionButton
-        ref={triggerRef}
-        actionSize={size}
-        className={[
-          'c-applause-button',
-          className,
-        ].filter(Boolean).join(' ')}
-        aria-label={label}
-        aria-description="短按点赞，长按可连续点赞；键盘可按住空格或回车。"
-        title={`${label}（长按可连续点赞）`}
-        aria-expanded={open}
-        aria-controls={open ? `${ownerId}-count-popover` : undefined}
-        disabled={snapshot.writeDisabled}
-        aria-busy={authBusy || undefined}
-        data-applause-feedback-trigger={ownerId}
-        data-hold-state={holdState}
-        {...longPressHandlers}
-      >
-        <Heart aria-hidden="true" />
-      </CharacterActionButton>
+      {renderTrigger({
+        authBusy,
+        disabled: snapshot.writeDisabled,
+        handlers: longPressHandlers,
+        holdState,
+        label,
+        open,
+        ownerId,
+        triggerRef,
+      })}
       {rendered ? (
         <ApplauseFeedbackPopover
           characterId={character.id}
@@ -389,9 +455,55 @@ export function ApplauseButton({
           triggerRef={triggerRef}
           transition={transition}
           onQuotaSnapshot={handleQuotaSnapshot}
+          onPresentationChange={onFeedbackPresentationChange}
           onRequestClose={closeFeedback}
+          renderPopover={renderFeedback}
         />
       ) : null}
     </>
   );
+}
+
+export function ApplauseButton({
+  character,
+  size = 'standard',
+  className = '',
+}: {
+  character: Pick<CharacterRecord, 'id' | 'name'>;
+  size?: CharacterActionButtonSize;
+  className?: string;
+}) {
+  const renderTrigger = useCallback(({
+    authBusy,
+    disabled,
+    handlers,
+    holdState,
+    label,
+    open,
+    ownerId,
+    triggerRef,
+  }: ApplauseTriggerRenderState) => (
+    <CharacterActionButton
+      ref={triggerRef}
+      actionSize={size}
+      className={[
+        'c-applause-button',
+        className,
+      ].filter(Boolean).join(' ')}
+      aria-label={label}
+      aria-description="短按点赞，长按可连续点赞；键盘可按住空格或回车。"
+      title={`${label}（长按可连续点赞）`}
+      aria-expanded={open}
+      aria-controls={open ? `${ownerId}-count-popover` : undefined}
+      disabled={disabled}
+      aria-busy={authBusy || undefined}
+      data-applause-feedback-trigger={ownerId}
+      data-hold-state={holdState}
+      {...handlers}
+    >
+      <Heart aria-hidden="true" />
+    </CharacterActionButton>
+  ), [className, size]);
+
+  return <ApplauseControl character={character} renderTrigger={renderTrigger} />;
 }
