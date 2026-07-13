@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApplauseStore } from '../applause/client-store';
+import type { ApplauseStorePort } from '../applause/client-store-contract';
+import { APPLAUSE_QUOTA_POLICY } from '../applause/contracts';
 import { InertApplauseStore } from '../applause/inert-client-store';
+import { getApplausePeriodEndMs, getBeijingPeriods } from '../applause/periods';
+import type { ApplauseQuotaSnapshot } from '../applause/quota';
 import { ApplauseButton } from './ApplauseButton';
-import { ApplauseProvider } from './ApplauseProvider';
+import { ApplauseProvider, useApplauseStore } from './ApplauseProvider';
 import { AuthProvider, useAuth } from './AuthProvider';
 import { ToastProvider } from './ToastProvider';
 import { AUTH_POPUP_MESSAGE_TYPE } from '../auth/contracts';
@@ -44,10 +48,114 @@ function Probe() {
   );
 }
 
-function renderProvider() {
+function StoreCapture({ onStore }: { onStore: (store: ApplauseStorePort) => void }) {
+  onStore(useApplauseStore());
+  return null;
+}
+
+function quotaResponse(remaining: number): Response {
+  const dateMs = Math.floor(Date.now() / 1000) * 1000;
+  const date = new Date(dateMs);
+  const dayId = getBeijingPeriods(date).day;
+  const resetAtMs = getApplausePeriodEndMs('day', dayId);
+  if (resetAtMs === null) throw new Error('Invalid quota test day');
+  return new Response(null, {
+    status: 204,
+    headers: {
+      Date: date.toUTCString(),
+      RateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${Math.max(1, Math.ceil((resetAtMs - dateMs) / 1000))}`,
+    },
+  });
+}
+
+class QuotaProbeStore extends InertApplauseStore {
+  private quotaSnapshot: ApplauseQuotaSnapshot = {
+    state: 'unknown',
+    limit: 200,
+    remaining: 200,
+    pending: 0,
+    inFlight: 0,
+    hasLocalAuthority: false,
+  };
+
+  private readonly quotaListeners = new Set<() => void>();
+  private quotaVersion = 0;
+
+  subscribeQuota = (listener?: () => void): (() => void) => {
+    if (!listener) return () => undefined;
+    this.quotaListeners.add(listener);
+    return () => this.quotaListeners.delete(listener);
+  };
+
+  getQuotaSnapshot = (): ApplauseQuotaSnapshot => this.quotaSnapshot;
+
+  bindAuthSession = (): void => {
+    this.quotaSnapshot = {
+      ...this.quotaSnapshot,
+      state: 'unknown',
+      remaining: 200,
+      hasLocalAuthority: false,
+    };
+    this.quotaListeners.forEach((listener) => listener());
+  };
+
+  ensureQuota = jest.fn(async (): Promise<void> => {
+    this.quotaVersion += 1;
+    this.quotaSnapshot = {
+      ...this.quotaSnapshot,
+      state: 'authoritative',
+      remaining: 200 - this.quotaVersion,
+      hasLocalAuthority: true,
+    };
+    this.quotaListeners.forEach((listener) => listener());
+  });
+}
+
+function mockAuthSessionChannel() {
+  let listener: ((event: MessageEvent) => void) | undefined;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+  class MockBroadcastChannel {
+    addEventListener(type: string, callback: unknown): void {
+      if (type === 'message') listener = callback as (event: MessageEvent) => void;
+    }
+
+    removeEventListener(type: string, callback: unknown): void {
+      if (type === 'message' && listener === callback) listener = undefined;
+    }
+
+    postMessage(): void {}
+
+    close(): void {}
+  }
+
+  Object.defineProperty(globalThis, 'BroadcastChannel', {
+    configurable: true,
+    writable: true,
+    value: MockBroadcastChannel,
+  });
+
+  return {
+    emit(data: unknown): void {
+      listener?.(new MessageEvent('message', { data }));
+    },
+    restore(): void {
+      if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
+      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    },
+  };
+}
+
+function renderProvider(
+  applauseStore: ApplauseStorePort | null = new InertApplauseStore(),
+  onStore?: (store: ApplauseStorePort) => void,
+) {
   return render(
     <ToastProvider>
-      <ApplauseProvider store={new InertApplauseStore()} enableLifecycle={false}>
+      <ApplauseProvider
+        {...(applauseStore ? { store: applauseStore } : {})}
+        enableLifecycle={false}
+      >
+        {onStore ? <StoreCapture onStore={onStore} /> : null}
         <AuthProvider><Probe /></AuthProvider>
       </ApplauseProvider>
     </ToastProvider>,
@@ -151,6 +259,65 @@ describe('AuthProvider', () => {
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('activates the real applause store before loading the settings quota', async () => {
+    let activeStore: ApplauseStorePort | undefined;
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      if (String(input) === '/api/v1/characters/applause/quota') return quotaResponse(137);
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+
+    try {
+      renderProvider(null, (store) => { activeStore = store; });
+      await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+
+      expect(await screen.findByText('137', { exact: true })).toBeInTheDocument();
+      expect(activeStore).toBeInstanceOf(ApplauseStore);
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/characters/applause/quota',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    } finally {
+      await act(async () => {
+        activeStore?.bindAuthSession(undefined);
+        await Promise.resolve();
+      });
+    }
+  });
+
+  it('refreshes the settings quota when the same account signs in again', async () => {
+    const channel = mockAuthSessionChannel();
+    const secondSession = {
+      ...AUTHENTICATED_SESSION,
+      sessionKey: 'test_auth_session_key_5678',
+    };
+    const sessions = [AUTHENTICATED_SESSION, secondSession];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      expect(String(input)).toBe('/api/auth/session');
+      return Response.json(sessions.shift());
+    });
+    const store = new QuotaProbeStore();
+
+    try {
+      renderProvider(store);
+      await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+
+      expect(await screen.findByText('199', { exact: true })).toBeInTheDocument();
+      expect(store.ensureQuota).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        channel.emit({ schemaVersion: 1, type: 'session-changed' });
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByText('198', { exact: true })).toBeInTheDocument();
+      expect(store.ensureQuota).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      channel.restore();
+    }
   });
 
   it('checks auth only after an applause intent and opens the lightweight prompt', async () => {

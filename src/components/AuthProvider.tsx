@@ -33,6 +33,7 @@ import {
   APPLAUSE_AUTH_REQUIRED_EVENT,
   type ApplauseAuthRequiredDetail,
 } from '../applause/auth-events';
+import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 import { useApplauseQuota, useApplauseStore } from './ApplauseProvider';
 import { useToast } from './ToastProvider';
 import {
@@ -368,10 +369,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [loadSession]);
 
+  const authenticatedSessionKey = session?.sessionKey;
+
   useEffect(() => {
-    if (!settingsOpen || status !== 'authenticated') return;
+    applauseStore.bindAuthSession(authenticatedSessionKey);
+    if (!settingsOpen || status !== 'authenticated' || !authenticatedSessionKey) return;
     void applauseStore.ensureQuota();
-  }, [applauseStore, settingsOpen, status]);
+  }, [applauseStore, authenticatedSessionKey, settingsOpen, status]);
 
   const context = useMemo<AuthContextValue>(() => ({
     status,
@@ -384,15 +388,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider value={context}>
       {children}
       {!isEmbed ? (
-        <SettingsDialog
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          status={status}
-          session={session}
-          error={settingsError}
-          onLogin={() => startDiscordLogin('settings')}
-          onLogout={logout}
-        />
+        <ApplauseCoreBoundary enabled={settingsOpen}>
+          <SettingsDialog
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            status={status}
+            session={session}
+            error={settingsError}
+            onLogin={() => startDiscordLogin('settings')}
+            onLogout={logout}
+          />
+        </ApplauseCoreBoundary>
       ) : null}
       <AuthPromptDialog
         state={prompt}

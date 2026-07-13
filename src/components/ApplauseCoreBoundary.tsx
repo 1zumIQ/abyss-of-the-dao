@@ -8,12 +8,19 @@ function createApplauseStore(): ApplauseStore {
   return new ApplauseStore();
 }
 
-export function ApplauseCoreBoundary({ children }: { children: ReactNode }) {
+export function ApplauseCoreBoundary({
+  children,
+  enabled = true,
+}: {
+  children: ReactNode;
+  enabled?: boolean;
+}) {
   const activate = useActivateApplauseStore();
 
   useLayoutEffect(() => {
+    if (!enabled) return;
     activate(createApplauseStore);
-  }, [activate]);
+  }, [activate, enabled]);
 
   return children;
 }

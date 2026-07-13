@@ -1686,6 +1686,43 @@ describe('ApplauseStore daily quota', () => {
     )).toHaveLength(0);
   });
 
+  it('accepts a newer server quota after an external reset', async () => {
+    const env = new FakeClientEnvironment();
+    let postCount = 0;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 50);
+      if (init?.method === 'POST') {
+        const request = JSON.parse(String(init.body)) as {
+          increments: Array<{ characterId: number; delta: number }>;
+        };
+        postCount += 1;
+        return postResponse(env.wall, request.increments, 200 - postCount, postCount);
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+
+    store.applaud(character.characterId);
+    await env.flush();
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 49,
+    });
+
+    await env.advance(1_000);
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 199,
+    });
+
+    store.applaud(character.characterId);
+    await env.advance(1_000);
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 198,
+    });
+  });
+
   it.each(['network rejection', 'server 503'] as const)(
     'marks quota stale after an ambiguous POST %s',
     async (failure) => {
