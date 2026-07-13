@@ -229,19 +229,24 @@ describe('styles', () => {
     const pillDividerRule = readRule('.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button::before');
     expect(pillDividerRule).toContain('inset-block: 0.25rem;');
     expect(pillDividerRule).toContain('background: rgba(228, 200, 120, 0.32);');
-    expect(readRule('.c-character-card__rank-badge')).toContain(
+    expect(readRule('.c-character-card__rank-trigger')).toContain(
       'block-size: var(--character-card-rank-badge-size);',
     );
-    expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge')).toContain(
+    expect(readRule('.c-character-card__rank-trigger .c-applause-rank-badge')).toContain(
       '--rank-badge-size: var(--character-card-rank-badge-size);',
     );
-    expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge[data-tier]')).toContain(
+    expect(readRule('.c-character-card__rank-trigger .c-applause-rank-badge[data-tier]')).toContain(
       '--rank-badge-image-scale: 100%;',
     );
-    expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge__image')).toContain(
+    expect(readRule('.c-character-card__rank-trigger .c-applause-rank-badge__image')).toContain(
       'aspect-ratio: 1 / 1;',
     );
-    expect(readRule('.c-character-card__applause-pill > .c-character-card__rank-badge')).toContain(
+    const cardRankTriggerRule = readRule(
+      '.c-character-card__applause-pill > .c-applause-stats-trigger.c-character-card__rank-trigger',
+    );
+    expect(cardRankTriggerRule).toContain('inline-size: var(--character-card-rank-badge-size);');
+    expect(cardRankTriggerRule).toContain('block-size: var(--character-card-rank-badge-size);');
+    expect(cardRankTriggerRule).toContain(
       'pointer-events: auto;',
     );
     expect(readRulesWithSelectorPrefix('.c-character-card__open-btn > img').join('\n')).toContain(

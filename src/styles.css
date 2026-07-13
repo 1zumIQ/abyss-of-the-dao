@@ -2148,7 +2148,7 @@ img {
   background: rgba(242, 234, 216, 0.055);
 }
 
-.c-character-card__rank-badge {
+.c-character-card__rank-trigger {
   display: grid;
   place-items: center;
   flex: 0 0 var(--character-card-rank-badge-size);
@@ -2157,23 +2157,28 @@ img {
   overflow: visible;
 }
 
-.c-character-card__rank-badge .c-applause-rank-badge {
+.c-character-card__rank-trigger .c-applause-rank-badge {
   --rank-badge-size: var(--character-card-rank-badge-size);
 }
 
-.c-character-card__rank-badge .c-applause-rank-badge[data-tier] {
+.c-character-card__rank-trigger .c-applause-rank-badge[data-tier] {
   /* The badge remains inside the smaller pill track without clipping. */
   --rank-badge-image-scale: 100%;
   --rank-badge-image-shift-y: 0%;
 }
 
-.c-character-card__rank-badge .c-applause-rank-badge__image {
+.c-character-card__rank-trigger .c-applause-rank-badge__image {
   aspect-ratio: 1 / 1;
 }
 
-.c-character-card__applause-pill > .c-character-card__rank-badge {
+.c-character-card__applause-pill > .c-applause-stats-trigger.c-character-card__rank-trigger {
   --icon-button-size: var(--character-card-rank-badge-size);
   --rank-badge-size: var(--character-card-rank-badge-size);
+  flex: 0 0 var(--character-card-rank-badge-size);
+  inline-size: var(--character-card-rank-badge-size);
+  min-inline-size: var(--character-card-rank-badge-size);
+  block-size: var(--character-card-rank-badge-size);
+  min-block-size: var(--character-card-rank-badge-size);
   pointer-events: auto;
 }
 

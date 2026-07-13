@@ -90,7 +90,7 @@ describe('CharacterCardApplausePill', () => {
     expect(pill).toHaveAttribute('data-has-rank', 'true');
     expect(screen.getByRole('button', {
       name: `查看 ${character.name} 的热度统计，本周第 1 名`,
-    })).toHaveClass('c-character-card__rank-badge', 'c-applause-stats-trigger');
+    })).toHaveClass('c-character-card__rank-trigger', 'c-applause-stats-trigger');
   });
 
   it('opens the shared stats popover from the rank badge and restores focus on close', async () => {
@@ -146,6 +146,6 @@ describe('CharacterCardApplausePill', () => {
     const pill = button.closest('.c-character-card__applause-pill');
     expect(pill).toHaveAttribute('data-state', 'unranked');
     expect(pill).toHaveAttribute('data-has-rank', 'false');
-    expect(pill?.querySelector('.c-character-card__rank-badge')).not.toBeInTheDocument();
+    expect(pill?.querySelector('.c-character-card__rank-trigger')).not.toBeInTheDocument();
   });
 });
