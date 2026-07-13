@@ -58,14 +58,19 @@ function countCharacters(text: string): NumberStyle {
 }
 
 function alignCharacters(previousText: string, currentText: string): CharacterSlot[] {
-  const previous = Array.from(previousText);
-  const current = Array.from(currentText);
+  const previousPrefix = previousText.startsWith('+') ? '+' : undefined;
+  const currentPrefix = currentText.startsWith('+') ? '+' : undefined;
+  const previous = Array.from(previousPrefix ? previousText.slice(1) : previousText);
+  const current = Array.from(currentPrefix ? currentText.slice(1) : currentText);
   const length = Math.max(previous.length, current.length);
-  return Array.from({ length }, (_, index) => ({
+  const aligned = Array.from({ length }, (_, index) => ({
     previous: previous[index - (length - previous.length)],
     current: current[index - (length - current.length)],
     rightIndex: length - index - 1,
   }));
+  return previousPrefix || currentPrefix
+    ? [{ previous: previousPrefix, current: currentPrefix, rightIndex: -1 }, ...aligned]
+    : aligned;
 }
 
 function slotKind(previous: string | undefined, current: string | undefined): 'digit' | 'separator' | 'symbol' {
@@ -74,7 +79,13 @@ function slotKind(previous: string | undefined, current: string | undefined): 'd
   return 'symbol';
 }
 
-function AnimatedNumber({ transition }: { transition: ApplauseCountTransition }) {
+function AnimatedNumber({
+  continuous,
+  transition,
+}: {
+  continuous: boolean;
+  transition: ApplauseCountTransition;
+}) {
   const slots = alignCharacters(transition.from.text, transition.to.text);
   const canRoll = transition.direction !== 'none'
     && transition.from.numericValue !== undefined
@@ -83,6 +94,7 @@ function AnimatedNumber({ transition }: { transition: ApplauseCountTransition })
   return (
     <span
       className="c-applause-count-popover__number"
+      data-continuous={continuous ? 'true' : 'false'}
       style={countCharacters(transition.to.text)}
     >
       <span className="c-applause-count-popover__number-track">
@@ -93,7 +105,7 @@ function AnimatedNumber({ transition }: { transition: ApplauseCountTransition })
           const crossfade = changed && !rollDigit;
           return (
             <span
-              key={`${transition.revision}:${rightIndex}:${previous ?? ''}:${current ?? ''}`}
+              key={`${rightIndex}:${kind}:${changed ? transition.revision : 'stable'}`}
               className={`c-applause-count-popover__slot c-applause-count-popover__slot--${kind}`}
               data-direction={transition.direction}
               data-transition={rollDigit ? 'roll' : crossfade ? 'fade' : 'static'}
@@ -117,6 +129,7 @@ function AnimatedNumber({ transition }: { transition: ApplauseCountTransition })
 }
 
 export function ApplauseCountPopover({
+  continuous,
   open,
   ownerId,
   rendered,
@@ -126,6 +139,7 @@ export function ApplauseCountPopover({
   onQuotaSnapshot,
   onRequestClose,
 }: {
+  continuous: boolean;
   open: boolean;
   ownerId: string;
   rendered: boolean;
@@ -251,7 +265,7 @@ export function ApplauseCountPopover({
 
   if (!rendered || !portalRoot) return null;
 
-  const shouldPulse = transition.direction === 'up';
+  const shouldPulse = transition.direction === 'up' && !continuous;
   return createPortal(
     <div
       ref={contentRef}
@@ -261,6 +275,7 @@ export function ApplauseCountPopover({
       data-placement={placement}
       data-state={open ? 'open' : 'closed'}
       data-current-value={transition.to.text}
+      data-continuous={continuous ? 'true' : 'false'}
       data-applause-count-popover-open={open ? 'true' : 'false'}
       data-badge-pulse={shouldPulse ? 'true' : 'false'}
       aria-hidden="true"
@@ -280,7 +295,7 @@ export function ApplauseCountPopover({
         fill="currentColor"
         aria-hidden="true"
       />
-      <AnimatedNumber transition={transition} />
+      <AnimatedNumber continuous={continuous} transition={transition} />
       <span className="c-applause-count-popover__divider" />
       <ApplauseQuotaRing quota={quota} />
     </div>,

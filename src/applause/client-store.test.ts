@@ -334,6 +334,120 @@ describe('ApplauseStore', () => {
     });
   });
 
+  it('holds long-press optimism behind quota, trims it, and flushes only the retained amount', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const store = authenticatedStore(env.value);
+    const session = store.beginLongPress(character.characterId, true);
+    if (!session) throw new Error('Expected a long-press session');
+
+    expect(store.addLongPress(session.id, 200)).toMatchObject({
+      accepted: 200,
+      generated: 200,
+      limit: 200,
+    });
+    expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(200);
+    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+
+    expect(store.shrinkLongPressLimit(session.id, 50)).toMatchObject({
+      generated: 50,
+      limit: 50,
+    });
+    store.releaseLongPressQuota(session.id);
+    store.endLongPress(session.id);
+
+    const post = env.fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
+      increments: [{ characterId: character.characterId, delta: 50 }],
+    });
+  });
+
+  it('splits a complete long press into two batches of 100 without the 3s timer', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env);
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const store = authenticatedStore(env.value);
+    const session = store.beginLongPress(character.characterId, false);
+    if (!session) throw new Error('Expected a long-press session');
+
+    expect(store.addLongPress(session.id, 100)?.accepted).toBe(100);
+    expect(store.addLongPress(session.id, 100)?.accepted).toBe(100);
+    store.endLongPress(session.id);
+    await env.flush();
+    await env.advance(0);
+
+    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(posts.map(([, init]) => JSON.parse(String(init?.body)).increments[0].delta))
+      .toEqual([100, 100]);
+  });
+
+  it('releases only one fallback batch, then trims the remainder from the POST quota', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let applied = 0;
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      const request = JSON.parse(String(init?.body)) as {
+        increments: Array<{ characterId: number; delta: number }>;
+      };
+      const total = request.increments.reduce((sum, increment) => sum + increment.delta, 0);
+      applied += total;
+      return postResponse(env.wall, request.increments, applied === 100 ? 50 : 0, applied);
+    });
+    const store = authenticatedStore(env.value);
+    const session = store.beginLongPress(character.characterId, true);
+    if (!session) throw new Error('Expected a long-press session');
+
+    store.addLongPress(session.id, 200);
+    store.releaseLongPressQuota(session.id, true);
+    store.endLongPress(session.id);
+    await env.flush();
+
+    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts.map(([, init]) => JSON.parse(String(init?.body)).increments[0].delta))
+      .toEqual([100, 50]);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 150,
+      optimisticDelta: 0,
+    });
+  });
+
+  it('drops the held fallback remainder when the first success has no quota authority', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => {
+      const request = JSON.parse(String(init?.body)) as {
+        increments: Array<{ characterId: number; delta: number }>;
+      };
+      return jsonResponse({
+        schemaVersion: 1,
+        appliedAt: new Date(env.wall).toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(env.wall)),
+        applied: request.increments.map((increment) => ({
+          ...increment,
+          counts: { day: 100, week: 100, month: 100, year: 100, total: 100 },
+        })),
+      });
+    });
+    const store = authenticatedStore(env.value);
+    const session = store.beginLongPress(character.characterId, true);
+    if (!session) throw new Error('Expected a long-press session');
+
+    store.addLongPress(session.id, 200);
+    store.releaseLongPressQuota(session.id, true);
+    store.endLongPress(session.id);
+    await env.flush();
+
+    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0][1]?.body)).increments[0].delta).toBe(100);
+    expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+      confirmedWeek: 100,
+      optimisticDelta: 0,
+    });
+  });
+
   it('forces a continuous-click batch by 3s and keeps at most one POST in flight', async () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
@@ -1950,6 +2064,7 @@ describe('ApplauseStore daily quota', () => {
     });
     const store = new ApplauseStore(env.value);
     expect(store.applaud(character.characterId)).toBe(false);
+    expect(store.beginLongPress(character.characterId, false)).toBeNull();
     expect(env.fetchMock).not.toHaveBeenCalled();
 
     store.bindAuthSession('first_auth_session_key_1234');

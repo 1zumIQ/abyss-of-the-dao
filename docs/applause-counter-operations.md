@@ -98,13 +98,16 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 - quota 不应命中 CDN 或 Runtime Cache。
 - `Date + t` 与下一个北京时间零点误差最多 `1s`。
 - GET 与 HEAD 都不得创建或续期 account-day key。
+- `r` 表示当前 Discord 账户到每日 `200` 次软入场门槛的剩余成功增量，不是请求次数或硬上限；成功越额后为 `0`。
+- 不发送会错误表达硬配额的 `RateLimit-Policy`，也不发送账户 identifier。
 
 ### 4.3 点赞
 
 - POST exact `200` 携带同一 policy 的最新 `RateLimit`。
 - account-day `429` 同时携带 `Retry-After` 与 `RateLimit`，两者指向同一零点。
 - 来源短期 `429`、`401`、`403`、`503` 与 WAF 响应不保证 `RateLimit`。
-- POST JSON schema、人物五项聚合计数和最多 3 秒客户端合批保持现有契约。
+- POST JSON 保持 `schemaVersion: 1`，请求总增量硬上限为 `100`；人物五项聚合计数保持现有契约。
+- 普通短按按 `1s` idle、最多 `3s` 合批。连续长按暂停 maximum timer，单批最多 `100`，在满批、释放、取消、自动停止或页面生命周期边界立即刷批；完整 `200` 手势通常形成两个顺序 POST。
 - 会话过期后的下一次 POST 为 `401`；客户端回滚未确认状态、显示“登录已过期”且不重试。
 
 ## 5. 浏览器验收
@@ -124,11 +127,13 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 ### 5.2 点赞
 
 1. 未登录第一次点击时按钮 busy，人物计数不增加；会话检查完成后出现轻量 Dialog。
-2. 已登录第一次点击先完成会话检查，再进入现有乐观计数与合批。
-3. 同一 page session 打开设置和多个人物表面，quota GET 只出现一次。
-4. 切换 Discord 账户后，旧账户的额度快照、pending 与 exhausted 状态不继承。
-5. 模拟 POST `401`，确认该批回滚、后续 pending 清除、无重试且出现“登录已过期”。
-6. 到北京时间 reset 后额度恢复，人物聚合计数不重置。
+2. 已登录时，primary pointer down 或首次非 repeat `Space / Enter` keydown 预取 quota；`399ms` 内释放只增加 `1`，`400ms` 进入连续点赞并立即生成第 `1` 次，之后固定 `25 次/秒`，最多 `200`。
+3. 识别前移动、滚动或离开按钮不增加；系统 key repeat、尾随 click、pointer capture 漂移、blur、hidden 与 pagehide 不得造成重复或后台补增量。
+4. 权威剩余额度为 `50` 时手势最多生成 `50`；quota pending 时首批不上网，quota 失败只放行一个最多 `100` 的批次，并等待 POST `RateLimit` 决定后续。
+5. 同一 page session 打开设置、短按、长按和多个人物表面，quota GET 只出现一次。
+6. 切换 Discord 账户后，旧账户的额度快照、pending、长按会话与 exhausted 状态不继承。
+7. 模拟 POST `401`，确认当前批及后续长按状态回滚、无重试且出现“登录已过期”。
+8. 到北京时间 reset 后额度恢复，人物聚合计数不重置。
 
 ### 5.3 SillyTavern embed
 
@@ -156,7 +161,7 @@ pnpm test:applause:redis
 provider 测试必须使用随机精确前缀，并在结束时只清理本次创建的 key。至少验证：
 
 - account-day quota 只读零写入。
-- `190+20→210`、`199+200→399` 与随后拒绝。
+- `190+20→210`、当前 writer 的 `199+100→299`、旧 writer 已持久化 `300..399` 的兼容读取与随后拒绝。
 - account-day/source WRONGTYPE 零部分写入并 fail closed。
 - 人物 counts、source 和 account-day 同一 Lua 原子提交。
 - 两个脚本各自 `NOSCRIPT → EVAL` 冷路径与 warm `EVALSHA`。

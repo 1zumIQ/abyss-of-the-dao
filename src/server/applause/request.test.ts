@@ -35,6 +35,24 @@ describe('parseApplausePostRequest', () => {
     });
   });
 
+  it('accepts exactly 100 total delta and rejects 101 without changing schema version', async () => {
+    const secondId = ACTIVE_APPLAUSE_CHARACTERS[1].characterId;
+    await expect(parseApplausePostRequest(post(JSON.stringify({
+      schemaVersion: 1,
+      increments: [
+        { characterId, delta: 60 },
+        { characterId: secondId, delta: 40 },
+      ],
+    })))).resolves.toMatchObject({ ok: true, totalDelta: 100 });
+    await expect(parseApplausePostRequest(post(JSON.stringify({
+      schemaVersion: 1,
+      increments: [
+        { characterId, delta: 100 },
+        { characterId: secondId, delta: 1 },
+      ],
+    })))).resolves.toMatchObject({ ok: false, status: 413 });
+  });
+
   it.each([
     ['text/json', undefined],
     ['application/ld+json', undefined],
@@ -77,8 +95,7 @@ describe('parseApplausePostRequest', () => {
       schemaVersion: 1,
       increments: [
         { characterId, delta: 100 },
-        { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 100 },
-        { characterId: ACTIVE_APPLAUSE_CHARACTERS[2].characterId, delta: 1 },
+        { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 1 },
       ],
     })))).toMatchObject({ ok: false, status: 413 });
   });

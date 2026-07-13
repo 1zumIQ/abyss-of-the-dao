@@ -1,6 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApplauseStore } from '../applause/client-store';
 import { InertApplauseStore } from '../applause/inert-client-store';
+import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 import { AuthProvider, useAuth } from './AuthProvider';
 
@@ -95,6 +97,42 @@ describe('AuthProvider', () => {
     expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
     expect(screen.getByText(/刚才的点赞不会自动重放/u)).toBeInTheDocument();
     expect(document.body.dataset.authAllowed).toBe('false');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an unauthenticated long-press intent out of the applause store', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const storeFetch = jest.fn(() => new Promise<Response>(() => undefined));
+    const store = new ApplauseStore({
+      fetch: storeFetch as unknown as typeof fetch,
+      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+      monoNow: () => 0,
+      setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+      clearTimeout: () => undefined,
+    });
+    render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <AuthProvider>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </AuthProvider>
+      </ApplauseProvider>,
+    );
+    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+    fireEvent.pointerDown(button, {
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.click(button);
+
+    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+    expect(storeFetch).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  APPLAUSE_MAX_BATCH_DELTA,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorCode,
   type ApplausePostRequest,
@@ -10,7 +11,6 @@ import { getActiveApplauseCharacterById } from '../../applause/registry';
 const MAX_BODY_BYTES = 4096;
 const MAX_CHARACTERS_PER_BATCH = 50;
 const MAX_DELTA_PER_CHARACTER = 100;
-const MAX_TOTAL_DELTA = 200;
 
 type RequestFailure = {
   ok: false;
@@ -162,7 +162,7 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
     }
     ids.add(characterId as number);
     totalDelta += delta as number;
-    if (totalDelta > MAX_TOTAL_DELTA) return failure(413, 'PAYLOAD_TOO_LARGE');
+    if (totalDelta > APPLAUSE_MAX_BATCH_DELTA) return failure(413, 'PAYLOAD_TOO_LARGE');
     increments.push({ characterId: characterId as number, delta: delta as number });
   }
 
@@ -172,4 +172,3 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
     totalDelta,
   };
 }
-
