@@ -195,7 +195,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   }, [router, setDefaultVersion, version]);
 
   const changeRankedSort = useCallback((enabled: boolean) => {
-    if (enabled) void applauseStore.ensureWeeklyRanking();
+    if (enabled) void applauseStore.refreshWeeklyRanking();
     void setOrderMode(enabled ? 'ranked' : 'discovery');
   }, [applauseStore, setOrderMode]);
 

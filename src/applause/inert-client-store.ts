@@ -88,6 +88,8 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   ensureWeeklyRanking = (): Promise<void> => RESOLVED;
 
+  refreshWeeklyRanking = (): Promise<void> => RESOLVED;
+
   ensureRankings = (): Promise<void> => RESOLVED;
 
   ensureQuota = (): Promise<void> => RESOLVED;

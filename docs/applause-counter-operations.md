@@ -136,7 +136,22 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 7. 模拟 POST `401`，确认当前批及后续长按状态回滚、无重试且出现“登录已过期”。
 8. 到北京时间 reset 后额度恢复，人物聚合计数不重置。
 
-### 5.3 SillyTavern embed
+### 5.3 榜单按需读取
+
+使用浏览器 DevTools Network，分别过滤 `/rankings/weekly` 与 `/rankings`：
+
+1. 刷新 Gallery 后 weekly 只因当前 page session 数据缺失读取一次；页面持续停留至少 `30s`，不得出现按 `11s`/`15s` 周期重复请求。
+2. 同周内切换后台再恢复可见、打开并关闭人物 Modal、以及在已有同周快照时进入独立人物表面，都不得仅因快照年龄再次读取 weekly。
+3. 每次从发现模式显式启用热度排序都读取一次 weekly；请求仍在途时重复触发只保留一个请求。
+4. 人物 embed 可在隐藏预热 iframe 挂载时读取一次 weekly；真正激活已预热 Modal 时不得再发第二次。保持 embed 打开不轮询。
+5. 在可控时钟测试中越过北京时间周一 `00:00`：可见且存在已挂载人物/Gallery 表面时只读取一次 weekly；页面隐藏时先不读取，恢复可见后读取一次。
+6. 热度统计每次从关闭变为打开都读取一次 full；保持打开至少 `30s` 不得重复读取，关闭后再次打开应再次读取。快速重开且前一请求仍在途时不得并发重复。
+7. full 成功后，本周人物计数与 rank 徽标同步更新；已有同周 featured Top 仍保留。本地点赞 exact `200` 后人物、weekly 与已加载 full 均由 POST 响应校准。
+8. weekly/full 失败后不定时重试；分别通过下次挂载/显式热度排序或下次打开热度统计触发重试。
+
+上述客户端规则不改变服务端缓存。Network 请求仍可能命中 CDN；`15s` 只描述 Runtime Cache/CDN 从原始 `asOf` 计算的服务端传播预算，不是浏览器刷新间隔。
+
+### 5.4 SillyTavern embed
 
 使用真实 `127.0.0.1:8000` SillyTavern 或项目 fixture 验证人物 embed：
 
@@ -213,6 +228,8 @@ vercel cache dangerously-delete --tag applause-rankings:v2:production --yes
 ```
 
 前台删除可能造成 cache stampede，只用于人工迁移或紧急纠错。修复后分别回读 weekly 与 full；本地 development 等待最多 `15s` 或重启 `vercel dev`，不能用远端 development tag no-op 代替。
+
+这里的 `15s` 只约束服务端 Runtime Cache/CDN。正常客户端不会在等待窗口结束后自动 revalidate；人工纠错验收必须显式刷新页面、重新启用热度排序或重新打开热度统计来发起新读取。
 
 ## 9. WAF
 

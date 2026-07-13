@@ -260,8 +260,14 @@ POST 只执行一次逻辑原子 Lua：
 
 - weekly 和 full 使用独立 Runtime Cache `v2` key 与 singleflight，不互相投影。
 - 公共 key 包含环境、schema、活跃登记表指纹和 period；weekly 额外包含 Gallery 排序数据集指纹。
-- Runtime Cache 与 CDN 共用从原始 `asOf` 开始的 `15s` 传播预算，其中最多 `11s` 共享缓存，最后 `4s` 留给 cache miss 与前台请求。
-- 隐藏页面暂停 revalidate；读取失败不自动重试。
+- Runtime Cache 与 CDN 共用从原始 `asOf` 开始的 `15s` 服务端传播预算，其中最多 `11s` 共享缓存，最后 `4s` 留给 cache miss 与前台请求。该预算不是客户端轮询周期，也不是同周页面快照的年龄 TTL。
+- 客户端不使用 SSE、WebSocket 或定时 revalidate。weekly 只在当前 page session 数据缺失、自然周变化、页面刷新后的新 store，或用户显式启用热度排序时请求；读取失败不自动重试。
+- Gallery、站内人物 Modal、独立人物页与人物 embed Modal 挂载时都登记 weekly 需求。已有同周快照时直接复用；人物 embed 的隐藏预热 iframe 挂载也允许完成这次首次读取，不增加额外激活协议。
+- 同周内快照年龄、页面 focus 和 `visibilitychange → visible` 不触发 weekly。北京时间周一 `00:00` 作废旧周数据；存在已挂载 weekly 表面且页面可见时请求一次，隐藏页面延迟到恢复可见后请求。
+- 用户每次从发现模式显式启用热度排序都强制请求 weekly；并发触发复用同一个在途请求。成功 POST 继续用权威响应修正人物计数及已加载的 weekly/full 快照。
+- full 不定时 revalidate。热度统计每次从关闭变为打开都请求一次；同一次在途请求去重，保持打开不重复请求，失败后只在下次打开重试。
+- full 成功响应在客户端同步更新其 current-week 人物计数、weekly 排名和徽标；同周时保留 weekly 独有的 featured Top 元数据。该客户端合并不改变 weekly/full 服务端 cache key、singleflight 或读取命令的独立性。
+- weekly/full 不写入 Web Storage，不通过 BroadcastChannel 跨标签页共享；每个标签页独立拥有 page-session store。
 - weekly miss 使用同一 Hash 的单条 `HMGET current+previous`，full miss 使用单条 `HMGET day/week/month/year/total`。
 - quota、session 和 auth 路由绝不进入 Runtime Cache、CDN 公共缓存或 Service Worker。
 
@@ -310,9 +316,13 @@ POST 只执行一次逻辑原子 Lua：
 - quota pending、权威 `r=50`、预取失败 fallback、两个顺序 `100` 批次、首批失败/缺头、账户切换和 POST `401` 都必须停止或裁剪长按且不发送未获授权的后半批。
 - reset、刷新、BFCache、复制标签页、BroadcastChannel 不会跨账户泄漏或错误禁用。
 - Gallery、站内 Modal、独立人物页和人物 embed 行为一致；Lore embed 无点赞。
+- weekly 挂载读取后同周复用且没有按年龄定时请求；热度排序强刷、可见表面跨周单次刷新、隐藏跨周延迟刷新均不放大为轮询。
+- 人物 embed 预热 iframe 只因首次挂载读取一次 weekly；真正打开时不因激活消息重复读取。
+- full 在每次打开热度统计时读取一次、保持打开时不轮询；成功 full 会更新 weekly 排名但不会丢失同周 featured Top。
+- 多标签页独立读取且不广播人物/榜单数据；本功能不建立 SSE 或 WebSocket 连接。
 
 ### 回归
 
-- 周榜、完整榜单、featured Top、15 秒传播预算、普通短按合批、长按单批 `100`、反馈圆环和响应 schema 保持兼容。
+- 周榜、完整榜单、featured Top、服务端 15 秒传播预算、按需客户端读取、普通短按合批、长按单批 `100`、反馈圆环和响应 schema 保持兼容。
 - 桌面和移动端布局、键盘焦点、Dialog 关闭、忙碌/禁用状态与 reduced motion 均可用。
 - 官方 widget 的 iframe sandbox、Storage Access、popup 和精确 postMessage 校验通过真实 SillyTavern fixture 验证。

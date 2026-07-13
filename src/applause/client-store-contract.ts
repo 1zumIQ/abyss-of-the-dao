@@ -41,6 +41,7 @@ export type ApplauseWeeklyRankingSnapshot = {
   rankings?: ReadonlyMap<number, ApplauseRankedCount>;
   featuredTopByVersion?: Readonly<ApplauseFeaturedTopByVersion>;
   authorityAtMs?: number;
+  /** Remaining server propagation window at receipt; not a client cache TTL. */
   freshDeadlineMono?: number;
   boundaryDeadlineMono?: number;
 };
@@ -52,6 +53,7 @@ export type ApplauseRankingSnapshot = {
   counts?: ReadonlyMap<number, ApplauseCounts>;
   rankings?: ApplauseRankings;
   authorityAtMs?: number;
+  /** Remaining server propagation window at receipt; not a client cache TTL. */
   freshDeadlineMono?: number;
   periodBoundaryDeadlinesMono?: Readonly<Record<ApplausePeriodKey, number>>;
 };
@@ -118,6 +120,7 @@ export interface ApplauseStorePort {
   registerRankingConsumer(): () => void;
   registerCharacterConsumer(characterId: number): () => void;
   ensureWeeklyRanking(): Promise<void>;
+  refreshWeeklyRanking(): Promise<void>;
   ensureRankings(): Promise<void>;
   ensureQuota(): Promise<void>;
   bindAuthSession(sessionKey?: string): void;
