@@ -356,6 +356,7 @@ export function ApplauseButton({
   ]);
 
   const { handlers: longPressHandlers, holdState } = useApplauseLongPress({
+    authorize: requestAuthSession,
     characterId: character.id,
     disabled: snapshot.writeDisabled,
     onAccepted: openFeedbackForAccepted,
@@ -411,42 +412,6 @@ export function ApplauseButton({
         data-applause-feedback-trigger={ownerId}
         data-hold-state={holdState}
         {...longPressHandlers}
-        onPointerDown={(event) => {
-          if (session) {
-            longPressHandlers.onPointerDown(event);
-            return;
-          }
-          event.stopPropagation();
-          const authResult = requestAuthSession();
-          if (typeof authResult === 'boolean' && authResult) {
-            longPressHandlers.onPointerDown(event);
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') {
-            longPressHandlers.onKeyDown(event);
-            return;
-          }
-          if (session) {
-            longPressHandlers.onKeyDown(event);
-            return;
-          }
-          event.preventDefault();
-          event.stopPropagation();
-          const authResult = requestAuthSession();
-          if (typeof authResult === 'boolean' && authResult) {
-            longPressHandlers.onKeyDown(event);
-          }
-        }}
-        onClick={async (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const clickedCharacterId = character.id;
-          const authResult = requestAuthSession();
-          const authenticated = typeof authResult === 'boolean' ? authResult : await authResult;
-          if (!authenticated || characterIdRef.current !== clickedCharacterId) return;
-          longPressHandlers.onClick(event);
-        }}
       >
         <Heart aria-hidden="true" />
       </CharacterActionButton>

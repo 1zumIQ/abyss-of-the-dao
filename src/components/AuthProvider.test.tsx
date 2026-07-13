@@ -369,6 +369,68 @@ describe('AuthProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves the first long press while lazily restoring an existing session', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    let resolveSession: ((response: Response) => void) | undefined;
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input) === '/api/auth/session') {
+        return new Promise<Response>((resolve) => {
+          resolveSession = resolve;
+        });
+      }
+      if (String(input) === '/api/v1/characters/applause/quota') {
+        return Promise.resolve(quotaResponse(200));
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    const store = new ApplauseStore({
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: Date.now,
+      monoNow: Date.now,
+      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimeout: (timer) => clearTimeout(timer),
+    });
+
+    try {
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthProvider>
+            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+          </AuthProvider>
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+      fireEvent.pointerDown(button, {
+        button: 0,
+        isPrimary: true,
+        pointerId: 2,
+        pointerType: 'touch',
+      });
+      act(() => jest.advanceTimersByTime(400));
+
+      expect(button).toHaveAttribute('data-hold-state', 'arming');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+
+      await act(async () => {
+        resolveSession?.(Response.json(AUTHENTICATED_SESSION));
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(button).toHaveAttribute('data-hold-state', 'active');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+        .toHaveAttribute('data-current-value', '+1');
+
+      fireEvent.pointerUp(button, { pointerId: 2, pointerType: 'touch' });
+      fireEvent.click(button);
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('uses Storage Access on the embed click before reusing an authenticated session', async () => {
     pathname = '/embed/v52/characters/example';
     const requestStorageAccess = jest.fn(async () => undefined);
