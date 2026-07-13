@@ -241,6 +241,9 @@ describe('styles', () => {
     expect(readRule('.c-character-card__rank-badge .c-applause-rank-badge__image')).toContain(
       'aspect-ratio: 1 / 1;',
     );
+    expect(readRule('.c-character-card__applause-pill > .c-character-card__rank-badge')).toContain(
+      'pointer-events: auto;',
+    );
     expect(readRulesWithSelectorPrefix('.c-character-card__open-btn > img').join('\n')).toContain(
       'aspect-ratio: 2 / 3;',
     );

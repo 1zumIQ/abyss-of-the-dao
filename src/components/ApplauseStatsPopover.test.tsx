@@ -359,6 +359,39 @@ describe('ApplauseStatsPopover', () => {
     expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
   });
 
+  it('lets another rank trigger take over in the same pointer action', async () => {
+    const firstCharacter = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const secondCharacter = ACTIVE_APPLAUSE_CHARACTERS[1];
+    render(
+      <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={firstCharacter.characterId} />
+        <CharacterFetchOwner characterId={secondCharacter.characterId} />
+        <ApplauseStatsPopover character={{ id: firstCharacter.characterId, name: firstCharacter.name }} />
+        <ApplauseStatsPopover character={{ id: secondCharacter.characterId, name: secondCharacter.name }} />
+      </ApplauseProvider>,
+    );
+
+    const firstTrigger = await screen.findByRole('button', {
+      name: new RegExp(`查看 ${firstCharacter.name} 的热度统计`),
+    });
+    const secondTrigger = await screen.findByRole('button', {
+      name: new RegExp(`查看 ${secondCharacter.name} 的热度统计`),
+    });
+    fireEvent.click(firstTrigger);
+    await screen.findByRole('dialog', { name: `${firstCharacter.name} 热度统计` });
+
+    fireEvent.pointerDown(secondTrigger);
+    fireEvent.click(secondTrigger);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', {
+        name: `${firstCharacter.name} 热度统计`,
+      })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', {
+        name: `${secondCharacter.name} 热度统计`,
+      })).toBeInTheDocument();
+    });
+  });
+
   it('keeps a successful weekly row when the full ranking read fails', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const responses = rankingResponses();
