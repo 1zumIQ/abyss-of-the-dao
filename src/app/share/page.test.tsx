@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
+import { ToastProvider } from '../../components/ToastProvider';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '../../server/share-landing';
 
@@ -28,13 +29,15 @@ jest.mock('../../server/share-landing', () => {
 
 function renderSharePage(node: React.ReactNode) {
   return render(
-    <NuqsAdapter>
-      <UserPreferencesProvider initialVersion="v51">
-        <ModalInteractionProvider>
-          {node}
-        </ModalInteractionProvider>
-      </UserPreferencesProvider>
-    </NuqsAdapter>,
+    <ToastProvider>
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          <ModalInteractionProvider>
+            {node}
+          </ModalInteractionProvider>
+        </UserPreferencesProvider>
+      </NuqsAdapter>
+    </ToastProvider>,
   );
 }
 

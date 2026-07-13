@@ -2,8 +2,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ShareButton } from './ShareButton';
+import { ToastProvider } from './ToastProvider';
 
 const mockCreateShareAction = jest.fn();
+
+function renderShareButton(node: React.ReactNode) {
+  return render(<ToastProvider>{node}</ToastProvider>);
+}
 
 jest.mock('../app/actions/share', () => ({
   createShareAction: (...args: unknown[]) => mockCreateShareAction(...args),
@@ -29,13 +34,15 @@ describe('ShareButton', () => {
       value: { writeText },
     });
 
-    render(<ShareButton characterName="苏媚" version="v50" portrait="female" />);
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" portrait="female" />);
 
     await user.click(screen.getByRole('button', { name: '分享' }));
     await user.type(screen.getByPlaceholderText('填写自定义消息（可选）...'), '秘密内容');
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - 《道渊》人物小全](https://example.test/share/abc123xyz)'));
+    expect(screen.getByRole('status')).toHaveClass('c-toast');
+    expect(screen.getByRole('status')).toHaveTextContent('已经复制链接到剪切板');
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '苏媚',
       version: 'v50',
@@ -60,7 +67,7 @@ describe('ShareButton', () => {
       value: { writeText },
     });
 
-    render(
+    renderShareButton(
       <ShareButton
         characterName="林若悠"
         fragment={'## 角色信息\n- 功法/能力：空明幻体'}

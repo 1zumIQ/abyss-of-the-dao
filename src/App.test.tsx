@@ -6,6 +6,7 @@ import { GalleryClient } from './components/GalleryClient';
 import { ModalInteractionProvider, useModalInteraction } from './components/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from './components/RouteModalCoordinator';
 import { UserPreferencesProvider } from './components/UserPreferencesProvider';
+import { ToastProvider } from './components/ToastProvider';
 import type { CharacterData, CharacterRecord } from './domain/character';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
 import type { VersionKey } from './config/versions';
@@ -102,20 +103,22 @@ function renderGallery(options: {
   const initialVersion = options.initialVersion ?? 'v51';
 
   return render(
-    <NuqsAdapter>
-      <UserPreferencesProvider initialVersion={initialVersion}>
-        <ModalInteractionProvider>
-          <RouteModalCoordinatorProvider>
-            <GalleryClient
-              initialData={options.initialData ?? mockData}
-              initialVersion={initialVersion}
-              initialShareToastMessage={options.initialShareToastMessage}
-            />
-            {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
-          </RouteModalCoordinatorProvider>
-        </ModalInteractionProvider>
-      </UserPreferencesProvider>
-    </NuqsAdapter>,
+    <ToastProvider>
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion={initialVersion}>
+          <ModalInteractionProvider>
+            <RouteModalCoordinatorProvider>
+              <GalleryClient
+                initialData={options.initialData ?? mockData}
+                initialVersion={initialVersion}
+                initialShareToastMessage={options.initialShareToastMessage}
+              />
+              {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
+            </RouteModalCoordinatorProvider>
+          </ModalInteractionProvider>
+        </UserPreferencesProvider>
+      </NuqsAdapter>
+    </ToastProvider>,
   );
 }
 

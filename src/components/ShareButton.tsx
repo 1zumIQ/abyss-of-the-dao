@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import type { VersionKey } from '../config/versions';
 import type { PortraitVariant } from '../domain/character';
 import { createShareAction } from '../app/actions/share';
+import { useToast } from './ToastProvider';
 
 interface ShareButtonProps {
   characterName: string;
@@ -37,9 +38,9 @@ export function ShareButton({
 }: ShareButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
-  const [showToast, setShowToast] = useState(false);
   const [error, setError] = useState('');
   const [isPending, startTransition] = useTransition();
+  const { showToast } = useToast();
   const previousCloseSignalRef = useRef(closeSignal);
   const fragmentText = fragment?.trim();
 
@@ -71,8 +72,7 @@ export function ShareButton({
           ? `[${characterName} 的角色设定片段 - 《道渊》人物小全](${result.url})`
           : `[${characterName} - 《道渊》人物小全](${result.url})`;
         await navigator.clipboard.writeText(clipboardText);
-        setShowToast(true);
-        setTimeout(() => setShowToast(false), 2000);
+        showToast({ message: '已经复制链接到剪切板', tone: 'success' });
         setDialogOpen(false);
       } catch {
         setError('分享链接生成失败，请稍后再试');
@@ -157,11 +157,6 @@ export function ShareButton({
             </div>
           </div>
         </div>,
-        document.body
-      )}
-
-      {showToast && createPortal(
-        <div className="c-share-toast">已经复制链接到剪切板</div>,
         document.body
       )}
     </>

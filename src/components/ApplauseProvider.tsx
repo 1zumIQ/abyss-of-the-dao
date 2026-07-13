@@ -24,6 +24,7 @@ import {
   APPLAUSE_FEEDBACK_ANNOUNCE_EVENT,
   type ApplauseFeedbackAnnouncementDetail,
 } from '../applause/feedback-events';
+import { useToast } from './ToastProvider';
 
 const isolatedApplauseStore = new InertApplauseStore();
 const ApplauseContext = createContext<ApplauseStorePort>(isolatedApplauseStore);
@@ -63,7 +64,7 @@ export function ApplauseProvider({
       <ApplauseContext.Provider value={store}>
         {children}
         <ApplauseFeedbackLiveRegion />
-        <ApplauseNoticeViewport />
+        <ApplauseNoticeBridge />
       </ApplauseContext.Provider>
     </ApplauseActivationContext.Provider>
   );
@@ -194,18 +195,15 @@ export function useApplauseCharacterConsumer(characterId: number): void {
   }, [characterId, store]);
 }
 
-function ApplauseNoticeViewport() {
+function ApplauseNoticeBridge() {
   const { notice } = useApplauseGlobal();
-  return notice ? <TimedApplauseNotice key={notice.id} message={notice.message} /> : null;
-}
-
-function TimedApplauseNotice({ message }: { message: string }) {
-  const [visible, setVisible] = useState(true);
-
+  const { showToast } = useToast();
+  const lastNoticeIdRef = useRef<number | undefined>(undefined);
   useEffect(() => {
-    const timeout = window.setTimeout(() => setVisible(false), 3000);
-    return () => window.clearTimeout(timeout);
-  }, []);
+    if (!notice || notice.id === lastNoticeIdRef.current) return;
+    lastNoticeIdRef.current = notice.id;
+    showToast({ message: notice.message, tone: 'error' });
+  }, [notice, showToast]);
 
-  return visible ? <div role="status" className="c-applause-toast">{message}</div> : null;
+  return null;
 }
