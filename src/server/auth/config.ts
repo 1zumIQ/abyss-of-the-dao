@@ -79,19 +79,8 @@ function readClientSecret(value: string | undefined): string {
   return value;
 }
 
-function readCallbackUrl(
-  authOrigin: string,
-  environment: AuthEnvironment,
-  bypassSecret: string | undefined,
-): string {
-  const url = new URL(`${authOrigin}${DISCORD_CALLBACK_PATH}`);
-  if (environment !== 'preview') return url.toString();
-  if (!bypassSecret || bypassSecret.trim() !== bypassSecret || bypassSecret.length > 256) {
-    throw new AuthConfigError();
-  }
-  url.searchParams.set('x-vercel-protection-bypass', bypassSecret);
-  url.searchParams.set('x-vercel-set-bypass-cookie', 'true');
-  return url.toString();
+function readCallbackUrl(authOrigin: string): string {
+  return new URL(`${authOrigin}${DISCORD_CALLBACK_PATH}`).toString();
 }
 
 export function readAuthSessionRuntimeConfig(
@@ -120,6 +109,6 @@ export function readDiscordOAuthRuntimeConfig(
     authOrigin,
     clientId: readClientId(env.DAOYUAN_DISCORD_CLIENT_ID),
     clientSecret: readClientSecret(env.DAOYUAN_DISCORD_CLIENT_SECRET),
-    callbackUrl: readCallbackUrl(authOrigin, session.environment, env.VERCEL_AUTOMATION_BYPASS_SECRET),
+    callbackUrl: readCallbackUrl(authOrigin),
   };
 }

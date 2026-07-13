@@ -222,7 +222,6 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 
 ```text
 DAOYUAN_AUTH_ORIGIN=<当前环境唯一公开 origin>
-VERCEL_AUTOMATION_BYPASS_SECRET=<Preview only; Vercel protection bypass secret>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
@@ -231,8 +230,9 @@ KV_REST_API_URL=<Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
 ```
 
-- Production 使用独立 Discord Application，callback 自动由 `DAOYUAN_AUTH_ORIGIN` 补全为 `https://daoyuan.mayuworld.com/api/auth/discord/callback`，不使用 bypass。
-- Preview 与 Development 共用另一个非生产 Discord Application。Development 的 callback 自动由 `http://127.0.0.1:3000` 补全；Preview 仅配置 `VERCEL_AUTOMATION_BYPASS_SECRET`，代码自动生成带 Vercel bypass 查询参数的完整 callback。
+- Production 使用独立 Discord Application，callback 自动由 `DAOYUAN_AUTH_ORIGIN` 补全为 `https://daoyuan.mayuworld.com/api/auth/discord/callback`。
+- Preview 与 Development 共用另一个非生产 Discord Application。两者的 callback 都由各自的 `DAOYUAN_AUTH_ORIGIN` 补全且不带查询参数；Preview 测试者必须先通过 Deployment Protection。Vercel automation bypass token 不得进入浏览器可见的 OAuth URL。
+- 认证运行时不读取 `VERCEL_AUTOMATION_BYPASS_SECRET`；Preview 环境不得保留该历史配置。
 - `DAOYUAN_AUTH_ORIGIN` 是 callback 与消息 target origin 的唯一权威值。不得从不可信 Host 或 forwarded header 拼接 OAuth redirect URI。
 - 环境缺失或密钥非法时，仅认证、额度与点赞写入 fail closed；公开页面与榜单继续可读。
 

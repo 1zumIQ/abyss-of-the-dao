@@ -3,12 +3,11 @@ import { parseOAuthCallbackQuery } from './callback-query';
 const STATE = 'state_12345678901234567890123456789012';
 
 describe('OAuth callback query parsing', () => {
-  it('parses a successful authorization response and ignores extension parameters', () => {
+  it('parses a successful authorization response and ignores provider extension parameters', () => {
     const params = new URLSearchParams({
       code: 'discord-code',
       state: STATE,
       iss: 'https://discord.com',
-      'x-vercel-protection-bypass': 'preview-secret',
     });
 
     expect(parseOAuthCallbackQuery(params)).toEqual({
