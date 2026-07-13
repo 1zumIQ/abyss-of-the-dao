@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { clearOAuthStateCookie, setPrimarySessionCookie } from '@/server/auth/cookies';
 import { createOAuthCallbackResponse } from '@/server/auth/callback-response';
+import { isOAuthCallbackQueryValid } from '@/server/auth/callback-query';
 import { readDiscordOAuthRuntimeConfig } from '@/server/auth/config';
 import { exchangeDiscordCode } from '@/server/auth/discord';
 import { createEmbedGrant } from '@/server/auth/embed-grant';
@@ -20,12 +21,7 @@ export async function GET(request: NextRequest) {
   }
   const params = request.nextUrl.searchParams;
   const expectedCallbackQuery = new URL(config.callbackUrl).searchParams;
-  const oauthParameterNames = new Set(['code', 'state', 'error', 'error_description']);
-  if ([...new Set(params.keys())].some((key) => {
-    if (oauthParameterNames.has(key)) return false;
-    const values = params.getAll(key);
-    return values.length !== 1 || expectedCallbackQuery.get(key) !== values[0];
-  })) {
+  if (!isOAuthCallbackQueryValid(params, expectedCallbackQuery)) {
     return authJson({ error: 'INVALID_OAUTH_RESPONSE' }, 400);
   }
   const stateValue = params.get('state');
