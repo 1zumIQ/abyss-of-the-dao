@@ -53,6 +53,7 @@ export type ApplauseEmbedOverlayMessage = ApplauseEmbedMessageBase<'overlay'> & 
 
 export type ApplauseEmbedErrorMessage = ApplauseEmbedMessageBase<'error'> & {
   payload: {
+    code?: string;
     message: string;
   };
 };
@@ -113,10 +114,11 @@ export function createApplauseEmbedOverlayMessage(
 export function createApplauseEmbedErrorMessage(
   instanceId: string,
   message: string,
+  code = 'embed-error',
 ): ApplauseEmbedErrorMessage {
   return {
     ...createMessage('error', instanceId),
-    payload: { message },
+    payload: { code, message },
   };
 }
 
@@ -246,10 +248,17 @@ function isFeedbackQuota(value: unknown): value is ApplauseFeedbackPresentation[
 }
 
 function isErrorPayload(value: unknown): value is ApplauseEmbedErrorMessage['payload'] {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['message'])
-    && typeof value.message === 'string'
-    && value.message.length > 0;
+  if (!isRecord(value)) return false;
+  if (!hasOnlyKeys(value, ['message']) && !hasOnlyKeys(value, ['code', 'message'])) {
+    return false;
+  }
+  return typeof value.message === 'string'
+    && value.message.length > 0
+    && (value.code === undefined || isErrorCode(value.code));
+}
+
+function isErrorCode(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z][a-z0-9-]{1,63}$/.test(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

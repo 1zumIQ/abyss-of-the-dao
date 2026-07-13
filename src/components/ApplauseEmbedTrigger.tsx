@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import type { CharacterRecord } from '../domain/character';
 import {
@@ -24,14 +24,18 @@ export function ApplauseEmbedTrigger({
   onFeedbackPresentationChange,
   onStateChange,
 }: ApplauseEmbedTriggerProps) {
-  useApplauseCharacterConsumer(character.id);
+  const [rankingRequested, setRankingRequested] = useState(false);
+  useApplauseCharacterConsumer(character.id, rankingRequested);
+  const handleAction = useCallback((count: number, continuous: boolean) => {
+    setRankingRequested(true);
+    onAction(count, continuous);
+  }, [onAction]);
   const renderTrigger = useCallback(({
     authBusy,
     disabled,
     handlers,
     holdState,
     label,
-    open,
     ownerId,
     triggerRef,
   }: ApplauseTriggerRenderState) => (
@@ -40,8 +44,6 @@ export function ApplauseEmbedTrigger({
       type="button"
       className="c-applause-embed__trigger"
       aria-label={label}
-      aria-expanded={open}
-      aria-controls={open ? `${ownerId}-count-popover` : undefined}
       disabled={disabled}
       aria-busy={authBusy || undefined}
       data-applause-feedback-trigger={ownerId}
@@ -53,7 +55,8 @@ export function ApplauseEmbedTrigger({
   return (
     <ApplauseControl
       character={character}
-      onAction={onAction}
+      announceFeedback={false}
+      onAction={handleAction}
       onFeedbackPresentationChange={onFeedbackPresentationChange}
       onStateChange={onStateChange}
       renderFeedback={false}

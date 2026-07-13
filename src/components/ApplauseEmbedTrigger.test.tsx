@@ -26,6 +26,8 @@ describe('ApplauseEmbedTrigger', () => {
     const trigger = screen.getByRole('button', { name: '为 林雪 点赞' });
     expect(trigger).toHaveClass('c-applause-embed__trigger');
     expect(trigger).toBeEmptyDOMElement();
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    expect(trigger).not.toHaveAttribute('aria-expanded');
     expect(onAction).not.toHaveBeenCalled();
     expect(onFeedbackPresentationChange).not.toHaveBeenCalled();
     await waitFor(() => expect(onStateChange).toHaveBeenLastCalledWith({
