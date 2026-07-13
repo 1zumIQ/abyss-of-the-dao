@@ -25,6 +25,8 @@ export type ApplauseQuotaValue = {
 
 export type ApplauseQuotaAuthority = ApplauseQuotaValue & {
   resetDeadlineMono: number;
+  /** HTTP Date from the server response, used to reject older local authority. */
+  authorityAtEpochMs?: number;
 };
 
 export type ApplauseQuotaBroadcastMessage = ApplauseQuotaValue & {
@@ -255,6 +257,7 @@ export function parseApplauseQuotaHeaders(
     remaining: rateLimit.remaining,
     resetAtEpochMs: expectedResetAt,
     resetDeadlineMono: receivedAtMono + Math.max(0, expectedResetAt - serverDateEpochMs),
+    authorityAtEpochMs: serverDateEpochMs,
   };
 }
 

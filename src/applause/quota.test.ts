@@ -21,6 +21,7 @@ describe('applause quota header contract', () => {
       remaining: 173,
       resetAtEpochMs: RESET_AT,
       resetDeadlineMono: 14_400_250,
+      authorityAtEpochMs: Date.parse(DATE),
     });
   });
 

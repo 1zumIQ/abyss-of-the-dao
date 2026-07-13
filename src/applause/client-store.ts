@@ -1104,15 +1104,25 @@ export class ApplauseStore implements ApplauseStorePort {
       this.broadcastQuota = undefined;
       this.hasReceivedLocalQuota = true;
     } else {
-      this.localQuota = {
-        ...this.localQuota,
-        remaining: Math.min(this.localQuota.remaining, authority.remaining),
-        resetAtEpochMs: Math.min(this.localQuota.resetAtEpochMs, authority.resetAtEpochMs),
-        resetDeadlineMono: Math.min(
-          this.localQuota.resetDeadlineMono,
-          authority.resetDeadlineMono,
-        ),
-      };
+      const hasNewerServerAuthority = authority.authorityAtEpochMs !== undefined
+        && (
+          this.localQuota.authorityAtEpochMs === undefined
+          || authority.authorityAtEpochMs > this.localQuota.authorityAtEpochMs
+        );
+      this.localQuota = hasNewerServerAuthority
+        ? { ...authority }
+        : {
+          ...this.localQuota,
+          // HTTP Date has one-second precision. An older or same-second
+          // response may be stale, so retain the conservative lower value;
+          // a later server response can raise the value after an admin reset.
+          remaining: Math.min(this.localQuota.remaining, authority.remaining),
+          resetAtEpochMs: Math.min(this.localQuota.resetAtEpochMs, authority.resetAtEpochMs),
+          resetDeadlineMono: Math.min(
+            this.localQuota.resetDeadlineMono,
+            authority.resetDeadlineMono,
+          ),
+        };
     }
     this.localQuotaFresh = true;
     this.quotaResetAtEpochMs = Math.min(
