@@ -62,6 +62,7 @@ describeProvider('Upstash applause repository provider contract', () => {
     'concurrent-threshold-source-a',
     'concurrent-threshold-source-b',
     'concurrent-threshold-account',
+    'soft-299-source',
   ];
   let redis: Redis;
   let keyspace: ApplauseStorageKeyspace;
@@ -246,7 +247,26 @@ describeProvider('Upstash applause repository provider contract', () => {
     )).resolves.toEqual(globalBefore);
   });
 
-  it('allows the maximum 199 + 200 terminal state of 399', async () => {
+  it('allows the current writer maximum 199 + 100 terminal state of 299', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[26];
+    const accountKey = keyspace.accountDayLimit(identifier);
+    const day = await currentAccountDay();
+    await redis.set(accountKey, [1, day.bucket, 199], { px: day.ttlMs });
+    const increments = [{ characterId: 9_000_026, delta: 100 }];
+
+    await expect(store.apply(increments, periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      accountIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'applied',
+      quota: expect.objectContaining({ appliedDelta: 299 }),
+    }));
+    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 299]);
+  });
+
+  it('keeps accepting the legacy writer terminal state of 199 + 200 = 399', async () => {
     const store = repository();
     const identifier = sourceIdentifiers[16];
     const accountKey = keyspace.accountDayLimit(identifier);

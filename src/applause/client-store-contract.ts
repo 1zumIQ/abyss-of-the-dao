@@ -69,6 +69,20 @@ export type ApplauseGlobalSnapshot = {
   notice?: ApplauseNotice;
 };
 
+export type ApplauseQuotaPrefetchResult =
+  | { state: 'available'; remaining: number }
+  | { state: 'unavailable' };
+
+export type ApplauseLongPressSession = {
+  id: number;
+  generated: number;
+  limit: number;
+};
+
+export type ApplauseLongPressUpdate = ApplauseLongPressSession & {
+  accepted: number;
+};
+
 type Timer = ReturnType<typeof globalThis.setTimeout>;
 
 export type ApplauseSessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -107,7 +121,14 @@ export interface ApplauseStorePort {
   ensureRankings(): Promise<void>;
   ensureQuota(): Promise<void>;
   bindAuthSession(sessionKey?: string): void;
+  prefetchQuota(): Promise<ApplauseQuotaPrefetchResult>;
   applaud(characterId: number): boolean;
+  beginLongPress(characterId: number, quotaPending: boolean): ApplauseLongPressSession | null;
+  addLongPress(sessionId: number, count: number): ApplauseLongPressUpdate | null;
+  shrinkLongPressLimit(sessionId: number, baseRemaining: number): ApplauseLongPressUpdate | null;
+  releaseLongPressQuota(sessionId: number, allowSingleBatchOnly?: boolean): void;
+  endLongPress(sessionId: number): void;
+  cancelLongPress(sessionId: number): void;
   startLifecycle(): () => void;
 }
 

@@ -27,7 +27,7 @@ function quotaHeaders(remaining: number): Record<string, string> {
   };
 }
 
-test('daily quota ring follows first-click GET, POST authority, and refresh persistence', async ({ page }) => {
+test('daily quota ring follows first-press GET, POST authority, and refresh persistence', async ({ page }) => {
   await page.addInitScript(() => {
     const guard = 'daoyuan:e2e:applause-quota-v2-initialized';
     if (window.sessionStorage.getItem(guard)) return;

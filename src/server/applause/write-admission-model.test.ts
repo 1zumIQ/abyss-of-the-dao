@@ -15,7 +15,8 @@ import { APPLAUSE_WRITE_SCRIPT } from './write-script';
 describe('write admission model (account natural day)', () => {
   it.each([
     [190, 20, { kind: 'applied', appliedDelta: 210 }],
-    [199, 200, { kind: 'applied', appliedDelta: 399 }],
+    [199, 100, { kind: 'applied', appliedDelta: 299 }],
+    [199, 101, { kind: 'invalid' }],
     [200, 1, { kind: 'denied', appliedDelta: 200 }],
     [399, 1, { kind: 'denied', appliedDelta: 399 }],
     [400, 1, { kind: 'invalid' }],

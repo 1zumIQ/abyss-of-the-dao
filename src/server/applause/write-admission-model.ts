@@ -29,6 +29,7 @@
 import {
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_MAX_BATCH_DELTA,
 } from '../../applause/contracts';
 
 export const SOURCE_STATE_LENGTH = 17;
@@ -49,7 +50,7 @@ export function decideAccountDayAdmission(
     || appliedDelta > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
     || !Number.isSafeInteger(batchDelta)
     || batchDelta < 1
-    || batchDelta > APPLAUSE_DAILY_QUOTA_THRESHOLD
+    || batchDelta > APPLAUSE_MAX_BATCH_DELTA
   ) return { kind: 'invalid' };
   if (appliedDelta >= APPLAUSE_DAILY_QUOTA_THRESHOLD) {
     return { kind: 'denied', appliedDelta };

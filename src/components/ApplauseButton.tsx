@@ -42,6 +42,7 @@ import {
 } from './CharacterActionButton';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
 import { useAuth } from './AuthProvider';
+import { useApplauseLongPress } from './useApplauseLongPress';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
@@ -81,6 +82,7 @@ function staticTransition(display: ApplauseDisplayValue, revision: number): Appl
 function ApplauseFeedbackPopover({
   characterId,
   characterWeekId,
+  continuous,
   open,
   ownerId,
   rendered,
@@ -91,6 +93,7 @@ function ApplauseFeedbackPopover({
 }: {
   characterId: number;
   characterWeekId: string | undefined;
+  continuous: boolean;
   open: boolean;
   ownerId: string;
   rendered: boolean;
@@ -108,6 +111,7 @@ function ApplauseFeedbackPopover({
       rendered={rendered}
       triggerRef={triggerRef}
       transition={transition}
+      continuous={continuous}
       rankBadgeVisual={rankBadgeVisual}
       onQuotaSnapshot={onQuotaSnapshot}
       onRequestClose={onRequestClose}
@@ -125,7 +129,7 @@ export function ApplauseButton({
   className?: string;
 }) {
   const store = useApplauseStore();
-  const { requireApplauseSession } = useAuth();
+  const { requireApplauseSession, session } = useAuth();
   const snapshot = useApplauseCharacter(character.id);
   const display = useMemo(() => getApplauseDisplayValue({
     displayWeek: snapshot.displayWeek,
@@ -138,14 +142,17 @@ export function ApplauseButton({
   const displayRef = useRef(display);
   const quotaRef = useRef(UNKNOWN_QUOTA_SNAPSHOT);
   const openRef = useRef(false);
+  const longPressActiveRef = useRef(false);
+  const longPressSettlingRef = useRef(false);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const exitTimerRef = useRef<number | undefined>(undefined);
   const announcementTimerRef = useRef<number | undefined>(undefined);
   const authAttemptRef = useRef(0);
-  const authPendingRef = useRef(false);
+  const authPromiseRef = useRef<Promise<boolean> | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [rendered, setRendered] = useState(false);
+  const [longPressSettling, setLongPressSettling] = useState(false);
   const [transition, setTransition] = useState<ApplauseCountTransition>(() => staticTransition(display, 0));
 
   const clearCloseTimer = useCallback(() => {
@@ -208,10 +215,37 @@ export function ApplauseButton({
     }, ANNOUNCEMENT_DEBOUNCE_MS);
   }, []);
 
+  const requestAuthSession = useCallback((): boolean | Promise<boolean> => {
+    if (session) return true;
+    if (authPromiseRef.current) return authPromiseRef.current;
+
+    const authAttempt = authAttemptRef.current + 1;
+    authAttemptRef.current = authAttempt;
+    const authResult = requireApplauseSession();
+    if (typeof authResult === 'boolean') return authResult;
+
+    setAuthBusy(true);
+    const request = Promise.resolve(authResult)
+      .catch(() => false)
+      .then((authenticated) => (
+        authAttempt === authAttemptRef.current && authenticated
+      ))
+      .finally(() => {
+        if (
+          authAttempt !== authAttemptRef.current
+          || authPromiseRef.current !== request
+        ) return;
+        authPromiseRef.current = undefined;
+        setAuthBusy(false);
+      });
+    authPromiseRef.current = request;
+    return request;
+  }, [requireApplauseSession, session]);
+
   useLayoutEffect(() => {
     if (characterIdRef.current !== character.id) {
       authAttemptRef.current += 1;
-      authPendingRef.current = false;
+      authPromiseRef.current = undefined;
       setAuthBusy(false);
       characterIdRef.current = character.id;
       displayRef.current = display;
@@ -224,6 +258,9 @@ export function ApplauseButton({
       }
       setOpen(false);
       setRendered(false);
+      longPressActiveRef.current = false;
+      longPressSettlingRef.current = false;
+      setLongPressSettling(false);
       setTransition((current) => staticTransition(display, current.revision + 1));
       return;
     }
@@ -240,9 +277,19 @@ export function ApplauseButton({
       revision: current.revision + 1,
       to: display,
     }));
+    if (longPressActiveRef.current) return;
+    if (longPressSettlingRef.current) return;
     scheduleClose();
     scheduleAnnouncement(display, quotaRef.current);
-  }, [character.id, clearCloseTimer, clearExitTimer, display, scheduleAnnouncement, scheduleClose]);
+  }, [
+    character.id,
+    clearCloseTimer,
+    clearExitTimer,
+    display,
+    scheduleAnnouncement,
+    scheduleClose,
+    snapshot.optimisticDelta,
+  ]);
 
   const handleQuotaSnapshot = useCallback((
     nextQuota: ApplauseQuotaSnapshot,
@@ -250,9 +297,74 @@ export function ApplauseButton({
   ) => {
     quotaRef.current = nextQuota;
     if (!changed || !openRef.current) return;
+    if (longPressActiveRef.current || longPressSettlingRef.current) return;
     scheduleClose();
     scheduleAnnouncement(displayRef.current, nextQuota);
   }, [scheduleAnnouncement, scheduleClose]);
+
+  const openFeedbackForAccepted = useCallback((_count: number, continuous: boolean) => {
+    const before = displayRef.current;
+    if (!openRef.current) {
+      setTransition((current) => staticTransition(before, current.revision + 1));
+    }
+    clearExitTimer();
+    openRef.current = true;
+    setRendered(true);
+    setOpen(true);
+    openApplauseFeedback(ownerId);
+    if (continuous) {
+      longPressActiveRef.current = true;
+      longPressSettlingRef.current = false;
+      setLongPressSettling(false);
+      clearCloseTimer();
+    } else {
+      scheduleClose();
+    }
+  }, [clearCloseTimer, clearExitTimer, ownerId, scheduleClose]);
+
+  const handleLongPressStart = useCallback(() => {
+    longPressActiveRef.current = true;
+    longPressSettlingRef.current = false;
+    setLongPressSettling(false);
+    clearCloseTimer();
+    announceApplauseFeedback(`已开始为 ${character.name} 连续点赞`);
+  }, [character.name, clearCloseTimer]);
+
+  const handleLongPressStop = useCallback((_completed: boolean) => {
+    longPressActiveRef.current = false;
+    if (!openRef.current) return;
+    longPressSettlingRef.current = true;
+    setLongPressSettling(true);
+    clearCloseTimer();
+  }, [clearCloseTimer]);
+
+  useLayoutEffect(() => {
+    if (
+      !longPressSettling
+      || snapshot.optimisticDelta > 0
+      || !openRef.current
+    ) return;
+    longPressSettlingRef.current = false;
+    setLongPressSettling(false);
+    scheduleClose();
+    scheduleAnnouncement(displayRef.current, quotaRef.current);
+  }, [
+    longPressSettling,
+    scheduleAnnouncement,
+    scheduleClose,
+    snapshot.optimisticDelta,
+  ]);
+
+  const { handlers: longPressHandlers, holdState } = useApplauseLongPress({
+    characterId: character.id,
+    disabled: snapshot.writeDisabled,
+    onAccepted: openFeedbackForAccepted,
+    onLongPressStart: handleLongPressStart,
+    onLongPressStop: handleLongPressStop,
+    ownerId,
+    store,
+    triggerRef,
+  });
 
   useEffect(() => {
     const onFeedbackOpen = (event: Event) => {
@@ -270,7 +382,7 @@ export function ApplauseButton({
 
   useEffect(() => () => {
     authAttemptRef.current += 1;
-    authPendingRef.current = false;
+    authPromiseRef.current = undefined;
     clearCloseTimer();
     clearExitTimer();
     if (announcementTimerRef.current !== undefined) {
@@ -290,44 +402,50 @@ export function ApplauseButton({
           className,
         ].filter(Boolean).join(' ')}
         aria-label={label}
-        title={label}
+        aria-description="短按点赞，长按可连续点赞；键盘可按住空格或回车。"
+        title={`${label}（长按可连续点赞）`}
         aria-expanded={open}
         aria-controls={open ? `${ownerId}-count-popover` : undefined}
-        disabled={snapshot.writeDisabled || authBusy}
+        disabled={snapshot.writeDisabled}
         aria-busy={authBusy || undefined}
         data-applause-feedback-trigger={ownerId}
-        onPointerDown={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
+        data-hold-state={holdState}
+        {...longPressHandlers}
+        onPointerDown={(event) => {
+          if (session) {
+            longPressHandlers.onPointerDown(event);
+            return;
+          }
+          event.stopPropagation();
+          const authResult = requestAuthSession();
+          if (typeof authResult === 'boolean' && authResult) {
+            longPressHandlers.onPointerDown(event);
+          }
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+          if (event.key !== 'Enter' && event.key !== ' ') {
+            longPressHandlers.onKeyDown(event);
+            return;
+          }
+          if (session) {
+            longPressHandlers.onKeyDown(event);
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          const authResult = requestAuthSession();
+          if (typeof authResult === 'boolean' && authResult) {
+            longPressHandlers.onKeyDown(event);
+          }
         }}
         onClick={async (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (authPendingRef.current) return;
-          const authAttempt = authAttemptRef.current + 1;
-          authAttemptRef.current = authAttempt;
-          authPendingRef.current = true;
           const clickedCharacterId = character.id;
-          setAuthBusy(true);
-          const authResult = requireApplauseSession();
+          const authResult = requestAuthSession();
           const authenticated = typeof authResult === 'boolean' ? authResult : await authResult;
-          if (authAttempt !== authAttemptRef.current) return;
-          authPendingRef.current = false;
-          setAuthBusy(false);
           if (!authenticated || characterIdRef.current !== clickedCharacterId) return;
-          const before = displayRef.current;
-          if (!store.applaud(character.id)) return;
-
-          if (!openRef.current) {
-            setTransition((current) => staticTransition(before, current.revision + 1));
-          }
-          clearExitTimer();
-          openRef.current = true;
-          setRendered(true);
-          setOpen(true);
-          openApplauseFeedback(ownerId);
-          scheduleClose();
+          longPressHandlers.onClick(event);
         }}
       >
         <Heart aria-hidden="true" />
@@ -336,6 +454,7 @@ export function ApplauseButton({
         <ApplauseFeedbackPopover
           characterId={character.id}
           characterWeekId={snapshot.weekId}
+          continuous={holdState === 'active'}
           open={open}
           ownerId={ownerId}
           rendered={rendered}
