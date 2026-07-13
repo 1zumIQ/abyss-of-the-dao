@@ -14,10 +14,7 @@ describe('applause embed messages', () => {
     const ready = createApplauseEmbedReadyMessage('instance-1');
     const state = createApplauseEmbedStateMessage('instance-1', {
       busy: false,
-      count: 64,
-      countText: '64',
       disabled: false,
-      displayState: 'confirmed',
       holdState: 'idle',
     });
     const action = createApplauseEmbedActionMessage('instance-1', 2, true);
@@ -36,7 +33,7 @@ describe('applause embed messages', () => {
     for (const message of [ready, state, action, feedback, overlay, error]) {
       expect(isApplauseEmbedMessage(message)).toBe(true);
     }
-    expect(state.payload.count).toBe(64);
+    expect(state.payload).toEqual({ busy: false, disabled: false, holdState: 'idle' });
     expect(action.payload).toEqual({ count: 2, continuous: true });
     expect(feedback.payload.presentation?.currentText).toBe('+1');
   });
@@ -56,9 +53,7 @@ describe('applause embed messages', () => {
       payload: {
         busy: false,
         count: -1,
-        countText: '-1',
         disabled: false,
-        displayState: 'confirmed',
         holdState: 'idle',
       },
     })).toBe(false);

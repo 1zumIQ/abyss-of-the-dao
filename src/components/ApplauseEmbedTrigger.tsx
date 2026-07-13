@@ -3,9 +3,9 @@
 import { useCallback } from 'react';
 import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import type { CharacterRecord } from '../domain/character';
-import type { ApplauseEmbedState } from '../widget/applause-embed-messages';
 import {
   ApplauseControl,
+  type ApplauseControlState,
   type ApplauseTriggerRenderState,
 } from './ApplauseButton';
 import { useApplauseCharacterConsumer } from './ApplauseProvider';
@@ -14,7 +14,7 @@ type ApplauseEmbedTriggerProps = {
   character: Pick<CharacterRecord, 'id' | 'name'>;
   onAction: (count: number, continuous: boolean) => void;
   onFeedbackPresentationChange: (presentation: ApplauseFeedbackPresentation | null) => void;
-  onStateChange: (state: ApplauseEmbedState) => void;
+  onStateChange: (state: ApplauseControlState) => void;
 };
 
 /** Native, visually empty interaction target retained inside the iframe. */

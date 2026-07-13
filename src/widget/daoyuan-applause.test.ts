@@ -5,7 +5,6 @@ import {
   createApplauseEmbedStateMessage,
 } from './applause-embed-messages';
 import {
-  DAOYUAN_APPLAUSE_COUNT_TAG,
   DAOYUAN_APPLAUSE_TAG,
 } from './daoyuan-applause';
 
@@ -38,20 +37,19 @@ describe('daoyuan applause web component', () => {
     expect(element?.shadowRoot?.querySelector('slot')).not.toBeNull();
     expect(element?.querySelector('.host-visual')?.textContent).toBe('👏');
     expect(element?.hasAttribute('data-daoyuan-term-ignore')).toBe(true);
-    expect(customElements.get(DAOYUAN_APPLAUSE_COUNT_TAG)).toBeDefined();
+    expect(customElements.get('daoyuan-applause-count')).toBeUndefined();
   });
 
-  it('mirrors iframe state to attributes, declarative count content, and a composed event', () => {
+  it('mirrors iframe interaction state to attributes and a composed event', () => {
     document.body.innerHTML = `
       <${DAOYUAN_APPLAUSE_TAG}
         character-id="2"
         app-origin="https://preview.daoyuan.example"
       >
-        <span>Applaud <${DAOYUAN_APPLAUSE_COUNT_TAG}>…</${DAOYUAN_APPLAUSE_COUNT_TAG}></span>
+        <span>Applaud</span>
       </${DAOYUAN_APPLAUSE_TAG}>
     `;
     const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-    const countElement = element.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_COUNT_TAG)!;
     const iframe = element.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
     if (!iframe) throw new Error('Expected applause iframe');
     const instanceId = new URL(iframe.src).searchParams.get('instanceId')!;
@@ -61,59 +59,17 @@ describe('daoyuan applause web component', () => {
     window.dispatchEvent(new MessageEvent('message', {
       data: createApplauseEmbedStateMessage(instanceId, {
         busy: true,
-        count: 42,
-        countText: '42',
         disabled: false,
-        displayState: 'confirmed',
         holdState: 'active',
       }),
       origin: 'https://preview.daoyuan.example',
       source: iframe.contentWindow,
     }));
 
-    expect(element.dataset.count).toBe('42');
-    expect(element.dataset.countText).toBe('42');
-    expect(element.dataset.displayState).toBe('confirmed');
     expect(element.dataset.holdState).toBe('active');
     expect(element.hasAttribute('data-busy')).toBe(true);
     expect(element.hasAttribute('data-disabled')).toBe(false);
-    expect(countElement.textContent).toBe('42');
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it('syncs unstyled count elements added after the iframe state arrives', async () => {
-    document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG}
-        character-id="2"
-        app-origin="https://preview.daoyuan.example"
-      >Applaud</${DAOYUAN_APPLAUSE_TAG}>
-    `;
-    const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-    const iframe = element.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-    if (!iframe) throw new Error('Expected applause iframe');
-    const instanceId = new URL(iframe.src).searchParams.get('instanceId')!;
-
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedStateMessage(instanceId, {
-        busy: false,
-        count: 42,
-        countText: '42',
-        disabled: false,
-        displayState: 'confirmed',
-        holdState: 'idle',
-      }),
-      origin: 'https://preview.daoyuan.example',
-      source: iframe.contentWindow,
-    }));
-
-    const wrapper = document.createElement('span');
-    wrapper.innerHTML = `Current: <${DAOYUAN_APPLAUSE_COUNT_TAG}>loading</${DAOYUAN_APPLAUSE_COUNT_TAG}>`;
-    element.append(wrapper);
-    await Promise.resolve();
-
-    const countElement = wrapper.querySelector(DAOYUAN_APPLAUSE_COUNT_TAG);
-    expect(countElement?.textContent).toBe('42');
-    expect(countElement?.shadowRoot).toBeNull();
   });
 
   it('uses one shared message listener for multiple applause instances', () => {

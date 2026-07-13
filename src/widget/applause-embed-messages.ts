@@ -4,7 +4,6 @@ import { APPLAUSE_BADGE_TIERS } from '../applause/ranking';
 export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE = 'daoyuan-applause-embed';
 export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION = 1;
 
-export type ApplauseEmbedDisplayState = 'confirmed' | 'optimistic' | 'loading' | 'failed';
 export type ApplauseEmbedHoldState = 'idle' | 'arming' | 'active' | 'complete';
 export type ApplauseEmbedMessageType =
   | 'ready'
@@ -16,10 +15,7 @@ export type ApplauseEmbedMessageType =
 
 export type ApplauseEmbedState = {
   busy: boolean;
-  count?: number;
-  countText: string;
   disabled: boolean;
-  displayState: ApplauseEmbedDisplayState;
   holdState: ApplauseEmbedHoldState;
 };
 
@@ -171,24 +167,15 @@ function createMessage<TType extends ApplauseEmbedMessageType>(
 
 function isStatePayload(value: unknown): value is ApplauseEmbedState {
   if (!isRecord(value)) return false;
-  const allowedKeys = ['busy', 'count', 'countText', 'disabled', 'displayState', 'holdState'];
-  if (!hasOnlyOptionalKeys(value, allowedKeys) || !hasRequiredKeys(value, [
+  const allowedKeys = ['busy', 'disabled', 'holdState'];
+  if (!hasOnlyKeys(value, allowedKeys) || !hasRequiredKeys(value, [
     'busy',
-    'countText',
     'disabled',
-    'displayState',
     'holdState',
   ])) return false;
 
   return typeof value.busy === 'boolean'
-    && (value.count === undefined || (
-      typeof value.count === 'number'
-      && Number.isSafeInteger(value.count)
-      && value.count >= 0
-    ))
-    && typeof value.countText === 'string'
     && typeof value.disabled === 'boolean'
-    && ['confirmed', 'optimistic', 'loading', 'failed'].includes(String(value.displayState))
     && ['idle', 'arming', 'active', 'complete'].includes(String(value.holdState));
 }
 
@@ -272,10 +259,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hasOnlyKeys(value: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
   const keys = Object.keys(value);
   return keys.length === allowedKeys.length && keys.every((key) => allowedKeys.includes(key));
-}
-
-function hasOnlyOptionalKeys(value: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => allowedKeys.includes(key));
 }
 
 function hasRequiredKeys(value: Record<string, unknown>, requiredKeys: readonly string[]): boolean {

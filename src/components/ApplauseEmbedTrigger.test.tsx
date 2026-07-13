@@ -30,9 +30,7 @@ describe('ApplauseEmbedTrigger', () => {
     expect(onFeedbackPresentationChange).not.toHaveBeenCalled();
     await waitFor(() => expect(onStateChange).toHaveBeenLastCalledWith({
       busy: false,
-      countText: '…',
       disabled: false,
-      displayState: 'loading',
       holdState: 'idle',
     }));
   });

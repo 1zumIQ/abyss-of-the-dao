@@ -149,7 +149,7 @@ describe('script fixture', () => {
       },
     ]);
 
-    expect(document.querySelectorAll('daoyuan-applause-count')).toHaveLength(2);
+    expect(document.querySelectorAll('daoyuan-applause-count')).toHaveLength(0);
     expect(document.querySelector('[data-fixture-applause-status]')).not.toBeNull();
     expect(document.querySelector('[data-fixture-applause-log]')).not.toBeNull();
   });
