@@ -1,20 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
-import { getApplauseDisplayValue } from '../applause/display';
+import { useCallback } from 'react';
+import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import type { CharacterRecord } from '../domain/character';
 import type { ApplauseEmbedState } from '../widget/applause-embed-messages';
 import {
-  useApplauseCharacter,
-  useApplauseCharacterConsumer,
-  useApplauseStore,
-} from './ApplauseProvider';
-import { useApplauseAuthorization } from './useApplauseAuthorization';
-import { useApplauseLongPress } from './useApplauseLongPress';
+  ApplauseControl,
+  type ApplauseTriggerRenderState,
+} from './ApplauseButton';
+import { useApplauseCharacterConsumer } from './ApplauseProvider';
 
 type ApplauseEmbedTriggerProps = {
   character: Pick<CharacterRecord, 'id' | 'name'>;
   onAction: (count: number, continuous: boolean) => void;
+  onFeedbackPresentationChange: (presentation: ApplauseFeedbackPresentation | null) => void;
   onStateChange: (state: ApplauseEmbedState) => void;
 };
 
@@ -22,57 +21,43 @@ type ApplauseEmbedTriggerProps = {
 export function ApplauseEmbedTrigger({
   character,
   onAction,
+  onFeedbackPresentationChange,
   onStateChange,
 }: ApplauseEmbedTriggerProps) {
-  const store = useApplauseStore();
-  const snapshot = useApplauseCharacter(character.id);
-  const { authorize, busy } = useApplauseAuthorization(character.id);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const ownerId = `c-applause-embed-${useId()}`;
-
   useApplauseCharacterConsumer(character.id);
-
-  const noop = useCallback(() => undefined, []);
-  const { handlers, holdState } = useApplauseLongPress({
-    authorize,
-    characterId: character.id,
-    disabled: snapshot.writeDisabled,
-    onAccepted: onAction,
-    onLongPressStart: noop,
-    onLongPressStop: noop,
-    ownerId,
-    store,
-    triggerRef,
-  });
-  const display = useMemo(() => getApplauseDisplayValue({
-    displayWeek: snapshot.displayWeek,
-    optimisticDelta: snapshot.optimisticDelta,
-    readState: snapshot.readState,
-  }), [snapshot.displayWeek, snapshot.optimisticDelta, snapshot.readState]);
-  const state = useMemo<ApplauseEmbedState>(() => ({
-    busy,
-    ...(display.numericValue === undefined ? {} : { count: display.numericValue }),
-    countText: display.text,
-    disabled: snapshot.writeDisabled,
-    displayState: display.kind,
+  const renderTrigger = useCallback(({
+    authBusy,
+    disabled,
+    handlers,
     holdState,
-  }), [busy, display.kind, display.numericValue, display.text, holdState, snapshot.writeDisabled]);
-
-  useEffect(() => {
-    onStateChange(state);
-  }, [onStateChange, state]);
-
-  const label = `为 ${character.name} 点赞`;
-  return (
+    label,
+    open,
+    ownerId,
+    triggerRef,
+  }: ApplauseTriggerRenderState) => (
     <button
       ref={triggerRef}
       type="button"
       className="c-applause-embed__trigger"
       aria-label={label}
-      aria-busy={busy || undefined}
-      disabled={snapshot.writeDisabled}
+      aria-expanded={open}
+      aria-controls={open ? `${ownerId}-count-popover` : undefined}
+      disabled={disabled}
+      aria-busy={authBusy || undefined}
+      data-applause-feedback-trigger={ownerId}
       data-hold-state={holdState}
       {...handlers}
+    />
+  ), []);
+
+  return (
+    <ApplauseControl
+      character={character}
+      onAction={onAction}
+      onFeedbackPresentationChange={onFeedbackPresentationChange}
+      onStateChange={onStateChange}
+      renderFeedback={false}
+      renderTrigger={renderTrigger}
     />
   );
 }

@@ -1,9 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
+import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import type { CharacterRecord } from '../domain/character';
 import {
   createApplauseEmbedActionMessage,
+  createApplauseEmbedFeedbackMessage,
   createApplauseEmbedOverlayMessage,
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
@@ -33,6 +35,11 @@ export function ApplauseEmbedClient({
   }, [instanceId, post]);
   const publishAction = useCallback((count: number, continuous: boolean) => {
     post(createApplauseEmbedActionMessage(instanceId, count, continuous));
+  }, [instanceId, post]);
+  const publishFeedbackPresentation = useCallback((
+    presentation: ApplauseFeedbackPresentation | null,
+  ) => {
+    post(createApplauseEmbedFeedbackMessage(instanceId, presentation));
   }, [instanceId, post]);
 
   useEffect(() => {
@@ -79,6 +86,7 @@ export function ApplauseEmbedClient({
       <ApplauseEmbedTrigger
         character={character}
         onAction={publishAction}
+        onFeedbackPresentationChange={publishFeedbackPresentation}
         onStateChange={publishState}
       />
     </main>
