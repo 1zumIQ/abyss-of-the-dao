@@ -14,6 +14,9 @@ export const APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS = 4_000;
 export const APPLAUSE_ORIGIN_AGE_HEADER = 'X-Applause-Origin-Age';
 export const APPLAUSE_QUOTA_POLICY = 'applause-day' as const;
 export const APPLAUSE_DAILY_QUOTA_THRESHOLD = 200;
+export const APPLAUSE_MAX_BATCH_DELTA = 100;
+// Keep accepting the terminal state produced by still-reachable older writers
+// whose request cap was 200. The current writer can only produce up to 299.
 export const APPLAUSE_DAILY_QUOTA_MAX_APPLIED = 399;
 export const APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS = 86_400;
 export const APPLAUSE_FEATURED_TOP_LIMIT = 7;

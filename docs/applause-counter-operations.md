@@ -2,7 +2,7 @@
 
 实现契约以 [`docs/applause-counter-spec.md`](./applause-counter-spec.md) 为准。本文件只记录不含密钥的运行步骤；不得把真实 Upstash Token 或 `APPLAUSE_IP_HMAC_SECRET` 提交到仓库、命令日志或测试产物。
 
-状态（2026-07-13）：匿名来源指纹自然日触发阈值、quota API、IETF 草案 `RateLimit` 数据流、客户端额度圆环、quota-only 跨标签页同步及仓库 WAF 清单已经本地实现，并通过默认自动化测试、production build、Playwright 核心交互流程与本地 `vercel dev` quota GET/HEAD 只读冒烟。完整的 opt-in 真实 KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行，不得据此宣称线上环境已经具备该能力；本轮没有向真实 KV 发送 POST，也不执行 Redis、远端 WAF、Preview 或 Production 变更。
+状态（2026-07-13）：匿名来源指纹自然日触发阈值、quota API、IETF 草案 `RateLimit` 数据流、客户端额度圆环、quota-only 跨标签页同步及仓库 WAF 清单已经本地实现；长按连续点赞、单批 `100`、当前 writer 最大 `299` 与旧 writer `399` 读取兼容也已完成本地实现，并通过默认自动化、production build、移动端 Playwright 与阻断真实 POST 的桌面卡片浏览器冒烟。完整的 opt-in 真实 KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行，不得据此宣称线上环境已经具备该能力；本轮没有向真实 KV 发送 POST，也不执行 Redis、远端 WAF、Preview 或 Production 变更。
 
 ## 运行时配置
 
@@ -71,18 +71,20 @@ Vercel-CDN-Cache-Control: no-store
 RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 ```
 
-部署后的客户端仍应看到 `Date`、`Cache-Control` 与 `RateLimit`，但 `Vercel-CDN-Cache-Control` 会被平台剥离；quota 不应出现公共 CDN/Runtime Cache hit。`r` 是本 API 带外定义的“成功点赞增量”到 `200` 软入场门槛的提示值，不是请求数或单日硬上限；成功越额后为 `0`，`t` 指向下一个北京时间零点，`Date + t` 与独立计算的该零点误差不得超过 `1s`。语法钉住 work-in-progress 的 `draft-ietf-httpapi-ratelimit-headers-11`，不发送会错误表达硬 `q=200` 的 `RateLimit-Policy`，也不发送 `pk`、JSON body 或 identifier。POST exact `200` 与匿名来源指纹自然日 `429` 应带同一 policy 的最新快照；来源短期 `429`、其他应用错误和 WAF 平台响应不带或不保证该头。自然日 `429` 的 `Retry-After` 与 `t` 指向同一零点，并以 `Retry-After` 为客户端冷却优先依据。POST JSON schema 不变。
+部署后的客户端仍应看到 `Date`、`Cache-Control` 与 `RateLimit`，但 `Vercel-CDN-Cache-Control` 会被平台剥离；quota 不应出现公共 CDN/Runtime Cache hit。`r` 是本 API 带外定义的“成功点赞增量”到 `200` 软入场门槛的提示值，不是请求数或单日硬上限；成功越额后为 `0`，`t` 指向下一个北京时间零点，`Date + t` 与独立计算的该零点误差不得超过 `1s`。语法钉住 work-in-progress 的 `draft-ietf-httpapi-ratelimit-headers-11`，不发送会错误表达硬 `q=200` 的 `RateLimit-Policy`，也不发送 `pk`、JSON body 或 identifier。POST exact `200` 与匿名来源指纹自然日 `429` 应带同一 policy 的最新快照；来源短期 `429`、其他应用错误和 WAF 平台响应不带或不保证该头。自然日 `429` 的 `Retry-After` 与 `t` 指向同一零点，并以 `Retry-After` 为客户端冷却优先依据。POST JSON schema 继续为 `schemaVersion: 1`，但请求总增量硬上限已收紧为 `100`。
 
 本地客户端实现完成后，在浏览器 Network 与 Application 面板按以下顺序验收：
 
-1. 清空该站点当前标签页的 `sessionStorage`，首次点击时圆环先显示 muted `200`；quota request marker 在 GET 派发前写入，并发出现一次 quota GET 与正常合批 POST。quota 先后到达都不能让同日剩余量回升。
+1. 清空该站点当前标签页的 `sessionStorage`，首次 primary pointer down 或首次非 repeat `Space / Enter` keydown 时圆环先显示 muted `200`；quota request marker 在 GET 派发前写入。`399ms` 内释放只增加 `1`，识别前移动、滚动或离开按钮则零增量，但已发出的 quota GET 仍允许完成并作为本 page session 当日唯一一次独立 GET。quota 与 POST 先后到达都不能让同日剩余量回升。
 2. 在同一标签页连续点击、切换人物、关闭/重开 Popover 和刷新页面；本日不得再发 quota GET，之后只用 POST `RateLimit` 校准。
-3. 用 `noopener` 或浏览器正常新建一个空标签页；即使先收到同源 `r=0` quota 广播，也只能写内存 hint 并显示 muted provisional `0`，不得持久化、禁用首击或撤回首批 pending，首次点击仍应发一次 quota GET；若本地 GET 返回 `r>0`，必须覆盖更低 hint 并恢复正常样式。再用浏览器“复制标签页”或 opener 克隆做兼容性验证：若初始 `sessionStorage` 被复制，副本允许继承 marker、localSnapshot 与 `hasLocalAuthority` 并跳过独立 GET；继承态仍允许写入时，其下一批 POST 必须继续校准权威额度。Broadcast 与 storage 使用版本化 quota schema，且不得包含人物、点击、IP、JA4、HMAC 或批次。
-4. 模拟 quota 失败、移除 POST `RateLimit`、POST 网络异常或 `5xx`；合法 POST JSON 仍应成功，计数不回滚，其他不确定写入按既有规则撤回，圆环只进入 unknown/stale。已有 stale 数字可留在当前页，但 `sessionStorage` 必须只保留 `hasLocalAuthority=false` 的当日 request marker、不得保留 localSnapshot；刷新恢复 muted unknown `200` 且不得重发 GET。本地 fallback 零点清除 marker，后续合法 POST 头应恢复并重锚服务端自然日。另在 `pagehide.persisted=false` 且 keepalive/既有 POST 仍在途时确认卸载前已执行同一持久降级。
-5. 模拟权威 `r=0`：成功 POST 仍完整应用且无错误提示，但必须撤回/丢弃其响应等待期间形成的后续 pending，再让全页停写；quota 在首批发出前返回 `r=0` 时撤回未发送增量并显示“今日点赞额度已用尽，明日再来”，已在途 POST 不强制取消。
-6. 到 reset deadline 后，按钮自动恢复、圆环回到 muted `200`、当日 quota 持久态被清理；人物计数不重置，下一次点击才发新日 quota GET。把页面置于后台跨过零点再恢复 visible/pageshow，仍必须在读取 disabled 状态前同步完成清理，不能等待被节流的 timer。
+3. 按住 pointer 或 `Space / Enter`：`400ms` 时立即生成第 `1` 次，之后按单调时钟固定 `25 次/秒`，持续 `8s` 精确停在 `200` 并等待释放；系统 key repeat、尾随 click、前台短暂卡顿、pointer capture 漂移都不能重复或丢失节拍。长按期间数字逐位滚动且按钮不抖动，`prefers-reduced-motion` 下禁用滚动动画。
+4. 模拟开始时权威圆环显示 `50`，该手势只能生成并发送 `50`。quota GET pending 时允许本地乐观滚动但首批不上网；GET 失败只放行一个最多 `100` 的首批，必须等其 POST `RateLimit` 再决定余量。完整 `200` 常态形成两个顺序发送的 `100` POST，首批失败或缺少 fallback 权威额度头时不得发送后半批。
+5. 用 `noopener` 或浏览器正常新建一个空标签页；即使先收到同源 `r=0` quota 广播，也只能写内存 hint 并显示 muted provisional `0`，不得持久化、禁用按压意图或撤回首批 pending，首次按压意图仍应发一次 quota GET；若本地 GET 返回 `r>0`，必须覆盖更低 hint 并恢复正常样式。再用浏览器“复制标签页”或 opener 克隆做兼容性验证：若初始 `sessionStorage` 被复制，副本允许继承 marker、localSnapshot 与 `hasLocalAuthority` 并跳过独立 GET；继承态仍允许写入时，其下一批 POST 必须继续校准权威额度。Broadcast 与 storage 使用版本化 quota schema，且不得包含人物、点击、IP、JA4、HMAC 或批次。
+6. 模拟 quota 失败、移除 POST `RateLimit`、POST 网络异常或 `5xx`；合法 POST JSON 仍应成功，计数不回滚，其他不确定写入按既有规则撤回，圆环只进入 unknown/stale。已有 stale 数字可留在当前页，但 `sessionStorage` 必须只保留 `hasLocalAuthority=false` 的当日 request marker、不得保留 localSnapshot；刷新恢复 muted unknown `200` 且不得重发 GET。本地 fallback 零点清除 marker，后续合法 POST 头应恢复并重锚服务端自然日。另在 `pagehide.persisted=false` 且 keepalive/既有 POST 仍在途时确认卸载前已执行同一持久降级。
+7. 模拟权威 `r=0`：成功 POST 仍完整应用且无错误提示，但必须撤回/丢弃其响应等待期间形成的后续 pending，再让全页停写；quota 在首批发出前返回 `r=0` 时撤回未发送增量并显示“今日点赞额度已用尽，明日再来”，已在途 POST 不强制取消。
+8. 到 reset deadline 后，按钮自动恢复、圆环回到 muted `200`、当日 quota 持久态被清理；人物计数不重置，下一次有效按压意图才发新日 quota GET。把页面置于后台跨过零点再恢复 visible/pageshow，仍必须在读取 disabled 状态前同步完成清理，不能等待被节流的 timer。
 
-当前本地验收已经运行 `pnpm test --runInBand`（`152` 个 suite、`1,353` 个 test 通过，两个 opt-in suite 共 `21` 个 test 按设计跳过）、`pnpm typecheck`、`pnpm lint`、`pnpm build` 与 `pnpm test:e2e`（`13` 个 Playwright test 通过）。新增 Playwright 流程使用 pathname 全覆盖的路由 mock 验证首击仅一次 quota GET、unknown `200`、POST 权威 `170`、刷新不再 GET、移动端几何与控制台无错误，不会写真实 Redis；另以本地 `vercel dev` 对已配置 Development provider 只读执行 quota GET/HEAD，确认二者均为 `204`、零字节、无 `Content-Type`，并携带推进中的 `Date`、`RateLimit` 与 `private, no-store`。这两类证据仍不替代下述 opt-in Lua provider contract、完整手工浏览器矩阵或部署 CDN/WAF 验收。
+当前本地验收已经运行 `pnpm test --runInBand`（`155` 个 suite、`1,407` 个 test 通过，两个 opt-in suite 共 `22` 个 test 按设计跳过）、`pnpm typecheck`、`pnpm lint`、`pnpm build` 与 `pnpm test:e2e`（`13` 个 Playwright test 通过）。Playwright quota 流程使用 pathname 全覆盖的路由 mock 验证首次按压意图仅一次 quota GET、unknown `200`、POST 权威 `170`、刷新不再 GET、移动端几何与控制台无错误，不会写真实 Redis。桌面卡片浏览器冒烟另以网络层阻断真实 applause POST，验证 `560ms` 长按进入 active、连续 Popover 显示 `+5`、按钮保持 `26 × 26`、松手恢复 idle，以及固定 tooltip/无障碍说明；该流程只对已配置 Development provider 执行榜单与 quota 只读 GET。既有本地 `vercel dev` quota GET/HEAD 证据仍确认二者均为 `204`、零字节、无 `Content-Type`，并携带推进中的 `Date`、`RateLimit` 与 `private, no-store`。这些证据仍不替代下述 opt-in Lua provider contract、完整手工浏览器矩阵或部署 CDN/WAF 验收。
 
 需要验证真实 KV/Lua provider contract 时执行：
 
@@ -90,7 +92,7 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 pnpm test:applause:redis
 ```
 
-该测试读取本地未跟踪的 `.env.local` 中 `KV_REST_API_*`，使用随机临时命名空间，验证并发累计、精确滑窗解禁、北京时间自然日指纹 bucket/TTL、当前日合法上界 `399` 与损坏值 `400+`、quota 只读脚本零写入、`190 + 20 → 210` 与 `199 + 200 → 399` 的整批越额入场、达到阈值后的下一批零写入、source/fingerprint-day WRONGTYPE 零写入 fail-closed、读写脚本各自唯一 SHA 的首次 `NOSCRIPT → EVAL` 与后续 warm `EVALSHA`、全站请求/增量拒绝、全站保留字段损坏与旧桶自愈、retirement helper 写入无 TTL 精确 sentinel、当前 fingerprint-day 三键 writer 忽略它，以及冻结的旧 standalone-global 三键 writer 在该 sentinel 下 fail closed 且人物计数零变化；最后只清理本次测试创建的精确数据键。它不会执行全局 `SCRIPT FLUSH`，默认 `pnpm test` 不连接外部服务。指纹拒绝 cache hit 的 `Date/t/Retry-After` 单调推进属于默认单元测试，不依赖真实 KV。本轮未执行该外部 provider 测试，因此不能把脚本中的预期命令成本写成已测事实。
+该测试读取本地未跟踪的 `.env.local` 中 `KV_REST_API_*`，使用随机临时命名空间，验证并发累计、精确滑窗解禁、北京时间自然日指纹 bucket/TTL、当前 writer 的 `199 + 100 → 299` 合法上界、旧 writer 已持久化 `300..399` 的兼容读取与损坏值 `400+`、quota 只读脚本零写入、`190 + 20 → 210` 的整批越额入场，以及直接调用冻结 Lua writer 时 `199 + 200 → 399` 的滚动兼容行为；达到阈值后的下一批零写入，source/fingerprint-day WRONGTYPE 零写入 fail-closed，读写脚本各自唯一 SHA 的首次 `NOSCRIPT → EVAL` 与后续 warm `EVALSHA`，全站请求/增量拒绝、全站保留字段损坏与旧桶自愈、retirement helper 写入无 TTL 精确 sentinel、当前 fingerprint-day 三键 writer 忽略它，以及冻结的旧 standalone-global 三键 writer 在该 sentinel 下 fail closed 且人物计数零变化；最后只清理本次测试创建的精确数据键。它不会执行全局 `SCRIPT FLUSH`，默认 `pnpm test` 不连接外部服务。指纹拒绝 cache hit 的 `Date/t/Retry-After` 单调推进属于默认单元测试，不依赖真实 KV。本轮未执行该外部 provider 测试，因此不能把脚本中的预期命令成本写成已测事实。
 
 ## 成本边界
 
@@ -98,8 +100,8 @@ pnpm test:applause:redis
 - 榜单 Runtime Cache 使用 `v2` 键；weekly key 除环境、公共 schema、活跃 registry 指纹和周 ID 外，还包含由 `[version, id, name, realmTier]` 生成的数据集指纹，防止静态排序元数据变化后复用旧 featured Top。full key 不依赖该数据集指纹。
 - 首屏只请求轻量周榜。完整榜单仅在用户实际打开统计 Popover 后请求；hover/focus 不预取。weekly/full 使用独立的区域共享 Runtime Cache entry 与 singleflight，不互相投影或等待；同一实例、同一响应形态和周期的并发 miss 只执行一次对应读取。已经发出的 Redis 请求不取消或重放。
 - Runtime Cache 和 CDN 共用从原始 `asOf` 开始的 `15s` 总预算，并按自然周期边界进一步缩短；其中最多 `11s` 用于共享缓存，最后 `4s` 保留给一次 cache miss 与前台请求。排行榜读取、写入与 quota Redis 操作统一使用 `2s` deadline，且不会把多层缓存串成更长窗口。Runtime Cache 回填通过 Next.js `after()` 在响应完成后执行，不进入成功响应的关键延迟路径；跨实例/区域命中率以 Vercel Observability 为准。
-- 已挂载的周榜 consumer 与已打开的完整统计 Popover 会在共享缓存窗口结束时单飞 revalidate；同一浏览器文档各自最多一条定时器，隐藏页暂停，读取失败不自动重试。已有完整榜单基线的 revalidate 与 weekly 一样使用 `4s` 浏览器截止，只有无基线首次 cold full 使用 `10s`。若 headroom 内的刷新仍返回同一份 authority，下一次检查等待到该 authority 真正过期，不能用零延迟定时器自旋。这样成功 POST 保持现有最多 `3s` 的合批后，活跃表面会在整条 `15s` 传播预算内看见权威值，而不是等待下一次路由或手动重开。
-- quota 不在首屏、Provider 或 Popover 挂载时请求。每个 top-level page session 每个北京时间自然日最多一次独立 quota GET；`sessionStorage` 使刷新不增加请求，正常空白新标签页各自一次，存储受限时允许刷新后额外一次。浏览器复制/opener 可能克隆 marker 并省略副本 GET，这是明确接受的降本退化；POST 仍返回权威快照。`BroadcastChannel` 不产生服务端流量，hint 只驻留内存，也不能为一个空 page session 创建请求标记或硬禁用写入。
+- 已挂载的周榜 consumer 与已打开的完整统计 Popover 会在共享缓存窗口结束时单飞 revalidate；同一浏览器文档各自最多一条定时器，隐藏页暂停，读取失败不自动重试。已有完整榜单基线的 revalidate 与 weekly 一样使用 `4s` 浏览器截止，只有无基线首次 cold full 使用 `10s`。若 headroom 内的刷新仍返回同一份 authority，下一次检查等待到该 authority 真正过期，不能用零延迟定时器自旋。普通短按仍按 `1s` idle、最多 `3s` 合批；连续长按暂停该 `3s` timer，按单批 `100`、释放/取消/自动停止或页面生命周期边界立即刷批。完整 `200` 手势常态产生两个顺序 POST。活跃表面会在整条 `15s` 传播预算内看见权威值，而不是等待下一次路由或手动重开。
+- quota 不在首屏、Provider 或 Popover 挂载时请求，而是在 primary pointer down 或首次非 repeat `Space / Enter` keydown 时预取。每个 top-level page session 每个北京时间自然日最多一次独立 quota GET；`sessionStorage` 使刷新不增加请求，正常空白新标签页各自一次，存储受限时允许刷新后额外一次。浏览器复制/opener 可能克隆 marker 并省略副本 GET，这是明确接受的降本退化；POST 仍返回权威快照。`BroadcastChannel` 不产生服务端流量，hint 只驻留内存，也不能为一个空 page session 创建请求标记或硬禁用写入。
 - 每个 quota GET 执行一次只读逻辑脚本 request，warm 预期为内部 `TIME + GET` 加外层 `EVALSHA` 共 `3` 个 Upstash command-cost 单位；不读取 counts、不创建/续期 key。cold `NOSCRIPT` 才增加一个 `EVAL` request。该成本必须由真实 provider contract 与 Upstash 指标验证后才能标记为已测。
 - 每批 POST 是一次逻辑原子脚本操作。warm 路径只发一个外部 `EVALSHA` REST request；仅当 Upstash 明确返回 `NOSCRIPT` 时，cold 路径才追加恰好一个 `EVAL`。若 `B` 是 POST 批次数、`C` 是服务端脚本 cache miss 次数，则外部脚本 requests 为 `B + C`，Vercel Function 冷启动本身不增加 `C`。
 - 2026-07-11 已测的两键 warm 成功基线是 Lua 内部 `TIME + GET source + HMGET global-and-counts + SET source + HSET global-and-counts = 5` 个调用，连同外层 `EVALSHA` 为 `6` 个 Upstash command-cost 单位。当前本地 fingerprint-day 三键 writer 分别 `GET fingerprint` 与 `GET source`，避免 Redis `MGET` 把 WRONGTYPE 当成缺失；代码路径内部为 `TIME + GET fingerprint + GET source + HMGET + SET source + SET fingerprint + HSET = 7`，连同外层 warm `EVALSHA` 预期为 `8`。即成功批次预期增加 `2` 个 command-cost 单位，但外部 REST request 仍是一个，且不随人物数线性放大。该 `8` 必须由真实 provider contract 和 Upstash 指标验证后才能标记为已测；本轮不得改写 2026-07-11 基线数据。

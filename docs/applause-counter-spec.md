@@ -1,6 +1,6 @@
 # 人物点赞与热度统计 V1 规格
 
-状态：当前本地实现与验收的规范来源；匿名来源指纹自然日触发阈值、额度快照 API、客户端额度数据流、圆环 UI 与仓库 WAF 清单已实现，默认自动化、production build、Playwright 核心流程与真实 Development quota 只读冒烟已通过。完整的 opt-in KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行。
+状态：当前本地实现与验收的规范来源；匿名来源指纹自然日触发阈值、额度快照 API、客户端额度数据流、圆环 UI 与仓库 WAF 清单已实现，默认自动化、production build、Playwright 核心流程与真实 Development quota 只读冒烟已通过。长按连续点赞与单批 `100` 上限的产品契约已经完成 `grill-me` 访谈并冻结，本地代码、默认自动化、production build、移动端 Playwright 与阻断真实 POST 的桌面卡片浏览器冒烟均已通过。完整的 opt-in KV provider contract、跨标签页及全部展示面的浏览器矩阵、远端 WAF、Preview 与 Production 验证尚未执行。
 更新时间：2026-07-13
 作用范围：DaoYuan 人物 applause 系统。
 
@@ -35,6 +35,7 @@
 ### 2.2 点赞语义
 
 - 每次离散点击、触摸或键盘激活永久增加 `1`。
+- 现有全部点赞入口同时支持长按连续点赞；连续模式仍由一系列永久 `+1` 组成，不引入可撤销、减一、临时计数或单独服务端写入语义。
 - 没有取消、减一或“已点赞”状态。
 - 同一访客可以重复点赞很多次，但仍受流量与增量限流约束。
 
@@ -43,7 +44,7 @@
 - 每个部署环境分别按第 8.2 节的匿名来源指纹统计；同一指纹对全站全部人物共享一个北京时间自然日用量，不按人物拆分额度。
 - 计量单位是成功写入的人物点赞增量，不是浏览器点击事件包、人物数或 POST 批次数。一批多人物增量按 `sum(delta)` 计量。
 - `200` 是**批次入场触发阈值**，不是人物增量的硬上限：Lua 开始裁决该批时，若当日已成功用量 `< 200`，整批在其他所有校验与限流也通过后全部生效；允许该批把用量推过 `200`。
-- 现有单批总增量硬上限为 `200`，因此理论单日最高成功用量是 `199 + 200 = 399`。规格和界面不得把该规则描述成“最多只能成功 200 次”。
+- 单批总增量硬上限为 `100`，因此理论单日最高成功用量是 `199 + 100 = 299`。规格和界面不得把该规则描述成“最多只能成功 200 次”。请求与响应继续使用 `schemaVersion: 1`；本次只收紧数值校验，不改变 JSON 字段结构。
 - Lua 开始裁决该批时，若当日已成功用量 `>= 200`，整批零写入并返回应用层 `429 RATE_LIMITED`；`Retry-After` 精确指向下一个北京时间零点。
 - 无效请求、计数字段预检失败、来源/全站限流拒绝、存储失败以及指纹阈值拒绝都不增加指纹日用量。只有与人物五项计数一起完成的成功 Lua 写入才增加日用量。
 - 并发 POST 由同一 Redis Lua 原子串行裁决。若多批同时观察到接近阈值的状态，只允许 Redis 实际先执行且入场时仍 `< 200` 的批次越额；后续批次看到 `>= 200` 后必须拒绝。
@@ -119,7 +120,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 多个 consumer 同时挂载或路由快速往返时共享同一个周榜在途 Promise；只要仍有活跃 consumer，document 级单一计时器会在共享缓存最多 `11s` 的窗口结束时发起一次 revalidate。隐藏页暂停，读取失败不自动重试。北京时间自然周边界仍是例外：仍有 consumer 时旧周基准立即失效，并只发起一次新周请求。
 - 完整五维榜单 `GET /api/v1/characters/applause/rankings` 不在首屏、hover、focus、触摸意图或 Provider 挂载时预取；只有用户实际打开任一热度统计 Popover 且完整快照缺失、进入 delivery headroom 或跨界时才按需请求。Popover 保持打开时也复用同一个 document 级单一计时器在共享缓存窗口结束时 revalidate；关闭即停止。
 - 同一文档内两个榜单各自全局去重并各自共享一个在途 Promise；完整榜单成功后由所有人物 Popover 复用，不能按人物重复扫描全榜。
-- 个性化额度不随 Provider、榜单或 Popover 挂载预取。每个没有当日 request marker 的 top-level page session 只在第一次有效点赞时发起一次 `GET /api/v1/characters/applause/quota`；刷新沿用 marker，之后连续点击只使用 POST 返回的权威 `RateLimit` 快照校准。浏览器复制 page session 的明确退化见第 7.1 节。
+- 个性化额度不随 Provider、榜单或 Popover 挂载预取。每个没有当日 request marker 的 top-level page session 在第一次点赞按钮按压意图（primary `pointerdown`，或 `Space / Enter` 的首次非 repeat `keydown`）立即发起一次 `GET /api/v1/characters/applause/quota`，用 `400ms` 长按识别窗口隐藏通常的请求延迟；即使按压随后在产生点赞前取消，请求仍允许完成并作为该 page session 本日唯一一次额度 GET。刷新沿用 marker，之后操作只使用已保存快照与 POST 返回的权威 `RateLimit` 校准。纯程序化 `click` 没有前置按压时仍在该次有效激活中确保同一请求。浏览器复制 page session 的明确退化见第 7.1 节。
 - Applause 状态 Provider 自身挂载时不得自动请求；由真实 consumer 安装完整 Store 并触发上述矩阵，避免设定页等无关表面产生流量。
 - 全局状态必须使用稳定外部 store，并分离逐人物确认计数、轻量周榜快照、完整五维快照和全站额度 slice。按钮按人物 ID 订阅；Gallery 只订阅周榜投影；额度圆环只订阅额度 slice；单人物点击不能让每个虚拟卡片重算额度或排名。POST 成功若单调 patch 了周榜/完整榜快照，则通过周榜或完整榜订阅通知徽标与 Gallery。
 
@@ -156,7 +157,7 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 在缩略图右下角显示可点击的金色 `HeartPlus` 圆形纯图标按钮，不在按钮内直接显示本周数值。
 - 点击只增加点赞并阻止卡片导航；点击卡片其他区域仍正常打开人物。
 - 点赞按钮必须是现有卡片 Link 的 sibling 覆盖层，禁止把 button 嵌入链接形成嵌套交互元素；其点击、键盘激活和指针事件都不能冒泡触发卡片导航。
-- 按钮 tooltip 与无障碍名称固定为“为 {人物名} 点赞”，不能因数字变化反复改写可访问名称。
+- 按钮无障碍名称固定为“为 {人物名} 点赞”，不能因数字变化反复改写。Tooltip 固定为“为 {人物名} 点赞（长按可连续点赞）”，并提供可访问描述“短按点赞，长按可连续点赞；键盘可按住空格或回车。”；描述不能进入按钮可见布局或随计数变化。
 - 当前周点赞数只在点击后出现的点赞反馈 Popover 中展示；本周为零时显示 `0`，所有表面都使用 `zh-CN` 完整十进制格式，不使用“万/亿”或截断省略。
 - 本次不在人物卡片上展示热度榜徽标；轻量周榜快照、共享排名函数和徽标组件必须保持可复用，使未来增加 Gallery 徽标时不需要改变首屏数据契约。
 
@@ -169,28 +170,38 @@ V1 只查询当前日、周、月、年与总计，不开放任意历史周期�
 - 极窄宽度无法同时容纳动作带与标题最小元数据时，只允许整个标题 header 下移到动作带下方；动作带自身仍保持上述一行，不能把点赞单独移入内容区。fallback 改变 summary 高度时必须同步刷新移动弹窗折叠/滚动锚点，避免可见跳变。
 - 桌面弹窗把点赞按钮与周榜徽标放入现有操作区，并保持二者相邻。
 - 独立人物详情页 hero 操作组在所有屏幕尺寸保持 `点赞图标按钮 → 周榜徽标按钮 → 分享图标按钮`。移动端操作组必须 `nowrap` 并与标题保持同行水平对齐，三个按钮都不显示可见文字；不为独立页新增 Action Drawer，也不得用硬编码 px 控制宽度。
-- 点赞按钮每次点击提供轻微按压与短暂淡红反馈，随后回到金色默认态；没有持久激活态，并遵守 `prefers-reduced-motion`。
+- 点赞按钮每次离散激活提供轻微按压与短暂淡红反馈，随后回到金色默认态；长按识别与连续模式只使用手势期间的临时状态，结束后不得留下持久激活态，并遵守 `prefers-reduced-motion`。
 
-### 3.5 点赞反馈 Popover
+### 3.5 点赞交互与反馈 Popover
 
-- 每次有效点击同时增加 `1` 并打开锚定当前按钮的 compact 点赞反馈 Popover；Popover 已打开时继续点击只累计并更新数字，不切换为关闭。
+- 所有实际 `ApplauseButton` consumer 统一支持长按：人物卡片、普通/嵌入人物弹窗的桌面与移动动作带，以及独立人物详情页不得各自实现不同阈值、速率或额度语义。只有 primary 鼠标、触摸、触控笔以及 `Space / Enter` 可以启动；右键、中键、修饰键组合、composition 与操作系统产生的 repeat 事件不能重复计数。
+- 短按在释放/有效原生激活时增加 `1`。primary 指针或键盘按键持续 `400ms` 后进入连续模式；触发瞬间立即增加第 `1` 次，之后固定每 `40ms` 产生一次，等价于 `25 次/秒`。`400ms` 识别期不计入连续模式的 `8s`；每次手势最多生成 `200` 次，达到后自动停止且在原指针/按键释放前不得重新触发。
+- 连续计数使用单调时钟按 `min(200, 1 + floor(activeElapsedMs / 40))` 计算累计目标，并补齐前台主线程短暂卡顿错过的节拍；不能依赖 `setInterval` 回调次数产生漂移。页面隐藏、窗口失焦、手势取消或真正卸载会先终止，因此恢复时不得补后台节拍。
+- 等待 `400ms` 时按钮显示不改变布局的环形进度；触发后切换为临时持续按住状态。未触发前移出、滚动意图或 `pointercancel` 取消且不点赞；触发后使用 pointer capture 容忍轻微漂移，`pointerup / pointercancel / lostpointercapture / keyup / blur / visibility hidden / pagehide` 停止并刷批。触摸长按须抑制按钮自身的原生 context menu、文本选择与拖拽，但不能阻断触发前的正常页面滚动。
+- `Space` 与 `Enter` 使用同一 `400ms / 40ms` 状态机并接管浏览器或操作系统的按键重复；短按仍精确 `+1`，连续模式结束后必须抑制尾随原生 `click`。`Escape` 终止并刷出已经生成的增量、关闭反馈但不撤销点赞；用户必须先释放原按键或指针才能重新开始。
+- 同一浏览器文档只允许一个活动长按会话。新的点赞按压先终止并刷出旧会话，再接管进度与反馈；长按中发生其他真实页面操作也先终止并刷批后放行目标动作。单纯焦点移动且没有激活其他操作不停止键盘长按。
+- 手势上限开始时取 `min(200, 当前可执行额度剩余量)`；同一手势之后只接受更低的可信额度动态收紧，不能因更高广播、响应或跨日重置而增长。新的更低上限会裁掉尚未发送的超额乐观增量并停止；下一次新手势才读取新的较高额度。离散点击继续沿用第 2.2.1 节的软入场语义。
+- 第一次按压意图发出的额度 GET 若在连续模式触发时仍未完成，数字仍按 `25 次/秒` 乐观更新，但首个长按批次暂不发送；本地权威额度到达后锁定上限并立即裁掉超额未发送量。额度 GET 失败或超时不重试；此时最多放行一个 `100` 增量的首批，并用该 POST 的合法 `RateLimit` 决定手势是否还能继续。任何写入禁用、POST `429 / 403 / 5xx`、网络失败或不可恢复客户端错误都立即结束会话并沿用既有撤回、丢弃、不重试语义。
+- 长按期间暂停普通 `3s` 强制刷批；达到全局单批 `100`、手势释放/取消/自动停止、其他操作接管、页面隐藏或卸载时立即封包。完整 `200` 次手势在没有其他既有 pending 的常态下形成两个 `100` 批次；普通短按仍使用 `1s` idle 与 `3s` maximum 组批。全局继续只允许一个在途 POST。
+- 成功越过 `400ms` 时对辅助技术只播报一次“已开始为 {人物名} 连续点赞”，触摸设备仅 best-effort 尝试一次短促触觉反馈；每个增量不单独振动或播报。达到手势上限时结束持续状态、播放一次克制的完成脉冲并可再 best-effort 触觉反馈，不显示错误 Toast；必须释放后才能重启。
+- 每次有效离散激活或连续增量都打开/维持锚定当前按钮的 compact 点赞反馈 Popover；Popover 已打开时只累计并更新数字，不切换为关闭。
 - Popover 只使用一行，信息顺序固定为“周榜徽标 · 红色实心 `Heart` + 完整本周点赞数 │ 今日剩余额度圆环”。不显示“当前赞数”“热度”等冗余可见文字；当前周未知状态继续使用 `… / +N / —`，其中 `+N` 表示本页尚未确认的乐观增量。
 - 今日额度使用独立、可复用的 `ApplauseQuotaRing`，不能与逐位滚动的本周数字耦合。任何快照到达前圆环中心固定显示 `200`，但使用低对比、虚线或等价的 muted unknown 样式，不能暗示服务端已经确认仍有 `200`；可用快照到达后显示 `max(0, r - pending - inFlight)`。仅由 `BroadcastChannel` 到达且当前 page session 尚未收到本地 quota GET/POST 权威头的值使用同样 muted 的 provisional 样式。
 - 本 page session 已有本地权威锚点时，`r > 0` 使用克制暖金圆弧，本地权威 `r = 0` 使用低饱和红；圆弧按 `clamp(r / 200, 0, 1)` 绘制。权威快照后，点击以全局 `pending + inFlight` 乐观扣减圆环并在失败时回滚；本地显示到 `0` 仍不禁用按钮。任何只由广播降低到的 provisional `r=0` 都不能封锁点击或取消 pending；只有本 page session 当日从合法 quota GET、POST exact `200` 或指纹日 `429` 直接收到的本地权威快照已经为 `r=0` 时才禁用。
-- 典型软阈值交互必须成立：服务端权威 `r=10` 时用户连续点击 `20` 次，前 `10` 次后圆环可以保持显示 `0`，后 `10` 次仍正常进入同一批；若服务端从当日 `190` 接受整批 `20`，最终以成功响应的 `r=0` 校准并只禁止下一批。
+- 典型软阈值交互必须成立：服务端权威 `r=10` 时用户离散连续点击 `20` 次，前 `10` 次后圆环可以保持显示 `0`，后 `10` 次仍正常进入同一批；若服务端从当日 `190` 接受整批 `20`，最终以成功响应的 `r=0` 校准并只禁止下一批。相同起点的单次长按则最多生成 `10` 次，不把离散点击的越额能力误用成长按预算。
 - 圆弧变化约 `180ms`，不使用渐变、发光、呼吸或循环动画；`prefers-reduced-motion: reduce` 下直接切换最终状态。未知或已知但暂时 stale 的快照保持 muted，stale 可以继续显示最后已知数字但必须在视觉上区别于当前权威值。
-- 首次点击必须捕获点击前显示值作为动画起点，再滚动到本次乐观增加后的值；不能因 Popover 与状态更新在同一事件中发生而跳过第一次增长动画。
+- 首次有效增量必须捕获操作前显示值作为动画起点，再滚动到本次乐观增加后的值；不能因 Popover 与状态更新在同一事件中发生而跳过第一次增长动画。
 - 完整数值使用 `Intl.NumberFormat('zh-CN')` 和 tabular numerals。数字跨位或增加分组符时保持单行，容器宽度约 `160ms` 平滑调整，锚点不能横跳或溢出视口；任何合法安全整数都不能紧凑化或截断。
-- 数字采用逐位里程表动画：增长向上滚动，失败回滚向下滚动，未改变的数字与既有分组符保持静止；单次约 `200ms`。连续快速点击直接追赶最新值，不排队播放旧动画。
-- 每次数值增长时红心做一次轻微放大回弹并短暂增强红色光晕；失败回滚不播放成功回弹。Popover 打开时约 `140ms` 轻微上浮、淡入并由 `0.96` 缩放至 `1`，关闭时约 `100ms` 淡出。
+- 数字采用不会重置抖动的逐位里程表动画：增长向上滚动，失败回滚向下滚动，未改变的数字与既有分组符保持静止。动画以最新精确语义值为目标，允许在渲染跟不上 `40ms` 节拍时合并中间视觉帧并从当前可见位置连续追赶；不得倒退、重置 transform 或积累越来越长的旧动画队列。
+- 离散数值增长时红心做一次轻微放大回弹并短暂增强红色光晕；长按期间使用连续按住反馈，不在每个 `40ms` 节拍重启红心动画，停止时只播放一次收束/完成脉冲。失败回滚不播放成功回弹。Popover 打开时约 `140ms` 轻微上浮、淡入并由 `0.96` 缩放至 `1`，关闭时约 `100ms` 淡出。
 - `prefers-reduced-motion: reduce` 下禁用数字滚动、红心回弹、宽度补间与 Popover 进出动效，直接切换最终内容。
 - 默认定位在按钮正上方并显示小指向角；上方空间不足时翻到下方，横向位置必须约束在视口或当前 `l-modal-wrapper` 边界内。modal 中的 portal 归属当前 wrapper，不能被 modal 裁切或遗留到其他人物。
-- Popover 是无交互短暂反馈，设置 `aria-hidden="true"`，不获得焦点、不含按钮或链接并使用 `pointer-events: none`。点击页面其他位置会关闭它，但不能取消、阻止或延迟原目标动作；`Escape` 只关闭提示并消费该次 Escape，焦点始终留在原点赞按钮。
-- 最后一次有效点击后约 `1.5s` 自动关闭；连续点击重置计时。Popover 仍打开时发生 POST/额度 GET 的权威额度校准、计数校准或失败回滚，重新获得约 `1.5s` 展示时间；已经关闭时任何异步响应都不能重新弹出。
-- 同一浏览器文档只允许一个点赞反馈 Popover；同一人物在卡片与弹窗中共享计数状态，但只有实际点击的按钮显示反馈，背景实例不得同时弹出。
+- Popover 是无交互短暂反馈，设置 `aria-hidden="true"`，不获得焦点、不含按钮或链接并使用 `pointer-events: none`。点击页面其他位置会关闭它并按上文终止活动长按，但不能取消、阻止或延迟原目标动作；没有活动长按时，`Escape` 只关闭提示并消费该次 Escape，焦点始终留在原点赞按钮。
+- 离散点击在最后一次有效点击后约 `1.5s` 自动关闭；连续点击重置计时。长按停止后等待该手势全部批次成功或失败落定，再开始约 `1.5s` 计时以展示最终确认或回滚；外部操作与 `Escape` 仍可立即关闭。Popover 仍打开时发生权威额度/计数校准或失败回滚会重新获得约 `1.5s`；已经由外部操作关闭时异步响应不能重新弹出。
+- 同一浏览器文档只允许一个点赞反馈 Popover与一个长按会话；同一人物在卡片与弹窗中共享计数状态，但只有实际操作的按钮显示反馈，背景实例不得同时弹出。
 - 与五项热度统计 Popover 互斥：点击点赞按钮时，同一次点击关闭统计、完成点赞并打开反馈；点击统计按钮时立即关闭点赞反馈。反馈本身不算交互型子浮层，但不能与统计 Popover 同时可见。
 - 写入冷却或服务冷却期间保持原生禁用语义：按钮不响应、不创建批次且不打开新反馈。若失败发生时反馈已打开，先显示回滚动画，再按正常计时关闭。
-- 点赞按钮可访问名称固定为“为 {人物名} 点赞”。Popover 继续对辅助技术隐藏且不逐次触发 live announcement；停止连续点击后防抖合并一次“本周共 N 次点赞，今日剩余 R 次”。本 page session 尚未取得本地权威锚点时，unknown 与 provisional 都不播报剩余量；可执行的权威 `r=0` 读作“今日额度已用尽”。未知本周基准使用语义等价的状态播报，不能把 `+N` 伪装成权威本周值。
+- 点赞按钮可访问名称固定为“为 {人物名} 点赞”，并使用本节固定描述公开长按与键盘能力。Popover 继续对辅助技术隐藏且不逐次触发 live announcement；长按开始只播报一次启动状态，停止离散连点或长按且批次落定后防抖合并一次“本周共 N 次点赞，今日剩余 R 次”。本 page session 尚未取得本地权威锚点时，unknown 与 provisional 都不播报剩余量；可执行的权威 `r=0` 读作“今日额度已用尽”。未知本周基准使用语义等价的状态播报，不能把 `+N` 伪装成权威本周值。
 - 视觉使用既有墨黑偏绿背景、细金色描边、暖白数字与克制阴影；红色实心 Heart 和额度用尽态是受控强调色，不得加入渐变或明显毛玻璃。
 
 ### 3.6 热度统计查询
@@ -403,7 +414,7 @@ RateLimit: "applause-day";r=173;t=28800
 
 - policy identifier 必须精确为字符串 `"applause-day"`。`r = max(0, 200 - appliedDelta)`，是 `0..200` 的整数；`t = ceil((nextBeijingMidnightMs - redisNowMs) / 1000)`，是 `1..86,400` 的整数秒。正常脚本响应的 `Date` 必须由同一次 Redis `TIME` 规范化成 HTTP 秒精度；第 8.4 节指纹拒绝 cache hit 则只能由缓存的 Redis epoch 加单调 elapsed 推进，二者都禁止改用 Function 墙钟。按该 `Date` 计算的 `Date + t` 必须落在其下一个北京时间零点，最多只允许 HTTP 秒级序列化造成的 `1s` 误差。该 policy 的 quota unit 由本 API 文档在带外定义为“成功写入的点赞增量”，不是请求数；不了解本契约的通用客户端不能从该头推断每次 POST 可发送的批次大小。
 - `r` 是到软入场门槛的提示值，不是硬保证：官方客户端通常不应在 `t` 内提交超过 `r` 的增量，但为遵守第 2.2 节已冻结的整批软入场语义，允许最后一个在 `appliedDelta < 200` 时入场的合法批次整体越过 `r`，随后权威 `r=0` 才停止写入。这是有意采用的产品级例外，不能把 `RateLimit` 描述成通用客户端可无条件互操作的硬配额。
-- 服务端不发送 `RateLimit-Policy`：`q=200;w=86400` 会把软批次入场错误表达成硬配额，且草案登记的 quota unit 不能准确声明“成功点赞增量”；固定 policy 字段无法如实表达最大 `399` 的终态。服务端也不发送 `pk` 或任何自定义指纹参数，避免暴露可跨请求关联的分区键。
+- 服务端不发送 `RateLimit-Policy`：`q=200;w=86400` 会把软批次入场错误表达成硬配额，且草案登记的 quota unit 不能准确声明“成功点赞增量”；固定 policy 字段无法如实表达当前 canonical writer 最大 `299`、滚动兼容旧 writer 最大 `399` 的终态。服务端也不发送 `pk` 或任何自定义指纹参数，避免暴露可跨请求关联的分区键。
 - `RateLimit` 只允许出现在额度 GET/HEAD 的 `204`、写入 POST 的 exact `200`，以及应用生成的匿名来源指纹自然日拒绝 `429`。来源短期 `429`、两个共享榜单、页面、其他应用错误与 WAF 平台响应都不得依赖或承诺该头；这样来源短期 `Retry-After` 不会早于同一响应中日额度 `t` 的结束时刻而违反草案建议。
 - 所有携带该头的应用响应都必须携带与生成快照时刻一致的合法 `Date`；客户端只解析 exact `"applause-day"`，忽略未知 policy，并校验 `Date + t` 与从 `Date` 独立推导的下一北京时间零点误差不超过 `1s`。缺失、重复冲突、Structured Field 非法、`r/t` 越界、Date 非法或零点不一致都按额度元数据失败处理，不能影响 otherwise-valid POST JSON。
 
@@ -433,7 +444,7 @@ RateLimit: "applause-day";r=173;t=28800
 - `increments` 必须是非空数组，每批最多 `50` 个人物；每项必须是普通对象且只含 `characterId` 与 `delta`。
 - 同一批内人物 ID 必须唯一。
 - `characterId` 必须是 JavaScript 安全整数并对应当前活跃人物；每个 `delta` 必须为安全整数 `1–100`。
-- 整批 `delta` 总和最多 `200`。
+- 整批 `delta` 总和最多 `100`。
 - 人物 ID 必须存在于永久身份登记表中，并且当前至少存在于一个受支持版本；未知或退役 ID 使整批返回 `400`，不写入任何人物。
 - 超过单批上限时，官方客户端必须拆批；这不禁止后续继续点赞。
 
@@ -599,7 +610,7 @@ applause:v2:{environment}:rl:fingerprint-day:v1:{fingerprintIdentifier}
 
 - `fingerprintIdentifier` 只允许是第 8.2 节得到的 HMAC 十六进制 identifier，或 IP 也缺失时唯一的 canonical `unknown`；不得把原始 IP、JA4、User-Agent、Cookie 或人物 ID 编码进键。
 - String 使用严格版本化的紧凑 JSON 数组 `[1, beijingDayBucket, appliedDelta]`。`beijingDayBucket = floor((redisUnixMs + 28,800,000) / 86,400,000)`，时间只来自同一次 Lua 内的 Redis `TIME`；`appliedDelta` 是该自然日已经成功写入的全人物增量总和。
-- key 缺失时当前日逻辑值为 `0`。数组长度、版本与 day bucket 必须先严格验证；bucket 早于当前日时直接在内存中重建为当前日 `0`，即使旧 `appliedDelta` 已损坏也不能让过期状态永久锁死服务。bucket 等于当前日时，`appliedDelta` 必须是规范整数且位于 `0..399`：`399` 是“入场旧值最多 `199` + 单批最多 `200`”可达的严格上界，`400+` 不可能由合法 writer 产生，必须作为损坏 fail closed 为 `503`，不能伪装成普通额度耗尽。bucket 位于未来或当前值非法同样 fail closed，不能另开新身份或夹成零。
+- key 缺失时当前日逻辑值为 `0`。数组长度、版本与 day bucket 必须先严格验证；bucket 早于当前日时直接在内存中重建为当前日 `0`，即使旧 `appliedDelta` 已损坏也不能让过期状态永久锁死服务。当前 canonical writer 在单批 `100` 下最多新产生 `299`；但仍可访问的旧 Deployment writer 可能已合法写入 `300..399`，因此滚动兼容读取继续把规范整数 `0..399` 视为有效，`400+` 才作为损坏 fail closed 为 `503`。任何 `>= 200` 的兼容值都只会走额度耗尽拒绝，不能因接受旧状态而允许新写入。bucket 位于未来或当前值非法同样 fail closed，不能另开新身份或夹成零。
 - 每次成功写入将该 key 的 TTL 设为“距离下一个北京时间零点的毫秒数 + `1,000ms` 安全余量”。边界后一秒内即使旧 key 尚未物理过期，day bucket 不同也必须按新日 `0` 处理；没有后续请求时由 TTL 自动清理。
 - 该状态只记录临时伪名化聚合用量，不记录人物分布、单次事件、请求体或失败尝试。它不进入榜单读取、Runtime Cache 或日志；公共响应只允许把它投影成第 4.3 节的非负 `r` 与零点倒计时 `t`，不得返回 `appliedDelta`、day bucket、key 或 identifier。
 - 新增该临时键不改变永久 `v2` 人物计数布局，不需要计数迁移，也不修改既有 standalone-global retirement sentinel。本次明确不增加用于阻止旧两键 Deployment URL 绕过新阈值的版本栅栏。
@@ -617,7 +628,7 @@ applause:v2:{environment}:rl:fingerprint-day:v1:{fingerprintIdentifier}
 - Lua 脚本必须在任何计数写入前完成请求参数、限流状态和全部计数字段验证：缺失计数字段视为 `0`；既有值必须是规范的非负十进制整数且不超过 `Number.MAX_SAFE_INTEGER`；每个 `old + delta` 也必须不超过该上限。任一计数类型错误、格式错误、负数、不安全或加法越界时，脚本返回稳定内部失败标记且整批计数零写入，API 映射为 `503 no-store + Retry-After: 60`。
 - Lua 在 `TIME` 后先用独立 `GET fingerprint-day` 读取并严格解码指纹自然日 String。不能用 `MGET source fingerprint-day` 合并：Redis 会把不存在和 WRONGTYPE 都返回 `nil`，无法满足损坏状态 fail-closed。当前日指纹成功用量已经 `>= 200` 时立即返回指纹日拒绝、当前 `appliedDelta`、Redis 时间与距离下一个北京时间零点的毫秒数，不读取 source/counts、不消费其他限流状态、不写任何键。
 - 指纹仍可入场时再用独立 `GET source` 严格解码来源 String，并只在内存中准备 source 请求消费；随后用一次 `HMGET` 同时读取三个全站保留字段与全部 `5 × N` 计数字段并完成全部计数预检。两个 `GET` 的 WRONGTYPE 都必须使脚本在任何写入前失败并映射为 `503`。随后依次裁决全站请求、来源三个 peer 增量窗口与全站增量；任一阶段拒绝都不得增加或持久化 fingerprint-day 用量。应用来源限流 `429` 不发送日额度 `RateLimit`，其脚本结果无需为响应头额外返回 fingerprint 快照；全站 `503` 同样不暴露额度头。
-- 只有全部 admission 和计数预检通过后，才令 `fingerprintAppliedDelta += totalDelta`；该加法允许从 `< 200` 跨过阈值，但结果必须位于 `1..399`，否则按内部状态损坏整批 fail closed。source 与 fingerprint-day 的 `SET ... PX` 都必须位于最终 `HSET` 之前；最终一次 `HSET field value ...` 同时写入全站保留字段与所有人物新值，并按请求人物顺序返回五项新值、成功后的 `fingerprintAppliedDelta`、Redis 时间与零点倒计时。`HSET` 必须是脚本最后一条可能写入 Redis 的命令，继续禁止逐字段 `HINCRBY`。
+- 只有全部 admission 和计数预检通过后，才令 `fingerprintAppliedDelta += totalDelta`；该加法允许从 `< 200` 跨过阈值。当前 API 的单批 `100` 保证新 deployment 正常路径最多写到 `299`；为允许滚动期间仍在途的旧 deployment 完成，其 Lua/存储兼容边界继续允许规范结果 `1..399`，`400+` 才按内部状态损坏整批 fail closed。source 与 fingerprint-day 的 `SET ... PX` 都必须位于最终 `HSET` 之前；最终一次 `HSET field value ...` 同时写入全站保留字段与所有人物新值，并按请求人物顺序返回五项新值、成功后的 `fingerprintAppliedDelta`、Redis 时间与零点倒计时。`HSET` 必须是脚本最后一条可能写入 Redis 的命令，继续禁止逐字段 `HINCRBY`。
 - Lua 声明 `#!lua flags=allow-key-locking`，并把脚本访问的三个键全部列入 `KEYS`；同一键空间内的指纹阈值、来源/全站限流、计数预检与累计之间没有 TOCTOU，同时不以全局锁阻塞共享 KV 中与 applause 无关的键。当前本地 writer 的 warm 成功路径内部固定为 `TIME + GET fingerprint + GET source + HMGET global-and-counts + SET source + SET fingerprint + HSET global-and-counts = 7` 个调用；连同外层 `EVALSHA` 按 Upstash command-cost 口径预期为 `8`，比 2026-07-11 已测的两键基线增加 `2`，但仍只有一个外部 REST request，且批次人物数不会线性增加调用数。不能为省一个 command-cost 用会吞掉 WRONGTYPE 的 `MGET`。该 `8` 尚未在本轮真实 provider contract 中重测，不能写成已验证事实。
 - 运行时分别创建并复用恰好一个 `APPLAUSE_WRITE_SCRIPT` 与一个只读 quota script 对象，不为每个请求重新构造。两者热路径都只发一个外部 `EVALSHA`；只有错误属于 `UpstashError` 且错误文本以明确的 `NOSCRIPT` token 开头时，才证明该次 `EVALSHA` 未执行并允许恰好一次 `EVAL` fallback。不能直接使用 SDK 按任意 `noscript` 子串判断的宽松 `exec()`；timeout、abort、网络错误、其他 Redis operational error、畸形结果和 fallback 自身失败都不得触发重放或第三次请求。
 - 热路径每批 POST 对应一个外部 Redis command/request；若服务端脚本缓存缺失，冷路径临时对应 `EVALSHA miss + EVAL` 两个 command/request。脚本缓存位于 Upstash 服务端，Vercel Function 冷启动本身不等于 `NOSCRIPT`。同一冷路径的两个底层命令必须共享一个总计 `2s` 的 operation deadline 和同一个 AbortSignal，而不是各自重新获得 `2s`。
@@ -652,9 +663,9 @@ applause:v2:{environment}:rl:fingerprint-day:v1:{fingerprintIdentifier}
 
 `sessionStorage` 的隔离单位是浏览器 page session：刷新与 BFCache 恢复沿用记录，正常的独立新标签页从空记录开始；站内若主动打开新标签页必须使用 `noopener`。浏览器通过 opener 创建或“复制标签页”时可能克隆初始 `sessionStorage`，此时副本允许继承当日 request marker 并跳过独立 quota GET；V1 不为追求严格复制检测引入 tab fingerprint、跨页握手或服务端身份。该退化只减少一次提示性 GET，第一批 POST 仍总会返回权威额度且服务端限额不受影响。若浏览器禁用 `sessionStorage` 或受限 iframe 无法访问，安静退化为内存状态，允许刷新后多一次额度 GET，不得影响点赞。
 
-恢复持久态时必须先校验 schema、policy、day ID、`hasLocalAuthority`、数字范围与 reset deadline；已过期或畸形数据直接清除并回到 unknown。只有合法 localSnapshot 才能与 `hasLocalAuthority=true` 同时存在；当前日 local `remaining=0` 立即恢复 exhausted/禁用状态直到 deadline，不允许刷新绕过，local `remaining>0` 恢复为 authoritative。false 时不得从持久态恢复额度值；之后收到的广播只建立内存 provisional hint并保留首次点击能力。
+恢复持久态时必须先校验 schema、policy、day ID、`hasLocalAuthority`、数字范围与 reset deadline；已过期或畸形数据直接清除并回到 unknown。只有合法 localSnapshot 才能与 `hasLocalAuthority=true` 同时存在；当前日 local `remaining=0` 立即恢复 exhausted/禁用状态直到 deadline，不允许刷新绕过，local `remaining>0` 恢复为 authoritative。false 时不得从持久态恢复额度值；之后收到的广播只建立内存 provisional hint并保留首次按压意图触发本地 GET 的能力。
 
-同源且同 storage partition 的标签页通过专用 `BroadcastChannel` 只广播从合法 quota GET 或 POST 头得到的版本化最小权威快照 `{schemaVersion, policy, dayId, remaining, resetAtEpochMs}`，并在接收页只合并进内存 broadcast hint；本地 optimistic 值不得广播，也不广播人物计数、点击、pending/inFlight、请求标记、`hasLocalAuthority` 或任何指纹材料。广播不能创建 request marker、写 localSnapshot、置真 `hasLocalAuthority`、进入 exhausted 或取消 pending，因而不能代替该标签页首次点击时的 quota GET；唯一例外是上一段明确接受的浏览器 storage 整体克隆。通道不可用、上下文被 partition 或消息畸形时静默退化为标签页内状态。
+同源且同 storage partition 的标签页通过专用 `BroadcastChannel` 只广播从合法 quota GET 或 POST 头得到的版本化最小权威快照 `{schemaVersion, policy, dayId, remaining, resetAtEpochMs}`，并在接收页只合并进内存 broadcast hint；本地 optimistic 值不得广播，也不广播人物计数、点击、pending/inFlight、请求标记、`hasLocalAuthority` 或任何指纹材料。广播不能创建 request marker、写 localSnapshot、置真 `hasLocalAuthority`、进入 exhausted 或取消 pending，因而不能代替该标签页首次 primary pointer down 或首次非 repeat `Space / Enter` keydown 时的 quota GET；唯一例外是上一段明确接受的浏览器 storage 整体克隆。通道不可用、上下文被 partition 或消息畸形时静默退化为标签页内状态。
 
 由于响应明确不返回 `pk` 或其他分区 identifier，同一 page session 无法证明两个同日快照是否仍属于相同匿名来源指纹。V1 选择隐私优先的保守规则：本地轨道同日不回升，网络或 JA4 变化后可能暂时低估新指纹的服务端额度，最坏保持 exhausted 到该 page session 的自然日清理；不能为修正该 UI 低估而引入可关联 identifier、让广播变成硬 authority 或放宽服务端裁决。正常空 page session 的首次本地 GET 不受旧 broadcast hint 压制。
 
@@ -672,18 +683,19 @@ GET、POST 与本地点击可能并发，必须按以下规则合并：
 - 到达已确认 `weekId` 的北京时间结束边界时，旧周按钮基准和共享周榜快照立即失效，即使 nominal `15s` 尚未结束；旧周数字不能作为新周的 `0`。任一 applause consumer 仍挂载时共享一次轻量周榜 GET；没有 consumer 时不发请求。完整榜单中 day/week/month/year 到达各自边界时只使对应维度失效，Popover 保持打开时不自动请求。
 - Popover 五项不读取 pending/in-flight；其权威合并与按钮乐观本周值分离。
 - 官方客户端只把 exact `200` 视为成功，并在应用 JSON 前验证资源自己的 `schemaVersion`、时间、timezone、period ID、按数值升序且唯一的正安全整数 `characterId`、非负安全整数 counts，以及数组完整性。榜单必须包含旧客户端已知的每个 active ID；来自更新部署的未知 ID 不能被忽略，必须保留为排名竞争者并参与共享领域函数计算。缺少任一已知 active ID、period 与 `asOf` 不匹配或任一条目非法时，按钮与排名都不得部分应用。POST `applied` 必须与本次请求的 ID、delta 和顺序一一对应。其他 `2xx`、未知 schema、非 JSON、缺字段、不安全数字或错误 POST 映射都不得部分应用。
-- 到达当前有效 reset deadline（有 localSnapshot 时用服务端锚点，否则用 request marker 的本地 fallback）时，客户端自动清除该日额度请求标记、localSnapshot、broadcast hint、quota-only 乐观投影和对应 `sessionStorage`，把圆环重置为 muted unknown `200`，并只解除“额度耗尽”这一项禁用；不能越过仍有效的来源/服务冷却。后台节流可能延迟 timer，因此 `pageshow`、恢复为 visible 以及每次读取 disabled 状态前都必须同步检查过期，不能让休眠标签页在零点后继续卡死。人物确认计数、榜单以及真实 applause pending/inFlight delta 都不重置或重放。下一次有效点赞再发起新日唯一额度 GET；旧日迟到响应继续按 day ID 丢弃，新日执行完成的在途 POST 可建立新日权威快照。
+- 到达当前有效 reset deadline（有 localSnapshot 时用服务端锚点，否则用 request marker 的本地 fallback）时，客户端自动清除该日额度请求标记、localSnapshot、broadcast hint、quota-only 乐观投影和对应 `sessionStorage`，把圆环重置为 muted unknown `200`，并只解除“额度耗尽”这一项禁用；不能越过仍有效的来源/服务冷却。后台节流可能延迟 timer，因此 `pageshow`、恢复为 visible 以及每次读取 disabled 状态前都必须同步检查过期，不能让休眠标签页在零点后继续卡死。人物确认计数、榜单以及真实 applause pending/inFlight delta 都不重置或重放。下一次有效按压意图再发起新日唯一额度 GET；旧日迟到响应继续按 day ID 丢弃，新日执行完成的在途 POST 可建立新日权威快照。
 
 ### 7.2 调度
 
-- 点赞入口未处于写入/服务/权威额度耗尽冷却时，点击后立即乐观增加人物计数；存在额度权威基准时同时乐观扣减全局圆环。仅由乐观扣减得到的 `0` 不关闭按钮、不裁剪批次。
-- 每个没有当日 request marker 的 top-level page session 在第一次有效点赞中，同时启动一次独立额度 GET 和既有 POST 合批调度。请求标记在额度 GET 发出前即持久化，因此无论成功、失败或超时，该 page session 本日都不自动发第二次；后续连点、Popover 重开、consumer 重挂载和刷新只使用已保存快照及每个 POST 返回的 `RateLimit`。
-- 额度 GET 与 POST 互不阻塞。额度 GET 先返回 `r>0` 时校准圆环但不改变已排队批次；先返回 `r=0` 时清除所有未发送增量并禁止新写入，若 POST 已经在途则不取消。POST 先返回时立即以其头更新额度，随后额度 GET 只能按同日取较小值合并。
-- 空 page session 的新标签页即使先收到其他标签页广播，仍在自己的首次点赞中发起一次额度 GET；继承了克隆 marker 的标签页按第 7.1 节允许跳过。未点击的标签页不为额度产生网络请求。V1 不轮询、不在午夜自动请求，也不因元数据失败重试。
+- 点赞入口未处于写入/服务/权威额度耗尽冷却时，有效增量立即乐观增加人物计数；存在额度权威基准时同时乐观扣减全局圆环。离散点击仅由乐观扣减得到的 `0` 不关闭按钮、不裁剪批次；单次长按按第 3.5 节把开始时可执行剩余量作为只减不增的手势预算。
+- 每个没有当日 request marker 的 top-level page session 在第一次点赞按压意图中启动一次独立额度 GET；请求标记在 GET 发出前即持久化，因此无论按压是否最终点赞、请求成功、失败或超时，该 page session 本日都不自动发第二次。后续连点、长按、Popover 重开、consumer 重挂载和刷新只使用已保存快照及每个 POST 返回的 `RateLimit`。没有前置按压的程序化有效 `click` 仍在入队前确保同一请求。
+- 普通离散点赞不等待额度 GET，继续按既有 `1s / 3s` 合批。长按在本地权威额度未知且 GET 仍在途时允许继续乐观计数，但其首批发送 gate 等待 GET settle：成功则按权威剩余量裁剪后放行；失败/超时则不重试，并只放行最多一个 `100` 首批以等待 POST 额度头。GET 先返回 `r=0` 时清除所有未发送长按增量并禁止新写入，若 POST 已经在途则不取消；POST 先返回时立即以其头更新额度，随后额度 GET 只能按同日取较小值合并。
+- 空 page session 的新标签页即使先收到其他标签页广播，仍在自己的首次点赞按压意图中发起一次额度 GET；继承了克隆 marker 的标签页按第 7.1 节允许跳过。没有 Provider/consumer/hover/focus/触摸探测或点赞按钮按压意图的标签页不为额度产生网络请求。V1 不轮询、不在午夜自动请求，也不因元数据失败重试。
 - 最后一次点击后 `1s` 发送。
-- 连续点击时最长每 `3s` 强制发送一次。
+- 离散连续点击时最长每 `3s` 强制发送一次；活动长按会话暂停该 maximum timer。
 - 达到单批上限时立即拆批。
-- 全局 pending 使用按数值人物 ID 排序的环形 round-robin drain，并保存跨批次游标。首批从最小 pending ID 开始；每批从游标处遍历当前 pending ID 一轮，每个人物本批最多取 `100`，整批最多 `200` 且最多 `50` 个人物，命中任一上限即封包。下批游标从本批最后访问人物的后一个 pending ID 开始；新人物按 ID 插入环中。持续点击同一人物时拆成多个最多 `100` 的批次，持续低 ID 流量也不能饿死已经等待的其他人物。
+- 全局 pending 使用按数值人物 ID 排序的环形 round-robin drain，并保存跨批次游标。首批从最小 pending ID 开始；每批从游标处遍历当前 pending ID 一轮，每个人物本批最多取 `100`，整批最多 `100` 且最多 `50` 个人物，命中任一上限即封包。下批游标从本批最后访问人物的后一个 pending ID 开始；新人物按 ID 插入环中。持续点击同一人物时拆成多个最多 `100` 的批次，持续低 ID 流量也不能饿死已经等待的其他人物。
+- 活动长按在累计到 `100`、释放/取消/自动停止、其他操作接管或 hidden/pagehide 时请求立即 drain；存在其他人物 pending 时仍服从同一 round-robin 与 single-flight，不能为长按创建并行 POST 或第二套传输协议。长按停止时若其额度预取 gate 尚未 settle，先封存增量并等待 gate，不得绕过本节失败降级。
 - 任意时刻最多一个 POST 在途（网络 single-flight）；发送期间的新点击进入下一批 pending。服务冷却或乐观清空只撤回 entry 级 pending/inFlight 与 generation，**不得**释放仍在 flight 的网络 single-flight 占用；该 fetch 结束后才允许 drain/keepalive 发出下一个 POST。
 - 页面进入后台或离开时，只有当前没有 POST 网络在途才使用 `fetch(..., { keepalive: true })` 尽力发送一个合法批次；不得为卸载创建第二个并发请求。`pagehide.persisted === false` 的真正卸载只要存在既有或刚发出的网络在途批次，就必须在上下文消失前把持久 localSnapshot 降级为仅 request marker，不能让下一文档把 pre-write 值恢复成 authoritative。
 - 已有 POST 网络在途而页面只是进入后台时，后续批次保留在内存中；在途请求完成时若文档已经 visible 可恢复正常调度，仍为 hidden 则必须继续暂停到 visible/pageshow。
@@ -835,7 +847,7 @@ Vercel 自动 DDoS 缓解保持启用。四个 API 资源的目标配置继续�
 按匿名来源指纹（包括 JA4 降级桶与共享 `unknown`）：
 
 - 全站全部人物共享北京时间自然日 `200` 成功增量的**批次入场触发阈值**。
-- 当前日成功用量 `< 200` 时允许整批继续裁决；其他限制也通过后整批全部生效并可将日用量推高到最多 `399`。当前日成功用量 `>= 200` 时整批拒绝且零写入。
+- 当前日成功用量 `< 200` 时允许整批继续裁决；其他限制也通过后整批全部生效。当前 canonical writer 的单批上限为 `100`，可将日用量推高到最多 `299`；滚动期间读取层继续接受旧 writer 已合法产生的 `300..399` 并把它们视为已耗尽。当前日成功用量 `>= 200` 时整批拒绝且零写入。
 - 指纹拒绝返回应用层 `429 RATE_LIMITED`，`Retry-After = ceil((nextBeijingMidnightMs - redisNowMs) / 1000)`，范围为 `1..86,400s`。它不复用来源滚动 `24h` 的两桶解禁公式。
 
 全站熔断：
@@ -849,9 +861,9 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 
 阈值必须为正常官方客户端流量保留明确冗余：
 
-- 在未触发批次硬上限的持续点击中，客户端最长每 `3s` 一次 POST，按滑动窗口边界保守估算不超过约 `4 请求/10s`；应用来源上限 `24/10s` 与 WAF 上限 `30/10s` 分别保留约 `6×` 与 `7.5×` 请求冗余。
-- 单批总增量最多 `200`，来源短窗最多 `300/10s`，为一次满批之后保留 `50%` 增量冗余。
-- 指纹自然日规则按整批入场状态判断，而不是按剩余额度切割批次；`190 + 20 = 210` 与 `199 + 200 = 399` 都是合法成功终态，下一批才被拒绝。不得把 `200` 误实现为 `old + delta <= 200` 的硬上限或部分应用。
+- 在未触发批次硬上限的离散持续点击中，客户端最长每 `3s` 一次 POST，按滑动窗口边界保守估算不超过约 `4 请求/10s`；应用来源上限 `24/10s` 与 WAF 上限 `30/10s` 分别保留约 `6×` 与 `7.5×` 请求冗余。一次完整长按在常态下只产生两个 `100` POST，8 秒内的请求率更低。
+- 单批总增量最多 `100`，来源短窗最多 `300/10s`，可容纳三个连续满批；全站/来源增量 limiter 不因长按速率另开旁路。
+- 指纹自然日规则按整批入场状态判断，而不是按剩余额度切割批次；当前 writer 的 `190 + 20 = 210` 与 `199 + 100 = 299` 都是合法成功终态，下一批才被拒绝。读取仍接受旧 writer 的合法 `399` 终态。不得把 `200` 误实现为 `old + delta <= 200` 的硬上限或部分应用；官方长按按显示额度主动收紧只是客户端手势契约。
 - 批次达到硬上限而触发的高频拆批、自动化点击或持续满额请求不属于必须无损通过的正常交互，允许按既定 `429` 语义拒绝。
 - 保守扣减不会退款，因此容量验收必须验证正常点击、一次失败后继续正常使用以及短暂并发读取不会意外触发限流；阈值调整必须显式修改本规格，不能在实现中暗改。
 
@@ -904,7 +916,7 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 
 ## 10. 决策状态
 
-匿名来源指纹自然日触发阈值，以及额度 API、`RateLimit` 数据流、标签页持久化、quota-only 跨标签页同步和反馈圆环的产品与架构决策已经完成 `grill-me` 访谈并冻结；代码、默认单元/组件测试、Playwright 核心流程与仓库 WAF 清单已经本地实现并通过，真实 Development quota GET/HEAD 只读冒烟也已通过。完整的 opt-in KV provider contract、跨标签页及全部展示面的浏览器矩阵与远端平台验收仍待独立执行。若后续验收发现会改变身份边界、`200` 入场语义、最大 `399`、成功扣减、自然日边界、额度可见性、错误响应或历史部署范围的新问题，必须重新访谈，不能自行假设。
+匿名来源指纹自然日触发阈值，以及额度 API、`RateLimit` 数据流、标签页持久化、quota-only 跨标签页同步和反馈圆环的产品与架构决策已经完成 `grill-me` 访谈并冻结；代码、默认单元/组件测试、Playwright 核心流程与仓库 WAF 清单已经本地实现并通过，真实 Development quota GET/HEAD 只读冒烟也已通过。长按连续点赞、单批 `100` 与当前 writer 最大 `299` 的决策也已完成访谈并冻结，代码、默认自动化、production build、移动端 Playwright 与阻断真实 POST 的桌面卡片浏览器冒烟均已通过；滚动兼容读取最大 `399` 不变。完整的 opt-in KV provider contract、跨标签页及全部展示面的浏览器矩阵与远端平台验收仍待独立执行。若后续验收发现会改变身份边界、`200` 入场语义、当前/兼容最大值、成功扣减、自然日边界、额度可见性、错误响应或历史部署范围的新问题，必须重新访谈，不能自行假设。
 
 ## 10.1 发布顺序
 
@@ -939,7 +951,7 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - HMAC 使用 SHA-256、密钥至少 `32` 字节且三环境不同；既有 IP identifier 保持稳定，新增指纹使用版本化 domain separation 与无歧义字段编码。缺失、过短或非法密钥 fail closed；轮换重置两类临时身份但不影响人物计数。
 - 只接受规范化的单一 `x-vercel-forwarded-for` IP 与 canonical `x-vercel-ja4-digest`；等价 IPv6 写法得到同一身份，JA4 缺失/非法时同一合法 IP 共享 `unknown-ja4` 指纹桶，IP 缺失/非法时不论 JA4 为何都进入共享 `unknown`。逗号链、端口、伪造回退头、Cookie、User-Agent 与客户端 identifier 均不能另开额度。
 - `unknown` 使用 `12 POST/10s` 与 `200/10s、1,000/10min、5,000/day` 增量窗口；所有非法头值共享同一额度。
-- 指纹触发阈值覆盖全人物累计：`0 + 200 → 200` 成功、`190 + 20 → 210` 成功、`199 + 200 → 399` 成功，随后任意正增量整批 `429`；`200 + 1` 不得成功，`old + delta <= 200` 不得被误用为 admission predicate。当前日持久值 `399` 合法且拒绝下一批，`400`、更大值、负数、非规范整数与不安全整数都必须按损坏 `503`，不能映射成普通 `r=0 / 429`。
+- 指纹触发阈值覆盖全人物累计：当前 writer 的 `0 + 100 → 100`、`190 + 20 → 210`、`199 + 100 → 299` 成功，随后任意正增量整批 `429`；请求总增量 `101` 在进入脚本前返回 `413`，`200 + 1` 不得成功，`old + delta <= 200` 不得被误用为 admission predicate。滚动兼容持久值 `399` 合法且拒绝下一批，`400`、更大值、负数、非规范整数与不安全整数都必须按损坏 `503`，不能映射成普通 `r=0 / 429`。
 - 指纹用量只在人物计数成功时增加；无效请求、计数预检失败、来源/全站拒绝与 Redis 故障均零扣减。多人物批次按 delta 总和计量，不按 POST 或人物数计量；不同人物与不同浏览器 document 仍共享同一服务端指纹日状态。
 - source、fingerprint-day 与全站拒绝缓存分别过期清理并各限制为 `2,048` 项；轮换 identifier 不能让函数实例内 Map 无界增长。来源拒绝缓存只含来源解禁所需状态且不含日额度快照，来源与全站缓存按脚本剩余时间失效；指纹缓存携带同一次脚本裁决的非识别性额度/Redis 时间锚点并严格到下一个北京时间零点。测试推进单调时钟，断言连续 cache hit 的 `Date` 前进、`t` 与 `Retry-After` 同步递减且仍落在同一零点，不访问 Redis 或 Function 墙钟。
 - 存储故障熔断在 `30s` 内快速失败，到期只放行一个 half-open 探针；成功恢复、失败重开及并发探针抑制都必须确定性测试。
@@ -974,8 +986,8 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 
 ### 11.3 客户端与组件
 
-- `1s` 空闲刷新、`3s` 最长刷新、达到上限拆批。
-- 环形 round-robin drain 在单人物超过 `100`、总和超过 `200`、超过 `50` 人物及低 ID 持续新增时仍按上限拆批，且任何已等待人物不会饿死。
+- `1s` 空闲刷新、离散点击 `3s` 最长刷新、达到全局 `100` 上限拆批；活动长按暂停 `3s` maximum，并在每满 `100` 或停止/隐藏时立即刷批。
+- 环形 round-robin drain 在单人物或总和超过 `100`、超过 `50` 人物及低 ID 持续新增时仍按上限拆批，且任何已等待人物不会饿死。
 - 全局最多一个在途 POST，响应不会乱序覆盖。
 - 无在途请求时隐藏/离开只发送一个 `keepalive` 批次；已有在途时不并发发送，真正卸载丢弃余量，BFCache 恢复后继续调度。
 - 未知基准下的 `+N`、成功权威校准、失败回滚。
@@ -999,9 +1011,9 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - `MissingCharacterModalShell` 不显示入口且不发 applause GET；切换到存在人物记录的版本后才显示。更新日志卡片本身不显示入口，但其真实人物弹窗显示。
 - 任一实际 applause consumer 首次挂载或周榜过期后只请求一次 `/rankings/weekly`；路由返回会按 fresh deadline 决定是否再请求，筛选、排序与虚拟滚动不触发，自然周边界只校准一次。独立页、embed 与直开弹窗同样复用全局轻量周榜，不请求单人物资源。
 - `/rankings` 只在实际打开 Popover 后请求；hover/focus/touch intent 不预取。同一文档分别去重 weekly 与 full，在新鲜期内切换人物 Popover 不重复请求；无 applause consumer 的页面不会因根 Provider 存在而发请求。
-- quota 不随 consumer/Popover 挂载、hover、focus 或刷新主动请求；每个没有当日 marker 的 top-level page session 只在首次有效点赞发一次，并与第一批 POST 并发。连续点击、路由往返、刷新和失败都不产生第二次；正常新建的空标签页即使先收到广播仍会请求，`noopener` 站内新标签页也必须保持空记录。另覆盖浏览器复制/opener 克隆 `sessionStorage` 的允许退化：副本可继承 marker 并跳过 GET，但首个 POST 仍校准权威额度。禁用/受限 storage 时验证内存降级允许刷新后额外一次但不影响写入。
+- quota 不随 consumer/Popover 挂载、hover、focus 或刷新主动请求；每个没有当日 marker 的 top-level page session 只在首次点赞按钮按压意图发一次，取消按压仍允许该 GET 完成并复用，纯程序化 click 负责兜底确保。连续点击/长按、路由往返、刷新和失败都不产生第二次；正常新建的空标签页即使先收到广播仍会请求，`noopener` 站内新标签页也必须保持空记录。另覆盖浏览器复制/opener 克隆 `sessionStorage` 的允许退化：副本可继承 marker 并跳过 GET，但首个 POST 仍校准权威额度。禁用/受限 storage 时验证内存降级允许刷新后额外一次但不影响写入。
 - 验证 `sessionStorage` 使用版本化 `{request:{dayId, resetAtEpochMs, hasLocalAuthority}, localSnapshot?}` schema，GET 派发前即保存带本地下一零点 fallback 且 `hasLocalAuthority=false` 的 marker，刷新/BFCache 复用，合法本地响应的 `Date + t` 重锚、写 localSnapshot 并置真，零点清理；POST 额度头缺失/畸形、网络异常、`5xx` 或真正卸载时写入仍在途会保留内存 stale 值，但持久态立即移除 localSnapshot 并置回 false，刷新恢复 unknown 且不重复 quota GET。quota-only `BroadcastChannel` 使用版本化权威快照，在独立的内存 hint 轨道中同日只合并较小 remaining、新日替换旧日、迟到旧日不回退，并且不发送人物、点击、pending/inFlight、IP、JA4、HMAC、请求标记或本地权威位。通道不可用时静默退化；广播不能为一个空 page session 创建 marker、写 localSnapshot 或置真该位，broadcast-only `r=0` 保持 provisional、不得禁用首击或撤回首批 pending；首个本地响应必须能覆盖更低的旧 hint。
-- 人为打乱 quota GET 与 POST 返回顺序，验证本地 snapshot 与 broadcast hint 各自同日 remaining 单调不增、首个本地响应不被更低 hint 压制；任一轨道的更新 day 必须原子清除旧日 authority/marker/optimistic 并解除旧日 exhausted，之后旧日迟到响应无效。到 reset deadline 自动重置为 muted `200`，下一次点击才发新日 GET，人物计数保持不变。另在后台跨零点后通过 `pageshow`/visible 恢复，验证无需等待节流 timer 就能同步解除仅额度耗尽禁用。
+- 人为打乱 quota GET 与 POST 返回顺序，验证本地 snapshot 与 broadcast hint 各自同日 remaining 单调不增、首个本地响应不被更低 hint 压制；任一轨道的更新 day 必须原子清除旧日 authority/marker/optimistic 并解除旧日 exhausted，之后旧日迟到响应无效。到 reset deadline 自动重置为 muted `200`，下一次有效 pointer/key 按压意图才发新日 GET，人物计数保持不变。另在后台跨零点后通过 `pageshow`/visible 恢复，验证无需等待节流 timer 就能同步解除仅额度耗尽禁用。
 - URL 只接受缺省 `sort` 的 `discovery` 与显式 `sort=ranked`；其他值回退 `discovery` 且不作为别名。`sort=ranked` 可在 Gallery URL 刷新、复制并进入隐藏 modal href/background search；canonical detail display path 不携带该隐藏状态，直接刷新详情不重建 Gallery 排序。排序不计入活跃筛选数，实际 reset 会清除排序。
 - 选择管线分别验证候选裁剪、搜索相关性、周榜快照、稳定随机、排序策略和响应式分行；搜索沿用现有相关性，性别、世界、境界、势力和收藏只裁剪候选，筛选结果、可见卡片和 modal 前后序列使用同一最终数组。
 - 每次完整刷新或新开标签页生成一个新随机 seed；同一 document 内切换搜索、筛选、`discovery / ranked`、窗口宽度、modal 开关及返回 gallery 时随机相对顺序保持稳定，不出现交互触发的重复洗牌。
@@ -1021,9 +1033,11 @@ GET 不再使用 Upstash 应用层请求限流。两个固定榜单资源先拒�
 - 独立详情 hero 操作组在桌面与移动端均保持 `点赞 → 周榜徽标 → 分享`，移动端 `nowrap` 且不挤压标题；不新增独立页 Drawer。
 - 普通移动 modal 的动作带保持 `点赞 → 周榜徽标 → Drawer`，embed 保持 `点赞 → 周榜徽标 → Wiki → Drawer`，DOM、视觉和 Tab 顺序一致；固定动作尺寸在长人物名、性别/版本控件下不得覆盖、裁切、换行动作带或产生横向滚动。
 - 在 `20rem / 23.4375rem / 26.875rem / 45rem` 视口覆盖 `… / — / +N / 0 / 9→10 / 99→100 / 999→1,000 / 最大安全本周值` 及 quota `unknown 200 / 173 / 1 / 0 / stale`；验证一行布局、圆环/分隔线、Popover 翻转、横向避让、指向角、平滑宽度变化以及 modal portal 归属，按钮和动作带本身不得因数字变化产生布局跳动。
-- 验证首次点击从旧值向上滚动、快速连点追赶最新值、失败回滚向下滚动、红心回弹、quota 圆弧约 `180ms`、`1.5s` 重置与自动关闭；Popover 打开时 quota/POST 校准重置计时，关闭后异步响应不重开，reduced-motion 下所有动效直接切换。
+- 验证首次增量从旧值向上滚动、快速连点与 `25/s` 长按以不重置的逐位动画追赶最新值、低帧率合并中间视觉帧、失败/额度裁剪向下滚动、红心回弹、quota 圆弧约 `180ms`、离散 `1.5s` 重置，以及长按全部批次 settle 后才启动的 `1.5s` 自动关闭；外部关闭后异步响应不重开，reduced-motion 下所有动效直接切换。
 - 验证同一人物多个实例只在实际点击处显示反馈；统计与反馈互斥，点击点赞按钮可在同一次事件中关闭统计并成功点赞，点击统计按钮会关闭反馈。
-- 验证反馈不获焦、不吞掉外部链接或按钮动作，Escape 只关闭反馈且焦点留在点赞按钮；无障碍名称保持稳定，连续点击只合并播报一次最终状态。
+- 验证反馈不获焦、不吞掉外部链接或按钮动作；无活动长按时 Escape 只关闭反馈，活动长按时 Escape 停止并刷批且不撤销；焦点留在点赞按钮。无障碍名称保持稳定，Tooltip/描述使用固定长按文案；连续点击只合并播报一次最终状态，长按只播报一次启动与一次 settle 后汇总。
+- 覆盖 primary mouse/touch/pen 与 `Space / Enter`：`399ms` 释放为单次 `+1`，`400ms` 触发立即 `+1`，之后每 `40ms`，前台 timer 漂移按单调时钟补齐，持续 `8s` 精确 `200` 后自动停止并等待 release。系统 key repeat、尾随 click、右/中键、多点第二会话、contextmenu、滚动取消、pointer capture 漂移、lost capture、blur、hidden、pagehide 与真正 unload 都不能重复或后台补增量。
+- 覆盖额度预取与长按 gate：pointer/key down 即请求且取消后不重发；触发时 GET pending 仍乐观滚动但不发送首批；本地 `r=50` 只生成 `50`，后续额度只减不增；GET 失败只放行一个 `100` 首批并由 POST `RateLimit` 决定后续；`r=0`、POST 失败或其他操作接管立即停止。完整 `200` 常态形成两个 `100` POST，长按期间不被 `3s` timer 拆成第三批。
 - modal 统计 Popover 保持在焦点圈定内；内容点击不关人物 modal，Escape/外部点击只先关 Popover并正确恢复焦点，人物切换不残留上一人物数据。
 - 移动端外置徽标与 Drawer 互斥；点击徽标关闭 Drawer 后同次打开 Popover，打开 Drawer 同次关闭 Popover。人物切换或 modal 关闭会清理两层子状态。
 - 统计、Drawer、术语、评论、分享 Dialog 与图片预览遵守单一交互型子浮层互斥；点赞、Wiki、Drawer、分享等操作带入口可在同一次点击中接管，旧焦点恢复不抢目标焦点，单次 Escape/outside 事件只关闭当前最高层。

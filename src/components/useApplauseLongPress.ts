@@ -1,0 +1,665 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEventHandler,
+  type KeyboardEventHandler,
+  type MouseEventHandler,
+  type PointerEventHandler,
+  type RefObject,
+} from 'react';
+import {
+  APPLAUSE_LONG_PRESS_CLAIM_EVENT,
+  claimApplauseLongPress,
+  type ApplauseLongPressClaimDetail,
+} from '../applause/long-press-events';
+import type {
+  ApplauseLongPressUpdate,
+  ApplauseQuotaPrefetchResult,
+  ApplauseStorePort,
+} from '../applause/client-store-contract';
+
+const LONG_PRESS_DELAY_MS = 400;
+const LONG_PRESS_INTERVAL_MS = 40;
+const LONG_PRESS_LIMIT = 200;
+
+export type ApplauseHoldState = 'idle' | 'arming' | 'active' | 'complete';
+
+type PointerInput = {
+  kind: 'pointer';
+  originX: number;
+  originY: number;
+  pointerId: number;
+  pointerType: string;
+  target: HTMLButtonElement;
+};
+
+type KeyboardInput = {
+  kind: 'keyboard';
+  key: 'Enter' | ' ';
+};
+
+type ActiveInput = PointerInput | KeyboardInput;
+
+type QuotaIntent = {
+  result?: ApplauseQuotaPrefetchResult;
+  sessionId?: number;
+  settled: boolean;
+};
+
+type StopMode = 'flush' | 'cancel';
+
+export type UseApplauseLongPressOptions = {
+  characterId: number;
+  disabled: boolean;
+  onAccepted: (count: number, continuous: boolean) => void;
+  onLongPressStart: () => void;
+  onLongPressStop: (completed: boolean) => void;
+  ownerId: string;
+  store: ApplauseStorePort;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+};
+
+export type ApplauseLongPressHandlers = {
+  onClick: MouseEventHandler<HTMLButtonElement>;
+  onContextMenu: MouseEventHandler<HTMLButtonElement>;
+  onDragStart: DragEventHandler<HTMLButtonElement>;
+  onKeyDown: KeyboardEventHandler<HTMLButtonElement>;
+  onKeyUp: KeyboardEventHandler<HTMLButtonElement>;
+  onMouseDown: MouseEventHandler<HTMLButtonElement>;
+  onPointerCancel: PointerEventHandler<HTMLButtonElement>;
+  onPointerDown: PointerEventHandler<HTMLButtonElement>;
+  onPointerLeave: PointerEventHandler<HTMLButtonElement>;
+  onPointerMove: PointerEventHandler<HTMLButtonElement>;
+  onPointerUp: PointerEventHandler<HTMLButtonElement>;
+  onLostPointerCapture: PointerEventHandler<HTMLButtonElement>;
+};
+
+function isActivationKey(key: string): key is KeyboardInput['key'] {
+  return key === 'Enter' || key === ' ';
+}
+
+function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
+  if (input?.kind !== 'pointer' || input.pointerType !== 'touch') return;
+  try {
+    navigator.vibrate?.(durationMs);
+  } catch {
+    // Haptics are best-effort and never affect the gesture.
+  }
+}
+
+export function useApplauseLongPress({
+  characterId,
+  disabled,
+  onAccepted,
+  onLongPressStart,
+  onLongPressStop,
+  ownerId,
+  store,
+  triggerRef,
+}: UseApplauseLongPressOptions): {
+  handlers: ApplauseLongPressHandlers;
+  holdState: ApplauseHoldState;
+} {
+  const [holdState, setHoldState] = useState<ApplauseHoldState>('idle');
+  const stateRef = useRef<ApplauseHoldState>('idle');
+  const inputRef = useRef<ActiveInput | undefined>(undefined);
+  const activationTimerRef = useRef<number | undefined>(undefined);
+  const tickTimerRef = useRef<number | undefined>(undefined);
+  const suppressTimerRef = useRef<number | undefined>(undefined);
+  const suppressClickRef = useRef(false);
+  const sessionIdRef = useRef<number | undefined>(undefined);
+  const generatedRef = useRef(0);
+  const limitRef = useRef(LONG_PRESS_LIMIT);
+  const startedAtMonoRef = useRef(0);
+  const quotaIntentRef = useRef<QuotaIntent | undefined>(undefined);
+  const quotaUnsubscribeRef = useRef<(() => void) | undefined>(undefined);
+  const globalUnsubscribeRef = useRef<(() => void) | undefined>(undefined);
+  const initialNoticeIdRef = useRef<number | undefined>(undefined);
+  const mountedRef = useRef(true);
+  const stopGestureRef = useRef<(mode: StopMode, locked: boolean, completed?: boolean) => void>(
+    () => undefined,
+  );
+  const tickRef = useRef<() => void>(() => undefined);
+
+  const updateState = useCallback((next: ApplauseHoldState) => {
+    stateRef.current = next;
+    setHoldState(next);
+  }, []);
+
+  const clearActivationTimer = useCallback(() => {
+    if (activationTimerRef.current === undefined) return;
+    window.clearTimeout(activationTimerRef.current);
+    activationTimerRef.current = undefined;
+  }, []);
+
+  const clearTickTimer = useCallback(() => {
+    if (tickTimerRef.current === undefined) return;
+    window.clearTimeout(tickTimerRef.current);
+    tickTimerRef.current = undefined;
+  }, []);
+
+  const clearSuppressTimer = useCallback(() => {
+    if (suppressTimerRef.current === undefined) return;
+    window.clearTimeout(suppressTimerRef.current);
+    suppressTimerRef.current = undefined;
+  }, []);
+
+  const suppressNextClick = useCallback((fallbackMs = 1000) => {
+    clearSuppressTimer();
+    suppressClickRef.current = true;
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressTimerRef.current = undefined;
+      suppressClickRef.current = false;
+    }, fallbackMs);
+  }, [clearSuppressTimer]);
+
+  const detachStoreObservers = useCallback(() => {
+    quotaUnsubscribeRef.current?.();
+    quotaUnsubscribeRef.current = undefined;
+    globalUnsubscribeRef.current?.();
+    globalUnsubscribeRef.current = undefined;
+  }, []);
+
+  const releasePointerCapture = useCallback(() => {
+    const input = inputRef.current;
+    if (input?.kind !== 'pointer') return;
+    try {
+      if (input.target.hasPointerCapture(input.pointerId)) {
+        input.target.releasePointerCapture(input.pointerId);
+      }
+    } catch {
+      // The node may already be detached or the browser may have canceled it.
+    }
+  }, []);
+
+  const applySessionUpdate = useCallback((update: ApplauseLongPressUpdate | null) => {
+    if (!update || update.id !== sessionIdRef.current) return false;
+    generatedRef.current = update.generated;
+    limitRef.current = update.limit;
+    return update.generated >= update.limit;
+  }, []);
+
+  const stopGesture = useCallback((
+    mode: StopMode,
+    locked: boolean,
+    completed = false,
+  ) => {
+    const previousState = stateRef.current;
+    const nextState = locked && completed ? 'complete' : 'idle';
+    stateRef.current = nextState;
+    clearActivationTimer();
+    clearTickTimer();
+    releasePointerCapture();
+    detachStoreObservers();
+    const sessionId = sessionIdRef.current;
+    sessionIdRef.current = undefined;
+    if (sessionId !== undefined) {
+      if (mode === 'flush') store.endLongPress(sessionId);
+      else store.cancelLongPress(sessionId);
+      onLongPressStop(completed);
+    }
+    if (completed) tryVibrate(18, inputRef.current);
+    generatedRef.current = 0;
+    limitRef.current = LONG_PRESS_LIMIT;
+    if (locked) {
+      suppressNextClick(1000);
+      updateState(nextState);
+    } else {
+      if (previousState !== 'idle') suppressNextClick(1000);
+      else suppressClickRef.current = false;
+      inputRef.current = undefined;
+      updateState('idle');
+    }
+  }, [
+    clearActivationTimer,
+    clearTickTimer,
+    detachStoreObservers,
+    onLongPressStop,
+    releasePointerCapture,
+    store,
+    suppressNextClick,
+    updateState,
+  ]);
+  useLayoutEffect(() => {
+    stopGestureRef.current = stopGesture;
+  }, [stopGesture]);
+
+  const completeIfNeeded = useCallback((update: ApplauseLongPressUpdate | null) => {
+    if (!applySessionUpdate(update)) return false;
+    stopGesture('flush', true, true);
+    return true;
+  }, [applySessionUpdate, stopGesture]);
+
+  const observeQuota = useCallback(() => {
+    const sessionId = sessionIdRef.current;
+    if (sessionId === undefined) return;
+    const quota = store.getQuotaSnapshot();
+    if (quota.baseRemaining === undefined) return;
+    const update = store.shrinkLongPressLimit(sessionId, quota.baseRemaining);
+    if (!applySessionUpdate(update)) return;
+    // addLongPress synchronously publishes quota. Defer completion so the
+    // accepted tick reaches the UI before its own observer can stop the same
+    // session and be overwritten by onAccepted.
+    queueMicrotask(() => {
+      if (
+        update
+        && update.id === sessionIdRef.current
+        && generatedRef.current >= limitRef.current
+      ) {
+        stopGestureRef.current('flush', true, true);
+      }
+    });
+  }, [applySessionUpdate, store]);
+
+  const attachStoreObservers = useCallback(() => {
+    detachStoreObservers();
+    initialNoticeIdRef.current = store.getGlobalSnapshot().notice?.id;
+    quotaUnsubscribeRef.current = store.subscribeQuota(observeQuota);
+    globalUnsubscribeRef.current = store.subscribeGlobal(() => {
+      const global = store.getGlobalSnapshot();
+      const newNotice = global.notice?.id !== undefined
+        && global.notice.id !== initialNoticeIdRef.current;
+      if (global.writeDisabled || newNotice) {
+        stopGestureRef.current('cancel', true);
+      }
+    });
+  }, [detachStoreObservers, observeQuota, store]);
+
+  const scheduleTick = useCallback(() => {
+    clearTickTimer();
+    const generated = generatedRef.current;
+    const nextDeadline = startedAtMonoRef.current + generated * LONG_PRESS_INTERVAL_MS;
+    const delay = Math.max(0, nextDeadline - store.getMonoNow());
+    tickTimerRef.current = window.setTimeout(() => {
+      tickTimerRef.current = undefined;
+      tickRef.current();
+    }, delay);
+  }, [clearTickTimer, store]);
+
+  const tick = useCallback(() => {
+    const sessionId = sessionIdRef.current;
+    if (stateRef.current !== 'active' || sessionId === undefined) return;
+    const elapsed = Math.max(0, store.getMonoNow() - startedAtMonoRef.current);
+    const target = Math.min(
+      limitRef.current,
+      LONG_PRESS_LIMIT,
+      1 + Math.floor(elapsed / LONG_PRESS_INTERVAL_MS),
+    );
+    const requested = Math.max(0, target - generatedRef.current);
+    if (requested > 0) {
+      const update = store.addLongPress(sessionId, requested);
+      if (!update) {
+        stopGestureRef.current('cancel', true);
+        return;
+      }
+      applySessionUpdate(update);
+      if (update.accepted > 0) onAccepted(update.accepted, true);
+      if (update.generated >= update.limit) {
+        stopGestureRef.current('flush', true, true);
+        return;
+      }
+    }
+    scheduleTick();
+  }, [applySessionUpdate, onAccepted, scheduleTick, store]);
+
+  useLayoutEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
+
+  const settleQuotaIntent = useCallback((intent: QuotaIntent) => {
+    const sessionId = intent.sessionId;
+    if (sessionId === undefined) return;
+    let update: ApplauseLongPressUpdate | null = null;
+    if (intent.result?.state === 'available') {
+      update = store.shrinkLongPressLimit(sessionId, intent.result.remaining);
+    }
+    store.releaseLongPressQuota(sessionId, intent.result?.state !== 'available');
+    if (!mountedRef.current || sessionId !== sessionIdRef.current) return;
+    if (completeIfNeeded(update)) return;
+    observeQuota();
+  }, [completeIfNeeded, observeQuota, store]);
+
+  const beginQuotaIntent = useCallback(() => {
+    const intent: QuotaIntent = { settled: false };
+    quotaIntentRef.current = intent;
+    void store.prefetchQuota().then((result) => {
+      intent.result = result;
+      intent.settled = true;
+      settleQuotaIntent(intent);
+    });
+  }, [settleQuotaIntent, store]);
+
+  const activateLongPress = useCallback(() => {
+    activationTimerRef.current = undefined;
+    if (stateRef.current !== 'arming' || disabled) return;
+    const intent = quotaIntentRef.current;
+    const session = store.beginLongPress(characterId, Boolean(intent && !intent.settled));
+    if (!session) {
+      stopGesture('cancel', true);
+      return;
+    }
+    sessionIdRef.current = session.id;
+    generatedRef.current = session.generated;
+    limitRef.current = session.limit;
+    startedAtMonoRef.current = store.getMonoNow();
+    if (intent) intent.sessionId = session.id;
+
+    if (intent?.settled) {
+      if (intent.result?.state === 'available') {
+        applySessionUpdate(store.shrinkLongPressLimit(session.id, intent.result.remaining));
+      }
+      store.releaseLongPressQuota(session.id);
+    }
+
+    const input = inputRef.current;
+    if (input?.kind === 'pointer') {
+      try {
+        input.target.setPointerCapture(input.pointerId);
+      } catch {
+        // Pointer capture is a drift-tolerance enhancement, not a requirement.
+      }
+    }
+    updateState('active');
+    const first = store.addLongPress(session.id, 1);
+    if (!first || first.accepted === 0) {
+      stopGesture('cancel', true);
+      return;
+    }
+    applySessionUpdate(first);
+    onAccepted(first.accepted, true);
+    onLongPressStart();
+    tryVibrate(10, input);
+    observeQuota();
+    if (sessionIdRef.current === session.id) scheduleTick();
+  }, [
+    applySessionUpdate,
+    characterId,
+    disabled,
+    observeQuota,
+    onAccepted,
+    onLongPressStart,
+    scheduleTick,
+    stopGesture,
+    store,
+    updateState,
+  ]);
+
+  const startIntent = useCallback((input: ActiveInput) => {
+    if (disabled || stateRef.current !== 'idle') return;
+    claimApplauseLongPress(ownerId);
+    clearSuppressTimer();
+    suppressClickRef.current = false;
+    inputRef.current = input;
+    beginQuotaIntent();
+    attachStoreObservers();
+    updateState('arming');
+    activationTimerRef.current = window.setTimeout(
+      activateLongPress,
+      LONG_PRESS_DELAY_MS,
+    );
+  }, [
+    activateLongPress,
+    attachStoreObservers,
+    beginQuotaIntent,
+    clearSuppressTimer,
+    disabled,
+    ownerId,
+    updateState,
+  ]);
+
+  const activateShortPress = useCallback(() => {
+    clearActivationTimer();
+    detachStoreObservers();
+    const accepted = store.applaud(characterId);
+    if (accepted) onAccepted(1, false);
+    inputRef.current = undefined;
+    updateState('idle');
+  }, [
+    characterId,
+    clearActivationTimer,
+    detachStoreObservers,
+    onAccepted,
+    store,
+    updateState,
+  ]);
+
+  useEffect(() => {
+    const onClaim = (event: Event) => {
+      const detail = (event as CustomEvent<ApplauseLongPressClaimDetail>).detail;
+      if (detail?.ownerId === ownerId || stateRef.current === 'idle') return;
+      stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+    };
+    const onDocumentPointerDown = (event: PointerEvent) => {
+      if (stateRef.current === 'idle' || event.composedPath().includes(triggerRef.current as EventTarget)) {
+        return;
+      }
+      stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+    };
+    const onDocumentKeyDown = (event: KeyboardEvent) => {
+      if (stateRef.current === 'idle') return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+        return;
+      }
+      if (
+        isActivationKey(event.key)
+        && event.target !== triggerRef.current
+        && !event.repeat
+      ) {
+        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+      }
+    };
+    const onBlur = () => {
+      if (stateRef.current !== 'idle') {
+        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && stateRef.current !== 'idle') {
+        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+      }
+    };
+    const onPageHide = () => {
+      if (stateRef.current !== 'idle') {
+        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+      }
+    };
+    document.addEventListener(APPLAUSE_LONG_PRESS_CLAIM_EVENT, onClaim);
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
+    document.addEventListener('keydown', onDocumentKeyDown, true);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener(APPLAUSE_LONG_PRESS_CLAIM_EVENT, onClaim);
+      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+      document.removeEventListener('keydown', onDocumentKeyDown, true);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [ownerId, triggerRef]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const sessionId = sessionIdRef.current;
+      clearActivationTimer();
+      clearTickTimer();
+      clearSuppressTimer();
+      detachStoreObservers();
+      releasePointerCapture();
+      if (sessionId !== undefined) store.endLongPress(sessionId);
+      sessionIdRef.current = undefined;
+    };
+  }, [
+    characterId,
+    clearActivationTimer,
+    clearSuppressTimer,
+    clearTickTimer,
+    detachStoreObservers,
+    releasePointerCapture,
+    store,
+  ]);
+
+  const onPointerDown: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
+    if (
+      (typeof event.button === 'number' && event.button !== 0)
+      || event.isPrimary === false
+    ) return;
+    event.stopPropagation();
+    startIntent({
+      kind: 'pointer',
+      originX: event.clientX,
+      originY: event.clientY,
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      target: event.currentTarget,
+    });
+  }, [startIntent]);
+
+  const onPointerUp: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
+    event.stopPropagation();
+    const input = inputRef.current;
+    if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
+    suppressNextClick();
+    if (stateRef.current === 'arming') activateShortPress();
+    else if (stateRef.current === 'active') stopGesture('flush', false);
+    else {
+      inputRef.current = undefined;
+      updateState('idle');
+    }
+  }, [activateShortPress, stopGesture, suppressNextClick, updateState]);
+
+  const onPointerCancel: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
+    event.stopPropagation();
+    const input = inputRef.current;
+    if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
+    stopGesture(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+  }, [stopGesture]);
+
+  const onLostPointerCapture: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
+    const input = inputRef.current;
+    if (
+      input?.kind === 'pointer'
+      && input.pointerId === event.pointerId
+      && stateRef.current === 'active'
+    ) {
+      stopGesture('flush', false);
+    }
+  }, [stopGesture]);
+
+  const onPointerLeave: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
+    const input = inputRef.current;
+    if (
+      input?.kind === 'pointer'
+      && input.pointerId === event.pointerId
+      && stateRef.current === 'arming'
+    ) {
+      suppressNextClick(1000);
+      stopGesture('cancel', false);
+    }
+  }, [stopGesture, suppressNextClick]);
+
+  const onPointerMove: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
+    const input = inputRef.current;
+    if (
+      input?.kind !== 'pointer'
+      || input.pointerId !== event.pointerId
+      || stateRef.current !== 'arming'
+    ) return;
+    const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const movement = Math.hypot(event.clientX - input.originX, event.clientY - input.originY);
+    if (movement < rootRem * 0.625) return;
+    suppressNextClick(1000);
+    stopGesture('cancel', false);
+  }, [stopGesture, suppressNextClick]);
+
+  const onKeyDown: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
+    if (!isActivationKey(event.key)) {
+      if (event.key === 'Escape' && stateRef.current !== 'idle') {
+        event.preventDefault();
+        event.stopPropagation();
+        stopGesture(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+      }
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    startIntent({ kind: 'keyboard', key: event.key });
+  }, [startIntent, stopGesture]);
+
+  const onKeyUp: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
+    if (!isActivationKey(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const input = inputRef.current;
+    if (input?.kind !== 'keyboard' || input.key !== event.key) return;
+    suppressNextClick();
+    if (stateRef.current === 'arming') activateShortPress();
+    else if (stateRef.current === 'active') stopGesture('flush', false);
+    else {
+      inputRef.current = undefined;
+      updateState('idle');
+    }
+  }, [activateShortPress, stopGesture, suppressNextClick, updateState]);
+
+  const onClick: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      clearSuppressTimer();
+      return;
+    }
+    if (stateRef.current !== 'idle') return;
+    void store.prefetchQuota();
+    if (store.applaud(characterId)) onAccepted(1, false);
+  }, [characterId, clearSuppressTimer, onAccepted, store]);
+
+  const onContextMenu: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
+    const input = inputRef.current;
+    if (stateRef.current === 'idle' || input?.kind !== 'pointer' || input.pointerType === 'mouse') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
+
+  const onMouseDown: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
+    event.stopPropagation();
+  }, []);
+
+  const onDragStart: DragEventHandler<HTMLButtonElement> = useCallback((event) => {
+    if (stateRef.current === 'idle') return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
+
+  return {
+    holdState,
+    handlers: {
+      onClick,
+      onContextMenu,
+      onDragStart,
+      onKeyDown,
+      onKeyUp,
+      onLostPointerCapture,
+      onMouseDown,
+      onPointerCancel,
+      onPointerDown,
+      onPointerLeave,
+      onPointerMove,
+      onPointerUp,
+    },
+  };
+}
