@@ -186,6 +186,10 @@ describe('AuthProvider', () => {
     pathname = '/v52';
     document.body.removeAttribute('data-auth-allowed');
     window.sessionStorage.clear();
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       value: () => ({ matches: false }),
@@ -360,6 +364,50 @@ describe('AuthProvider', () => {
       expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
     } finally {
       channel.restore();
+    }
+  });
+
+  it('finishes embed auth through Storage Access when popup channels are unavailable', async () => {
+    pathname = '/embed/v52/characters/example';
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(undefined),
+    });
+    const sessions = [
+      { authenticated: false },
+      AUTHENTICATED_SESSION,
+      AUTHENTICATED_SESSION,
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/bootstrap') {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+    Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    jest.spyOn(window, 'open').mockReturnValue(null);
+    renderProvider();
+
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+      expect(await screen.findByText(/正在等待授权结果/u)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      }, { timeout: 4_000 });
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(3);
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+      }));
+      expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+    } finally {
+      if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
+      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+      fetchMock.mockRestore();
     }
   });
 

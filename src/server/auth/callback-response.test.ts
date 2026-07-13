@@ -44,6 +44,8 @@ describe('OAuth callback recovery response', () => {
     expect(html).toContain('new BroadcastChannel');
     expect(html).toContain('daoyuan:auth-result-channel:v1');
     expect(html).toContain('b'.repeat(32));
+    expect(html).toContain('setTimeout(() => channel.close(), 150)');
+    expect(html).toContain('setTimeout(() => window.close(), 150)');
     expect(html).toContain('window.close()');
   });
 });
