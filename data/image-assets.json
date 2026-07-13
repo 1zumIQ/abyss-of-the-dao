@@ -1,8 +1,50 @@
 {
   "schemaVersion": 3,
-  "generatedAt": "2026-07-02T15:56:22.567Z",
+  "generatedAt": "2026-07-13T14:01:02.220Z",
   "variantConfigFingerprint": "b1734e2897fbd0de",
   "entries": {
+    "https://cdn.daoyuan.mayuworld.com/others/%E9%A1%BE%E6%B8%85%E6%B8%85_v5.2_b.png": {
+      "sourceUrl": "https://cdn.daoyuan.mayuworld.com/others/%E9%A1%BE%E6%B8%85%E6%B8%85_v5.2_b.png",
+      "sourceHash": "74f5e480ad7e6fee601e5efad69bae76813732ff846647b0a92fc76d57879652",
+      "variantConfigFingerprint": "b1734e2897fbd0de",
+      "ogVariantConfigFingerprint": "b4e52311ac205bb7",
+      "usages": [
+        {
+          "version": "v52",
+          "name": "顾清清",
+          "portraitVariant": "male"
+        }
+      ],
+      "variants": {
+        "portrait": {
+          "key": "characters/images/顾清清.portrait.2d2e9a.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E6%B8%85%E6%B8%85.portrait.2d2e9a.webp",
+          "hash": "2d2e9a",
+          "outputHash": "2d2e9aa8ee32d724654423b5b3499c31b2ccd9512ba52eeadcfc5f1c135c4f4c",
+          "width": 1024,
+          "height": 1536,
+          "bytes": 1897880
+        },
+        "thumb": {
+          "key": "characters/images/顾清清.thumb.acd571.webp",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E6%B8%85%E6%B8%85.thumb.acd571.webp",
+          "hash": "acd571",
+          "outputHash": "acd5711763381480b7975e3844d8a094d5392fbc8ac8d3f0bab6c799db6369f3",
+          "width": 512,
+          "height": 768,
+          "bytes": 101410
+        },
+        "og": {
+          "key": "characters/images/顾清清.og.098dbc.jpg",
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%A1%BE%E6%B8%85%E6%B8%85.og.098dbc.jpg",
+          "hash": "098dbc",
+          "outputHash": "098dbc8b6155878230aab9ae5c65344debc5209e17fa5631d4f39c8afb09d051",
+          "width": 512,
+          "height": 768,
+          "bytes": 93314
+        }
+      }
+    },
     "https://free-img.400040.xyz/4/2026/04/25/69ebba752d5d1.png": {
       "sourceUrl": "https://free-img.400040.xyz/4/2026/04/25/69ebba752d5d1.png",
       "sourceHash": "fdb28eed4a1721c146b029214dd15906c0b0fed60e7d844286a4ae556c4b5dc9",
