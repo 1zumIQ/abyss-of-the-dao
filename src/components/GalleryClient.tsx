@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { BookOpen, History, Menu, Settings, Sparkles, X } from 'lucide-react';
 import { ActionDrawer } from './ActionDrawer';
@@ -24,6 +24,7 @@ import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget
 import { useApplauseStore, useApplauseWeeklyConsumer } from './ApplauseProvider';
 import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 import { useAuth } from './AuthProvider';
+import { useToast } from './ToastProvider';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -54,6 +55,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
   const { openSettings } = useAuth();
+  const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -69,7 +71,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     setDefaultVersion,
     setDefaultPortraitVariant,
   } = useUserPreferences();
-  const [toastMessage, setToastMessage] = useState(initialShareToastMessage ?? '');
+  const initialShareToastRef = useRef<string | undefined>(undefined);
   const [gridColumnCount, setGridColumnCount] = useState<number>();
   const version = initialVersion;
   const data = initialData;
@@ -161,11 +163,10 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   }, [fromHome, defaultVersion, version, router]);
 
   useEffect(() => {
-    if (!toastMessage) return;
-
-    const timeout = window.setTimeout(() => setToastMessage(''), 2400);
-    return () => window.clearTimeout(timeout);
-  }, [toastMessage]);
+    if (!initialShareToastMessage || initialShareToastRef.current === initialShareToastMessage) return;
+    initialShareToastRef.current = initialShareToastMessage;
+    showToast({ message: initialShareToastMessage, tone: 'error' });
+  }, [initialShareToastMessage, showToast]);
 
   useEffect(() => {
     if (
@@ -174,7 +175,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
       || weeklyRanking.state !== 'ready'
       || !weeklyRanking.weekId
       || weeklyRanking.featuredTopByVersion?.[version]?.state !== 'unavailable'
-      || toastMessage
     ) return;
 
     const weekId = weeklyRanking.weekId;
@@ -183,10 +183,10 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     const timeout = window.setTimeout(() => {
       if (weekIds.has(weekId)) return;
       weekIds.add(weekId);
-      setToastMessage('上周 Top N 暂不可用，已按本周排序');
+      showToast({ message: '上周 Top N 暂不可用，已按本周排序', tone: 'info' });
     }, 0);
     return () => window.clearTimeout(timeout);
-  }, [isFilteredView, orderMode, toastMessage, version, weeklyRanking]);
+  }, [isFilteredView, orderMode, showToast, version, weeklyRanking]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -318,12 +318,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           )}
         </div>
       </div>
-
-      {toastMessage ? (
-        <div role="status" className="c-gallery-toast">
-          {toastMessage}
-        </div>
-      ) : null}
     </main>
   );
 }

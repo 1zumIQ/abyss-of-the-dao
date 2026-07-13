@@ -50,18 +50,6 @@ function DialogTitle({
   return <DialogPrimitive.Title className={cn('c-auth-dialog__title', className)} {...props} />;
 }
 
-function DialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return (
-    <DialogPrimitive.Description
-      className={cn('c-auth-dialog__description', className)}
-      {...props}
-    />
-  );
-}
-
 function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return <DialogPrimitive.Close {...props} />;
 }
@@ -70,6 +58,5 @@ export {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogTitle,
 };

@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApplauseStore } from '../applause/client-store';
 import { InertApplauseStore } from '../applause/inert-client-store';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 import { AuthProvider, useAuth } from './AuthProvider';
+import { ToastProvider } from './ToastProvider';
+import { AUTH_POPUP_MESSAGE_TYPE } from '../auth/contracts';
 
 let pathname = '/v52';
 
@@ -44,9 +46,11 @@ function Probe() {
 
 function renderProvider() {
   return render(
-    <ApplauseProvider store={new InertApplauseStore()} enableLifecycle={false}>
-      <AuthProvider><Probe /></AuthProvider>
-    </ApplauseProvider>,
+    <ToastProvider>
+      <ApplauseProvider store={new InertApplauseStore()} enableLifecycle={false}>
+        <AuthProvider><Probe /></AuthProvider>
+      </ApplauseProvider>
+    </ToastProvider>,
   );
 }
 
@@ -79,11 +83,48 @@ describe('AuthProvider', () => {
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '账户' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeInTheDocument();
-    expect(screen.getByText('连接 Discord，查看你的点赞额度。')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       cache: 'no-store',
       credentials: 'include',
     }));
+  });
+
+  it('closes settings and shows a toast when Discord login is cancelled', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+      location: { replace: jest.fn() },
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        surface: 'settings',
+        error: 'cancelled',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('checks auth only after an applause intent and opens the lightweight prompt', async () => {

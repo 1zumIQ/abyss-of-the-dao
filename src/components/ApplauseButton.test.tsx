@@ -8,6 +8,7 @@ import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
+import { ToastProvider } from './ToastProvider';
 
 /** Pending forever so accidental ranking reads (if any) do not flip character readState. */
 function pendingFetch(): typeof fetch {
@@ -455,9 +456,11 @@ describe('ApplauseButton', () => {
       },
     };
     render(
-      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
-        <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-      </ApplauseProvider>,
+      <ToastProvider>
+        <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </ApplauseProvider>
+      </ToastProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: '为 林若悠 点赞' }));
     const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 1000);

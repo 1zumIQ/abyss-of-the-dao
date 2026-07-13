@@ -34,10 +34,10 @@ import {
   type ApplauseAuthRequiredDetail,
 } from '../applause/auth-events';
 import { useApplauseQuota, useApplauseStore } from './ApplauseProvider';
+import { useToast } from './ToastProvider';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogTitle,
 } from './ui/dialog';
 
@@ -96,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState<string>();
   const [prompt, setPrompt] = useState<PromptState>({ open: false, reason: 'required' });
-  const [toast, setToast] = useState<string>();
+  const { showToast } = useToast();
   const sessionRef = useRef<typeof session>(undefined);
   const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
   const expectedPopupRef = useRef<Window | null>(null);
@@ -207,8 +207,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!result.ok) {
       const message = authErrorMessage(result);
       if (result.surface === 'settings') {
-        setSettingsOpen(true);
-        setSettingsError(message);
+        setSettingsError(undefined);
+        if (result.error === 'cancelled') {
+          setSettingsOpen(false);
+          showToast({ message, tone: 'info' });
+        } else {
+          setSettingsOpen(true);
+          setSettingsError(message);
+        }
       } else {
         showPrompt('required', message);
       }
@@ -235,9 +241,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSettingsOpen(true);
     } else {
       setPrompt((current) => ({ ...current, open: false, error: undefined }));
-      setToast('Discord 已连接');
+      showToast({ message: 'Discord 已连接', tone: 'success' });
     }
-  }, [bootstrapEmbedSession, broadcastSessionChange, loadSession, showPrompt]);
+  }, [bootstrapEmbedSession, broadcastSessionChange, loadSession, showPrompt, showToast]);
 
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     setSettingsError(undefined);
@@ -367,12 +373,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void applauseStore.ensureQuota();
   }, [applauseStore, settingsOpen, status]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(undefined), 2_400);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   const context = useMemo<AuthContextValue>(() => ({
     status,
     session,
@@ -399,7 +399,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         onOpenChange={(open) => setPrompt((current) => ({ ...current, open }))}
         onLogin={() => startDiscordLogin(isEmbed ? 'embed' : 'prompt')}
       />
-      {toast ? <div className="c-auth-toast" role="status">{toast}</div> : null}
     </AuthContext.Provider>
   );
 }
@@ -445,10 +444,12 @@ function SettingsDialog({
   const quota = useApplauseQuota();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="c-auth-dialog__content--settings">
+      <DialogContent
+        aria-describedby={undefined}
+        className="c-auth-dialog__content--settings"
+      >
         <div className="c-settings-dialog__header">
           <DialogTitle>设置</DialogTitle>
-          <DialogDescription>连接 Discord，查看你的点赞额度。</DialogDescription>
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label="设置分区">
@@ -528,14 +529,12 @@ function AuthPromptDialog({
   const title = state.reason === 'expired' ? '登录已过期' : '登录后点赞';
   return (
     <Dialog open={state.open} onOpenChange={onOpenChange}>
-      <DialogContent className="c-auth-dialog__content--prompt">
+      <DialogContent
+        aria-describedby={undefined}
+        className="c-auth-dialog__content--prompt"
+      >
         <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>
-          {state.reason === 'expired'
-            ? '请重新连接 Discord。'
-            : '使用 Discord 账户后即可点赞'}
-        </DialogDescription>
         <DiscordDisclosure />
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
         <DiscordLoginButton onClick={onLogin} />

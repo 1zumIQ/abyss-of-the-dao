@@ -8,6 +8,7 @@ import { RuntimeChrome } from '../components/RuntimeChrome';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
 import { ApplauseProvider } from '../components/ApplauseProvider';
 import { AuthProvider } from '../components/AuthProvider';
+import { ToastProvider } from '../components/ToastProvider';
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
 
@@ -45,21 +46,23 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet" />
       </head>
       <body>
-        <NuqsAdapter>
-          <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
-            <ApplauseProvider>
-              <AuthProvider>
-                <ModalInteractionProvider>
-                  <RouteModalCoordinatorProvider>
-                    {children}
-                    {modal}
-                    <RuntimeChrome />
-                  </RouteModalCoordinatorProvider>
-                </ModalInteractionProvider>
-              </AuthProvider>
-            </ApplauseProvider>
-          </UserPreferencesProvider>
-        </NuqsAdapter>
+        <ToastProvider>
+          <NuqsAdapter>
+            <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
+              <ApplauseProvider>
+                <AuthProvider>
+                  <ModalInteractionProvider>
+                    <RouteModalCoordinatorProvider>
+                      {children}
+                      {modal}
+                      <RuntimeChrome />
+                    </RouteModalCoordinatorProvider>
+                  </ModalInteractionProvider>
+                </AuthProvider>
+              </ApplauseProvider>
+            </UserPreferencesProvider>
+          </NuqsAdapter>
+        </ToastProvider>
         <SpeedInsights />
         <Analytics />
       </body>

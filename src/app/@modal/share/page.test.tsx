@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '../../../components/ModalInteractionProvider';
 import { UserPreferencesProvider } from '../../../components/UserPreferencesProvider';
+import { ToastProvider } from '../../../components/ToastProvider';
 import ShareModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '../../../server/share-landing';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../../../domain/preferences';
@@ -46,13 +47,15 @@ const readyResult = {
 
 function renderShareModal(node: React.ReactNode) {
   return render(
-    <NuqsAdapter>
-      <UserPreferencesProvider initialVersion="v51">
-        <ModalInteractionProvider>
-          {node}
-        </ModalInteractionProvider>
-      </UserPreferencesProvider>
-    </NuqsAdapter>,
+    <ToastProvider>
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          <ModalInteractionProvider>
+            {node}
+          </ModalInteractionProvider>
+        </UserPreferencesProvider>
+      </NuqsAdapter>
+    </ToastProvider>,
   );
 }
 

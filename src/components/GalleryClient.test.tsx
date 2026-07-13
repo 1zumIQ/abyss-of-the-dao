@@ -15,6 +15,7 @@ import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { getBeijingPeriods } from '../applause/periods';
 import { CONCRETE_VERSION_KEYS } from '../config/versions';
 import { ApplauseProvider } from './ApplauseProvider';
+import { ToastProvider } from './ToastProvider';
 import type { GalleryFeaturedRow } from '../domain/galleryOrdering';
 
 const replaceMock = jest.fn();
@@ -262,9 +263,11 @@ function renderGallery(
   );
   return render(
     <NuqsAdapter>
-      {applauseStore ? (
-        <ApplauseProvider store={applauseStore} enableLifecycle={false}>{gallery}</ApplauseProvider>
-      ) : gallery}
+      <ToastProvider>
+        {applauseStore ? (
+          <ApplauseProvider store={applauseStore} enableLifecycle={false}>{gallery}</ApplauseProvider>
+        ) : gallery}
+      </ToastProvider>
     </NuqsAdapter>,
   );
 }
