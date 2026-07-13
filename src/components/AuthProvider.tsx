@@ -13,6 +13,7 @@ import {
 import { usePathname } from 'next/navigation';
 import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  AUTH_POPUP_MESSAGE_TYPE,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
@@ -53,8 +54,20 @@ type PendingPopupAuth = {
   requestId: string;
 };
 
+type AuthResultCompletion = {
+  embedSessionReady?: boolean;
+};
+
+type StorageAccessResult = {
+  attempted: boolean;
+  granted: boolean;
+};
+
 const AUTH_POPUP_NAME = 'daoyuan-discord-oauth';
 const AUTH_POPUP_FEATURES = 'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes';
+const EMBED_AUTH_RESULT_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
+const EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS = 500;
+const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
 
 const AuthContext = createContext<AuthContextValue>({
   status: 'unknown',
@@ -103,6 +116,15 @@ function openAuthPopup(url: string): Window | null {
   }
 }
 
+function isAuthPopupClosed(popup: Window | null): boolean {
+  if (!popup) return true;
+  try {
+    return popup.closed;
+  } catch {
+    return false;
+  }
+}
+
 function authErrorMessage(
   result: Extract<ResolvedAuthResultMessage, { ok: false }>,
 ): string {
@@ -147,6 +169,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const requestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const hasStorageAccessRef = useRef(false);
+
+  const ensureEmbedStorageAccess = useCallback(async (): Promise<StorageAccessResult> => {
+    if (!isEmbed || hasStorageAccessRef.current) {
+      return { attempted: false, granted: hasStorageAccessRef.current };
+    }
+    if (typeof document.requestStorageAccess !== 'function') {
+      return { attempted: false, granted: false };
+    }
+    try {
+      // This call must start while the iframe is processing the user's click.
+      await document.requestStorageAccess();
+      hasStorageAccessRef.current = true;
+      return { attempted: true, granted: true };
+    } catch {
+      return { attempted: true, granted: false };
+    }
+  }, [isEmbed]);
 
   const applySession = useCallback((response: AuthSessionResponse) => {
     if (response.authenticated) {
@@ -231,33 +270,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const requireApplauseSession = useCallback(async (): Promise<boolean> => {
     if (sessionRef.current) return true;
 
-    let requestedStorageAccess = false;
-    if (
-      isEmbed
+    const shouldRequestStorageAccess = isEmbed
       && !hasStorageAccessRef.current
-      && typeof document.requestStorageAccess === 'function'
-    ) {
-      requestedStorageAccess = true;
-      try {
-        // This call intentionally happens before the first await so it retains
-        // the applause click's transient user activation.
-        await document.requestStorageAccess();
-        hasStorageAccessRef.current = true;
-      } catch {
-        // A partitioned embed cookie may still authenticate the request.
-      }
-    }
+      && typeof document.requestStorageAccess === 'function';
+    const storageAccess = shouldRequestStorageAccess
+      ? await ensureEmbedStorageAccess()
+      : { attempted: false, granted: hasStorageAccessRef.current };
 
-    const resolved = await loadSession(requestedStorageAccess);
+    const resolved = await loadSession(storageAccess.attempted);
     if (resolved) {
-      if (isEmbed && requestedStorageAccess) void bootstrapEmbedSession();
+      if (isEmbed && storageAccess.attempted) void bootstrapEmbedSession();
       return true;
     }
     showPrompt('required');
     return false;
-  }, [bootstrapEmbedSession, isEmbed, loadSession, showPrompt]);
+  }, [bootstrapEmbedSession, ensureEmbedStorageAccess, isEmbed, loadSession, showPrompt]);
 
-  const finishAuthResult = useCallback(async (result: ResolvedAuthResultMessage) => {
+  const finishAuthResult = useCallback(async (
+    result: ResolvedAuthResultMessage,
+    completion: AuthResultCompletion = {},
+  ) => {
     if (!result.ok) {
       const message = authErrorMessage(result);
       if (result.surface === 'settings') {
@@ -269,7 +301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    if (result.surface === 'embed') {
+    if (result.surface === 'embed' && !completion.embedSessionReady) {
       if (!result.grant || !await bootstrapEmbedSession(result.grant)) {
         showPrompt('required', 'Discord 已连接，但嵌入会话建立失败，请重试');
         return;
@@ -292,6 +324,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [bootstrapEmbedSession, broadcastSessionChange, reloadSession, showPrompt, showToast]);
 
+  const settlePendingPopup = useCallback((
+    requestId: string,
+    result: ResolvedAuthResultMessage,
+    completion?: AuthResultCompletion,
+  ): boolean => {
+    const pending = pendingPopupRef.current;
+    if (!pending || pending.requestId !== requestId) return false;
+    pendingPopupRef.current = null;
+    void finishAuthResult(result, completion);
+    return true;
+  }, [finishAuthResult]);
+
+  const waitForEmbedSession = useCallback(async (requestId: string, popup: Window | null) => {
+    const deadline = Date.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS;
+    let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
+    while (Date.now() < deadline) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, delayMs);
+      });
+      if (pendingPopupRef.current?.requestId !== requestId) return;
+      if (!isAuthPopupClosed(popup)) continue;
+
+      const resolved = await loadSession(true);
+      if (resolved) {
+        // Storage Access exposes the first-party session to the iframe. The
+        // bootstrap call is best-effort and also seeds the partitioned cookie
+        // for future requests; an existing embed cookie needs no bootstrap.
+        await bootstrapEmbedSession();
+        settlePendingPopup(requestId, {
+          type: AUTH_POPUP_MESSAGE_TYPE,
+          ok: true,
+          surface: 'embed',
+        }, { embedSessionReady: true });
+        return;
+      }
+      delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
+    }
+
+    if (pendingPopupRef.current?.requestId === requestId) {
+      setPrompt((current) => ({
+        ...current,
+        error: '登录结果等待超时，请重新点击登录',
+        notice: undefined,
+      }));
+    }
+  }, [bootstrapEmbedSession, loadSession, settlePendingPopup]);
+
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     setSettingsError(undefined);
     setPrompt((current) => ({ ...current, error: undefined, notice: undefined }));
@@ -304,18 +383,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const requestId = createAuthRequestId();
+    const storageAccessPromise = mustUsePopup ? ensureEmbedStorageAccess() : undefined;
     const popup = openAuthPopup(authStartUrl(surface, 'popup', returnTo, requestId));
     if (!popup && !mustUsePopup) {
       storePendingRedirect({ surface, returnTo });
       window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       return;
     }
-    if (!popup && !authResultChannelRef.current) {
-      pendingPopupRef.current = null;
-      showPrompt('required', '无法打开授权窗口，请允许弹窗后再次点击登录');
-      return;
-    }
     pendingPopupRef.current = { popup, surface, requestId };
+    if (mustUsePopup) {
+      void (storageAccessPromise ?? Promise.resolve({ attempted: false, granted: false }))
+        .then((storageAccess) => {
+          if (storageAccess.granted) {
+            void waitForEmbedSession(requestId, popup);
+          } else if (
+            storageAccess.attempted
+            && pendingPopupRef.current?.requestId === requestId
+          ) {
+            setPrompt((current) => ({
+              ...current,
+              notice: 'Safari 未授予嵌入存储访问，登录后请允许访问 DaoYuan 的登录状态。',
+            }));
+          }
+        });
+    }
     if (!popup) {
       setPrompt((current) => ({
         ...current,
@@ -328,7 +419,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // The popup is already navigating; focus is only a best-effort hint.
     }
-  }, [showPrompt]);
+  }, [ensureEmbedStorageAccess, waitForEmbedSession]);
 
   const openSettings = useCallback(() => {
     if (isEmbed) return;
@@ -373,8 +464,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ) return;
       const result = resolveAuthResultMessage(event.data, pending.surface);
       if (!result) return;
-      pendingPopupRef.current = null;
-      void finishAuthResult(result);
+      settlePendingPopup(pending.requestId, result);
     };
     window.addEventListener('message', onMessage);
 
@@ -397,7 +487,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('message', onMessage);
       if (restoreTimer !== undefined) window.clearTimeout(restoreTimer);
     };
-  }, [finishAuthResult]);
+  }, [finishAuthResult, settlePendingPopup]);
 
   useEffect(() => {
     let channel: BroadcastChannel;
@@ -416,8 +506,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (value.requestId !== pending.requestId) return;
       const result = resolveAuthResultMessage(value.message, pending.surface);
       if (!result) return;
-      pendingPopupRef.current = null;
-      void finishAuthResult(result);
+      settlePendingPopup(pending.requestId, result);
     };
     channel.addEventListener('message', onChannelMessage);
     return () => {
@@ -425,7 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       channel.removeEventListener('message', onChannelMessage);
       channel.close();
     };
-  }, [finishAuthResult]);
+  }, [finishAuthResult, settlePendingPopup]);
 
   useEffect(() => {
     const onAuthRequired = (event: Event) => {

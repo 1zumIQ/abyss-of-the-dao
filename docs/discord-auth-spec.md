@@ -81,7 +81,7 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 - OAuth 始终从第二次明确点击打开独立授权窗口或外部浏览器，不尝试导航 SillyTavern 顶层页面。
 - 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。`window.open()` 返回空引用不单独视为失败，因为部分宿主仍会创建窗口但不返回可用引用。
-- callback 优先通过同源 `postMessage` 回传；如果 OAuth 跨源跳转让 `window.opener` 丢失，则通过同源 `BroadcastChannel` 回传带一次性 `requestId` 的结果。iframe 只接受当前请求 ID 和预期 surface，grant 只在内存消息中传递。
+- callback 优先通过同源 `postMessage` 回传，并延迟关闭窗口以给 Safari 留出派发消息的时间；如果 OAuth 跨源跳转让 `window.opener` 丢失，则尝试同源 `BroadcastChannel`。两条窗口通道都不可用时，iframe 依靠已获授权的 Storage Access 读取主会话，并对现有 `/api/auth/session` 做有界指数退避检查；服务端不新增 OAuth 结果存储。
 - `postMessage` 必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
 - `file:`、opaque/null origin 或不支持同源 BroadcastChannel 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
 
@@ -197,11 +197,11 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - Redis value 只保存已经加密的会话 token，不保存明文 Discord ID、guild 或 OAuth token。
 - 兑换使用原子 `GETDEL`；任何 grant 最多成功一次。
 - grant 缺失、过期、重复兑换或存储故障都 fail closed，不自动重试。
-- grant 只通过同源 popup `postMessage` 或带一次性 requestId 的同源 `BroadcastChannel` 交付 iframe，不写 `localStorage`，不通过 URL query 返回。
+- grant 优先通过同源 popup `postMessage` 或同源 `BroadcastChannel` 交付 iframe；通道不可用时由 Storage Access 读取主会话并建立当前 embed Cookie。不写 `localStorage`，不通过 URL query 返回 grant。
 
 ## 8. 跨标签页同步
 
-- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；不轮询。
+- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；跨标签页不轮询。仅 embed OAuth 的无 opener 兜底允许在 Storage Access 已授权时对 `/api/auth/session` 做有界指数退避检查，并在结果通道完成后立即停止。
 - 登录或退出消息不得包含 profile、Discord ID 或 session token。接收标签页重新请求 `/api/auth/session`。
 - 切换账户时，客户端以新的随机 `sessionKey` 绑定额度缓存；不匹配的 `sessionStorage` 快照与 pending 写入立即丢弃。
 - 通道不可用时静默退化为各标签页独立懒检查。

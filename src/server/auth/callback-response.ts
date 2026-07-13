@@ -54,14 +54,15 @@ function popupScript(
           requestId: ${requestIdValue},
           message,
         });
-        channel.close();
+        window.setTimeout(() => channel.close(), 150);
         delivered = true;
       } catch {}
     }
     if (delivered) {
-      // COOP or a sandboxed host may remove window.opener after the OAuth hop,
-      // but a script-opened popup can still close itself in most browsers.
-      window.close();
+      // Let Safari dispatch queued postMessage/BroadcastChannel events before
+      // closing the script-opened popup. Storage Access session recovery is the
+      // durable fallback when the opener or channel is unavailable.
+      window.setTimeout(() => window.close(), 150);
     }
     document.documentElement.dataset.complete = 'true';
   `;
