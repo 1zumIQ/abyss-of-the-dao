@@ -2,8 +2,7 @@
 
 import type { CharacterRecord } from '../domain/character';
 import { ApplauseButton } from './ApplauseButton';
-import { useApplauseCharacter } from './ApplauseProvider';
-import { CharacterCardRankBadge } from './CharacterCardRankBadge';
+import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
 
 interface CharacterCardApplausePillProps {
@@ -13,15 +12,15 @@ interface CharacterCardApplausePillProps {
 
 /**
  * The card's compact applause control. A ranked character gets one shared
- * capsule surface, while all other weekly-ranking states remain a lone heart
- * action until a real rank is available.
+ * capsule surface with the same stats trigger used by the character modal,
+ * while all other weekly-ranking states remain a lone heart action until a
+ * real rank is available.
  */
 export function CharacterCardApplausePill({
   character,
   className = '',
 }: CharacterCardApplausePillProps) {
-  const snapshot = useApplauseCharacter(character.id);
-  const rankBadgeVisual = useApplauseRankBadgeVisual(character.id, snapshot.weekId);
+  const rankBadgeVisual = useApplauseRankBadgeVisual(character.id);
   const hasRank = rankBadgeVisual.state === 'ranked';
 
   return (
@@ -33,7 +32,12 @@ export function CharacterCardApplausePill({
       data-has-rank={hasRank ? 'true' : 'false'}
       data-state={rankBadgeVisual.state}
     >
-      {hasRank ? <CharacterCardRankBadge visual={rankBadgeVisual} /> : null}
+      {hasRank ? (
+        <ApplauseStatsPopover
+          character={character}
+          className="c-character-card__rank-badge"
+        />
+      ) : null}
       <ApplauseButton character={character} size="compact" />
     </div>
   );

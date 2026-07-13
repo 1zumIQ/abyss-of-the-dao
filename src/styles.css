@@ -2171,6 +2171,12 @@ img {
   aspect-ratio: 1 / 1;
 }
 
+.c-character-card__applause-pill > .c-character-card__rank-badge {
+  --icon-button-size: var(--character-card-rank-badge-size);
+  --rank-badge-size: var(--character-card-rank-badge-size);
+  pointer-events: auto;
+}
+
 .c-character-card__favorite {
   position: absolute;
   top: -0.75rem;

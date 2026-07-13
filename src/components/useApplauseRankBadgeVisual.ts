@@ -13,7 +13,7 @@ import {
  */
 export function useApplauseRankBadgeVisual(
   characterId: number,
-  characterWeekId: string | undefined,
+  characterWeekId?: string,
 ): ApplauseRankBadgeVisual {
   const store = useApplauseStore();
   const weeklyRanking = useApplauseWeeklyRanking();
