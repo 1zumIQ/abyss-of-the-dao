@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 
 describe('script public headers', () => {
+  it('keeps the dedicated applause page embeddable while retaining nosniff', () => {
+    const source = readFileSync('next.config.mjs', 'utf8');
+
+    expect(source).toContain("source: '/embed/applause/:version'");
+    expect(source).toContain("value: 'frame-ancestors *'");
+    expect(source).toContain("key: 'X-Content-Type-Options'");
+  });
+
   it('configures shared script headers before cache-specific overrides', () => {
     const source = readFileSync('next.config.mjs', 'utf8');
     const sharedRuleIndex = source.indexOf("source: '/scripts/:path*'");

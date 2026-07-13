@@ -51,6 +51,7 @@ const DEFAULT_SKIPPED_TAG_NAMES = [
   'a',
   'button',
   'code',
+  'daoyuan-applause',
   'input',
   'kbd',
   'noscript',

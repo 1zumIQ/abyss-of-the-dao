@@ -4,6 +4,7 @@ import {
   getAllCharacterRouteParams,
   getAllModalCharacterRouteParams,
   getCharacterByCanonicalName,
+  getCharacterById,
   getCharacterDetailRouteData,
   getVersionDataset,
   resolveCharacterRouteName,
@@ -54,6 +55,15 @@ describe('server character data', () => {
   it('returns null for missing route names', async () => {
     await expect(resolveCharacterRouteName('v51', '不存在的人物')).resolves.toBeNull();
     await expect(getCharacterByCanonicalName('v51', '玉灵宫圣女')).resolves.toBeNull();
+  });
+
+  it('loads an applause character by numeric ID without accepting malformed IDs', async () => {
+    await expect(getCharacterById('v51', 2)).resolves.toMatchObject({
+      id: 2,
+      name: expect.any(String),
+    });
+    await expect(getCharacterById('v51', '2x')).resolves.toBeNull();
+    await expect(getCharacterById('v51', 'missing')).resolves.toBeNull();
   });
 
   it('generates unique static params for canonical character names only by default', async () => {

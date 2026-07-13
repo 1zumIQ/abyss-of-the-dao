@@ -100,6 +100,8 @@ describe('buildScriptAssets', () => {
         loaderMin: 'daoyuan-term-widget.min.js',
         runtime: 'daoyuan-term-widget.runtime.js',
         runtimeMin: 'daoyuan-term-widget.runtime.min.js',
+        applause: 'daoyuan-applause.js',
+        applauseMin: 'daoyuan-applause.min.js',
         termIndexLatest: 'term-index/latest.json',
       });
     } finally {
@@ -119,6 +121,10 @@ describe('buildScriptAssets', () => {
         contents = 'runtime bundle with autoInstall';
       } else if (options.outfile.endsWith('daoyuan-term-widget.min.js')) {
         contents = 'min loader bundle with daoyuan-term-widget.runtime.min.js';
+      } else if (options.outfile.endsWith('daoyuan-applause.min.js')) {
+        contents = 'min applause bundle with daoyuan-applause';
+      } else if (options.outfile.endsWith('daoyuan-applause.js')) {
+        contents = 'applause bundle with daoyuan-applause';
       } else {
         contents = 'loader bundle with daoyuan-term-widget.runtime.js';
       }
@@ -140,11 +146,15 @@ describe('buildScriptAssets', () => {
       expect(fs.existsSync(paths.loaderMinBundle)).toBe(true);
       expect(fs.existsSync(paths.runtimeBundle)).toBe(true);
       expect(fs.existsSync(paths.runtimeMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.applauseBundle)).toBe(true);
+      expect(fs.existsSync(paths.applauseMinBundle)).toBe(true);
       expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.js');
       expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.min.js');
       expect(fs.readFileSync(paths.runtimeBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.runtimeMinBundle, 'utf8')).toContain('autoInstall');
-      expect(build).toHaveBeenCalledTimes(4);
+      expect(fs.readFileSync(paths.applauseBundle, 'utf8')).toContain('daoyuan-applause');
+      expect(fs.readFileSync(paths.applauseMinBundle, 'utf8')).toContain('daoyuan-applause');
+      expect(build).toHaveBeenCalledTimes(6);
       expect(build).toHaveBeenCalledWith(expect.objectContaining({
         outfile: paths.loaderBundle,
         minify: false,
