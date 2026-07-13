@@ -96,7 +96,6 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
-    expect(screen.getByText(/刚才的点赞不会自动重放/u)).toBeInTheDocument();
     expect(document.body.dataset.authAllowed).toBe('false');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

@@ -533,8 +533,8 @@ function AuthPromptDialog({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           {state.reason === 'expired'
-            ? '请重新连接 Discord，再继续点赞。未确认的点赞已经撤回。'
-            : '使用 Discord 账户后即可点赞。刚才的点赞不会自动重放。'}
+            ? '请重新连接 Discord。'
+            : '使用 Discord 账户后即可点赞'}
         </DialogDescription>
         <DiscordDisclosure />
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
