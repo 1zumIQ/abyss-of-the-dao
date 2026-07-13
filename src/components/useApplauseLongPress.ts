@@ -51,9 +51,17 @@ type QuotaIntent = {
   settled: boolean;
 };
 
+type AuthorizationIntent = {
+  activationDue: boolean;
+  authorized: boolean;
+  settled: boolean;
+  shortPressPending: boolean;
+};
+
 type StopMode = 'flush' | 'cancel';
 
 export type UseApplauseLongPressOptions = {
+  authorize: () => boolean | Promise<boolean>;
   characterId: number;
   disabled: boolean;
   onAccepted: (count: number, continuous: boolean) => void;
@@ -92,7 +100,24 @@ function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
   }
 }
 
+function resolveAuthorization(
+  authorize: () => boolean | Promise<boolean>,
+  onSettled: (authorized: boolean) => void,
+): void {
+  try {
+    const result = authorize();
+    if (typeof result === 'boolean') {
+      onSettled(result);
+      return;
+    }
+    void Promise.resolve(result).then(onSettled, () => onSettled(false));
+  } catch {
+    onSettled(false);
+  }
+}
+
 export function useApplauseLongPress({
+  authorize,
   characterId,
   disabled,
   onAccepted,
@@ -116,6 +141,7 @@ export function useApplauseLongPress({
   const generatedRef = useRef(0);
   const limitRef = useRef(LONG_PRESS_LIMIT);
   const startedAtMonoRef = useRef(0);
+  const authorizationIntentRef = useRef<AuthorizationIntent | undefined>(undefined);
   const quotaIntentRef = useRef<QuotaIntent | undefined>(undefined);
   const quotaUnsubscribeRef = useRef<(() => void) | undefined>(undefined);
   const globalUnsubscribeRef = useRef<(() => void) | undefined>(undefined);
@@ -192,6 +218,7 @@ export function useApplauseLongPress({
     const previousState = stateRef.current;
     const nextState = locked && completed ? 'complete' : 'idle';
     stateRef.current = nextState;
+    authorizationIntentRef.current = undefined;
     clearActivationTimer();
     clearTickTimer();
     releasePointerCapture();
@@ -337,6 +364,12 @@ export function useApplauseLongPress({
   const activateLongPress = useCallback(() => {
     activationTimerRef.current = undefined;
     if (stateRef.current !== 'arming' || disabled) return;
+    const authorization = authorizationIntentRef.current;
+    if (!authorization?.settled) {
+      if (authorization) authorization.activationDue = true;
+      return;
+    }
+    if (!authorization.authorized) return;
     const intent = quotaIntentRef.current;
     const session = store.beginLongPress(characterId, Boolean(intent && !intent.settled));
     if (!session) {
@@ -389,30 +422,8 @@ export function useApplauseLongPress({
     updateState,
   ]);
 
-  const startIntent = useCallback((input: ActiveInput) => {
-    if (disabled || stateRef.current !== 'idle') return;
-    claimApplauseLongPress(ownerId);
-    clearSuppressTimer();
-    suppressClickRef.current = false;
-    inputRef.current = input;
-    beginQuotaIntent();
-    attachStoreObservers();
-    updateState('arming');
-    activationTimerRef.current = window.setTimeout(
-      activateLongPress,
-      LONG_PRESS_DELAY_MS,
-    );
-  }, [
-    activateLongPress,
-    attachStoreObservers,
-    beginQuotaIntent,
-    clearSuppressTimer,
-    disabled,
-    ownerId,
-    updateState,
-  ]);
-
   const activateShortPress = useCallback(() => {
+    authorizationIntentRef.current = undefined;
     clearActivationTimer();
     detachStoreObservers();
     const accepted = store.applaud(characterId);
@@ -427,6 +438,86 @@ export function useApplauseLongPress({
     store,
     updateState,
   ]);
+
+  const settleAuthorization = useCallback((
+    intent: AuthorizationIntent,
+    authorized: boolean,
+  ) => {
+    if (
+      !mountedRef.current
+      || authorizationIntentRef.current !== intent
+      || intent.settled
+    ) return;
+    intent.settled = true;
+    intent.authorized = authorized;
+    if (!authorized || disabled || stateRef.current !== 'arming') {
+      stopGesture('cancel', true);
+      return;
+    }
+
+    // Auth may resolve asynchronously on the first interaction after a full
+    // refresh. Preserve the original gesture state, then attach store work
+    // only after the session key has been bound.
+    beginQuotaIntent();
+    attachStoreObservers();
+    if (intent.shortPressPending) {
+      activateShortPress();
+    } else if (intent.activationDue) {
+      activateLongPress();
+    }
+  }, [
+    activateLongPress,
+    activateShortPress,
+    attachStoreObservers,
+    beginQuotaIntent,
+    disabled,
+    stopGesture,
+  ]);
+
+  const startIntent = useCallback((input: ActiveInput) => {
+    if (disabled || stateRef.current !== 'idle') return;
+    claimApplauseLongPress(ownerId);
+    clearSuppressTimer();
+    suppressClickRef.current = false;
+    inputRef.current = input;
+    const intent: AuthorizationIntent = {
+      activationDue: false,
+      authorized: false,
+      settled: false,
+      shortPressPending: false,
+    };
+    authorizationIntentRef.current = intent;
+    updateState('arming');
+    activationTimerRef.current = window.setTimeout(
+      activateLongPress,
+      LONG_PRESS_DELAY_MS,
+    );
+
+    // Resolve synchronously from pointer/key down so embed Storage Access
+    // retains the browser's transient user activation.
+    resolveAuthorization(authorize, (authorized) => {
+      settleAuthorization(intent, authorized);
+    });
+  }, [
+    activateLongPress,
+    authorize,
+    clearSuppressTimer,
+    disabled,
+    ownerId,
+    settleAuthorization,
+    updateState,
+  ]);
+
+  const requestShortPress = useCallback(() => {
+    clearActivationTimer();
+    const intent = authorizationIntentRef.current;
+    if (intent && !intent.settled) {
+      intent.shortPressPending = true;
+      return;
+    }
+    if (intent?.authorized) activateShortPress();
+    else stopGesture('cancel', true);
+  }, [activateShortPress, clearActivationTimer, stopGesture]);
 
   useEffect(() => {
     const onClaim = (event: Event) => {
@@ -497,6 +588,7 @@ export function useApplauseLongPress({
       clearSuppressTimer();
       detachStoreObservers();
       releasePointerCapture();
+      authorizationIntentRef.current = undefined;
       if (sessionId !== undefined) store.endLongPress(sessionId);
       sessionIdRef.current = undefined;
     };
@@ -531,13 +623,13 @@ export function useApplauseLongPress({
     const input = inputRef.current;
     if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
     suppressNextClick();
-    if (stateRef.current === 'arming') activateShortPress();
+    if (stateRef.current === 'arming') requestShortPress();
     else if (stateRef.current === 'active') stopGesture('flush', false);
     else {
       inputRef.current = undefined;
       updateState('idle');
     }
-  }, [activateShortPress, stopGesture, suppressNextClick, updateState]);
+  }, [requestShortPress, stopGesture, suppressNextClick, updateState]);
 
   const onPointerCancel: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.stopPropagation();
@@ -605,13 +697,13 @@ export function useApplauseLongPress({
     const input = inputRef.current;
     if (input?.kind !== 'keyboard' || input.key !== event.key) return;
     suppressNextClick();
-    if (stateRef.current === 'arming') activateShortPress();
+    if (stateRef.current === 'arming') requestShortPress();
     else if (stateRef.current === 'active') stopGesture('flush', false);
     else {
       inputRef.current = undefined;
       updateState('idle');
     }
-  }, [activateShortPress, stopGesture, suppressNextClick, updateState]);
+  }, [requestShortPress, stopGesture, suppressNextClick, updateState]);
 
   const onClick: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.preventDefault();
@@ -622,9 +714,13 @@ export function useApplauseLongPress({
       return;
     }
     if (stateRef.current !== 'idle') return;
-    void store.prefetchQuota();
-    if (store.applaud(characterId)) onAccepted(1, false);
-  }, [characterId, clearSuppressTimer, onAccepted, store]);
+    const accept = (authorized: boolean) => {
+      if (!authorized || !mountedRef.current || stateRef.current !== 'idle') return;
+      void store.prefetchQuota();
+      if (store.applaud(characterId)) onAccepted(1, false);
+    };
+    resolveAuthorization(authorize, accept);
+  }, [authorize, characterId, clearSuppressTimer, onAccepted, store]);
 
   const onContextMenu: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
     const input = inputRef.current;
