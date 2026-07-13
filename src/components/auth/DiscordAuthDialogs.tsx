@@ -189,8 +189,10 @@ export function AuthPromptDialog({
         aria-describedby={undefined}
         className="c-auth-dialog__content--prompt"
       >
-        <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
-        <DialogTitle>{title}</DialogTitle>
+        <div className="c-auth-prompt__header">
+          <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
+          <DialogTitle>{title}</DialogTitle>
+        </div>
         <DiscordDisclosure />
         {state.notice ? <p className="c-auth-notice" role="status">{state.notice}</p> : null}
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
