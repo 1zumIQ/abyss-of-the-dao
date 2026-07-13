@@ -8761,14 +8761,18 @@ img {
   display: grid;
   width: 2.5rem;
   height: 2.5rem;
+  box-sizing: border-box;
+  align-self: center;
   place-items: center;
   border: 0.0625rem solid rgba(152, 182, 161, 0.32);
   border-radius: 999rem;
   background: rgba(152, 182, 161, 0.08);
   color: var(--auth-prompt-accent);
+  line-height: 0;
 }
 
 .c-auth-prompt__icon svg {
+  display: block;
   width: 1.125rem;
   height: 1.125rem;
 }
