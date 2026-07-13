@@ -32,6 +32,7 @@ type RunPnpmResult = {
 export type ReleaseScriptAssetsOptions = {
   argv?: string[];
   runPnpm?: (args: string[]) => Promise<RunPnpmResult | void>;
+  getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;
   now?: () => Date;
   log?: (message: string) => void;
@@ -91,11 +92,21 @@ async function main(): Promise<void> {
 export async function releaseScriptAssets({
   argv = process.argv.slice(2),
   runPnpm = runPnpmCommand,
+  getGitStatus = defaultGitStatus,
   getGitSha = defaultGitSha,
   now = () => new Date(),
   log = console.log,
 }: ReleaseScriptAssetsOptions = {}): Promise<void> {
   const args = parseArgs(argv);
+  if (args.channel === 'prod' && !args.allowDirty) {
+    const gitStatus = await getGitStatus();
+    if (gitStatus.trim()) {
+      throw new Error(
+        'Production script release requires a clean Git worktree before building. Use --allow-dirty to bypass.',
+      );
+    }
+  }
+
   const gitSha = (await getGitSha()).trim();
   const releaseId = createReleaseId(now(), gitSha);
   await runPnpmStep(runPnpm, ['build:data']);
@@ -123,7 +134,7 @@ export async function releaseScriptAssets({
     publishArgs.push('--app-origin', args.appOrigin);
   }
   publishArgs.push('--release-id', releaseId, '--git-sha', gitSha);
-  if (args.allowDirty) {
+  if (args.channel === 'prod' || args.allowDirty) {
     publishArgs.push('--allow-dirty');
   }
   if (args.noPurge) {
@@ -142,6 +153,11 @@ async function runPnpmCommand(args: string[]): Promise<RunPnpmResult> {
 async function defaultGitSha(): Promise<string> {
   const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: root });
   return stdout.trim();
+}
+
+async function defaultGitStatus(): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: root });
+  return stdout;
 }
 
 async function runPnpmStep(
