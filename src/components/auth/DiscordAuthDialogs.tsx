@@ -188,6 +188,7 @@ export function AuthPromptDialog({
       <DialogContent
         aria-describedby={undefined}
         className="c-auth-dialog__content--prompt"
+        data-daoyuan-auth-prompt="true"
       >
         <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
         <DialogTitle>{title}</DialogTitle>

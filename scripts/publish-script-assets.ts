@@ -491,11 +491,17 @@ function manifestFilePaths(manifest: Partial<ScriptReleaseManifest>): string[] {
   if (!files) {
     throw new Error('Script release manifest is missing files');
   }
+  const hasApplause = files.applause !== undefined || files.applauseMin !== undefined;
+  if (hasApplause && (!files.applause || !files.applauseMin)) {
+    throw new Error('Script release manifest must declare both applause files');
+  }
+  const applauseFiles = hasApplause ? [files.applause!, files.applauseMin!] : [];
   return [
     files.loader,
     files.loaderMin,
     files.runtime,
     files.runtimeMin,
+    ...applauseFiles,
     files.termIndexLatest,
     ...files.termIndexes,
     'manifest.json',

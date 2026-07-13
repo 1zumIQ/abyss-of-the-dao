@@ -74,6 +74,21 @@ export async function getCharacterByCanonicalName(
   return resolution.character;
 }
 
+export async function getCharacterById(
+  versionValue: unknown,
+  idValue: unknown,
+): Promise<CharacterRecord | null> {
+  const version = requireServerVersion(versionValue);
+  const characterId = parseCharacterId(idValue);
+  if (characterId === undefined) return null;
+
+  const index = await loadDatasetIndex(version);
+  const entry = index.characters.find((item) => item.id === characterId);
+  if (!entry) return null;
+
+  return (await loadDatasetCharacter(version, entry.id)).character;
+}
+
 export async function getCharacterNavigationEntries(versionValue: unknown): Promise<CharacterNavigationEntry[]> {
   const version = requireServerVersion(versionValue);
   const index = await loadDatasetIndex(version);
@@ -259,4 +274,12 @@ function requireServerVersion(value: unknown): VersionKey {
     throw new Error('Invalid version');
   }
   return version;
+}
+
+function parseCharacterId(value: unknown): number | undefined {
+  const raw = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+  if (!/^\d+$/.test(raw)) return undefined;
+
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
