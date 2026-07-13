@@ -46,7 +46,7 @@ export type ApplauseQuotaSnapshot = {
   state: ApplauseQuotaState;
   limit: typeof APPLAUSE_DAILY_QUOTA_THRESHOLD;
   remaining: number;
-  /** Remaining from the winning local/broadcast authority before optimistic use. */
+  /** Remaining from this account's local authority before optimistic use. */
   baseRemaining?: number;
   pending: number;
   inFlight: number;

@@ -2012,6 +2012,7 @@ describe('ApplauseStore daily quota', () => {
 
   it('treats broadcast-only zero as a provisional hint and still runs the local first-click GET', async () => {
     const hub = new FakeBroadcastHub();
+    const sender = hub.create();
     const exhaustedEnv = new FakeClientEnvironment();
     const freshEnv = new FakeClientEnvironment();
     exhaustedEnv.value.createBroadcastChannel = () => hub.create() as never;
@@ -2038,6 +2039,15 @@ describe('ApplauseStore daily quota', () => {
     });
     expect(fresh.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
 
+    const longPress = fresh.beginLongPress(character.characterId, true);
+    expect(longPress).toMatchObject({ generated: 0, limit: 200 });
+    expect(fresh.addLongPress(longPress!.id, 1)).toMatchObject({
+      accepted: 1,
+      generated: 1,
+      limit: 200,
+    });
+    fresh.cancelLongPress(longPress!.id);
+
     expect(fresh.applaud(character.characterId)).toBe(true);
     expect(freshEnv.fetchMock.mock.calls.filter(
       ([input]) => String(input).endsWith('/quota'),
@@ -2050,6 +2060,22 @@ describe('ApplauseStore daily quota', () => {
     });
     expect(fresh.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
 
+    const localQuota = fresh.getQuotaSnapshot();
+    sender.postMessage({
+      schemaVersion: 2,
+      policy: 'applause-day',
+      dayId: localQuota.dayId,
+      remaining: 0,
+      resetAtEpochMs: localQuota.resetAtEpochMs,
+    });
+    expect(fresh.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 199,
+      baseRemaining: 200,
+      hasLocalAuthority: true,
+    });
+
+    sender.close();
     cleanupFresh();
     cleanupExhausted();
   });
@@ -2076,6 +2102,127 @@ describe('ApplauseStore daily quota', () => {
     expect(store.getQuotaSnapshot()).toMatchObject({ state: 'unknown', remaining: 200 });
     expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
     expect(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)).toBeNull();
+  });
+
+  it('keeps an old account POST quota from replacing the newly bound account quota', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    let quotaRequestCount = 0;
+    let resolvePost: ((response: Response) => void) | undefined;
+    let posted: Array<{ characterId: number; delta: number }> = [];
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/quota')) {
+        quotaRequestCount += 1;
+        return quotaResponse(env.wall, quotaRequestCount === 1 ? 150 : 190);
+      }
+      if (init?.method === 'POST') {
+        posted = (JSON.parse(String(init.body)) as {
+          increments: Array<{ characterId: number; delta: number }>;
+        }).increments;
+        return new Promise<Response>((resolve) => { resolvePost = resolve; });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = new ApplauseStore(env.value);
+    store.bindAuthSession('first_auth_session_key_1234');
+
+    expect(store.applaud(character.characterId)).toBe(true);
+    await env.advance(1_000);
+    expect(resolvePost).toBeDefined();
+
+    store.bindAuthSession('second_auth_session_key_5678');
+    await store.ensureQuota();
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 190,
+    });
+
+    resolvePost?.(postResponse(env.wall, posted, 0, 42));
+    await env.flush();
+
+    expect(store.getCharacterSnapshot(character.characterId).confirmedWeek).toBe(42);
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 190,
+    });
+    expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
+      sessionKey: 'second_auth_session_key_5678',
+      localSnapshot: { remaining: 190 },
+    });
+  });
+
+  it('ignores an old account POST 401 after a new account is bound', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    let resolvePost: ((response: Response) => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 180);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((resolve) => { resolvePost = resolve; });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = new ApplauseStore(env.value);
+    const onRequired = jest.fn();
+    document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
+    try {
+      store.bindAuthSession('first_auth_session_key_1234');
+      expect(store.applaud(character.characterId)).toBe(true);
+      await env.advance(1_000);
+      expect(resolvePost).toBeDefined();
+
+      store.bindAuthSession('second_auth_session_key_5678');
+      await store.ensureQuota();
+      resolvePost?.(jsonResponse({ error: 'UNAUTHORIZED' }, 401));
+      await env.flush();
+
+      expect(onRequired).not.toHaveBeenCalled();
+      expect(store.getQuotaSnapshot()).toMatchObject({
+        state: 'authoritative',
+        remaining: 180,
+      });
+      expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
+        sessionKey: 'second_auth_session_key_5678',
+      });
+      expect(store.applaud(character.characterId)).toBe(true);
+    } finally {
+      document.removeEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
+    }
+  });
+
+  it('does not stale the new account quota when an old account GET rejects', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    let quotaRequestCount = 0;
+    let rejectOldQuota: ((reason?: unknown) => void) | undefined;
+    env.fetchMock.mockImplementation(async (input) => {
+      if (!String(input).endsWith('/quota')) return jsonResponse(weeklyBody());
+      quotaRequestCount += 1;
+      if (quotaRequestCount === 1) {
+        return new Promise<Response>((_resolve, reject) => { rejectOldQuota = reject; });
+      }
+      return quotaResponse(env.wall, 175);
+    });
+    const store = new ApplauseStore(env.value);
+    store.bindAuthSession('first_auth_session_key_1234');
+    const oldQuotaRequest = store.prefetchQuota();
+
+    store.bindAuthSession('second_auth_session_key_5678');
+    await store.ensureQuota();
+    rejectOldQuota?.(new Error('old account quota unavailable'));
+    await oldQuotaRequest;
+
+    expect(store.getQuotaSnapshot()).toMatchObject({
+      state: 'authoritative',
+      remaining: 175,
+    });
+    expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
+      sessionKey: 'second_auth_session_key_5678',
+      localSnapshot: { remaining: 175 },
+    });
   });
 
   it('unbinds and announces reauthentication on a write 401 without retrying', async () => {

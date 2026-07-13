@@ -122,6 +122,7 @@ type CharacterEntry = {
 type PendingBatch = {
   increments: ApplauseIncrement[];
   generation: number;
+  sessionKey: string;
 };
 
 type LongPressSessionState = ApplauseLongPressSession & {
@@ -650,26 +651,23 @@ export class ApplauseStore implements ApplauseStorePort {
     const hint = this.broadcastQuota?.dayId === this.activeQuotaDayId
       ? this.broadcastQuota
       : undefined;
-    const hintDeterminesValue = Boolean(hint && (!local || hint.remaining < local.remaining));
     const hasQuotaValue = Boolean(local || hint);
-    const baseRemaining = hintDeterminesValue
-      ? hint!.remaining
-      : local?.remaining ?? hint?.remaining ?? APPLAUSE_DAILY_QUOTA_THRESHOLD;
+    const baseRemaining = local?.remaining ?? hint?.remaining ?? APPLAUSE_DAILY_QUOTA_THRESHOLD;
     const remaining = hasQuotaValue
       ? Math.max(0, baseRemaining - this.quotaPending - this.quotaInFlight)
       : APPLAUSE_DAILY_QUOTA_THRESHOLD;
     const state = local?.remaining === 0
       ? 'exhausted'
-      : hintDeterminesValue || (!local && hint)
-        ? 'provisional'
-        : local
-          ? this.localQuotaFresh ? 'authoritative' : 'stale'
+      : local
+        ? this.localQuotaFresh ? 'authoritative' : 'stale'
+        : hint
+          ? 'provisional'
           : 'unknown';
     return Object.freeze({
       state,
       limit: APPLAUSE_DAILY_QUOTA_THRESHOLD,
       remaining,
-      ...(hasQuotaValue ? { baseRemaining } : {}),
+      ...(local ? { baseRemaining: local.remaining } : {}),
       pending: this.quotaPending,
       inFlight: this.quotaInFlight,
       dayId: this.activeQuotaDayId,
@@ -1252,7 +1250,7 @@ export class ApplauseStore implements ApplauseStorePort {
       }
       return { state: 'available', remaining: authority.remaining };
     } catch {
-      this.markQuotaStale();
+      if (this.authSessionKey === sessionKey) this.markQuotaStale();
       return { state: 'unavailable' };
     }
   }
@@ -1887,9 +1885,7 @@ export class ApplauseStore implements ApplauseStorePort {
       id: this.longPressSequence,
       characterId,
       generated: 0,
-      limit: quota.state === 'unknown'
-        ? APPLAUSE_DAILY_QUOTA_THRESHOLD
-        : quota.remaining,
+      limit: quota.hasLocalAuthority ? quota.remaining : APPLAUSE_DAILY_QUOTA_THRESHOLD,
       held: 0,
       committed: 0,
       quotaGate: quotaPending ? 'pending' : 'released',
@@ -2135,6 +2131,8 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private sealBatch(): PendingBatch | null {
+    const sessionKey = this.authSessionKey;
+    if (!sessionKey) return null;
     const pendingIds = this.pendingEntries().map(([characterId]) => characterId).sort((a, b) => a - b);
     if (pendingIds.length === 0) return null;
     let startIndex = 0;
@@ -2167,7 +2165,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.quotaInFlight += total;
     this.notifyQuota();
     this.cursorAfterId = lastVisitedId;
-    return { increments, generation: this.networkGeneration };
+    return { increments, generation: this.networkGeneration, sessionKey };
   }
 
   private async drain(keepalive = false): Promise<void> {
@@ -2256,7 +2254,9 @@ export class ApplauseStore implements ApplauseStorePort {
         : await this.activeFetch('/api/v1/characters/applause', init);
       // A server-side script may have committed before a 5xx was produced or
       // its response was lost. The old quota can no longer remain authoritative.
-      if (response.status >= 500) this.markQuotaStale();
+      if (response.status >= 500 && batch.sessionKey === this.authSessionKey) {
+        this.markQuotaStale();
+      }
       if (response.status === 200) {
         // Successful writes are authoritative even if a concurrent GET 503/403
         // advanced networkGeneration and cleared optimistic state. Applying the
@@ -2269,6 +2269,10 @@ export class ApplauseStore implements ApplauseStorePort {
           this.discardLongPressHeld();
           this.emitNotice('点赞失败');
         }
+        // Counts are public and monotonic, so a stale account response can
+        // still improve them. Quota and held work belong to the account that
+        // issued the request and must never cross an auth-session boundary.
+        if (batch.sessionKey !== this.authSessionKey) return;
         if (quota) {
           if (this.acceptLocalQuota(quota) && this.quotaIsExhausted()) {
             // The successful batch is already committed. Only later pending
@@ -2282,7 +2286,7 @@ export class ApplauseStore implements ApplauseStorePort {
         return;
       }
       if (response.status === 401) {
-        this.handleUnauthorized();
+        if (batch.sessionKey === this.authSessionKey) this.handleUnauthorized();
         return;
       }
       if (batch.generation !== this.networkGeneration) return;
@@ -2325,7 +2329,7 @@ export class ApplauseStore implements ApplauseStorePort {
       }
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.
-      this.markQuotaStale();
+      if (batch.sessionKey === this.authSessionKey) this.markQuotaStale();
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
