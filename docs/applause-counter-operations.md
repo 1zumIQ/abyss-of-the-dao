@@ -8,15 +8,14 @@
 VERCEL_ENV=development | preview | production
 KV_REST_API_URL=<Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST Token>
-APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
-DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
+APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节；账户额度与来源限流共用>
 DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
 DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 ```
 
-- Production、Preview、Development 的 Redis namespace、IP HMAC、账户 HMAC 与会话密钥必须分别隔离。
+- Production、Preview、Development 的 Redis namespace、共享 HMAC 与会话密钥必须分别隔离。
 - Production 使用独立 Discord Application。Preview 与 Development 使用另一个非生产 Application。
 - Production callback 精确为 `https://daoyuan.mayuworld.com/api/auth/discord/callback`。
 - 非生产 Application 的 redirect allowlist 至少包含稳定 Preview callback 与 `http://127.0.0.1:3000/api/auth/discord/callback`。
