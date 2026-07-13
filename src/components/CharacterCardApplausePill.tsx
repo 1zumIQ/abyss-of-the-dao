@@ -35,7 +35,7 @@ export function CharacterCardApplausePill({
       {hasRank ? (
         <ApplauseStatsPopover
           character={character}
-          className="c-character-card__rank-badge"
+          className="c-character-card__rank-trigger"
         />
       ) : null}
       <ApplauseButton character={character} size="compact" />
