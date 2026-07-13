@@ -238,9 +238,9 @@ describe('ApplauseButton', () => {
       open: true,
     }));
     expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
-      count: 1,
-      countText: '+1',
-      displayState: 'optimistic',
+      busy: false,
+      disabled: false,
+      holdState: 'idle',
     }));
   });
 

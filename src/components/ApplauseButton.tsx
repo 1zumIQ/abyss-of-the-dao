@@ -162,10 +162,7 @@ export type ApplauseTriggerRenderState = {
 
 export type ApplauseControlState = {
   busy: boolean;
-  count?: number;
-  countText: string;
   disabled: boolean;
-  displayState: ApplauseDisplayValue['kind'];
   holdState: ApplauseLongPressResult['holdState'];
 };
 
@@ -414,17 +411,11 @@ export function ApplauseControl({
   useEffect(() => {
     onStateChange?.({
       busy: authBusy,
-      ...(display.numericValue === undefined ? {} : { count: display.numericValue }),
-      countText: display.text,
       disabled: snapshot.writeDisabled,
-      displayState: display.kind,
       holdState,
     });
   }, [
     authBusy,
-    display.kind,
-    display.numericValue,
-    display.text,
     holdState,
     onStateChange,
     snapshot.writeDisabled,

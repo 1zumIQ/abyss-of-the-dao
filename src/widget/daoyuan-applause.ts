@@ -10,7 +10,6 @@ import {
 } from './daoyuan-term-widget-loader-helpers';
 
 export const DAOYUAN_APPLAUSE_TAG = 'daoyuan-applause';
-export const DAOYUAN_APPLAUSE_COUNT_TAG = 'daoyuan-applause-count';
 
 const DEFAULT_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 const DEFAULT_VERSION = 'v52';
@@ -39,7 +38,6 @@ type FrameRegistration = {
 };
 
 const frameRegistrations = new Set<FrameRegistration>();
-const countFallbacks = new WeakMap<HTMLElement, string>();
 let isListeningForMessages = false;
 let activeFeedbackToken: object | undefined;
 let closeActiveFeedback: (() => void) | undefined;
@@ -50,7 +48,6 @@ export function registerDaoyuanApplauseElement(): void {
     || typeof customElements === 'undefined'
   ) return;
 
-  registerDaoyuanApplauseCountElement();
   if (customElements.get(DAOYUAN_APPLAUSE_TAG)) return;
 
   class DaoyuanApplauseElement extends HTMLElement {
@@ -408,13 +405,9 @@ export function registerDaoyuanApplauseElement(): void {
     }
 
     private applyState(state: ApplauseEmbedState): void {
-      this.dataset.displayState = state.displayState;
       this.dataset.holdState = state.holdState;
-      this.dataset.countText = state.countText;
-      setOptionalDatasetValue(this, 'count', state.count);
       this.toggleAttribute('data-busy', state.busy);
       this.toggleAttribute('data-disabled', state.disabled);
-      this.syncCountElements(state.countText);
     }
 
     private createDetail(): ApplauseElementDetail {
@@ -442,21 +435,12 @@ export function registerDaoyuanApplauseElement(): void {
     }
 
     private resetRuntimeState(): void {
-      for (const key of ['busy', 'count', 'countText', 'disabled', 'displayState', 'error', 'holdState']) {
+      for (const key of ['busy', 'disabled', 'error', 'holdState']) {
         delete this.dataset[key];
       }
       this.removeAttribute('data-overlay-open');
       this.removeAttribute('data-feedback-open');
-      this.syncCountElements();
       this.hideFeedback();
-    }
-
-    private syncCountElements(countText?: string): void {
-      for (const element of this.querySelectorAll<HTMLElement>(DAOYUAN_APPLAUSE_COUNT_TAG)) {
-        if (element.closest(DAOYUAN_APPLAUSE_TAG) === this) {
-          syncCountElement(element, countText);
-        }
-      }
     }
 
     private applyFeedback(presentation: ApplauseFeedbackPresentation | null): void {
@@ -588,31 +572,6 @@ export function registerDaoyuanApplauseElement(): void {
   customElements.define(DAOYUAN_APPLAUSE_TAG, DaoyuanApplauseElement);
 }
 
-function registerDaoyuanApplauseCountElement(): void {
-  if (customElements.get(DAOYUAN_APPLAUSE_COUNT_TAG)) return;
-
-  class DaoyuanApplauseCountElement extends HTMLElement {
-    connectedCallback(): void {
-      queueMicrotask(() => {
-        if (!this.isConnected) return;
-        const applause = this.closest<HTMLElement>(DAOYUAN_APPLAUSE_TAG);
-        if (applause?.dataset.countText !== undefined) {
-          syncCountElement(this, applause.dataset.countText);
-        }
-      });
-    }
-  }
-
-  customElements.define(DAOYUAN_APPLAUSE_COUNT_TAG, DaoyuanApplauseCountElement);
-}
-
-function syncCountElement(element: HTMLElement, countText?: string): void {
-  if (!countFallbacks.has(element)) {
-    countFallbacks.set(element, element.textContent ?? '');
-  }
-  element.textContent = countText ?? countFallbacks.get(element) ?? '';
-}
-
 function registerFrame(registration: FrameRegistration): () => void {
   frameRegistrations.add(registration);
   if (!isListeningForMessages) {
@@ -687,15 +646,6 @@ function isHttpOrigin(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-function setOptionalDatasetValue(
-  element: HTMLElement,
-  key: 'count',
-  value: number | undefined,
-): void {
-  if (value === undefined) delete element.dataset[key];
-  else element.dataset[key] = String(value);
 }
 
 function createInstanceId(): string {
