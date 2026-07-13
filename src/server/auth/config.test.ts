@@ -24,7 +24,6 @@ describe('authentication runtime config', () => {
     const config = readDiscordOAuthRuntimeConfig(baseEnv({
       VERCEL_ENV: 'production',
       DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com',
-      VERCEL_AUTOMATION_BYPASS_SECRET: 'preview-secret',
     }));
     expect(config).toMatchObject({
       environment: 'production',
@@ -36,13 +35,21 @@ describe('authentication runtime config', () => {
     });
   });
 
-  it('derives the protected callback URL from the Preview bypass secret', () => {
+  it('derives a bare Preview callback without an automation bypass secret', () => {
+    const config = readDiscordOAuthRuntimeConfig(baseEnv({
+      VERCEL_ENV: 'preview',
+      DAOYUAN_AUTH_ORIGIN: 'https://preview.example.com',
+    }));
+    expect(config.callbackUrl).toBe('https://preview.example.com/api/auth/discord/callback');
+  });
+
+  it('does not expose a residual automation bypass secret in the Preview callback', () => {
     const config = readDiscordOAuthRuntimeConfig(baseEnv({
       VERCEL_ENV: 'preview',
       DAOYUAN_AUTH_ORIGIN: 'https://preview.example.com',
       VERCEL_AUTOMATION_BYPASS_SECRET: 'preview-secret',
     }));
-    expect(config.callbackUrl).toBe('https://preview.example.com/api/auth/discord/callback?x-vercel-protection-bypass=preview-secret&x-vercel-set-bypass-cookie=true');
+    expect(config.callbackUrl).toBe('https://preview.example.com/api/auth/discord/callback');
   });
 
   it('derives a bare callback URL from the local origin', () => {
@@ -66,11 +73,6 @@ describe('authentication runtime config', () => {
     { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(31).toString('base64') },
     { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(33).toString('base64') },
     { APPLAUSE_IP_HMAC_SECRET: 'not-base64' },
-    {
-      VERCEL_ENV: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.example.com',
-      VERCEL_AUTOMATION_BYPASS_SECRET: undefined,
-    },
     { DAOYUAN_DISCORD_CLIENT_ID: 'client' },
     { DAOYUAN_DISCORD_CLIENT_SECRET: '' },
   ])('fails closed for invalid config %#', (override) => {

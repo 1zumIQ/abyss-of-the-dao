@@ -11,16 +11,15 @@ KV_REST_API_TOKEN=<Redis REST Token>
 APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节；账户额度与来源限流共用>
 DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
 DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
-VERCEL_AUTOMATION_BYPASS_SECRET=<Preview only; Vercel protection bypass secret>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 ```
 
 - Production、Preview、Development 的 Redis namespace、共享 HMAC 与会话密钥必须分别隔离。
 - Production 使用独立 Discord Application。Preview 与 Development 使用另一个非生产 Application。
-- Production 和 Development 的 callback 自动由 `DAOYUAN_AUTH_ORIGIN` 补全，不带查询参数；Production 不使用 bypass。
-- Preview 仅配置 `VERCEL_AUTOMATION_BYPASS_SECRET`，代码自动生成带 `x-vercel-protection-bypass` 与 `x-vercel-set-bypass-cookie=true` 的 callback，并将该完整值注册到非生产 Discord Application。
-- `VERCEL_AUTOMATION_BYPASS_SECRET` 不设置在 Production 或 Development。
+- Production、Preview 和 Development 的 callback 都由 `DAOYUAN_AUTH_ORIGIN` 补全，且不带查询参数。
+- Preview Discord Application 注册裸 callback。测试者必须先通过 Deployment Protection 进入 Preview；禁止将 Vercel automation bypass token 放入 OAuth URL。自动化需要绕过保护时，只能在受控请求的服务端 header 中使用 token。
+- 从 Vercel Preview 环境删除历史遗留的 `VERCEL_AUTOMATION_BYPASS_SECRET`；认证运行时不读取该变量。
 - `DAOYUAN_AUTH_ORIGIN` 必须与当前部署的 callback origin 一致，不得使用 Deployment 请求的 Host 动态拼接。
 - `.env*.local` 保持未跟踪。不得在命令、日志、截图、测试产物或文档中回显 Secret、Token、Cookie、OAuth code/state 或 Discord ID。
 
