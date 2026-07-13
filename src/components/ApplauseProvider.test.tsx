@@ -205,7 +205,7 @@ describe('ApplauseProvider weekly ranking ownership', () => {
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
   });
 
-  it('may issue a ranking read when an active weekly consumer remounts after freshness expires', async () => {
+  it('reuses the same-week snapshot when an active weekly surface remounts after server freshness expires', async () => {
     const { store, fetchMock, advance } = createTimedStoreEnv();
     const view = render(
       <ApplauseProvider store={store} enableLifecycle={false}>
@@ -225,9 +225,8 @@ describe('ApplauseProvider weekly ranking ownership', () => {
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });
-    await waitFor(() => {
-      expect(weeklyFetchCount(fetchMock)).toBe(2);
-    });
+    expect(weeklyFetchCount(fetchMock)).toBe(1);
+    expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
   });
 
   it('keeps a long-lived active shell owner while real ApplauseButton remounts without extra ranking reads', async () => {

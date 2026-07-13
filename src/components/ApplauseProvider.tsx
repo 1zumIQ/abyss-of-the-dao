@@ -145,9 +145,10 @@ export function useApplauseWeeklyRanking(): ApplauseWeeklyRankingSnapshot {
 }
 
 /**
- * Active weekly consumer for shells that own fetch lifecycle (e.g. gallery root).
- * Composes the passive snapshot hook so shells get data + ownership in one call;
- * the extra `useApplauseStore()` from composition is intentional and cheap.
+ * Active weekly surface for shells that need an initial snapshot and own the
+ * natural-week boundary refresh (e.g. gallery root). There is no age-based
+ * revalidation timer. Composes the passive snapshot hook so shells get data +
+ * ownership in one call; the extra store lookup is intentional and cheap.
  * Character detail/modal shells instead pair `useApplauseCharacter` with
  * side-effect-only `useApplauseCharacterConsumer` (no combined return).
  */
@@ -170,9 +171,9 @@ export function useApplauseRanking(): ApplauseRankingSnapshot {
 }
 
 /**
- * Keeps a visible full-statistics surface inside the applause propagation
- * budget. Unlike the weekly shell owner, this is only installed while a
- * statistics Popover is actually open.
+ * Requests the full rankings once whenever a statistics Popover opens. The
+ * store deduplicates an already in-flight request; keeping the Popover open
+ * does not install a revalidation timer.
  */
 export function useApplauseRankingConsumer(enabled: boolean): void {
   const store = useApplauseStore();
@@ -183,7 +184,7 @@ export function useApplauseRankingConsumer(enabled: boolean): void {
 }
 
 /**
- * Registers character-scoped fetch ownership (currently weekly ranking).
+ * Registers character-scoped weekly demand.
  * Side-effect only — read snapshots via `useApplauseCharacter` /
  * `useApplauseWeeklyRanking`. Differs from `useApplauseWeeklyConsumer`, which
  * returns the weekly snapshot for gallery shells that need both in one hook.

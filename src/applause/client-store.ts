@@ -197,17 +197,6 @@ function responseDateUpperBoundMs(value: string | null | undefined): number | un
   return parsed + HTTP_DATE_PRECISION_MS - 1;
 }
 
-function nextRankingRefreshDelayMs(
-  freshDeadlineMono: number | undefined,
-  nowMono: number,
-): number | undefined {
-  if (freshDeadlineMono === undefined || freshDeadlineMono <= nowMono) return undefined;
-  const headroomStartMono = freshDeadlineMono - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
-  return headroomStartMono > nowMono
-    ? headroomStartMono - nowMono
-    : freshDeadlineMono - nowMono;
-}
-
 function computeFreshness(
   timestamp: string,
   cacheAgeMs: number,
@@ -328,6 +317,21 @@ function mergeFeaturedTopByVersion(
   return merged;
 }
 
+function mergeWeeklyCounts(
+  incoming: ReadonlyMap<number, number>,
+  current: ReadonlyMap<number, number> | undefined,
+): ReadonlyMap<number, number> {
+  if (!current) return incoming;
+  const merged = new Map<number, number>();
+  for (const characterId of new Set([...incoming.keys(), ...current.keys()])) {
+    merged.set(
+      characterId,
+      Math.max(incoming.get(characterId) ?? 0, current.get(characterId) ?? 0),
+    );
+  }
+  return merged;
+}
+
 export class ApplauseStore implements ApplauseStorePort {
   private readonly entries = new Map<number, CharacterEntry>();
   private readonly characterListeners = new Map<number, Set<() => void>>();
@@ -349,13 +353,9 @@ export class ApplauseStore implements ApplauseStorePort {
   private weeklyRequest?: Promise<void>;
   private rankingRequest?: Promise<void>;
   private weeklyConsumerCount = 0;
-  private rankingConsumerCount = 0;
-  private weeklyReadRetryBlocked = false;
-  private rankingReadRetryBlocked = false;
+  private weeklyBoundaryRefreshPending = false;
   private idleTimer?: Timer;
   private maxTimer?: Timer;
-  private weeklyRefreshTimer?: Timer;
-  private rankingRefreshTimer?: Timer;
   private cooldownTimer?: Timer;
   private weekBoundaryTimer?: Timer;
   private quotaResetTimer?: Timer;
@@ -862,21 +862,6 @@ export class ApplauseStore implements ApplauseStorePort {
     this.maxTimer = undefined;
   }
 
-  private clearWeeklyRefreshTimer(): void {
-    if (this.weeklyRefreshTimer) this.env.clearTimeout(this.weeklyRefreshTimer);
-    this.weeklyRefreshTimer = undefined;
-  }
-
-  private clearRankingRefreshTimer(): void {
-    if (this.rankingRefreshTimer) this.env.clearTimeout(this.rankingRefreshTimer);
-    this.rankingRefreshTimer = undefined;
-  }
-
-  private clearRankingRefreshTimers(): void {
-    this.clearWeeklyRefreshTimer();
-    this.clearRankingRefreshTimer();
-  }
-
   private clearAllOptimistic(invalidateNetwork: boolean): void {
     this.clearSchedulerTimers();
     this.firstPendingMono = undefined;
@@ -910,7 +895,6 @@ export class ApplauseStore implements ApplauseStorePort {
       SERVICE_COOLDOWN_SECONDS,
       Math.max(1, retryAfterSeconds),
     );
-    this.clearRankingRefreshTimers();
     this.clearAllOptimistic(true);
     this.readDisabledUntilMono = Math.max(
       this.readDisabledUntilMono,
@@ -932,7 +916,6 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private markWeeklyReadFailed(): void {
-    this.weeklyReadRetryBlocked = true;
     for (const character of ACTIVE_APPLAUSE_CHARACTERS) {
       const entry = this.entry(character.characterId);
       if (currentButtonWeek(entry, this.env.monoNow())) continue;
@@ -951,7 +934,6 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private markRankingReadFailed(): void {
-    this.rankingReadRetryBlocked = true;
     const current = this.rankingSnapshot;
     if (current.counts) {
       this.publishRanking({ ...current, state: 'ready', refreshing: false });
@@ -1278,82 +1260,14 @@ export class ApplauseStore implements ApplauseStorePort {
     await this.prefetchQuota();
   };
 
-  private isRankingRevalidationDue(freshDeadlineMono: number | undefined, now: number): boolean {
-    return (freshDeadlineMono ?? 0) - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS <= now;
-  }
-
-  private scheduleWeeklyRefresh(): void {
-    this.clearWeeklyRefreshTimer();
+  private refreshWeeklyAfterBoundary(): void {
     if (
-      this.weeklyConsumerCount === 0
-      || this.weeklyRequest
-      || this.weeklyReadRetryBlocked
+      !this.weeklyBoundaryRefreshPending
+      || this.weeklyConsumerCount === 0
       || this.isHidden()
-      || this.isReadDisabled()
     ) return;
-
-    const now = this.env.monoNow();
-    const freshDeadlineMono = this.weeklyRankingSnapshot.freshDeadlineMono;
-    const boundaryDeadlineMono = this.weeklyRankingSnapshot.boundaryDeadlineMono;
-    if (
-      freshDeadlineMono === undefined
-      || boundaryDeadlineMono === undefined
-      || boundaryDeadlineMono <= now
-      || boundaryDeadlineMono - now <= APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS
-    ) return;
-
-    const delayMs = nextRankingRefreshDelayMs(freshDeadlineMono, now);
-    if (delayMs === undefined) return;
-    this.weeklyRefreshTimer = this.env.setTimeout(() => {
-      this.weeklyRefreshTimer = undefined;
-      if (this.weeklyConsumerCount === 0 || this.isHidden()) return;
-      void this.ensureWeeklyRankingInternal(true);
-    }, delayMs);
-  }
-
-  private scheduleRankingRefresh(): void {
-    this.clearRankingRefreshTimer();
-    if (
-      this.rankingConsumerCount === 0
-      || this.rankingRequest
-      || this.rankingReadRetryBlocked
-      || this.isHidden()
-      || this.isReadDisabled()
-    ) return;
-
-    const now = this.env.monoNow();
-    const freshDeadlineMono = this.rankingSnapshot.freshDeadlineMono;
-    const periodBoundaryDeadlinesMono = this.rankingSnapshot.periodBoundaryDeadlinesMono;
-    const earliestPeriodBoundaryDeadlineMono = periodBoundaryDeadlinesMono
-      ? Math.min(...APPLAUSE_PERIOD_KEYS.map((period) => periodBoundaryDeadlinesMono[period]))
-      : undefined;
-    if (
-      freshDeadlineMono === undefined
-      || earliestPeriodBoundaryDeadlineMono === undefined
-      // A full snapshot must not automatically cross a period boundary. The
-      // Popover invalidates the ended fields locally and waits for the user to
-      // close and reopen it before issuing a fresh full read.
-      || earliestPeriodBoundaryDeadlineMono <= freshDeadlineMono
-    ) return;
-
-    const delayMs = nextRankingRefreshDelayMs(freshDeadlineMono, now);
-    if (delayMs === undefined) return;
-    this.rankingRefreshTimer = this.env.setTimeout(() => {
-      this.rankingRefreshTimer = undefined;
-      if (this.rankingConsumerCount === 0 || this.isHidden()) return;
-      void this.ensureRankingsInternal(true);
-    }, delayMs);
-  }
-
-  private resumeRankingConsumers(): void {
-    if (this.weeklyConsumerCount > 0) {
-      void this.ensureWeeklyRankingInternal(true);
-      this.scheduleWeeklyRefresh();
-    }
-    if (this.rankingConsumerCount > 0) {
-      void this.ensureRankingsInternal(true);
-      this.scheduleRankingRefresh();
-    }
+    this.weeklyBoundaryRefreshPending = false;
+    void this.ensureWeeklyRanking();
   }
 
   private scheduleWeekBoundary(): void {
@@ -1394,46 +1308,42 @@ export class ApplauseStore implements ApplauseStorePort {
       && this.weeklyRankingSnapshot.boundaryDeadlineMono <= now
     ) {
       rankingExpired = true;
-      this.clearWeeklyRefreshTimer();
       this.publishWeeklyRanking({ state: 'idle', refreshing: false });
     }
 
     if ((rankingExpired || buttonExpired) && this.weeklyConsumerCount > 0) {
-      void this.ensureWeeklyRankingInternal(true);
+      this.weeklyBoundaryRefreshPending = true;
     }
+    this.refreshWeeklyAfterBoundary();
     this.scheduleWeekBoundary();
   }
 
   registerWeeklyConsumer = (): (() => void) => {
     this.weeklyConsumerCount += 1;
     void this.ensureWeeklyRanking();
-    this.scheduleWeeklyRefresh();
     return () => {
       this.weeklyConsumerCount = Math.max(0, this.weeklyConsumerCount - 1);
-      if (this.weeklyConsumerCount === 0) this.clearWeeklyRefreshTimer();
+      if (this.weeklyConsumerCount === 0) this.weeklyBoundaryRefreshPending = false;
     };
   };
 
   registerRankingConsumer = (): (() => void) => {
-    this.rankingConsumerCount += 1;
     void this.ensureRankings();
-    this.scheduleRankingRefresh();
-    return () => {
-      this.rankingConsumerCount = Math.max(0, this.rankingConsumerCount - 1);
-      if (this.rankingConsumerCount === 0) this.clearRankingRefreshTimer();
-    };
+    return () => undefined;
   };
 
   registerCharacterConsumer = (_characterId: number): (() => void) => this.registerWeeklyConsumer();
 
   ensureWeeklyRanking = (): Promise<void> => this.ensureWeeklyRankingInternal(false);
 
-  private ensureWeeklyRankingInternal(automatic: boolean): Promise<void> {
-    if (!automatic) this.weeklyReadRetryBlocked = false;
-    if (automatic && this.weeklyReadRetryBlocked) return Promise.resolve();
+  refreshWeeklyRanking = (): Promise<void> => this.ensureWeeklyRankingInternal(true);
+
+  private ensureWeeklyRankingInternal(force: boolean): Promise<void> {
     const now = this.env.monoNow();
     if (
-      !this.isRankingRevalidationDue(this.weeklyRankingSnapshot.freshDeadlineMono, now)
+      !force
+      && this.weeklyRankingSnapshot.state === 'ready'
+      && this.weeklyRankingSnapshot.counts
       && (this.weeklyRankingSnapshot.boundaryDeadlineMono ?? 0) > now
     ) return Promise.resolve();
     if (this.weeklyRequest) return this.weeklyRequest;
@@ -1453,7 +1363,6 @@ export class ApplauseStore implements ApplauseStorePort {
     const request = this.fetchWeekly(revisions, generation).finally(() => {
       if (this.weeklyRequest === request) {
         this.weeklyRequest = undefined;
-        this.scheduleWeeklyRefresh();
       }
     });
     this.weeklyRequest = request;
@@ -1534,24 +1443,27 @@ export class ApplauseStore implements ApplauseStorePort {
   ): void {
     const current = this.weeklyRankingSnapshot;
     const currentAuthorityAtMs = current.authorityAtMs;
-    if (currentAuthorityAtMs !== undefined && freshness.authorityAtMs <= currentAuthorityAtMs) {
-      if (current.refreshing) {
+    if (currentAuthorityAtMs !== undefined && freshness.authorityAtMs < currentAuthorityAtMs) {
+      if (current.weekId === weekId && current.counts) {
+        this.publishWeeklyRanking({
+          ...current,
+          refreshing: false,
+          featuredTopByVersion: mergeFeaturedTopByVersion(
+            current,
+            weekId,
+            featuredTopByVersion,
+          ),
+        });
+      } else if (current.refreshing) {
         this.publishWeeklyRanking({ ...current, refreshing: false });
       }
       return;
     }
 
-    let mergedCounts = counts;
-    if (current.counts && current.weekId === weekId) {
-      const merged = new Map<number, number>();
-      for (const characterId of new Set([...counts.keys(), ...current.counts.keys()])) {
-        merged.set(
-          characterId,
-          Math.max(counts.get(characterId) ?? 0, current.counts.get(characterId) ?? 0),
-        );
-      }
-      mergedCounts = merged;
-    }
+    const mergedCounts = mergeWeeklyCounts(
+      counts,
+      current.weekId === weekId ? current.counts : undefined,
+    );
 
     this.publishWeeklyRanking({
       state: 'ready',
@@ -1568,10 +1480,41 @@ export class ApplauseStore implements ApplauseStorePort {
       freshDeadlineMono: freshness.periodDeadlinesMono.week,
       boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
     });
-    // Re-arm after every newer weekly snapshot so the active Gallery retains
-    // ownership of its next revalidation independently from full rankings.
-    this.weeklyReadRetryBlocked = false;
-    this.scheduleWeeklyRefresh();
+  }
+
+  private publishWeeklySnapshotFromFull(
+    counts: ReadonlyMap<number, ApplauseCounts>,
+    weekId: string,
+    freshness: Freshness,
+  ): void {
+    if (freshness.periodBoundaryDeadlinesMono.week <= this.env.monoNow()) return;
+
+    const current = this.weeklyRankingSnapshot;
+    if (
+      current.authorityAtMs !== undefined
+      && current.authorityAtMs > freshness.authorityAtMs
+    ) return;
+
+    const incoming = new Map<number, number>();
+    for (const [characterId, value] of counts) incoming.set(characterId, value.week);
+    const mergedCounts = mergeWeeklyCounts(
+      incoming,
+      current.weekId === weekId ? current.counts : undefined,
+    );
+
+    this.publishWeeklyRanking({
+      state: 'ready',
+      refreshing: current.refreshing,
+      weekId,
+      counts: mergedCounts,
+      rankings: rankApplauseDimension(mergedCounts),
+      ...(current.weekId === weekId && current.featuredTopByVersion
+        ? { featuredTopByVersion: current.featuredTopByVersion }
+        : {}),
+      authorityAtMs: freshness.authorityAtMs,
+      freshDeadlineMono: freshness.periodDeadlinesMono.week,
+      boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
+    });
   }
 
   private publishNewerFullRankingSnapshot(
@@ -1728,23 +1671,7 @@ export class ApplauseStore implements ApplauseStorePort {
     });
   }
 
-  ensureRankings = (): Promise<void> => this.ensureRankingsInternal(false);
-
-  private ensureRankingsInternal(automatic: boolean): Promise<void> {
-    if (!automatic) this.rankingReadRetryBlocked = false;
-    if (automatic && this.rankingReadRetryBlocked) return Promise.resolve();
-    const now = this.env.monoNow();
-    const allPeriodsCurrent = APPLAUSE_PERIOD_KEYS.every((period) => (
-      (this.rankingSnapshot.periodBoundaryDeadlinesMono?.[period] ?? 0) > now
-    ));
-    // A Popover that stays open over a day/week/month/year change only marks
-    // its ended dimensions unavailable. It must not turn that boundary into a
-    // background full-ranking request; a later user reopen remains manual.
-    if (automatic && !allPeriodsCurrent) return Promise.resolve();
-    if (
-      !this.isRankingRevalidationDue(this.rankingSnapshot.freshDeadlineMono, now)
-      && allPeriodsCurrent
-    ) return Promise.resolve();
+  ensureRankings = (): Promise<void> => {
     if (this.rankingRequest) return this.rankingRequest;
     if (this.isReadDisabled()) {
       this.markRankingReadFailed();
@@ -1765,12 +1692,11 @@ export class ApplauseStore implements ApplauseStorePort {
     const request = this.fetchRankings(revisions, generation, requestTimeoutMs).finally(() => {
       if (this.rankingRequest === request) {
         this.rankingRequest = undefined;
-        this.scheduleRankingRefresh();
       }
     });
     this.rankingRequest = request;
     return request;
-  }
+  };
 
   private async fetchRankings(
     revisions: ReadonlyMap<number, number>,
@@ -1820,6 +1746,7 @@ export class ApplauseStore implements ApplauseStorePort {
           );
         }
 
+        this.publishWeeklySnapshotFromFull(counts, parsed.periods.week, freshness);
         this.publishNewerFullRankingSnapshot(counts, parsed.periods, freshness);
 
         this.scheduleWeekBoundary();
@@ -2381,7 +2308,6 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private flushHiddenEpoch(trueUnload: boolean): void {
     this.clearSchedulerTimers();
-    this.clearRankingRefreshTimers();
     if (this.activeLongPressId !== undefined) {
       this.endLongPress(this.activeLongPressId);
     }
@@ -2419,7 +2345,6 @@ export class ApplauseStore implements ApplauseStorePort {
         this.expireQuotaIfNeeded(true);
         this.expireWeekState();
         this.scheduleDrain();
-        this.resumeRankingConsumers();
       }
     };
     const onPageHide = (event: PageTransitionEvent) => this.flushHiddenEpoch(!event.persisted);
@@ -2428,7 +2353,6 @@ export class ApplauseStore implements ApplauseStorePort {
       this.expireQuotaIfNeeded(true);
       this.expireWeekState();
       this.scheduleDrain();
-      this.resumeRankingConsumers();
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', onPageHide);
@@ -2438,7 +2362,6 @@ export class ApplauseStore implements ApplauseStorePort {
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
       this.clearSchedulerTimers();
-      this.clearRankingRefreshTimers();
       if (this.cooldownTimer) this.env.clearTimeout(this.cooldownTimer);
       this.cooldownTimer = undefined;
       if (this.weekBoundaryTimer) this.env.clearTimeout(this.weekBoundaryTimer);

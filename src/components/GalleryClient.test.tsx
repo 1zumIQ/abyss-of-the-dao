@@ -742,7 +742,7 @@ describe('GalleryClient', () => {
     });
   });
 
-  it('keeps weekly ordering independent from a full-ranking refresh during modal transitions', async () => {
+  it('freezes weekly ordering during a modal transition then applies the full-ranking week update', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=ranked');
     const initialCounts = new Map([
@@ -813,8 +813,8 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
     await waitFor(() => {
-      expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
-      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '乔梦玉|林若悠|韩立');
+      expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
+      expect(screen.getByTestId('modal-sequence')).toHaveAttribute('data-sequence', '林若悠|韩立|乔梦玉');
     });
   });
 

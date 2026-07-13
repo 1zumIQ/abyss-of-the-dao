@@ -33,6 +33,10 @@ function weeklyFetchCount(fetchMock: jest.Mock): number {
   return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings/weekly')).length;
 }
 
+function fullRankingFetchCount(fetchMock: jest.Mock): number {
+  return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings')).length;
+}
+
 function rankingResponses() {
   const periods = getBeijingPeriods(new Date(TIMESTAMP));
   const target = ACTIVE_APPLAUSE_CHARACTERS[0];
@@ -276,6 +280,30 @@ describe('ApplauseStatsPopover', () => {
     expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
     expect(parentEscape).not.toHaveBeenCalled();
+  });
+
+  it('requests full rankings on every open without polling while the Popover stays open', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const env = createEnvironment();
+    const fetchMock = env.fetch as jest.Mock;
+    render(
+      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
+        <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
+      </ApplauseProvider>,
+    );
+
+    const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
+    fireEvent.click(trigger);
+    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(1));
+    expect(fullRankingFetchCount(fetchMock)).toBe(1);
+
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(2));
   });
 
   it('switches between confirmed stats and transient like feedback without swallowing the like', async () => {
