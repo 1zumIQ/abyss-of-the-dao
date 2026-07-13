@@ -3,30 +3,18 @@ import { applauseHandlers, applauseMethodNotAllowed } from '../../../../../serve
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export function GET(request: Request) {
+function methodNotAllowed(request: Request) {
   return applauseMethodNotAllowed('write', request.method);
 }
 
-export function HEAD(request: Request) {
-  return applauseMethodNotAllowed('write', request.method);
-}
+export const GET = methodNotAllowed;
+export const HEAD = methodNotAllowed;
 
 export function POST(request: Request) {
   return applauseHandlers.post(request);
 }
 
-export function OPTIONS(request: Request) {
-  return applauseMethodNotAllowed('write', request.method);
-}
-
-export function PUT(request: Request) {
-  return applauseMethodNotAllowed('write', request.method);
-}
-
-export function PATCH(request: Request) {
-  return applauseMethodNotAllowed('write', request.method);
-}
-
-export function DELETE(request: Request) {
-  return applauseMethodNotAllowed('write', request.method);
-}
+export const OPTIONS = methodNotAllowed;
+export const PUT = methodNotAllowed;
+export const PATCH = methodNotAllowed;
+export const DELETE = methodNotAllowed;

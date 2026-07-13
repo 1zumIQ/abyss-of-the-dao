@@ -7,6 +7,12 @@ import {
   type ApplausePostRequest,
 } from '../../applause/contracts';
 import { getActiveApplauseCharacterById } from '../../applause/registry';
+import {
+  contentLengthExceedsLimit,
+  hasIdentityContentEncoding,
+  parseUtf8Json,
+  readBoundedRequestBody,
+} from '../request-body';
 
 const MAX_BODY_BYTES = 4096;
 const MAX_CHARACTERS_PER_BATCH = 50;
@@ -62,63 +68,20 @@ function isSupportedContentType(value: string | null): boolean {
   return true;
 }
 
-function isSupportedContentEncoding(value: string | null): boolean {
-  return value == null || value.trim().toLowerCase() === 'identity';
-}
-
-function contentLengthExceedsLimit(value: string | null): boolean {
-  if (!value || !/^\d+$/.test(value.trim())) return false;
-  try {
-    return BigInt(value.trim()) > BigInt(MAX_BODY_BYTES);
-  } catch {
-    return false;
-  }
-}
-
-async function readBoundedBody(request: Request): Promise<Uint8Array | 'too-large' | null> {
-  if (!request.body) return null;
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let byteLength = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      byteLength += value.byteLength;
-      if (byteLength > MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return 'too-large';
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (byteLength === 0) return null;
-  const body = new Uint8Array(byteLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
-}
-
 export async function parseApplausePostRequest(request: Request): Promise<ParsedApplausePostRequest> {
-  if (!isSupportedContentEncoding(request.headers.get('content-encoding'))) {
+  if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))) {
     return failure(415, 'UNSUPPORTED_MEDIA_TYPE');
   }
   if (!isSupportedContentType(request.headers.get('content-type'))) {
     return failure(415, 'UNSUPPORTED_MEDIA_TYPE');
   }
-  if (contentLengthExceedsLimit(request.headers.get('content-length'))) {
+  if (contentLengthExceedsLimit(request.headers.get('content-length'), MAX_BODY_BYTES)) {
     return failure(413, 'PAYLOAD_TOO_LARGE');
   }
 
   let body: Uint8Array | 'too-large' | null;
   try {
-    body = await readBoundedBody(request);
+    body = await readBoundedRequestBody(request, MAX_BODY_BYTES);
   } catch {
     return failure(400, 'INVALID_REQUEST');
   }
@@ -127,8 +90,7 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
 
   let parsed: unknown;
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(body);
-    parsed = JSON.parse(text) as unknown;
+    parsed = parseUtf8Json(body);
   } catch {
     return failure(400, 'INVALID_REQUEST');
   }

@@ -3,6 +3,10 @@ import { applauseHandlers, applauseMethodNotAllowed } from '../../../../../../se
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function methodNotAllowed(request: Request) {
+  return applauseMethodNotAllowed('rankings', request.method);
+}
+
 export function GET(request: Request) {
   return applauseHandlers.rankingsGet(request);
 }
@@ -11,22 +15,8 @@ export function HEAD(request: Request) {
   return applauseHandlers.rankingsGet(request, true);
 }
 
-export function POST(request: Request) {
-  return applauseMethodNotAllowed('rankings', request.method);
-}
-
-export function OPTIONS(request: Request) {
-  return applauseMethodNotAllowed('rankings', request.method);
-}
-
-export function PUT(request: Request) {
-  return applauseMethodNotAllowed('rankings', request.method);
-}
-
-export function PATCH(request: Request) {
-  return applauseMethodNotAllowed('rankings', request.method);
-}
-
-export function DELETE(request: Request) {
-  return applauseMethodNotAllowed('rankings', request.method);
-}
+export const POST = methodNotAllowed;
+export const OPTIONS = methodNotAllowed;
+export const PUT = methodNotAllowed;
+export const PATCH = methodNotAllowed;
+export const DELETE = methodNotAllowed;

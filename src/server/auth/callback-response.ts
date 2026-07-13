@@ -2,6 +2,7 @@ import 'server-only';
 
 import { NextResponse } from 'next/server';
 import {
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   type AuthResultMessage,
@@ -10,6 +11,16 @@ import type { DiscordOAuthRuntimeConfig } from './config';
 import type { OAuthState } from './oauth-state';
 import { AUTH_NO_STORE_HEADERS } from './response';
 
+type OAuthCallbackResult =
+  | { ok: true; grant?: string }
+  | { ok: false; error: 'cancelled' | 'failed' };
+
+type CallbackView = {
+  title: string;
+  description: string;
+  succeeded: boolean;
+};
+
 function safeJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</gu, '\\u003c')
@@ -17,48 +28,67 @@ function safeJson(value: unknown): string {
     .replace(/\u2029/gu, '\\u2029');
 }
 
-export function createOAuthCallbackResponse(
-  config: DiscordOAuthRuntimeConfig,
-  state: OAuthState,
-  result: { ok: true; grant?: string } | { ok: false; error: 'cancelled' | 'failed' },
-): NextResponse {
-  const message: AuthResultMessage = {
-    type: AUTH_POPUP_MESSAGE_TYPE,
-    ok: result.ok,
-    surface: state.surface,
-    ...(result.ok
-      ? (result.grant ? { grant: result.grant } : {})
-      : { error: result.error }),
-  };
-  const messageJson = safeJson(message);
-  const targetOriginJson = safeJson(config.authOrigin);
-  const returnToJson = safeJson(state.returnTo);
-  const storageKeyJson = safeJson(AUTH_SESSION_STORAGE_RESULT_KEY);
-  const popupScript = `
-    const message = ${messageJson};
-    const targetOrigin = ${targetOriginJson};
+function popupScript(message: AuthResultMessage, targetOrigin: string): string {
+  return `
+    const message = ${safeJson(message)};
     if (window.opener && !window.opener.closed) {
-      window.opener.postMessage(message, targetOrigin);
+      window.opener.postMessage(message, ${safeJson(targetOrigin)});
       window.close();
     }
     document.documentElement.dataset.complete = 'true';
   `;
-  const redirectScript = `
-    const message = ${messageJson};
-    try { window.sessionStorage.setItem(${storageKeyJson}, JSON.stringify(message)); } catch {}
-    window.location.replace(${returnToJson});
+}
+
+function redirectScript(message: AuthResultMessage, returnTo: string): string {
+  return `
+    try {
+      window.sessionStorage.setItem(
+        ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
+        JSON.stringify(${safeJson(message)}),
+      );
+    } catch {}
+    window.location.replace(${safeJson(returnTo)});
   `;
-  const succeeded = result.ok;
-  const title = succeeded ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '连接失败';
-  const description = state.mode === 'popup'
-    ? (state.surface === 'embed' ? '请返回 SillyTavern 继续使用。' : '窗口会自动关闭，你也可以返回原页面。')
-    : '正在返回原页面。';
+}
+
+function recoveryScript(message: AuthResultMessage, targetOrigin: string): string {
+  return `
+    const message = ${safeJson(message)};
+    const targetOrigin = ${safeJson(targetOrigin)};
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(message, targetOrigin);
+      window.close();
+    } else {
+      let returnTo = '/';
+      try {
+        window.sessionStorage.setItem(
+          ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
+          JSON.stringify(message),
+        );
+        const rawPending = window.sessionStorage.getItem(
+          ${safeJson(AUTH_PENDING_REDIRECT_STORAGE_KEY)},
+        );
+        const pending = rawPending ? JSON.parse(rawPending) : null;
+        if (pending && typeof pending.returnTo === 'string') {
+          const target = new URL(pending.returnTo, targetOrigin);
+          if (target.origin === targetOrigin && pending.returnTo.startsWith('/')) {
+            returnTo = target.pathname + target.search + target.hash;
+          }
+        }
+      } catch {}
+      window.location.replace(new URL(returnTo, targetOrigin).toString());
+    }
+    document.documentElement.dataset.complete = 'true';
+  `;
+}
+
+function renderCallbackPage(view: CallbackView, script: string): NextResponse {
   const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title}</title>
+  <title>${view.title}</title>
   <style>
     :root{color-scheme:dark;background:#171410;color:#f1e6cf;font-family:system-ui,sans-serif}
     body{min-height:100dvh;margin:0;display:grid;place-items:center;padding:1.5rem;box-sizing:border-box}
@@ -67,12 +97,12 @@ export function createOAuthCallbackResponse(
   </style>
 </head>
 <body>
-  <main><h1>${title}</h1><p>${description}</p></main>
-  <script>${state.mode === 'popup' ? popupScript : redirectScript}</script>
+  <main><h1>${view.title}</h1><p>${view.description}</p></main>
+  <script>${script}</script>
 </body>
 </html>`;
   return new NextResponse(html, {
-    status: succeeded ? 200 : 400,
+    status: view.succeeded ? 200 : 400,
     headers: {
       ...AUTH_NO_STORE_HEADERS,
       'Content-Type': 'text/html; charset=utf-8',
@@ -82,4 +112,37 @@ export function createOAuthCallbackResponse(
       'X-Frame-Options': 'DENY',
     },
   });
+}
+
+export function createOAuthCallbackResponse(
+  config: DiscordOAuthRuntimeConfig,
+  state: OAuthState,
+  result: OAuthCallbackResult,
+): NextResponse {
+  const message: AuthResultMessage = {
+    type: AUTH_POPUP_MESSAGE_TYPE,
+    surface: state.surface,
+    ...result,
+  };
+  const title = result.ok ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '连接失败';
+  const description = state.mode === 'popup'
+    ? (state.surface === 'embed' ? '请返回 SillyTavern 继续使用。' : '窗口会自动关闭，你也可以返回原页面。')
+    : '正在返回原页面。';
+  const script = state.mode === 'popup'
+    ? popupScript(message, config.authOrigin)
+    : redirectScript(message, state.returnTo);
+  return renderCallbackPage({ title, description, succeeded: result.ok }, script);
+}
+
+export function createOAuthRecoveryResponse(config: DiscordOAuthRuntimeConfig): NextResponse {
+  const message: AuthResultMessage = {
+    type: AUTH_POPUP_MESSAGE_TYPE,
+    ok: false,
+    error: 'failed',
+  };
+  return renderCallbackPage({
+    title: '连接失败',
+    description: '认证状态已失效，正在返回原页面。',
+    succeeded: false,
+  }, recoveryScript(message, config.authOrigin));
 }

@@ -6,19 +6,45 @@ import { AUTH_SESSION_TTL_SECONDS } from './session';
 
 type CookieResponse = Pick<NextResponse, 'cookies'>;
 
+type AuthCookieOptions = {
+  maxAge: number;
+  partitioned?: boolean;
+  sameSite: 'lax' | 'none';
+};
+
+function writeAuthCookie(
+  response: CookieResponse,
+  name: string,
+  value: string,
+  config: AuthSessionRuntimeConfig,
+  options: AuthCookieOptions,
+): void {
+  const expired = options.maxAge === 0;
+  response.cookies.set({
+    name,
+    value,
+    httpOnly: true,
+    secure: config.secureCookies,
+    sameSite: options.sameSite,
+    ...(options.partitioned && config.secureCookies ? { partitioned: true } : {}),
+    path: '/',
+    maxAge: options.maxAge,
+    ...(expired ? { expires: new Date(0) } : {}),
+  });
+}
+
+function sessionSameSite(config: AuthSessionRuntimeConfig): AuthCookieOptions['sameSite'] {
+  return config.secureCookies ? 'none' : 'lax';
+}
+
 export function setPrimarySessionCookie(
   response: CookieResponse,
   token: string,
   config: AuthSessionRuntimeConfig,
 ): void {
-  response.cookies.set({
-    name: config.primaryCookieName,
-    value: token,
-    httpOnly: true,
-    secure: config.secureCookies,
-    sameSite: config.secureCookies ? 'none' : 'lax',
-    path: '/',
+  writeAuthCookie(response, config.primaryCookieName, token, config, {
     maxAge: AUTH_SESSION_TTL_SECONDS,
+    sameSite: sessionSameSite(config),
   });
 }
 
@@ -27,15 +53,10 @@ export function setEmbedSessionCookie(
   token: string,
   config: AuthSessionRuntimeConfig,
 ): void {
-  response.cookies.set({
-    name: config.embedCookieName,
-    value: token,
-    httpOnly: true,
-    secure: config.secureCookies,
-    sameSite: config.secureCookies ? 'none' : 'lax',
-    partitioned: config.secureCookies,
-    path: '/',
+  writeAuthCookie(response, config.embedCookieName, token, config, {
     maxAge: AUTH_SESSION_TTL_SECONDS,
+    partitioned: true,
+    sameSite: sessionSameSite(config),
   });
 }
 
@@ -44,17 +65,12 @@ function expireCookie(
   name: string,
   config: AuthSessionRuntimeConfig,
   partitioned: boolean,
+  sameSite: AuthCookieOptions['sameSite'],
 ): void {
-  response.cookies.set({
-    name,
-    value: '',
-    httpOnly: true,
-    secure: config.secureCookies,
-    sameSite: config.secureCookies ? 'none' : 'lax',
-    partitioned: partitioned && config.secureCookies,
-    path: '/',
+  writeAuthCookie(response, name, '', config, {
     maxAge: 0,
-    expires: new Date(0),
+    partitioned,
+    sameSite,
   });
 }
 
@@ -62,8 +78,9 @@ export function clearSessionCookies(
   response: CookieResponse,
   config: AuthSessionRuntimeConfig,
 ): void {
-  expireCookie(response, config.primaryCookieName, config, false);
-  expireCookie(response, config.embedCookieName, config, true);
+  const sameSite = sessionSameSite(config);
+  expireCookie(response, config.primaryCookieName, config, false, sameSite);
+  expireCookie(response, config.embedCookieName, config, true, sameSite);
 }
 
 export function setOAuthStateCookie(
@@ -72,13 +89,8 @@ export function setOAuthStateCookie(
   value: string,
   config: AuthSessionRuntimeConfig,
 ): void {
-  response.cookies.set({
-    name,
-    value,
-    httpOnly: true,
-    secure: config.secureCookies,
+  writeAuthCookie(response, name, value, config, {
     sameSite: 'lax',
-    path: '/',
     maxAge: 10 * 60,
   });
 }
@@ -88,14 +100,5 @@ export function clearOAuthStateCookie(
   name: string,
   config: AuthSessionRuntimeConfig,
 ): void {
-  response.cookies.set({
-    name,
-    value: '',
-    httpOnly: true,
-    secure: config.secureCookies,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-    expires: new Date(0),
-  });
+  expireCookie(response, name, config, false, 'lax');
 }

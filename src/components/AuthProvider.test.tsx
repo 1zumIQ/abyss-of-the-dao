@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApplauseStore } from '../applause/client-store';
+import { APPLAUSE_AUTH_REQUIRED_EVENT } from '../applause/auth-events';
 import type { ApplauseStorePort } from '../applause/client-store-contract';
 import { APPLAUSE_QUOTA_POLICY } from '../applause/contracts';
 import { InertApplauseStore } from '../applause/inert-client-store';
@@ -10,7 +11,11 @@ import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider, useApplauseStore } from './ApplauseProvider';
 import { AuthProvider, useAuth } from './AuthProvider';
 import { ToastProvider } from './ToastProvider';
-import { AUTH_POPUP_MESSAGE_TYPE } from '../auth/contracts';
+import {
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_SESSION_STORAGE_RESULT_KEY,
+} from '../auth/contracts';
 
 let pathname = '/v52';
 
@@ -261,6 +266,62 @@ describe('AuthProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+      location: { replace: jest.fn() },
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        error: 'failed',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+
+    const toast = await screen.findByText('没能连接 Discord，请再试一次');
+    expect(toast).toHaveAttribute('role', 'status');
+    expect(toast).toHaveAttribute('data-tone', 'error');
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('restores an unrecoverable redirect callback on the original surface', async () => {
+    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
+      surface: 'settings',
+      returnTo: '/v52',
+    }));
+    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: false,
+      error: 'failed',
+    }));
+
+    renderProvider();
+
+    const toast = await screen.findByText('没能连接 Discord，请再试一次');
+    expect(toast).toHaveAttribute('data-tone', 'error');
+    expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
+  });
+
   it('activates the real applause store before loading the settings quota', async () => {
     let activeStore: ApplauseStorePort | undefined;
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -318,6 +379,25 @@ describe('AuthProvider', () => {
     } finally {
       channel.restore();
     }
+  });
+
+  it('uses the shared session transition when applause reports an expired login', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(AUTHENTICATED_SESSION));
+    const store = new InertApplauseStore();
+    const bindAuthSession = jest.spyOn(store, 'bindAuthSession');
+    renderProvider(store);
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    expect(await screen.findByText('道友')).toBeInTheDocument();
+
+    act(() => {
+      document.dispatchEvent(new CustomEvent(APPLAUSE_AUTH_REQUIRED_EVENT, {
+        detail: { reason: 'expired' },
+      }));
+    });
+
+    expect(await screen.findByRole('heading', { name: '登录已过期' })).toBeInTheDocument();
+    expect(bindAuthSession).toHaveBeenLastCalledWith(undefined);
   });
 
   it('checks auth only after an applause intent and opens the lightweight prompt', async () => {

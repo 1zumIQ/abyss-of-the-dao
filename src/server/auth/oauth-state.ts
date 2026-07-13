@@ -2,7 +2,12 @@ import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import type { AuthSurface, AuthWindowMode } from '../../auth/contracts';
+import {
+  isAuthSurface,
+  isAuthWindowMode,
+  type AuthSurface,
+  type AuthWindowMode,
+} from '../../auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from './config';
 
 export type OAuthState = {
@@ -75,8 +80,8 @@ export async function decryptOAuthState(
     || !/^[A-Za-z0-9_-]{32,64}$/u.test(state)
     || typeof verifier !== 'string'
     || !/^[A-Za-z0-9_-]{43,128}$/u.test(verifier)
-    || (surface !== 'settings' && surface !== 'prompt' && surface !== 'embed')
-    || (mode !== 'popup' && mode !== 'redirect')
+    || !isAuthSurface(surface)
+    || !isAuthWindowMode(mode)
     || typeof returnTo !== 'string'
     || normalizeAuthReturnTo(returnTo, config.authOrigin) !== returnTo
   ) throw new Error('Invalid OAuth state');

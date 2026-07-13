@@ -167,9 +167,7 @@ export function ApplauseButton({
     exitTimerRef.current = undefined;
   }, []);
 
-  const closeFeedback = useCallback(() => {
-    if (!openRef.current) return;
-    clearCloseTimer();
+  const beginFeedbackExit = useCallback(() => {
     clearExitTimer();
     openRef.current = false;
     setOpen(false);
@@ -177,7 +175,13 @@ export function ApplauseButton({
       exitTimerRef.current = undefined;
       setRendered(false);
     }, FEEDBACK_EXIT_MS);
-  }, [clearCloseTimer, clearExitTimer]);
+  }, [clearExitTimer]);
+
+  const closeFeedback = useCallback(() => {
+    if (!openRef.current) return;
+    clearCloseTimer();
+    beginFeedbackExit();
+  }, [beginFeedbackExit, clearCloseTimer]);
 
   const closeFeedbackImmediately = useCallback(() => {
     if (!openRef.current && !rendered) return;
@@ -192,15 +196,9 @@ export function ApplauseButton({
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = undefined;
-      clearExitTimer();
-      openRef.current = false;
-      setOpen(false);
-      exitTimerRef.current = window.setTimeout(() => {
-        exitTimerRef.current = undefined;
-        setRendered(false);
-      }, FEEDBACK_EXIT_MS);
+      beginFeedbackExit();
     }, FEEDBACK_AUTO_CLOSE_MS);
-  }, [clearCloseTimer, clearExitTimer]);
+  }, [beginFeedbackExit, clearCloseTimer]);
 
   const scheduleAnnouncement = useCallback((
     nextDisplay: ApplauseDisplayValue,

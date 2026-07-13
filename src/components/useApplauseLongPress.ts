@@ -91,6 +91,10 @@ function isActivationKey(key: string): key is KeyboardInput['key'] {
   return key === 'Enter' || key === ' ';
 }
 
+function stopModeForState(state: ApplauseHoldState): StopMode {
+  return state === 'active' ? 'flush' : 'cancel';
+}
+
 function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
   if (input?.kind !== 'pointer' || input.pointerType !== 'touch') return;
   try {
@@ -519,24 +523,38 @@ export function useApplauseLongPress({
     else stopGesture('cancel', true);
   }, [activateShortPress, clearActivationTimer, stopGesture]);
 
+  const releaseInput = useCallback(() => {
+    suppressNextClick();
+    if (stateRef.current === 'arming') requestShortPress();
+    else if (stateRef.current === 'active') stopGesture('flush', false);
+    else {
+      inputRef.current = undefined;
+      updateState('idle');
+    }
+  }, [requestShortPress, stopGesture, suppressNextClick, updateState]);
+
   useEffect(() => {
+    const stopCurrentGesture = (locked: boolean) => {
+      if (stateRef.current === 'idle') return;
+      stopGestureRef.current(stopModeForState(stateRef.current), locked);
+    };
     const onClaim = (event: Event) => {
       const detail = (event as CustomEvent<ApplauseLongPressClaimDetail>).detail;
       if (detail?.ownerId === ownerId || stateRef.current === 'idle') return;
-      stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+      stopCurrentGesture(true);
     };
     const onDocumentPointerDown = (event: PointerEvent) => {
       if (stateRef.current === 'idle' || event.composedPath().includes(triggerRef.current as EventTarget)) {
         return;
       }
-      stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+      stopCurrentGesture(true);
     };
     const onDocumentKeyDown = (event: KeyboardEvent) => {
       if (stateRef.current === 'idle') return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
-        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+        stopCurrentGesture(true);
         return;
       }
       if (
@@ -544,22 +562,22 @@ export function useApplauseLongPress({
         && event.target !== triggerRef.current
         && !event.repeat
       ) {
-        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+        stopCurrentGesture(true);
       }
     };
     const onBlur = () => {
       if (stateRef.current !== 'idle') {
-        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+        stopCurrentGesture(false);
       }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden' && stateRef.current !== 'idle') {
-        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+        stopCurrentGesture(false);
       }
     };
     const onPageHide = () => {
       if (stateRef.current !== 'idle') {
-        stopGestureRef.current(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+        stopCurrentGesture(false);
       }
     };
     document.addEventListener(APPLAUSE_LONG_PRESS_CLAIM_EVENT, onClaim);
@@ -622,20 +640,14 @@ export function useApplauseLongPress({
     event.stopPropagation();
     const input = inputRef.current;
     if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
-    suppressNextClick();
-    if (stateRef.current === 'arming') requestShortPress();
-    else if (stateRef.current === 'active') stopGesture('flush', false);
-    else {
-      inputRef.current = undefined;
-      updateState('idle');
-    }
-  }, [requestShortPress, stopGesture, suppressNextClick, updateState]);
+    releaseInput();
+  }, [releaseInput]);
 
   const onPointerCancel: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.stopPropagation();
     const input = inputRef.current;
     if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
-    stopGesture(stateRef.current === 'active' ? 'flush' : 'cancel', false);
+    stopGesture(stopModeForState(stateRef.current), false);
   }, [stopGesture]);
 
   const onLostPointerCapture: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
@@ -680,7 +692,7 @@ export function useApplauseLongPress({
       if (event.key === 'Escape' && stateRef.current !== 'idle') {
         event.preventDefault();
         event.stopPropagation();
-        stopGesture(stateRef.current === 'active' ? 'flush' : 'cancel', true);
+        stopGesture(stopModeForState(stateRef.current), true);
       }
       return;
     }
@@ -696,14 +708,8 @@ export function useApplauseLongPress({
     event.stopPropagation();
     const input = inputRef.current;
     if (input?.kind !== 'keyboard' || input.key !== event.key) return;
-    suppressNextClick();
-    if (stateRef.current === 'arming') requestShortPress();
-    else if (stateRef.current === 'active') stopGesture('flush', false);
-    else {
-      inputRef.current = undefined;
-      updateState('idle');
-    }
-  }, [requestShortPress, stopGesture, suppressNextClick, updateState]);
+    releaseInput();
+  }, [releaseInput]);
 
   const onClick: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.preventDefault();

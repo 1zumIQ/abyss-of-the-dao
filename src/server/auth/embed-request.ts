@@ -1,5 +1,12 @@
 import 'server-only';
 
+import {
+  contentLengthExceedsLimit,
+  hasIdentityContentEncoding,
+  parseUtf8Json,
+  readBoundedRequestBody,
+} from '../request-body';
+
 const MAX_EMBED_BOOTSTRAP_BODY_BYTES = 1024;
 
 export type EmbedBootstrapRequest =
@@ -11,47 +18,17 @@ function supportedJsonContentType(value: string | null): boolean {
   return /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu.test(value);
 }
 
-async function readBoundedBody(request: Request): Promise<Uint8Array | null | 'too-large'> {
-  if (!request.body) return null;
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > MAX_EMBED_BOOTSTRAP_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return 'too-large';
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (total === 0) return null;
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
-}
-
 export async function parseEmbedBootstrapRequest(request: Request): Promise<EmbedBootstrapRequest> {
   const contentLength = request.headers.get('content-length');
-  if (contentLength && /^\d+$/u.test(contentLength) && Number(contentLength) > MAX_EMBED_BOOTSTRAP_BODY_BYTES) {
+  if (contentLengthExceedsLimit(contentLength, MAX_EMBED_BOOTSTRAP_BODY_BYTES)) {
     return { ok: false };
   }
-  if (request.headers.get('content-encoding') && request.headers.get('content-encoding') !== 'identity') {
+  if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))) {
     return { ok: false };
   }
-  let body: Awaited<ReturnType<typeof readBoundedBody>>;
+  let body: Awaited<ReturnType<typeof readBoundedRequestBody>>;
   try {
-    body = await readBoundedBody(request);
+    body = await readBoundedRequestBody(request, MAX_EMBED_BOOTSTRAP_BODY_BYTES);
   } catch {
     return { ok: false };
   }
@@ -60,7 +37,7 @@ export async function parseEmbedBootstrapRequest(request: Request): Promise<Embe
   if (!supportedJsonContentType(request.headers.get('content-type'))) return { ok: false };
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+    value = parseUtf8Json(body);
   } catch {
     return { ok: false };
   }

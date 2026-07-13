@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHmac, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt, type JWTPayload } from 'jose';
-import type { AuthSessionResponse } from '../../auth/contracts';
+import { isAuthSessionKey, type AuthSessionResponse } from '../../auth/contracts';
 import type { AuthSessionRuntimeConfig } from './config';
 
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -103,7 +103,7 @@ export async function decryptDiscordSessionToken(
     avatarHash: payload.avatarHash === null ? null : stringClaim(payload, 'avatarHash'),
   };
   const sessionKey = stringClaim(payload, 'sessionKey') ?? '';
-  if (!validIdentity(identity) || !/^[A-Za-z0-9_-]{16,64}$/u.test(sessionKey)) {
+  if (!validIdentity(identity) || !isAuthSessionKey(sessionKey)) {
     throw new Error('Invalid session');
   }
   return {

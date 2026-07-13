@@ -1,12 +1,14 @@
 import { NextRequest } from 'next/server';
 import { clearOAuthStateCookie, setPrimarySessionCookie } from '@/server/auth/cookies';
-import { createOAuthCallbackResponse } from '@/server/auth/callback-response';
-import { isOAuthCallbackQueryValid } from '@/server/auth/callback-query';
+import {
+  createOAuthCallbackResponse,
+  createOAuthRecoveryResponse,
+} from '@/server/auth/callback-response';
+import { readOAuthCallbackContext } from '@/server/auth/callback-request';
 import { readDiscordOAuthRuntimeConfig } from '@/server/auth/config';
 import { exchangeDiscordCode } from '@/server/auth/discord';
 import { createEmbedGrant } from '@/server/auth/embed-grant';
-import { decryptOAuthState, oauthStateCookieName } from '@/server/auth/oauth-state';
-import { authJson, authServiceUnavailable } from '@/server/auth/response';
+import { authServiceUnavailable } from '@/server/auth/response';
 import { createDiscordSessionToken } from '@/server/auth/session';
 
 export const runtime = 'nodejs';
@@ -19,40 +21,25 @@ export async function GET(request: NextRequest) {
   } catch {
     return authServiceUnavailable();
   }
-  const params = request.nextUrl.searchParams;
-  const expectedCallbackQuery = new URL(config.callbackUrl).searchParams;
-  if (!isOAuthCallbackQueryValid(params, expectedCallbackQuery)) {
-    return authJson({ error: 'INVALID_OAUTH_RESPONSE' }, 400);
-  }
-  const stateValue = params.get('state');
-  if (!stateValue || !/^[A-Za-z0-9_-]{32,64}$/u.test(stateValue)) {
-    return authJson({ error: 'INVALID_OAUTH_RESPONSE' }, 400);
-  }
-  const cookieName = oauthStateCookieName(config, stateValue);
-  const stateToken = request.cookies.get(cookieName)?.value;
-  if (!stateToken) return authJson({ error: 'INVALID_OAUTH_RESPONSE' }, 400);
-  let state;
-  try {
-    state = await decryptOAuthState(stateToken, config);
-    if (state.state !== stateValue) throw new Error('OAuth state mismatch');
-  } catch {
-    return authJson({ error: 'INVALID_OAUTH_RESPONSE' }, 400);
-  }
+  const context = await readOAuthCallbackContext(request, config);
+  if (!context) return createOAuthRecoveryResponse(config);
+  const { cookieName, query, state } = context;
 
-  const error = params.get('error');
-  const code = params.get('code');
-  if (error || !code) {
+  if (query.kind !== 'success') {
     const response = createOAuthCallbackResponse(
       config,
       state,
-      { ok: false, error: error === 'access_denied' ? 'cancelled' : 'failed' },
+      {
+        ok: false,
+        error: query.kind === 'error' && query.error === 'access_denied' ? 'cancelled' : 'failed',
+      },
     );
     clearOAuthStateCookie(response, cookieName, config);
     return response;
   }
 
   try {
-    const identity = await exchangeDiscordCode(config, { code, verifier: state.verifier });
+    const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
     const created = await createDiscordSessionToken(identity, config);
     const grant = state.surface === 'embed'
       ? await createEmbedGrant(created.token, config)

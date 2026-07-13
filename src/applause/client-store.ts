@@ -41,6 +41,7 @@ import {
   type ApplauseQuotaSessionRecord,
   type ApplauseQuotaSnapshot,
 } from './quota';
+import { isAuthSessionKey } from '../auth/contracts';
 import type {
   ApplauseAuthority,
   ApplauseCharacterSnapshot,
@@ -421,6 +422,25 @@ export class ApplauseStore implements ApplauseStorePort {
     return held;
   }
 
+  private hasWriteSessionForCharacter(characterId: number): boolean {
+    return Boolean(
+      this.authSessionKey
+      && getActiveApplauseCharacterById(characterId)
+    );
+  }
+
+  private canWriteCharacter(characterId: number): boolean {
+    return this.hasWriteSessionForCharacter(characterId) && !this.isWriteDisabled();
+  }
+
+  private projectedCharacterCount(characterId: number): number {
+    const entry = this.entry(characterId);
+    return (currentButtonWeek(entry, this.env.monoNow())?.value ?? 0)
+      + entry.pending
+      + entry.inFlight
+      + this.heldLongPressForCharacter(characterId);
+  }
+
   private removeQuotaSession(): void {
     try {
       this.quotaStorage?.removeItem(APPLAUSE_QUOTA_STORAGE_KEY);
@@ -489,7 +509,7 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
-  private resetQuotaForAuthChange(notify: boolean): void {
+  private clearQuotaState(clearExpiredBoundary: boolean): void {
     this.clearQuotaResetTimer();
     this.quotaRequest = undefined;
     this.quotaRequestPromise = undefined;
@@ -499,7 +519,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.activeQuotaDayId = undefined;
     this.quotaResetAtEpochMs = undefined;
     this.quotaResetDeadlineMono = undefined;
-    this.expiredQuotaThroughDayId = undefined;
+    if (clearExpiredBoundary) this.expiredQuotaThroughDayId = undefined;
     this.hasReceivedLocalQuota = false;
     this.quotaPending = 0;
     this.quotaInFlight = 0;
@@ -507,6 +527,10 @@ export class ApplauseStore implements ApplauseStorePort {
     this.quotaSnapshotCache = undefined;
     this.globalSnapshotCache = undefined;
     this.characterSnapshotCache.clear();
+  }
+
+  private resetQuotaForAuthChange(notify: boolean): void {
+    this.clearQuotaState(true);
     if (notify) {
       this.notifyQuota();
       this.notifyGlobal();
@@ -514,7 +538,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   bindAuthSession = (sessionKey?: string): void => {
-    const normalized = sessionKey && /^[A-Za-z0-9_-]{16,64}$/u.test(sessionKey)
+    const normalized = isAuthSessionKey(sessionKey)
       ? sessionKey
       : undefined;
     if (normalized === this.authSessionKey) return;
@@ -579,22 +603,7 @@ export class ApplauseStore implements ApplauseStorePort {
     ) {
       this.expiredQuotaThroughDayId = this.activeQuotaDayId;
     }
-    this.clearQuotaResetTimer();
-    this.quotaRequest = undefined;
-    this.quotaRequestPromise = undefined;
-    this.localQuota = undefined;
-    this.localQuotaFresh = false;
-    this.broadcastQuota = undefined;
-    this.activeQuotaDayId = undefined;
-    this.quotaResetAtEpochMs = undefined;
-    this.quotaResetDeadlineMono = undefined;
-    this.hasReceivedLocalQuota = false;
-    this.quotaPending = 0;
-    this.quotaInFlight = 0;
-    this.removeQuotaSession();
-    this.quotaSnapshotCache = undefined;
-    this.globalSnapshotCache = undefined;
-    this.characterSnapshotCache.clear();
+    this.clearQuotaState(false);
     if (notify) {
       this.notifyQuota();
       if (availabilityChanged) this.notifyGlobal();
@@ -1834,17 +1843,9 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   applaud = (characterId: number): boolean => {
-    if (
-      !this.authSessionKey
-      || !getActiveApplauseCharacterById(characterId)
-      || this.isWriteDisabled()
-    ) return false;
+    if (!this.canWriteCharacter(characterId)) return false;
     const entry = this.entry(characterId);
-    const confirmedWeek = currentButtonWeek(entry, this.env.monoNow())?.value ?? 0;
-    const current = confirmedWeek
-      + entry.pending
-      + entry.inFlight
-      + this.heldLongPressForCharacter(characterId);
+    const current = this.projectedCharacterCount(characterId);
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
       this.emitNotice('点赞失败');
       return false;
@@ -1883,11 +1884,7 @@ export class ApplauseStore implements ApplauseStorePort {
     characterId: number,
     quotaPending: boolean,
   ): ApplauseLongPressSession | null => {
-    if (
-      !this.authSessionKey
-      || !getActiveApplauseCharacterById(characterId)
-      || this.isWriteDisabled()
-    ) return null;
+    if (!this.canWriteCharacter(characterId)) return null;
     if (this.activeLongPressId !== undefined) this.endLongPress(this.activeLongPressId);
     const quota = this.getQuotaSnapshot();
     this.longPressSequence += 1;
@@ -1988,20 +1985,16 @@ export class ApplauseStore implements ApplauseStorePort {
   ): ApplauseLongPressUpdate | null => {
     const session = this.longPressSessions.get(sessionId);
     if (
-      !this.authSessionKey
-      || !session
+      !session
       || session.ended
       || this.activeLongPressId !== sessionId
+      || !this.hasWriteSessionForCharacter(session.characterId)
     ) return null;
     if (!Number.isSafeInteger(count) || count <= 0 || this.isWriteDisabled()) {
       return this.longPressUpdate(session);
     }
     const entry = this.entry(session.characterId);
-    const confirmedWeek = currentButtonWeek(entry, this.env.monoNow())?.value ?? 0;
-    const current = confirmedWeek
-      + entry.pending
-      + entry.inFlight
-      + this.heldLongPressForCharacter(session.characterId);
+    const current = this.projectedCharacterCount(session.characterId);
     const safeRoom = Number.MAX_SAFE_INTEGER - current;
     const gestureRoom = session.limit - session.generated;
     const accepted = Math.min(count, safeRoom, gestureRoom);

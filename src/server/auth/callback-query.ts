@@ -1,20 +1,29 @@
 import 'server-only';
 
-const OAUTH_CALLBACK_PARAMETER_NAMES = new Set([
-  'code',
-  'state',
-  'error',
-  'error_description',
-  'error_uri',
-]);
+const STATE_PATTERN = /^[A-Za-z0-9_-]{32,64}$/u;
+const SINGLE_VALUE_PARAMETERS = ['state', 'code', 'error', 'error_description', 'error_uri'] as const;
 
-export function isOAuthCallbackQueryValid(
-  params: URLSearchParams,
-  expectedCallbackQuery: URLSearchParams,
-): boolean {
-  return ![...new Set(params.keys())].some((key) => {
-    if (OAUTH_CALLBACK_PARAMETER_NAMES.has(key)) return false;
-    const values = params.getAll(key);
-    return values.length !== 1 || expectedCallbackQuery.get(key) !== values[0];
-  });
+export type OAuthCallbackQuery =
+  | { kind: 'success'; state: string; code: string }
+  | { kind: 'error'; state: string; error: string }
+  | { kind: 'invalid'; state?: string };
+
+function singleValue(params: URLSearchParams, name: string): string | undefined {
+  const values = params.getAll(name);
+  return values.length === 1 ? values[0] : undefined;
+}
+
+export function parseOAuthCallbackQuery(params: URLSearchParams): OAuthCallbackQuery {
+  const state = singleValue(params, 'state');
+  const recoverableState = state && STATE_PATTERN.test(state) ? state : undefined;
+  if (
+    !recoverableState
+    || SINGLE_VALUE_PARAMETERS.some((name) => params.getAll(name).length > 1)
+  ) return { kind: 'invalid', ...(recoverableState ? { state: recoverableState } : {}) };
+
+  const code = singleValue(params, 'code');
+  const error = singleValue(params, 'error');
+  if (code && !error) return { kind: 'success', state: recoverableState, code };
+  if (error && !code) return { kind: 'error', state: recoverableState, error };
+  return { kind: 'invalid', state: recoverableState };
 }
