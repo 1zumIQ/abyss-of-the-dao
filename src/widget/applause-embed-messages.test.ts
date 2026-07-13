@@ -36,6 +36,7 @@ describe('applause embed messages', () => {
     expect(state.payload).toEqual({ busy: false, disabled: false, holdState: 'idle' });
     expect(action.payload).toEqual({ count: 2, continuous: true });
     expect(feedback.payload.presentation?.currentText).toBe('+1');
+    expect(error.payload.code).toBe('embed-error');
   });
 
   it('rejects spoofed or malformed messages', () => {

@@ -171,6 +171,7 @@ export function ApplauseControl({
   onAction,
   onFeedbackPresentationChange,
   onStateChange,
+  announceFeedback = true,
   renderFeedback = true,
   renderTrigger,
 }: {
@@ -178,6 +179,7 @@ export function ApplauseControl({
   onAction?: (count: number, continuous: boolean) => void;
   onFeedbackPresentationChange?: (presentation: ApplauseFeedbackPresentation | null) => void;
   onStateChange?: (state: ApplauseControlState) => void;
+  announceFeedback?: boolean;
   renderFeedback?: boolean;
   renderTrigger: (state: ApplauseTriggerRenderState) => ReactNode;
 }) {
@@ -254,6 +256,7 @@ export function ApplauseControl({
     nextDisplay: ApplauseDisplayValue,
     nextQuota = quotaRef.current,
   ) => {
+    if (!announceFeedback) return;
     if (announcementTimerRef.current !== undefined) {
       window.clearTimeout(announcementTimerRef.current);
     }
@@ -261,7 +264,7 @@ export function ApplauseControl({
       announcementTimerRef.current = undefined;
       announceApplauseFeedback(formatApplauseAnnouncement(nextDisplay, nextQuota));
     }, ANNOUNCEMENT_DEBOUNCE_MS);
-  }, []);
+  }, [announceFeedback]);
 
   useLayoutEffect(() => {
     if (characterIdRef.current !== character.id) {
@@ -346,8 +349,10 @@ export function ApplauseControl({
     longPressSettlingRef.current = false;
     setLongPressSettling(false);
     clearCloseTimer();
-    announceApplauseFeedback(`已开始为 ${character.name} 连续点赞`);
-  }, [character.name, clearCloseTimer]);
+    if (announceFeedback) {
+      announceApplauseFeedback(`已开始为 ${character.name} 连续点赞`);
+    }
+  }, [announceFeedback, character.name, clearCloseTimer]);
 
   const handleLongPressStop = useCallback((_completed: boolean) => {
     longPressActiveRef.current = false;
