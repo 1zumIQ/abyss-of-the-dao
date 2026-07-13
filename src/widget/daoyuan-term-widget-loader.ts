@@ -1,6 +1,7 @@
 import {
   createTavernBridgeFromWindow,
   findAccessibleParentTavernWindow,
+  injectWindowModule,
   installTavernBridge,
   runtimeModuleUrlFor,
 } from './daoyuan-term-widget-loader-helpers';
@@ -32,23 +33,8 @@ async function installRuntimeInParent(parentWindow: Window, runtimeUrl: string):
     return;
   }
 
-  await injectParentModule(parentWindow, `
+  await injectWindowModule(parentWindow, `
     import * as runtime from ${JSON.stringify(runtimeUrl)};
     await runtime.autoInstall?.();
   `);
-}
-
-function injectParentModule(parentWindow: Window, source: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const script = parentWindow.document.createElement('script');
-    script.type = 'module';
-    script.textContent = source;
-    script.addEventListener('load', () => resolve(), { once: true });
-    script.addEventListener('error', () => reject(new Error('Failed to load DaoYuan term widget runtime.')), {
-      once: true,
-    });
-    (parentWindow.document.head ?? parentWindow.document.documentElement).append(script);
-
-    queueMicrotask(resolve);
-  });
 }

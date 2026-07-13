@@ -234,6 +234,39 @@ html:has(.c-embed-modal-root) body {
   background: transparent;
 }
 
+html[data-embed="applause"],
+html[data-embed="applause"] body {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+html[data-embed="applause"] body {
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.c-applause-embed {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+.c-applause-embed__trigger {
+  appearance: none;
+  background: transparent;
+  block-size: 100%;
+  border: 0;
+  border-radius: 0;
+  color: transparent;
+  display: block;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+}
+
 .c-embed-modal-root {
   display: contents;
 }

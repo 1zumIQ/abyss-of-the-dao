@@ -68,6 +68,8 @@ export type ScriptReleaseManifest = {
     loaderMin: 'daoyuan-term-widget.min.js';
     runtime: 'daoyuan-term-widget.runtime.js';
     runtimeMin: 'daoyuan-term-widget.runtime.min.js';
+    applause?: 'daoyuan-applause.js';
+    applauseMin?: 'daoyuan-applause.min.js';
     termIndexLatest: 'term-index/latest.json';
     termIndexes: string[];
   };
@@ -109,6 +111,8 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
     loaderMinBundle: path.join(channelRoot, 'daoyuan-term-widget.min.js'),
     runtimeBundle: path.join(channelRoot, 'daoyuan-term-widget.runtime.js'),
     runtimeMinBundle: path.join(channelRoot, 'daoyuan-term-widget.runtime.min.js'),
+    applauseBundle: path.join(channelRoot, 'daoyuan-applause.js'),
+    applauseMinBundle: path.join(channelRoot, 'daoyuan-applause.min.js'),
     manifest: path.join(channelRoot, 'manifest.json'),
   };
 }
@@ -180,10 +184,17 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
 
   if (options.bundleWidget !== false) {
     const build = options.bundleBuilder ?? (await import('esbuild')).build;
-    await buildWidgetBundle(build, 'src/widget/daoyuan-term-widget.ts', paths.runtimeBundle, false);
-    await buildWidgetBundle(build, 'src/widget/daoyuan-term-widget.ts', paths.runtimeMinBundle, true);
-    await buildWidgetBundle(build, 'src/widget/daoyuan-term-widget-loader.ts', paths.loaderBundle, false);
-    await buildWidgetBundle(build, 'src/widget/daoyuan-term-widget-loader.ts', paths.loaderMinBundle, true);
+    const bundles = [
+      ['src/widget/daoyuan-term-widget.ts', paths.runtimeBundle, false],
+      ['src/widget/daoyuan-term-widget.ts', paths.runtimeMinBundle, true],
+      ['src/widget/daoyuan-term-widget-loader.ts', paths.loaderBundle, false],
+      ['src/widget/daoyuan-term-widget-loader.ts', paths.loaderMinBundle, true],
+      ['src/widget/daoyuan-applause.ts', paths.applauseBundle, false],
+      ['src/widget/daoyuan-applause.ts', paths.applauseMinBundle, true],
+    ] as const;
+    for (const [entryPoint, outfile, minify] of bundles) {
+      await buildWidgetBundle(build, entryPoint, outfile, minify);
+    }
   }
 
   const manifest = createScriptReleaseManifest({
@@ -249,6 +260,8 @@ export function createScriptReleaseManifest({
       loaderMin: 'daoyuan-term-widget.min.js',
       runtime: 'daoyuan-term-widget.runtime.js',
       runtimeMin: 'daoyuan-term-widget.runtime.min.js',
+      applause: 'daoyuan-applause.js',
+      applauseMin: 'daoyuan-applause.min.js',
       termIndexLatest: 'term-index/latest.json',
       termIndexes: CONCRETE_VERSION_KEYS.map((version) => `term-index/${version}.json`),
     },

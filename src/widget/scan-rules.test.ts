@@ -31,6 +31,7 @@ describe('scan rules', () => {
       </main>
       <div data-daoyuan-term-ignore><span id="ignored-child">林雪</span></div>
       <dao-term id="existing-term">林雪</dao-term>
+      <daoyuan-applause><span id="applause-visual">点赞</span></daoyuan-applause>
     `;
 
     const compiled = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
@@ -44,6 +45,7 @@ describe('scan rules', () => {
     expect(rootMatches).toEqual(['.mes_text']);
     expect(compiled.shouldSkipClosestAncestor(document.querySelector('#existing-term')!, document.body)).toBe(true);
     expect(compiled.shouldSkipClosestAncestor(document.querySelector('#ignored-child')!, document.body)).toBe(true);
+    expect(compiled.shouldSkipClosestAncestor(document.querySelector('#applause-visual')!, document.body)).toBe(true);
   });
 
   it('keeps the optimized default skip predicate equivalent to the declared rules', () => {
