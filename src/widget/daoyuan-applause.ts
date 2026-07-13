@@ -1,5 +1,10 @@
 import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import {
+  DEFAULT_VERSION_KEY,
+  normalizeVersionKey,
+  type VersionKey,
+} from '../config/versions';
+import {
   isApplauseEmbedMessage,
   type ApplauseEmbedMessage,
   type ApplauseEmbedState,
@@ -12,7 +17,6 @@ import {
 export const DAOYUAN_APPLAUSE_TAG = 'daoyuan-applause';
 
 const DEFAULT_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
-const DEFAULT_VERSION = 'v52';
 const SANDBOX_TOKENS = [
   'allow-scripts',
   'allow-same-origin',
@@ -411,10 +415,11 @@ export function registerDaoyuanApplauseElement(): void {
     }
 
     private createDetail(): ApplauseElementDetail {
+      const config = resolveConfig(this);
       return {
-        appOrigin: resolveConfig(this).appOrigin,
-        characterId: this.getAttribute('character-id') ?? undefined,
-        version: this.getAttribute('version') ?? DEFAULT_VERSION,
+        appOrigin: config.appOrigin,
+        characterId: config.characterId,
+        version: config.version,
       };
     }
 
@@ -603,7 +608,7 @@ function handleWindowMessage(event: MessageEvent<unknown>): void {
 function resolveConfig(element: HTMLElement): {
   appOrigin: string;
   characterId?: string;
-  version: string;
+  version: VersionKey;
 } {
   const appOrigin = normalizeOrigin(
     element.getAttribute('app-origin')
@@ -611,10 +616,7 @@ function resolveConfig(element: HTMLElement): {
       ?? DEFAULT_APP_ORIGIN,
   ) ?? DEFAULT_APP_ORIGIN;
   const characterId = element.getAttribute('character-id')?.trim() || undefined;
-  const versionValue = element.getAttribute('version')?.trim().toLowerCase();
-  const version = /^v(?:49|50|51|52)$/.test(versionValue ?? '')
-    ? versionValue ?? DEFAULT_VERSION
-    : DEFAULT_VERSION;
+  const version = normalizeVersionKey(element.getAttribute('version')) ?? DEFAULT_VERSION_KEY;
 
   return {
     appOrigin,

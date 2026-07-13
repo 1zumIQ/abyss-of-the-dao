@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { CONCRETE_VERSION_KEYS, DEFAULT_VERSION_KEY } from '../config/versions';
 import {
   createApplauseEmbedFeedbackMessage,
   createApplauseEmbedOverlayMessage,
@@ -38,6 +39,38 @@ describe('daoyuan applause web component', () => {
     expect(element?.querySelector('.host-visual')?.textContent).toBe('👏');
     expect(element?.hasAttribute('data-daoyuan-term-ignore')).toBe(true);
     expect(customElements.get('daoyuan-applause-count')).toBeUndefined();
+  });
+
+  it.each(CONCRETE_VERSION_KEYS)('accepts registered version %s', (version) => {
+    document.body.innerHTML = `
+      <${DAOYUAN_APPLAUSE_TAG}
+        character-id="2"
+        version="${version}"
+        app-origin="https://preview.daoyuan.example"
+      ></${DAOYUAN_APPLAUSE_TAG}>
+    `;
+
+    const iframe = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)
+      ?.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
+
+    expect(new URL(iframe?.src ?? 'https://invalid.example').pathname)
+      .toBe(`/embed/applause/${version}`);
+  });
+
+  it('uses the repository default for an unknown version', () => {
+    document.body.innerHTML = `
+      <${DAOYUAN_APPLAUSE_TAG}
+        character-id="2"
+        version="v999"
+        app-origin="https://preview.daoyuan.example"
+      ></${DAOYUAN_APPLAUSE_TAG}>
+    `;
+
+    const iframe = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)
+      ?.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
+
+    expect(new URL(iframe?.src ?? 'https://invalid.example').pathname)
+      .toBe(`/embed/applause/${DEFAULT_VERSION_KEY}`);
   });
 
   it('mirrors iframe interaction state to attributes and a composed event', () => {

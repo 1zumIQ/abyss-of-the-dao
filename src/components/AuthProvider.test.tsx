@@ -387,14 +387,24 @@ describe('AuthProvider', () => {
     });
     const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
     Reflect.deleteProperty(globalThis, 'BroadcastChannel');
-    jest.spyOn(window, 'open').mockReturnValue(null);
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
     renderProvider();
 
     try {
       await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
       await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
-      expect(await screen.findByText(/正在等待授权结果/u)).toBeInTheDocument();
+      expect(popup.focus).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(1);
+
+      // The embed callback closes even when neither opener nor BroadcastChannel
+      // can deliver a result, which releases the existing session polling path.
+      popup.closed = true;
+
       await waitFor(() => {
         expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
       }, { timeout: 4_000 });

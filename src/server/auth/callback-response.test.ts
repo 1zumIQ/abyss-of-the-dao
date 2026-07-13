@@ -30,7 +30,7 @@ describe('OAuth callback recovery response', () => {
     expect(html).not.toContain('INVALID_OAUTH_RESPONSE');
   });
 
-  it('publishes popup results through the same-origin channel when opener is unavailable', async () => {
+  it('closes embed popups so Storage Access polling can recover without a result channel', async () => {
     const response = createOAuthCallbackResponse(CONFIG, {
       state: 'a'.repeat(32),
       verifier: 'v'.repeat(48),
@@ -45,7 +45,24 @@ describe('OAuth callback recovery response', () => {
     expect(html).toContain('daoyuan:auth-result-channel:v1');
     expect(html).toContain('b'.repeat(32));
     expect(html).toContain('setTimeout(() => channel.close(), 150)');
+    expect(html).toContain('const closeForSessionFallback = true');
+    expect(html).toContain('if (delivered || closeForSessionFallback)');
     expect(html).toContain('setTimeout(() => window.close(), 150)');
     expect(html).toContain('window.close()');
+  });
+
+  it('keeps main-site popup results visible when no return channel succeeds', async () => {
+    const response = createOAuthCallbackResponse(CONFIG, {
+      state: 'a'.repeat(32),
+      verifier: 'v'.repeat(48),
+      surface: 'settings',
+      mode: 'popup',
+      returnTo: '/v52',
+      requestId: 'b'.repeat(32),
+    }, { ok: false, error: 'failed' });
+    const html = await response.text();
+
+    expect(html).toContain('const closeForSessionFallback = false');
+    expect(html).toContain('if (delivered || closeForSessionFallback)');
   });
 });
