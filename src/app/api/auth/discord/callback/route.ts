@@ -19,7 +19,13 @@ export async function GET(request: NextRequest) {
     return authServiceUnavailable();
   }
   const params = request.nextUrl.searchParams;
-  if ([...params.keys()].some((key) => !['code', 'state', 'error', 'error_description'].includes(key))) {
+  const expectedCallbackQuery = new URL(config.callbackUrl).searchParams;
+  const oauthParameterNames = new Set(['code', 'state', 'error', 'error_description']);
+  if ([...new Set(params.keys())].some((key) => {
+    if (oauthParameterNames.has(key)) return false;
+    const values = params.getAll(key);
+    return values.length !== 1 || expectedCallbackQuery.get(key) !== values[0];
+  })) {
     return authJson({ error: 'INVALID_OAUTH_RESPONSE' }, 400);
   }
   const stateValue = params.get('state');
