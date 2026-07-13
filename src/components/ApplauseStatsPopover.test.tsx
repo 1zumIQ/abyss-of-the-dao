@@ -106,6 +106,12 @@ function createEnvironment(
   };
 }
 
+function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
+  const store = new ApplauseStore(env);
+  store.bindAuthSession('test_auth_session_key_1234');
+  return store;
+}
+
 describe('ApplauseStatsPopover', () => {
   it('does not own weekly ranking reads on mount or remount after full-chain freshness expires', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
@@ -133,7 +139,7 @@ describe('ApplauseStatsPopover', () => {
       setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
       clearTimeout: () => undefined,
     };
-    const store = new ApplauseStore(env);
+    const store = authenticatedStore(env);
     await act(async () => {
       await store.ensureWeeklyRanking();
     });
@@ -171,7 +177,7 @@ describe('ApplauseStatsPopover', () => {
       resolveWeekly = resolve;
     })) as unknown as typeof fetch);
     render(
-      <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
@@ -197,7 +203,7 @@ describe('ApplauseStatsPopover', () => {
       throw new TypeError('network unavailable');
     }) as unknown as typeof fetch);
     render(
-      <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
@@ -216,7 +222,7 @@ describe('ApplauseStatsPopover', () => {
     const parentEscape = jest.fn();
     const env = createEnvironment();
     render(
-      <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
         <div onKeyDown={parentEscape}>
           <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
@@ -275,7 +281,7 @@ describe('ApplauseStatsPopover', () => {
   it('switches between confirmed stats and transient like feedback without swallowing the like', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     render(
-      <ApplauseProvider store={new ApplauseStore(createEnvironment())} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseButton character={{ id: character.characterId, name: character.name }} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
@@ -305,7 +311,7 @@ describe('ApplauseStatsPopover', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const shareAction = jest.fn();
     render(
-      <ApplauseProvider store={new ApplauseStore(createEnvironment())} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
         <div className="c-character-detail__hero-actions">
           <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
@@ -338,7 +344,7 @@ describe('ApplauseStatsPopover', () => {
       throw new TypeError('network unavailable');
     }) as unknown as typeof fetch);
     render(
-      <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
         <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
       </ApplauseProvider>,
@@ -360,7 +366,7 @@ describe('ApplauseStatsPopover', () => {
     let monoNow = 0;
     const env = createEnvironment();
     env.monoNow = () => monoNow;
-    const store = new ApplauseStore(env);
+    const store = authenticatedStore(env);
     const renderUi = () => (
       <ApplauseProvider store={store} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />

@@ -61,6 +61,7 @@ function writePost(
 function runtime(options: {
   repository?: Partial<ApplauseRepository>;
   rankingSnapshots?: Partial<ApplauseRankingSnapshots>;
+  authenticateAccount?: ApplauseRuntimeServices['authenticateAccount'];
 } = {}): ApplauseRuntimeServices {
   const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
   const repository: ApplauseRepository = {
@@ -103,7 +104,7 @@ function runtime(options: {
       ipHmacSecret: new Uint8Array(32),
     },
     identifySource: () => ({ identifier: 'source', unknown: false }),
-    identifyFingerprint: () => ({ identifier: 'fingerprint', unknown: false }),
+    authenticateAccount: options.authenticateAccount ?? (async () => ({ identifier: 'account' })),
     repository,
     rankingSnapshots: {
       readWeekly: rankingSnapshots.readWeekly.bind(rankingSnapshots),
@@ -258,11 +259,11 @@ describe('applause API handlers', () => {
 
   it('returns a header-only private quota snapshot and shares it with HEAD', async () => {
     const readQuota = jest.fn(async () => QUOTA);
-    const identifyFingerprint = jest.fn(() => ({ identifier: 'fingerprint', unknown: false }));
+    const authenticateAccount = jest.fn(async () => ({ identifier: 'account' }));
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => ({
         ...runtime({ repository: { readQuota } }),
-        identifyFingerprint,
+        authenticateAccount,
       }),
     });
     const requestHeaders = {
@@ -285,8 +286,10 @@ describe('applause API handlers', () => {
       await expect(item.text()).resolves.toBe('');
     }
     expect(readQuota).toHaveBeenCalledTimes(2);
-    expect(readQuota).toHaveBeenCalledWith('fingerprint');
-    expect(identifyFingerprint).toHaveBeenCalledWith('203.0.113.7', 't13d1516h2_example');
+    expect(readQuota).toHaveBeenCalledWith('account');
+    expect(authenticateAccount).toHaveBeenCalledTimes(2);
+    expect(authenticateAccount).toHaveBeenNthCalledWith(1, expect.any(Request));
+    expect(authenticateAccount).toHaveBeenNthCalledWith(2, expect.any(Request));
   });
 
   it('rejects quota query parameters before runtime initialization', async () => {
@@ -297,12 +300,44 @@ describe('applause API handlers', () => {
     expect(getRuntimeServices).not.toHaveBeenCalled();
   });
 
-  it('rejects an invalid POST before initializing Redis', async () => {
-    const getRuntimeServices = jest.fn(() => runtime());
-    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
+  it('rejects an invalid POST after authentication but before a Redis write', async () => {
+    const apply = jest.fn(runtime().repository.apply);
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ repository: { apply } }),
+      now: () => NOW,
+    });
     const response = await handlers.post(writePost(JSON.stringify({ schemaVersion: 1, increments: [] })));
     expect(response.status).toBe(400);
-    expect(getRuntimeServices).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('requires an account for quota and writes without touching Redis', async () => {
+    const readQuota = jest.fn(async () => QUOTA);
+    const apply = jest.fn(runtime().repository.apply);
+    const services = runtime({
+      repository: { readQuota, apply },
+      authenticateAccount: async () => null,
+    });
+    const handlers = createApplauseHandlers({ getRuntimeServices: () => services, now: () => NOW });
+    const quota = await handlers.quotaGet(new Request(QUOTA_URL));
+    const head = await handlers.quotaGet(new Request(QUOTA_URL, { method: 'HEAD' }), true);
+    const post = await handlers.post(writePost(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }],
+    })));
+
+    for (const response of [quota, post]) {
+      expect(response.status).toBe(401);
+      await expect(response.json()).resolves.toEqual({
+        schemaVersion: 1,
+        error: { code: 'UNAUTHORIZED', message: '请先使用 Discord 登录' },
+      });
+      expect(response.headers.get('RateLimit')).toBeNull();
+    }
+    expect(head.status).toBe(401);
+    await expect(head.text()).resolves.toBe('');
+    expect(readQuota).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it('rejects missing or foreign Origin before body parse and Redis', async () => {
@@ -362,7 +397,7 @@ describe('applause API handlers', () => {
     expect(apply.mock.calls[0][2]).toEqual({
       sourceIdentifier: 'source',
       sourceUnknown: false,
-      fingerprintIdentifier: 'fingerprint',
+      accountIdentifier: 'account',
     });
   });
 
@@ -413,13 +448,13 @@ describe('applause API handlers', () => {
     }));
   });
 
-  it('returns the authoritative daily quota on fingerprint rejection only', async () => {
+  it('returns the authoritative daily quota on account rejection only', async () => {
     const exhausted = { ...QUOTA, appliedDelta: 210 };
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
         repository: {
-          apply: async () => ({ kind: 'fingerprint-rate-limited', quota: exhausted }),
+          apply: async () => ({ kind: 'account-rate-limited', quota: exhausted }),
         },
       }),
       now: () => NOW,

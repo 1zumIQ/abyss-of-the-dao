@@ -39,6 +39,11 @@ const runtimeSourceFiles = gitFiles(['src']).filter((file) => {
   if (file.endsWith('.test.ts') || file.endsWith('.test.tsx')) return false;
   return /\.(ts|tsx)$/.test(file);
 });
+const runtimeLocationReplaceAllowlist = new Set([
+  // OAuth current-tab mode returns to a strictly normalized same-origin path.
+  // This is not the retired raw HTML share-landing redirect.
+  'src/server/auth/callback-response.ts',
+]);
 const legacyClientModalPatterns = [
   new RegExp(`\\bmodal${'CharacterData'}\\b`),
   new RegExp(`\\bload${'Modal'}CharacterByName\\b`),
@@ -104,7 +109,9 @@ describe('runtime boundary safety', () => {
   it('does not reintroduce raw HTML share redirects or client share landing controllers', () => {
     for (const file of runtimeSourceFiles) {
       const source = readFileSync(join(root, file), 'utf8');
-      expect(source).not.toContain('window.location.replace');
+      if (!runtimeLocationReplaceAllowlist.has(file)) {
+        expect(source).not.toContain('window.location.replace');
+      }
       expect(source).not.toContain('ShareLandingController');
       expect(source).not.toContain('shareLandingRoute');
       expect(source).not.toContain('createShareHandlers');

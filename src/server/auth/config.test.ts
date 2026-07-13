@@ -1,0 +1,59 @@
+import {
+  AuthConfigError,
+  readAuthSessionRuntimeConfig,
+  readDiscordOAuthRuntimeConfig,
+} from './config';
+
+const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
+const ACCOUNT_SECRET = Buffer.alloc(32, 7).toString('base64');
+
+function baseEnv(overrides: Record<string, string | undefined> = {}) {
+  return {
+    VERCEL_ENV: 'development',
+    DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
+    DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET: ACCOUNT_SECRET,
+    DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
+    DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
+    DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-secret',
+    ...overrides,
+  };
+}
+
+describe('authentication runtime config', () => {
+  it('uses isolated secure cookie names outside development', () => {
+    const config = readDiscordOAuthRuntimeConfig(baseEnv({
+      VERCEL_ENV: 'production',
+      DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com',
+    }));
+    expect(config).toMatchObject({
+      environment: 'production',
+      authOrigin: 'https://daoyuan.mayuworld.com',
+      callbackUrl: 'https://daoyuan.mayuworld.com/api/auth/discord/callback',
+      primaryCookieName: '__Host-daoyuan-session',
+      embedCookieName: '__Host-daoyuan-embed-session',
+      secureCookies: true,
+    });
+  });
+
+  it('uses explicit loopback development cookies without Secure', () => {
+    expect(readAuthSessionRuntimeConfig(baseEnv())).toMatchObject({
+      environment: 'development',
+      primaryCookieName: 'daoyuan-session-development',
+      embedCookieName: 'daoyuan-embed-session-development',
+      secureCookies: false,
+    });
+  });
+
+  it.each([
+    { DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com/path' },
+    { DAOYUAN_AUTH_ORIGIN: 'https://user@daoyuan.mayuworld.com' },
+    { VERCEL_ENV: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
+    { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(31).toString('base64') },
+    { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(33).toString('base64') },
+    { DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET: 'not-base64' },
+    { DAOYUAN_DISCORD_CLIENT_ID: 'client' },
+    { DAOYUAN_DISCORD_CLIENT_SECRET: '' },
+  ])('fails closed for invalid config %#', (override) => {
+    expect(() => readDiscordOAuthRuntimeConfig(baseEnv(override))).toThrow(AuthConfigError);
+  });
+});

@@ -3,8 +3,9 @@ import 'server-only';
 import { Redis } from '@upstash/redis';
 import { getCache } from '@vercel/functions';
 import { after } from 'next/server';
+import { readAuthSessionRuntimeConfig } from '../auth/config';
+import { getApplauseAccountIdentifier, readRequestSession } from '../auth/session';
 import {
-  getApplauseFingerprintIdentifier,
   getApplauseSourceIdentifier,
   readApplauseRuntimeConfig,
   type ApplauseRuntimeConfig,
@@ -28,10 +29,7 @@ export type ApplauseRuntimeServices = {
   repository: ApplauseRepository;
   rankingSnapshots: ApplauseRankingSnapshots;
   identifySource(header: string | null): { identifier: string; unknown: boolean };
-  identifyFingerprint(
-    ipHeader: string | null,
-    ja4Header: string | null,
-  ): { identifier: string; unknown: boolean };
+  authenticateAccount(request: Request): Promise<{ identifier: string } | null>;
 };
 
 let cachedServices: ApplauseRuntimeServices | undefined;
@@ -89,8 +87,12 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
     identifySource(header) {
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);
     },
-    identifyFingerprint(ipHeader, ja4Header) {
-      return getApplauseFingerprintIdentifier(ipHeader, ja4Header, config.ipHmacSecret);
+    async authenticateAccount(request) {
+      const authConfig = readAuthSessionRuntimeConfig();
+      const requestSession = await readRequestSession(request, authConfig);
+      return requestSession
+        ? { identifier: getApplauseAccountIdentifier(requestSession.session.id, authConfig) }
+        : null;
     },
   };
   cachedSignature = signature;

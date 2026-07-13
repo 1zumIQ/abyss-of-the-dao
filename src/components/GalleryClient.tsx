@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, History, Menu, Sparkles, X } from 'lucide-react';
+import { BookOpen, History, Menu, Settings, Sparkles, X } from 'lucide-react';
 import { ActionDrawer } from './ActionDrawer';
 import { FilterPanel, VersionControl } from './FilterPanel';
 import { EmptyState } from './StateViews';
@@ -23,6 +23,7 @@ import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
 import { useApplauseStore, useApplauseWeeklyConsumer } from './ApplauseProvider';
 import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
+import { useAuth } from './AuthProvider';
 
 interface GalleryClientProps {
   initialData: CharacterData;
@@ -52,6 +53,7 @@ export function GalleryClient(props: GalleryClientProps) {
 function GalleryClientContent({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
+  const { openSettings } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -247,6 +249,18 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 >
                   <History className="h-4.5 w-4.5" />
                 </IntentPrefetchLink>
+                <button
+                  type="button"
+                  className="c-page-header__utility-link"
+                  title="设置"
+                  aria-label="设置"
+                  onClick={() => {
+                    closeDrawer();
+                    openSettings();
+                  }}
+                >
+                  <Settings className="h-4.5 w-4.5" />
+                </button>
               </>
             )}
           </ActionDrawer>

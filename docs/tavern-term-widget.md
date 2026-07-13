@@ -23,6 +23,21 @@ The iframe embed reuses the real Daoyuan modal surface, but it is intentionally 
 - Host chrome uses one complete Chinese copy set by default. Low-level `dao-modal-frame` consumers can opt into the complete English set with `lang="en"`; loading and fallback controls never mix languages.
 - A real embed gets a 12-second ready-handshake window. `loadTrusted(src, { readyTimeoutMs })` supports bounded per-load overrides for deterministic diagnostics without shortening the production default.
 
+### Discord Session and Applause
+
+Character embeds reuse the same Discord-account applause contract as the main site. Lore embeds have no applause control, and no embed exposes the Gallery settings or logout UI.
+
+- The widget iframe sandbox includes `allow-storage-access-by-user-activation` alongside scripts, same-origin, forms, popups, and popup escape. This lets a user gesture request access to an existing `daoyuan.mayuworld.com` session where the browser permits it.
+- Authentication is lazy. Opening or warming an iframe never requests Storage Access and never opens Discord. The first applause click checks the current embed session and may request Storage Access within that user activation.
+- If Storage Access reveals an existing DaoYuan session, the original applause click continues exactly once.
+- If no session is available, the original click is discarded and a lightweight login dialog appears. A second explicit click on “使用 Discord 登录” opens a separate authorization window or external browser.
+- The embed never navigates the SillyTavern top-level page. If a popup cannot be opened, it keeps a user-activated login link instead.
+- OAuth success returns an opaque, single-use grant to the iframe with exact `event.origin` and `event.source` checks. The iframe redeems it to create a `Partitioned` HttpOnly session for the current top-level site. Messages never use `*`.
+- OAuth success closes the lightweight dialog and shows “Discord 已连接”; it does not replay the discarded applause click. Cancel and failure remain inline and require an explicit retry.
+- Modern Storage Access API and CHIPS implementations are supported. Older WebViews, `file:` hosts, opaque origins, and external browsers that discard `window.opener` are best-effort only; compatibility never weakens origin checks.
+
+The complete authentication, cookie, privacy, and fallback contract lives in [`discord-auth-spec.md`](./discord-auth-spec.md).
+
 ## Diagnostic Fixture
 
 `/scripts/fixture.html` is an intentionally deployed, no-store automation surface. It stays available in production-shaped builds so the same public loader, embed routes, and failure states can be verified together. Search indexing is disabled with `X-Robots-Tag`.
@@ -76,4 +91,4 @@ The default skip rules still protect interactive elements, editable regions, hid
 
 ## Privacy
 
-Term matching runs in the browser. Chat text is not sent to Daoyuan for matching. The widget fetches public term-index JSON. When a term popover opens, the widget may warm a hidden embed iframe for the active record (skipped under Data Saver / slow-2g) so the first modal open is faster; the full-screen embed chrome is shown only when the user activates the detail action. Embed iframes use `referrerpolicy="no-referrer"` and a restrictive sandbox.
+Term matching runs in the browser. Chat text is not sent to Daoyuan for matching. The widget fetches public term-index JSON. When a term popover opens, the widget may warm a hidden embed iframe for the active record (skipped under Data Saver / slow-2g) so the first modal open is faster; the full-screen embed chrome is shown only when the user activates the detail action. Embed iframes use `referrerpolicy="no-referrer"` and a restrictive sandbox. Authentication does not store Discord guild lists or personal applause history, and the widget never receives a Discord user id or OAuth token.

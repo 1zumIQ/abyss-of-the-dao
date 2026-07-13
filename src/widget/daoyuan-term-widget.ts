@@ -615,7 +615,7 @@ class DaoModalFrameElement extends HTMLElement {
       this.removeAttribute('inert');
     }
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
-    const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
+    const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = frameState.kind !== 'fallback'
       ? `<iframe class="c-dao-modal-frame__iframe" title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="clipboard-write; fullscreen; web-share" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
       : '';

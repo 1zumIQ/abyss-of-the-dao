@@ -2,8 +2,18 @@ import '@testing-library/jest-dom';
 import { Blob, File } from 'node:buffer';
 import { webcrypto } from 'node:crypto';
 import { ReadableStream, TransformStream } from 'node:stream/web';
-import { TextDecoder, TextEncoder } from 'node:util';
+import { TextDecoder, TextEncoder as NodeTextEncoder } from 'node:util';
 import { MessagePort } from 'node:worker_threads';
+
+class TestTextEncoder extends NodeTextEncoder {
+  override encode(input?: string): ReturnType<InstanceType<typeof NodeTextEncoder>['encode']> {
+    return new Uint8Array(super.encode(input)) as ReturnType<InstanceType<typeof NodeTextEncoder>['encode']>;
+  }
+}
+
+function testStructuredClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
 
 Object.assign(globalThis, {
   Blob,
@@ -11,8 +21,9 @@ Object.assign(globalThis, {
   MessagePort,
   ReadableStream,
   TextDecoder,
-  TextEncoder,
+  TextEncoder: TestTextEncoder,
   TransformStream,
+  structuredClone: globalThis.structuredClone ?? testStructuredClone,
 });
 
 Object.defineProperty(globalThis, 'crypto', {

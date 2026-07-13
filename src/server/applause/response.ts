@@ -94,6 +94,7 @@ export function getApplauseSuccessCachePolicy(
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
   INVALID_REQUEST: '请求格式无效',
   METHOD_NOT_ALLOWED: '请求方法不受支持',
+  UNAUTHORIZED: '请先使用 Discord 登录',
   FORBIDDEN: '请求来源不受支持',
   PAYLOAD_TOO_LARGE: '请求体过大',
   UNSUPPORTED_MEDIA_TYPE: '仅支持 UTF-8 JSON',
@@ -156,7 +157,7 @@ export function applauseQuotaResponse(
 }
 
 export function applauseErrorResponse(options: {
-  status: 400 | 403 | 405 | 413 | 415 | 429 | 503;
+  status: 400 | 401 | 403 | 405 | 413 | 415 | 429 | 503;
   code: ApplauseErrorCode;
   head?: boolean;
   retryAfterSeconds?: number;

@@ -29,9 +29,10 @@ function quotaHeaders(remaining: number): Record<string, string> {
 
 test('daily quota ring follows first-click GET, POST authority, and refresh persistence', async ({ page }) => {
   await page.addInitScript(() => {
-    const guard = 'daoyuan:e2e:applause-quota-initialized';
+    const guard = 'daoyuan:e2e:applause-quota-v2-initialized';
     if (window.sessionStorage.getItem(guard)) return;
     window.sessionStorage.removeItem('daoyuan:applause-quota:v1');
+    window.sessionStorage.removeItem('daoyuan:applause-quota:v2');
     window.sessionStorage.setItem(guard, '1');
   });
   const consoleErrors: string[] = [];
@@ -39,6 +40,24 @@ test('daily quota ring follows first-click GET, POST authority, and refresh pers
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
+
+  await page.route('**/api/auth/session', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'cache-control': 'private, no-store' },
+      body: JSON.stringify({
+        authenticated: true,
+        sessionKey: 'e2e-applause-session',
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        profile: {
+          username: 'applause-e2e',
+          displayName: 'Applause E2E',
+          avatarUrl: null,
+        },
+      }),
+    });
+  });
 
   const targetName = '林若悠';
   const target = ACTIVE_APPLAUSE_CHARACTERS.find((character) => character.name === targetName);
@@ -149,7 +168,7 @@ test('daily quota ring follows first-click GET, POST authority, and refresh pers
   await page.screenshot({ path: '/tmp/daoyuan-applause-quota-popover.png' });
   await expect.poll(() => postRequests).toBe(1);
   await expect.poll(() => page.evaluate(() => {
-    const raw = window.sessionStorage.getItem('daoyuan:applause-quota:v1');
+    const raw = window.sessionStorage.getItem('daoyuan:applause-quota:v2');
     if (!raw) return null;
     return (JSON.parse(raw) as { localSnapshot?: { remaining?: number } })
       .localSnapshot?.remaining ?? null;

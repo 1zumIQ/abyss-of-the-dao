@@ -86,6 +86,10 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   ensureRankings = (): Promise<void> => RESOLVED;
 
+  ensureQuota = (): Promise<void> => RESOLVED;
+
+  bindAuthSession = (): void => undefined;
+
   applaud = (): boolean => false;
 
   startLifecycle = (): (() => void) => NOOP;

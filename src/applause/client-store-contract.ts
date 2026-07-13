@@ -105,6 +105,8 @@ export interface ApplauseStorePort {
   registerCharacterConsumer(characterId: number): () => void;
   ensureWeeklyRanking(): Promise<void>;
   ensureRankings(): Promise<void>;
+  ensureQuota(): Promise<void>;
+  bindAuthSession(sessionKey?: string): void;
   applaud(characterId: number): boolean;
   startLifecycle(): () => void;
 }

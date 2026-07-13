@@ -1,0 +1,256 @@
+# Discord 账户认证规格
+
+状态：2026-07-13 冻结的实现契约。本文是 DaoYuan 网站 Discord OAuth2、浏览器会话、嵌入式认证与账户隐私的权威来源。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)。
+
+## 1. 目标与边界
+
+- Discord 账户替代浏览器指纹，成为人物点赞自然日额度的唯一用户身份。
+- 未登录用户仍可浏览 Gallery、人物、Lore 与公开榜单；只有人物点赞写入和额度读取要求登录。
+- OAuth2 固定申请 `identify guilds`。当前只读取 `identify` 返回的基础资料，不请求、不保存、不记录服务器列表。
+- `guilds` 只为未来“仅指定 Discord 服务器成员可点赞”保留。启用该能力必须重新认证并建立新的授权契约；本版本不做服务器成员限制。
+- 不提供邮箱、账号年龄、MFA 或其他 Discord 账户门槛。
+- 不保存个人点赞历史，不公开点赞者身份，不新增用户事件表或行为日志。
+- 退出只清除 DaoYuan 会话，不撤销 Discord 授权。
+
+## 2. 用户界面
+
+### 2.1 Gallery 设置入口
+
+Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 URL、history 或路由状态的设置 Dialog。
+
+设置 Dialog 是未来站点设置的容器，当前只有“账户与认证”一个分区：
+
+- 桌面端使用左侧分区导航；移动端使用顶部选择器。
+- 不渲染尚未实现的占位分区。
+- 已连接时显示 Discord 头像、展示名、连接状态、`赞数`、剩余额度数字、辅助说明“额度于北京时间零点刷新”和退出按钮。
+- 未连接时显示权限说明与“使用 Discord 登录”。
+- 权限说明必须明确：基础资料用于识别账户；服务器权限只为未来成员限制保留；当前不保存服务器列表或个人点赞历史。
+- 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
+
+### 2.2 点赞触发的轻量登录 Dialog
+
+Gallery 人物卡片、站内人物 Modal、独立人物页和人物 embed 共用轻量登录 Dialog：
+
+- 只在未确认会话的用户实际点击点赞后出现，不在首屏或页面挂载时主动索要登录。
+- 第一次点击先进行会话检查，按钮进入忙碌状态；检查期间不乐观增加计数。
+- 未登录时丢弃这次点赞意图并显示说明、关闭按钮和“使用 Discord 登录”。
+- OAuth 必须由用户第二次明确点击启动。登录成功后不重放原点赞。
+- 成功时自动关闭轻量 Dialog，并显示 toast“Discord 已连接”。
+- 会话过期导致写入返回 `401` 时，撤回未确认增量、清空待写批次并显示“登录已过期”；不自动重试。
+- OAuth 取消或失败后回到来源页面，在原 Dialog 内显示错误；不自动重试、不显示失败 toast。
+
+设置 Dialog 与轻量登录 Dialog 是两个独立组件。人物 embed 不提供设置或退出入口；Lore embed 没有点赞入口。
+
+## 3. OAuth2 流程
+
+### 3.1 授权请求
+
+授权端点使用 Discord Authorization Code Grant，固定参数：
+
+```text
+response_type=code
+scope=identify guilds
+state=<一次性随机值>
+code_challenge=<PKCE S256 challenge>
+code_challenge_method=S256
+```
+
+- `state` 必须使用密码学安全随机值，并与最多 10 分钟有效的一次性、加密、HttpOnly OAuth 状态 Cookie 严格绑定。
+- 状态保存 PKCE verifier、发起界面、相对 `returnTo` 和创建时间；不得接受绝对外部回跳 URL。
+- callback 必须先校验 `state` 和状态 Cookie，再交换 code。状态 Cookie 无论成功或失败都立即删除。
+- token 交换成功后只调用一次 Discord `/users/@me`。不调用 guilds API，不保存 access token、refresh token 或 guild 数据。
+- Discord token 与原始响应不得进入应用日志。
+
+Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth2>
+
+### 3.2 主站窗口策略
+
+用户点击“使用 Discord 登录”后：
+
+1. 桌面浏览器在该次用户激活内同步创建授权弹窗，再导航到授权端点。
+2. 弹窗无法创建时自动退化为当前标签页跳转。
+3. 移动端、WebView 与内置浏览器直接使用当前标签页。
+4. 弹窗 callback 只向创建它的同源 opener 发送结果，并关闭自身。
+5. 当前标签页 callback 把一次性结果写入同源 `sessionStorage`，再用 `location.replace()` 回到原相对页面；OAuth 参数不得留在业务 URL。
+
+从完整设置发起的登录成功后保持设置 Dialog 打开；从轻量 Dialog 发起时自动关闭并显示成功 toast。
+
+### 3.3 嵌入窗口策略
+
+人物 embed 运行在 SillyTavern 等任意 HTTP(S) 顶层站点时：
+
+- OAuth 始终从第二次明确点击打开独立授权窗口或外部浏览器，不尝试导航 SillyTavern 顶层页面。
+- 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。
+- callback 与 iframe 之间的消息必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
+- `file:`、opaque/null origin 和缺失 opener 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
+
+## 4. 会话模型
+
+### 4.1 会话内容
+
+会话是服务端加密且认证的固定 30 天 JWE，至少包含：
+
+```ts
+type DiscordSession = {
+  version: 1;
+  discordUserId: string;
+  username: string;
+  displayName: string;
+  avatarHash: string | null;
+  sessionKey: string;
+  issuedAt: number;
+  expiresAt: number;
+};
+```
+
+- `discordUserId` 只允许存在于加密会话内部和当前服务端请求内。
+- `sessionKey` 是每次登录生成的随机、非账户标识值，用于把当前标签页额度缓存绑定到当前会话；不得从 Discord ID 派生。
+- 会话不滚动续期。访问、点赞、Storage Access 与跨标签页同步都不得延长 30 天到期时间。
+- Discord 资料快照只在新登录时更新。本版本不后台调用 Discord API；Discord 侧撤销授权也不即时终止已经签发的 DaoYuan 会话。
+- 同一浏览器允许退出后切换 Discord 账户；每个账户拥有独立额度。
+
+### 4.2 Cookie
+
+Production 与 Preview 的主会话 Cookie：
+
+```text
+__Host-daoyuan-session
+HttpOnly; Secure; SameSite=None; Path=/; Max-Age=2592000
+```
+
+嵌入回退会话 Cookie：
+
+```text
+__Host-daoyuan-embed-session
+HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=2592000
+```
+
+- `Partitioned` Cookie 按顶层站点隔离，同一个 Discord 账户在不同 SillyTavern origin 中需要各自建立嵌入会话上下文。
+- 本地 `http://127.0.0.1:3000` 与 `http://localhost:3000` 使用非 `__Host-`、非 Secure 的 development Cookie 名称；不得把该降级带到 Preview 或 Production。
+- 客户端 JavaScript不能读取任何会话 Cookie。
+
+### 4.3 对外会话 DTO
+
+`GET /api/auth/session` 固定 `private, no-store`，只返回 UI 所需字段：
+
+```ts
+type AuthSessionResponse =
+  | { authenticated: false }
+  | {
+      authenticated: true;
+      profile: {
+        username: string;
+        displayName: string;
+        avatarUrl: "/api/auth/discord/avatar" | null;
+      };
+      sessionKey: string;
+      expiresAt: string;
+    };
+```
+
+响应、BroadcastChannel 与浏览器存储都不得包含 Discord ID、guild、HMAC identifier 或 access token。头像通过需要有效会话的同源代理路由返回，浏览器不直接获得包含 Discord ID 的 CDN URL。
+
+## 5. Storage Access API 与 CHIPS
+
+人物 embed 按以下顺序复用登录：
+
+1. 如果已有 partitioned embed Cookie，直接确认会话。
+2. 如果浏览器报告已有 Storage Access，读取主会话。
+3. 只有在点赞用户手势内，才调用 `document.requestStorageAccess()`。
+4. 授权成功后重新读取主会话；若发现已登录，自动执行最初那次点赞，并 best-effort 写入当前顶层分区的 embed Cookie。
+5. 没有主会话或 Storage Access 被拒绝时，显示轻量登录 Dialog，不重放点赞。
+6. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant；iframe 通过同源接口原子兑换 grant，并在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
+
+官方 widget 创建 iframe 时必须包含：
+
+```text
+allow-scripts
+allow-same-origin
+allow-forms
+allow-popups
+allow-popups-to-escape-sandbox
+allow-storage-access-by-user-activation
+```
+
+Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔离的兼容回退，不保证旧 WebView 可用。相关平台契约：
+
+- <https://developer.mozilla.org/en-US/docs/Web/API/Storage_Access_API>
+- <https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies/Partitioned_cookies>
+
+## 6. 路由契约
+
+| 方法与路径 | 身份 | 作用 |
+| --- | --- | --- |
+| `GET /api/auth/session` | 可选 | 懒加载当前会话快照 |
+| `GET /api/auth/discord/start` | 可选 | 创建 OAuth 状态并跳转 Discord |
+| `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
+| `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
+| `POST /api/auth/embed/bootstrap` | 主会话或一次性 grant | 在当前顶层分区写入 embed Cookie |
+| `POST /api/auth/logout` | 可选 | 清除主会话与当前分区 embed 会话 |
+
+所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。POST 路由必须执行同源浏览器来源校验；embed grant 兑换只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
+
+## 7. 嵌入 grant
+
+- grant 使用至少 128 bit 随机值，Redis key 按部署环境隔离，TTL 最多 5 分钟。
+- Redis value 只保存已经加密的会话 token，不保存明文 Discord ID、guild 或 OAuth token。
+- 兑换使用原子 `GETDEL`；任何 grant 最多成功一次。
+- grant 缺失、过期、重复兑换或存储故障都 fail closed，不自动重试。
+- grant 只通过同源 popup `postMessage` 交付 iframe，不写 `localStorage`，不通过 URL query 返回。
+
+## 8. 跨标签页同步
+
+- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；不轮询。
+- 登录或退出消息不得包含 profile、Discord ID 或 session token。接收标签页重新请求 `/api/auth/session`。
+- 切换账户时，客户端以新的随机 `sessionKey` 绑定额度缓存；不匹配的 `sessionStorage` 快照与 pending 写入立即丢弃。
+- 通道不可用时静默退化为各标签页独立懒检查。
+
+## 9. 安全与隐私
+
+- 会话 JWE、OAuth state、PKCE verifier 和 HMAC 密钥均只存在于服务端或 HttpOnly Cookie。
+- 额度 Redis key 使用专用密钥 `DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET` 对 Discord ID 做用途分离的 HMAC；不得复用 IP 限流密钥。
+- 原始 Discord ID 不进入 quota key、quota 响应、日志、Analytics、客户端存储或 BroadcastChannel。
+- `APPLAUSE_IP_HMAC_SECRET` 只继续保护 HMAC IP 来源滑动限流。JA4 只留在 Vercel WAF 层，不再构成应用账户额度身份。
+- OAuth `state`、相对 return URL、消息 origin/source、session schema 与 Discord User DTO 必须严格校验；异常 fail closed。
+- 不记录成功登录、退出、点赞人物或 OAuth 事件。服务错误日志只使用固定分类，不附带 token、code、state、Cookie、Discord ID、profile、grant 或完整 URL。
+
+## 10. 环境配置
+
+三个运行环境的 Redis 命名空间、会话加密和账户 HMAC 必须隔离；Discord OAuth Application 按 Production 与非生产两组隔离。
+
+```text
+DAOYUAN_AUTH_ORIGIN=<当前环境唯一公开 origin>
+DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
+DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
+DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
+DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
+APPLAUSE_IP_HMAC_SECRET=<既有来源限流密钥>
+KV_REST_API_URL=<Redis REST URL>
+KV_REST_API_TOKEN=<Redis REST token>
+```
+
+- Production 使用独立 Discord Application，callback 精确为 `https://daoyuan.mayuworld.com/api/auth/discord/callback`。
+- Preview 与 Development 共用另一个非生产 Discord Application；其 redirect allowlist 包含一个稳定 Preview origin 和 `http://127.0.0.1:3000/api/auth/discord/callback`。
+- `DAOYUAN_AUTH_ORIGIN` 是 callback 与消息 target origin 的唯一权威值。不得从不可信 Host 或 forwarded header 拼接 OAuth redirect URI。
+- 环境缺失或密钥非法时，仅认证、额度与点赞写入 fail closed；公开页面与榜单继续可读。
+
+## 11. 验收
+
+至少覆盖：
+
+- OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏。
+- 30 天固定到期、不滚动续期、退出与账户切换。
+- 主站桌面 popup、popup blocked fallback、移动端 current-tab、来源 Dialog 恢复和错误内联。
+- embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、grant 单次兑换和旧 WebView 退化。
+- popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。
+- 未登录 POST/quota 为 `401`，公开榜单保持匿名可读。
+- 首次会话检查前不乐观点赞；Storage Access 找到既有登录时只自动执行一次原点击；OAuth 成功后不重放。
+- 会话过期 `401` 回滚 pending、打开轻量 Dialog、不重试。
+- profile、quota、BroadcastChannel、日志与 Redis key 均不泄露 Discord ID、guild、token 或个人点赞历史。
+- Production 与非生产不复用 OAuth Application；Production、Preview、Development 的会话密钥、Cookie 上下文、Redis key 与 HMAC 结果互不复用。
+
+## 12. 明确接受的限制
+
+- 旧 Vercel Deployment URL 如果仍运行匿名写入代码且仍持有 Redis 凭证，可以绕过新账户认证和额度；本版本不新增 deployment protection、Redis 写入栅栏或旧部署清理。
+- Storage Access、第三方 Cookie、弹窗与外部浏览器行为由宿主和浏览器策略控制。官方 widget 在现代浏览器尽可能兼容，旧 WebView 只 best-effort。
+- 当前不即时感知 Discord 授权撤销、封禁、退出其他设备或 guild 成员关系变化；固定会话可持续到 30 天到期或用户在本浏览器退出。

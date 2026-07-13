@@ -623,6 +623,7 @@ describe('DaoYuanTermWidget browser API', () => {
       const iframe = warm?.shadowRoot?.querySelector('iframe');
       expect(iframe?.getAttribute('referrerpolicy')).toBe('no-referrer');
       expect(iframe?.getAttribute('sandbox')).toContain('allow-scripts');
+      expect(iframe?.getAttribute('sandbox')).toContain('allow-storage-access-by-user-activation');
       expect(iframe?.getAttribute('sandbox')).not.toMatch(/allow-top-navigation/);
       expect(iframe?.getAttribute('tabindex')).toBe('-1');
     } finally {

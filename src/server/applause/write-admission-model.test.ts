@@ -4,7 +4,7 @@ import {
   commitSliding,
   consumeSliding,
   currentValueAt,
-  decideFingerprintDayAdmission,
+  decideAccountDayAdmission,
   makeSourceState,
   precheckCharacterCountFields,
   prepareSliding,
@@ -12,7 +12,7 @@ import {
 } from './write-admission-model';
 import { APPLAUSE_WRITE_SCRIPT } from './write-script';
 
-describe('write admission model (fingerprint natural day)', () => {
+describe('write admission model (account natural day)', () => {
   it.each([
     [190, 20, { kind: 'applied', appliedDelta: 210 }],
     [199, 200, { kind: 'applied', appliedDelta: 399 }],
@@ -20,13 +20,13 @@ describe('write admission model (fingerprint natural day)', () => {
     [399, 1, { kind: 'denied', appliedDelta: 399 }],
     [400, 1, { kind: 'invalid' }],
   ] as const)('decides %i + %i with whole-batch soft admission', (used, batch, expected) => {
-    expect(decideFingerprintDayAdmission(used, batch)).toEqual(expected);
+    expect(decideAccountDayAdmission(used, batch)).toEqual(expected);
   });
 
   it('stays aligned with the production threshold and terminal bound', () => {
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if fingerprint[3] >= FINGERPRINT_THRESHOLD');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('fingerprint[3] + total_delta');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('FINGERPRINT_MAX_APPLIED');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if account[3] >= ACCOUNT_THRESHOLD');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('account[3] + total_delta');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('ACCOUNT_MAX_APPLIED');
   });
 });
 
