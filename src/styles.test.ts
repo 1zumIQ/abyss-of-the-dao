@@ -68,6 +68,19 @@ describe('styles', () => {
     expect(readFileSync(postcssConfigPath, 'utf8')).toContain('@tailwindcss/postcss');
   });
 
+  it('keeps the settings modal on solid project surfaces without glass effects', () => {
+    const overlayRule = readRule('.c-auth-dialog__overlay');
+    const contentRule = readRule('.c-auth-dialog__content');
+    const buttonRule = readRule('.c-auth-button');
+
+    expect(overlayRule).toContain('background: var(--modal-backdrop);');
+    expect(overlayRule).not.toContain('backdrop-filter:');
+    expect(contentRule).toContain('background: var(--panel);');
+    expect(contentRule).not.toContain('gradient(');
+    expect(buttonRule).not.toContain('filter: brightness');
+    expect(readRule('.c-auth-button--discord')).toContain('background: var(--gold);');
+  });
+
   it('keeps the desktop filter wide enough for three realm columns', () => {
     expect(readRule('.l-app-shell')).toContain('--desktop-filter-width: 24.5rem;');
     expect(readRule('.c-filter-panel')).toContain('width: var(--desktop-filter-width);');
