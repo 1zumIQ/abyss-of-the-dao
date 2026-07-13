@@ -6,7 +6,11 @@ import { formatFullApplauseCount } from '../applause/display';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { CONCRETE_VERSION_KEYS } from '../config/versions';
-import { ApplauseButton } from './ApplauseButton';
+import {
+  ApplauseButton,
+  ApplauseControl,
+  type ApplauseTriggerRenderState,
+} from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 import { ToastProvider } from './ToastProvider';
 
@@ -189,6 +193,55 @@ describe('ApplauseButton', () => {
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
+  });
+
+  it('reuses the main feedback state machine for a visually empty trigger', async () => {
+    const onAction = jest.fn();
+    const onFeedbackPresentationChange = jest.fn();
+    const onStateChange = jest.fn();
+    render(
+      <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
+        <ApplauseControl
+          character={{ id: 2, name: '林若悠' }}
+          onAction={onAction}
+          onFeedbackPresentationChange={onFeedbackPresentationChange}
+          onStateChange={onStateChange}
+          renderTrigger={({
+            handlers,
+            label,
+            triggerRef,
+          }: ApplauseTriggerRenderState) => (
+            <button
+              ref={triggerRef}
+              type="button"
+              className="c-applause-embed__trigger"
+              aria-label={label}
+              {...handlers}
+            />
+          )}
+        />
+      </ApplauseProvider>,
+    );
+    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+    expect(button).toHaveClass('c-applause-embed__trigger');
+    expect(button).toBeEmptyDOMElement();
+
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+        .toBeInTheDocument();
+    });
+    expect(onAction).toHaveBeenCalledWith(1, false);
+    expect(onFeedbackPresentationChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      currentText: '+1',
+      open: true,
+    }));
+    expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      count: 1,
+      countText: '+1',
+      displayState: 'optimistic',
+    }));
   });
 
   it('keeps a pointer short press at exactly one increment and suppresses its trailing click', async () => {

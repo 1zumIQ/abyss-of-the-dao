@@ -7,6 +7,7 @@ import { ToastProvider } from './ToastProvider';
 describe('ApplauseEmbedTrigger', () => {
   it('publishes state through callbacks while keeping the native button visually empty', async () => {
     const onAction = jest.fn();
+    const onFeedbackPresentationChange = jest.fn();
     const onStateChange = jest.fn();
 
     render(
@@ -15,6 +16,7 @@ describe('ApplauseEmbedTrigger', () => {
           <ApplauseEmbedTrigger
             character={{ id: 2, name: '林雪' }}
             onAction={onAction}
+            onFeedbackPresentationChange={onFeedbackPresentationChange}
             onStateChange={onStateChange}
           />
         </ApplauseProvider>
@@ -25,6 +27,7 @@ describe('ApplauseEmbedTrigger', () => {
     expect(trigger).toHaveClass('c-applause-embed__trigger');
     expect(trigger).toBeEmptyDOMElement();
     expect(onAction).not.toHaveBeenCalled();
+    expect(onFeedbackPresentationChange).not.toHaveBeenCalled();
     await waitFor(() => expect(onStateChange).toHaveBeenLastCalledWith({
       busy: false,
       countText: '…',
