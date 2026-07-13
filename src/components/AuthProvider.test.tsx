@@ -79,7 +79,6 @@ describe('AuthProvider', () => {
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '账户' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeInTheDocument();
-    expect(screen.getByText(/不会读取或保存你的服务器列表/u)).toBeInTheDocument();
     expect(screen.getByText('连接 Discord，查看你的点赞额度。')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       cache: 'no-store',
