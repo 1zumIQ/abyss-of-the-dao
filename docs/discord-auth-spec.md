@@ -26,6 +26,7 @@ Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 UR
 - 未连接时显示权限说明与“使用 Discord 登录”。
 - 权限说明必须明确：只使用 Discord 的基础资料确认账户；不读取或保存服务器列表；不记录个人点赞历史。
 - 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
+- 从设置发起的 OAuth 被取消或失败时关闭设置 Dialog，并分别显示 info toast“已取消 Discord 登录”或 error toast“没能连接 Discord，请再试一次”；不自动重试。
 
 ### 2.2 点赞触发的轻量登录 Dialog
 
@@ -73,7 +74,7 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 4. 弹窗 callback 只向创建它的同源 opener 发送结果，并关闭自身。
 5. 当前标签页 callback 把一次性结果写入同源 `sessionStorage`，再用 `location.replace()` 回到原相对页面；OAuth 参数不得留在业务 URL。
 
-从完整设置发起的登录成功后保持设置 Dialog 打开；从轻量 Dialog 发起时自动关闭并显示成功 toast。
+从完整设置发起的登录成功后保持设置 Dialog 打开；取消或失败时关闭设置 Dialog，并显示对应 toast。从轻量 Dialog 发起时，成功后自动关闭并显示成功 toast，取消或失败则返回原 Dialog 内联显示错误。
 
 ### 3.3 嵌入窗口策略
 
@@ -81,7 +82,7 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 - OAuth 始终从第二次明确点击打开独立授权窗口或外部浏览器，不尝试导航 SillyTavern 顶层页面。
 - 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。`window.open()` 返回空引用不单独视为失败，因为部分宿主仍会创建窗口但不返回可用引用。
-- callback 优先通过同源 `postMessage` 回传，并延迟关闭窗口以给 Safari 留出派发消息的时间；如果 OAuth 跨源跳转让 `window.opener` 丢失，则尝试同源 `BroadcastChannel`。两条窗口通道都不可用时，iframe 依靠已获授权的 Storage Access 读取主会话，并对现有 `/api/auth/session` 做有界指数退避检查；服务端不新增 OAuth 结果存储。
+- callback 优先通过同源 `postMessage` 回传，并延迟关闭窗口以给 Safari 留出派发消息的时间；如果 OAuth 跨源跳转让 `window.opener` 丢失，则尝试同源 `BroadcastChannel`。两条窗口通道都不可用时，embed callback 仍在短延迟后关闭独立窗口，iframe 检测到窗口结束后依靠已获授权的 Storage Access 读取主会话，并对现有 `/api/auth/session` 做有界指数退避检查；服务端不新增 OAuth 结果存储。
 - `postMessage` 必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
 - `file:`、opaque/null origin 或不支持同源 BroadcastChannel 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
 
@@ -201,7 +202,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 
 ## 8. 跨标签页同步
 
-- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；跨标签页不轮询。仅 embed OAuth 的无 opener 兜底允许在 Storage Access 已授权时对 `/api/auth/session` 做有界指数退避检查，并在结果通道完成后立即停止。
+- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；跨标签页不轮询。仅 embed OAuth 的无 opener 兜底允许在 Storage Access 已授权且独立窗口结束后，对 `/api/auth/session` 做有界指数退避检查，并在结果通道先行完成时立即停止。
 - 登录或退出消息不得包含 profile、Discord ID 或 session token。接收标签页重新请求 `/api/auth/session`。
 - 切换账户时，客户端以新的随机 `sessionKey` 绑定额度缓存；不匹配的 `sessionStorage` 快照与 pending 写入立即丢弃。
 - 通道不可用时静默退化为各标签页独立懒检查。
@@ -241,7 +242,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 - OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏。
 - 30 天固定到期、不滚动续期、退出与账户切换。
-- 主站桌面 popup、popup blocked fallback、移动端 current-tab、来源 Dialog 恢复和错误内联。
+- 主站桌面 popup、popup blocked fallback、移动端 current-tab、设置失败关闭与 toast、轻量登录 Dialog 恢复和错误内联。
 - embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
 - popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。
 - 未登录 POST/quota 为 `401`，公开榜单保持匿名可读。

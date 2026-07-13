@@ -22,6 +22,11 @@ type CallbackView = {
   succeeded: boolean;
 };
 
+type PopupScriptOptions = {
+  requestId?: string;
+  closeForSessionFallback: boolean;
+};
+
 function safeJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</gu, '\\u003c')
@@ -32,12 +37,14 @@ function safeJson(value: unknown): string {
 function popupScript(
   message: AuthResultMessage,
   targetOrigin: string,
-  requestId?: string,
+  options: PopupScriptOptions,
 ): string {
+  const { requestId, closeForSessionFallback } = options;
   const channelName = requestId ? safeJson(AUTH_RESULT_CHANNEL_NAME) : 'null';
   const requestIdValue = requestId ? safeJson(requestId) : 'null';
   return `
     const message = ${safeJson(message)};
+    const closeForSessionFallback = ${closeForSessionFallback ? 'true' : 'false'};
     let delivered = false;
     try {
       if (window.opener && !window.opener.closed) {
@@ -58,10 +65,10 @@ function popupScript(
         delivered = true;
       } catch {}
     }
-    if (delivered) {
+    if (delivered || closeForSessionFallback) {
       // Let Safari dispatch queued postMessage/BroadcastChannel events before
-      // closing the script-opened popup. Storage Access session recovery is the
-      // durable fallback when the opener or channel is unavailable.
+      // closing the script-opened popup. Embed session recovery observes this
+      // close before polling through an already granted Storage Access context.
       window.setTimeout(() => window.close(), 150);
     }
     document.documentElement.dataset.complete = 'true';
@@ -158,7 +165,10 @@ export function createOAuthCallbackResponse(
     ? (state.surface === 'embed' ? '登录已完成，页面会自动关闭。' : '窗口会自动关闭，你也可以返回原页面。')
     : '正在返回原页面。';
   const script = state.mode === 'popup'
-    ? popupScript(message, config.authOrigin, state.requestId)
+    ? popupScript(message, config.authOrigin, {
+      requestId: state.requestId,
+      closeForSessionFallback: state.surface === 'embed',
+    })
     : redirectScript(message, state.returnTo);
   return renderCallbackPage({ title, description, succeeded: result.ok }, script);
 }
