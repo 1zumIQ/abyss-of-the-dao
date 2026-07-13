@@ -84,7 +84,7 @@ function authStartUrl(surface: AuthSurface, mode: 'popup' | 'redirect'): string 
 function authErrorMessage(result: AuthResultMessage): string {
   return result.error === 'cancelled'
     ? '已取消 Discord 登录'
-    : 'Discord 连接失败，请重试';
+    : '没能连接 Discord，请再试一次';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -224,7 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadPromiseRef.current = undefined;
     const resolved = await loadSession(true);
     if (!resolved) {
-      const message = 'Discord 已连接，但会话确认失败，请重试';
+      const message = 'Discord 已连接，但 DaoYuan 暂时没能完成登录，请再试一次';
       if (result.surface === 'settings') setSettingsError(message);
       else showPrompt('required', message);
       return;
@@ -409,7 +409,7 @@ function DiscordDisclosure() {
     <div className="c-auth-disclosure">
       <ShieldCheck aria-hidden="true" />
       <p>
-        基础资料用于识别账户；服务器权限只为未来成员限制保留。当前不保存服务器列表或个人点赞历史。
+        道渊 WIKI 只使用 Discord 的基础资料确认你的账户，不会读取或保存你的服务器列表，也不会记录历史。
       </p>
     </div>
   );
@@ -448,24 +448,24 @@ function SettingsDialog({
       <DialogContent className="c-auth-dialog__content--settings">
         <div className="c-settings-dialog__header">
           <DialogTitle>设置</DialogTitle>
-          <DialogDescription>管理网站账户与认证。</DialogDescription>
+          <DialogDescription>连接 Discord，查看你的点赞额度。</DialogDescription>
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label="设置分区">
             <button type="button" className="c-settings-dialog__navigation-item is-active" aria-current="page">
               <UserRound aria-hidden="true" />
-              账户与认证
+              账户
             </button>
           </nav>
           <section className="c-settings-dialog__section" aria-labelledby="settings-account-title">
             <div className="c-settings-dialog__section-heading">
               <p className="c-settings-dialog__eyebrow">Discord</p>
-              <h2 id="settings-account-title">账户与认证</h2>
+              <h2 id="settings-account-title">Discord 账户</h2>
             </div>
             {status === 'loading' || status === 'unknown' ? (
               <div className="c-auth-loading" role="status">
                 <LoaderCircle aria-hidden="true" />
-                正在检查连接状态
+                正在加载账户信息
               </div>
             ) : session ? (
               <div className="c-settings-account">
@@ -493,17 +493,17 @@ function SettingsDialog({
                     <span>赞数</span>
                     <strong>{quota.state === 'unknown' ? '…' : quota.remaining}</strong>
                   </div>
-                  <p>额度于北京时间零点刷新</p>
+                  <p>每天 0 点（北京时间）刷新</p>
                 </div>
                 <DiscordDisclosure />
                 <button type="button" className="c-auth-button c-auth-button--secondary" onClick={onLogout}>
                   <LogOut aria-hidden="true" />
-                  退出 DaoYuan
+                  退出登录
                 </button>
               </div>
             ) : (
               <div className="c-settings-account c-settings-account--disconnected">
-                <p>连接 Discord 后，每个账户每天拥有独立的点赞额度。</p>
+                <p>登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。</p>
                 <DiscordDisclosure />
                 <DiscordLoginButton onClick={onLogin} />
               </div>
