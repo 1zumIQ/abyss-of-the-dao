@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import { isAgentFriendlyEnabled } from '../../../../../config/agent-friendly.cjs';
 import { normalizeVersionKey, VERSION_LABELS } from '../../../../../config/versions';
 import { LoreEntryPage } from '../../../../../components/LorePages';
 import { markdownPlainTextSummary } from '../../../../../domain/markdownSummary';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../../../../../domain/loreRoute';
-import { absoluteAgentUrl, loreMarkdownPath } from '../../../../../server/agent-markdown';
+import { absoluteAgentUrl, loreMarkdownPath } from '../../../../../server/agent-markdown-paths';
 import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../server/lore-data';
 
 type LoreEntryPageParams = {
@@ -28,18 +29,20 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
   if (!data) return {};
 
   const url = loreEntryPath(version, data.entry);
-  const markdownUrl = absoluteAgentUrl(loreMarkdownPath(version, data.entry));
+  const alternates = isAgentFriendlyEnabled()
+    ? {
+      canonical: url,
+      types: {
+        'text/markdown': absoluteAgentUrl(loreMarkdownPath(version, data.entry)),
+      },
+    }
+    : { canonical: url };
   const description = markdownPlainTextSummary(data.entry.rawText, 120);
 
   return {
     title: `${data.entry.title} - ${data.entry.category} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
     description,
-    alternates: {
-      canonical: url,
-      types: {
-        'text/markdown': markdownUrl,
-      },
-    },
+    alternates,
     openGraph: {
       title: `${data.entry.title} - 《道渊》设定集`,
       description,
