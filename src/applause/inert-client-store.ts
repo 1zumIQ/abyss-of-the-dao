@@ -1,6 +1,9 @@
 import type {
   ApplauseCharacterSnapshot,
   ApplauseGlobalSnapshot,
+  ApplauseLongPressSession,
+  ApplauseLongPressUpdate,
+  ApplauseQuotaPrefetchResult,
   ApplauseRankingSnapshot,
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
@@ -34,6 +37,7 @@ const IDLE_QUOTA_SNAPSHOT: ApplauseQuotaSnapshot = Object.freeze({
   hasLocalAuthority: false,
 });
 const RESOLVED = Promise.resolve();
+const UNAVAILABLE_QUOTA = Promise.resolve<ApplauseQuotaPrefetchResult>({ state: 'unavailable' });
 
 export class InertApplauseStore implements ApplauseStorePort {
   private readonly characterSnapshots = new Map<number, ApplauseCharacterSnapshot>();
@@ -86,7 +90,21 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   ensureRankings = (): Promise<void> => RESOLVED;
 
+  prefetchQuota = (): Promise<ApplauseQuotaPrefetchResult> => UNAVAILABLE_QUOTA;
+
   applaud = (): boolean => false;
+
+  beginLongPress = (): ApplauseLongPressSession | null => null;
+
+  addLongPress = (): ApplauseLongPressUpdate | null => null;
+
+  shrinkLongPressLimit = (): ApplauseLongPressUpdate | null => null;
+
+  releaseLongPressQuota = (): void => undefined;
+
+  endLongPress = (): void => undefined;
+
+  cancelLongPress = (): void => undefined;
 
   startLifecycle = (): (() => void) => NOOP;
 }

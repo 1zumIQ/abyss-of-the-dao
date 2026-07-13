@@ -41,6 +41,7 @@ import {
   type CharacterActionButtonSize,
 } from './CharacterActionButton';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
+import { useApplauseLongPress } from './useApplauseLongPress';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
@@ -80,6 +81,7 @@ function staticTransition(display: ApplauseDisplayValue, revision: number): Appl
 function ApplauseFeedbackPopover({
   characterId,
   characterWeekId,
+  continuous,
   open,
   ownerId,
   rendered,
@@ -90,6 +92,7 @@ function ApplauseFeedbackPopover({
 }: {
   characterId: number;
   characterWeekId: string | undefined;
+  continuous: boolean;
   open: boolean;
   ownerId: string;
   rendered: boolean;
@@ -107,6 +110,7 @@ function ApplauseFeedbackPopover({
       rendered={rendered}
       triggerRef={triggerRef}
       transition={transition}
+      continuous={continuous}
       rankBadgeVisual={rankBadgeVisual}
       onQuotaSnapshot={onQuotaSnapshot}
       onRequestClose={onRequestClose}
@@ -136,11 +140,14 @@ export function ApplauseButton({
   const displayRef = useRef(display);
   const quotaRef = useRef(UNKNOWN_QUOTA_SNAPSHOT);
   const openRef = useRef(false);
+  const longPressActiveRef = useRef(false);
+  const longPressSettlingRef = useRef(false);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const exitTimerRef = useRef<number | undefined>(undefined);
   const announcementTimerRef = useRef<number | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(false);
+  const [longPressSettling, setLongPressSettling] = useState(false);
   const [transition, setTransition] = useState<ApplauseCountTransition>(() => staticTransition(display, 0));
 
   const clearCloseTimer = useCallback(() => {
@@ -216,6 +223,9 @@ export function ApplauseButton({
       }
       setOpen(false);
       setRendered(false);
+      longPressActiveRef.current = false;
+      longPressSettlingRef.current = false;
+      setLongPressSettling(false);
       setTransition((current) => staticTransition(display, current.revision + 1));
       return;
     }
@@ -232,9 +242,19 @@ export function ApplauseButton({
       revision: current.revision + 1,
       to: display,
     }));
+    if (longPressActiveRef.current) return;
+    if (longPressSettlingRef.current) return;
     scheduleClose();
     scheduleAnnouncement(display, quotaRef.current);
-  }, [character.id, clearCloseTimer, clearExitTimer, display, scheduleAnnouncement, scheduleClose]);
+  }, [
+    character.id,
+    clearCloseTimer,
+    clearExitTimer,
+    display,
+    scheduleAnnouncement,
+    scheduleClose,
+    snapshot.optimisticDelta,
+  ]);
 
   const handleQuotaSnapshot = useCallback((
     nextQuota: ApplauseQuotaSnapshot,
@@ -242,9 +262,74 @@ export function ApplauseButton({
   ) => {
     quotaRef.current = nextQuota;
     if (!changed || !openRef.current) return;
+    if (longPressActiveRef.current || longPressSettlingRef.current) return;
     scheduleClose();
     scheduleAnnouncement(displayRef.current, nextQuota);
   }, [scheduleAnnouncement, scheduleClose]);
+
+  const openFeedbackForAccepted = useCallback((_count: number, continuous: boolean) => {
+    const before = displayRef.current;
+    if (!openRef.current) {
+      setTransition((current) => staticTransition(before, current.revision + 1));
+    }
+    clearExitTimer();
+    openRef.current = true;
+    setRendered(true);
+    setOpen(true);
+    openApplauseFeedback(ownerId);
+    if (continuous) {
+      longPressActiveRef.current = true;
+      longPressSettlingRef.current = false;
+      setLongPressSettling(false);
+      clearCloseTimer();
+    } else {
+      scheduleClose();
+    }
+  }, [clearCloseTimer, clearExitTimer, ownerId, scheduleClose]);
+
+  const handleLongPressStart = useCallback(() => {
+    longPressActiveRef.current = true;
+    longPressSettlingRef.current = false;
+    setLongPressSettling(false);
+    clearCloseTimer();
+    announceApplauseFeedback(`已开始为 ${character.name} 连续点赞`);
+  }, [character.name, clearCloseTimer]);
+
+  const handleLongPressStop = useCallback((_completed: boolean) => {
+    longPressActiveRef.current = false;
+    if (!openRef.current) return;
+    longPressSettlingRef.current = true;
+    setLongPressSettling(true);
+    clearCloseTimer();
+  }, [clearCloseTimer]);
+
+  useLayoutEffect(() => {
+    if (
+      !longPressSettling
+      || snapshot.optimisticDelta > 0
+      || !openRef.current
+    ) return;
+    longPressSettlingRef.current = false;
+    setLongPressSettling(false);
+    scheduleClose();
+    scheduleAnnouncement(displayRef.current, quotaRef.current);
+  }, [
+    longPressSettling,
+    scheduleAnnouncement,
+    scheduleClose,
+    snapshot.optimisticDelta,
+  ]);
+
+  const { handlers: longPressHandlers, holdState } = useApplauseLongPress({
+    characterId: character.id,
+    disabled: snapshot.writeDisabled,
+    onAccepted: openFeedbackForAccepted,
+    onLongPressStart: handleLongPressStart,
+    onLongPressStop: handleLongPressStop,
+    ownerId,
+    store,
+    triggerRef,
+  });
 
   useEffect(() => {
     const onFeedbackOpen = (event: Event) => {
@@ -280,32 +365,14 @@ export function ApplauseButton({
           className,
         ].filter(Boolean).join(' ')}
         aria-label={label}
-        title={label}
+        aria-description="短按点赞，长按可连续点赞；键盘可按住空格或回车。"
+        title={`${label}（长按可连续点赞）`}
         aria-expanded={open}
         aria-controls={open ? `${ownerId}-count-popover` : undefined}
         disabled={snapshot.writeDisabled}
         data-applause-feedback-trigger={ownerId}
-        onPointerDown={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
-        }}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const before = displayRef.current;
-          if (!store.applaud(character.id)) return;
-
-          if (!openRef.current) {
-            setTransition((current) => staticTransition(before, current.revision + 1));
-          }
-          clearExitTimer();
-          openRef.current = true;
-          setRendered(true);
-          setOpen(true);
-          openApplauseFeedback(ownerId);
-          scheduleClose();
-        }}
+        data-hold-state={holdState}
+        {...longPressHandlers}
       >
         <Heart aria-hidden="true" />
       </CharacterActionButton>
@@ -313,6 +380,7 @@ export function ApplauseButton({
         <ApplauseFeedbackPopover
           characterId={character.id}
           characterWeekId={snapshot.weekId}
+          continuous={holdState === 'active'}
           open={open}
           ownerId={ownerId}
           rendered={rendered}
