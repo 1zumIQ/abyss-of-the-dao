@@ -85,7 +85,7 @@ export function readAuthSessionRuntimeConfig(
   return {
     environment,
     sessionSecret: decodeSecret(env.DAOYUAN_AUTH_SESSION_SECRET, 32),
-    accountHmacSecret: decodeSecret(env.DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET),
+    accountHmacSecret: decodeSecret(env.APPLAUSE_IP_HMAC_SECRET),
     primaryCookieName: secureCookies ? '__Host-daoyuan-session' : 'daoyuan-session-development',
     embedCookieName: secureCookies ? '__Host-daoyuan-embed-session' : 'daoyuan-embed-session-development',
     oauthCookiePrefix: secureCookies ? '__Host-daoyuan-oauth-' : 'daoyuan-oauth-development-',

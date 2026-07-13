@@ -208,23 +208,22 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 ## 9. 安全与隐私
 
 - 会话 JWE、OAuth state、PKCE verifier 和 HMAC 密钥均只存在于服务端或 HttpOnly Cookie。
-- 额度 Redis key 使用专用密钥 `DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET` 对 Discord ID 做用途分离的 HMAC；不得复用 IP 限流密钥。
+- 额度 Redis key 使用共享 `APPLAUSE_IP_HMAC_SECRET` 对 Discord ID 做版本化 HMAC；来源限流也使用该密钥，但只对归一化 IP 计算。
 - 原始 Discord ID 不进入 quota key、quota 响应、日志、Analytics、客户端存储或 BroadcastChannel。
-- `APPLAUSE_IP_HMAC_SECRET` 只继续保护 HMAC IP 来源滑动限流。JA4 只留在 Vercel WAF 层，不再构成应用账户额度身份。
+- `APPLAUSE_IP_HMAC_SECRET` 同时保护账户额度 identifier 与 HMAC IP 来源滑动限流。JA4 只留在 Vercel WAF 层，不再构成应用账户额度身份。
 - OAuth `state`、相对 return URL、消息 origin/source、session schema 与 Discord User DTO 必须严格校验；异常 fail closed。
 - 不记录成功登录、退出、点赞人物或 OAuth 事件。服务错误日志只使用固定分类，不附带 token、code、state、Cookie、Discord ID、profile、grant 或完整 URL。
 
 ## 10. 环境配置
 
-三个运行环境的 Redis 命名空间、会话加密和账户 HMAC 必须隔离；Discord OAuth Application 按 Production 与非生产两组隔离。
+三个运行环境的 Redis 命名空间、共享 HMAC 和会话加密必须隔离；Discord OAuth Application 按 Production 与非生产两组隔离。
 
 ```text
 DAOYUAN_AUTH_ORIGIN=<当前环境唯一公开 origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
-DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
-APPLAUSE_IP_HMAC_SECRET=<既有来源限流密钥>
+APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节；账户额度与来源限流共用>
 KV_REST_API_URL=<Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
 ```

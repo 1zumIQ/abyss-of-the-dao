@@ -30,10 +30,10 @@
 ### 2.2 账户 identifier
 
 - 会话中的原始 Discord ID 仅在当前服务端请求内使用。
-- 服务端使用专用 `DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET` 和版本化 domain separation 计算小写 SHA-256 HMAC identifier。
-- Production、Preview、Development 使用不同密钥与 Redis namespace，同一 Discord 账户不会得到跨环境可关联的 key。
+- 服务端复用共享 `APPLAUSE_IP_HMAC_SECRET`，对 Discord ID 以版本化 domain separation 计算小写 SHA-256 HMAC identifier；来源限流仍只对归一化 IP 计算 HMAC。
+- Production、Preview、Development 使用不同的共享 HMAC 值与 Redis namespace，同一 Discord 账户不会得到跨环境可关联的 key。
 - identifier 不返回客户端，不进入日志、Analytics、聚合计数 value 或 BroadcastChannel。
-- `APPLAUSE_IP_HMAC_SECRET` 不得复用为账户密钥；它只用于来源滑动限流。
+- 账户额度与来源限流有意共用同一环境级 HMAC 密钥，但输入、调用路径和账户 identifier 的版本化消息保持独立。
 
 ### 2.3 点赞输入与连续手势
 

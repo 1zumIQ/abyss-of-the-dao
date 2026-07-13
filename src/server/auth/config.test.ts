@@ -5,13 +5,13 @@ import {
 } from './config';
 
 const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
-const ACCOUNT_SECRET = Buffer.alloc(32, 7).toString('base64');
+const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
 
 function baseEnv(overrides: Record<string, string | undefined> = {}) {
   return {
     VERCEL_ENV: 'development',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
-    DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET: ACCOUNT_SECRET,
+    APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
     DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
     DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
     DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-secret',
@@ -50,7 +50,7 @@ describe('authentication runtime config', () => {
     { VERCEL_ENV: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
     { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(31).toString('base64') },
     { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(33).toString('base64') },
-    { DAOYUAN_APPLAUSE_ACCOUNT_HMAC_SECRET: 'not-base64' },
+    { APPLAUSE_IP_HMAC_SECRET: 'not-base64' },
     { DAOYUAN_DISCORD_CLIENT_ID: 'client' },
     { DAOYUAN_DISCORD_CLIENT_SECRET: '' },
   ])('fails closed for invalid config %#', (override) => {
