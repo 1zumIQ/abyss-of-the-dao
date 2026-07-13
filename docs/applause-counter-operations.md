@@ -154,7 +154,7 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 
 使用真实 `127.0.0.1:8000` SillyTavern 或项目 fixture 验证人物 embed：
 
-1. iframe sandbox 含 `allow-storage-access-by-user-activation`、popup 与 escape token。
+1. iframe sandbox 含 `allow-storage-access-by-user-activation`、popup 与 escape token，且 `allow` 属性显式包含 `storage-access`。
 2. 主站已有登录且 Storage Access 已授权时，点击可直接确认会话并只执行一次原点赞。
 3. 尚未授权 Storage Access 时，只在点赞用户手势内请求；拒绝后显示轻量 Dialog。
 4. 没有既有登录时，第一次点赞只打开轻量 Dialog；第二次明确点击才打开外部 Discord 授权。

@@ -304,6 +304,10 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   expect(iframeSrc).toMatch(/^https?:\/\/(127\.0\.0\.1|localhost):\d+\//);
   expect(iframeSrc).toContain('/embed/v52/characters/');
   expect(decodeURIComponent(iframeSrc)).toContain('/embed/v52/characters/林雪');
+  const iframeAllow = await modalFrame.evaluate((frame) => (
+    frame.shadowRoot?.querySelector<HTMLIFrameElement>('iframe')?.getAttribute('allow') ?? ''
+  ));
+  expect(iframeAllow).toContain('storage-access');
 
   const embedFrame = page.frameLocator('dao-modal-frame iframe');
   await expect(embedFrame.getByRole('button', { name: 'Close embed' })).toBeVisible();

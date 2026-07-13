@@ -174,6 +174,8 @@ allow-popups-to-escape-sandbox
 allow-storage-access-by-user-activation
 ```
 
+同时，iframe 的 `allow` 属性必须显式包含 `storage-access`。前者解除 sandbox 对 Storage Access API 的限制，后者向嵌入文档授予对应的 Permissions Policy；两者缺一时，SillyTavern 等第三方宿主可能无法在用户点击时读取主站会话。
+
 Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔离的兼容回退，不保证旧 WebView 可用。相关平台契约：
 
 - <https://developer.mozilla.org/en-US/docs/Web/API/Storage_Access_API>
