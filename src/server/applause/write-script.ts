@@ -7,7 +7,7 @@ import { APPLAUSE_GLOBAL_LIMIT_FIELDS } from './storage-keys';
 export const APPLAUSE_WRITE_SOURCE_DENIED = 0 as const;
 export const APPLAUSE_WRITE_APPLIED = 1 as const;
 export const APPLAUSE_WRITE_GLOBAL_DENIED = 2 as const;
-export const APPLAUSE_WRITE_FINGERPRINT_DENIED = 3 as const;
+export const APPLAUSE_WRITE_ACCOUNT_DENIED = 3 as const;
 export const APPLAUSE_WRITE_FAILURE = -1 as const;
 
 export const APPLAUSE_WRITE_SCRIPT = String.raw`#!lua flags=allow-key-locking
@@ -15,15 +15,15 @@ local MAX_SAFE = 9007199254740991
 local SOURCE_DENIED = ${APPLAUSE_WRITE_SOURCE_DENIED}
 local APPLIED = ${APPLAUSE_WRITE_APPLIED}
 local GLOBAL_DENIED = ${APPLAUSE_WRITE_GLOBAL_DENIED}
-local FINGERPRINT_DENIED = ${APPLAUSE_WRITE_FINGERPRINT_DENIED}
+local ACCOUNT_DENIED = ${APPLAUSE_WRITE_ACCOUNT_DENIED}
 local FAILURE = ${APPLAUSE_WRITE_FAILURE}
 
 local SOURCE_TTL_MS = 172801000
 local BEIJING_OFFSET_MS = 28800000
 local DAY_MS = 86400000
-local FINGERPRINT_TTL_SAFETY_MS = 1000
-local FINGERPRINT_THRESHOLD = ${APPLAUSE_DAILY_QUOTA_THRESHOLD}
-local FINGERPRINT_MAX_APPLIED = ${APPLAUSE_DAILY_QUOTA_MAX_APPLIED}
+local ACCOUNT_TTL_SAFETY_MS = 1000
+local ACCOUNT_THRESHOLD = ${APPLAUSE_DAILY_QUOTA_THRESHOLD}
+local ACCOUNT_MAX_APPLIED = ${APPLAUSE_DAILY_QUOTA_MAX_APPLIED}
 local GLOBAL_WRITE_LIMIT = 2000
 local GLOBAL_DELTA_LIMIT = 100000
 local GLOBAL_BUCKET_FIELD = ${JSON.stringify(APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket)}
@@ -83,7 +83,7 @@ local function valid_stored_integer_between(value, minimum, maximum)
     and value % 1 == 0
 end
 
-local function decode_fingerprint_state(raw, current_bucket)
+local function decode_account_state(raw, current_bucket)
   if raw == false or raw == nil then
     return { 1, current_bucket, 0 }, false
   end
@@ -105,7 +105,7 @@ local function decode_fingerprint_state(raw, current_bucket)
   if stored_bucket < current_bucket then
     return { 1, current_bucket, 0 }, false
   end
-  if not valid_stored_integer_between(decoded[3], 0, FINGERPRINT_MAX_APPLIED) then
+  if not valid_stored_integer_between(decoded[3], 0, ACCOUNT_MAX_APPLIED) then
     return nil, true
   end
   return decoded, false
@@ -368,17 +368,17 @@ for pair_index = 1, pair_count do
 end
 
 local day_bucket = math.floor((now + BEIJING_OFFSET_MS) / DAY_MS)
-local fingerprint_reset_at = (day_bucket + 1) * DAY_MS - BEIJING_OFFSET_MS
-local raw_fingerprint = redis.pcall("GET", KEYS[3])
-if type(raw_fingerprint) == "table" and raw_fingerprint.err ~= nil then
+local account_reset_at = (day_bucket + 1) * DAY_MS - BEIJING_OFFSET_MS
+local raw_account = redis.pcall("GET", KEYS[3])
+if type(raw_account) == "table" and raw_account.err ~= nil then
   return { FAILURE }
 end
-local fingerprint, fingerprint_invalid = decode_fingerprint_state(raw_fingerprint, day_bucket)
-if fingerprint_invalid then
+local account, account_invalid = decode_account_state(raw_account, day_bucket)
+if account_invalid then
   return { FAILURE }
 end
-if fingerprint[3] >= FINGERPRINT_THRESHOLD then
-  return { FINGERPRINT_DENIED, fingerprint[3], now, fingerprint_reset_at }
+if account[3] >= ACCOUNT_THRESHOLD then
+  return { ACCOUNT_DENIED, account[3], now, account_reset_at }
 end
 
 local raw_source = redis.pcall("GET", KEYS[2])
@@ -499,13 +499,13 @@ if not global_delta_allowed then
   return { GLOBAL_DENIED, retry_after_ms(global_delta_reset, now) }
 end
 
-local fingerprint_applied = fingerprint[3] + total_delta
-if fingerprint_applied < 1 or fingerprint_applied > FINGERPRINT_MAX_APPLIED then
+local account_applied = account[3] + total_delta
+if account_applied < 1 or account_applied > ACCOUNT_MAX_APPLIED then
   return { FAILURE }
 end
-fingerprint[3] = fingerprint_applied
+account[3] = account_applied
 
-local result = { APPLIED, fingerprint_applied, now, fingerprint_reset_at }
+local result = { APPLIED, account_applied, now, account_reset_at }
 local writes = global_writes(global)
 for pair_index = 1, pair_count do
   local delta = deltas[pair_index]
@@ -527,9 +527,9 @@ redis.call("SET", KEYS[2], cjson.encode(source), "PX", SOURCE_TTL_MS)
 redis.call(
   "SET",
   KEYS[3],
-  cjson.encode(fingerprint),
+  cjson.encode(account),
   "PX",
-  fingerprint_reset_at - now + FINGERPRINT_TTL_SAFETY_MS
+  account_reset_at - now + ACCOUNT_TTL_SAFETY_MS
 )
 redis.call("HSET", KEYS[1], unpack(writes))
 return result

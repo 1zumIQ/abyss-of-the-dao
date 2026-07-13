@@ -14,6 +14,7 @@ import {
 import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
 import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 
 type Scheduled = { id: number; at: number; callback: () => void };
 
@@ -66,6 +67,14 @@ class FakeClientEnvironment {
   async flush(): Promise<void> {
     for (let index = 0; index < 32; index += 1) await Promise.resolve();
   }
+}
+
+const TEST_AUTH_SESSION_KEY = 'test_auth_session_key_1234';
+
+function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
+  const store = new ApplauseStore(env);
+  store.bindAuthSession(TEST_AUTH_SESSION_KEY);
+  return store;
 }
 
 function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Response {
@@ -267,7 +276,7 @@ describe('ApplauseStore', () => {
   it('consumes featured Top N from the versioned weekly response header', async () => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockResolvedValue(weeklyResponse(10, new Date(env.wall).toISOString(), 'previous'));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
 
@@ -281,7 +290,7 @@ describe('ApplauseStore', () => {
   it('shows an immediate optimistic increment and flushes after 1s', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     await store.ensureWeeklyRanking();
     expect(store.getCharacterSnapshot(character.characterId).displayWeek).toBe(10);
@@ -305,7 +314,7 @@ describe('ApplauseStore', () => {
   it('coalesces clicks spaced below the 1s idle window', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     await store.ensureWeeklyRanking();
 
@@ -333,7 +342,7 @@ describe('ApplauseStore', () => {
       if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       return new Promise<Response>((resolve) => { resolvePost = resolve; });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     for (let index = 0; index < 7; index += 1) {
       store.applaud(character.characterId);
@@ -383,7 +392,7 @@ describe('ApplauseStore', () => {
         })),
       });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -404,7 +413,7 @@ describe('ApplauseStore', () => {
         ? new Response('rate', { status: 429, headers: { 'Retry-After': '2' } })
         : jsonResponse(weeklyBody())
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -439,7 +448,7 @@ describe('ApplauseStore', () => {
         headers: { 'Retry-After': '12' },
       });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -491,7 +500,7 @@ describe('ApplauseStore', () => {
         headers: { 'Retry-After': '5' },
       });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
 
     // Batch A network in flight
@@ -569,7 +578,7 @@ describe('ApplauseStore', () => {
         ? new Response('rate', { status: 429, headers: { 'Retry-After': '200000' } })
         : jsonResponse(weeklyBody())
     ));
-    const writeStore = new ApplauseStore(writeEnv.value);
+    const writeStore = authenticatedStore(writeEnv.value);
     await writeStore.ensureWeeklyRanking();
     writeStore.applaud(character.characterId);
     await writeEnv.advance(1_000);
@@ -581,7 +590,7 @@ describe('ApplauseStore', () => {
       status: 429,
       headers: { 'Retry-After': '200000' },
     }));
-    const readStore = new ApplauseStore(readEnv.value);
+    const readStore = authenticatedStore(readEnv.value);
     await readStore.ensureWeeklyRanking();
 
     expect(readStore.getGlobalSnapshot().readDisabledUntilMono).toBe(86_400_000);
@@ -605,7 +614,7 @@ describe('ApplauseStore', () => {
         })),
       });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
     store.applaud(character.characterId);
@@ -622,7 +631,7 @@ describe('ApplauseStore', () => {
       200,
       { Age: '2' },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureRankings();
     const snapshot = store.getCharacterSnapshot(character.characterId);
     expect(snapshot.periods.day).toBeUndefined();
@@ -636,7 +645,7 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     let resolveWeekly: ((response: Response) => void) | undefined;
     env.fetchMock.mockImplementation(async () => new Promise<Response>((resolve) => { resolveWeekly = resolve; }));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const firstRead = store.ensureWeeklyRanking();
     const secondRead = store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
@@ -657,7 +666,7 @@ describe('ApplauseStore', () => {
       200,
       { Age: '3', [APPLAUSE_ORIGIN_AGE_HEADER]: '5' },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
     await env.advance(2_999);
@@ -676,7 +685,7 @@ describe('ApplauseStore', () => {
       200,
       { Age: '1', [APPLAUSE_ORIGIN_AGE_HEADER]: 'not-an-integer' },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
     await env.advance(9_999);
@@ -696,7 +705,7 @@ describe('ApplauseStore', () => {
       200,
       { Date: new Date(env.wall).toUTCString() },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
 
@@ -714,7 +723,7 @@ describe('ApplauseStore', () => {
       200,
       { Date: new Date(env.wall).toUTCString() },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureRankings();
 
@@ -746,7 +755,7 @@ describe('ApplauseStore', () => {
         [APPLAUSE_ORIGIN_AGE_HEADER]: originAge,
       },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
 
@@ -779,7 +788,7 @@ describe('ApplauseStore', () => {
         [APPLAUSE_ORIGIN_AGE_HEADER]: originAge,
       },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureRankings();
 
@@ -800,7 +809,7 @@ describe('ApplauseStore', () => {
       if (String(input).endsWith('/rankings/weekly')) return jsonResponse(weeklyBody());
       return new Promise<Response>((resolve) => { resolveRankings = resolve; });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerWeeklyConsumer();
     await env.flush();
 
@@ -836,7 +845,7 @@ describe('ApplauseStore', () => {
         ? jsonResponse(weeklyBody(10))
         : jsonResponse(full)
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
     const weeklyBefore = store.getWeeklyRankingSnapshot();
@@ -859,7 +868,7 @@ describe('ApplauseStore', () => {
         ? jsonResponse(weeklyBody(30, weeklyAsOf))
         : jsonResponse(rankingBody(10, fullAsOf, 2_000))
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
 
     await store.ensureWeeklyRanking();
@@ -882,7 +891,7 @@ describe('ApplauseStore', () => {
   it('patches weekly and full ranking snapshots after POST when ready baselines exist', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const second = ACTIVE_APPLAUSE_CHARACTERS[1];
 
@@ -943,7 +952,7 @@ describe('ApplauseStore', () => {
         ? jsonResponse(rankingBody())
         : new Response('unavailable', { status: 502 });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureRankings();
     const counts = store.getRankingSnapshot().counts;
@@ -957,7 +966,7 @@ describe('ApplauseStore', () => {
   it('patches only the weekly ranking when full rankings were never loaded', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
 
     await store.ensureWeeklyRanking();
@@ -982,7 +991,7 @@ describe('ApplauseStore', () => {
   it('does not invent a ranking snapshot when POST succeeds without a ready baseline', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
 
     store.applaud(character.characterId);
@@ -1014,7 +1023,7 @@ describe('ApplauseStore', () => {
       }
       return jsonResponse(weeklyBody(10, '2026-07-10T12:00:00.000Z'));
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     const weeklyBefore = store.getWeeklyRankingSnapshot();
     expect(weeklyBefore.weekId).toBe('2026-W28');
@@ -1053,7 +1062,7 @@ describe('ApplauseStore', () => {
       }
       return jsonResponse(weeklyBody(10, '2026-07-10T12:00:00.000Z'));
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1_000);
@@ -1080,7 +1089,7 @@ describe('ApplauseStore', () => {
       new Date(env.wall).toISOString(),
       phase === 'initial' ? 'previous' : 'unavailable',
     )));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
     const before = store.getWeeklyRankingSnapshot();
@@ -1105,7 +1114,7 @@ describe('ApplauseStore', () => {
       new Date(env.wall).toISOString(),
       phase === 'historical' ? 'previous' : 'current',
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
     const historicalTop = store.getWeeklyRankingSnapshot().featuredTopByVersion?.v51;
@@ -1123,7 +1132,7 @@ describe('ApplauseStore', () => {
   it('does not patch rankings from optimistic clicks before POST settles', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     await store.ensureWeeklyRanking();
     const weeklyBefore = store.getWeeklyRankingSnapshot();
@@ -1137,7 +1146,7 @@ describe('ApplauseStore', () => {
   it('revalidates mounted weekly consumers before the 15s propagation deadline', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerWeeklyConsumer();
     await env.flush();
 
@@ -1159,7 +1168,7 @@ describe('ApplauseStore', () => {
   it('revalidates an open full-ranking consumer before the 15s propagation deadline', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerRankingConsumer();
     await env.flush();
 
@@ -1182,7 +1191,7 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const authorityAt = new Date(env.wall).toISOString();
     env.fetchMock.mockImplementation(async () => jsonResponse(rankingBody(10, authorityAt)));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerRankingConsumer();
     await env.flush();
 
@@ -1206,7 +1215,7 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const authorityAt = new Date(env.wall).toISOString();
     env.fetchMock.mockImplementation(async () => jsonResponse(weeklyBody(10, authorityAt)));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerWeeklyConsumer();
     await env.flush();
 
@@ -1237,7 +1246,7 @@ describe('ApplauseStore', () => {
         reject(new DOMException('Aborted', 'AbortError'));
       });
     }));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const request = store.ensureRankings();
 
     await env.advance(APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS);
@@ -1262,7 +1271,7 @@ describe('ApplauseStore', () => {
         });
       });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerRankingConsumer();
     await env.flush();
 
@@ -1280,7 +1289,7 @@ describe('ApplauseStore', () => {
   it('keeps weekly revalidation timing independent from an open full-ranking consumer', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const stopWeekly = store.registerWeeklyConsumer();
     await env.flush();
 
@@ -1304,7 +1313,7 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     env.wall = Date.parse('2026-07-10T15:59:55.000Z');
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerRankingConsumer();
     await env.flush();
 
@@ -1323,7 +1332,7 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     env.wall = Date.parse('2026-07-12T15:59:55.000Z');
     installSuccessfulApi(env, 10);
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.registerWeeklyConsumer();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     await env.flush();
@@ -1349,7 +1358,7 @@ describe('ApplauseStore', () => {
       200,
       { Age: '2' },
     ));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanupLifecycle = store.startLifecycle();
     const cleanupConsumer = store.registerCharacterConsumer(character.characterId);
     await env.flush();
@@ -1375,7 +1384,7 @@ describe('ApplauseStore', () => {
         init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
       });
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -1396,7 +1405,7 @@ describe('ApplauseStore', () => {
       if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       return new Promise<Response>(() => undefined);
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
     const cleanup = store.startLifecycle();
     const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
@@ -1430,7 +1439,7 @@ describe('ApplauseStore daily quota', () => {
   it('notifies only the clicked character and the independent quota slice', () => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const other = ACTIVE_APPLAUSE_CHARACTERS[1];
     const characterListener = jest.fn();
     const otherListener = jest.fn();
@@ -1462,7 +1471,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     expect(store.applaud(character.characterId)).toBe(true);
     expect(store.getQuotaSnapshot()).toMatchObject({
@@ -1492,7 +1501,7 @@ describe('ApplauseStore daily quota', () => {
     const refreshedEnv = new FakeClientEnvironment();
     refreshedEnv.value.sessionStorage = storage;
     refreshedEnv.fetchMock.mockResolvedValue(jsonResponse(weeklyBody()));
-    const refreshed = new ApplauseStore(refreshedEnv.value);
+    const refreshed = authenticatedStore(refreshedEnv.value);
     expect(refreshed.getQuotaSnapshot()).toMatchObject({
       state: 'authoritative',
       remaining: 170,
@@ -1529,7 +1538,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     store.applaud(character.characterId);
     await env.flush();
@@ -1551,7 +1560,7 @@ describe('ApplauseStore daily quota', () => {
     const refreshedEnv = new FakeClientEnvironment();
     refreshedEnv.value.sessionStorage = storage;
     refreshedEnv.fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
-    const refreshed = new ApplauseStore(refreshedEnv.value);
+    const refreshed = authenticatedStore(refreshedEnv.value);
     expect(refreshed.getQuotaSnapshot()).toMatchObject({
       state: 'unknown',
       remaining: 200,
@@ -1580,7 +1589,7 @@ describe('ApplauseStore daily quota', () => {
         }
         return jsonResponse(weeklyBody());
       });
-      const store = new ApplauseStore(env.value);
+      const store = authenticatedStore(env.value);
 
       store.applaud(character.characterId);
       await env.flush();
@@ -1610,7 +1619,7 @@ describe('ApplauseStore daily quota', () => {
       if (init?.method === 'POST') return new Promise<Response>(() => undefined);
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.startLifecycle();
     try {
       store.applaud(character.characterId);
@@ -1651,7 +1660,7 @@ describe('ApplauseStore daily quota', () => {
       if (String(input).endsWith('/quota')) return quotaResponse(serverNow, 0);
       throw new Error('No POST should be sent after server quota exhaustion');
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     store.applaud(character.characterId);
     await env.flush();
@@ -1680,7 +1689,7 @@ describe('ApplauseStore daily quota', () => {
       if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 0);
       throw new Error('No POST should be sent after quota exhaustion');
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     store.applaud(character.characterId);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
@@ -1711,7 +1720,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     store.applaud(character.characterId);
     await env.flush();
@@ -1756,7 +1765,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     store.applaud(character.characterId);
     await env.advance(1_000);
@@ -1802,7 +1811,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
 
     store.applaud(character.characterId);
     await env.advance(1_000);
@@ -1827,7 +1836,7 @@ describe('ApplauseStore daily quota', () => {
     const firstEnv = new FakeClientEnvironment();
     firstEnv.value.sessionStorage = storage;
     firstEnv.fetchMock.mockRejectedValue(new Error('quota unavailable'));
-    const first = new ApplauseStore(firstEnv.value);
+    const first = authenticatedStore(firstEnv.value);
     first.applaud(character.characterId);
     await firstEnv.flush();
     expect(first.getQuotaSnapshot().state).toBe('unknown');
@@ -1835,7 +1844,7 @@ describe('ApplauseStore daily quota', () => {
     const secondEnv = new FakeClientEnvironment();
     secondEnv.value.sessionStorage = storage;
     secondEnv.fetchMock.mockResolvedValue(jsonResponse(weeklyBody()));
-    const second = new ApplauseStore(secondEnv.value);
+    const second = authenticatedStore(secondEnv.value);
     second.applaud(character.characterId);
     await secondEnv.flush();
     expect(secondEnv.fetchMock.mock.calls.filter(
@@ -1851,7 +1860,7 @@ describe('ApplauseStore daily quota', () => {
     env.value.createBroadcastChannel = () => hub.create() as never;
     env.fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
     const sender = hub.create();
-    const store = new ApplauseStore(env.value);
+    const store = authenticatedStore(env.value);
     const cleanup = store.startLifecycle();
 
     store.applaud(character.characterId);
@@ -1860,7 +1869,7 @@ describe('ApplauseStore daily quota', () => {
     const dayId = getBeijingPeriods(new Date(dateMs)).day;
     const resetAtEpochMs = getApplausePeriodEndMs('day', dayId)!;
     sender.postMessage({
-      schemaVersion: 1,
+      schemaVersion: 2,
       policy: 'applause-day',
       dayId,
       remaining: 0,
@@ -1877,7 +1886,7 @@ describe('ApplauseStore daily quota', () => {
     const refreshedEnv = new FakeClientEnvironment();
     refreshedEnv.value.sessionStorage = storage;
     refreshedEnv.fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
-    const refreshed = new ApplauseStore(refreshedEnv.value);
+    const refreshed = authenticatedStore(refreshedEnv.value);
     refreshed.applaud(character.characterId);
     expect(refreshedEnv.fetchMock.mock.calls.filter(
       ([input]) => String(input).endsWith('/quota'),
@@ -1901,8 +1910,8 @@ describe('ApplauseStore daily quota', () => {
       if (String(input).endsWith('/quota')) return quotaResponse(freshEnv.wall, 200);
       return jsonResponse(weeklyBody());
     });
-    const exhausted = new ApplauseStore(exhaustedEnv.value);
-    const fresh = new ApplauseStore(freshEnv.value);
+    const exhausted = authenticatedStore(exhaustedEnv.value);
+    const fresh = authenticatedStore(freshEnv.value);
     const cleanupExhausted = exhausted.startLifecycle();
     const cleanupFresh = fresh.startLifecycle();
 
@@ -1929,5 +1938,56 @@ describe('ApplauseStore daily quota', () => {
 
     cleanupFresh();
     cleanupExhausted();
+  });
+
+  it('keeps writes inert until an auth session is bound and clears quota on account switch', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    env.fetchMock.mockImplementation(async (input) => {
+      if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 0);
+      return jsonResponse(weeklyBody());
+    });
+    const store = new ApplauseStore(env.value);
+    expect(store.applaud(character.characterId)).toBe(false);
+    expect(env.fetchMock).not.toHaveBeenCalled();
+
+    store.bindAuthSession('first_auth_session_key_1234');
+    await store.ensureQuota();
+    expect(store.getQuotaSnapshot()).toMatchObject({ state: 'exhausted', remaining: 0 });
+    expect(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)).not.toBeNull();
+
+    store.bindAuthSession('second_auth_session_key_5678');
+    expect(store.getQuotaSnapshot()).toMatchObject({ state: 'unknown', remaining: 200 });
+    expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
+    expect(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)).toBeNull();
+  });
+
+  it('unbinds and announces reauthentication on a write 401 without retrying', async () => {
+    const env = new FakeClientEnvironment();
+    let postCount = 0;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/quota')) return quotaResponse(env.wall, 200);
+      if (init?.method === 'POST') {
+        postCount += 1;
+        return jsonResponse({ error: 'UNAUTHORIZED' }, 401);
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    const onRequired = jest.fn();
+    document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
+    try {
+      expect(store.applaud(character.characterId)).toBe(true);
+      await env.advance(1_000);
+      expect(postCount).toBe(1);
+      expect(onRequired).toHaveBeenCalledTimes(1);
+      expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
+      expect(store.applaud(character.characterId)).toBe(false);
+      await env.advance(5_000);
+      expect(postCount).toBe(1);
+    } finally {
+      document.removeEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
+    }
   });
 });

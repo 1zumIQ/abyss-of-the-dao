@@ -14,6 +14,12 @@ function pendingFetch(): typeof fetch {
   return jest.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
 }
 
+function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
+  const store = new ApplauseStore(env);
+  store.bindAuthSession('test_auth_session_key_1234');
+  return store;
+}
+
 function createIdleStore(): ApplauseStore {
   const env: ApplauseClientEnvironment = {
     fetch: pendingFetch(),
@@ -22,7 +28,7 @@ function createIdleStore(): ApplauseStore {
     setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
     clearTimeout: () => undefined,
   };
-  return new ApplauseStore(env);
+  return authenticatedStore(env);
 }
 
 function ToggleMount({ children }: { children: ReactNode }) {
@@ -81,7 +87,7 @@ function createTimedWeeklyStore(): {
     clearTimeout: () => undefined,
   };
   return {
-    store: new ApplauseStore(env),
+    store: authenticatedStore(env),
     fetchMock,
     advance: (ms: number) => {
       mono += ms;
@@ -180,7 +186,7 @@ describe('ApplauseButton', () => {
       },
     };
     render(
-      <ApplauseProvider store={new ApplauseStore(env)} enableLifecycle={false}>
+      <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
         <ApplauseButton character={{ id: 2, name: '林若悠' }} />
       </ApplauseProvider>,
     );

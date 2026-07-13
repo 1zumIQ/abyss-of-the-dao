@@ -54,6 +54,7 @@ import type {
   ApplauseBroadcastChannel,
   ApplauseSessionStorage,
 } from './client-store-contract';
+import { announceApplauseAuthRequired } from './auth-events';
 
 export type {
   ApplauseAuthority,
@@ -377,6 +378,8 @@ export class ApplauseStore implements ApplauseStorePort {
   private quotaRequestPromise?: Promise<void>;
   private quotaChannel?: ApplauseBroadcastChannel;
   private readonly quotaStorage?: ApplauseSessionStorage;
+  private authSessionKey?: string;
+  private restoredQuotaSession?: ApplauseQuotaSessionRecord;
 
   constructor(private readonly env: ApplauseClientEnvironment = defaultEnvironment) {
     this.quotaStorage = env.sessionStorage;
@@ -415,6 +418,10 @@ export class ApplauseStore implements ApplauseStorePort {
       this.removeQuotaSession();
       return;
     }
+    this.restoredQuotaSession = record;
+  }
+
+  private applyRestoredQuotaSession(record: ApplauseQuotaSessionRecord): void {
     const remainingMs = Math.max(0, record.request.resetAtEpochMs - this.env.wallNow());
     const resetDeadlineMono = this.env.monoNow() + remainingMs;
     this.quotaRequest = { ...record.request };
@@ -432,7 +439,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private persistQuotaSession(): void {
-    if (!this.quotaRequest) {
+    if (!this.quotaRequest || !this.authSessionKey) {
       this.removeQuotaSession();
       return;
     }
@@ -443,6 +450,7 @@ export class ApplauseStore implements ApplauseStorePort {
       : undefined;
     const record: ApplauseQuotaSessionRecord = {
       schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      sessionKey: this.authSessionKey,
       request: {
         ...this.quotaRequest,
         hasLocalAuthority: Boolean(localSnapshot),
@@ -456,6 +464,48 @@ export class ApplauseStore implements ApplauseStorePort {
       // Keep the in-memory marker when storage is unavailable.
     }
   }
+
+  private resetQuotaForAuthChange(notify: boolean): void {
+    this.clearQuotaResetTimer();
+    this.quotaRequest = undefined;
+    this.quotaRequestPromise = undefined;
+    this.localQuota = undefined;
+    this.localQuotaFresh = false;
+    this.broadcastQuota = undefined;
+    this.activeQuotaDayId = undefined;
+    this.quotaResetAtEpochMs = undefined;
+    this.quotaResetDeadlineMono = undefined;
+    this.expiredQuotaThroughDayId = undefined;
+    this.hasReceivedLocalQuota = false;
+    this.quotaPending = 0;
+    this.quotaInFlight = 0;
+    this.removeQuotaSession();
+    this.quotaSnapshotCache = undefined;
+    this.globalSnapshotCache = undefined;
+    this.characterSnapshotCache.clear();
+    if (notify) {
+      this.notifyQuota();
+      this.notifyGlobal();
+    }
+  }
+
+  bindAuthSession = (sessionKey?: string): void => {
+    const normalized = sessionKey && /^[A-Za-z0-9_-]{16,64}$/u.test(sessionKey)
+      ? sessionKey
+      : undefined;
+    if (normalized === this.authSessionKey) return;
+    this.clearAllOptimistic(true);
+    const restored = this.restoredQuotaSession;
+    this.restoredQuotaSession = undefined;
+    this.resetQuotaForAuthChange(false);
+    this.authSessionKey = normalized;
+    if (normalized && restored?.sessionKey === normalized) {
+      this.applyRestoredQuotaSession(restored);
+      this.scheduleQuotaReset();
+    }
+    this.notifyQuota();
+    this.notifyGlobal();
+  };
 
   private quotaIsExhausted(): boolean {
     return Boolean(
@@ -814,6 +864,11 @@ export class ApplauseStore implements ApplauseStorePort {
     if (quotaChanged) this.notifyQuota();
   }
 
+  private handleUnauthorized(): void {
+    this.bindAuthSession(undefined);
+    announceApplauseAuthRequired();
+  }
+
   private enterServiceCooldown(retryAfterSeconds = SERVICE_COOLDOWN_SECONDS): void {
     const seconds = Math.min(
       SERVICE_COOLDOWN_SECONDS,
@@ -1101,7 +1156,7 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private ensureQuotaRequest(): void {
     this.expireQuotaIfNeeded(false);
-    if (this.quotaRequest || this.quotaRequestPromise) return;
+    if (!this.authSessionKey || this.quotaRequest || this.quotaRequestPromise) return;
     const clientDay = getClientBeijingDayWindow(this.env.wallNow());
     if (!clientDay) return;
 
@@ -1125,15 +1180,21 @@ export class ApplauseStore implements ApplauseStorePort {
     this.persistQuotaSession();
     this.scheduleQuotaReset();
 
-    const request = this.fetchQuota().finally(() => {
+    const sessionKey = this.authSessionKey;
+    const request = this.fetchQuota(sessionKey).finally(() => {
       if (this.quotaRequestPromise === request) this.quotaRequestPromise = undefined;
     });
     this.quotaRequestPromise = request;
   }
 
-  private async fetchQuota(): Promise<void> {
+  private async fetchQuota(sessionKey: string): Promise<void> {
     try {
       const response = await this.activeFetch('/api/v1/characters/applause/quota');
+      if (this.authSessionKey !== sessionKey) return;
+      if (response.status === 401) {
+        this.handleUnauthorized();
+        return;
+      }
       const authority = response.status === 204 && response.headers.get('Content-Type') === null
         ? parseApplauseQuotaHeaders(response.headers, this.env.monoNow())
         : null;
@@ -1149,6 +1210,11 @@ export class ApplauseStore implements ApplauseStorePort {
       this.markQuotaStale();
     }
   }
+
+  ensureQuota = async (): Promise<void> => {
+    this.ensureQuotaRequest();
+    await this.quotaRequestPromise;
+  };
 
   private isRankingRevalidationDue(freshDeadlineMono: number | undefined, now: number): boolean {
     return (freshDeadlineMono ?? 0) - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS <= now;
@@ -1715,7 +1781,11 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   applaud = (characterId: number): boolean => {
-    if (!getActiveApplauseCharacterById(characterId) || this.isWriteDisabled()) return false;
+    if (
+      !this.authSessionKey
+      || !getActiveApplauseCharacterById(characterId)
+      || this.isWriteDisabled()
+    ) return false;
     const entry = this.entry(characterId);
     const confirmedWeek = currentButtonWeek(entry, this.env.monoNow())?.value ?? 0;
     const current = confirmedWeek + entry.pending + entry.inFlight;
@@ -1915,6 +1985,10 @@ export class ApplauseStore implements ApplauseStorePort {
         } else {
           this.markQuotaStale();
         }
+        return;
+      }
+      if (response.status === 401) {
+        this.handleUnauthorized();
         return;
       }
       if (batch.generation !== this.networkGeneration) return;

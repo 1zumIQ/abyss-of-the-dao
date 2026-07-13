@@ -60,7 +60,7 @@ describe('UpstashApplauseRepository', () => {
   const context = {
     sourceIdentifier: 'source-hmac',
     sourceUnknown: false,
-    fingerprintIdentifier: 'fingerprint-hmac',
+    accountIdentifier: 'account-hmac',
   };
 
   function repository(
@@ -213,13 +213,13 @@ describe('UpstashApplauseRepository', () => {
       quotaExecute,
     );
 
-    await expect(store.readQuota('fingerprint-hmac')).resolves.toEqual({
+    await expect(store.readQuota('account-hmac')).resolves.toEqual({
       appliedDelta: 27,
       redisNowMs: nowMs,
       resetAtMs,
     });
     expect(quotaExecute).toHaveBeenCalledWith([
-      'applause:v2:preview:rl:fingerprint-day:v1:fingerprint-hmac',
+      'applause:v2:preview:rl:account-day:v1:account-hmac',
     ], []);
     expect(hmget).not.toHaveBeenCalled();
   });
@@ -245,7 +245,7 @@ describe('UpstashApplauseRepository', () => {
       quota: { appliedDelta: 3, redisNowMs: nowMs, resetAtMs },
     });
     expect(execute).toHaveBeenCalledWith(
-      getApplauseWriteKeys('production', 'source-hmac', 'fingerprint-hmac'),
+      getApplauseWriteKeys('production', 'source-hmac', 'account-hmac'),
       [
         '24', '300', '3000', '20000',
         periods.day, periods.week, periods.month, periods.year,
@@ -256,10 +256,10 @@ describe('UpstashApplauseRepository', () => {
   });
 
   it('uses three purpose-separated write keys and a non-colliding global limiter namespace', () => {
-    expect(getApplauseWriteKeys('production', 'source-hmac', 'fingerprint-hmac')).toEqual([
+    expect(getApplauseWriteKeys('production', 'source-hmac', 'account-hmac')).toEqual([
       'applause:v2:production:counts',
       'applause:v2:production:rl:source:source-hmac',
-      'applause:v2:production:rl:fingerprint-day:v1:fingerprint-hmac',
+      'applause:v2:production:rl:account-day:v1:account-hmac',
     ]);
     expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
       '_:rl:global:v1:bucket',
@@ -275,7 +275,7 @@ describe('UpstashApplauseRepository', () => {
     const store = repository({} as never, 'preview', () => 0, execute);
 
     await store.apply([{ characterId: 62, delta: 1 }], periods, {
-      sourceIdentifier: 'unknown', sourceUnknown: true, fingerprintIdentifier: 'unknown',
+      sourceIdentifier: 'unknown', sourceUnknown: true, accountIdentifier: 'unknown',
     });
 
     const call = execute.mock.calls[0] as unknown[] | undefined;
@@ -317,26 +317,26 @@ describe('UpstashApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('advances cached fingerprint denial metadata with monotonic time and no Redis call', async () => {
+  it('advances cached account denial metadata with monotonic time and no Redis call', async () => {
     let nowMono = 100;
     const execute = jest.fn(async () => [3, 210, nowMs, resetAtMs]);
     const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
     await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'fingerprint-rate-limited',
+      kind: 'account-rate-limited',
       quota: { appliedDelta: 210, redisNowMs: nowMs, resetAtMs },
     });
     nowMono = 2_100;
     await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'fingerprint-rate-limited',
+      kind: 'account-rate-limited',
       quota: { appliedDelta: 210, redisNowMs: nowMs + 2_000, resetAtMs },
     });
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['a fingerprint denial below the admission threshold', [3, 199, nowMs, resetAtMs]],
+    ['a account denial below the admission threshold', [3, 199, nowMs, resetAtMs]],
     ['a successful batch whose quota total is smaller than the batch', [
       1, 0, nowMs, resetAtMs, 1, 1, 1, 1, 1,
     ]],

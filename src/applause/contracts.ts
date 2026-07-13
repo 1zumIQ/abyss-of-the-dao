@@ -112,6 +112,7 @@ export type ApplausePostResponse = {
 export const APPLAUSE_ERROR_CODES = [
   'INVALID_REQUEST',
   'METHOD_NOT_ALLOWED',
+  'UNAUTHORIZED',
   'FORBIDDEN',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_MEDIA_TYPE',

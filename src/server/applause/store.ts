@@ -25,7 +25,7 @@ import {
 import {
   APPLAUSE_WRITE_APPLIED,
   APPLAUSE_WRITE_FAILURE,
-  APPLAUSE_WRITE_FINGERPRINT_DENIED,
+  APPLAUSE_WRITE_ACCOUNT_DENIED,
   APPLAUSE_WRITE_GLOBAL_DENIED,
   APPLAUSE_WRITE_SOURCE_DENIED,
 } from './write-script';
@@ -124,7 +124,7 @@ function parseQuotaSnapshot(values: readonly unknown[]): ApplauseQuotaSnapshot {
   };
 }
 
-type FingerprintDenial = ApplauseQuotaSnapshot & {
+type AccountDenial = ApplauseQuotaSnapshot & {
   capturedAtMono: number;
 };
 
@@ -144,15 +144,14 @@ export type ApplauseQuotaSnapshot = {
 
 export type ApplauseApplyResult =
   | { kind: 'applied'; applied: AppliedCounts[]; quota: ApplauseQuotaSnapshot }
-  | { kind: 'fingerprint-rate-limited'; quota: ApplauseQuotaSnapshot }
+  | { kind: 'account-rate-limited'; quota: ApplauseQuotaSnapshot }
   | { kind: 'source-rate-limited'; retryAfterMs: number }
   | { kind: 'global-rate-limited'; retryAfterMs: number };
 
 export type ApplauseWriteContext = {
   sourceIdentifier: string;
   sourceUnknown: boolean;
-  /** Explicit in production; source fallback preserves internal test/tool callers. */
-  fingerprintIdentifier?: string;
+  accountIdentifier: string;
 };
 
 export interface ApplauseRepository {
@@ -166,7 +165,7 @@ export interface ApplauseRepository {
     characterIds: readonly number[],
     periods: ApplausePeriods,
   ): Promise<Map<number, ApplauseCounts>>;
-  readQuota(fingerprintIdentifier: string): Promise<ApplauseQuotaSnapshot>;
+  readQuota(accountIdentifier: string): Promise<ApplauseQuotaSnapshot>;
   apply(
     increments: readonly ApplauseIncrement[],
     periods: ApplausePeriods,
@@ -178,7 +177,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
   private globalDeniedUntilMono = 0;
   private readonly keyspace: ApplauseStorageKeyspace;
   private readonly sourceDenials: BoundedExpiryCache;
-  private readonly fingerprintDenials: BoundedExpiryMap<FingerprintDenial>;
+  private readonly accountDenials: BoundedExpiryMap<AccountDenial>;
   private readonly failureCircuit: FailureCircuit;
   private readonly monotonicNow: () => number;
   private readonly runRedisOperation: RunRedisOperation;
@@ -193,7 +192,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       writeExecutor: ApplauseWriteExecutor;
       quotaExecutor: ApplauseScriptExecutor;
       sourceDenials?: BoundedExpiryCache;
-      fingerprintDenials?: BoundedExpiryMap<FingerprintDenial>;
+      accountDenials?: BoundedExpiryMap<AccountDenial>;
       failureCircuit?: FailureCircuit;
       monotonicNow?: () => number;
       runRedisOperation?: RunRedisOperation;
@@ -207,7 +206,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     this.runRedisOperation = options.runRedisOperation ?? ((operation) => operation());
     this.runRankingReadOperation = options.runRankingReadOperation ?? this.runRedisOperation;
     this.sourceDenials = options.sourceDenials ?? new BoundedExpiryCache();
-    this.fingerprintDenials = options.fingerprintDenials ?? new BoundedExpiryMap();
+    this.accountDenials = options.accountDenials ?? new BoundedExpiryMap();
     this.failureCircuit = options.failureCircuit ?? new FailureCircuit({
       monotonicNow: this.monotonicNow,
     });
@@ -343,10 +342,10 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     }, this.runRankingReadOperation);
   }
 
-  async readQuota(fingerprintIdentifier: string): Promise<ApplauseQuotaSnapshot> {
+  async readQuota(accountIdentifier: string): Promise<ApplauseQuotaSnapshot> {
     return this.execute(async () => {
       const result = await this.quotaExecutor.execute(
-        [getApplauseQuotaKeyFor(this.keyspace, fingerprintIdentifier)],
+        [getApplauseQuotaKeyFor(this.keyspace, accountIdentifier)],
         [],
       );
       if (!Array.isArray(result)) throw new ApplauseStorageError();
@@ -366,28 +365,28 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     context: ApplauseWriteContext,
   ): Promise<ApplauseApplyResult> {
     const nowMono = this.monotonicNow();
-    const fingerprintIdentifier = context.fingerprintIdentifier ?? context.sourceIdentifier;
+    const { accountIdentifier } = context;
     if (this.globalDeniedUntilMono > nowMono) {
       return {
         kind: 'global-rate-limited',
         retryAfterMs: Math.max(1, this.globalDeniedUntilMono - nowMono),
       };
     }
-    const cachedFingerprintDenial = this.fingerprintDenials.get(
-      fingerprintIdentifier,
+    const cachedAccountDenial = this.accountDenials.get(
+      accountIdentifier,
       nowMono,
     );
-    if (cachedFingerprintDenial) {
-      const elapsed = Math.max(0, nowMono - cachedFingerprintDenial.capturedAtMono);
+    if (cachedAccountDenial) {
+      const elapsed = Math.max(0, nowMono - cachedAccountDenial.capturedAtMono);
       return {
-        kind: 'fingerprint-rate-limited',
+        kind: 'account-rate-limited',
         quota: {
-          appliedDelta: cachedFingerprintDenial.appliedDelta,
+          appliedDelta: cachedAccountDenial.appliedDelta,
           redisNowMs: Math.min(
-            cachedFingerprintDenial.resetAtMs - 1,
-            cachedFingerprintDenial.redisNowMs + elapsed,
+            cachedAccountDenial.resetAtMs - 1,
+            cachedAccountDenial.redisNowMs + elapsed,
           ),
-          resetAtMs: cachedFingerprintDenial.resetAtMs,
+          resetAtMs: cachedAccountDenial.resetAtMs,
         },
       };
     }
@@ -415,27 +414,27 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         getApplauseWriteKeysFor(
           this.keyspace,
           context.sourceIdentifier,
-          fingerprintIdentifier,
+          accountIdentifier,
         ),
         args,
       );
       if (!Array.isArray(result)) throw new ApplauseStorageError();
       if (
         result.length === 4
-        && result[0] === APPLAUSE_WRITE_FINGERPRINT_DENIED
+        && result[0] === APPLAUSE_WRITE_ACCOUNT_DENIED
       ) {
         const quota = parseQuotaSnapshot(result.slice(1));
         if (quota.appliedDelta < APPLAUSE_DAILY_QUOTA_THRESHOLD) {
           throw new ApplauseStorageError();
         }
         const completedAtMono = this.monotonicNow();
-        this.fingerprintDenials.set(
-          fingerprintIdentifier,
+        this.accountDenials.set(
+          accountIdentifier,
           { ...quota, capturedAtMono: completedAtMono },
           completedAtMono + (quota.resetAtMs - quota.redisNowMs),
           completedAtMono,
         );
-        return { kind: 'fingerprint-rate-limited', quota };
+        return { kind: 'account-rate-limited', quota };
       }
       if (
         result.length === 2

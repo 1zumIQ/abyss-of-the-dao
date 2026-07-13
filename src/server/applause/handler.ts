@@ -280,12 +280,17 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const resolved = getServices(deps, route, request.method, head);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
-    const fingerprint = services.identifyFingerprint(
-      request.headers.get('x-vercel-forwarded-for'),
-      request.headers.get('x-vercel-ja4-digest'),
-    );
+    let account: { identifier: string } | null;
     try {
-      const quota = await services.repository.readQuota(fingerprint.identifier);
+      account = await services.authenticateAccount(request);
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'config', head);
+    }
+    if (!account) {
+      return applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head });
+    }
+    try {
+      const quota = await services.repository.readQuota(account.identifier);
       return applauseQuotaResponse(quota);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
@@ -299,29 +304,34 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
       return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
     }
+    const resolved = getServices(deps, route, request.method, false);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
+    let account: { identifier: string } | null;
+    try {
+      account = await services.authenticateAccount(request);
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'config');
+    }
+    if (!account) {
+      return applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED' });
+    }
     const appliedAt = deps.now();
     const parsed = await parseApplausePostRequest(request);
     if (!parsed.ok) {
       return applauseErrorResponse({ status: parsed.status, code: parsed.code });
     }
-    const resolved = getServices(deps, route, request.method, false);
-    if (resolved instanceof Response) return resolved;
-    const services = resolved;
     if (!Number.isFinite(appliedAt.getTime())) {
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
     }
 
     const source = services.identifySource(request.headers.get('x-vercel-forwarded-for'));
-    const fingerprint = services.identifyFingerprint(
-      request.headers.get('x-vercel-forwarded-for'),
-      request.headers.get('x-vercel-ja4-digest'),
-    );
     const periods = getBeijingPeriods(appliedAt);
     try {
       const result = await services.repository.apply(parsed.value.increments, periods, {
         sourceIdentifier: source.identifier,
         sourceUnknown: source.unknown,
-        fingerprintIdentifier: fingerprint.identifier,
+        accountIdentifier: account.identifier,
       });
       if (result.kind === 'global-rate-limited') {
         // Keep 503 to hide the global fuse, but plumb the real minute-bucket
@@ -344,7 +354,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
           retryAfterSeconds: seconds,
         });
       }
-      if (result.kind === 'fingerprint-rate-limited') {
+      if (result.kind === 'account-rate-limited') {
         const { resetAfterSeconds } = getApplauseQuotaResponseMetadata(result.quota);
         report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
         return applauseErrorResponse({

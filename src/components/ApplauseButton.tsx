@@ -41,6 +41,7 @@ import {
   type CharacterActionButtonSize,
 } from './CharacterActionButton';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
+import { useAuth } from './AuthProvider';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
@@ -124,6 +125,7 @@ export function ApplauseButton({
   className?: string;
 }) {
   const store = useApplauseStore();
+  const { requireApplauseSession } = useAuth();
   const snapshot = useApplauseCharacter(character.id);
   const display = useMemo(() => getApplauseDisplayValue({
     displayWeek: snapshot.displayWeek,
@@ -139,7 +141,10 @@ export function ApplauseButton({
   const closeTimerRef = useRef<number | undefined>(undefined);
   const exitTimerRef = useRef<number | undefined>(undefined);
   const announcementTimerRef = useRef<number | undefined>(undefined);
+  const authAttemptRef = useRef(0);
+  const authPendingRef = useRef(false);
   const [open, setOpen] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [transition, setTransition] = useState<ApplauseCountTransition>(() => staticTransition(display, 0));
 
@@ -205,6 +210,9 @@ export function ApplauseButton({
 
   useLayoutEffect(() => {
     if (characterIdRef.current !== character.id) {
+      authAttemptRef.current += 1;
+      authPendingRef.current = false;
+      setAuthBusy(false);
       characterIdRef.current = character.id;
       displayRef.current = display;
       openRef.current = false;
@@ -261,6 +269,8 @@ export function ApplauseButton({
   }, [closeFeedbackImmediately, ownerId]);
 
   useEffect(() => () => {
+    authAttemptRef.current += 1;
+    authPendingRef.current = false;
     clearCloseTimer();
     clearExitTimer();
     if (announcementTimerRef.current !== undefined) {
@@ -283,16 +293,29 @@ export function ApplauseButton({
         title={label}
         aria-expanded={open}
         aria-controls={open ? `${ownerId}-count-popover` : undefined}
-        disabled={snapshot.writeDisabled}
+        disabled={snapshot.writeDisabled || authBusy}
+        aria-busy={authBusy || undefined}
         data-applause-feedback-trigger={ownerId}
         onPointerDown={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
         }}
-        onClick={(event) => {
+        onClick={async (event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (authPendingRef.current) return;
+          const authAttempt = authAttemptRef.current + 1;
+          authAttemptRef.current = authAttempt;
+          authPendingRef.current = true;
+          const clickedCharacterId = character.id;
+          setAuthBusy(true);
+          const authResult = requireApplauseSession();
+          const authenticated = typeof authResult === 'boolean' ? authResult : await authResult;
+          if (authAttempt !== authAttemptRef.current) return;
+          authPendingRef.current = false;
+          setAuthBusy(false);
+          if (!authenticated || characterIdRef.current !== clickedCharacterId) return;
           const before = displayRef.current;
           if (!store.applaud(character.id)) return;
 

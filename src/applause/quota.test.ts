@@ -60,6 +60,7 @@ describe('applause quota header contract', () => {
 describe('applause quota persistence contract', () => {
   const record = {
     schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+    sessionKey: 'test_auth_session_key_1234',
     request: {
       dayId: '2026-07-10',
       resetAtEpochMs: RESET_AT,
@@ -99,7 +100,7 @@ describe('applause quota persistence contract', () => {
     };
     expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(broadcast);
     expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, characterId: 62 })).toBeNull();
-    expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 2 })).toBeNull();
+    expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 1 })).toBeNull();
   });
 
   it('computes the local marker window at Beijing midnight', () => {

@@ -7,6 +7,7 @@ import { RouteModalCoordinatorProvider } from '../components/RouteModalCoordinat
 import { RuntimeChrome } from '../components/RuntimeChrome';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
 import { ApplauseProvider } from '../components/ApplauseProvider';
+import { AuthProvider } from '../components/AuthProvider';
 import { DEFAULT_VERSION_KEY } from '../config/versions';
 import '../styles.css';
 
@@ -47,13 +48,15 @@ export default function RootLayout({
         <NuqsAdapter>
           <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
             <ApplauseProvider>
-              <ModalInteractionProvider>
-                <RouteModalCoordinatorProvider>
-                  {children}
-                  {modal}
-                  <RuntimeChrome />
-                </RouteModalCoordinatorProvider>
-              </ModalInteractionProvider>
+              <AuthProvider>
+                <ModalInteractionProvider>
+                  <RouteModalCoordinatorProvider>
+                    {children}
+                    {modal}
+                    <RuntimeChrome />
+                  </RouteModalCoordinatorProvider>
+                </ModalInteractionProvider>
+              </AuthProvider>
             </ApplauseProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>

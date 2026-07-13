@@ -5,9 +5,9 @@ import {
 } from './contracts';
 import { getApplausePeriodEndMs, getBeijingPeriods } from './periods';
 
-export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 1 as const;
-export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota:v1';
-export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota:v1';
+export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 2 as const;
+export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota:v2';
+export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota:v2';
 
 export type ApplauseQuotaState =
   | 'unknown'
@@ -33,6 +33,7 @@ export type ApplauseQuotaBroadcastMessage = ApplauseQuotaValue & {
 
 export type ApplauseQuotaSessionRecord = {
   schemaVersion: typeof APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION;
+  sessionKey: string;
   request: {
     dayId: string;
     resetAtEpochMs: number;
@@ -299,9 +300,12 @@ export function parseApplauseQuotaSessionRecord(
   }
   if (!isPlainObject(value)) return null;
   const allowedKeys = value.localSnapshot === undefined
-    ? ['schemaVersion', 'request']
-    : ['schemaVersion', 'request', 'localSnapshot'];
+    ? ['schemaVersion', 'sessionKey', 'request']
+    : ['schemaVersion', 'sessionKey', 'request', 'localSnapshot'];
   if (!hasExactKeys(value, allowedKeys) || value.schemaVersion !== APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION) {
+    return null;
+  }
+  if (typeof value.sessionKey !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/u.test(value.sessionKey)) {
     return null;
   }
   if (!isPlainObject(value.request) || !hasExactKeys(value.request, [
@@ -329,6 +333,7 @@ export function parseApplauseQuotaSessionRecord(
   ) return null;
   return {
     schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+    sessionKey: value.sessionKey,
     request: {
       dayId: request.dayId,
       resetAtEpochMs: request.resetAtEpochMs,

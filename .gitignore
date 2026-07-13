@@ -21,6 +21,7 @@ public/scripts/*/latest/
 .vercel
 .env*.local
 .env*
+!.env.example
 .DS_Store
 
 # 第三方工具

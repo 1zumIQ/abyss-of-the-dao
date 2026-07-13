@@ -33,16 +33,16 @@ import {
 
 export const SOURCE_STATE_LENGTH = 17;
 
-export type FingerprintDayDecision =
+export type AccountDayDecision =
   | { kind: 'invalid' }
   | { kind: 'denied'; appliedDelta: number }
   | { kind: 'applied'; appliedDelta: number };
 
 /** Pure oracle for the Lua soft batch-admission threshold. */
-export function decideFingerprintDayAdmission(
+export function decideAccountDayAdmission(
   appliedDelta: number,
   batchDelta: number,
-): FingerprintDayDecision {
+): AccountDayDecision {
   if (
     !Number.isSafeInteger(appliedDelta)
     || appliedDelta < 0

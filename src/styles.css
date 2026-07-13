@@ -8173,3 +8173,484 @@ img {
     justify-content: flex-start;
   }
 }
+
+/* Discord authentication and settings */
+.c-page-header__utility-link:is(button) {
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.c-auth-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 30);
+  background: rgba(4, 5, 3, 0.76);
+  backdrop-filter: blur(0.5rem);
+  animation: c-auth-overlay-in 160ms ease-out;
+}
+
+.c-auth-dialog__content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: calc(var(--z-modal) + 31);
+  width: min(calc(100vw - 5vw), 30rem);
+  max-height: min(calc(100dvh - 2rem), 44rem);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 100% 0, rgba(200, 164, 90, 0.12), transparent 42%),
+    linear-gradient(145deg, rgba(29, 33, 24, 0.99), rgba(13, 16, 12, 0.99));
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.55);
+  color: var(--text);
+  padding: 2rem;
+  animation: c-auth-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.c-auth-dialog__content--settings {
+  width: min(calc(100vw - 5vw), 48rem);
+  padding: 0;
+}
+
+.c-auth-dialog__content--prompt {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.c-auth-dialog__close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  appearance: none;
+  border: 0.0625rem solid var(--button-border);
+  border-radius: 999rem;
+  background: rgba(8, 10, 7, 0.72);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.c-auth-dialog__close:hover {
+  border-color: var(--line-strong);
+  background: rgba(200, 164, 90, 0.1);
+  color: var(--gold-bright);
+}
+
+.c-auth-dialog__close svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-auth-dialog__close:focus-visible,
+.c-auth-button:focus-visible,
+.c-settings-dialog__navigation-item:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-auth-dialog__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.c-auth-dialog__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.75;
+}
+
+.c-settings-dialog__header {
+  padding: 1.5rem 4rem 1.25rem 1.75rem;
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.c-settings-dialog__header .c-auth-dialog__description {
+  margin-top: 0.25rem;
+}
+
+.c-settings-dialog__layout {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  min-height: 26rem;
+}
+
+.c-settings-dialog__navigation {
+  padding: 1.25rem 1rem;
+  border-right: 0.0625rem solid var(--line);
+  background: rgba(8, 10, 7, 0.3);
+}
+
+.c-settings-dialog__navigation-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.625rem;
+  appearance: none;
+  border: 0.0625rem solid transparent;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.75rem;
+  text-align: left;
+}
+
+.c-settings-dialog__navigation-item.is-active {
+  border-color: rgba(200, 164, 90, 0.3);
+  background: rgba(200, 164, 90, 0.11);
+  color: var(--gold-bright);
+}
+
+.c-settings-dialog__navigation-item svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.c-settings-dialog__section {
+  min-width: 0;
+  padding: 1.75rem;
+}
+
+.c-settings-dialog__section-heading {
+  margin-bottom: 1.5rem;
+}
+
+.c-settings-dialog__section-heading h2 {
+  margin: 0.25rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.c-settings-dialog__eyebrow {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.c-settings-account {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.c-settings-account--disconnected > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.75;
+}
+
+.c-settings-account__identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.875rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.c-settings-account__avatar {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  place-items: center;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 999rem;
+  background: var(--panel-soft);
+  object-fit: cover;
+}
+
+.c-settings-account__avatar--fallback svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--text-muted);
+}
+
+.c-settings-account__identity strong,
+.c-settings-account__identity span {
+  display: block;
+}
+
+.c-settings-account__identity strong {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-settings-account__identity > div > span {
+  margin-top: 0.2rem;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-settings-account__status {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--jade);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.c-settings-account__status svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.c-settings-account__quota {
+  padding: 1rem 1.125rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  background: rgba(8, 10, 7, 0.3);
+}
+
+.c-settings-account__quota > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.c-settings-account__quota span {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.c-settings-account__quota strong {
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.c-settings-account__quota p {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.c-auth-disclosure {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 0.0625rem solid rgba(133, 173, 149, 0.2);
+  border-radius: 0.625rem;
+  background: rgba(133, 173, 149, 0.07);
+  text-align: left;
+}
+
+.c-auth-disclosure svg {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.15rem;
+  color: var(--jade);
+}
+
+.c-auth-disclosure p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.65;
+}
+
+.c-auth-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  appearance: none;
+  border: 0.0625rem solid transparent;
+  border-radius: 0.625rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  transition: filter 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+
+.c-auth-button:hover {
+  filter: brightness(1.08);
+}
+
+.c-auth-button:active {
+  transform: translateY(0.0625rem);
+}
+
+.c-auth-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-auth-button--discord {
+  width: 100%;
+  background: #5865f2;
+  color: #fff;
+}
+
+.c-auth-button--discord svg:last-child {
+  margin-left: auto;
+  opacity: 0.72;
+}
+
+.c-auth-button--secondary {
+  justify-self: start;
+  border-color: var(--button-border);
+  background: rgba(242, 234, 216, 0.04);
+  color: var(--text-muted);
+}
+
+.c-auth-prompt__icon {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  place-items: center;
+  border: 0.0625rem solid rgba(200, 164, 90, 0.3);
+  border-radius: 999rem;
+  background: rgba(200, 164, 90, 0.1);
+  color: var(--gold-bright);
+}
+
+.c-auth-prompt__icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.c-auth-error {
+  margin: 0;
+  color: #e99488;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.c-auth-loading {
+  display: flex;
+  min-height: 10rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.c-auth-loading svg {
+  width: 1rem;
+  height: 1rem;
+  animation: c-auth-spin 900ms linear infinite;
+}
+
+.c-auth-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: calc(var(--z-modal) + 40);
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid rgba(133, 173, 149, 0.35);
+  border-radius: 0.625rem;
+  background: rgba(18, 25, 19, 0.96);
+  box-shadow: var(--shadow);
+  color: #dbe6d8;
+  font-size: 0.85rem;
+}
+
+@keyframes c-auth-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes c-auth-dialog-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 0.75rem)) scale(0.98); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes c-auth-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (max-width: 45rem) {
+  .c-auth-dialog__content {
+    width: min(calc(100vw - 5vw), 30rem);
+    max-height: calc(100dvh - 1.5rem);
+    padding: 1.5rem;
+  }
+
+  .c-auth-dialog__content--settings {
+    padding: 0;
+  }
+
+  .c-settings-dialog__layout {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .c-settings-dialog__navigation {
+    padding: 0.875rem 1.25rem;
+    border-right: 0;
+    border-bottom: 0.0625rem solid var(--line);
+  }
+
+  .c-settings-dialog__navigation-item {
+    padding: 0.625rem 0.75rem;
+  }
+
+  .c-settings-dialog__section {
+    padding: 1.25rem;
+  }
+
+  .c-settings-account__identity {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .c-settings-account__status {
+    grid-column: 2;
+  }
+
+  .c-auth-toast {
+    right: 5vw;
+    bottom: 1rem;
+    left: 5vw;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-auth-dialog__overlay,
+  .c-auth-dialog__content,
+  .c-auth-loading svg {
+    animation: none;
+  }
+
+  .c-auth-button,
+  .c-auth-dialog__close {
+    transition: none;
+  }
+}
