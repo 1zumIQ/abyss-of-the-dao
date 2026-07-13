@@ -1,5 +1,7 @@
 # 第三方点赞 iframe Widget 规范
 
+> 面向第三方的安装与使用说明见 [`daoyuan-applause.md`](./daoyuan-applause.md)；本文保留完整的架构、安全和运行时规范。
+
 ## 目标与边界
 
 提供一个可嵌入任意 HTTPS 页面、无需宿主页读取 DaoYuan 会话信息的无头点赞控件。
