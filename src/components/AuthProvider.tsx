@@ -408,7 +408,7 @@ function DiscordDisclosure() {
     <div className="c-auth-disclosure">
       <ShieldCheck aria-hidden="true" />
       <p>
-        道渊 WIKI 只使用 Discord 的基础资料确认你的账户，不会记录历史。
+        道渊 WIKI 只使用 Discord 的基础资料确认你的账户。
       </p>
     </div>
   );
