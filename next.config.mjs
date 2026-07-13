@@ -40,6 +40,19 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/embed/applause/:version',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: 'frame-ancestors *',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+        ],
+      },
+      {
         source: '/scripts/:path*',
         headers: [
           {

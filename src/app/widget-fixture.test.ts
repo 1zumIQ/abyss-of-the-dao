@@ -35,6 +35,8 @@ describe('script fixture', () => {
       '/scripts/prod/latest/daoyuan-term-widget.min.js',
       '/scripts/prod/latest/daoyuan-term-widget.runtime.js',
       '/scripts/prod/latest/daoyuan-term-widget.runtime.min.js',
+      '/scripts/prod/latest/daoyuan-applause.js',
+      '/scripts/prod/latest/daoyuan-applause.min.js',
       '/scripts/prod/latest/manifest.json',
       '/scripts/prod/latest/term-index/latest.json',
       '/scripts/prod/latest/term-index/v49.json',
@@ -45,6 +47,8 @@ describe('script fixture', () => {
       '/scripts/preview/latest/daoyuan-term-widget.min.js',
       '/scripts/preview/latest/daoyuan-term-widget.runtime.js',
       '/scripts/preview/latest/daoyuan-term-widget.runtime.min.js',
+      '/scripts/preview/latest/daoyuan-applause.js',
+      '/scripts/preview/latest/daoyuan-applause.min.js',
       '/scripts/preview/latest/manifest.json',
       '/scripts/preview/latest/term-index/latest.json',
       '/scripts/preview/latest/term-index/v49.json',
@@ -55,6 +59,7 @@ describe('script fixture', () => {
       '/embed/v52/characters/%E6%9E%97%E9%9B%AA',
       '/v52/characters/%E7%8E%8B%E6%9E%97',
       '/embed/v52/characters/%E7%8E%8B%E6%9E%97',
+      '/embed/applause/v52?characterId=2',
       '/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB',
       '/embed/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB',
       '/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
@@ -120,6 +125,47 @@ describe('script fixture', () => {
         readyTimeoutMs: '2500',
       }),
     ]));
+  });
+
+  it('mounts two host-styled applause elements with observable state', () => {
+    const document = fixtureDocument();
+    const applauseElements = Array.from(document.querySelectorAll('daoyuan-applause'));
+
+    expect(applauseElements).toHaveLength(2);
+    expect(applauseElements.map((element) => ({
+      characterId: element.getAttribute('character-id'),
+      className: element.className,
+      version: element.getAttribute('version'),
+    }))).toEqual([
+      {
+        characterId: '2',
+        className: 'c-fixture__applause-control c-fixture__applause-control--button',
+        version: 'v52',
+      },
+      {
+        characterId: '2',
+        className: 'c-fixture__applause-control c-fixture__applause-control--link',
+        version: 'v52',
+      },
+    ]);
+
+    expect(document.querySelectorAll('[data-fixture-applause-count]')).toHaveLength(2);
+    expect(document.querySelector('[data-fixture-applause-status]')).not.toBeNull();
+    expect(document.querySelector('[data-fixture-applause-log]')).not.toBeNull();
+  });
+
+  it('loads a selectable applause asset and wires host lifecycle telemetry', () => {
+    const source = fixtureSource();
+
+    expect(source).toContain("params.get('applause-channel') === 'preview'");
+    expect(source).toContain("/scripts/${applauseChannel}/latest/daoyuan-applause.min.js");
+    expect(source).toContain("script.dataset.daoyuanApplause = ''");
+    expect(source).toContain("script.dataset.appOrigin = window.location.origin");
+    expect(source).toContain("element.addEventListener(eventName");
+    expect(source).toContain('daoyuan-applause-state-change');
+    expect(source).toContain('daoyuan-applause-action');
+    expect(source).toContain('daoyuan-applause-overlay-change');
+    expect(source).toContain("params.has('no-applause')");
   });
 
   it('opens manual frames through the trusted loading contract', () => {

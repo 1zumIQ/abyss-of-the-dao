@@ -1,6 +1,8 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import {
   createTavernBridgeFromWindow,
+  findAccessibleParentTavernWindow,
+  injectWindowModule,
   installTavernBridge,
   runtimeModuleUrlFor,
 } from './daoyuan-term-widget-loader-helpers';
@@ -54,5 +56,28 @@ describe('daoyuan term widget loader helpers', () => {
     installTavernBridge(parentWindow, bridge);
 
     expect(parentWindow.__DaoYuanTermWidgetTavernBridge__).toBe(bridge);
+  });
+
+  it('detects the accessible SillyTavern parent surface', () => {
+    const parentWindow = {
+      document: {
+        querySelector: jest.fn(() => ({})),
+      },
+    } as unknown as Window;
+    const childWindow = { parent: parentWindow } as unknown as Window;
+
+    expect(findAccessibleParentTavernWindow(childWindow)).toBe(parentWindow);
+  });
+
+  it('injects namespaced widget modules with caller-owned configuration', async () => {
+    await injectWindowModule(window, 'export {};', {
+      appOrigin: 'https://preview.daoyuan.example',
+      daoyuanApplause: '',
+    });
+
+    const script = document.querySelector<HTMLScriptElement>('script[data-daoyuan-applause]');
+    expect(script?.type).toBe('module');
+    expect(script?.dataset.appOrigin).toBe('https://preview.daoyuan.example');
+    script?.remove();
   });
 });

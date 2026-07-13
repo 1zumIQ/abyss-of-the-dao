@@ -140,6 +140,105 @@
       transform: translateY(0.0625rem);
     }
 
+    .c-fixture__applause-grid {
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    }
+
+    .c-fixture__applause-card {
+      align-items: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 0.0625rem solid rgba(255, 255, 255, 0.12);
+      border-radius: 0.5rem;
+      display: flex;
+      gap: 1rem;
+      justify-content: space-between;
+      min-block-size: 4rem;
+      padding: 0.875rem 1rem;
+    }
+
+    .c-fixture__applause-copy {
+      display: grid;
+      gap: 0.25rem;
+      min-inline-size: 0;
+    }
+
+    .c-fixture__applause-label {
+      color: #f2ead8;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      line-height: 1.3;
+      margin: 0;
+    }
+
+    .c-fixture__applause-control {
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .c-fixture__applause-control--button {
+      background: rgba(228, 200, 120, 0.12);
+      border: 0.0625rem solid rgba(228, 200, 120, 0.55);
+      border-radius: 999rem;
+      color: #f8e8aa;
+      padding: 0.5rem 0.875rem;
+    }
+
+    .c-fixture__applause-control--link {
+      color: #8dd3c7;
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-underline-offset: 0.2em;
+    }
+
+    .c-fixture__applause-control:focus-within {
+      outline: 0.125rem solid rgba(228, 200, 120, 0.78);
+      outline-offset: 0.1875rem;
+    }
+
+    .c-fixture__applause-control[data-busy] {
+      cursor: wait;
+      opacity: 0.72;
+    }
+
+    .c-fixture__applause-control[data-disabled] {
+      cursor: not-allowed;
+      opacity: 0.48;
+    }
+
+    .c-fixture__applause-meta,
+    .c-fixture__applause-status {
+      color: #aaa08c;
+      font-size: 0.8125rem;
+      line-height: 1.4;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .c-fixture__applause-status[data-state="error"] {
+      color: #e09a91;
+    }
+
+    .c-fixture__applause-status[data-state="ready"] {
+      color: #8dd3c7;
+    }
+
+    .c-fixture__applause-log {
+      background: rgba(0, 0, 0, 0.24);
+      border: 0.0625rem solid rgba(255, 255, 255, 0.1);
+      border-radius: 0.375rem;
+      box-sizing: border-box;
+      color: #c8c0af;
+      font: 0.75rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin: 0;
+      max-block-size: 10rem;
+      min-block-size: 2.25rem;
+      overflow: auto;
+      padding: 0.5rem 0.625rem;
+      white-space: pre-wrap;
+    }
+
     #chat {
       display: grid;
       gap: 1rem;
@@ -294,6 +393,33 @@
           <button class="c-fixture__button" type="button" data-fixture-open-runner>Install from hidden iframe</button>
         </div>
       </section>
+
+      <section class="c-fixture__panel" aria-labelledby="fixture-applause-title">
+        <h2 id="fixture-applause-title" class="c-fixture__panel-title">Applause Web Component</h2>
+        <p class="c-fixture__note">The iframe owns interaction and authentication; every visible shape below is third-party light DOM and CSS.</p>
+        <div class="c-fixture__applause-grid">
+          <article class="c-fixture__applause-card">
+            <div class="c-fixture__applause-copy">
+              <h3 class="c-fixture__applause-label">Button-like host style</h3>
+              <p class="c-fixture__applause-meta">林若悠 · character-id 2 · v52</p>
+            </div>
+            <daoyuan-applause class="c-fixture__applause-control c-fixture__applause-control--button" character-id="2" version="v52" aria-label="为林若悠点赞" data-fixture-applause>
+              <span>👏 <span data-fixture-applause-count>…</span></span>
+            </daoyuan-applause>
+          </article>
+          <article class="c-fixture__applause-card">
+            <div class="c-fixture__applause-copy">
+              <h3 class="c-fixture__applause-label">Link-like host style</h3>
+              <p class="c-fixture__applause-meta">林若悠 · character-id 2 · v52</p>
+            </div>
+            <daoyuan-applause class="c-fixture__applause-control c-fixture__applause-control--link" character-id="2" version="v52" aria-label="为林若悠点赞" data-fixture-applause>
+              <span>为林若悠点赞（<span data-fixture-applause-count>…</span>）</span>
+            </daoyuan-applause>
+          </article>
+        </div>
+        <p class="c-fixture__applause-status" data-fixture-applause-status aria-live="polite">Loading applause element…</p>
+        <pre class="c-fixture__applause-log" data-fixture-applause-log aria-label="Applause Web Component event log">Waiting for element events…</pre>
+      </section>
     </div>
 
     <section class="c-fixture__panel" aria-labelledby="fixture-links-title">
@@ -304,6 +430,10 @@
           <ul class="c-fixture__link-list">
             <li><a class="c-fixture__link" href="/scripts/fixture.html" data-fixture-link>Auto install fixture</a></li>
             <li><a class="c-fixture__link" href="/scripts/fixture.html?no-auto=1" data-fixture-link>No-auto fixture</a>
+            </li>
+            <li><a class="c-fixture__link" href="/scripts/fixture.html?no-applause=1" data-fixture-link>No-applause fixture</a>
+            </li>
+            <li><a class="c-fixture__link" href="/scripts/fixture.html?applause-channel=preview" data-fixture-link>Preview applause fixture</a>
             </li>
           </ul>
         </div>
@@ -319,6 +449,10 @@
                 data-fixture-link>prod runtime</a></li>
             <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-term-widget.runtime.min.js"
                 data-fixture-link>prod runtime min</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-applause.js"
+                data-fixture-link>prod applause element</a></li>
+            <li><a class="c-fixture__link" href="/scripts/prod/latest/daoyuan-applause.min.js"
+                data-fixture-link>prod applause element min</a></li>
             <li><a class="c-fixture__link" href="/scripts/prod/latest/manifest.json" data-fixture-link>prod manifest</a>
             </li>
             <li><a class="c-fixture__link" href="/scripts/prod/latest/term-index/latest.json" data-fixture-link>prod
@@ -345,6 +479,10 @@
                 data-fixture-link>preview runtime</a></li>
             <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-term-widget.runtime.min.js"
                 data-fixture-link>preview runtime min</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-applause.js"
+                data-fixture-link>preview applause element</a></li>
+            <li><a class="c-fixture__link" href="/scripts/preview/latest/daoyuan-applause.min.js"
+                data-fixture-link>preview applause element min</a></li>
             <li><a class="c-fixture__link" href="/scripts/preview/latest/manifest.json" data-fixture-link>preview
                 manifest</a></li>
             <li><a class="c-fixture__link" href="/scripts/preview/latest/term-index/latest.json"
@@ -370,6 +508,8 @@
             <li><a class="c-fixture__link" href="/v52/characters/%E7%8E%8B%E6%9E%97" data-fixture-link>王林 full page</a>
             </li>
             <li><a class="c-fixture__link" href="/embed/v52/characters/%E7%8E%8B%E6%9E%97" data-fixture-link>王林 embed
+                page</a></li>
+            <li><a class="c-fixture__link" href="/embed/applause/v52?characterId=2" data-fixture-link>点赞 iframe
                 page</a></li>
             <li><a class="c-fixture__link" href="/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB"
                 data-fixture-link>广寒宫 full page</a></li>
@@ -412,8 +552,11 @@
   </main>
 
   <script type="module">
+    const params = new URLSearchParams(window.location.search);
     const runtimeModuleUrl = '/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?fixture-controls=1';
+    const applauseChannel = params.get('applause-channel') === 'preview' ? 'preview' : 'prod';
     let runtimeLoadPromise;
+    let applauseLoadPromise;
 
     function absoluteFixtureUrl(value) {
       return new URL(value, window.location.href).href;
@@ -422,6 +565,74 @@
     async function ensureFrameElement() {
       runtimeLoadPromise ??= import(runtimeModuleUrl);
       await runtimeLoadPromise;
+    }
+
+    async function ensureApplauseElement() {
+      if (customElements.get('daoyuan-applause')) {
+        return;
+      }
+      applauseLoadPromise ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.dataset.daoyuanApplause = '';
+        script.dataset.appOrigin = window.location.origin;
+        script.src = `/scripts/${applauseChannel}/latest/daoyuan-applause.min.js?fixture-applause=${Date.now()}`;
+        script.addEventListener('load', () => resolve());
+        script.addEventListener('error', () => reject(new Error(`Failed to load ${script.src}`)));
+        document.head.append(script);
+      });
+      await applauseLoadPromise;
+      await customElements.whenDefined('daoyuan-applause');
+    }
+
+    function setupApplauseTelemetry() {
+      const status = document.querySelector('[data-fixture-applause-status]');
+      const log = document.querySelector('[data-fixture-applause-log]');
+      const logLines = [];
+      let isReady = false;
+      const writeStatus = (message, state) => {
+        if (!status) return;
+        status.textContent = message;
+        if (state) {
+          status.dataset.state = state;
+        } else {
+          delete status.dataset.state;
+        }
+      };
+      const writeEvent = (type, detail) => {
+        logLines.push(`${type}: ${JSON.stringify(detail)}`);
+        if (logLines.length > 12) logLines.shift();
+        if (log) log.textContent = logLines.join('\n');
+      };
+
+      document.querySelectorAll('[data-fixture-applause]').forEach((element) => {
+        ['daoyuan-applause-ready', 'daoyuan-applause-state-change', 'daoyuan-applause-action', 'daoyuan-applause-overlay-change', 'daoyuan-applause-error']
+          .forEach((eventName) => {
+            element.addEventListener(eventName, (event) => {
+              const detail = event instanceof CustomEvent ? event.detail : undefined;
+              writeEvent(eventName, detail);
+              if (eventName.endsWith('-state-change')) {
+                element.querySelectorAll('[data-fixture-applause-count]').forEach((count) => {
+                  count.textContent = detail?.countText ?? '…';
+                });
+              }
+              if (eventName.endsWith('-error')) {
+                writeStatus(`Applause element error: ${detail?.message ?? 'unknown error'}`, 'error');
+              } else if (eventName.endsWith('-ready')) {
+                isReady = true;
+                writeStatus(`Applause element ready (${applauseChannel})`, 'ready');
+              } else if (eventName.endsWith('-overlay-change') && detail?.overlayOpen) {
+                writeStatus('Auth modal opened', 'ready');
+              } else if (eventName.endsWith('-overlay-change') && isReady) {
+                writeStatus(`Applause element ready (${applauseChannel})`, 'ready');
+              } else if (eventName.endsWith('-action')) {
+                writeStatus(`Accepted ${detail?.count ?? 0} applause`, 'ready');
+              }
+            });
+          });
+      });
+
+      return { writeStatus };
     }
 
     function removeOpenFrames() {
@@ -491,7 +702,18 @@
       iframeDocument.close();
     });
 
-    if (!new URLSearchParams(window.location.search).has('no-auto')) {
+    const applauseTelemetry = setupApplauseTelemetry();
+    if (!params.has('no-applause')) {
+      ensureApplauseElement().then(() => {
+        applauseTelemetry.writeStatus(`Applause element loaded (${applauseChannel})`);
+      }).catch((error) => {
+        applauseTelemetry.writeStatus(error instanceof Error ? error.message : 'Failed to load applause element', 'error');
+      });
+    } else {
+      applauseTelemetry.writeStatus('Applause element disabled by no-applause=1');
+    }
+
+    if (!params.has('no-auto')) {
       const widgetUrl = new URL('/scripts/prod/latest/daoyuan-term-widget.min.js', window.location.href);
       widgetUrl.searchParams.set('fixture', String(Date.now()));
       await import(widgetUrl.href);

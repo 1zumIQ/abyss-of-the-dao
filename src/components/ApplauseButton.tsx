@@ -41,7 +41,7 @@ import {
   type CharacterActionButtonSize,
 } from './CharacterActionButton';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
-import { useAuth } from './AuthProvider';
+import { useApplauseAuthorization } from './useApplauseAuthorization';
 import { useApplauseLongPress } from './useApplauseLongPress';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
@@ -129,7 +129,7 @@ export function ApplauseButton({
   className?: string;
 }) {
   const store = useApplauseStore();
-  const { requireApplauseSession, session } = useAuth();
+  const { authorize: requestAuthSession, busy: authBusy } = useApplauseAuthorization(character.id);
   const snapshot = useApplauseCharacter(character.id);
   const display = useMemo(() => getApplauseDisplayValue({
     displayWeek: snapshot.displayWeek,
@@ -147,10 +147,7 @@ export function ApplauseButton({
   const closeTimerRef = useRef<number | undefined>(undefined);
   const exitTimerRef = useRef<number | undefined>(undefined);
   const announcementTimerRef = useRef<number | undefined>(undefined);
-  const authAttemptRef = useRef(0);
-  const authPromiseRef = useRef<Promise<boolean> | undefined>(undefined);
   const [open, setOpen] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [longPressSettling, setLongPressSettling] = useState(false);
   const [transition, setTransition] = useState<ApplauseCountTransition>(() => staticTransition(display, 0));
@@ -213,38 +210,8 @@ export function ApplauseButton({
     }, ANNOUNCEMENT_DEBOUNCE_MS);
   }, []);
 
-  const requestAuthSession = useCallback((): boolean | Promise<boolean> => {
-    if (session) return true;
-    if (authPromiseRef.current) return authPromiseRef.current;
-
-    const authAttempt = authAttemptRef.current + 1;
-    authAttemptRef.current = authAttempt;
-    const authResult = requireApplauseSession();
-    if (typeof authResult === 'boolean') return authResult;
-
-    setAuthBusy(true);
-    const request = Promise.resolve(authResult)
-      .catch(() => false)
-      .then((authenticated) => (
-        authAttempt === authAttemptRef.current && authenticated
-      ))
-      .finally(() => {
-        if (
-          authAttempt !== authAttemptRef.current
-          || authPromiseRef.current !== request
-        ) return;
-        authPromiseRef.current = undefined;
-        setAuthBusy(false);
-      });
-    authPromiseRef.current = request;
-    return request;
-  }, [requireApplauseSession, session]);
-
   useLayoutEffect(() => {
     if (characterIdRef.current !== character.id) {
-      authAttemptRef.current += 1;
-      authPromiseRef.current = undefined;
-      setAuthBusy(false);
       characterIdRef.current = character.id;
       displayRef.current = display;
       openRef.current = false;
@@ -380,8 +347,6 @@ export function ApplauseButton({
   }, [closeFeedbackImmediately, ownerId]);
 
   useEffect(() => () => {
-    authAttemptRef.current += 1;
-    authPromiseRef.current = undefined;
     clearCloseTimer();
     clearExitTimer();
     if (announcementTimerRef.current !== undefined) {
