@@ -6,10 +6,19 @@ import robots from './robots';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import { GET as getLlmsTxt } from './llms.txt/route';
 
+const notFoundMock = jest.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+jest.mock('next/navigation', () => ({
+  notFound: () => notFoundMock(),
+}));
+
 const root = resolve(import.meta.dirname, '../..');
 
 describe('Sitemap & Robots routing files', () => {
   afterEach(() => {
+    notFoundMock.mockClear();
     unstubAllEnvs();
   });
 
@@ -135,6 +144,14 @@ describe('Sitemap & Robots routing files', () => {
       expect(body).toContain('[XML sitemap](https://test-daoyuan.vercel.app/sitemap.xml)');
       expect(body).toContain('Accept: text/markdown');
       expect(body).not.toContain('llms-full');
+    });
+
+    it('returns not found for both discovery routes when agent-friendly output is disabled', async () => {
+      stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+
+      await expect(getMarkdownSitemap()).rejects.toThrow('NEXT_NOT_FOUND');
+      await expect(getLlmsTxt()).rejects.toThrow('NEXT_NOT_FOUND');
+      expect(notFoundMock).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -1,17 +1,16 @@
 import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
+import { isAgentFriendlyEnabled } from '../config/agent-friendly.cjs';
 import { normalizeVersionKey } from '../config/versions';
 import { characterPath, isCanonicalRouteName } from '../domain/characterRoute';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../domain/loreRoute';
 import {
-  absoluteAgentUrl,
-  characterMarkdownPath,
   createMarkdownDetailResponse,
-  loreMarkdownPath,
   renderCharacterMarkdown,
   renderLoreMarkdown,
 } from './agent-markdown';
+import { absoluteAgentUrl, characterMarkdownPath, loreMarkdownPath } from './agent-markdown-paths';
 import {
   getAllCharacterRouteParams,
   getCharacterDetailRouteData,
@@ -32,10 +31,12 @@ export type LoreMarkdownParams = {
 type MarkdownAccessMode = 'direct' | 'negotiated';
 
 export async function generateCharacterMarkdownStaticParams() {
+  if (!isAgentFriendlyEnabled()) return [];
   return getAllCharacterRouteParams();
 }
 
 export async function generateLoreMarkdownStaticParams() {
+  if (!isAgentFriendlyEnabled()) return [];
   return getAllLoreEntryRouteParams();
 }
 
@@ -43,6 +44,8 @@ export async function handleCharacterMarkdownRoute(
   paramsPromise: Promise<CharacterMarkdownParams>,
   mode: MarkdownAccessMode,
 ): Promise<Response> {
+  requireAgentFriendlyEnabled();
+
   const { version: rawVersion, name: rawName } = await paramsPromise;
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
@@ -70,6 +73,8 @@ export async function handleLoreMarkdownRoute(
   paramsPromise: Promise<LoreMarkdownParams>,
   mode: MarkdownAccessMode,
 ): Promise<Response> {
+  requireAgentFriendlyEnabled();
+
   const { version: rawVersion, category: rawCategory, entry: rawEntry } = await paramsPromise;
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
@@ -93,4 +98,8 @@ export async function handleLoreMarkdownRoute(
   return createMarkdownDetailResponse(markdown, canonicalUrl, {
     varyAccept: mode === 'negotiated',
   });
+}
+
+function requireAgentFriendlyEnabled(): void {
+  if (!isAgentFriendlyEnabled()) notFound();
 }
