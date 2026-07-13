@@ -15,8 +15,10 @@ import {
 } from './daoyuan-term-widget-loader-helpers';
 
 export const DAOYUAN_APPLAUSE_TAG = 'daoyuan-applause';
+export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 
 const DEFAULT_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
+const DEFAULT_FRAME_LOADING: FrameLoading = 'lazy';
 const SANDBOX_TOKENS = [
   'allow-scripts',
   'allow-same-origin',
@@ -29,10 +31,20 @@ const SANDBOX_TOKENS = [
 type ApplauseElementDetail = {
   appOrigin?: string;
   characterId?: string;
+  code?: string;
   message?: string;
   overlayOpen?: boolean;
+  retryable?: boolean;
   version?: string;
 };
+
+type FrameLoading = 'eager' | 'lazy';
+type DaoyuanApplauseErrorCode =
+  | 'embed-error'
+  | 'iframe-load-failed'
+  | 'invalid-character-id'
+  | 'missing-character-id'
+  | 'ready-timeout';
 
 type FrameRegistration = {
   appOrigin: string;
@@ -56,13 +68,15 @@ export function registerDaoyuanApplauseElement(): void {
 
   class DaoyuanApplauseElement extends HTMLElement {
     static get observedAttributes(): string[] {
-      return ['app-origin', 'character-id', 'version'];
+      return ['app-origin', 'aria-label', 'character-id', 'loading', 'version'];
     }
 
     private configKey?: string;
+    private frameLoadObserver?: IntersectionObserver;
     private readonly feedbackToken = {};
     private iframe?: HTMLIFrameElement;
     private removeFrameRegistration?: () => void;
+    private readyTimer?: number;
 
     constructor() {
       super();
@@ -70,7 +84,7 @@ export function registerDaoyuanApplauseElement(): void {
       shadowRoot.innerHTML = `<style>
         :host {
           display: inline-grid;
-          position: relative !important;
+          position: relative;
           vertical-align: middle;
         }
 
@@ -109,14 +123,14 @@ export function registerDaoyuanApplauseElement(): void {
         }
 
         :host([data-overlay-open]) {
-          block-size: 100dvh !important;
-          display: block !important;
-          inline-size: 100vw !important;
-          inset: 0 !important;
-          margin: 0 !important;
-          position: fixed !important;
-          transform: none !important;
-          z-index: 2147483000 !important;
+          block-size: 100dvh;
+          display: block;
+          inline-size: 100vw;
+          inset: 0;
+          margin: 0;
+          position: fixed;
+          transform: none;
+          z-index: 2147483000;
         }
 
         :host([data-overlay-open]) .c-daoyuan-applause__frame {
@@ -281,8 +295,8 @@ export function registerDaoyuanApplauseElement(): void {
       <span class="c-daoyuan-applause__surface" part="surface">
         <span class="c-daoyuan-applause__visual" part="visual" aria-hidden="true"><slot>点赞</slot></span>
       </span>
-      <div class="c-daoyuan-applause__feedback" popover="manual" hidden aria-hidden="true" data-placement="top" data-state="closed">
-        <span class="c-daoyuan-applause__badge"><img class="c-daoyuan-applause__badge-image" alt="" hidden><span class="c-daoyuan-applause__badge-neutral"></span></span>
+      <div class="c-daoyuan-applause__feedback" popover="manual" hidden role="status" aria-live="polite" aria-atomic="true" aria-label="" data-placement="top" data-state="closed">
+        <span class="c-daoyuan-applause__badge"><img class="c-daoyuan-applause__badge-image" alt="" hidden><span class="c-daoyuan-applause__badge-neutral" aria-hidden="true"></span></span>
         <svg class="c-daoyuan-applause__heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"></path></svg>
         <span class="c-daoyuan-applause__number"></span>
         <span class="c-daoyuan-applause__divider"></span>
@@ -293,15 +307,29 @@ export function registerDaoyuanApplauseElement(): void {
     connectedCallback(): void {
       this.setAttribute('data-daoyuan-term-ignore', '');
       this.render();
+      this.addEventListener('pointerenter', this.handleFrameIntent);
+      this.addEventListener('focusin', this.handleFrameIntent);
     }
 
     disconnectedCallback(): void {
+      this.removeEventListener('pointerenter', this.handleFrameIntent);
+      this.removeEventListener('focusin', this.handleFrameIntent);
       this.hideFeedback();
       this.disposeFrame();
     }
 
-    attributeChangedCallback(): void {
-      if (this.isConnected) this.render();
+    attributeChangedCallback(name: string): void {
+      if (!this.isConnected) return;
+      if (name === 'aria-label') {
+        this.updateFrameTitle();
+        return;
+      }
+      this.render();
+    }
+
+    retry(): void {
+      if (this.dataset.state !== 'error') return;
+      this.render(true, true);
     }
 
     receiveFrameMessage(message: ApplauseEmbedMessage): void {
@@ -352,37 +380,82 @@ export function registerDaoyuanApplauseElement(): void {
           });
           return;
         case 'error':
-          this.fail(message.payload.message);
+          this.fail(
+            normalizeErrorCode(message.payload.code),
+            message.payload.message,
+            true,
+          );
           return;
         case 'ready':
+          this.clearReadyTimer();
           this.dataset.state = 'ready';
           this.dispatch('daoyuan-applause-ready', detail);
       }
     }
 
-    private render(): void {
+    private readonly handleFrameIntent = (): void => {
+      if (this.iframe || this.dataset.state === 'error') return;
+      this.render(true, true);
+    };
+
+    private render(force = false, immediate = false): void {
       const config = resolveConfig(this);
       const nextConfigKey = config.characterId
-        ? `${config.appOrigin}|${config.version}|${config.characterId}`
+        ? `${config.appOrigin}|${config.version}|${config.characterId}|${config.loading}`
         : undefined;
-      if (nextConfigKey && nextConfigKey === this.configKey && this.iframe) return;
+      if (
+        !force
+        && nextConfigKey
+        && nextConfigKey === this.configKey
+        && (this.iframe || this.frameLoadObserver)
+      ) return;
 
       this.disposeFrame();
       this.resetRuntimeState();
       if (!config.characterId) {
-        this.fail('缺少 character-id');
+        const hasCharacterId = Boolean(this.getAttribute('character-id')?.trim());
+        this.fail(
+          hasCharacterId ? 'invalid-character-id' : 'missing-character-id',
+          hasCharacterId ? 'character-id 必须是数字' : '缺少 character-id',
+          false,
+        );
         return;
       }
 
       const shadowRoot = this.shadowRoot;
       if (!shadowRoot) return;
 
-      this.dataset.state = 'loading';
       this.configKey = nextConfigKey;
+      if (
+        immediate
+        || config.loading === 'eager'
+        || typeof IntersectionObserver === 'undefined'
+      ) {
+        this.createFrame(config);
+        return;
+      }
+
+      this.dataset.state = 'idle';
+      const frameObserver = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        frameObserver.disconnect();
+        if (this.frameLoadObserver === frameObserver) this.frameLoadObserver = undefined;
+        if (!this.isConnected || this.configKey !== nextConfigKey || this.iframe) return;
+        this.createFrame(config);
+      }, { rootMargin: '200px' });
+      this.frameLoadObserver = frameObserver;
+      frameObserver.observe(this);
+    }
+
+    private createFrame(config: ReturnType<typeof resolveConfig>): void {
+      const shadowRoot = this.shadowRoot;
+      const characterId = config.characterId;
+      if (!shadowRoot || !characterId) return;
+      this.dataset.state = 'loading';
       const iframe = document.createElement('iframe');
       const instanceId = createInstanceId();
       const source = new URL(`/embed/applause/${config.version}`, config.appOrigin);
-      source.searchParams.set('characterId', config.characterId);
+      source.searchParams.set('characterId', characterId);
       source.searchParams.set('instanceId', instanceId);
       if (isHttpOrigin(window.location.origin)) {
         source.searchParams.set('parentOrigin', window.location.origin);
@@ -390,13 +463,17 @@ export function registerDaoyuanApplauseElement(): void {
 
       iframe.className = 'c-daoyuan-applause__frame';
       iframe.setAttribute('part', 'frame');
-      iframe.title = this.getAttribute('aria-label')?.trim() || 'DaoYuan 点赞';
-      iframe.loading = 'lazy';
+      iframe.title = this.getFrameTitle();
+      iframe.loading = config.loading;
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
       iframe.setAttribute('sandbox', SANDBOX_TOKENS);
       iframe.allow = 'storage-access';
       iframe.src = source.href;
-      iframe.addEventListener('error', () => this.fail('点赞控件加载失败'), { once: true });
+      iframe.addEventListener(
+        'error',
+        () => this.fail('iframe-load-failed', '点赞控件加载失败', true),
+        { once: true },
+      );
 
       this.iframe = iframe;
       this.removeFrameRegistration = registerFrame({
@@ -406,6 +483,18 @@ export function registerDaoyuanApplauseElement(): void {
         instanceId,
       });
       shadowRoot.append(iframe);
+      this.readyTimer = window.setTimeout(() => {
+        if (this.iframe !== iframe) return;
+        this.fail('ready-timeout', '点赞控件响应超时', true);
+      }, DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+    }
+
+    private getFrameTitle(): string {
+      return this.getAttribute('aria-label')?.trim() || 'DaoYuan 点赞';
+    }
+
+    private updateFrameTitle(): void {
+      if (this.iframe) this.iframe.title = this.getFrameTitle();
     }
 
     private applyState(state: ApplauseEmbedState): void {
@@ -427,22 +516,29 @@ export function registerDaoyuanApplauseElement(): void {
       this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail }));
     }
 
-    private fail(message: string): void {
+    private fail(code: DaoyuanApplauseErrorCode, message: string, retryable: boolean): void {
+      this.disposeFrame();
+      this.resetRuntimeState();
       this.dataset.state = 'error';
       this.dataset.error = message;
+      this.dataset.errorCode = code;
+      this.toggleAttribute('data-retryable', retryable);
       this.removeAttribute('data-overlay-open');
       this.removeAttribute('data-feedback-open');
       this.hideFeedback();
       this.dispatch('daoyuan-applause-error', {
         ...this.createDetail(),
+        code,
         message,
+        retryable,
       });
     }
 
     private resetRuntimeState(): void {
-      for (const key of ['busy', 'disabled', 'error', 'holdState']) {
+      for (const key of ['busy', 'disabled', 'error', 'errorCode', 'holdState']) {
         delete this.dataset[key];
       }
+      this.removeAttribute('data-retryable');
       this.removeAttribute('data-overlay-open');
       this.removeAttribute('data-feedback-open');
       this.hideFeedback();
@@ -477,6 +573,7 @@ export function registerDaoyuanApplauseElement(): void {
       feedback.dataset.continuous = String(presentation.continuous);
       feedback.dataset.direction = presentation.direction;
       feedback.dataset.revision = String(presentation.revision);
+      feedback.setAttribute('aria-label', formatFeedbackLabel(presentation));
       feedback.querySelector<HTMLElement>('.c-daoyuan-applause__number')!.textContent = presentation.currentText;
       feedback.querySelector<HTMLElement>('.c-daoyuan-applause__quota-number')!.textContent = String(presentation.quota.remaining);
       const progress = Math.max(0, Math.min(1, presentation.quota.remaining / presentation.quota.limit));
@@ -484,6 +581,7 @@ export function registerDaoyuanApplauseElement(): void {
       const image = feedback.querySelector<HTMLImageElement>('.c-daoyuan-applause__badge-image')!;
       const neutral = feedback.querySelector<HTMLElement>('.c-daoyuan-applause__badge-neutral')!;
       if (presentation.badge.state === 'ranked') {
+        image.alt = `周榜第 ${presentation.badge.rank} 名`;
         image.src = new URL(
           `/rank-logos/runtime/${presentation.badge.tier}.webp`,
           resolveConfig(this).appOrigin,
@@ -491,6 +589,7 @@ export function registerDaoyuanApplauseElement(): void {
         image.hidden = false;
         neutral.hidden = true;
       } else {
+        image.alt = '';
         image.hidden = true;
         neutral.hidden = false;
         neutral.textContent = presentation.badge.state === 'failed' ? '?' : '';
@@ -557,6 +656,7 @@ export function registerDaoyuanApplauseElement(): void {
         feedback.hidePopover();
       }
       feedback.removeAttribute('data-popover-open');
+      feedback.setAttribute('aria-label', '');
       feedback.hidden = true;
       if (activeFeedbackToken === this.feedbackToken) {
         activeFeedbackToken = undefined;
@@ -565,11 +665,20 @@ export function registerDaoyuanApplauseElement(): void {
     }
 
     private disposeFrame(): void {
+      this.frameLoadObserver?.disconnect();
+      this.frameLoadObserver = undefined;
+      this.clearReadyTimer();
       this.removeFrameRegistration?.();
       this.removeFrameRegistration = undefined;
       this.iframe?.remove();
       this.iframe = undefined;
       this.configKey = undefined;
+    }
+
+    private clearReadyTimer(): void {
+      if (this.readyTimer === undefined) return;
+      window.clearTimeout(this.readyTimer);
+      this.readyTimer = undefined;
     }
 
   }
@@ -608,6 +717,7 @@ function handleWindowMessage(event: MessageEvent<unknown>): void {
 function resolveConfig(element: HTMLElement): {
   appOrigin: string;
   characterId?: string;
+  loading: FrameLoading;
   version: VersionKey;
 } {
   const appOrigin = normalizeOrigin(
@@ -621,8 +731,38 @@ function resolveConfig(element: HTMLElement): {
   return {
     appOrigin,
     characterId: /^\d+$/.test(characterId ?? '') ? characterId : undefined,
+    loading: resolveFrameLoading(element.getAttribute('loading')),
     version,
   };
+}
+
+function resolveFrameLoading(value: string | null): FrameLoading {
+  return value?.trim().toLowerCase() === 'eager' ? 'eager' : DEFAULT_FRAME_LOADING;
+}
+
+function normalizeErrorCode(value: string | undefined): DaoyuanApplauseErrorCode {
+  switch (value) {
+    case 'iframe-load-failed':
+    case 'invalid-character-id':
+    case 'missing-character-id':
+    case 'ready-timeout':
+      return value;
+    default:
+      return 'embed-error';
+  }
+}
+
+function formatFeedbackLabel(presentation: ApplauseFeedbackPresentation): string {
+  const action = presentation.direction === 'down'
+    ? `点赞反馈 ${presentation.currentText}`
+    : `已点赞 ${presentation.currentText}`;
+  const quota = presentation.quota.remaining > 0
+    ? `今日剩余 ${presentation.quota.remaining} 次`
+    : '今日点赞额度已用尽';
+  const rank = presentation.badge.state === 'ranked'
+    ? `周榜第 ${presentation.badge.rank} 名`
+    : undefined;
+  return [action, quota, rank].filter(Boolean).join('，');
 }
 
 function findScriptAppOrigin(): string | undefined {

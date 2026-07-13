@@ -184,16 +184,17 @@ export function useApplauseRankingConsumer(enabled: boolean): void {
 }
 
 /**
- * Registers character-scoped weekly demand.
+ * Registers character-scoped weekly demand when enabled.
  * Side-effect only — read snapshots via `useApplauseCharacter` /
  * `useApplauseWeeklyRanking`. Differs from `useApplauseWeeklyConsumer`, which
  * returns the weekly snapshot for gallery shells that need both in one hook.
  */
-export function useApplauseCharacterConsumer(characterId: number): void {
+export function useApplauseCharacterConsumer(characterId: number, enabled = true): void {
   const store = useApplauseStore();
   useEffect(() => {
+    if (!enabled) return undefined;
     return store.registerCharacterConsumer(characterId);
-  }, [characterId, store]);
+  }, [characterId, enabled, store]);
 }
 
 function ApplauseNoticeBridge() {
