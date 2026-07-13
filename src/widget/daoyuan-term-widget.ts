@@ -121,6 +121,7 @@ const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
+const EMBED_IFRAME_ALLOW = 'clipboard-write; fullscreen; storage-access; web-share';
 
 const state = getWidgetState();
 const instances = state.instances;
@@ -617,7 +618,7 @@ class DaoModalFrameElement extends HTMLElement {
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="clipboard-write; fullscreen; web-share" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
+      ? `<iframe class="c-dao-modal-frame__iframe" title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">

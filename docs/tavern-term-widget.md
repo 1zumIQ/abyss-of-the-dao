@@ -27,7 +27,7 @@ The iframe embed reuses the real Daoyuan modal surface, but it is intentionally 
 
 Character embeds reuse the same Discord-account applause contract as the main site. Lore embeds have no applause control, and no embed exposes the Gallery settings or logout UI.
 
-- The widget iframe sandbox includes `allow-storage-access-by-user-activation` alongside scripts, same-origin, forms, popups, and popup escape. This lets a user gesture request access to an existing `daoyuan.mayuworld.com` session where the browser permits it.
+- The widget iframe sandbox includes `allow-storage-access-by-user-activation` alongside scripts, same-origin, forms, popups, and popup escape, and its `allow` policy includes `storage-access`. Together these let a user gesture request access to an existing `daoyuan.mayuworld.com` session where the browser permits it.
 - Authentication is lazy. Opening or warming an iframe never requests Storage Access and never opens Discord. The first applause click checks the current embed session and may request Storage Access within that user activation.
 - If Storage Access reveals an existing DaoYuan session, the original applause click continues exactly once.
 - If no session is available, the original click is discarded and a lightweight login dialog appears. A second explicit click on “使用 Discord 登录” opens a separate authorization window or external browser.

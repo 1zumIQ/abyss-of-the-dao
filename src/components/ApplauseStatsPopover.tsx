@@ -49,6 +49,7 @@ function eventTargetsStatsHandoff(event: PointerEvent): boolean {
   const target = event.target;
   if (!(target instanceof Element)) return false;
   if (target.closest('.c-applause-stats-trigger')) return true;
+  if (target.closest('.c-character-card__favorite:not(:disabled)')) return true;
   const actionBand = target.closest(
     '.c-character-modal__mobile-action-menu, .c-character-modal__absolute-controls, .c-character-detail__hero-actions',
   );

@@ -359,6 +359,39 @@ describe('ApplauseStatsPopover', () => {
     expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
   });
 
+  it('lets a card favorite take over in the same pointer action', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const favoritePointerDown = jest.fn();
+    const favoriteAction = jest.fn();
+    render(
+      <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
+        <CharacterFetchOwner characterId={character.characterId} />
+        <div className="c-character-card">
+          <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
+          <button
+            type="button"
+            className="c-character-card__favorite"
+            onPointerDown={favoritePointerDown}
+            onClick={favoriteAction}
+          >
+            收藏
+          </button>
+        </div>
+      </ApplauseProvider>,
+    );
+    const statsButton = await screen.findByRole('button', { name: /查看 .* 的热度统计/ });
+    const favoriteButton = screen.getByRole('button', { name: '收藏' });
+    fireEvent.click(statsButton);
+    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+
+    fireEvent.pointerDown(favoriteButton);
+    fireEvent.click(favoriteButton);
+
+    expect(favoritePointerDown).toHaveBeenCalledTimes(1);
+    expect(favoriteAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
+  });
+
   it('lets another rank trigger take over in the same pointer action', async () => {
     const firstCharacter = ACTIVE_APPLAUSE_CHARACTERS[0];
     const secondCharacter = ACTIVE_APPLAUSE_CHARACTERS[1];
