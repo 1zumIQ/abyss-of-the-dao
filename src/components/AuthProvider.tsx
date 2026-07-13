@@ -224,7 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadPromiseRef.current = undefined;
     const resolved = await loadSession(true);
     if (!resolved) {
-      const message = 'Discord 已连接，但 DaoYuan 暂时没能完成登录，请再试一次';
+      const message = 'Discord 已连接，但 WIKI 暂时没能完成登录，请再试一次';
       if (result.surface === 'settings') setSettingsError(message);
       else showPrompt('required', message);
       return;
