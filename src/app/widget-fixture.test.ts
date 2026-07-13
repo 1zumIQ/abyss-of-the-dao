@@ -149,7 +149,7 @@ describe('script fixture', () => {
       },
     ]);
 
-    expect(document.querySelectorAll('[data-fixture-applause-count]')).toHaveLength(2);
+    expect(document.querySelectorAll('daoyuan-applause-count')).toHaveLength(2);
     expect(document.querySelector('[data-fixture-applause-status]')).not.toBeNull();
     expect(document.querySelector('[data-fixture-applause-log]')).not.toBeNull();
   });
@@ -164,7 +164,11 @@ describe('script fixture', () => {
     expect(source).toContain("element.addEventListener(eventName");
     expect(source).toContain('daoyuan-applause-state-change');
     expect(source).toContain('daoyuan-applause-action');
+    expect(source).toContain('daoyuan-applause-feedback-change');
     expect(source).toContain('daoyuan-applause-overlay-change');
+    expect(source).toContain('Main-site applause feedback opened');
+    expect(source).not.toContain('data-fixture-applause-count');
+    expect(source).not.toContain("count.textContent = detail?.countText");
     expect(source).toContain("params.has('no-applause')");
   });
 
