@@ -89,6 +89,32 @@ describe('AuthProvider', () => {
     }));
   });
 
+  it('renders the Discord avatar and falls back to the account initial when it fails', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({
+        ...AUTHENTICATED_SESSION,
+        profile: {
+          ...AUTHENTICATED_SESSION.profile,
+          avatarUrl: '/api/auth/discord/avatar',
+        },
+      }),
+    );
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    const avatar = await screen.findByRole('img', { name: '道友 的 Discord 头像' });
+    expect(avatar).toHaveAttribute('src', '/api/auth/discord/avatar');
+
+    fireEvent.error(avatar);
+
+    expect(screen.queryByRole('img', { name: '道友 的 Discord 头像' })).not.toBeInTheDocument();
+    expect(screen.getByText('道', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('赞数')).toBeInTheDocument();
+    const connectedStatus = screen.getByText('已连接', { exact: true });
+    expect(connectedStatus).toHaveClass('c-settings-account__status');
+    expect(connectedStatus.parentElement).toHaveClass('c-settings-dialog__section-title-row');
+  });
+
   it('closes settings and shows a toast when Discord login is cancelled', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),

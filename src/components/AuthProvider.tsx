@@ -424,6 +424,39 @@ function DiscordLoginButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+function DiscordAvatar({
+  src,
+  displayName,
+  username,
+}: {
+  src: string | null;
+  displayName: string;
+  username: string;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const fallbackLabel = Array.from(displayName.trim() || username.trim() || 'D')[0] ?? 'D';
+
+  return (
+    <span className="c-settings-account__avatar-frame">
+      {src && !imageFailed ? (
+        // The private avatar proxy requires the browser's HttpOnly session.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={`${displayName} 的 Discord 头像`}
+          className="c-settings-account__avatar-image"
+          decoding="async"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <span className="c-settings-account__avatar-fallback" aria-hidden="true">
+          {fallbackLabel}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function SettingsDialog({
   open,
   onOpenChange,
@@ -460,8 +493,18 @@ function SettingsDialog({
           </nav>
           <section className="c-settings-dialog__section" aria-labelledby="settings-account-title">
             <div className="c-settings-dialog__section-heading">
-              <p className="c-settings-dialog__eyebrow">Discord</p>
-              <h2 id="settings-account-title">Discord 账户</h2>
+              <div className="c-settings-dialog__section-title">
+                <p className="c-settings-dialog__eyebrow">Discord</p>
+                <div className="c-settings-dialog__section-title-row">
+                  <h2 id="settings-account-title">Discord 账户</h2>
+                  {session ? (
+                    <span className="c-settings-account__status">
+                      <CircleCheck aria-hidden="true" />
+                      已连接
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
             {status === 'loading' || status === 'unknown' ? (
               <div className="c-auth-loading" role="status">
@@ -471,23 +514,16 @@ function SettingsDialog({
             ) : session ? (
               <div className="c-settings-account">
                 <div className="c-settings-account__identity">
-                  {session.profile.avatarUrl ? (
-                    // The private avatar proxy requires the browser's HttpOnly session.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={session.profile.avatarUrl} alt="" className="c-settings-account__avatar" />
-                  ) : (
-                    <span className="c-settings-account__avatar c-settings-account__avatar--fallback" aria-hidden="true">
-                      <UserRound />
-                    </span>
-                  )}
+                  <DiscordAvatar
+                    key={session.sessionKey}
+                    src={session.profile.avatarUrl}
+                    displayName={session.profile.displayName}
+                    username={session.profile.username}
+                  />
                   <div>
                     <strong>{session.profile.displayName}</strong>
                     <span>@{session.profile.username}</span>
                   </div>
-                  <span className="c-settings-account__status">
-                    <CircleCheck aria-hidden="true" />
-                    已连接
-                  </span>
                 </div>
                 <div className="c-settings-account__quota">
                   <div>
