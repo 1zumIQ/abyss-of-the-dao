@@ -34,6 +34,7 @@ describe('OAuth state and PKCE', () => {
       surface: 'embed',
       mode: 'popup',
       returnTo: '/embed/v52/characters/example?x=1',
+      requestId: 'a'.repeat(32),
     }, config, NOW);
     expect(created.token).not.toContain(pkce.verifier);
     expect(oauthStateCookieName(config, created.value.state)).toMatch(/^daoyuan-oauth-development-/u);

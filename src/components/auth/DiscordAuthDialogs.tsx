@@ -22,6 +22,7 @@ export type AuthPromptState = {
   open: boolean;
   reason: 'required' | 'expired';
   error?: string;
+  notice?: string;
 };
 
 function DiscordDisclosure() {
@@ -191,6 +192,7 @@ export function AuthPromptDialog({
         <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
         <DialogTitle>{title}</DialogTitle>
         <DiscordDisclosure />
+        {state.notice ? <p className="c-auth-notice" role="status">{state.notice}</p> : null}
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
         <DiscordLoginButton onClick={onLogin} />
       </DialogContent>

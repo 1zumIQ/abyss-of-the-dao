@@ -13,8 +13,10 @@ import {
 import { usePathname } from 'next/navigation';
 import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
+  isAuthResultChannelMessage,
   isPendingAuthRedirect,
   isAuthSessionResponse,
   resolveAuthResultMessage,
@@ -45,6 +47,15 @@ type AuthContextValue = {
   requireApplauseSession(): boolean | Promise<boolean>;
 };
 
+type PendingPopupAuth = {
+  popup: Window | null;
+  surface: AuthSurface;
+  requestId: string;
+};
+
+const AUTH_POPUP_NAME = 'daoyuan-discord-oauth';
+const AUTH_POPUP_FEATURES = 'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes';
+
 const AuthContext = createContext<AuthContextValue>({
   status: 'unknown',
   openSettings: () => undefined,
@@ -65,9 +76,31 @@ function isMobileOrEmbeddedBrowser(): boolean {
     || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 768);
 }
 
-function authStartUrl(surface: AuthSurface, mode: AuthWindowMode, returnTo: string): string {
+function authStartUrl(
+  surface: AuthSurface,
+  mode: AuthWindowMode,
+  returnTo: string,
+  requestId?: string,
+): string {
   const params = new URLSearchParams({ surface, mode, returnTo });
+  if (requestId) params.set('requestId', requestId);
   return new URL(`/api/auth/discord/start?${params.toString()}`, window.location.origin).toString();
+}
+
+function createAuthRequestId(): string {
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function openAuthPopup(url: string): Window | null {
+  try {
+    // Navigate in the user-activated window.open call. Opening about:blank first
+    // can leave an empty tab in sandboxed host environments such as SillyTavern.
+    return window.open(url, AUTH_POPUP_NAME, AUTH_POPUP_FEATURES);
+  } catch {
+    return null;
+  }
 }
 
 function authErrorMessage(
@@ -109,7 +142,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { showToast } = useToast();
   const sessionRef = useRef<typeof session>(undefined);
   const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
-  const pendingPopupRef = useRef<{ popup: Window; surface: AuthSurface } | null>(null);
+  const pendingPopupRef = useRef<PendingPopupAuth | null>(null);
+  const authResultChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const requestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const hasStorageAccessRef = useRef(false);
@@ -191,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showPrompt = useCallback((reason: AuthPromptState['reason'], error?: string) => {
-    setPrompt({ open: true, reason, error });
+    setPrompt({ open: true, reason, error, notice: undefined });
   }, []);
 
   const requireApplauseSession = useCallback(async (): Promise<boolean> => {
@@ -260,7 +294,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     setSettingsError(undefined);
-    setPrompt((current) => ({ ...current, error: undefined }));
+    setPrompt((current) => ({ ...current, error: undefined, notice: undefined }));
     const returnTo = currentReturnTo();
     const mustUsePopup = surface === 'embed';
     const useRedirect = !mustUsePopup && isMobileOrEmbeddedBrowser();
@@ -269,23 +303,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       return;
     }
-    const popup = window.open(
-      'about:blank',
-      'daoyuan-discord-oauth',
-      'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes',
-    );
-    if (!popup) {
-      if (mustUsePopup) {
-        showPrompt('required', '无法打开授权窗口，请允许弹窗后再次点击登录');
-      } else {
-        storePendingRedirect({ surface, returnTo });
-        window.location.assign(authStartUrl(surface, 'redirect', returnTo));
-      }
+    const requestId = createAuthRequestId();
+    const popup = openAuthPopup(authStartUrl(surface, 'popup', returnTo, requestId));
+    if (!popup && !mustUsePopup) {
+      storePendingRedirect({ surface, returnTo });
+      window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       return;
     }
-    pendingPopupRef.current = { popup, surface };
-    popup.location.replace(authStartUrl(surface, 'popup', returnTo));
-    popup.focus();
+    if (!popup && !authResultChannelRef.current) {
+      pendingPopupRef.current = null;
+      showPrompt('required', '无法打开授权窗口，请允许弹窗后再次点击登录');
+      return;
+    }
+    pendingPopupRef.current = { popup, surface, requestId };
+    if (!popup) {
+      setPrompt((current) => ({
+        ...current,
+        notice: '正在等待授权结果，请完成 Discord 登录。若未看到授权页，请允许弹窗后再次点击登录。',
+      }));
+      return;
+    }
+    try {
+      popup.focus();
+    } catch {
+      // The popup is already navigating; focus is only a best-effort hint.
+    }
   }, [showPrompt]);
 
   const openSettings = useCallback(() => {
@@ -326,6 +368,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (
         event.origin !== window.location.origin
         || !pending
+        || !pending.popup
         || event.source !== pending.popup
       ) return;
       const result = resolveAuthResultMessage(event.data, pending.surface);
@@ -353,6 +396,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('message', onMessage);
       if (restoreTimer !== undefined) window.clearTimeout(restoreTimer);
+    };
+  }, [finishAuthResult]);
+
+  useEffect(() => {
+    let channel: BroadcastChannel;
+    try {
+      channel = new BroadcastChannel(AUTH_RESULT_CHANNEL_NAME);
+      authResultChannelRef.current = channel;
+    } catch {
+      authResultChannelRef.current = undefined;
+      return undefined;
+    }
+
+    const onChannelMessage = (event: MessageEvent) => {
+      const pending = pendingPopupRef.current;
+      const value: unknown = event.data;
+      if (!pending || !isAuthResultChannelMessage(value)) return;
+      if (value.requestId !== pending.requestId) return;
+      const result = resolveAuthResultMessage(value.message, pending.surface);
+      if (!result) return;
+      pendingPopupRef.current = null;
+      void finishAuthResult(result);
+    };
+    channel.addEventListener('message', onChannelMessage);
+    return () => {
+      if (authResultChannelRef.current === channel) authResultChannelRef.current = undefined;
+      channel.removeEventListener('message', onChannelMessage);
+      channel.close();
     };
   }, [finishAuthResult]);
 

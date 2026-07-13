@@ -80,9 +80,10 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 人物 embed 运行在 SillyTavern 等任意 HTTP(S) 顶层站点时：
 
 - OAuth 始终从第二次明确点击打开独立授权窗口或外部浏览器，不尝试导航 SillyTavern 顶层页面。
-- 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。
-- callback 与 iframe 之间的消息必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
-- `file:`、opaque/null origin 和缺失 opener 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
+- 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。`window.open()` 返回空引用不单独视为失败，因为部分宿主仍会创建窗口但不返回可用引用。
+- callback 优先通过同源 `postMessage` 回传；如果 OAuth 跨源跳转让 `window.opener` 丢失，则通过同源 `BroadcastChannel` 回传带一次性 `requestId` 的结果。iframe 只接受当前请求 ID 和预期 surface，grant 只在内存消息中传递。
+- `postMessage` 必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
+- `file:`、opaque/null origin 或不支持同源 BroadcastChannel 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
 
 ## 4. 会话模型
 
@@ -196,7 +197,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - Redis value 只保存已经加密的会话 token，不保存明文 Discord ID、guild 或 OAuth token。
 - 兑换使用原子 `GETDEL`；任何 grant 最多成功一次。
 - grant 缺失、过期、重复兑换或存储故障都 fail closed，不自动重试。
-- grant 只通过同源 popup `postMessage` 交付 iframe，不写 `localStorage`，不通过 URL query 返回。
+- grant 只通过同源 popup `postMessage` 或带一次性 requestId 的同源 `BroadcastChannel` 交付 iframe，不写 `localStorage`，不通过 URL query 返回。
 
 ## 8. 跨标签页同步
 
@@ -241,7 +242,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 - OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏。
 - 30 天固定到期、不滚动续期、退出与账户切换。
 - 主站桌面 popup、popup blocked fallback、移动端 current-tab、来源 Dialog 恢复和错误内联。
-- embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、grant 单次兑换和旧 WebView 退化。
+- embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
 - popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。
 - 未登录 POST/quota 为 `401`，公开榜单保持匿名可读。
 - 首次会话检查前不乐观点赞；Storage Access 找到既有登录时只自动执行一次原点击；OAuth 成功后不重放。

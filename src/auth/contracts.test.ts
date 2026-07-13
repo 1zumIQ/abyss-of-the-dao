@@ -1,5 +1,6 @@
 import {
   AUTH_POPUP_MESSAGE_TYPE,
+  isAuthResultChannelMessage,
   isAuthResultMessage,
   resolveAuthResultMessage,
 } from './contracts';
@@ -31,6 +32,31 @@ describe('auth result messages', () => {
     expect(isAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
       ok: true,
+    })).toBe(false);
+  });
+
+  it('validates a one-time result channel envelope by request id', () => {
+    expect(isAuthResultChannelMessage({
+      schemaVersion: 1,
+      type: 'auth-result',
+      requestId: 'a'.repeat(32),
+      message: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+        grant: 'grant',
+      },
+    })).toBe(true);
+    expect(isAuthResultChannelMessage({
+      schemaVersion: 1,
+      type: 'auth-result',
+      requestId: 'wrong request id',
+      message: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+        grant: 'grant',
+      },
     })).toBe(false);
   });
 });

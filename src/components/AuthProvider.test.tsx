@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from './AuthProvider';
 import { ToastProvider } from './ToastProvider';
 import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
 } from '../auth/contracts';
@@ -117,15 +118,21 @@ class QuotaProbeStore extends InertApplauseStore {
 }
 
 function mockAuthSessionChannel() {
-  let listener: ((event: MessageEvent) => void) | undefined;
+  const listeners = new Map<string, Set<(event: MessageEvent) => void>>();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
   class MockBroadcastChannel {
+    constructor(private readonly name: string) {}
+
     addEventListener(type: string, callback: unknown): void {
-      if (type === 'message') listener = callback as (event: MessageEvent) => void;
+      if (type !== 'message') return;
+      const channelListeners = listeners.get(this.name) ?? new Set();
+      channelListeners.add(callback as (event: MessageEvent) => void);
+      listeners.set(this.name, channelListeners);
     }
 
     removeEventListener(type: string, callback: unknown): void {
-      if (type === 'message' && listener === callback) listener = undefined;
+      if (type !== 'message') return;
+      listeners.get(this.name)?.delete(callback as (event: MessageEvent) => void);
     }
 
     postMessage(): void {}
@@ -141,7 +148,14 @@ function mockAuthSessionChannel() {
 
   return {
     emit(data: unknown): void {
-      listener?.(new MessageEvent('message', { data }));
+      listeners.get('daoyuan:auth:v1')?.forEach((listener) => {
+        listener(new MessageEvent('message', { data }));
+      });
+    },
+    emitResult(data: unknown): void {
+      listeners.get(AUTH_RESULT_CHANNEL_NAME)?.forEach((listener) => {
+        listener(new MessageEvent('message', { data }));
+      });
     },
     restore(): void {
       if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
@@ -243,6 +257,13 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
     await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
+    expect(window.open).toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/discord/start?surface=settings&mode=popup'),
+      'daoyuan-discord-oauth',
+      'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes',
+    );
+    expect(popup.location.replace).not.toHaveBeenCalled();
+
     const message = new MessageEvent('message', {
       data: {
         type: AUTH_POPUP_MESSAGE_TYPE,
@@ -264,6 +285,82 @@ describe('AuthProvider', () => {
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens embed OAuth directly from the user-activated popup call', async () => {
+    pathname = '/embed/v52/characters/example';
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(window.open).toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/discord/start?surface=embed&mode=popup'),
+      'daoyuan-discord-oauth',
+      'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes',
+    );
+    expect(popup.focus).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('无法打开授权窗口，请允许弹窗后再次点击登录')).not.toBeInTheDocument();
+  });
+
+  it('finishes embed auth through the result channel when the popup has no opener', async () => {
+    pathname = '/embed/v52/characters/example';
+    const channel = mockAuthSessionChannel();
+    const sessions = [
+      { authenticated: false },
+      AUTHENTICATED_SESSION,
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/bootstrap') return new Response(null, { status: 204 });
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    jest.spyOn(window, 'open').mockReturnValue(null);
+    renderProvider();
+
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+      expect(await screen.findByText(/正在等待授权结果/u)).toBeInTheDocument();
+      const authUrl = new URL((window.open as jest.Mock).mock.calls[0][0] as string);
+      const requestId = authUrl.searchParams.get('requestId');
+      expect(requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/u);
+
+      await act(async () => {
+        channel.emitResult({
+          schemaVersion: 1,
+          type: 'auth-result',
+          requestId,
+          message: {
+            type: AUTH_POPUP_MESSAGE_TYPE,
+            ok: true,
+            surface: 'embed',
+            grant: 'g'.repeat(32),
+          },
+        });
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      });
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ grant: 'g'.repeat(32) }),
+      }));
+      expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+    } finally {
+      channel.restore();
+    }
   });
 
   it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
