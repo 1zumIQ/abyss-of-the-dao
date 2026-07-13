@@ -211,6 +211,28 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     ...overrides,
   };
 
+  async function requireAccount(
+    services: ApplauseRuntimeServices,
+    route: Extract<ApplauseRouteName, 'quota' | 'write'>,
+    request: Request,
+    head = false,
+  ): Promise<{ ok: true; identifier: string } | { ok: false; response: Response }> {
+    try {
+      const account = await services.authenticateAccount(request);
+      return account
+        ? { ok: true, identifier: account.identifier }
+        : {
+            ok: false,
+            response: applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }),
+          };
+    } catch {
+      return {
+        ok: false,
+        response: serviceUnavailable(deps, services, route, request.method, 'config', head),
+      };
+    }
+  }
+
   async function weeklyGet(request: Request, head = false): Promise<Response> {
     const route = 'weekly-rankings' as const;
     if (hasQueryParameters(request)) {
@@ -280,15 +302,8 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const resolved = getServices(deps, route, request.method, head);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
-    let account: { identifier: string } | null;
-    try {
-      account = await services.authenticateAccount(request);
-    } catch {
-      return serviceUnavailable(deps, services, route, request.method, 'config', head);
-    }
-    if (!account) {
-      return applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head });
-    }
+    const account = await requireAccount(services, route, request, head);
+    if (!account.ok) return account.response;
     try {
       const quota = await services.repository.readQuota(account.identifier);
       return applauseQuotaResponse(quota);
@@ -307,15 +322,8 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const resolved = getServices(deps, route, request.method, false);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
-    let account: { identifier: string } | null;
-    try {
-      account = await services.authenticateAccount(request);
-    } catch {
-      return serviceUnavailable(deps, services, route, request.method, 'config');
-    }
-    if (!account) {
-      return applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED' });
-    }
+    const account = await requireAccount(services, route, request);
+    if (!account.ok) return account.response;
     const appliedAt = deps.now();
     const parsed = await parseApplausePostRequest(request);
     if (!parsed.ok) {

@@ -12,49 +12,37 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import {
-  CircleCheck,
-  ExternalLink,
-  LoaderCircle,
-  LogIn,
-  LogOut,
-  ShieldCheck,
-  UserRound,
-} from 'lucide-react';
-import {
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-  isAuthResultMessage,
+  isPendingAuthRedirect,
   isAuthSessionResponse,
-  type AuthResultMessage,
+  resolveAuthResultMessage,
+  type PendingAuthRedirect,
+  type ResolvedAuthResultMessage,
   type AuthSessionResponse,
+  type AuthStatus,
   type AuthSurface,
+  type AuthWindowMode,
 } from '../auth/contracts';
 import {
   APPLAUSE_AUTH_REQUIRED_EVENT,
   type ApplauseAuthRequiredDetail,
 } from '../applause/auth-events';
 import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
-import { useApplauseQuota, useApplauseStore } from './ApplauseProvider';
+import { useApplauseStore } from './ApplauseProvider';
 import { useToast } from './ToastProvider';
 import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from './ui/dialog';
-
-type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+  AuthPromptDialog,
+  SettingsDialog,
+  type AuthPromptState,
+} from './auth/DiscordAuthDialogs';
 
 type AuthContextValue = {
   status: AuthStatus;
   session?: Extract<AuthSessionResponse, { authenticated: true }>;
   openSettings(): void;
   requireApplauseSession(): boolean | Promise<boolean>;
-};
-
-type PromptState = {
-  open: boolean;
-  reason: 'required' | 'expired';
-  error?: string;
 };
 
 const AuthContext = createContext<AuthContextValue>({
@@ -77,15 +65,36 @@ function isMobileOrEmbeddedBrowser(): boolean {
     || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 768);
 }
 
-function authStartUrl(surface: AuthSurface, mode: 'popup' | 'redirect'): string {
-  const params = new URLSearchParams({ surface, mode, returnTo: currentReturnTo() });
+function authStartUrl(surface: AuthSurface, mode: AuthWindowMode, returnTo: string): string {
+  const params = new URLSearchParams({ surface, mode, returnTo });
   return new URL(`/api/auth/discord/start?${params.toString()}`, window.location.origin).toString();
 }
 
-function authErrorMessage(result: AuthResultMessage): string {
+function authErrorMessage(
+  result: Extract<ResolvedAuthResultMessage, { ok: false }>,
+): string {
   return result.error === 'cancelled'
     ? '已取消 Discord 登录'
     : '没能连接 Discord，请再试一次';
+}
+
+function storePendingRedirect(pending: PendingAuthRedirect): void {
+  try {
+    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify(pending));
+  } catch {
+    // The validated server state still handles the normal redirect flow.
+  }
+}
+
+function readPendingRedirect(): PendingAuthRedirect | undefined {
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
+    if (!raw) return undefined;
+    const value: unknown = JSON.parse(raw);
+    return isPendingAuthRedirect(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -96,11 +105,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Extract<AuthSessionResponse, { authenticated: true }>>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState<string>();
-  const [prompt, setPrompt] = useState<PromptState>({ open: false, reason: 'required' });
+  const [prompt, setPrompt] = useState<AuthPromptState>({ open: false, reason: 'required' });
   const { showToast } = useToast();
   const sessionRef = useRef<typeof session>(undefined);
   const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
-  const expectedPopupRef = useRef<Window | null>(null);
+  const pendingPopupRef = useRef<{ popup: Window; surface: AuthSurface } | null>(null);
   const requestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const hasStorageAccessRef = useRef(false);
@@ -147,6 +156,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return request;
   }, [applySession]);
 
+  const invalidateSessionRequest = useCallback(() => {
+    requestGenerationRef.current += 1;
+    loadPromiseRef.current = undefined;
+  }, []);
+
+  const reloadSession = useCallback(() => {
+    invalidateSessionRequest();
+    return loadSession(true);
+  }, [invalidateSessionRequest, loadSession]);
+
   const broadcastSessionChange = useCallback(() => {
     try {
       authChannelRef.current?.postMessage({ schemaVersion: 1, type: 'session-changed' });
@@ -171,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const showPrompt = useCallback((reason: PromptState['reason'], error?: string) => {
+  const showPrompt = useCallback((reason: AuthPromptState['reason'], error?: string) => {
     setPrompt({ open: true, reason, error });
   }, []);
 
@@ -204,18 +223,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return false;
   }, [bootstrapEmbedSession, isEmbed, loadSession, showPrompt]);
 
-  const finishAuthResult = useCallback(async (result: AuthResultMessage) => {
+  const finishAuthResult = useCallback(async (result: ResolvedAuthResultMessage) => {
     if (!result.ok) {
       const message = authErrorMessage(result);
       if (result.surface === 'settings') {
+        setSettingsOpen(false);
         setSettingsError(undefined);
-        if (result.error === 'cancelled') {
-          setSettingsOpen(false);
-          showToast({ message, tone: 'info' });
-        } else {
-          setSettingsOpen(true);
-          setSettingsError(message);
-        }
+        showToast({ message, tone: result.error === 'cancelled' ? 'info' : 'error' });
       } else {
         showPrompt('required', message);
       }
@@ -227,9 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
     }
-    requestGenerationRef.current += 1;
-    loadPromiseRef.current = undefined;
-    const resolved = await loadSession(true);
+    const resolved = await reloadSession();
     if (!resolved) {
       const message = 'Discord 已连接，但 WIKI 暂时没能完成登录，请再试一次';
       if (result.surface === 'settings') setSettingsError(message);
@@ -244,15 +256,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPrompt((current) => ({ ...current, open: false, error: undefined }));
       showToast({ message: 'Discord 已连接', tone: 'success' });
     }
-  }, [bootstrapEmbedSession, broadcastSessionChange, loadSession, showPrompt, showToast]);
+  }, [bootstrapEmbedSession, broadcastSessionChange, reloadSession, showPrompt, showToast]);
 
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     setSettingsError(undefined);
     setPrompt((current) => ({ ...current, error: undefined }));
+    const returnTo = currentReturnTo();
     const mustUsePopup = surface === 'embed';
     const useRedirect = !mustUsePopup && isMobileOrEmbeddedBrowser();
     if (useRedirect) {
-      window.location.assign(authStartUrl(surface, 'redirect'));
+      storePendingRedirect({ surface, returnTo });
+      window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       return;
     }
     const popup = window.open(
@@ -264,12 +278,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (mustUsePopup) {
         showPrompt('required', '无法打开授权窗口，请允许弹窗后再次点击登录');
       } else {
-        window.location.assign(authStartUrl(surface, 'redirect'));
+        storePendingRedirect({ surface, returnTo });
+        window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       }
       return;
     }
-    expectedPopupRef.current = popup;
-    popup.location.replace(authStartUrl(surface, 'popup'));
+    pendingPopupRef.current = { popup, surface };
+    popup.location.replace(authStartUrl(surface, 'popup', returnTo));
     popup.focus();
   }, [showPrompt]);
 
@@ -285,14 +300,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
       if (response.status !== 204) throw new Error('Logout failed');
-      requestGenerationRef.current += 1;
-      loadPromiseRef.current = undefined;
+      invalidateSessionRequest();
       applySession({ authenticated: false });
       broadcastSessionChange();
     } catch {
       setSettingsError('退出失败，请稍后重试');
     }
-  }, [applySession, broadcastSessionChange]);
+  }, [applySession, broadcastSessionChange, invalidateSessionRequest]);
 
   useEffect(() => {
     if (!isEmbed || typeof document.hasStorageAccess !== 'function') return undefined;
@@ -308,13 +322,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let restoreTimer: number | undefined;
     const onMessage = (event: MessageEvent) => {
+      const pending = pendingPopupRef.current;
       if (
         event.origin !== window.location.origin
-        || event.source !== expectedPopupRef.current
-        || !isAuthResultMessage(event.data)
+        || !pending
+        || event.source !== pending.popup
       ) return;
-      expectedPopupRef.current = null;
-      void finishAuthResult(event.data);
+      const result = resolveAuthResultMessage(event.data, pending.surface);
+      if (!result) return;
+      pendingPopupRef.current = null;
+      void finishAuthResult(result);
     };
     window.addEventListener('message', onMessage);
 
@@ -322,9 +339,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
       if (raw) {
         window.sessionStorage.removeItem(AUTH_SESSION_STORAGE_RESULT_KEY);
+        const pending = readPendingRedirect();
+        window.sessionStorage.removeItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
         const value: unknown = JSON.parse(raw);
-        if (isAuthResultMessage(value)) {
-          restoreTimer = window.setTimeout(() => void finishAuthResult(value), 0);
+        const result = resolveAuthResultMessage(value, pending?.surface);
+        if (result) {
+          restoreTimer = window.setTimeout(() => void finishAuthResult(result), 0);
         }
       }
     } catch {
@@ -340,14 +360,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const onAuthRequired = (event: Event) => {
       const detail = (event as CustomEvent<ApplauseAuthRequiredDetail>).detail;
       if (detail?.reason !== 'expired') return;
-      sessionRef.current = undefined;
-      setSession(undefined);
-      setStatus('unauthenticated');
+      invalidateSessionRequest();
+      applySession({ authenticated: false });
       showPrompt('expired');
     };
     document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onAuthRequired);
     return () => document.removeEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onAuthRequired);
-  }, [showPrompt]);
+  }, [applySession, invalidateSessionRequest, showPrompt]);
 
   useEffect(() => {
     try {
@@ -356,9 +375,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       channel.addEventListener('message', (event) => {
         const value = event.data as { schemaVersion?: unknown; type?: unknown };
         if (value?.schemaVersion !== 1 || value.type !== 'session-changed') return;
-        requestGenerationRef.current += 1;
-        loadPromiseRef.current = undefined;
-        void loadSession(true);
+        void reloadSession();
       });
       return () => {
         authChannelRef.current = undefined;
@@ -367,7 +384,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return undefined;
     }
-  }, [loadSession]);
+  }, [reloadSession]);
 
   const authenticatedSessionKey = session?.sessionKey;
 
@@ -406,182 +423,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         onLogin={() => startDiscordLogin(isEmbed ? 'embed' : 'prompt')}
       />
     </AuthContext.Provider>
-  );
-}
-
-function DiscordDisclosure() {
-  return (
-    <div className="c-auth-disclosure">
-      <ShieldCheck aria-hidden="true" />
-      <p>
-        道渊 WIKI 只使用 Discord 的基础资料确认你的账户。
-      </p>
-    </div>
-  );
-}
-
-function DiscordLoginButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" className="c-auth-button c-auth-button--discord" onClick={onClick}>
-      <LogIn aria-hidden="true" />
-      使用 Discord 登录
-      <ExternalLink aria-hidden="true" />
-    </button>
-  );
-}
-
-function DiscordAvatar({
-  src,
-  displayName,
-  username,
-}: {
-  src: string | null;
-  displayName: string;
-  username: string;
-}) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const fallbackLabel = Array.from(displayName.trim() || username.trim() || 'D')[0] ?? 'D';
-
-  return (
-    <span className="c-settings-account__avatar-frame">
-      {src && !imageFailed ? (
-        // The private avatar proxy requires the browser's HttpOnly session.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src}
-          alt={`${displayName} 的 Discord 头像`}
-          className="c-settings-account__avatar-image"
-          decoding="async"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <span className="c-settings-account__avatar-fallback" aria-hidden="true">
-          {fallbackLabel}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function SettingsDialog({
-  open,
-  onOpenChange,
-  status,
-  session,
-  error,
-  onLogin,
-  onLogout,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  status: AuthStatus;
-  session?: Extract<AuthSessionResponse, { authenticated: true }>;
-  error?: string;
-  onLogin: () => void;
-  onLogout: () => void;
-}) {
-  const quota = useApplauseQuota();
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="c-auth-dialog__content--settings"
-      >
-        <div className="c-settings-dialog__header">
-          <DialogTitle>设置</DialogTitle>
-        </div>
-        <div className="c-settings-dialog__layout">
-          <nav className="c-settings-dialog__navigation" aria-label="设置分区">
-            <button type="button" className="c-settings-dialog__navigation-item is-active" aria-current="page">
-              <UserRound aria-hidden="true" />
-              账户
-            </button>
-          </nav>
-          <section className="c-settings-dialog__section" aria-labelledby="settings-account-title">
-            <div className="c-settings-dialog__section-heading">
-              <div className="c-settings-dialog__section-title">
-                <p className="c-settings-dialog__eyebrow">Discord</p>
-                <div className="c-settings-dialog__section-title-row">
-                  <h2 id="settings-account-title">Discord 账户</h2>
-                  {session ? (
-                    <span className="c-settings-account__status">
-                      <CircleCheck aria-hidden="true" />
-                      已连接
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-            {status === 'loading' || status === 'unknown' ? (
-              <div className="c-auth-loading" role="status">
-                <LoaderCircle aria-hidden="true" />
-                正在加载账户信息
-              </div>
-            ) : session ? (
-              <div className="c-settings-account">
-                <div className="c-settings-account__identity">
-                  <DiscordAvatar
-                    key={session.sessionKey}
-                    src={session.profile.avatarUrl}
-                    displayName={session.profile.displayName}
-                    username={session.profile.username}
-                  />
-                  <div>
-                    <strong>{session.profile.displayName}</strong>
-                    <span>@{session.profile.username}</span>
-                  </div>
-                </div>
-                <div className="c-settings-account__quota">
-                  <div>
-                    <span>赞数</span>
-                    <strong>{quota.state === 'unknown' ? '…' : quota.remaining}</strong>
-                  </div>
-                  <p>每天 0 点（北京时间）刷新</p>
-                </div>
-                <DiscordDisclosure />
-                <button type="button" className="c-auth-button c-auth-button--secondary" onClick={onLogout}>
-                  <LogOut aria-hidden="true" />
-                  退出登录
-                </button>
-              </div>
-            ) : (
-              <div className="c-settings-account c-settings-account--disconnected">
-                <p>登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。</p>
-                <DiscordDisclosure />
-                <DiscordLoginButton onClick={onLogin} />
-              </div>
-            )}
-            {error ? <p className="c-auth-error" role="alert">{error}</p> : null}
-          </section>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AuthPromptDialog({
-  state,
-  onOpenChange,
-  onLogin,
-}: {
-  state: PromptState;
-  onOpenChange: (open: boolean) => void;
-  onLogin: () => void;
-}) {
-  const title = state.reason === 'expired' ? '登录已过期' : '登录后点赞';
-  return (
-    <Dialog open={state.open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="c-auth-dialog__content--prompt"
-      >
-        <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>
-        <DialogTitle>{title}</DialogTitle>
-        <DiscordDisclosure />
-        {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
-        <DiscordLoginButton onClick={onLogin} />
-      </DialogContent>
-    </Dialog>
   );
 }
 

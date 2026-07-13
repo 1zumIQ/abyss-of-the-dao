@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { AuthSurface, AuthWindowMode } from '@/auth/contracts';
+import {
+  isAuthSurface,
+  isAuthWindowMode,
+  type AuthSurface,
+  type AuthWindowMode,
+} from '@/auth/contracts';
 import { setOAuthStateCookie } from '@/server/auth/cookies';
 import { readDiscordOAuthRuntimeConfig } from '@/server/auth/config';
 import { createDiscordAuthorizeUrl } from '@/server/auth/discord';
@@ -15,11 +20,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function parseSurface(value: string | null): AuthSurface | null {
-  return value === 'settings' || value === 'prompt' || value === 'embed' ? value : null;
+  return isAuthSurface(value) ? value : null;
 }
 
 function parseMode(value: string | null): AuthWindowMode | null {
-  return value === 'popup' || value === 'redirect' ? value : null;
+  return isAuthWindowMode(value) ? value : null;
 }
 
 export async function GET(request: NextRequest) {

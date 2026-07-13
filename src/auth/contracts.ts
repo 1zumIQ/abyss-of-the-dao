@@ -1,5 +1,6 @@
 export const AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth:v1';
 export const AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result:v1';
+export const AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect:v1';
 export const AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result:v1';
 
 export type AuthProfile = {
@@ -19,13 +20,39 @@ export type AuthSessionResponse =
 
 export type AuthSurface = 'settings' | 'prompt' | 'embed';
 export type AuthWindowMode = 'popup' | 'redirect';
+export type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 
-export type AuthResultMessage = {
-  type: typeof AUTH_POPUP_MESSAGE_TYPE;
-  ok: boolean;
+export function isAuthSurface(value: unknown): value is AuthSurface {
+  return value === 'settings' || value === 'prompt' || value === 'embed';
+}
+
+export function isAuthWindowMode(value: unknown): value is AuthWindowMode {
+  return value === 'popup' || value === 'redirect';
+}
+
+export function isAuthSessionKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{16,64}$/u.test(value);
+}
+
+export type AuthResultMessage =
+  | {
+    type: typeof AUTH_POPUP_MESSAGE_TYPE;
+    ok: true;
+    surface: AuthSurface;
+    grant?: string;
+  }
+  | {
+    type: typeof AUTH_POPUP_MESSAGE_TYPE;
+    ok: false;
+    surface?: AuthSurface;
+    error: 'cancelled' | 'failed';
+  };
+
+export type ResolvedAuthResultMessage = AuthResultMessage & { surface: AuthSurface };
+
+export type PendingAuthRedirect = {
   surface: AuthSurface;
-  grant?: string;
-  error?: 'cancelled' | 'failed';
+  returnTo: string;
 };
 
 export type AuthSessionBroadcast = {
@@ -35,21 +62,35 @@ export type AuthSessionBroadcast = {
 
 export function isAuthResultMessage(value: unknown): value is AuthResultMessage {
   if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Partial<AuthResultMessage>;
+  const candidate = value as Record<string, unknown>;
   if (
     candidate.type !== AUTH_POPUP_MESSAGE_TYPE
     || typeof candidate.ok !== 'boolean'
-    || (candidate.surface !== 'settings'
-      && candidate.surface !== 'prompt'
-      && candidate.surface !== 'embed')
   ) return false;
-  if (candidate.grant !== undefined && typeof candidate.grant !== 'string') return false;
-  if (
-    candidate.error !== undefined
-    && candidate.error !== 'cancelled'
-    && candidate.error !== 'failed'
-  ) return false;
-  return true;
+  if (candidate.ok) {
+    return isAuthSurface(candidate.surface)
+      && candidate.error === undefined
+      && (candidate.grant === undefined || typeof candidate.grant === 'string');
+  }
+  return (candidate.surface === undefined || isAuthSurface(candidate.surface))
+    && candidate.grant === undefined
+    && (candidate.error === 'cancelled' || candidate.error === 'failed');
+}
+
+export function resolveAuthResultMessage(
+  value: unknown,
+  expectedSurface?: AuthSurface,
+): ResolvedAuthResultMessage | null {
+  if (!isAuthResultMessage(value)) return null;
+  if (value.surface && expectedSurface && value.surface !== expectedSurface) return null;
+  const surface = value.surface ?? expectedSurface;
+  return surface ? { ...value, surface } : null;
+}
+
+export function isPendingAuthRedirect(value: unknown): value is PendingAuthRedirect {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return isAuthSurface(candidate.surface) && typeof candidate.returnTo === 'string';
 }
 
 export function isAuthSessionResponse(value: unknown): value is AuthSessionResponse {
@@ -60,8 +101,7 @@ export function isAuthSessionResponse(value: unknown): value is AuthSessionRespo
   }
   if (candidate.authenticated !== true) return false;
   const authenticated = candidate as Extract<AuthSessionResponse, { authenticated: true }>;
-  return typeof authenticated.sessionKey === 'string'
-    && authenticated.sessionKey.length >= 16
+  return isAuthSessionKey(authenticated.sessionKey)
     && typeof authenticated.expiresAt === 'string'
     && typeof authenticated.profile === 'object'
     && authenticated.profile !== null
