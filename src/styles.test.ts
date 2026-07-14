@@ -81,6 +81,15 @@ describe('styles', () => {
     expect(readRule('.c-auth-button--discord')).toContain('background: var(--gold);');
   });
 
+  it('keeps applause embed auth surroundings transparent', () => {
+    const applauseEmbedRule = styles.match(
+      /html\[data-embed="applause"\],\s*html:has\(\.c-applause-embed\)\s*{([^}]*)}/m,
+    )?.[1] ?? '';
+
+    expect(applauseEmbedRule).toContain('--modal-backdrop: transparent;');
+    expect(readRule('.c-auth-dialog__overlay')).toContain('background: var(--modal-backdrop);');
+  });
+
   it('keeps the desktop filter wide enough for three realm columns', () => {
     expect(readRule('.l-app-shell')).toContain('--desktop-filter-width: 24.5rem;');
     expect(readRule('.c-filter-panel')).toContain('width: var(--desktop-filter-width);');
