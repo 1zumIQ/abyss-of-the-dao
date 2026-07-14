@@ -3976,7 +3976,7 @@ img {
   --character-card-applause-button-size: var(--modal-header-control-size, 2.125rem);
   --character-card-applause-icon-size: var(--modal-header-control-icon-size, 1.25rem);
   --character-card-rank-badge-size: calc(var(--character-card-applause-button-size) - 0.25rem);
-  right: var(--modal-header-controls-inline-offset);
+  right: var(--modal-header-controls-offset, 1.125rem);
   bottom: var(--modal-header-controls-offset, 1.125rem);
   z-index: var(--z-modal-absolute);
 }
@@ -4339,7 +4339,7 @@ img {
 .c-character-modal__absolute-controls {
   position: absolute;
   top: var(--modal-header-controls-offset, 1.125rem);
-  right: var(--modal-header-controls-inline-offset);
+  right: var(--modal-header-controls-offset, 1.125rem);
   z-index: var(--z-modal-absolute);
   display: flex;
   align-items: center;
@@ -5795,7 +5795,7 @@ img {
 
   .c-character-modal__absolute-controls {
     top: var(--modal-header-controls-offset);
-    right: var(--modal-header-controls-inline-offset);
+    right: var(--modal-header-controls-offset);
   }
 
   .c-character-modal__back-btn {
