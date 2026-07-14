@@ -13,6 +13,7 @@ import {
 } from './ApplauseButton';
 import { ApplauseProvider } from './ApplauseProvider';
 import { ToastProvider } from './ToastProvider';
+import type { ApplauseGestureController } from './useApplauseLongPress';
 
 /** Pending forever so accidental ranking reads (if any) do not flip character readState. */
 function pendingFetch(): typeof fetch {
@@ -242,6 +243,37 @@ describe('ApplauseButton', () => {
       disabled: false,
       holdState: 'idle',
     }));
+  });
+
+  it('honors elapsed time when an embed controller starts a queued long press', async () => {
+    const onAction = jest.fn();
+    let controller: ApplauseGestureController | null = null;
+    render(
+      <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
+        <ApplauseControl
+          character={{ id: 2, name: '林若悠' }}
+          onAction={onAction}
+          onGestureControllerChange={(nextController) => {
+            controller = nextController;
+          }}
+          renderTrigger={({ triggerRef }: ApplauseTriggerRenderState) => (
+            <button ref={triggerRef} type="button" aria-label="queued applause" />
+          )}
+        />
+      </ApplauseProvider>,
+    );
+    await waitFor(() => expect(controller).not.toBeNull());
+
+    act(() => controller?.startPointer({
+      clientX: 0,
+      clientY: 0,
+      elapsedMs: 450,
+      pointerId: 1,
+      pointerType: 'touch',
+    }));
+
+    expect(onAction).toHaveBeenCalledWith(1, true);
+    act(() => controller?.endPointer(1));
   });
 
   it('keeps a pointer short press at exactly one increment and suppresses its trailing click', async () => {

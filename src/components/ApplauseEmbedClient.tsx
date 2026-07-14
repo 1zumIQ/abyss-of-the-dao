@@ -1,104 +1,376 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
-import type { CharacterRecord } from '../domain/character';
 import {
   createApplauseEmbedActionMessage,
-  createApplauseEmbedFeedbackMessage,
-  createApplauseEmbedOverlayMessage,
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
+  createApplauseEmbedSurfaceMessage,
+  isApplauseHostMessage,
+  type ApplauseEmbedAnchor,
+  type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
-  type ApplauseEmbedState,
+  type ApplauseEmbedSurface,
+  type ApplauseEmbedTarget,
 } from '../widget/applause-embed-messages';
-import { ApplauseEmbedTrigger } from './ApplauseEmbedTrigger';
+import {
+  ApplauseControl,
+  type ApplauseControlState,
+  type ApplauseTriggerRenderState,
+} from './ApplauseButton';
+import { useApplauseCharacterConsumer } from './ApplauseProvider';
+import { useAuth } from './AuthProvider';
+import type { ApplauseGestureController } from './useApplauseLongPress';
 
-type ApplauseEmbedClientProps = {
-  character: Pick<CharacterRecord, 'id' | 'name'>;
-  instanceId?: string;
-  parentOrigin?: string;
+type ActiveOwner = {
+  anchor: ApplauseEmbedAnchor;
+  ownerId: string;
+  revision: number;
+  target: ApplauseEmbedTarget;
 };
 
-export function ApplauseEmbedClient({
-  character,
-  instanceId = 'direct',
-  parentOrigin,
-}: ApplauseEmbedClientProps) {
-  const targetOrigin = resolveTargetOrigin(parentOrigin);
-  const overlayOpenRef = useRef<boolean | undefined>(undefined);
+type QueuedGestureSequence = {
+  active: ActiveOwner;
+  intents: ApplauseEmbedGestureIntent[];
+};
+
+const CHANNEL_PATTERN = /^[a-z0-9_-]{16,128}$/i;
+
+export function ApplauseEmbedClient() {
+  const channelId = useSyncExternalStore(
+    subscribeToChannel,
+    () => readChannelId() ?? '',
+    () => '',
+  );
+  const { dismissApplausePrompt } = useAuth();
+  const parentOriginRef = useRef<string | undefined>(undefined);
+  const activeRef = useRef<ActiveOwner | undefined>(undefined);
+  const controllerRef = useRef<ApplauseGestureController | undefined>(undefined);
+  const queuedGestureRef = useRef<QueuedGestureSequence | undefined>(undefined);
+  const queuedGestureClearTimerRef = useRef<number | undefined>(undefined);
+  const lastSurfaceRef = useRef<ApplauseEmbedSurface>('closed');
+  const feedbackOpenRef = useRef(false);
+  const [active, setActive] = useState<ActiveOwner | undefined>(undefined);
+  const [surface, setSurface] = useState<ApplauseEmbedSurface>('closed');
+
+  useApplauseCharacterConsumer(active?.target.characterId ?? 0, Boolean(active));
+
   const post = useCallback((message: ApplauseEmbedMessage) => {
-    if (window.parent !== window) window.parent.postMessage(message, targetOrigin);
-  }, [targetOrigin]);
-  const publishState = useCallback((state: ApplauseEmbedState) => {
-    post(createApplauseEmbedStateMessage(instanceId, state));
-  }, [instanceId, post]);
-  const publishAction = useCallback((count: number, continuous: boolean) => {
-    post(createApplauseEmbedActionMessage(instanceId, count, continuous));
-  }, [instanceId, post]);
-  const publishFeedbackPresentation = useCallback((
-    presentation: ApplauseFeedbackPresentation | null,
+    if (!channelId || window.parent === window) return;
+    window.parent.postMessage(message, parentOriginRef.current ?? '*');
+  }, [channelId]);
+
+  const publishForActive = useCallback((
+    factory: (current: ActiveOwner) => Parameters<typeof post>[0],
   ) => {
-    post(createApplauseEmbedFeedbackMessage(instanceId, presentation));
-  }, [instanceId, post]);
+    const current = activeRef.current;
+    if (current) post(factory(current));
+  }, [post]);
+
+  const publishSurface = useCallback((nextSurface: ApplauseEmbedSurface) => {
+    if (lastSurfaceRef.current === nextSurface) return;
+    lastSurfaceRef.current = nextSurface;
+    setSurface(nextSurface);
+    publishForActive((current) => createApplauseEmbedSurfaceMessage(
+      channelId,
+      current.ownerId,
+      current.revision,
+      nextSurface,
+    ));
+  }, [channelId, publishForActive]);
+
+  const clearQueuedGesture = useCallback(() => {
+    if (queuedGestureClearTimerRef.current !== undefined) {
+      window.clearTimeout(queuedGestureClearTimerRef.current);
+      queuedGestureClearTimerRef.current = undefined;
+    }
+    queuedGestureRef.current = undefined;
+  }, []);
+
+  const dismissSurface = useCallback(() => {
+    controllerRef.current?.cancel();
+    clearQueuedGesture();
+    dismissApplausePrompt();
+    document.dispatchEvent(new CustomEvent('daoyuan:applause-feedback-close'));
+    feedbackOpenRef.current = false;
+    publishSurface('closed');
+  }, [clearQueuedGesture, dismissApplausePrompt, publishSurface]);
+
+  const applyGesture = useCallback((intent: ApplauseEmbedGestureIntent): boolean => {
+    const controller = controllerRef.current;
+    if (!controller) return false;
+    switch (intent.kind) {
+      case 'pointer-start':
+        controller.startPointer(intent);
+        return true;
+      case 'pointer-move':
+        controller.movePointer(intent);
+        return true;
+      case 'pointer-end':
+        controller.endPointer(intent.pointerId);
+        return true;
+      case 'pointer-cancel':
+        controller.cancelPointer(intent.pointerId);
+        return true;
+      case 'key-start':
+        controller.startKey(intent);
+        return true;
+      case 'key-end':
+        controller.endKey(intent.key);
+        return true;
+    }
+  }, []);
+
+  const replaceActive = useCallback((next: ActiveOwner) => {
+    const current = activeRef.current;
+    if (
+      current
+      && (current.ownerId !== next.ownerId || current.revision !== next.revision)
+    ) {
+      controllerRef.current?.cancel();
+      controllerRef.current = undefined;
+      clearQueuedGesture();
+      dismissApplausePrompt();
+      feedbackOpenRef.current = false;
+      lastSurfaceRef.current = 'closed';
+      setSurface('closed');
+    }
+    activeRef.current = next;
+    setActive(next);
+  }, [clearQueuedGesture, dismissApplausePrompt]);
+
+  useEffect(() => {
+    if (!channelId) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || !isApplauseHostMessage(event.data)) return;
+      const message = event.data;
+      if (message.channelId !== channelId) return;
+      if (parentOriginRef.current && event.origin !== parentOriginRef.current) return;
+      parentOriginRef.current = event.origin;
+
+      if (message.type === 'gesture') {
+        const current = activeRef.current;
+        const target = message.payload.target ?? (
+          current?.ownerId === message.ownerId && current.revision === message.revision
+            ? current.target
+            : undefined
+        );
+        if (!target) return;
+        const next = {
+          anchor: message.payload.anchor,
+          ownerId: message.ownerId,
+          revision: message.revision,
+          target,
+        } satisfies ActiveOwner;
+        replaceActive(next);
+        if (!applyGesture(message.payload.intent)) {
+          queuedGestureRef.current = appendQueuedGesture(
+            queuedGestureRef.current,
+            next,
+            message.payload.intent,
+          );
+        }
+        return;
+      }
+
+      const current = activeRef.current;
+      if (
+        !current
+        || current.ownerId !== message.ownerId
+        || current.revision !== message.revision
+      ) return;
+      if (message.type === 'anchor') {
+        replaceActive({ ...current, anchor: message.payload });
+        return;
+      }
+      dismissSurface();
+      if (message.type === 'release') {
+        activeRef.current = undefined;
+        clearQueuedGesture();
+        setActive(undefined);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    post(createApplauseEmbedReadyMessage(channelId));
+    return () => window.removeEventListener('message', onMessage);
+  }, [applyGesture, channelId, clearQueuedGesture, dismissSurface, post, replaceActive]);
+
+  useEffect(() => clearQueuedGesture, [clearQueuedGesture]);
 
   useEffect(() => {
     document.documentElement.dataset.embed = 'applause';
-    post(createApplauseEmbedReadyMessage(instanceId));
-
-    const publishOverlay = () => {
-      const open = Boolean(
-        document.querySelector('[data-daoyuan-auth-prompt][data-state="open"]'),
-      );
-      if (overlayOpenRef.current === open) return;
-      overlayOpenRef.current = open;
-      post(createApplauseEmbedOverlayMessage(instanceId, open));
-    };
-    const syncDocumentState = () => {
+    const syncAuthSurface = () => {
       if (process.env.NODE_ENV !== 'production') {
         document.querySelectorAll<HTMLElement>('nextjs-portal').forEach((portal) => {
           portal.style.display = 'none';
         });
       }
-      publishOverlay();
+      const authOpen = Boolean(
+        document.querySelector('[data-daoyuan-auth-prompt][data-state="open"]'),
+      );
+      if (authOpen) publishSurface('auth');
+      else if (lastSurfaceRef.current === 'auth') {
+        publishSurface(feedbackOpenRef.current ? 'feedback' : 'closed');
+      }
     };
-    syncDocumentState();
-
-    const observer = new MutationObserver(syncDocumentState);
+    syncAuthSurface();
+    const observer = new MutationObserver(syncAuthSurface);
     observer.observe(document.body, {
       attributes: true,
       attributeFilter: ['data-state'],
       childList: true,
       subtree: true,
     });
-
     return () => {
       observer.disconnect();
-      overlayOpenRef.current = undefined;
-      if (document.documentElement.dataset.embed === 'applause') {
-        delete document.documentElement.dataset.embed;
-      }
+      delete document.documentElement.dataset.embed;
     };
-  }, [instanceId, post]);
+  }, [publishSurface]);
+
+  const handleControllerChange = useCallback((controller: ApplauseGestureController | null) => {
+    controllerRef.current = controller ?? undefined;
+    const queued = queuedGestureRef.current;
+    const current = activeRef.current;
+    if (
+      !controller
+      || !queued
+      || !current
+      || queued.active.ownerId !== current.ownerId
+      || queued.active.revision !== current.revision
+    ) return;
+    for (const intent of queued.intents) applyGesture(intent);
+    if (queuedGestureClearTimerRef.current !== undefined) {
+      window.clearTimeout(queuedGestureClearTimerRef.current);
+    }
+    queuedGestureClearTimerRef.current = window.setTimeout(() => {
+      queuedGestureClearTimerRef.current = undefined;
+      if (queuedGestureRef.current === queued) queuedGestureRef.current = undefined;
+    }, 0);
+  }, [applyGesture]);
+
+  const handleFeedbackPresentation = useCallback((
+    presentation: ApplauseFeedbackPresentation | null,
+  ) => {
+    feedbackOpenRef.current = Boolean(presentation?.open);
+    if (lastSurfaceRef.current !== 'auth') {
+      publishSurface(presentation?.open ? 'feedback' : 'closed');
+    }
+  }, [publishSurface]);
+
+  const handleState = useCallback((state: ApplauseControlState) => {
+    publishForActive((current) => createApplauseEmbedStateMessage(
+      channelId,
+      current.ownerId,
+      current.revision,
+      state,
+    ));
+  }, [channelId, publishForActive]);
+
+  const handleAction = useCallback((count: number, continuous: boolean) => {
+    clearQueuedGesture();
+    publishForActive((current) => createApplauseEmbedActionMessage(
+      channelId,
+      current.ownerId,
+      current.revision,
+      count,
+      continuous,
+    ));
+  }, [channelId, clearQueuedGesture, publishForActive]);
+
+  const renderTrigger = useCallback((state: ApplauseTriggerRenderState) => {
+    const current = activeRef.current;
+    const anchorStyle = current ? {
+      blockSize: `${current.anchor.height}px`,
+      inlineSize: `${current.anchor.width}px`,
+      insetBlockStart: `${current.anchor.top}px`,
+      insetInlineStart: `${current.anchor.left}px`,
+    } satisfies CSSProperties : undefined;
+    return (
+      <button
+        ref={state.triggerRef}
+        type="button"
+        className="c-applause-embed__anchor"
+        style={anchorStyle}
+        tabIndex={-1}
+        aria-hidden="true"
+        data-applause-feedback-trigger={state.ownerId}
+      />
+    );
+  }, []);
+
+  if (!channelId) return null;
 
   return (
-    <main className="c-applause-embed" aria-label={`${character.name} 点赞`}>
-      <ApplauseEmbedTrigger
-        character={character}
-        onAction={publishAction}
-        onFeedbackPresentationChange={publishFeedbackPresentation}
-        onStateChange={publishState}
-      />
+    <main className="c-applause-embed" data-surface={surface}>
+      {surface !== 'closed' ? (
+        <ApplauseSurfaceBackdrop onDismiss={dismissSurface} />
+      ) : null}
+      {active ? (
+        <ApplauseControl
+          key={`${active.ownerId}:${active.revision}`}
+          character={{ id: active.target.characterId, name: active.target.label }}
+          announceFeedback={false}
+          onAction={handleAction}
+          onFeedbackPresentationChange={handleFeedbackPresentation}
+          onGestureControllerChange={handleControllerChange}
+          onStateChange={handleState}
+          renderTrigger={renderTrigger}
+        />
+      ) : null}
     </main>
   );
 }
 
-function resolveTargetOrigin(value: string | undefined): string {
-  if (!value) return '*';
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : '*';
-  } catch {
-    return '*';
+function ApplauseSurfaceBackdrop({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div
+      className="c-applause-embed__backdrop"
+      data-daoyuan-applause-backdrop=""
+      aria-hidden="true"
+      onPointerDown={onDismiss}
+    />
+  );
+}
+
+function readChannelId(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const value = new URLSearchParams(window.location.hash.slice(1)).get('channel');
+  return value && CHANNEL_PATTERN.test(value) ? value : undefined;
+}
+
+function appendQueuedGesture(
+  queued: QueuedGestureSequence | undefined,
+  active: ActiveOwner,
+  intent: ApplauseEmbedGestureIntent,
+): QueuedGestureSequence {
+  if (
+    !queued
+    || queued.active.ownerId !== active.ownerId
+    || queued.active.revision !== active.revision
+  ) {
+    return { active, intents: [intent] };
   }
+
+  const intents = [...queued.intents];
+  const previous = intents.at(-1);
+  if (intent.kind === 'pointer-move' && previous?.kind === 'pointer-move') {
+    intents[intents.length - 1] = intent;
+  } else {
+    intents.push(intent);
+  }
+  return { active, intents };
+}
+
+function subscribeToChannel(onStoreChange: () => void): () => void {
+  window.addEventListener('hashchange', onStoreChange);
+  return () => window.removeEventListener('hashchange', onStoreChange);
 }

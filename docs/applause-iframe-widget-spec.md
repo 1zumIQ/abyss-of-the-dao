@@ -1,90 +1,225 @@
 # 第三方点赞 iframe Widget 规范
 
-> 面向第三方的安装与使用说明见 [`daoyuan-applause.md`](./daoyuan-applause.md)；本文保留完整的架构、安全和运行时规范。
+> 面向第三方的安装与使用说明见 [`daoyuan-applause.md`](./daoyuan-applause.md)。本文是架构、安全、消息和运行时行为的事实源。
 
-## 目标与边界
+## 目标与不变量
 
-提供一个可嵌入任意 HTTPS 页面、无需宿主页读取 DaoYuan 会话信息的无头点赞控件。
+`<daoyuan-applause>` 是可嵌入任意 HTTPS 页面和 Web App 的无头点赞控件。宿主负责按钮外观，DaoYuan 负责认证、额度、点赞写入、反馈 Popover 和认证 Modal。
 
-交付物只有两层：
+V2 必须满足以下不变量：
 
-- iframe 页面：`/embed/applause/{version}?characterId={id}`，运行认证、短按、长按、键盘操作和服务端点赞逻辑，直接复用主站认证 modal，并输出主站点赞反馈的序列化展示状态。
-- Web Component：`daoyuan-applause.js`，注册无头交互元素 `<daoyuan-applause>`，并维护透明 iframe、安全消息和认证 modal 边界。
+- iframe 是文档级单例，不属于任何一个组件实例。
+- iframe 的尺寸始终是完整可视视口；父级 `overflow`、`transform`、尺寸和层叠上下文不得影响它。
+- iframe 只显示 Feedback Popover、Auth Modal 和空白关闭面，不充当透明点赞按钮。
+- `<daoyuan-applause>` Shadow DOM 内的原生 button 是唯一输入入口。
+- 任意时刻只有一个 active owner 和一个互斥 surface。
+- 不支持浏览器 top layer 时失败关闭，不回退到祖先内部的 fixed iframe。
 
-Web Component 不提供心形图标、背景、边框、圆角、固定宽高或尺寸档位。宿主内容只是视觉层；实际原生 `<button>` 留在 iframe 内，透明覆盖组件区域。这样既能让第三方完全控制外观，又能保证 Storage Access API 在 iframe 的真实用户激活中调用。
+这是破坏性 V2 契约，不保留 V1 路由、属性、事件或 `::part(frame)` 兼容层。
 
-“无头”只限定宿主按钮。主站仍直接渲染普通点赞组件，不经过 iframe；只有第三方 Web Component 创建专用 iframe。认证 modal 保留在 iframe 内以维持 SAA 用户激活，反馈 popover 则由包装层在隔离的 Shadow DOM top layer 中按主站展示状态和样式渲染，避免全屏透明 iframe 遮住宿主页面。第三方无需也不能复制这两层 UI。
+## 组件分层
 
-## 使用方式
+### Web Component 实例
+
+每个 `<daoyuan-applause>` 只负责：
+
+- 保存并校验 `character-id`、`version`、`aria-label` 和 `disabled`；
+- 渲染 Shadow DOM 原生 button、`surface` part、`visual` part 和 slot；
+- 接收指针、键盘和焦点输入；
+- 将标准化手势意图发送给文档级协调器；
+- 镜像当前实例的生命周期、手势、surface 和错误状态；
+- 从当前实例派发公开事件。
+
+Shadow DOM 结构语义等价于：
+
+```html
+<button type="button" part="surface">
+  <span part="visual"><slot>点赞</slot></span>
+</button>
+```
+
+slot 只能包含普通视觉内容，不得嵌套 `<button>`、`<a>` 或其他交互控件。
+
+### 文档级协调器
+
+同一 `Document` 只有一个协调器，负责：
+
+- 所有实例的注册、注销和配置 revision；
+- 视口附近预热和首次交互强制加载；
+- 唯一 active owner、指针捕获与父组件事件仲裁；
+- 唯一共享 iframe、ready timeout、重试和销毁；
+- anchor rect 更新、top-layer 打开/关闭和焦点恢复；
+- 严格的 `postMessage` source、origin、channel、owner 和 revision 校验。
+
+第一位开始有效手势的实例获得 owner lock。其他实例临时设置 `data-runtime-blocked`，但不得把该状态伪装为额度意义上的 `data-disabled`。owner 完成、取消、报错或断开后释放 lock。
+
+### 共享 iframe
+
+固定路由为：
+
+```text
+/embed/applause
+```
+
+路由不从 URL 接收 `version`、`characterId` 或实例 ID。共享 React 运行时通过校验后的消息接收当前目标，并负责：
+
+- Discord 会话、Storage Access 和 OAuth popup；
+- 短按、长按、额度和乐观写入状态机；
+- Feedback Popover 与 Auth Modal；
+- action、state、surface 和 error 结果。
+
+iframe 预热时保持隐藏；只有 `feedback` 或 `auth` surface 打开时才进入 top layer。打开后的 iframe 使用 `100vw` 和 `100dvh` 覆盖完整可视视口。iframe 元素与 iframe 文档必须使用一致的 `color-scheme: normal`，避免暗色宿主触发浏览器的不透明 Canvas 回退。
+
+## 配置契约
+
+### 脚本级配置
+
+`app-origin` 是不可变的文档级配置，只允许从加载脚本读取：
 
 ```html
 <script
   type="module"
-  src="https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-applause.min.js"
+  src="https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/daoyuan-applause.min.js"
   data-daoyuan-applause
+  data-app-origin="https://preview.daoyuan.mayuworld.com"
 ></script>
-
-<daoyuan-applause
-  class="my-applause"
-  character-id="2"
-  loading="lazy"
-  version="v52"
-  aria-label="为林若悠点赞"
->
-  <span>👏</span>
-</daoyuan-applause>
 ```
 
-宿主应放置普通、非交互的视觉内容，例如 `<span>`、图标或文本；不要在插槽内再放 `<button>` 或 `<a>`。点赞是状态变更，不是导航，因此交互语义必须是 button，而不是 anchor。组件内 iframe 已提供唯一的原生 button、键盘焦点和无障碍名称。
+重复加载脚本且 origin 冲突时拒绝后来的配置。组件实例不得覆盖 origin。
 
-若不提供内容，组件只显示无样式的“点赞”文本。宿主页可以直接为 `daoyuan-applause` 及其子元素设置任意样式，也可以使用 `:focus-within`、`[data-busy]`、`[data-disabled]`、`[data-hold-state]` 等状态选择器。
-
-## 配置属性
+### 实例属性
 
 | 属性 | 必填 | 说明 |
 | --- | --- | --- |
-| `character-id` | 是 | 角色数字 ID；不能使用角色名替代 |
-| `version` | 否 | `v49` 至 `v52`，默认 `v52` |
-| `loading` | 否 | `lazy`（默认）在接近视口时创建 iframe；`eager` 立即创建 |
-| `app-origin` | 否 | 预览环境或自托管环境的 DaoYuan origin |
-| `aria-label` | 建议 | 宿主 iframe 的可访问标题；内部 button 会根据角色名生成操作名称 |
+| `character-id` | 是 | 纯数字角色 ID |
+| `version` | 否 | 缺省使用当前默认版本；显式非法值必须失败 |
+| `aria-label` | 否 | Shadow DOM button 的可访问名称；缺省为“点赞” |
+| `disabled` | 否 | 宿主显式禁用；不加载、不抢占事件、不发送手势 |
 
-组件不会读取 `size`、颜色、图标或形状配置。
+V2 删除实例级 `app-origin` 和 `loading`。共享运行时自行管理加载生命周期。
 
-## 宿主状态与事件
+`character-id` 或 `version` 变化时必须：
 
-iframe 状态会镜像到 Web Component：
+1. 递增实例 revision；
+2. 取消排队或进行中的手势；
+3. 关闭该实例拥有的 surface；
+4. 忽略旧 revision 的迟到消息；
+5. 验证新配置后重新进入可用状态。
+
+## 输入与交互所有权
+
+协调器在 capture 阶段判断输入归属：
+
+- 指针位于实例可见区域，且命中元素属于组件或其祖先链时，点赞组件独占操作；
+- 父级卡片点击、拖拽、装饰伪元素和冒泡处理不得吞掉点赞；
+- 无关的 Dialog、Popover 或独立遮罩真实覆盖时，覆盖层优先；
+- `disabled`、不可见或离开有效视口的实例不参与仲裁；
+- 键盘 Enter、Space 和 Escape 由 Shadow DOM 原生 button 处理。
+
+宿主只发送标准化输入：
+
+```text
+pointer-start
+pointer-move
+pointer-end
+pointer-cancel
+key-start
+key-end
+```
+
+长按阈值、连续节奏、认证、额度和结算只在 iframe 内维护。宿主页不得生成点赞数量。
+
+iframe 未 ready 或内部手势 controller 尚未挂载时，每个文档最多排队 active owner
+的一个完整手势序列。`start`、必要的 `move` 与 `end/cancel` 必须按序回放，不能用单一消息槽互相覆盖：
+
+- ready 前松手转换为一次短按；
+- ready 时仍按住则携带已持续时间继续判定长按，但不得按网络等待时间补生成点赞；
+- loading 期间不累计额外点击；
+- 取消、越界、配置变化或实例移除会丢弃手势。
+
+## Surface 状态机
+
+公开 surface 是单一互斥状态：
+
+```text
+closed | feedback | auth
+```
+
+当前 owner 镜像：
+
+```html
+data-surface="closed|feedback|auth"
+```
+
+规则：
+
+- `feedback` 锚定 owner 当前 viewport rect，iframe 内负责碰撞检测和上下翻转；
+- 滚动、布局变化和父级动画期间按需同步 anchor，但 anchor 不参与 iframe 尺寸；
+- `auth` 使用完整视口居中布局，不依赖 anchor；
+- 点击 iframe 空白或按 Escape 关闭当前 surface，关闭动作不穿透宿主页；
+- 空白关闭必须由 iframe 内新一轮 `pointerdown` 发起，不得消费打开 surface 的宿主手势尾部 `click`；
+- `feedback` 关闭只结束展示，已接受的写入继续结算；
+- `auth` 关闭取消未授权意图，不在登录后自动补发；
+- owner 移除或离开可视区域时关闭 feedback；配置变化关闭所有 owner surface。
+
+焦点规则：
+
+- feedback 不移动宿主 button 焦点，使用 iframe 内 `aria-live` 播报；
+- auth 把焦点移动到 iframe Dialog 并在关闭后返回 owner button；
+- owner 已移除时不得恢复到悬空节点。
+
+## 生命周期与公开状态
 
 | 状态 | 宿主属性 |
 | --- | --- |
 | 生命周期 | `data-state="idle|loading|ready|error"` |
 | 按压 | `data-hold-state="idle|arming|active|complete"` |
-| 认证等待 | `data-busy` |
-| 不可写 | `data-disabled` |
-| 点赞反馈 popover | `data-feedback-open` |
-| 认证 modal | `data-overlay-open` |
-| 失败原因 | `data-error-code`、`data-retryable` |
+| Surface | `data-surface="closed|feedback|auth"` |
+| 认证或提交等待 | `data-busy` |
+| 运行时不可写 | `data-disabled` |
+| 其他 owner 占用运行时 | `data-runtime-blocked` |
+| 失败 | `data-error-code`、`data-error-scope`、`data-retryable` |
 
-公开事件均从 `<daoyuan-applause>` 冒泡，并允许跨 Shadow DOM 组合：
+`disabled` 是宿主可写属性；`data-disabled` 是 iframe 返回的只读运行时状态。任一条件成立时内部 button 都必须 disabled。
+
+公开事件：
 
 | 事件 | detail |
 | --- | --- |
 | `daoyuan-applause-ready` | `appOrigin`、`characterId`、`version` |
-| `daoyuan-applause-state-change` | `busy`、`disabled` 和按压状态 |
-| `daoyuan-applause-action` | `count`、`continuous`；用于宿主动效或分析 |
-| `daoyuan-applause-feedback-change` | `feedbackOpen` |
-| `daoyuan-applause-overlay-change` | `overlayOpen` |
-| `daoyuan-applause-error` | `code`、`message`、`retryable` |
+| `daoyuan-applause-state-change` | `busy`、`disabled`、`holdState` 和配置字段 |
+| `daoyuan-applause-action` | `count`、`continuous` 和配置字段 |
+| `daoyuan-applause-surface-change` | `surface` 和配置字段 |
+| `daoyuan-applause-error` | `scope`、`code`、`message`、`retryable` 和配置字段 |
 
-`loading="lazy"` 的组件在等待 iframe 时为 `data-state="idle"`，进入视口附近或宿主获得交互意图后才开始加载。显式失败可通过实例方法 `element.retry()` 立即重建 iframe；失败状态同时提供 `data-error-code` 和 `data-retryable`。
+所有事件必须 `bubbles: true`、`composed: true`。V2 不派发旧 feedback/overlay 事件。
 
-错误码保持稳定：`missing-character-id`、`invalid-character-id` 表示配置错误且不可重试；`iframe-load-failed`、`ready-timeout`、`embed-error` 表示运行时失败，可在用户决定后调用 `retry()`。
+## 错误边界
 
-iframe 内的原生点赞按钮只负责操作本身，不再声明跨文档的 `aria-controls`。反馈由宿主 Shadow DOM 的 `role="status"`、`aria-live="polite"` 区域播报；反馈区域的可访问名称包含本次点赞变化、剩余额度和可用的周榜名次。
+错误 scope：
 
-## iframe 安全边界
+- `runtime`：iframe 加载、ready timeout、协议或 top-layer 能力失败；影响所有实例；
+- `instance`：属性缺失、格式错误或显式非法版本；只影响对应实例；
+- `action`：某次点赞、额度或认证失败；只影响 active owner，不销毁运行时。
 
-包装层创建 iframe 时必须保留以下 sandbox 能力：
+任意有效实例的 `retry()` 可以重建失败的共享运行时。实例配置错误只能通过修正属性恢复。重试不得自动重复旧点赞意图。
+
+稳定错误码至少包含：
+
+```text
+unsupported-top-layer
+missing-character-id
+invalid-character-id
+invalid-version
+iframe-load-failed
+ready-timeout
+protocol-error
+action-error
+```
+
+## 安全边界
+
+iframe sandbox 必须包含：
 
 ```text
 allow-scripts
@@ -95,35 +230,32 @@ allow-popups-to-escape-sandbox
 allow-storage-access-by-user-activation
 ```
 
-同时设置 `allow="storage-access"`。iframe 内 API 请求继续使用 DaoYuan 自身 origin，不把会话 cookie、OAuth grant 或账户标识暴露给宿主页。
+同时设置 `allow="storage-access"`。宿主页永远不能读取 DaoYuan cookie、OAuth grant、session key 或账户标识。
 
-`instanceId` 和 `parentOrigin` 仅用于绑定 iframe 消息。包装层使用一个页面级 message listener 分发所有点赞实例，并同时校验：
+消息协议必须使用随机 channel，并同时验证：
 
-- `event.origin` 等于配置的 DaoYuan app origin；
-- `event.source` 等于目标 iframe 的 `contentWindow`；
-- message source、version 和 `instanceId` 全部匹配。
+- 父侧：`event.origin === appOrigin` 且 `event.source === iframe.contentWindow`；
+- iframe 侧：`event.source === window.parent`，首次握手后锁定精确 parent origin；
+- source、schema version、channel、owner ID、revision 和 payload schema 全部匹配；
+- 目标 `version`、`characterId` 必须在 iframe 和服务端边界重新验证；
+- 旧 owner、旧 revision、未知字段和非法数值全部丢弃。
 
-## SillyTavern 共存
+Storage Access 不依赖父页面点击转移用户激活。需要授权时，由 iframe Auth Modal 内现有的 Discord 登录按钮在真实用户点击中调用 Storage Access 并打开 OAuth popup。
 
-`daoyuan-term-widget` 与 `daoyuan-applause` 可以同时加载：
+## 性能与清理
 
-- 两者使用不同的自定义元素名、消息 source 和模块局部状态；点赞脚本不创建新的 `window.*` 公共 API。
-- 两个入口共用 JS-Slash-Runner 父窗口模块注入工具；点赞脚本在 runner iframe 中执行时，会把自身安装到可访问的 SillyTavern 父文档。
-- 术语扫描器将 `<daoyuan-applause>` 视为跳过边界，组件也自动添加 `data-daoyuan-term-ignore`，不会改写第三方提供的按钮文案。
-- 重复加载脚本时以 `customElements.get('daoyuan-applause')` 为幂等边界，不会重复注册。
+- 第一个有效实例接近视口时预热共享 iframe；首次输入会强制加载。
+- iframe ready 后跨 Popover/Auth 开关持续复用。
+- 最后一个实例移除时销毁 iframe、observer、capture listener、message listener 和计时器。
+- 多个实例不得创建多个 React、AuthProvider 或 ApplauseStore iframe 运行时。
+- anchor 更新使用文档级批处理，只有滚动、视口变化、ResizeObserver 或活跃动画期间才读取布局。
 
-## 交互与浏览器限制
+## 验收条件
 
-短按、键盘和长按均在 iframe 内处理，因此 Storage Access API 的用户激活不会跨出 iframe。未登录时显示 iframe 内的认证 modal；已有第一方登录态且 SAA 成功时，沿用当前认证流程继续处理原始操作。
-
-点赞反馈出现时，交互 iframe 保持在宿主按钮原位，继续接收短按和长按。iframe 只发送计数过渡、连续点赞、额度和排名徽章状态；包装层据此在自身 Shadow DOM 中显示主站样式的原生 popover top layer。该层不修改或继承宿主 CSS，也不会用全屏 iframe 覆盖宿主页面。
-
-周榜读取不会在 iframe 挂载时发生；只有首次成功点赞后才注册当前角色的周榜消费者。这样未交互的可见按钮不会为排名徽章发起请求，徽章仍会在点赞反馈更新时补齐。
-
-宿主端不再显示聚合点赞数；iframe 内的反馈 popover 仍显示本次点赞反馈，并保留周榜 rank 徽标。
-
-认证 modal 打开时才临时把交互 iframe 扩展为可交互模态层。modal 优先于反馈 popover；关闭后恢复第三方定义的原始尺寸和外观。反馈使用 Popover API top layer 规避 SillyTavern 祖先裁剪或 transform，其他浏览器使用固定定位回退。
-
-CHIPS、第三方 cookie 和 Storage Access API 均受浏览器隐私策略控制。现代浏览器支持时优先使用分区 cookie；无法取得 Storage Access 时仍可显示认证 modal，但不能保证第一方登录态自动共享。
-
-列表页面应保留默认的 `loading="lazy"`，避免为屏幕外角色创建 iframe。大量同时可见的按钮仍会各自拥有交互 iframe，因此若页面需要更高密度的列表，应继续使用虚拟化或按交互挂载。
+- 带 `overflow: hidden`、hover transform 和嵌套 stacking context 的父组件不能改变 iframe 全屏尺寸。
+- 父级卡片跳转、拖拽和装饰层不能吞掉点赞区域输入。
+- 独立 Dialog、Popover 和遮罩覆盖时不会发生隐形点赞劫持。
+- Feedback 空白点击关闭且不穿透；Auth 登录、Storage Access 和 popup 流程可用。
+- 短按、键盘、长按、首次 lazy auth、额度结算和旧 revision 拒绝均有回归测试。
+- 多实例页面只有一个 iframe，并且只有一个 active owner。
+- 真实 SillyTavern / JS-Slash-Runner fixture 与普通 HTTPS fixture 均通过。

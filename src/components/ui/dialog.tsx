@@ -22,15 +22,17 @@ function DialogContent({
   children,
   className,
   closeLabel = '关闭',
+  onBackdropClick,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   closeLabel?: string;
+  onBackdropClick?: () => void;
   showCloseButton?: boolean;
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay onClick={onBackdropClick} />
       <DialogPrimitive.Content className={cn('c-auth-dialog__content', className)} {...props}>
         {children}
         {showCloseButton ? (

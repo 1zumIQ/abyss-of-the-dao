@@ -568,6 +568,22 @@ describe('AuthProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('closes the applause prompt when its iframe backdrop is clicked', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+
+    const backdrop = document.querySelector<HTMLElement>('.c-auth-dialog__overlay');
+    expect(backdrop).not.toBeNull();
+    await userEvent.click(backdrop!);
+
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+  });
+
   it('keeps an unauthenticated long-press intent out of the applause store', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
@@ -666,7 +682,7 @@ describe('AuthProvider', () => {
     }
   });
 
-  it('uses Storage Access on the embed click before reusing an authenticated session', async () => {
+  it('passively reuses an authenticated embed session before opening auth UI', async () => {
     pathname = '/embed/v52/characters/example';
     const requestStorageAccess = jest.fn(async () => undefined);
     Object.defineProperty(document, 'requestStorageAccess', {
@@ -675,19 +691,17 @@ describe('AuthProvider', () => {
     });
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
-      if (String(input) === '/api/auth/embed/bootstrap') return new Response(null, { status: 204 });
       throw new Error(`Unexpected request ${String(input)}`);
     });
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await waitFor(() => expect(document.body.dataset.authAllowed).toBe('true'));
-    expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
-        method: 'POST',
-      }));
-    });
+    expect(requestStorageAccess).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/auth/embed/bootstrap',
+      expect.anything(),
+    );
     expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
   });

@@ -2,92 +2,179 @@ import { describe, expect, it } from '@jest/globals';
 import {
   createApplauseEmbedActionMessage,
   createApplauseEmbedErrorMessage,
-  createApplauseEmbedFeedbackMessage,
-  createApplauseEmbedOverlayMessage,
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
+  createApplauseEmbedSurfaceMessage,
+  createApplauseHostAnchorMessage,
+  createApplauseHostDismissMessage,
+  createApplauseHostGestureMessage,
+  createApplauseHostReleaseMessage,
   isApplauseEmbedMessage,
+  isApplauseHostMessage,
+  type ApplauseEmbedAnchor,
+  type ApplauseEmbedTarget,
 } from './applause-embed-messages';
 
+const channelId = 'channel-1234567890';
+const ownerId = 'owner-123456';
+const revision = 3;
+const anchor: ApplauseEmbedAnchor = { height: 40, left: 20, top: 30, width: 120 };
+const target: ApplauseEmbedTarget = {
+  characterId: 2,
+  label: '为林若悠点赞',
+  version: 'v52',
+};
+
 describe('applause embed messages', () => {
-  it('creates and validates the headless control protocol', () => {
-    const ready = createApplauseEmbedReadyMessage('instance-1');
-    const state = createApplauseEmbedStateMessage('instance-1', {
+  it('creates and validates the host command protocol', () => {
+    const start = createApplauseHostGestureMessage(
+      channelId,
+      ownerId,
+      revision,
+      anchor,
+      {
+        kind: 'pointer-start',
+        clientX: 50,
+        clientY: 60,
+        elapsedMs: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+      },
+      target,
+    );
+    const move = createApplauseHostGestureMessage(
+      channelId,
+      ownerId,
+      revision,
+      anchor,
+      { kind: 'pointer-move', clientX: 52, clientY: 61, pointerId: 1 },
+    );
+    const anchorMessage = createApplauseHostAnchorMessage(
+      channelId,
+      ownerId,
+      revision,
+      anchor,
+    );
+    const dismiss = createApplauseHostDismissMessage(channelId, ownerId, revision);
+    const release = createApplauseHostReleaseMessage(channelId, ownerId, revision);
+
+    for (const message of [start, move, anchorMessage, dismiss, release]) {
+      expect(isApplauseHostMessage(message)).toBe(true);
+    }
+    expect(start.payload.target).toEqual(target);
+    expect(move.payload.target).toBeUndefined();
+  });
+
+  it('creates and validates the iframe event protocol', () => {
+    const ready = createApplauseEmbedReadyMessage(channelId);
+    const state = createApplauseEmbedStateMessage(channelId, ownerId, revision, {
       busy: false,
       disabled: false,
       holdState: 'idle',
     });
-    const action = createApplauseEmbedActionMessage('instance-1', 2, true);
-    const feedback = createApplauseEmbedFeedbackMessage('instance-1', {
-      badge: { state: 'failed' },
-      continuous: false,
-      currentText: '+1',
-      direction: 'up',
-      open: true,
-      quota: { limit: 200, remaining: 199, state: 'authoritative' },
-      revision: 1,
-    });
-    const overlay = createApplauseEmbedOverlayMessage('instance-1', true);
-    const error = createApplauseEmbedErrorMessage('instance-1', 'missing character');
+    const action = createApplauseEmbedActionMessage(
+      channelId,
+      ownerId,
+      revision,
+      2,
+      true,
+    );
+    const surface = createApplauseEmbedSurfaceMessage(
+      channelId,
+      ownerId,
+      revision,
+      'feedback',
+    );
+    const error = createApplauseEmbedErrorMessage(
+      channelId,
+      ownerId,
+      revision,
+      '点赞失败',
+    );
 
-    for (const message of [ready, state, action, feedback, overlay, error]) {
+    for (const message of [ready, state, action, surface, error]) {
       expect(isApplauseEmbedMessage(message)).toBe(true);
     }
     expect(state.payload).toEqual({ busy: false, disabled: false, holdState: 'idle' });
     expect(action.payload).toEqual({ count: 2, continuous: true });
-    expect(feedback.payload.presentation?.currentText).toBe('+1');
-    expect(error.payload.code).toBe('embed-error');
+    expect(surface.payload.surface).toBe('feedback');
+    expect(error.payload.code).toBe('action-error');
   });
 
-  it('rejects spoofed or malformed messages', () => {
+  it('rejects spoofed, stale-shaped, and malformed messages', () => {
     expect(isApplauseEmbedMessage({
+      channelId,
       source: 'evil',
       type: 'ready',
-      version: 1,
-      instanceId: 'instance-1',
+      version: 2,
+    })).toBe(false);
+    expect(isApplauseHostMessage({
+      ...createApplauseHostGestureMessage(
+        channelId,
+        ownerId,
+        revision,
+        anchor,
+        {
+          kind: 'pointer-start',
+          clientX: 1,
+          clientY: 1,
+          elapsedMs: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+        },
+        target,
+      ),
+      extra: true,
+    })).toBe(false);
+    expect(isApplauseHostMessage(createApplauseHostGestureMessage(
+      channelId,
+      ownerId,
+      revision,
+      anchor,
+      { kind: 'pointer-end', pointerId: 1 },
+      target,
+    ))).toBe(false);
+    expect(isApplauseHostMessage({
+      ...createApplauseHostGestureMessage(
+        channelId,
+        ownerId,
+        revision,
+        anchor,
+        {
+          kind: 'pointer-start',
+          clientX: 1,
+          clientY: 1,
+          elapsedMs: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+        },
+        target,
+      ),
+      payload: {
+        anchor,
+        intent: {
+          kind: 'pointer-start',
+          clientX: 1,
+          clientY: 1,
+          elapsedMs: -1,
+          pointerId: 1,
+          pointerType: 'mouse',
+        },
+        target,
+      },
     })).toBe(false);
     expect(isApplauseEmbedMessage({
-      source: 'daoyuan-applause-embed',
-      type: 'state',
-      version: 1,
-      instanceId: 'instance-1',
+      ...createApplauseEmbedStateMessage(channelId, ownerId, revision, {
+        busy: false,
+        disabled: false,
+        holdState: 'idle',
+      }),
       payload: {
         busy: false,
         count: -1,
         disabled: false,
         holdState: 'idle',
       },
-    })).toBe(false);
-    expect(isApplauseEmbedMessage({
-      source: 'daoyuan-applause-embed',
-      type: 'action',
-      version: 1,
-      instanceId: 'instance-1',
-      payload: { count: 0, continuous: false },
-    })).toBe(false);
-    expect(isApplauseEmbedMessage({
-      source: 'daoyuan-applause-embed',
-      type: 'feedback',
-      version: 1,
-      instanceId: 'instance-1',
-      payload: {
-        presentation: {
-          badge: { state: 'ranked', tier: 'rank-admin', rank: 1 },
-          continuous: false,
-          currentText: '+1',
-          direction: 'up',
-          open: true,
-          quota: { limit: 200, remaining: 201, state: 'authoritative' },
-          revision: 1,
-        },
-      },
-    })).toBe(false);
-    expect(isApplauseEmbedMessage({
-      source: 'daoyuan-applause-embed',
-      type: 'error',
-      version: 1,
-      instanceId: 'instance-1',
-      payload: { message: 'x', extra: 'reject' },
     })).toBe(false);
   });
 });

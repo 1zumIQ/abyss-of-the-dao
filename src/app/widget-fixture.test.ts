@@ -59,7 +59,7 @@ describe('script fixture', () => {
       '/embed/v52/characters/%E6%9E%97%E9%9B%AA',
       '/v52/characters/%E7%8E%8B%E6%9E%97',
       '/embed/v52/characters/%E7%8E%8B%E6%9E%97',
-      '/embed/applause/v52?characterId=2',
+      '/embed/applause',
       '/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB',
       '/embed/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB',
       '/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
@@ -127,6 +127,19 @@ describe('script fixture', () => {
     ]));
   });
 
+  it('includes an applause stress host with clipping, transform, and an overlay pseudo-element', () => {
+    const document = fixtureDocument();
+    const source = fixtureSource();
+
+    expect(document.querySelector('[data-fixture-applause-stress] daoyuan-applause')).not.toBeNull();
+    expect(source).toContain('.c-fixture__applause-card--stress::after');
+    expect(source).toContain('overflow: hidden');
+    expect(source).toContain('transform: translateZ(0)');
+    expect(source).toContain("'daoyuan-applause-surface-change'");
+    expect(source).not.toContain("'daoyuan-applause-feedback-change'");
+    expect(source).not.toContain("'daoyuan-applause-overlay-change'");
+  });
+
   it('mounts two host-styled applause elements with observable state', () => {
     const document = fixtureDocument();
     const applauseElements = Array.from(document.querySelectorAll('daoyuan-applause'));
@@ -164,9 +177,10 @@ describe('script fixture', () => {
     expect(source).toContain("element.addEventListener(eventName");
     expect(source).toContain('daoyuan-applause-state-change');
     expect(source).toContain('daoyuan-applause-action');
-    expect(source).toContain('daoyuan-applause-feedback-change');
-    expect(source).toContain('daoyuan-applause-overlay-change');
-    expect(source).toContain('Main-site applause feedback opened');
+    expect(source).toContain('daoyuan-applause-surface-change');
+    expect(source).toContain('Iframe applause feedback opened');
+    expect(source).not.toContain('daoyuan-applause-feedback-change');
+    expect(source).not.toContain('daoyuan-applause-overlay-change');
     expect(source).not.toContain('data-fixture-applause-count');
     expect(source).not.toContain("count.textContent = detail?.countText");
     expect(source).toContain("params.has('no-applause')");
