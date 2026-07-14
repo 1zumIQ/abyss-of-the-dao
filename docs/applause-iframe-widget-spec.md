@@ -9,7 +9,7 @@
 V2 必须满足以下不变量：
 
 - iframe 是文档级单例，不属于任何一个组件实例。
-- iframe 的尺寸始终是完整可视视口；父级 `overflow`、`transform`、尺寸和层叠上下文不得影响它。
+- iframe 的尺寸始终是 surface owner 文档的完整可视视口；当组件位于可访问的 SillyTavern 子 frame 时，surface 会提升到宿主窗口，子 frame 的 `overflow`、`transform`、尺寸和层叠上下文不得影响它。
 - iframe 只显示 Feedback Popover、Auth Modal、空白关闭面和当前 owner 的 continuation trigger，不复制完整宿主按钮。
 - `<daoyuan-applause>` Shadow DOM 内的原生 button 是 surface 关闭时的输入入口；Feedback 打开后，iframe 内同位置的 continuation trigger 接续指针输入。
 - 任意时刻只有一个 active owner 和一个互斥 surface。
@@ -87,7 +87,7 @@ iframe 预热时保持隐藏；只有 `feedback` 或 `auth` surface 打开时才
 
 重复加载脚本且 origin 冲突时拒绝后来的配置。组件实例不得覆盖 origin。
 
-`data-local-mode` 是当前文档注册选项：在 `srcdoc`、嵌套 iframe 或其他独立文档中，设置后脚本在当前 `window` 注册。该选项只影响注册位置；iframe 的 DaoYuan origin 由 `data-app-origin` 单独决定。
+`data-local-mode` 是当前文档注册选项：在 `srcdoc`、嵌套 iframe 或其他独立文档中，设置后脚本在当前 `window` 注册。若该文档能访问 SillyTavern 宿主窗口，共享 surface 仍提升到宿主窗口，并把组件 anchor 转换为宿主视口坐标；无法访问宿主时才回退到当前文档。该选项不改变 iframe 的 DaoYuan origin，origin 由 `data-app-origin` 单独决定。
 
 ### 实例属性
 

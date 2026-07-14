@@ -109,6 +109,12 @@ function isActivationKey(key: string): key is KeyboardInput['key'] {
   return key === 'Enter' || key === ' ';
 }
 
+function isPrimaryPointerButton(button: number | undefined, pointerType: string | undefined): boolean {
+  return button === undefined
+    || button === 0
+    || (pointerType === 'touch' && button === -1);
+}
+
 function stopModeForState(state: ApplauseHoldState): StopMode {
   return state === 'active' ? 'flush' : 'cancel';
 }
@@ -718,7 +724,7 @@ export function useApplauseLongPress({
 
   const onPointerDown: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     if (
-      (typeof event.button === 'number' && event.button !== 0)
+      !isPrimaryPointerButton(event.button, event.pointerType)
       || event.isPrimary === false
     ) return;
     event.stopPropagation();

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { ApplauseStore } from '../applause/client-store';
 import {
@@ -238,6 +238,74 @@ describe('ApplauseEmbedClient', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .not.toBeInTheDocument();
+      expect(postMessage.mock.calls.some(([message]) => (
+        (message as ApplauseEmbedMessage).type === 'surface'
+        && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+      ))).toBe(true);
+    });
+  });
+
+  it('closes the shared surface when the auth prompt backdrop is touched', async () => {
+    const postMessage = jest.fn();
+    const parent = installParent(postMessage);
+    const fetchMock = jest.fn((input: RequestInfo | URL) => {
+      if (String(input) === '/api/auth/session') {
+        return Promise.resolve(Response.json({ authenticated: false }));
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+    const store = new ApplauseStore({
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+      monoNow: () => 0,
+      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimeout: (timer) => clearTimeout(timer),
+    });
+
+    render(
+      <ToastProvider>
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthProvider>
+            <ApplauseEmbedClient />
+          </AuthProvider>
+        </ApplauseProvider>
+      </ToastProvider>,
+    );
+
+    await waitFor(() => {
+      expect(postMessage.mock.calls.some(([message]) => (
+        (message as ApplauseEmbedMessage).type === 'ready'
+      ))).toBe(true);
+    });
+    postMessage.mockClear();
+
+    const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
+    act(() => {
+      dispatchHostMessage(createApplauseHostGestureMessage(
+        CHANNEL_ID,
+        OWNER_ID,
+        1,
+        { height: 32, left: 40, top: 80, width: 32 },
+        {
+          kind: 'pointer-start',
+          clientX: 56,
+          clientY: 96,
+          elapsedMs: 0,
+          pointerId: 1,
+          pointerType: 'touch',
+        },
+        target,
+      ), parent);
+    });
+
+    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    const overlay = document.querySelector('.c-auth-dialog__overlay');
+    expect(overlay).not.toBeNull();
+    fireEvent.pointerDown(overlay as Element);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
       expect(postMessage.mock.calls.some(([message]) => (
         (message as ApplauseEmbedMessage).type === 'surface'
         && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
