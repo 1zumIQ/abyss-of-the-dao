@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { AuthSessionRuntimeConfig } from './config';
 import {
+  clearEmbedSessionCookie,
   clearOAuthStateCookie,
   clearSessionCookies,
   setEmbedSessionCookie,
@@ -79,5 +80,22 @@ describe('authentication cookies', () => {
       sameSite: 'lax',
       maxAge: 0,
     });
+  });
+
+  it('can retire only the partitioned embed fallback', () => {
+    const runtime = config(true);
+    const response = new NextResponse();
+
+    clearEmbedSessionCookie(response, runtime);
+
+    expect(response.cookies.get(runtime.embedCookieName)).toMatchObject({
+      value: '',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      partitioned: true,
+      maxAge: 0,
+    });
+    expect(response.cookies.get(runtime.primaryCookieName)).toBeUndefined();
   });
 });

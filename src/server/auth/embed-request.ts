@@ -10,7 +10,7 @@ import {
 const MAX_EMBED_BOOTSTRAP_BODY_BYTES = 1024;
 
 export type EmbedBootstrapRequest =
-  | { ok: true; grant?: string }
+  | { ok: true; grant: string }
   | { ok: false };
 
 function supportedJsonContentType(value: string | null): boolean {
@@ -33,7 +33,7 @@ export async function parseEmbedBootstrapRequest(request: Request): Promise<Embe
     return { ok: false };
   }
   if (body === 'too-large') return { ok: false };
-  if (!body) return { ok: true };
+  if (!body) return { ok: false };
   if (!supportedJsonContentType(request.headers.get('content-type'))) return { ok: false };
   let value: unknown;
   try {

@@ -80,7 +80,14 @@ export function clearSessionCookies(
 ): void {
   const sameSite = sessionSameSite(config);
   expireCookie(response, config.primaryCookieName, config, false, sameSite);
-  expireCookie(response, config.embedCookieName, config, true, sameSite);
+  clearEmbedSessionCookie(response, config);
+}
+
+export function clearEmbedSessionCookie(
+  response: CookieResponse,
+  config: AuthSessionRuntimeConfig,
+): void {
+  expireCookie(response, config.embedCookieName, config, true, sessionSameSite(config));
 }
 
 export function setOAuthStateCookie(
