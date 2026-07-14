@@ -49,10 +49,11 @@ type AuthContextValue = {
   requireApplauseSession(): boolean | Promise<boolean>;
 };
 
-type PendingPopupAuth = {
+type AuthAttempt = {
   popup: Window | null;
   surface: AuthSurface;
   requestId: string;
+  status: 'pending' | 'settled' | 'cancelled';
 };
 
 type AuthResultCompletion = {
@@ -67,6 +68,7 @@ type StorageAccessResult = {
 const AUTH_POPUP_NAME = 'daoyuan-discord-oauth';
 const AUTH_POPUP_FEATURES = 'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes';
 const EMBED_AUTH_RESULT_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
+const EMBED_AUTH_RESULT_CLOSE_GRACE_MS = 8 * 1_000;
 const EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS = 500;
 const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
 
@@ -127,6 +129,20 @@ function isAuthPopupClosed(popup: Window | null): boolean {
   }
 }
 
+function isCurrentAuthAttempt(
+  current: AuthAttempt | null,
+  attempt: AuthAttempt,
+): boolean {
+  return current === attempt && attempt.status !== 'cancelled';
+}
+
+function isPendingAuthAttempt(
+  current: AuthAttempt | null,
+  attempt: AuthAttempt,
+): boolean {
+  return current === attempt && attempt.status === 'pending';
+}
+
 function authErrorMessage(
   result: Extract<ResolvedAuthResultMessage, { ok: false }>,
 ): string {
@@ -166,9 +182,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { showToast } = useToast();
   const sessionRef = useRef<typeof session>(undefined);
   const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
-  const pendingPopupRef = useRef<PendingPopupAuth | null>(null);
+  const authAttemptRef = useRef<AuthAttempt | null>(null);
   const authResultChannelRef = useRef<BroadcastChannel | undefined>(undefined);
-  const requestGenerationRef = useRef(0);
+  const sessionRequestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const hasStorageAccessRef = useRef(false);
 
@@ -207,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadSession = useCallback((force = false): Promise<typeof session> => {
     if (!force && sessionRef.current) return Promise.resolve(sessionRef.current);
     if (loadPromiseRef.current) return loadPromiseRef.current;
-    const generation = requestGenerationRef.current;
+    const sessionRequestGeneration = sessionRequestGenerationRef.current;
     setStatus('loading');
     const request = fetch('/api/auth/session', {
       credentials: 'include',
@@ -215,14 +231,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       headers: { Accept: 'application/json' },
     }).then(async (response) => {
       const value: unknown = await response.json().catch(() => null);
-      if (generation !== requestGenerationRef.current) return sessionRef.current;
+      if (sessionRequestGeneration !== sessionRequestGenerationRef.current) return sessionRef.current;
       if (!response.ok || !isAuthSessionResponse(value)) {
         setStatus('error');
         return undefined;
       }
       return applySession(value);
     }).catch(() => {
-      if (generation === requestGenerationRef.current) setStatus('error');
+      if (sessionRequestGeneration === sessionRequestGenerationRef.current) setStatus('error');
       return undefined;
     }).finally(() => {
       if (loadPromiseRef.current === request) loadPromiseRef.current = undefined;
@@ -232,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession]);
 
   const invalidateSessionRequest = useCallback(() => {
-    requestGenerationRef.current += 1;
+    sessionRequestGenerationRef.current += 1;
     loadPromiseRef.current = undefined;
   }, []);
 
@@ -269,22 +285,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPrompt({ open: true, reason, error, notice: undefined });
   }, []);
 
-  const dismissApplausePrompt = useCallback(() => {
-    const pending = pendingPopupRef.current;
-    pendingPopupRef.current = null;
+  const cancelAuthAttempt = useCallback(() => {
+    const attempt = authAttemptRef.current;
+    if (!attempt) return;
+    attempt.status = 'cancelled';
+    authAttemptRef.current = null;
     try {
-      pending?.popup?.close();
+      attempt.popup?.close();
     } catch {
       // A cross-origin popup opened by this document can still reject access
       // while navigating. The pending request is invalidated regardless.
     }
+  }, []);
+
+  const dismissApplausePrompt = useCallback(() => {
+    cancelAuthAttempt();
     setPrompt((current) => ({
       ...current,
       error: undefined,
       notice: undefined,
       open: false,
     }));
-  }, []);
+  }, [cancelAuthAttempt]);
 
   const requireApplauseSession = useCallback(async (): Promise<boolean> => {
     if (sessionRef.current) return true;
@@ -301,89 +323,114 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const finishAuthResult = useCallback(async (
     result: ResolvedAuthResultMessage,
     completion: AuthResultCompletion = {},
+    attempt?: AuthAttempt,
   ) => {
-    if (!result.ok) {
-      const message = authErrorMessage(result);
-      if (result.surface === 'settings') {
-        setSettingsOpen(false);
-        setSettingsError(undefined);
-        showToast({ message, tone: result.error === 'cancelled' ? 'info' : 'error' });
-      } else {
-        showPrompt('required', message);
-      }
-      return;
-    }
-    if (result.surface === 'embed' && !completion.embedSessionReady) {
-      if (!result.grant || !await bootstrapEmbedSession(result.grant)) {
-        showPrompt('required', 'Discord 已连接，但嵌入会话建立失败，请重试');
+    const isCurrentAttempt = () => (
+      !attempt || isCurrentAuthAttempt(authAttemptRef.current, attempt)
+    );
+    if (!isCurrentAttempt()) return;
+    try {
+      if (!result.ok) {
+        const message = authErrorMessage(result);
+        if (result.surface === 'settings') {
+          setSettingsOpen(false);
+          setSettingsError(undefined);
+          showToast({ message, tone: result.error === 'cancelled' ? 'info' : 'error' });
+        } else {
+          showPrompt('required', message);
+        }
         return;
       }
-    }
-    const resolved = await reloadSession();
-    if (!resolved) {
-      const message = 'Discord 已连接，但 WIKI 暂时没能完成登录，请再试一次';
-      if (result.surface === 'settings') setSettingsError(message);
-      else showPrompt('required', message);
-      return;
-    }
-    broadcastSessionChange();
-    setSettingsError(undefined);
-    if (result.surface === 'settings') {
-      setSettingsOpen(true);
-    } else {
-      setPrompt((current) => ({ ...current, open: false, error: undefined }));
-      showToast({ message: 'Discord 已连接', tone: 'success' });
+      if (result.surface === 'embed' && !completion.embedSessionReady) {
+        if (!result.grant || !await bootstrapEmbedSession(result.grant)) {
+          if (!isCurrentAttempt()) return;
+          showPrompt('required', 'Discord 已连接，但嵌入会话建立失败，请重试');
+          return;
+        }
+      }
+      if (!isCurrentAttempt()) return;
+      const resolved = await reloadSession();
+      if (!isCurrentAttempt()) return;
+      if (!resolved) {
+        const message = 'Discord 已连接，但 WIKI 暂时没能完成登录，请再试一次';
+        if (result.surface === 'settings') setSettingsError(message);
+        else showPrompt('required', message);
+        return;
+      }
+      broadcastSessionChange();
+      setSettingsError(undefined);
+      if (result.surface === 'settings') {
+        setSettingsOpen(true);
+      } else {
+        setPrompt((current) => ({ ...current, open: false, error: undefined }));
+        showToast({ message: 'Discord 已连接', tone: 'success' });
+      }
+    } finally {
+      if (attempt && authAttemptRef.current === attempt) authAttemptRef.current = null;
     }
   }, [bootstrapEmbedSession, broadcastSessionChange, reloadSession, showPrompt, showToast]);
 
-  const settlePendingPopup = useCallback((
-    requestId: string,
+  const settleAuthAttempt = useCallback((
+    attempt: AuthAttempt,
     result: ResolvedAuthResultMessage,
     completion?: AuthResultCompletion,
   ): boolean => {
-    const pending = pendingPopupRef.current;
-    if (!pending || pending.requestId !== requestId) return false;
-    pendingPopupRef.current = null;
-    void finishAuthResult(result, completion);
+    if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return false;
+    attempt.status = 'settled';
+    void finishAuthResult(result, completion, attempt);
     return true;
   }, [finishAuthResult]);
 
-  const waitForEmbedSession = useCallback(async (requestId: string, popup: Window | null) => {
+  const waitForEmbedSession = useCallback(async (attempt: AuthAttempt) => {
     const deadline = Date.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS;
+    let popupClosedAt: number | undefined;
     let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
     while (Date.now() < deadline) {
       await new Promise<void>((resolve) => {
         window.setTimeout(resolve, delayMs);
       });
-      if (pendingPopupRef.current?.requestId !== requestId) return;
-      if (!isAuthPopupClosed(popup)) continue;
+      if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
+      if (!isAuthPopupClosed(attempt.popup)) continue;
+      popupClosedAt ??= Date.now();
 
       const resolved = await loadSession(true);
+      if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
       if (resolved) {
         // Storage Access exposes the first-party session to the iframe. The
         // bootstrap call is best-effort and also seeds the partitioned cookie
         // for future requests; an existing embed cookie needs no bootstrap.
         await bootstrapEmbedSession();
-        settlePendingPopup(requestId, {
+        if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
+        settleAuthAttempt(attempt, {
           type: AUTH_POPUP_MESSAGE_TYPE,
           ok: true,
           surface: 'embed',
         }, { embedSessionReady: true });
         return;
       }
+      if (Date.now() - popupClosedAt >= EMBED_AUTH_RESULT_CLOSE_GRACE_MS) {
+        settleAuthAttempt(attempt, {
+          type: AUTH_POPUP_MESSAGE_TYPE,
+          ok: false,
+          surface: 'embed',
+          error: 'cancelled',
+        });
+        return;
+      }
       delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
     }
 
-    if (pendingPopupRef.current?.requestId === requestId) {
+    if (isPendingAuthAttempt(authAttemptRef.current, attempt)) {
       setPrompt((current) => ({
         ...current,
         error: '登录结果等待超时，请重新点击登录',
         notice: undefined,
       }));
     }
-  }, [bootstrapEmbedSession, loadSession, settlePendingPopup]);
+  }, [bootstrapEmbedSession, loadSession, settleAuthAttempt]);
 
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
+    cancelAuthAttempt();
     setSettingsError(undefined);
     setPrompt((current) => ({ ...current, error: undefined, notice: undefined }));
     const returnTo = currentReturnTo();
@@ -402,15 +449,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       return;
     }
-    pendingPopupRef.current = { popup, surface, requestId };
+    const attempt: AuthAttempt = {
+      popup,
+      surface,
+      requestId,
+      status: 'pending',
+    };
+    authAttemptRef.current = attempt;
     if (mustUsePopup) {
+      void waitForEmbedSession(attempt);
       void (storageAccessPromise ?? Promise.resolve({ attempted: false, granted: false }))
         .then((storageAccess) => {
-          if (storageAccess.granted) {
-            void waitForEmbedSession(requestId, popup);
-          } else if (
-            storageAccess.attempted
-            && pendingPopupRef.current?.requestId === requestId
+          if (
+            !storageAccess.granted
+            && storageAccess.attempted
+            && isPendingAuthAttempt(authAttemptRef.current, attempt)
           ) {
             setPrompt((current) => ({
               ...current,
@@ -431,7 +484,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // The popup is already navigating; focus is only a best-effort hint.
     }
-  }, [ensureEmbedStorageAccess, waitForEmbedSession]);
+  }, [cancelAuthAttempt, ensureEmbedStorageAccess, waitForEmbedSession]);
+
+  useEffect(() => () => cancelAuthAttempt(), [cancelAuthAttempt]);
 
   const openSettings = useCallback(() => {
     if (isEmbed) return;
@@ -467,16 +522,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let restoreTimer: number | undefined;
     const onMessage = (event: MessageEvent) => {
-      const pending = pendingPopupRef.current;
+      const attempt = authAttemptRef.current;
       if (
         event.origin !== window.location.origin
-        || !pending
-        || !pending.popup
-        || event.source !== pending.popup
+        || !attempt
+        || !isPendingAuthAttempt(authAttemptRef.current, attempt)
+        || !attempt.popup
+        || event.source !== attempt.popup
       ) return;
-      const result = resolveAuthResultMessage(event.data, pending.surface);
+      const result = resolveAuthResultMessage(event.data, attempt.surface);
       if (!result) return;
-      settlePendingPopup(pending.requestId, result);
+      settleAuthAttempt(attempt, result);
     };
     window.addEventListener('message', onMessage);
 
@@ -499,7 +555,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('message', onMessage);
       if (restoreTimer !== undefined) window.clearTimeout(restoreTimer);
     };
-  }, [finishAuthResult, settlePendingPopup]);
+  }, [finishAuthResult, settleAuthAttempt]);
 
   useEffect(() => {
     let channel: BroadcastChannel;
@@ -512,13 +568,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const onChannelMessage = (event: MessageEvent) => {
-      const pending = pendingPopupRef.current;
+      const attempt = authAttemptRef.current;
       const value: unknown = event.data;
-      if (!pending || !isAuthResultChannelMessage(value)) return;
-      if (value.requestId !== pending.requestId) return;
-      const result = resolveAuthResultMessage(value.message, pending.surface);
+      if (
+        !attempt
+        || !isPendingAuthAttempt(authAttemptRef.current, attempt)
+        || !isAuthResultChannelMessage(value)
+      ) return;
+      if (value.requestId !== attempt.requestId) return;
+      const result = resolveAuthResultMessage(value.message, attempt.surface);
       if (!result) return;
-      settlePendingPopup(pending.requestId, result);
+      settleAuthAttempt(attempt, result);
     };
     channel.addEventListener('message', onChannelMessage);
     return () => {
@@ -526,7 +586,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       channel.removeEventListener('message', onChannelMessage);
       channel.close();
     };
-  }, [finishAuthResult, settlePendingPopup]);
+  }, [finishAuthResult, settleAuthAttempt]);
 
   useEffect(() => {
     const onAuthRequired = (event: Event) => {
