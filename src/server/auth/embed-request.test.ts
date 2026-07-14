@@ -1,10 +1,7 @@
 import { parseEmbedBootstrapRequest } from './embed-request';
 
 describe('embed bootstrap request parser', () => {
-  it('accepts an empty primary-session bootstrap and an exact grant body', async () => {
-    await expect(parseEmbedBootstrapRequest(new Request('https://example.test', {
-      method: 'POST',
-    }))).resolves.toEqual({ ok: true });
+  it('accepts an exact fallback grant body', async () => {
     await expect(parseEmbedBootstrapRequest(new Request('https://example.test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -13,6 +10,7 @@ describe('embed bootstrap request parser', () => {
   });
 
   it.each([
+    '',
     JSON.stringify({}),
     JSON.stringify({ grant: 1 }),
     JSON.stringify({ grant: 'value', extra: true }),

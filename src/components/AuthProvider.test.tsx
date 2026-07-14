@@ -39,6 +39,7 @@ function Probe() {
   const auth = useAuth();
   return (
     <div>
+      <output data-testid="auth-status">{auth.status}</output>
       <button type="button" onClick={auth.openSettings}>open settings</button>
       <button
         type="button"
@@ -190,6 +191,10 @@ describe('AuthProvider', () => {
       configurable: true,
       value: undefined,
     });
+    Object.defineProperty(document, 'hasStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       value: () => ({ matches: false }),
@@ -199,6 +204,10 @@ describe('AuthProvider', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, 'hasStorageAccess', {
       configurable: true,
       value: undefined,
     });
@@ -500,12 +509,12 @@ describe('AuthProvider', () => {
     });
     const sessions = [
       { authenticated: false },
-      AUTHENTICATED_SESSION,
+      { authenticated: false },
       AUTHENTICATED_SESSION,
     ];
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
-      if (String(input) === '/api/auth/embed/bootstrap') {
+      if (String(input) === '/api/auth/embed/fallback') {
         return new Response(null, { status: 204 });
       }
       throw new Error(`Unexpected request ${String(input)}`);
@@ -524,7 +533,10 @@ describe('AuthProvider', () => {
       await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
       expect(popup.focus).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(1);
+      await waitFor(() => {
+        expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
+          .toHaveLength(2);
+      });
 
       // The embed callback closes even when neither opener nor BroadcastChannel
       // can deliver a result, which releases the existing session polling path.
@@ -534,9 +546,12 @@ describe('AuthProvider', () => {
         expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
       }, { timeout: 4_000 });
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(3);
-      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
-        method: 'POST',
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+        method: 'DELETE',
         credentials: 'include',
+      }));
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+        method: 'POST',
       }));
       expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
     } finally {
@@ -544,6 +559,80 @@ describe('AuthProvider', () => {
       else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
       fetchMock.mockRestore();
     }
+  });
+
+  it('lets standalone applause adopt an existing primary session through Storage Access', async () => {
+    pathname = '/embed/applause';
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(undefined),
+    });
+    const sessions = [
+      { authenticated: false },
+      AUTHENTICATED_SESSION,
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/fallback') {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    });
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+      method: 'DELETE',
+      credentials: 'include',
+    }));
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+      method: 'POST',
+    }));
+  });
+
+  it('retires a persisted embed fallback and revalidates the primary session on focus', async () => {
+    pathname = '/embed/v52/characters/example';
+    Object.defineProperty(document, 'hasStorageAccess', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(true),
+    });
+    const sessions = [
+      AUTHENTICATED_SESSION,
+      { authenticated: false },
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/fallback') {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    renderProvider();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+    });
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+    });
+
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
+      .toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
+      .toHaveLength(2);
   });
 
   it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
