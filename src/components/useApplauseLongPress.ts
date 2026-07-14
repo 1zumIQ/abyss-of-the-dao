@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type DragEventHandler,
@@ -35,7 +36,7 @@ type PointerInput = {
   originY: number;
   pointerId: number;
   pointerType: string;
-  target: HTMLButtonElement;
+  target?: HTMLButtonElement;
 };
 
 type KeyboardInput = {
@@ -87,6 +88,23 @@ export type ApplauseLongPressHandlers = {
   onLostPointerCapture: PointerEventHandler<HTMLButtonElement>;
 };
 
+export type ApplauseGestureController = {
+  cancel: () => void;
+  cancelPointer: (pointerId: number) => void;
+  endKey: (key: KeyboardInput['key']) => void;
+  endPointer: (pointerId: number) => void;
+  movePointer: (input: { clientX: number; clientY: number; pointerId: number }) => void;
+  startKey: (input: { elapsedMs?: number; key: KeyboardInput['key'] }) => void;
+  startPointer: (input: {
+    clientX: number;
+    clientY: number;
+    elapsedMs?: number;
+    pointerId: number;
+    pointerType: string;
+    target?: HTMLButtonElement;
+  }) => void;
+};
+
 function isActivationKey(key: string): key is KeyboardInput['key'] {
   return key === 'Enter' || key === ' ';
 }
@@ -131,6 +149,7 @@ export function useApplauseLongPress({
   store,
   triggerRef,
 }: UseApplauseLongPressOptions): {
+  controller: ApplauseGestureController;
   handlers: ApplauseLongPressHandlers;
   holdState: ApplauseHoldState;
 } {
@@ -199,7 +218,7 @@ export function useApplauseLongPress({
     const input = inputRef.current;
     if (input?.kind !== 'pointer') return;
     try {
-      if (input.target.hasPointerCapture(input.pointerId)) {
+      if (input.target?.hasPointerCapture(input.pointerId)) {
         input.target.releasePointerCapture(input.pointerId);
       }
     } catch {
@@ -396,7 +415,7 @@ export function useApplauseLongPress({
     const input = inputRef.current;
     if (input?.kind === 'pointer') {
       try {
-        input.target.setPointerCapture(input.pointerId);
+        input.target?.setPointerCapture(input.pointerId);
       } catch {
         // Pointer capture is a drift-tolerance enhancement, not a requirement.
       }
@@ -478,27 +497,31 @@ export function useApplauseLongPress({
     stopGesture,
   ]);
 
-  const startIntent = useCallback((input: ActiveInput) => {
+  const startIntent = useCallback((input: ActiveInput, elapsedMs = 0) => {
     if (disabled || stateRef.current !== 'idle') return;
     claimApplauseLongPress(ownerId);
     clearSuppressTimer();
     suppressClickRef.current = false;
     inputRef.current = input;
+    const activationAlreadyDue = elapsedMs >= LONG_PRESS_DELAY_MS;
     const intent: AuthorizationIntent = {
-      activationDue: false,
+      activationDue: activationAlreadyDue,
       authorized: false,
       settled: false,
       shortPressPending: false,
     };
     authorizationIntentRef.current = intent;
     updateState('arming');
-    activationTimerRef.current = window.setTimeout(
-      activateLongPress,
-      LONG_PRESS_DELAY_MS,
-    );
+    if (!activationAlreadyDue) {
+      activationTimerRef.current = window.setTimeout(
+        activateLongPress,
+        LONG_PRESS_DELAY_MS - elapsedMs,
+      );
+    }
 
-    // Resolve synchronously from pointer/key down so embed Storage Access
-    // retains the browser's transient user activation.
+    // Resolve from the original input boundary. First-party buttons invoke
+    // this synchronously; embed commands intentionally rely on the later
+    // in-frame Discord button for Storage Access user activation.
     resolveAuthorization(authorize, (authorized) => {
       settleAuthorization(intent, authorized);
     });
@@ -532,6 +555,72 @@ export function useApplauseLongPress({
       updateState('idle');
     }
   }, [requestShortPress, stopGesture, suppressNextClick, updateState]);
+
+  const startPointer = useCallback((input: {
+    clientX: number;
+    clientY: number;
+    elapsedMs?: number;
+    pointerId: number;
+    pointerType: string;
+    target?: HTMLButtonElement;
+  }) => {
+    startIntent({
+      kind: 'pointer',
+      originX: input.clientX,
+      originY: input.clientY,
+      pointerId: input.pointerId,
+      pointerType: input.pointerType,
+      ...(input.target ? { target: input.target } : {}),
+    }, input.elapsedMs);
+  }, [startIntent]);
+
+  const movePointer = useCallback((input: {
+    clientX: number;
+    clientY: number;
+    pointerId: number;
+  }) => {
+    const active = inputRef.current;
+    if (
+      active?.kind !== 'pointer'
+      || active.pointerId !== input.pointerId
+      || stateRef.current !== 'arming'
+    ) return;
+    const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const movement = Math.hypot(input.clientX - active.originX, input.clientY - active.originY);
+    if (movement < rootRem * 0.625) return;
+    suppressNextClick(1000);
+    stopGesture('cancel', false);
+  }, [stopGesture, suppressNextClick]);
+
+  const endPointer = useCallback((pointerId: number) => {
+    const input = inputRef.current;
+    if (input?.kind !== 'pointer' || input.pointerId !== pointerId) return;
+    releaseInput();
+  }, [releaseInput]);
+
+  const cancelPointer = useCallback((pointerId: number) => {
+    const input = inputRef.current;
+    if (input?.kind !== 'pointer' || input.pointerId !== pointerId) return;
+    stopGesture(stopModeForState(stateRef.current), false);
+  }, [stopGesture]);
+
+  const startKey = useCallback((input: {
+    elapsedMs?: number;
+    key: KeyboardInput['key'];
+  }) => {
+    startIntent({ kind: 'keyboard', key: input.key }, input.elapsedMs);
+  }, [startIntent]);
+
+  const endKey = useCallback((key: KeyboardInput['key']) => {
+    const input = inputRef.current;
+    if (input?.kind !== 'keyboard' || input.key !== key) return;
+    releaseInput();
+  }, [releaseInput]);
+
+  const cancel = useCallback(() => {
+    if (stateRef.current === 'idle') return;
+    stopGesture(stopModeForState(stateRef.current), true);
+  }, [stopGesture]);
 
   useEffect(() => {
     const stopCurrentGesture = (locked: boolean) => {
@@ -601,12 +690,19 @@ export function useApplauseLongPress({
     return () => {
       mountedRef.current = false;
       const sessionId = sessionIdRef.current;
+      stateRef.current = 'idle';
+      inputRef.current = undefined;
       clearActivationTimer();
       clearTickTimer();
       clearSuppressTimer();
+      suppressClickRef.current = false;
       detachStoreObservers();
       releasePointerCapture();
       authorizationIntentRef.current = undefined;
+      quotaIntentRef.current = undefined;
+      generatedRef.current = 0;
+      limitRef.current = LONG_PRESS_LIMIT;
+      initialNoticeIdRef.current = undefined;
       if (sessionId !== undefined) store.endLongPress(sessionId);
       sessionIdRef.current = undefined;
     };
@@ -626,29 +722,24 @@ export function useApplauseLongPress({
       || event.isPrimary === false
     ) return;
     event.stopPropagation();
-    startIntent({
-      kind: 'pointer',
-      originX: event.clientX,
-      originY: event.clientY,
+    startPointer({
+      clientX: event.clientX,
+      clientY: event.clientY,
       pointerId: event.pointerId,
       pointerType: event.pointerType,
       target: event.currentTarget,
     });
-  }, [startIntent]);
+  }, [startPointer]);
 
   const onPointerUp: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.stopPropagation();
-    const input = inputRef.current;
-    if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
-    releaseInput();
-  }, [releaseInput]);
+    endPointer(event.pointerId);
+  }, [endPointer]);
 
   const onPointerCancel: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.stopPropagation();
-    const input = inputRef.current;
-    if (input?.kind !== 'pointer' || input.pointerId !== event.pointerId) return;
-    stopGesture(stopModeForState(stateRef.current), false);
-  }, [stopGesture]);
+    cancelPointer(event.pointerId);
+  }, [cancelPointer]);
 
   const onLostPointerCapture: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     const input = inputRef.current;
@@ -674,18 +765,12 @@ export function useApplauseLongPress({
   }, [stopGesture, suppressNextClick]);
 
   const onPointerMove: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
-    const input = inputRef.current;
-    if (
-      input?.kind !== 'pointer'
-      || input.pointerId !== event.pointerId
-      || stateRef.current !== 'arming'
-    ) return;
-    const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const movement = Math.hypot(event.clientX - input.originX, event.clientY - input.originY);
-    if (movement < rootRem * 0.625) return;
-    suppressNextClick(1000);
-    stopGesture('cancel', false);
-  }, [stopGesture, suppressNextClick]);
+    movePointer({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      pointerId: event.pointerId,
+    });
+  }, [movePointer]);
 
   const onKeyDown: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
     if (!isActivationKey(event.key)) {
@@ -699,17 +784,15 @@ export function useApplauseLongPress({
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
-    startIntent({ kind: 'keyboard', key: event.key });
-  }, [startIntent, stopGesture]);
+    startKey({ key: event.key });
+  }, [startKey, stopGesture]);
 
   const onKeyUp: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
     if (!isActivationKey(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    const input = inputRef.current;
-    if (input?.kind !== 'keyboard' || input.key !== event.key) return;
-    releaseInput();
-  }, [releaseInput]);
+    endKey(event.key);
+  }, [endKey]);
 
   const onClick: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.preventDefault();
@@ -747,7 +830,26 @@ export function useApplauseLongPress({
     event.stopPropagation();
   }, []);
 
+  const controller = useMemo<ApplauseGestureController>(() => ({
+    cancel,
+    cancelPointer,
+    endKey,
+    endPointer,
+    movePointer,
+    startKey,
+    startPointer,
+  }), [
+    cancel,
+    cancelPointer,
+    endKey,
+    endPointer,
+    movePointer,
+    startKey,
+    startPointer,
+  ]);
+
   return {
+    controller,
     holdState,
     handlers: {
       onClick,

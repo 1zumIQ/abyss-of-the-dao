@@ -1,328 +1,282 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { CONCRETE_VERSION_KEYS, DEFAULT_VERSION_KEY } from '../config/versions';
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import {
-  createApplauseEmbedFeedbackMessage,
-  createApplauseEmbedOverlayMessage,
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
+  createApplauseEmbedSurfaceMessage,
+  type ApplauseHostGestureMessage,
 } from './applause-embed-messages';
 import {
-  DAOYUAN_APPLAUSE_TAG,
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
+  DAOYUAN_APPLAUSE_TAG,
 } from './daoyuan-applause';
+
+const originalShowPopover = HTMLElement.prototype.showPopover;
+const originalHidePopover = HTMLElement.prototype.hidePopover;
+
+beforeAll(() => {
+  Object.defineProperties(HTMLElement.prototype, {
+    showPopover: { configurable: true, value: jest.fn() },
+    hidePopover: { configurable: true, value: jest.fn() },
+  });
+});
+
+afterAll(() => {
+  if (originalShowPopover) HTMLElement.prototype.showPopover = originalShowPopover;
+  else delete (HTMLElement.prototype as { showPopover?: () => void }).showPopover;
+  if (originalHidePopover) HTMLElement.prototype.hidePopover = originalHidePopover;
+  else delete (HTMLElement.prototype as { hidePopover?: () => void }).hidePopover;
+});
 
 afterEach(() => {
   document.body.innerHTML = '';
   jest.useRealTimers();
-  jest.restoreAllMocks();
+  jest.clearAllMocks();
 });
 
-describe('daoyuan applause web component', () => {
-  it('creates a sandboxed, headless iframe over host-controlled content', () => {
+describe('daoyuan applause V2 web component', () => {
+  it('renders a native shadow button while sharing one viewport iframe', () => {
     document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG}
-        character-id="2"
-        version="v52"
-        app-origin="https://preview.daoyuan.example"
-      ><span class="host-visual">👏</span></${DAOYUAN_APPLAUSE_TAG}>
+      <${DAOYUAN_APPLAUSE_TAG} character-id="2" version="v52">甲</${DAOYUAN_APPLAUSE_TAG}>
+      <${DAOYUAN_APPLAUSE_TAG} character-id="3" loading="eager" app-origin="https://ignored.example">乙</${DAOYUAN_APPLAUSE_TAG}>
     `;
 
-    const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG);
-    const iframe = element?.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
+    const elements = [...document.querySelectorAll<HTMLElement>(DAOYUAN_APPLAUSE_TAG)];
+    const runtimeHost = getRuntimeHost();
+    const iframe = getRuntimeFrame();
 
-    expect(iframe).not.toBeNull();
-    expect(iframe?.src).toContain('https://preview.daoyuan.example/embed/applause/v52');
-    expect(iframe?.src).toContain('characterId=2');
-    expect(iframe?.src).not.toContain('size=');
-    expect(iframe?.getAttribute('sandbox')).toContain('allow-storage-access-by-user-activation');
-    expect(iframe?.getAttribute('sandbox')).toContain('allow-same-origin');
-    expect(iframe?.allow).toBe('storage-access');
-    expect(iframe?.loading).toBe('lazy');
-    expect(element?.shadowRoot?.querySelector('button')).toBeNull();
-    expect(element?.shadowRoot?.querySelector('slot')).not.toBeNull();
-    expect(element?.querySelector('.host-visual')?.textContent).toBe('👏');
-    expect(element?.hasAttribute('data-daoyuan-term-ignore')).toBe(true);
-    expect(customElements.get('daoyuan-applause-count')).toBeUndefined();
+    expect(elements).toHaveLength(2);
+    expect(elements[0]?.shadowRoot?.querySelector('button[part="surface"]')).not.toBeNull();
+    expect(elements[0]?.shadowRoot?.querySelector('[part="visual"] slot')).not.toBeNull();
+    expect(elements[0]?.shadowRoot?.querySelector('iframe')).toBeNull();
+    expect(document.querySelectorAll('[data-daoyuan-applause-runtime]')).toHaveLength(1);
+    expect(runtimeHost.parentElement).toBe(document.body);
+    expect(new URL(iframe.src).pathname).toBe('/embed/applause');
+    expect(new URL(iframe.src).hash).toMatch(/^#channel=[a-z0-9_-]{16,128}$/i);
+    expect(iframe.getAttribute('sandbox')).toContain('allow-storage-access-by-user-activation');
+    expect(iframe.getAttribute('allow')).toBe('storage-access');
+    expect(runtimeHost.shadowRoot?.querySelector('style')?.textContent)
+      .toContain('color-scheme: normal');
   });
 
-  it.each(CONCRETE_VERSION_KEYS)('accepts registered version %s', (version) => {
-    document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG}
-        character-id="2"
-        version="${version}"
-        app-origin="https://preview.daoyuan.example"
-      ></${DAOYUAN_APPLAUSE_TAG}>
-    `;
+  it('fails explicit invalid versions instead of falling back', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" version="v999">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
 
-    const iframe = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)
-      ?.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-
-    expect(new URL(iframe?.src ?? 'https://invalid.example').pathname)
-      .toBe(`/embed/applause/${version}`);
+    expect(element.dataset.state).toBe('error');
+    expect(element.dataset.errorScope).toBe('instance');
+    expect(element.dataset.errorCode).toBe('invalid-version');
   });
 
-  it('uses the repository default for an unknown version', () => {
+  it('owns pointer gestures before an ancestor card can handle them', () => {
     document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG}
-        character-id="2"
-        version="v999"
-        app-origin="https://preview.daoyuan.example"
-      ></${DAOYUAN_APPLAUSE_TAG}>
+      <button id="card"><${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}></button>
     `;
+    const card = document.querySelector<HTMLButtonElement>('#card')!;
+    const element = getElement();
+    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
+    if (!surface) throw new Error('Expected native applause surface.');
+    const cardPointerDown = jest.fn();
+    card.addEventListener('pointerdown', cardPointerDown);
 
-    const iframe = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)
-      ?.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
+    surface.dispatchEvent(pointerEvent('pointerdown', { clientX: 12, clientY: 18 }));
 
-    expect(new URL(iframe?.src ?? 'https://invalid.example').pathname)
-      .toBe(`/embed/applause/${DEFAULT_VERSION_KEY}`);
+    expect(cardPointerDown).not.toHaveBeenCalled();
+    expect(element.hasAttribute('data-runtime-blocked')).toBe(false);
   });
 
-  it('mirrors iframe interaction state to attributes and a composed event', () => {
-    document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG}
-        character-id="2"
-        app-origin="https://preview.daoyuan.example"
-      >
-        <span>Applaud</span>
-      </${DAOYUAN_APPLAUSE_TAG}>
-    `;
-    const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-    const iframe = element.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-    if (!iframe) throw new Error('Expected applause iframe');
-    const instanceId = new URL(iframe.src).searchParams.get('instanceId')!;
-    const listener = jest.fn();
-    element.addEventListener('daoyuan-applause-state-change', listener);
+  it('validates the shared channel and mirrors state and surfaces to the active owner', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" aria-label="为 林若悠 点赞">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const frameWindow = installFrameWindow(iframe);
+    const postMessage = frameWindow.postMessage;
+    const channelId = getChannelId(iframe);
+    const surfaceListener = jest.fn();
+    element.addEventListener('daoyuan-applause-surface-change', surfaceListener);
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
 
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedStateMessage(instanceId, {
-        busy: true,
-        disabled: false,
-        holdState: 'active',
-      }),
-      origin: 'https://preview.daoyuan.example',
-      source: iframe.contentWindow,
-    }));
+    element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
+    const gesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    expect(gesture.type).toBe('gesture');
+    expect(gesture.payload.target).toEqual({
+      characterId: 2,
+      label: '为 林若悠 点赞',
+      version: 'v52',
+    });
+
+    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
+      channelId,
+      gesture.ownerId,
+      gesture.revision,
+      { busy: true, disabled: false, holdState: 'active' },
+    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
+      channelId,
+      gesture.ownerId,
+      gesture.revision,
+      'feedback',
+    ));
 
     expect(element.dataset.holdState).toBe('active');
     expect(element.hasAttribute('data-busy')).toBe(true);
-    expect(element.hasAttribute('data-disabled')).toBe(false);
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(element.dataset.surface).toBe('feedback');
+    expect(HTMLElement.prototype.showPopover).toHaveBeenCalledTimes(1);
+    expect(surfaceListener).toHaveBeenCalledWith(expect.objectContaining({
+      detail: expect.objectContaining({ surface: 'feedback' }),
+    }));
   });
 
-  it('uses one shared message listener for multiple applause instances', () => {
-    const addEventListener = jest.spyOn(window, 'addEventListener');
-    document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG} character-id="2"></${DAOYUAN_APPLAUSE_TAG}>
-      <${DAOYUAN_APPLAUSE_TAG} character-id="3"></${DAOYUAN_APPLAUSE_TAG}>
-    `;
+  it('ignores messages for stale revisions after configuration changes', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const channelId = getChannelId(iframe);
+    const postMessage = installFrameWindow(iframe).postMessage;
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
+    const gesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
 
-    expect(addEventListener.mock.calls.filter(([type]) => type === 'message')).toHaveLength(1);
+    element.setAttribute('character-id', '3');
+    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
+      channelId,
+      gesture.ownerId,
+      gesture.revision,
+      { busy: true, disabled: false, holdState: 'active' },
+    ));
+
+    expect(element.dataset.holdState).toBe('idle');
+    expect(element.hasAttribute('data-busy')).toBe(false);
+    expect(postMessage.mock.calls.some(([message]) => (
+      (message as { type?: unknown }).type === 'dismiss'
+    ))).toBe(true);
   });
 
-  it('defers a lazy iframe until it is near the viewport', () => {
-    const previousIntersectionObserver = globalThis.IntersectionObserver;
-    const observers: TestIntersectionObserver[] = [];
-    class TestIntersectionObserver {
-      root = null;
-      rootMargin = '';
-      thresholds: number[] = [];
+  it('rejects a delayed auth close after a new applause interaction starts', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const channelId = getChannelId(iframe);
+    const postMessage = installFrameWindow(iframe).postMessage;
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
+    if (!surface) throw new Error('Expected native applause surface.');
 
-      constructor(private readonly callback: IntersectionObserverCallback) {
-        observers.push(this);
-      }
+    surface.dispatchEvent(pointerEvent('pointerdown'));
+    const authGesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
+      channelId,
+      authGesture.ownerId,
+      authGesture.revision,
+      'auth',
+    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
+      channelId,
+      authGesture.ownerId,
+      authGesture.revision,
+      'closed',
+    ));
+    expect(postMessage.mock.calls.some(([message]) => (
+      (message as { type?: unknown; revision?: unknown }).type === 'release'
+      && (message as { revision?: unknown }).revision === authGesture.revision
+    ))).toBe(true);
 
-      disconnect(): void {}
+    surface.dispatchEvent(pointerEvent('pointerdown'));
+    const applauseGesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    expect(applauseGesture.revision).toBeGreaterThan(authGesture.revision);
 
-      observe(): void {}
+    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
+      channelId,
+      authGesture.ownerId,
+      authGesture.revision,
+      'closed',
+    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
+      channelId,
+      applauseGesture.ownerId,
+      applauseGesture.revision,
+      'feedback',
+    ));
 
-      takeRecords(): IntersectionObserverEntry[] {
-        return [];
-      }
-
-      unobserve(): void {}
-
-      notify(isIntersecting: boolean): void {
-        this.callback(
-          [{ isIntersecting } as IntersectionObserverEntry],
-          this as unknown as IntersectionObserver,
-        );
-      }
-    }
-    Object.defineProperty(globalThis, 'IntersectionObserver', {
-      configurable: true,
-      value: TestIntersectionObserver,
-    });
-
-    try {
-      document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Lazy</${DAOYUAN_APPLAUSE_TAG}>`;
-      const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-
-      expect(element.dataset.state).toBe('idle');
-      expect(element.shadowRoot?.querySelector('iframe')).toBeNull();
-      expect(observers).toHaveLength(1);
-      observers[0]?.notify(false);
-      expect(element.shadowRoot?.querySelector('iframe')).toBeNull();
-      observers[0]?.notify(true);
-      expect(element.shadowRoot?.querySelector('iframe')).not.toBeNull();
-    } finally {
-      if (previousIntersectionObserver) {
-        Object.defineProperty(globalThis, 'IntersectionObserver', {
-          configurable: true,
-          value: previousIntersectionObserver,
-        });
-      } else {
-        delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
-      }
-    }
+    expect(element.dataset.surface).toBe('feedback');
+    expect(HTMLElement.prototype.showPopover).toHaveBeenCalledTimes(2);
   });
 
-  it('reports a retryable ready timeout and can restart the iframe', () => {
+  it('reports a retryable shared ready timeout and rebuilds on retry', () => {
     jest.useFakeTimers();
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" app-origin="https://preview.daoyuan.example">Retry</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-    const firstIframe = element.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-    const errorListener = jest.fn();
-    element.addEventListener('daoyuan-applause-error', errorListener);
-    if (!firstIframe) throw new Error('Expected applause iframe');
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const firstFrame = getRuntimeFrame();
 
     jest.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
 
     expect(element.dataset.state).toBe('error');
+    expect(element.dataset.errorScope).toBe('runtime');
     expect(element.dataset.errorCode).toBe('ready-timeout');
     expect(element.hasAttribute('data-retryable')).toBe(true);
-    expect(firstIframe.isConnected).toBe(false);
-    expect(errorListener).toHaveBeenCalledWith(expect.objectContaining({
-      detail: expect.objectContaining({
-        code: 'ready-timeout',
-        retryable: true,
-      }),
-    }));
 
     (element as HTMLElement & { retry(): void }).retry();
-    const secondIframe = element.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-    if (!secondIframe) throw new Error('Expected retried applause iframe');
-    const secondInstanceId = new URL(secondIframe.src).searchParams.get('instanceId')!;
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedReadyMessage(secondInstanceId),
-      origin: 'https://preview.daoyuan.example',
-      source: secondIframe.contentWindow,
-    }));
-
-    expect(secondIframe).not.toBe(firstIframe);
+    const nextFrame = getRuntimeFrame();
+    expect(nextFrame).not.toBe(firstFrame);
+    dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
     expect(element.dataset.state).toBe('ready');
-    jest.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
-    expect(element.dataset.state).toBe('ready');
-  });
-
-  it('renders feedback in an isolated host popover while reserving iframe expansion for auth', () => {
-    document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG}
-        character-id="2"
-        app-origin="https://preview.daoyuan.example"
-      >Applaud</${DAOYUAN_APPLAUSE_TAG}>
-    `;
-    const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-    const iframe = element.shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-    if (!iframe) throw new Error('Expected applause iframe');
-    const frameWindow = { postMessage: jest.fn() } as unknown as Window;
-    Object.defineProperty(iframe, 'contentWindow', { configurable: true, value: frameWindow });
-    const instanceId = new URL(iframe.src).searchParams.get('instanceId')!;
-    const feedbackListener = jest.fn();
-    const showPopover = jest.fn();
-    const hidePopover = jest.fn();
-    const feedback = element.shadowRoot?.querySelector<HTMLElement>('.c-daoyuan-applause__feedback');
-    if (!feedback) throw new Error('Expected applause feedback');
-    Object.assign(feedback, { showPopover, hidePopover });
-    element.addEventListener('daoyuan-applause-feedback-change', feedbackListener);
-
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedFeedbackMessage(instanceId, {
-        badge: { state: 'failed' },
-        continuous: false,
-        currentText: '+1',
-        direction: 'up',
-        open: true,
-        quota: { limit: 200, remaining: 199, state: 'authoritative' },
-        revision: 1,
-      }),
-      origin: 'https://preview.daoyuan.example',
-      source: frameWindow,
-    }));
-
-    expect(element.hasAttribute('data-feedback-open')).toBe(true);
-    expect(element.hasAttribute('data-overlay-open')).toBe(false);
-    expect(feedback.hidden).toBe(false);
-    expect(feedback.getAttribute('role')).toBe('status');
-    expect(feedback.getAttribute('aria-live')).toBe('polite');
-    expect(feedback.getAttribute('aria-label')).toBe('已点赞 +1，今日剩余 199 次');
-    expect(feedback.querySelector('.c-daoyuan-applause__number')?.textContent).toBe('+1');
-    expect(feedback.querySelector('.c-daoyuan-applause__quota-number')?.textContent).toBe('199');
-    expect(showPopover).toHaveBeenCalledTimes(1);
-    expect(feedbackListener).toHaveBeenLastCalledWith(expect.objectContaining({
-      detail: expect.objectContaining({ feedbackOpen: true }),
-    }));
-
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedOverlayMessage(instanceId, true),
-      origin: 'https://preview.daoyuan.example',
-      source: frameWindow,
-    }));
-    expect(element.hasAttribute('data-overlay-open')).toBe(true);
-    expect(element.hasAttribute('data-feedback-open')).toBe(false);
-    expect(feedback.hidden).toBe(true);
-    expect(showPopover).toHaveBeenCalledTimes(1);
-    expect(hidePopover).toHaveBeenCalledTimes(1);
-    expect(feedbackListener).toHaveBeenLastCalledWith(expect.objectContaining({
-      detail: expect.objectContaining({ feedbackOpen: false }),
-    }));
-
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedFeedbackMessage(instanceId, null),
-      origin: 'https://preview.daoyuan.example',
-      source: frameWindow,
-    }));
-    expect(element.hasAttribute('data-feedback-open')).toBe(false);
-    expect(element.hasAttribute('data-overlay-open')).toBe(true);
-    expect(feedback.hidden).toBe(true);
-    expect(hidePopover).toHaveBeenCalledTimes(1);
-
-    window.dispatchEvent(new MessageEvent('message', {
-      data: createApplauseEmbedOverlayMessage(instanceId, false),
-      origin: 'https://preview.daoyuan.example',
-      source: frameWindow,
-    }));
-    expect(element.hasAttribute('data-overlay-open')).toBe(false);
-  });
-
-  it('registers the message listener before attaching the iframe', () => {
-    const addEventListener = jest.spyOn(window, 'addEventListener');
-    const append = ShadowRoot.prototype.append;
-    let listenerReadyAtFrameAttachment = false;
-    jest.spyOn(ShadowRoot.prototype, 'append').mockImplementation(function (
-      this: ShadowRoot,
-      ...nodes: (Node | string)[]
-    ) {
-      if (nodes.some((node) => node instanceof HTMLIFrameElement)) {
-        listenerReadyAtFrameAttachment = addEventListener.mock.calls
-          .some(([type]) => type === 'message');
-      }
-      append.call(this, ...nodes);
-    });
-
-    document.body.innerHTML = `
-      <${DAOYUAN_APPLAUSE_TAG} character-id="2"></${DAOYUAN_APPLAUSE_TAG}>
-    `;
-
-    expect(listenerReadyAtFrameAttachment).toBe(true);
-  });
-
-  it('fails closed without injecting an opinionated error presentation', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG}>Custom visual</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG)!;
-
-    expect(element.getAttribute('data-state')).toBe('error');
-    expect(element.dataset.error).toBe('缺少 character-id');
-    expect(element.shadowRoot?.querySelector('iframe')).toBeNull();
-    expect(element.textContent).toContain('Custom visual');
   });
 });
+
+function getElement(): HTMLElement {
+  const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG);
+  if (!element) throw new Error('Expected applause element.');
+  return element;
+}
+
+function getRuntimeHost(): HTMLElement {
+  const host = document.querySelector<HTMLElement>('[data-daoyuan-applause-runtime]');
+  if (!host) throw new Error('Expected shared applause runtime.');
+  return host;
+}
+
+function getRuntimeFrame(): HTMLIFrameElement {
+  const iframe = getRuntimeHost().shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
+  if (!iframe) throw new Error('Expected shared applause iframe.');
+  return iframe;
+}
+
+function getChannelId(iframe: HTMLIFrameElement): string {
+  const channelId = new URLSearchParams(new URL(iframe.src).hash.slice(1)).get('channel');
+  if (!channelId) throw new Error('Expected runtime channel.');
+  return channelId;
+}
+
+function dispatchFrameMessage(iframe: HTMLIFrameElement, data: unknown): void {
+  window.dispatchEvent(new MessageEvent('message', {
+    data,
+    origin: new URL(iframe.src).origin,
+    source: iframe.contentWindow,
+  }));
+}
+
+function installFrameWindow(iframe: HTMLIFrameElement): { postMessage: jest.Mock } {
+  const frameWindow = { postMessage: jest.fn() };
+  Object.defineProperty(iframe, 'contentWindow', {
+    configurable: true,
+    value: frameWindow,
+  });
+  return frameWindow;
+}
+
+function pointerEvent(
+  type: string,
+  init: { clientX?: number; clientY?: number } = {},
+): PointerEvent {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: init.clientX ?? 0,
+    clientY: init.clientY ?? 0,
+  }) as PointerEvent;
+  Object.defineProperties(event, {
+    pointerId: { value: 1 },
+    pointerType: { value: 'mouse' },
+  });
+  return event;
+}

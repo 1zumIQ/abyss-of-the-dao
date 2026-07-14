@@ -44,6 +44,7 @@ import {
 type AuthContextValue = {
   status: AuthStatus;
   session?: Extract<AuthSessionResponse, { authenticated: true }>;
+  dismissApplausePrompt(): void;
   openSettings(): void;
   requireApplauseSession(): boolean | Promise<boolean>;
 };
@@ -71,6 +72,7 @@ const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
 
 const AuthContext = createContext<AuthContextValue>({
   status: 'unknown',
+  dismissApplausePrompt: () => undefined,
   openSettings: () => undefined,
   // Isolated render helpers can omit the root provider; the applause store and
   // server remain the write authority in that fallback.
@@ -267,24 +269,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPrompt({ open: true, reason, error, notice: undefined });
   }, []);
 
+  const dismissApplausePrompt = useCallback(() => {
+    const pending = pendingPopupRef.current;
+    pendingPopupRef.current = null;
+    try {
+      pending?.popup?.close();
+    } catch {
+      // A cross-origin popup opened by this document can still reject access
+      // while navigating. The pending request is invalidated regardless.
+    }
+    setPrompt((current) => ({
+      ...current,
+      error: undefined,
+      notice: undefined,
+      open: false,
+    }));
+  }, []);
+
   const requireApplauseSession = useCallback(async (): Promise<boolean> => {
     if (sessionRef.current) return true;
 
-    const shouldRequestStorageAccess = isEmbed
-      && !hasStorageAccessRef.current
-      && typeof document.requestStorageAccess === 'function';
-    const storageAccess = shouldRequestStorageAccess
-      ? await ensureEmbedStorageAccess()
-      : { attempted: false, granted: hasStorageAccessRef.current };
-
-    const resolved = await loadSession(storageAccess.attempted);
-    if (resolved) {
-      if (isEmbed && storageAccess.attempted) void bootstrapEmbedSession();
-      return true;
-    }
+    // V2 embed gestures arrive through postMessage and cannot transfer browser
+    // user activation. Session discovery stays passive here; the existing
+    // in-frame Discord button requests Storage Access during its real click.
+    const resolved = await loadSession();
+    if (resolved) return true;
     showPrompt('required');
     return false;
-  }, [bootstrapEmbedSession, ensureEmbedStorageAccess, isEmbed, loadSession, showPrompt]);
+  }, [loadSession, showPrompt]);
 
   const finishAuthResult = useCallback(async (
     result: ResolvedAuthResultMessage,
@@ -557,9 +569,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const context = useMemo<AuthContextValue>(() => ({
     status,
     session,
+    dismissApplausePrompt,
     openSettings,
     requireApplauseSession,
-  }), [openSettings, requireApplauseSession, session, status]);
+  }), [dismissApplausePrompt, openSettings, requireApplauseSession, session, status]);
 
   return (
     <AuthContext.Provider value={context}>
@@ -579,7 +592,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ) : null}
       <AuthPromptDialog
         state={prompt}
-        onOpenChange={(open) => setPrompt((current) => ({ ...current, open }))}
+        onOpenChange={(open) => {
+          if (open) setPrompt((current) => ({ ...current, open: true }));
+          else dismissApplausePrompt();
+        }}
         onLogin={() => startDiscordLogin(isEmbed ? 'embed' : 'prompt')}
       />
     </AuthContext.Provider>

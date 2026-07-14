@@ -158,6 +158,25 @@
       padding: 0.875rem 1rem;
     }
 
+    .c-fixture__applause-card--stress {
+      overflow: hidden;
+      position: relative;
+      transform: translateZ(0);
+      transition: transform 160ms ease;
+    }
+
+    .c-fixture__applause-card--stress:hover {
+      transform: translateY(-0.125rem) scale(1.01);
+    }
+
+    .c-fixture__applause-card--stress::after {
+      content: "";
+      inset: 0;
+      pointer-events: auto;
+      position: absolute;
+      z-index: 2;
+    }
+
     .c-fixture__applause-copy {
       display: grid;
       gap: 0.25rem;
@@ -398,7 +417,7 @@
         <h2 id="fixture-applause-title" class="c-fixture__panel-title">Applause Web Component</h2>
         <p class="c-fixture__note">The host owns each trigger’s markup and style; DaoYuan owns the isolated main-site feedback and authentication UI.</p>
         <div class="c-fixture__applause-grid">
-          <article class="c-fixture__applause-card">
+          <article class="c-fixture__applause-card c-fixture__applause-card--stress" data-fixture-applause-stress>
             <div class="c-fixture__applause-copy">
               <h3 class="c-fixture__applause-label">Button-like host style</h3>
               <p class="c-fixture__applause-meta">林若悠 · character-id 2 · v52</p>
@@ -509,7 +528,7 @@
             </li>
             <li><a class="c-fixture__link" href="/embed/v52/characters/%E7%8E%8B%E6%9E%97" data-fixture-link>王林 embed
                 page</a></li>
-            <li><a class="c-fixture__link" href="/embed/applause/v52?characterId=2" data-fixture-link>点赞 iframe
+            <li><a class="c-fixture__link" href="/embed/applause" data-fixture-link>点赞 iframe
                 page</a></li>
             <li><a class="c-fixture__link" href="/v52/lore/%E5%8A%BF%E5%8A%9B/28-%E5%B9%BF%E5%AF%92%E5%AE%AB"
                 data-fixture-link>广寒宫 full page</a></li>
@@ -606,7 +625,7 @@
       };
 
       document.querySelectorAll('[data-fixture-applause]').forEach((element) => {
-        ['daoyuan-applause-ready', 'daoyuan-applause-state-change', 'daoyuan-applause-action', 'daoyuan-applause-feedback-change', 'daoyuan-applause-overlay-change', 'daoyuan-applause-error']
+        ['daoyuan-applause-ready', 'daoyuan-applause-state-change', 'daoyuan-applause-action', 'daoyuan-applause-surface-change', 'daoyuan-applause-error']
           .forEach((eventName) => {
             element.addEventListener(eventName, (event) => {
               const detail = event instanceof CustomEvent ? event.detail : undefined;
@@ -616,12 +635,12 @@
               } else if (eventName.endsWith('-ready')) {
                 isReady = true;
                 writeStatus(`Applause element ready (${applauseChannel})`, 'ready');
-              } else if (eventName.endsWith('-overlay-change') && detail?.overlayOpen) {
+              } else if (eventName.endsWith('-surface-change') && detail?.surface === 'auth') {
                 writeStatus('Auth modal opened', 'ready');
-              } else if (eventName.endsWith('-overlay-change') && isReady) {
+              } else if (eventName.endsWith('-surface-change') && detail?.surface === 'feedback') {
+                writeStatus('Iframe applause feedback opened', 'ready');
+              } else if (eventName.endsWith('-surface-change') && isReady) {
                 writeStatus(`Applause element ready (${applauseChannel})`, 'ready');
-              } else if (eventName.endsWith('-feedback-change') && detail?.feedbackOpen) {
-                writeStatus('Main-site applause feedback opened', 'ready');
               } else if (eventName.endsWith('-action')) {
                 writeStatus(`Accepted ${detail?.count ?? 0} applause`, 'ready');
               }

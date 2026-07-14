@@ -45,7 +45,10 @@ import {
 } from './CharacterActionButton';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
 import { useApplauseAuthorization } from './useApplauseAuthorization';
-import { useApplauseLongPress } from './useApplauseLongPress';
+import {
+  useApplauseLongPress,
+  type ApplauseGestureController,
+} from './useApplauseLongPress';
 
 const FEEDBACK_AUTO_CLOSE_MS = 1_500;
 const ANNOUNCEMENT_DEBOUNCE_MS = 350;
@@ -111,6 +114,7 @@ function ApplauseFeedbackPopover({
 }) {
   const rankBadgeVisual = useApplauseRankBadgeVisual(characterId, characterWeekId);
   const quota = useApplauseQuota();
+  const presentationLifecycleRef = useRef(0);
 
   useEffect(() => {
     onPresentationChange?.({
@@ -128,7 +132,18 @@ function ApplauseFeedbackPopover({
     });
   }, [continuous, onPresentationChange, open, quota.limit, quota.remaining, quota.state, rankBadgeVisual, transition.direction, transition.revision, transition.to.text]);
 
-  useEffect(() => () => onPresentationChange?.(null), [onPresentationChange]);
+  useEffect(() => {
+    const lifecycle = presentationLifecycleRef.current + 1;
+    presentationLifecycleRef.current = lifecycle;
+
+    return () => {
+      queueMicrotask(() => {
+        if (presentationLifecycleRef.current === lifecycle) {
+          onPresentationChange?.(null);
+        }
+      });
+    };
+  }, [onPresentationChange]);
 
   if (!renderPopover) return null;
 
@@ -170,6 +185,7 @@ export function ApplauseControl({
   character,
   onAction,
   onFeedbackPresentationChange,
+  onGestureControllerChange,
   onStateChange,
   announceFeedback = true,
   renderFeedback = true,
@@ -178,6 +194,7 @@ export function ApplauseControl({
   character: Pick<CharacterRecord, 'id' | 'name'>;
   onAction?: (count: number, continuous: boolean) => void;
   onFeedbackPresentationChange?: (presentation: ApplauseFeedbackPresentation | null) => void;
+  onGestureControllerChange?: (controller: ApplauseGestureController | null) => void;
   onStateChange?: (state: ApplauseControlState) => void;
   announceFeedback?: boolean;
   renderFeedback?: boolean;
@@ -379,7 +396,11 @@ export function ApplauseControl({
     snapshot.optimisticDelta,
   ]);
 
-  const { handlers: longPressHandlers, holdState } = useApplauseLongPress({
+  const {
+    controller: gestureController,
+    handlers: longPressHandlers,
+    holdState,
+  } = useApplauseLongPress({
     authorize: requestAuthSession,
     characterId: character.id,
     disabled: snapshot.writeDisabled,
@@ -390,6 +411,11 @@ export function ApplauseControl({
     store,
     triggerRef,
   });
+
+  useEffect(() => {
+    onGestureControllerChange?.(gestureController);
+    return () => onGestureControllerChange?.(null);
+  }, [gestureController, onGestureControllerChange]);
 
   useEffect(() => {
     const onFeedbackOpen = (event: Event) => {

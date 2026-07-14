@@ -189,6 +189,7 @@ export function AuthPromptDialog({
         aria-describedby={undefined}
         className="c-auth-dialog__content--prompt"
         data-daoyuan-auth-prompt="true"
+        onBackdropClick={() => onOpenChange(false)}
       >
         <div className="c-auth-prompt__header">
           <div className="c-auth-prompt__icon" aria-hidden="true"><UserRound /></div>

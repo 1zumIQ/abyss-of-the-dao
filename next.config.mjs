@@ -40,7 +40,7 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: '/embed/applause/:version',
+        source: '/embed/applause',
         headers: [
           {
             key: 'Content-Security-Policy',
