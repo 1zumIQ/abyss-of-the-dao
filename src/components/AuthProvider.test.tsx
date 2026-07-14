@@ -315,6 +315,131 @@ describe('AuthProvider', () => {
     expect(screen.queryByText('无法打开授权窗口，请允许弹窗后再次点击登录')).not.toBeInTheDocument();
   });
 
+  it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {
+    pathname = '/embed/v52/characters/example';
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        surface: 'embed',
+        error: 'cancelled',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+    expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles a closed embed popup as cancelled when storage access is unavailable', async () => {
+    jest.useFakeTimers();
+    pathname = '/embed/v52/characters/example';
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json({ authenticated: false });
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+
+    try {
+      renderProvider();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
+        await Promise.resolve();
+      });
+      expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      popup.closed = true;
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+      expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session').length)
+        .toBeGreaterThan(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not reopen the embed prompt when it is dismissed during auth completion', async () => {
+    pathname = '/embed/v52/characters/example';
+    let resolveBootstrap: ((response: Response) => void) | undefined;
+    jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input) === '/api/auth/session') {
+        return Promise.resolve(Response.json({ authenticated: false }));
+      }
+      if (String(input) === '/api/auth/embed/bootstrap') {
+        return new Promise<Response>((resolve) => {
+          resolveBootstrap = resolve;
+        });
+      }
+      return Promise.reject(new Error(`Unexpected request ${String(input)}`));
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+        grant: 'g'.repeat(32),
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+    expect(resolveBootstrap).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveBootstrap?.(new Response(null, { status: 204 }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+  });
+
   it('finishes embed auth through the result channel when the popup has no opener', async () => {
     pathname = '/embed/v52/characters/example';
     const channel = mockAuthSessionChannel();
