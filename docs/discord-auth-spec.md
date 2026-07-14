@@ -1,6 +1,6 @@
 # Discord 账户认证规格
 
-状态：2026-07-13 冻结的实现契约。本文是 DaoYuan 网站 Discord OAuth2、浏览器会话、嵌入式认证与账户隐私的权威来源。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)。
+状态：2026-07-14 当前实现契约。本文是 DaoYuan 网站 Discord OAuth2、浏览器会话、嵌入式认证与账户隐私的权威来源。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)。
 
 ## 1. 目标与边界
 
@@ -157,11 +157,11 @@ type AuthSessionResponse =
 人物 embed 按以下顺序复用登录：
 
 1. 如果已有 partitioned embed Cookie，直接确认会话。
-2. 如果浏览器报告已有 Storage Access，读取主会话。
+2. 如果浏览器报告已有 Storage Access，先清退当前顶层分区的 embed fallback Cookie，再读取主会话。
 3. 只有在点赞用户手势内，才调用 `document.requestStorageAccess()`。
-4. 授权成功后重新读取主会话；若发现已登录，自动执行最初那次点赞，并 best-effort 写入当前顶层分区的 embed Cookie。
+4. 授权成功后同样清退 embed fallback Cookie 并重新读取主会话；若发现已登录，自动执行最初那次点赞。获得 Storage Access 后主会话是唯一权威，不再复制为 embed Cookie。
 5. 没有主会话或 Storage Access 被拒绝时，显示轻量登录 Dialog，不重放点赞。
-6. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant；iframe 通过同源接口原子兑换 grant，并在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
+6. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant。已有 Storage Access 时 iframe 直接读取 callback 写入的主会话并保持 fallback 已清退；未获得 Storage Access 时才通过同源接口原子兑换 grant，在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
 
 官方 widget 创建 iframe 时必须包含：
 
@@ -189,10 +189,11 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 | `GET /api/auth/discord/start` | 可选 | 创建 OAuth 状态并跳转 Discord |
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
 | `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
-| `POST /api/auth/embed/bootstrap` | 主会话或一次性 grant | 在当前顶层分区写入 embed Cookie |
+| `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
+| `DELETE /api/auth/embed/fallback` | 可选 | 只清退当前顶层分区的 embed Cookie，使主会话成为唯一权威 |
 | `POST /api/auth/logout` | 可选 | 清除主会话与当前分区 embed 会话 |
 
-所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。POST 路由必须执行同源浏览器来源校验；embed grant 兑换只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
+所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换与 fallback 清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
 ## 7. 嵌入 grant
 
@@ -200,7 +201,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - Redis value 只保存已经加密的会话 token，不保存明文 Discord ID、guild 或 OAuth token。
 - 兑换使用原子 `GETDEL`；任何 grant 最多成功一次。
 - grant 缺失、过期、重复兑换或存储故障都 fail closed，不自动重试。
-- grant 优先通过同源 popup `postMessage` 或同源 `BroadcastChannel` 交付 iframe；通道不可用时由 Storage Access 读取主会话并建立当前 embed Cookie。不写 `localStorage`，不通过 URL query 返回 grant。
+- grant 优先通过同源 popup `postMessage` 或同源 `BroadcastChannel` 交付 iframe；通道不可用但已有 Storage Access 时，iframe 在 popup 关闭后读取主会话并保持 embed fallback 已清退，未交付的 grant 自然过期。不写 `localStorage`，不通过 URL query 返回 grant。
 
 ## 8. 跨标签页同步
 
