@@ -230,6 +230,11 @@ html:has(.c-applause-embed) {
   scrollbar-gutter: auto;
 }
 
+html[data-embed="applause"],
+html:has(.c-applause-embed) {
+  --modal-backdrop: transparent;
+}
+
 html[data-embed] body,
 html:has(.c-embed-modal-root) body,
 html:has(.c-applause-embed) body {
