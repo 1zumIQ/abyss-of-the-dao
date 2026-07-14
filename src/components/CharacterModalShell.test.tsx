@@ -625,7 +625,7 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('renders route modal actions outside the content flex layout', async () => {
+  it('renders route modal actions outside the content flex layout and anchors applause to the portrait', async () => {
     renderShell();
     await waitForPreferenceHydration();
 
@@ -634,77 +634,67 @@ describe('CharacterModalShell', () => {
     if (!(controls instanceof HTMLElement)) {
       throw new Error('Expected route modal absolute controls');
     }
-    const applauseButton = within(controls).getByRole('button', { name: '为 林若悠 点赞' });
     const favoriteButton = within(controls).getByRole('button', { name: '收藏 林若悠' });
-    expect(applauseButton).toHaveClass('c-character-action-button', 'c-character-modal__control-btn');
     expect(favoriteButton).toHaveClass('c-character-action-button', 'c-character-modal__control-btn');
+    expect(within(controls).queryByRole('button', { name: '为 林若悠 点赞' })).not.toBeInTheDocument();
+    expect(within(controls).queryByRole('button', { name: /查看 林若悠 的热度统计/ })).not.toBeInTheDocument();
     expect(controls).toContainElement(screen.getByRole('button', { name: '分享' }));
     expect(controls).toContainElement(favoriteButton);
     expect(controls).toContainElement(screen.getByRole('button', { name: '关闭详情' }));
+    const media = dialog.querySelector('.c-character-modal__media');
+    const applausePill = media?.querySelector('.c-character-applause-pill--modal');
+    expect(applausePill).toHaveClass('c-character-card__applause-pill', 'c-character-applause-pill--modal');
+    expect(applausePill).toContainElement(screen.getByRole('button', { name: '为 林若悠 点赞' }));
     expect(dialog.querySelector('.c-character-detail-content__actions')).not.toBeInTheDocument();
   });
 
-  it('keeps route modal share and favorite controls available on mobile', async () => {
-    renderShell();
-    await waitForPreferenceHydration();
-
-    expect(screen.getByRole('button', { name: '分享' })).not.toHaveClass('c-desktop-only');
-    expect(screen.getByRole('button', { name: '收藏 林若悠' })).not.toHaveClass('c-desktop-only');
-  });
-
-  it('keeps the normal mobile action row ordered as rank badge, applause, then Drawer', async () => {
+  it('keeps route modal utility controls available on mobile while moving applause to the portrait', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
 
     const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
     if (!menu) throw new Error('Expected mobile action menu');
-    const applause = within(menu).getByRole('button', { name: /为 林若悠 点赞/ });
-    const stats = within(menu).getByRole('button', { name: /查看 林若悠 的热度统计/ });
-    const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
-    expect(stats.nextElementSibling).toBe(applause);
-    expect(applause.nextElementSibling).toBe(drawer);
+    fireEvent.click(within(menu).getByRole('button', { name: '更多操作' }));
+    expect(screen.getByRole('button', { name: '分享' })).not.toHaveClass('c-desktop-only');
+    expect(screen.getByRole('button', { name: '收藏 林若悠' })).not.toHaveClass('c-desktop-only');
+    expect(within(menu).queryByRole('button', { name: '为 林若悠 点赞' })).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-modal__media')).toContainElement(
+      screen.getByRole('button', { name: '为 林若悠 点赞' }),
+    );
   });
 
-  it('keeps the embed mobile action row ordered as rank badge, applause, Wiki, then Drawer', async () => {
+  it('keeps the normal mobile utility action row separate from the portrait applause pill', async () => {
+    setViewportWidth(390);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
+    if (!menu) throw new Error('Expected mobile action menu');
+    const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
+    expect(within(menu).queryByRole('button', { name: /为 林若悠 点赞/ })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('button', { name: /查看 林若悠 的热度统计/ })).not.toBeInTheDocument();
+    expect(drawer).toBeInTheDocument();
+    expect(document.querySelector('.c-character-modal__media')).toContainElement(
+      screen.getByRole('button', { name: /为 林若悠 点赞/ }),
+    );
+  });
+
+  it('keeps the embed mobile utility action row separate from the portrait applause pill', async () => {
     setViewportWidth(390);
     renderShell({ surface: 'embed' });
     await waitForPreferenceHydration();
 
     const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
     if (!menu) throw new Error('Expected mobile action menu');
-    const applause = within(menu).getByRole('button', { name: /为 林若悠 点赞/ });
-    const stats = within(menu).getByRole('button', { name: /查看 林若悠 的热度统计/ });
     const wiki = within(menu).getByRole('link', { name: '在道渊 WIKI 中打开' });
     const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
-    expect(stats.nextElementSibling).toBe(applause);
-    expect(applause.nextElementSibling).toBe(wiki);
+    expect(within(menu).queryByRole('button', { name: /为 林若悠 点赞/ })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('button', { name: /查看 林若悠 的热度统计/ })).not.toBeInTheDocument();
     expect(wiki.nextElementSibling).toBe(drawer);
-  });
-
-  it('hands off between the mobile rank popover and Drawer in the same action', async () => {
-    setViewportWidth(390);
-    renderShell();
-    await waitForPreferenceHydration();
-
-    const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
-    if (!menu) throw new Error('Expected mobile action menu');
-    const stats = within(menu).getByRole('button', { name: /查看 林若悠 的热度统计/ });
-    const drawer = within(menu).getByRole('button', { name: '更多操作' });
-
-    fireEvent.click(drawer);
-    expect(drawer).toHaveAttribute('aria-expanded', 'true');
-
-    fireEvent.click(stats);
-    expect(drawer).toHaveAttribute('aria-expanded', 'false');
-    expect(stats).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('dialog', { name: '林若悠 热度统计' })).toBeInTheDocument();
-
-    fireEvent.pointerDown(drawer);
-    fireEvent.click(drawer);
-    expect(stats).toHaveAttribute('aria-expanded', 'false');
-    expect(drawer).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.queryByRole('dialog', { name: '林若悠 热度统计' })).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-modal__media')).toContainElement(
+      screen.getByRole('button', { name: /为 林若悠 点赞/ }),
+    );
   });
 
   it('opens the route modal expanded with the mobile scroll cue available', async () => {
@@ -1417,7 +1407,7 @@ describe('CharacterModalShell', () => {
       outside.focus();
       fireEvent.keyDown(document, { key: 'Tab' });
 
-      expect(screen.getByRole('button', { name: /查看 林若悠 的热度统计/ })).toHaveFocus();
+      expect(screen.getByRole('button', { name: '分享' })).toHaveFocus();
     } finally {
       outside.remove();
     }

@@ -776,6 +776,28 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('retries a weekly read invalidated by auth binding while Gallery remains mounted', async () => {
+    const env = new FakeClientEnvironment();
+    const resolvers: Array<(response: Response) => void> = [];
+    env.fetchMock.mockImplementation(async () => new Promise<Response>((resolve) => {
+      resolvers.push(resolve);
+    }));
+    const store = new ApplauseStore(env.value);
+    const releaseWeeklyConsumer = store.registerWeeklyConsumer();
+
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+    store.bindAuthSession(TEST_AUTH_SESSION_KEY);
+    resolvers[0]?.(jsonResponse(weeklyBody(5, new Date(env.wall).toISOString())));
+    await env.flush();
+
+    expect(env.fetchMock).toHaveBeenCalledTimes(2);
+    resolvers[1]?.(jsonResponse(weeklyBody(5, new Date(env.wall).toISOString())));
+    await env.flush();
+
+    expect(store.getWeeklyRankingSnapshot()).toMatchObject({ state: 'ready', refreshing: false });
+    releaseWeeklyConsumer();
+  });
+
   it('retains Runtime Cache plus CDN age as metadata without turning it into a client TTL', async () => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockResolvedValue(jsonResponse(
