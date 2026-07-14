@@ -3757,6 +3757,7 @@ img {
   --modal-header-controls-offset: calc(
     var(--modal-content-padding) + var(--modal-header-block-nudge)
   );
+  --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -3952,6 +3953,17 @@ img {
 
 .c-character-modal__media .c-text-avatar--large {
   aspect-ratio: auto;
+}
+
+/* Reuse the gallery applause capsule with a modal-only action-size variant. */
+.c-character-modal__media > .c-character-applause-pill--modal {
+  /* Keep the capsule on the same inline action track as close and drawer. */
+  --character-card-applause-button-size: var(--modal-header-control-size, 2.125rem);
+  --character-card-applause-icon-size: var(--modal-header-control-icon-size, 1.25rem);
+  --character-card-rank-badge-size: calc(var(--character-card-applause-button-size) - 0.25rem);
+  right: var(--modal-header-controls-inline-offset);
+  bottom: var(--modal-header-controls-offset, 1.125rem);
+  z-index: var(--z-modal-absolute);
 }
 
 .c-portrait-switch {
@@ -4312,7 +4324,7 @@ img {
 .c-character-modal__absolute-controls {
   position: absolute;
   top: var(--modal-header-controls-offset, 1.125rem);
-  right: var(--modal-header-controls-offset, 1.125rem);
+  right: var(--modal-header-controls-inline-offset);
   z-index: var(--z-modal-absolute);
   display: flex;
   align-items: center;
@@ -4739,7 +4751,7 @@ img {
 .c-character-modal__back-btn {
   position: absolute;
   top: var(--modal-header-controls-offset, 1.125rem);
-  left: var(--modal-header-controls-offset, 1.125rem);
+  left: var(--modal-header-controls-inline-offset);
   z-index: var(--z-modal-absolute);
 }
 
@@ -5618,6 +5630,7 @@ img {
     --modal-header-inline-gap: 0.5rem;
     --modal-header-block-nudge: 0;
     --modal-header-controls-offset: 0.625rem;
+    --modal-header-controls-inline-offset: var(--modal-mobile-content-padding);
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
     --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
@@ -5767,12 +5780,12 @@ img {
 
   .c-character-modal__absolute-controls {
     top: var(--modal-header-controls-offset);
-    right: var(--modal-header-controls-offset);
+    right: var(--modal-header-controls-inline-offset);
   }
 
   .c-character-modal__back-btn {
     top: var(--modal-header-controls-offset);
-    left: var(--modal-header-controls-offset);
+    left: var(--modal-header-controls-inline-offset);
   }
 
   .c-character-modal__absolute-controls .c-desktop-only {

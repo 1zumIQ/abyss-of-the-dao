@@ -55,6 +55,7 @@ export interface CharacterDetailContentProps {
   onContentScroll?: (event: UIEvent<HTMLDivElement>) => void;
   summaryRef?: Ref<HTMLDivElement>;
   mobileActionMenu?: ReactNode;
+  mediaAction?: ReactNode;
   isLargeImageLoaded?: boolean;
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
@@ -104,6 +105,7 @@ export function CharacterDetailContent({
   onContentScroll,
   summaryRef,
   mobileActionMenu,
+  mediaAction,
   isLargeImageLoaded = true,
   activePortraitVariant,
   sharePortraitVariant,
@@ -229,6 +231,7 @@ export function CharacterDetailContent({
             className="c-character-modal__portrait-switch"
           />
         ) : null}
+        {mediaAction}
       </div>
 
       <div

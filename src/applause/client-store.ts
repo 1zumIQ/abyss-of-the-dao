@@ -537,6 +537,27 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
+  private refreshWeeklyAfterAuthChange(): void {
+    if (this.weeklyConsumerCount === 0) return;
+
+    const pendingRequest = this.weeklyRequest;
+    if (!pendingRequest) {
+      void this.ensureWeeklyRanking();
+      return;
+    }
+
+    // Auth binding invalidates the request generation used by the current read,
+    // even though weekly ranking data is public. Once that request settles, let
+    // the still-mounted Gallery consumer establish a fresh public snapshot.
+    void pendingRequest.then(() => {
+      if (this.weeklyConsumerCount === 0) return;
+      if (this.weeklyRankingSnapshot.refreshing) {
+        this.publishWeeklyRanking({ ...this.weeklyRankingSnapshot, refreshing: false });
+      }
+      void this.ensureWeeklyRanking();
+    });
+  }
+
   bindAuthSession = (sessionKey?: string): void => {
     const normalized = isAuthSessionKey(sessionKey)
       ? sessionKey
@@ -553,6 +574,7 @@ export class ApplauseStore implements ApplauseStorePort {
     }
     this.notifyQuota();
     this.notifyGlobal();
+    this.refreshWeeklyAfterAuthChange();
   };
 
   private quotaIsExhausted(): boolean {

@@ -20,6 +20,7 @@ import {
   type PortraitRouteState,
 } from '../domain/portraitRouteState';
 import { ActionDrawer } from './ActionDrawer';
+import { CharacterApplausePill } from './CharacterApplausePill';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from './EmbedWikiLink';
 import { FavoriteButton } from './FavoriteButton';
@@ -54,8 +55,6 @@ import { removeMountedTermPopovers } from './TermPopoverHost';
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { resolveModalCharacterSequence } from './modalCharacterSequence';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
-import { ApplauseButton } from './ApplauseButton';
-import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseCharacterConsumer } from './ApplauseProvider';
 import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
 
@@ -1345,18 +1344,6 @@ function CharacterModalShellContent({
   ].filter(Boolean).join(' ');
   const mobileActionMenu = isMobileViewport ? (
     <div ref={mobileActionMenuRef} className="c-character-modal__mobile-action-menu">
-      <ApplauseStatsPopover
-        character={character}
-        className="c-character-modal__control-btn c-character-modal__stats-trigger"
-        triggerRef={statsTriggerRef}
-        open={isStatsOpen}
-        onOpenChange={setIsStatsOpen}
-        onBeforeOpen={prepareStatsOpen}
-      />
-      <ApplauseButton
-        character={character}
-        className="c-character-modal__control-btn c-character-modal__applause"
-      />
       {surfacePolicy.showWikiLink ? <EmbedWikiLink href={characterWikiPath} /> : null}
       <ActionDrawer
         key={characterFrameStateKey}
@@ -1424,22 +1411,6 @@ function CharacterModalShellContent({
           tabIndex={0}
         >
           <div className="c-character-modal__absolute-controls">
-            {!isMobileViewport ? (
-              <>
-                <ApplauseStatsPopover
-                  character={character}
-                  className="c-character-modal__control-btn c-character-modal__stats-trigger"
-                  triggerRef={statsTriggerRef}
-                  open={isStatsOpen}
-                  onOpenChange={setIsStatsOpen}
-                  onBeforeOpen={prepareStatsOpen}
-                />
-                <ApplauseButton
-                  character={character}
-                  className="c-character-modal__control-btn c-character-modal__applause"
-                />
-              </>
-            ) : null}
             {surfacePolicy.showWikiLink ? (
               <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
                 <EmbedWikiLink href={characterWikiPath} />
@@ -1525,6 +1496,16 @@ function CharacterModalShellContent({
             onContentScroll={handleMobileScroll}
             summaryRef={summaryRef}
             mobileActionMenu={mobileActionMenu}
+            mediaAction={(
+              <CharacterApplausePill
+                character={character}
+                variant="modal"
+                triggerRef={statsTriggerRef}
+                open={isStatsOpen}
+                onOpenChange={setIsStatsOpen}
+                onBeforeOpen={prepareStatsOpen}
+              />
+            )}
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}
