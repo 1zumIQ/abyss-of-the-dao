@@ -9,6 +9,7 @@ import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
   DAOYUAN_APPLAUSE_TAG,
   translateApplauseAnchor,
+  translateApplauseGestureIntent,
 } from './daoyuan-applause';
 
 const originalShowPopover = HTMLElement.prototype.showPopover;
@@ -170,6 +171,39 @@ describe('daoyuan applause V2 web component', () => {
       childWindow,
       surfaceWindow,
     )).toEqual({ height: 28, left: 49, top: 73, width: 40 });
+  });
+
+  it('uses the promoted surface coordinate space for pointer gestures', () => {
+    const surfaceWindow = { parent: undefined } as unknown as Window;
+    const frame = {
+      clientLeft: 2,
+      clientTop: 3,
+      getBoundingClientRect: () => ({ left: 40, top: 60 }),
+    } as unknown as HTMLIFrameElement;
+    const sourceWindow = {
+      frameElement: frame,
+      parent: surfaceWindow,
+    } as unknown as Window;
+
+    expect(translateApplauseGestureIntent(
+      {
+        kind: 'pointer-start',
+        clientX: 5,
+        clientY: 7,
+        elapsedMs: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+      },
+      sourceWindow,
+      surfaceWindow,
+    )).toEqual({
+      kind: 'pointer-start',
+      clientX: 47,
+      clientY: 70,
+      elapsedMs: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
   });
 
   it('validates the shared channel and mirrors state and surfaces to the active owner', () => {

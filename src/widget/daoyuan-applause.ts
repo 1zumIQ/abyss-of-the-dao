@@ -1,483 +1,64 @@
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
-  type VersionKey,
 } from '../config/versions';
 import {
-  createApplauseHostAnchorMessage,
-  createApplauseHostDismissMessage,
-  createApplauseHostGestureMessage,
-  createApplauseHostReleaseMessage,
-  isApplauseEmbedMessage,
   type ApplauseEmbedAnchor,
-  type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
-  type ApplauseEmbedSurface,
-  type ApplauseEmbedTarget,
-  type ApplauseHostMessage,
 } from './applause-embed-messages';
+import {
+  DEFAULT_APPLAUSE_APP_ORIGIN,
+  getApplauseSurfaceRuntime,
+  installApplauseSurfaceRuntime,
+  normalizeApplauseOrigin,
+  type ApplauseElementConfig,
+  type ApplauseErrorScope,
+  type ApplauseRuntimeState,
+  type ApplauseSurfaceRuntimePort,
+  type DaoyuanApplauseElementPort,
+} from './applause-surface-runtime';
 import {
   findAccessibleParentTavernWindow,
   injectWindowModule,
 } from './daoyuan-term-widget-loader-helpers';
 
 export const DAOYUAN_APPLAUSE_TAG = 'daoyuan-applause';
-export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 
-const DEFAULT_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
-const SANDBOX_TOKENS = [
-  'allow-scripts',
-  'allow-same-origin',
-  'allow-forms',
-  'allow-popups',
-  'allow-popups-to-escape-sandbox',
-  'allow-storage-access-by-user-activation',
-].join(' ');
+export {
+  DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
+  translateApplauseAnchor,
+  translateApplauseGestureIntent,
+} from './applause-surface-runtime';
 
-type RuntimeState = 'idle' | 'loading' | 'ready' | 'error';
-type ErrorScope = 'runtime' | 'instance' | 'action';
-type ElementConfig = {
-  characterId: number;
-  label: string;
-  version: VersionKey;
-};
-type ActiveOwner = {
-  element: DaoyuanApplauseElementPort;
-  ownerId: string;
-  revision: number;
-  surface: ApplauseEmbedSurface;
-};
-type PendingGesture = {
-  messages: ApplauseHostMessage[];
-  queuedAt: number;
-};
 type CapturedPointerGesture = {
   owner: DaoyuanApplauseElementPort;
   pointerId: number;
 };
 
-interface PopoverHost extends HTMLDivElement {
-  hidePopover(): void;
-  showPopover(): void;
-}
-
-interface DaoyuanApplauseElementPort extends HTMLElement {
-  readonly ownerId: string;
-  readonly revision: number;
-  beginInteractionRevision(): number;
-  getAnchor(): ApplauseEmbedAnchor;
-  getConfig(): ElementConfig | undefined;
-  isInteractionDisabled(): boolean;
-  receiveRuntimeMessage(message: ApplauseEmbedMessage): void;
-  receiveRuntimeState(state: RuntimeState): void;
-  reportError(scope: ErrorScope, code: string, message: string, retryable: boolean): void;
-  restoreFocus(): void;
-}
-
 const applauseElements = new Set<DaoyuanApplauseElementPort>();
-let runtime: ApplauseRuntime | undefined;
+let runtime: ApplauseSurfaceRuntimePort | undefined;
 let captureCoordinatorInstalled = false;
 let configuredAppOrigin: string | undefined;
-let configuredSurfaceWindow: Window | undefined;
-
-class ApplauseRuntime {
-  readonly appOrigin: string;
-  readonly channelId = createId(16);
-  private readonly sourceWindow = window;
-  private readonly surfaceWindow: Window;
-  private readonly surfaceDocument: Document;
-  private active?: ActiveOwner;
-  private frame?: HTMLIFrameElement;
-  private host?: PopoverHost;
-  private pending?: PendingGesture;
-  private readyTimer?: number;
-  private restoreFocusTo?: DaoyuanApplauseElementPort;
-  private state: RuntimeState = 'idle';
-
-  constructor(appOrigin: string, surfaceWindow: Window = window) {
-    this.appOrigin = appOrigin;
-    this.surfaceWindow = surfaceWindow;
-    this.surfaceDocument = surfaceWindow.document;
-    this.surfaceWindow.addEventListener('message', this.handleMessage);
-    this.surfaceWindow.addEventListener('resize', this.publishAnchor, { passive: true });
-    this.surfaceWindow.addEventListener('scroll', this.publishAnchor, {
-      capture: true,
-      passive: true,
-    });
-    if (this.surfaceWindow !== this.sourceWindow) {
-      this.sourceWindow.addEventListener('scroll', this.publishAnchor, {
-        capture: true,
-        passive: true,
-      });
-    }
-  }
-
-  register(element: DaoyuanApplauseElementPort): void {
-    element.receiveRuntimeState(this.state);
-  }
-
-  getState(): RuntimeState {
-    return this.state;
-  }
-
-  prewarm(): void {
-    if (this.state !== 'error') this.ensureFrame();
-  }
-
-  retry(): void {
-    if (this.state !== 'error') return;
-    this.teardownFrame();
-    this.setState('idle');
-    this.ensureFrame();
-  }
-
-  beginGesture(
-    element: DaoyuanApplauseElementPort,
-    intent: ApplauseEmbedGestureIntent,
-  ): void {
-    const config = element.getConfig();
-    if (!config || element.isInteractionDisabled()) return;
-    if (!this.ensureFrame()) return;
-
-    if (
-      this.active
-      && (
-        this.active.element !== element
-        || this.active.revision !== element.revision
-      )
-    ) this.releaseActive(true);
-
-    if (!this.active) {
-      const revision = element.beginInteractionRevision();
-      this.active = {
-        element,
-        ownerId: element.ownerId,
-        revision,
-        surface: 'closed',
-      };
-      this.syncBlockedState();
-    }
-
-    const active = this.active;
-
-    const message = createApplauseHostGestureMessage(
-      this.channelId,
-      active.ownerId,
-      active.revision,
-      this.getAnchor(element),
-      intent,
-      gestureStarts(intent) ? toTarget(config) : undefined,
-    );
-    this.sendOrQueue(message);
-  }
-
-  continueGesture(
-    element: DaoyuanApplauseElementPort,
-    intent: ApplauseEmbedGestureIntent,
-  ): void {
-    if (!this.isActive(element)) return;
-    this.sendOrQueue(createApplauseHostGestureMessage(
-      this.channelId,
-      element.ownerId,
-      element.revision,
-      this.getAnchor(element),
-      intent,
-    ));
-  }
-
-  cancelFor(element: DaoyuanApplauseElementPort): void {
-    if (!this.isActive(element)) return;
-    this.post(createApplauseHostDismissMessage(
-      this.channelId,
-      element.ownerId,
-      element.revision,
-    ));
-    this.hideSurface();
-    this.releaseActive(false);
-  }
-
-  unregister(element: DaoyuanApplauseElementPort): void {
-    if (this.active?.element === element) this.releaseActive(true);
-  }
-
-  private ensureFrame(): boolean {
-    if (this.frame && this.host?.isConnected) return this.state !== 'error';
-    if (this.frame) {
-      this.teardownFrame();
-      this.setState('idle');
-    }
-    if (!supportsTopLayer(this.surfaceWindow)) {
-      this.failRuntime(
-        'unsupported-top-layer',
-        '当前浏览器不支持点赞组件所需的 top-layer 能力。',
-        false,
-      );
-      return false;
-    }
-
-    const host = this.surfaceDocument.createElement('div') as PopoverHost;
-    host.dataset.daoyuanApplauseRuntime = '';
-    host.popover = 'manual';
-    host.setAttribute('aria-label', 'DaoYuan 点赞窗口');
-    const shadow = host.attachShadow({ mode: 'open' });
-    shadow.innerHTML = `<style>
-      :host {
-        background: transparent;
-        border: 0;
-        block-size: 100dvh;
-        inline-size: 100vw;
-        inset: 0;
-        margin: 0;
-        max-block-size: none;
-        max-inline-size: none;
-        padding: 0;
-        position: fixed;
-      }
-
-      iframe {
-        background: transparent;
-        border: 0;
-        block-size: 100%;
-        color-scheme: normal;
-        display: block;
-        inline-size: 100%;
-      }
-    </style>`;
-    const iframe = this.surfaceDocument.createElement('iframe');
-    iframe.title = 'DaoYuan 点赞';
-    iframe.src = `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`;
-    iframe.setAttribute('sandbox', SANDBOX_TOKENS);
-    iframe.setAttribute('allow', 'storage-access');
-    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    iframe.addEventListener('error', () => {
-      this.failRuntime('iframe-load-failed', '点赞窗口加载失败。', true);
-    });
-    shadow.append(iframe);
-    (this.surfaceDocument.body ?? this.surfaceDocument.documentElement).append(host);
-    this.host = host;
-    this.frame = iframe;
-    this.setState('loading');
-    this.readyTimer = this.surfaceWindow.setTimeout(() => {
-      this.failRuntime('ready-timeout', '点赞窗口连接超时。', true);
-    }, DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
-    return true;
-  }
-
-  private readonly handleMessage = (event: MessageEvent<unknown>) => {
-    if (
-      event.origin !== this.appOrigin
-      || event.source !== this.frame?.contentWindow
-    ) return;
-    if (!isApplauseEmbedMessage(event.data)) {
-      const record = event.data as { source?: unknown } | null;
-      if (record?.source === 'daoyuan-applause-embed') {
-        this.failRuntime('protocol-error', '点赞窗口消息协议不兼容。', true);
-      }
-      return;
-    }
-    const message = event.data;
-    if (message.channelId !== this.channelId) return;
-    if (message.type === 'ready') {
-      if (this.state === 'ready') return;
-      this.clearReadyTimer();
-      this.setState('ready');
-      this.flushPending();
-      return;
-    }
-
-    const active = this.active;
-    if (
-      !active
-      || message.ownerId !== active.ownerId
-      || message.revision !== active.revision
-    ) return;
-    active.element.receiveRuntimeMessage(message);
-    if (message.type === 'surface') this.setSurface(message.payload.surface);
-    if (message.type === 'error') {
-      active.element.reportError(
-        'action',
-        message.payload.code,
-        message.payload.message,
-        true,
-      );
-    }
-  };
-
-  private setSurface(surface: ApplauseEmbedSurface): void {
-    const active = this.active;
-    if (!active) return;
-    const previous = active.surface;
-    active.surface = surface;
-    if (surface === 'closed') {
-      this.hideSurface();
-      if (previous !== 'closed') this.releaseActive(true);
-      return;
-    }
-    if (surface === 'auth' && previous !== 'auth') {
-      this.restoreFocusTo = active.element;
-    }
-    try {
-      this.host?.showPopover();
-    } catch {
-      this.failRuntime('unsupported-top-layer', '无法打开浏览器 top layer。', false);
-    }
-  }
-
-  private hideSurface(): void {
-    try {
-      this.host?.hidePopover();
-    } catch {
-      // A hidden manual popover is already in the requested state.
-    }
-  }
-
-  private sendOrQueue(message: ApplauseHostMessage): void {
-    if (this.state === 'ready') {
-      this.post(message);
-      return;
-    }
-    if (!this.pending) {
-      this.pending = { messages: [message], queuedAt: now() };
-      return;
-    }
-    if (message.type !== 'gesture') return;
-    const messages = this.pending.messages;
-    const last = messages.at(-1);
-    if (
-      message.payload.intent.kind === 'pointer-move'
-      && last?.type === 'gesture'
-      && last.payload.intent.kind === 'pointer-move'
-    ) {
-      messages[messages.length - 1] = message;
-      return;
-    }
-    if (messages.length < 4) messages.push(message);
-  }
-
-  private flushPending(): void {
-    const pending = this.pending;
-    this.pending = undefined;
-    if (!pending || !this.active) return;
-    const elapsed = Math.max(0, now() - pending.queuedAt);
-    for (const message of pending.messages) {
-      if (message.type === 'gesture') {
-        const intent = message.payload.intent;
-        if (intent.kind === 'pointer-start' || intent.kind === 'key-start') {
-          this.post({
-            ...message,
-            payload: {
-              ...message.payload,
-              intent: { ...intent, elapsedMs: intent.elapsedMs + elapsed },
-            },
-          });
-          continue;
-        }
-      }
-      this.post(message);
-    }
-  }
-
-  private post(message: ApplauseHostMessage): void {
-    this.frame?.contentWindow?.postMessage(message, this.appOrigin);
-  }
-
-  private readonly publishAnchor = () => {
-    const active = this.active;
-    if (!active || this.state !== 'ready') return;
-    this.post(createApplauseHostAnchorMessage(
-      this.channelId,
-      active.ownerId,
-      active.revision,
-      this.getAnchor(active.element),
-    ));
-  };
-
-  private getAnchor(element: DaoyuanApplauseElementPort): ApplauseEmbedAnchor {
-    return translateApplauseAnchor(
-      element.getAnchor(),
-      this.sourceWindow,
-      this.surfaceWindow,
-    );
-  }
-
-  private releaseActive(notifyFrame: boolean): void {
-    const active = this.active;
-    if (!active) return;
-    if (notifyFrame) {
-      this.post(createApplauseHostReleaseMessage(
-        this.channelId,
-        active.ownerId,
-        active.revision,
-      ));
-    }
-    this.pending = undefined;
-    this.active = undefined;
-    this.hideSurface();
-    this.syncBlockedState();
-    if (this.restoreFocusTo === active.element) {
-      this.restoreFocusTo = undefined;
-      active.element.restoreFocus();
-    }
-  }
-
-  private isActive(element: DaoyuanApplauseElementPort): boolean {
-    return this.active?.element === element
-      && this.active.revision === element.revision;
-  }
-
-  private syncBlockedState(): void {
-    for (const element of applauseElements) {
-      element.toggleAttribute(
-        'data-runtime-blocked',
-        Boolean(this.active && this.active.element !== element),
-      );
-    }
-  }
-
-  private setState(state: RuntimeState): void {
-    this.state = state;
-    for (const element of applauseElements) element.receiveRuntimeState(state);
-  }
-
-  private failRuntime(
-    code: string,
-    message: string,
-    retryable: boolean,
-  ): void {
-    this.clearReadyTimer();
-    this.releaseActive(false);
-    this.teardownFrame();
-    this.setState('error');
-    for (const element of applauseElements) {
-      element.reportError('runtime', code, message, retryable);
-    }
-  }
-
-  private teardownFrame(): void {
-    this.clearReadyTimer();
-    this.hideSurface();
-    this.frame?.remove();
-    this.host?.remove();
-    this.frame = undefined;
-    this.host = undefined;
-    this.pending = undefined;
-  }
-
-  private clearReadyTimer(): void {
-    if (this.readyTimer === undefined) return;
-    this.surfaceWindow.clearTimeout(this.readyTimer);
-    this.readyTimer = undefined;
-  }
-}
 
 export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): void {
   if (typeof HTMLElement === 'undefined' || typeof customElements === 'undefined') return;
   if (customElements.get(DAOYUAN_APPLAUSE_TAG)) return;
 
-  configuredAppOrigin ??= normalizeOrigin(findScriptAppOrigin() ?? DEFAULT_APP_ORIGIN)
-    ?? DEFAULT_APP_ORIGIN;
-  configuredSurfaceWindow ??= surfaceWindow;
-  runtime ??= new ApplauseRuntime(configuredAppOrigin, configuredSurfaceWindow);
+  const requestedOrigin = normalizeApplauseOrigin(
+    findScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
+  ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
+  const surfaceHost = getApplauseSurfaceRuntime(surfaceWindow)
+    ?? (surfaceWindow === window
+      ? installApplauseSurfaceRuntime(surfaceWindow, requestedOrigin)
+      : undefined);
+  if (!surfaceHost) {
+    throw new Error('DaoYuan applause surface runtime is not installed in the target window.');
+  }
+  if (surfaceHost.appOrigin !== requestedOrigin) {
+    throw new Error('Conflicting DaoYuan applause app origins in one component document.');
+  }
+  configuredAppOrigin ??= surfaceHost.appOrigin;
+  runtime ??= surfaceHost.runtime;
 
   class DaoyuanApplauseElement extends HTMLElement implements DaoyuanApplauseElementPort {
     static get observedAttributes(): string[] {
@@ -486,7 +67,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
 
     readonly ownerId = createId(12);
     revision = 0;
-    private config?: ElementConfig;
+    private config?: ApplauseElementConfig;
     private connected = false;
     private intersectionObserver?: IntersectionObserver;
     private readonly button: HTMLButtonElement;
@@ -571,7 +152,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       runtime?.retry();
     }
 
-    getConfig(): ElementConfig | undefined {
+    getConfig(): ApplauseElementConfig | undefined {
       return this.config;
     }
 
@@ -600,7 +181,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       if (this.isConnected && !this.button.disabled) this.button.focus({ preventScroll: true });
     }
 
-    receiveRuntimeState(state: RuntimeState): void {
+    receiveRuntimeState(state: ApplauseRuntimeState): void {
       if (!this.config && state !== 'error') return;
       this.dataset.state = state;
       if (state !== 'error') this.clearError();
@@ -638,7 +219,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     }
 
     reportError(
-      scope: ErrorScope,
+      scope: ApplauseErrorScope,
       code: string,
       message: string,
       retryable: boolean,
@@ -729,7 +310,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       runtime?.continueGesture(this, { kind: 'key-end', key: event.key });
     };
 
-    private eventConfig(): ElementConfig {
+    private eventConfig(): ApplauseElementConfig {
       return this.config ?? {
         characterId: Number(this.getAttribute('character-id')) || 0,
         label: this.getAttribute('aria-label')?.trim() || '点赞',
@@ -851,65 +432,7 @@ function rectArea(element: Element): number {
   return rect.width * rect.height;
 }
 
-export function translateApplauseAnchor(
-  anchor: ApplauseEmbedAnchor,
-  sourceWindow: Window,
-  surfaceWindow: Window,
-): ApplauseEmbedAnchor {
-  if (sourceWindow === surfaceWindow) return anchor;
-
-  let currentWindow = sourceWindow;
-  let leftOffset = 0;
-  let topOffset = 0;
-  const visited = new Set<Window>();
-
-  try {
-    while (currentWindow !== surfaceWindow && !visited.has(currentWindow)) {
-      visited.add(currentWindow);
-      const frameElement = currentWindow.frameElement;
-      if (!frameElement) return anchor;
-
-      const frameRect = frameElement.getBoundingClientRect();
-      leftOffset += frameRect.left + frameElement.clientLeft;
-      topOffset += frameRect.top + frameElement.clientTop;
-
-      const parentWindow = currentWindow.parent;
-      if (!parentWindow || parentWindow === currentWindow) return anchor;
-      currentWindow = parentWindow;
-    }
-  } catch {
-    return anchor;
-  }
-
-  if (currentWindow !== surfaceWindow) return anchor;
-  return {
-    ...anchor,
-    left: anchor.left + leftOffset,
-    top: anchor.top + topOffset,
-  };
-}
-
-function gestureStarts(intent: ApplauseEmbedGestureIntent): boolean {
-  return intent.kind === 'pointer-start' || intent.kind === 'key-start';
-}
-
-function toTarget(config: ElementConfig): ApplauseEmbedTarget {
-  return {
-    characterId: config.characterId,
-    label: config.label,
-    version: config.version,
-  };
-}
-
-function supportsTopLayer(surfaceWindow: Window): boolean {
-  const elementConstructor = (surfaceWindow as Window & {
-    HTMLElement?: typeof HTMLElement;
-  }).HTMLElement;
-  return typeof elementConstructor?.prototype.showPopover === 'function'
-    && typeof elementConstructor.prototype.hidePopover === 'function';
-}
-
-function runtimeState(): RuntimeState {
+function runtimeState(): ApplauseRuntimeState {
   return runtime?.getState() ?? 'idle';
 }
 
@@ -917,16 +440,10 @@ function findScriptAppOrigin(): string | undefined {
   return document.currentScript?.getAttribute('data-app-origin')
     ?? document.querySelector<HTMLScriptElement>('script[data-daoyuan-applause][data-app-origin]')
       ?.getAttribute('data-app-origin')
+    ?? document.querySelector<HTMLScriptElement>(
+      'script[data-daoyuan-applause-surface][data-app-origin]',
+    )?.getAttribute('data-app-origin')
     ?? undefined;
-}
-
-function normalizeOrigin(value: string): string | undefined {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function createId(bytesLength: number): string {
@@ -938,19 +455,26 @@ function createId(bytesLength: number): string {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2).padEnd(16, '0')}`;
 }
 
-function now(): number {
-  return typeof performance === 'undefined' ? Date.now() : performance.now();
-}
-
 async function boot(): Promise<void> {
+  const appOrigin = normalizeApplauseOrigin(
+    findScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
+  ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
+  const isSurfaceRuntime = new URL(import.meta.url).searchParams.has(
+    'daoyuan-applause-surface',
+  );
+  if (isSurfaceRuntime) {
+    installApplauseSurfaceRuntime(window, appOrigin);
+    return;
+  }
+
   const isLocalMode = document.currentScript?.hasAttribute('data-local-mode') === true
     || document.querySelector('script[data-daoyuan-applause][data-local-mode]') !== null;
   const parentWindow = findAccessibleParentTavernWindow(window);
 
   if (isLocalMode) {
-    // Local mode keeps the custom element in this document, but an accessible
-    // SillyTavern parent still owns the viewport-level surface. This matters
-    // for srcdoc message frames: fixed positioning cannot escape their iframe.
+    if (parentWindow) {
+      await ensureParentSurfaceRuntime(parentWindow, appOrigin);
+    }
     registerDaoyuanApplauseElement(parentWindow ?? window);
     return;
   }
@@ -959,12 +483,62 @@ async function boot(): Promise<void> {
     registerDaoyuanApplauseElement();
     return;
   }
-  const appOrigin = findScriptAppOrigin();
   await injectWindowModule(
     parentWindow,
     `import ${JSON.stringify(import.meta.url)};`,
-    { daoyuanApplause: '', ...(appOrigin ? { appOrigin } : {}) },
+    { appOrigin, daoyuanApplause: '' },
   );
 }
 
-void boot();
+async function ensureParentSurfaceRuntime(
+  parentWindow: Window,
+  appOrigin: string,
+): Promise<void> {
+  const existing = getApplauseSurfaceRuntime(parentWindow);
+  if (existing) {
+    if (existing.appOrigin !== appOrigin) {
+      throw new Error('Conflicting DaoYuan applause app origins in the Tavern surface.');
+    }
+    return;
+  }
+
+  const selector = 'script[data-daoyuan-applause-surface]';
+  if (!parentWindow.document.querySelector(selector)) {
+    const surfaceModuleUrl = new URL(import.meta.url);
+    surfaceModuleUrl.searchParams.set('daoyuan-applause-surface', '1');
+    await injectWindowModule(
+      parentWindow,
+      `import ${JSON.stringify(surfaceModuleUrl.href)};`,
+      { appOrigin, daoyuanApplauseSurface: '' },
+    );
+  }
+
+  await waitForParentSurfaceRuntime(parentWindow, appOrigin);
+}
+
+function waitForParentSurfaceRuntime(
+  parentWindow: Window,
+  appOrigin: string,
+): Promise<void> {
+  const timeoutAt = Date.now() + 4_000;
+  return new Promise((resolve, reject) => {
+    const inspect = () => {
+      const host = getApplauseSurfaceRuntime(parentWindow);
+      if (host) {
+        if (host.appOrigin === appOrigin) resolve();
+        else reject(new Error('Conflicting DaoYuan applause app origins in the Tavern surface.'));
+        return;
+      }
+      if (Date.now() >= timeoutAt) {
+        reject(new Error('Timed out while installing the DaoYuan applause surface runtime.'));
+        return;
+      }
+      window.setTimeout(inspect, 10);
+    };
+    inspect();
+  });
+}
+
+void boot().catch((error: unknown) => {
+  console.error('[daoyuan-applause] Failed to initialize.', error);
+});
