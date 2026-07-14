@@ -84,6 +84,42 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.hasAttribute('data-runtime-blocked')).toBe(false);
   });
 
+  it('keeps the primary pointer as gesture owner when another touch starts', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const channelId = getChannelId(iframe);
+    const postMessage = installFrameWindow(iframe).postMessage;
+    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
+    if (!surface) throw new Error('Expected native applause surface.');
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+
+    surface.dispatchEvent(pointerEvent('pointerdown', {
+      isPrimary: true,
+      pointerId: 11,
+      pointerType: 'touch',
+    }));
+    surface.dispatchEvent(pointerEvent('pointerdown', {
+      isPrimary: false,
+      pointerId: 12,
+      pointerType: 'touch',
+    }));
+    surface.dispatchEvent(pointerEvent('pointerup', {
+      isPrimary: true,
+      pointerId: 11,
+      pointerType: 'touch',
+    }));
+
+    const intents = postMessage.mock.calls
+      .map(([message]) => message as { payload?: { intent?: unknown }; type?: unknown })
+      .filter((message) => message.type === 'gesture')
+      .map((message) => message.payload?.intent);
+    expect(intents).toEqual([
+      expect.objectContaining({ kind: 'pointer-start', pointerId: 11 }),
+      { kind: 'pointer-end', pointerId: 11 },
+    ]);
+  });
+
   it('validates the shared channel and mirrors state and surfaces to the active owner', () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" aria-label="为 林若悠 点赞">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
@@ -265,7 +301,13 @@ function installFrameWindow(iframe: HTMLIFrameElement): { postMessage: jest.Mock
 
 function pointerEvent(
   type: string,
-  init: { clientX?: number; clientY?: number } = {},
+  init: {
+    clientX?: number;
+    clientY?: number;
+    isPrimary?: boolean;
+    pointerId?: number;
+    pointerType?: string;
+  } = {},
 ): PointerEvent {
   const event = new MouseEvent(type, {
     bubbles: true,
@@ -275,8 +317,9 @@ function pointerEvent(
     clientY: init.clientY ?? 0,
   }) as PointerEvent;
   Object.defineProperties(event, {
-    pointerId: { value: 1 },
-    pointerType: { value: 'mouse' },
+    isPrimary: { value: init.isPrimary ?? true },
+    pointerId: { value: init.pointerId ?? 1 },
+    pointerType: { value: init.pointerType ?? 'mouse' },
   });
   return event;
 }
