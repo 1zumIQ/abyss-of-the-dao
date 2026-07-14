@@ -51,6 +51,10 @@ type PendingGesture = {
   messages: ApplauseHostMessage[];
   queuedAt: number;
 };
+type CapturedPointerGesture = {
+  owner: DaoyuanApplauseElementPort;
+  pointerId: number;
+};
 
 interface PopoverHost extends HTMLDivElement {
   hidePopover(): void;
@@ -728,16 +732,14 @@ export function registerDaoyuanApplauseElement(): void {
 function installCaptureCoordinator(): void {
   if (captureCoordinatorInstalled) return;
   captureCoordinatorInstalled = true;
-  let pointerOwner: DaoyuanApplauseElementPort | undefined;
-  let pointerId: number | undefined;
+  let capturedPointer: CapturedPointerGesture | undefined;
 
   document.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || event.defaultPrevented) return;
+    if (!isPrimaryPointerStart(event)) return;
     const element = resolveApplauseTarget(event);
     if (!element || element.isInteractionDisabled()) return;
     suppressHostInteraction(event);
-    pointerOwner = element;
-    pointerId = event.pointerId;
+    capturedPointer = { owner: element, pointerId: event.pointerId };
     element.restoreFocus();
     runtime?.beginGesture(element, {
       kind: 'pointer-start',
@@ -750,9 +752,10 @@ function installCaptureCoordinator(): void {
   }, true);
 
   document.addEventListener('pointermove', (event) => {
-    if (!pointerOwner || event.pointerId !== pointerId) return;
+    const captured = capturedPointer;
+    if (!captured || event.pointerId !== captured.pointerId) return;
     suppressHostInteraction(event);
-    runtime?.continueGesture(pointerOwner, {
+    runtime?.continueGesture(captured.owner, {
       kind: 'pointer-move',
       clientX: event.clientX,
       clientY: event.clientY,
@@ -761,13 +764,13 @@ function installCaptureCoordinator(): void {
   }, true);
 
   const finishPointer = (event: PointerEvent, cancelled: boolean) => {
-    if (!pointerOwner || event.pointerId !== pointerId) return;
+    const captured = capturedPointer;
+    if (!captured || event.pointerId !== captured.pointerId) return;
     suppressHostInteraction(event);
-    runtime?.continueGesture(pointerOwner, cancelled
+    capturedPointer = undefined;
+    runtime?.continueGesture(captured.owner, cancelled
       ? { kind: 'pointer-cancel', pointerId: event.pointerId }
       : { kind: 'pointer-end', pointerId: event.pointerId });
-    pointerOwner = undefined;
-    pointerId = undefined;
   };
   document.addEventListener('pointerup', (event) => finishPointer(event, false), true);
   document.addEventListener('pointercancel', (event) => finishPointer(event, true), true);
@@ -775,6 +778,12 @@ function installCaptureCoordinator(): void {
     if (!resolveApplauseTarget(event)) return;
     suppressHostInteraction(event);
   }, true);
+}
+
+function isPrimaryPointerStart(event: PointerEvent): boolean {
+  return event.button === 0
+    && event.isPrimary !== false
+    && !event.defaultPrevented;
 }
 
 function resolveApplauseTarget(event: MouseEvent): DaoyuanApplauseElementPort | undefined {
