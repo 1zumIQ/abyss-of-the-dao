@@ -274,15 +274,17 @@ html:has(.c-applause-embed) body {
   position: fixed;
 }
 
-.c-applause-embed__anchor {
+.c-applause-embed__continuation-trigger {
   appearance: none;
   background: transparent;
   border: 0;
+  cursor: pointer;
   margin: 0;
   opacity: 0;
   padding: 0;
-  pointer-events: none;
   position: fixed;
+  touch-action: none;
+  user-select: none;
 }
 
 .c-embed-modal-root {

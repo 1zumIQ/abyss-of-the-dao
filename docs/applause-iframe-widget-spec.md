@@ -10,8 +10,8 @@ V2 必须满足以下不变量：
 
 - iframe 是文档级单例，不属于任何一个组件实例。
 - iframe 的尺寸始终是完整可视视口；父级 `overflow`、`transform`、尺寸和层叠上下文不得影响它。
-- iframe 只显示 Feedback Popover、Auth Modal 和空白关闭面，不充当透明点赞按钮。
-- `<daoyuan-applause>` Shadow DOM 内的原生 button 是唯一输入入口。
+- iframe 只显示 Feedback Popover、Auth Modal、空白关闭面和当前 owner 的 continuation trigger，不复制完整宿主按钮。
+- `<daoyuan-applause>` Shadow DOM 内的原生 button 是 surface 关闭时的输入入口；Feedback 打开后，iframe 内同位置的 continuation trigger 接续指针输入。
 - 任意时刻只有一个 active owner 和一个互斥 surface。
 - 不支持浏览器 top layer 时失败关闭，不回退到祖先内部的 fixed iframe。
 
@@ -116,6 +116,14 @@ V2 删除实例级 `app-origin` 和 `loading`。共享运行时自行管理加�
 - `disabled`、不可见或离开有效视口的实例不参与仲裁；
 - 键盘 Enter、Space 和 Escape 由 Shadow DOM 原生 button 处理。
 
+Feedback 打开后，全屏 iframe 会覆盖宿主按钮。iframe 必须在当前 owner 的 anchor rect
+渲染一个透明、不可 Tab 聚焦的原生 button，并直接复用同一个长按 handlers：
+
+- anchor rect 内的短按继续点赞，并刷新 Feedback；
+- anchor rect 内按住继续长按，不关闭 surface；
+- anchor rect 以外才属于空白关闭面；
+- 这是 iframe 内部的输入接续，不向宿主页穿透或合成事件。
+
 宿主只发送标准化输入：
 
 ```text
@@ -156,7 +164,7 @@ data-surface="closed|feedback|auth"
 - `feedback` 锚定 owner 当前 viewport rect，iframe 内负责碰撞检测和上下翻转；
 - 滚动、布局变化和父级动画期间按需同步 anchor，但 anchor 不参与 iframe 尺寸；
 - `auth` 使用完整视口居中布局，不依赖 anchor；
-- 点击 iframe 空白或按 Escape 关闭当前 surface，关闭动作不穿透宿主页；
+- 点击 iframe 空白或按 Escape 关闭当前 surface，关闭动作不穿透宿主页；当前 owner 的 anchor rect 不属于空白；
 - 空白关闭必须由 iframe 内新一轮 `pointerdown` 发起，不得消费打开 surface 的宿主手势尾部 `click`；
 - `feedback` 关闭只结束展示，已接受的写入继续结算；
 - `auth` 关闭取消未授权意图，不在登录后自动补发；
@@ -255,7 +263,8 @@ Storage Access 不依赖父页面点击转移用户激活。需要授权时，�
 - 带 `overflow: hidden`、hover transform 和嵌套 stacking context 的父组件不能改变 iframe 全屏尺寸。
 - 父级卡片跳转、拖拽和装饰层不能吞掉点赞区域输入。
 - 独立 Dialog、Popover 和遮罩覆盖时不会发生隐形点赞劫持。
-- Feedback 空白点击关闭且不穿透；Auth 登录、Storage Access 和 popup 流程可用。
+- Feedback 打开后可在原按钮位置继续短按或长按；其余空白点击关闭且不穿透。
+- Auth 登录、Storage Access 和 popup 流程可用。
 - 短按、键盘、长按、首次 lazy auth、额度结算和旧 revision 拒绝均有回归测试。
 - 多实例页面只有一个 iframe，并且只有一个 active owner。
 - 真实 SillyTavern / JS-Slash-Runner fixture 与普通 HTTPS fixture 均通过。

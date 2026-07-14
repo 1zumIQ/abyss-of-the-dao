@@ -154,6 +154,75 @@ describe('ApplauseEmbedClient', () => {
     ))).toEqual(['feedback']);
 
     postMessage.mockClear();
+    const continuationTrigger = document.querySelector(
+      '[data-daoyuan-applause-continuation-trigger]',
+    );
+    expect(continuationTrigger).toBeInTheDocument();
+    expect(continuationTrigger).not.toBeDisabled();
+
+    fireEvent.pointerDown(continuationTrigger as Element, {
+      button: 0,
+      clientX: 56,
+      clientY: 96,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(continuationTrigger as Element, {
+      button: 0,
+      clientX: 56,
+      clientY: 96,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: 'mouse',
+    });
+
+    await waitFor(() => {
+      expect(postMessage.mock.calls.filter(([message]) => (
+        (message as ApplauseEmbedMessage).type === 'action'
+      ))).toHaveLength(1);
+    });
+    expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+      .toBeInTheDocument();
+    expect(postMessage.mock.calls.some(([message]) => (
+      (message as ApplauseEmbedMessage).type === 'surface'
+      && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+    ))).toBe(false);
+
+    postMessage.mockClear();
+    fireEvent.pointerDown(continuationTrigger as Element, {
+      button: 0,
+      clientX: 56,
+      clientY: 96,
+      isPrimary: true,
+      pointerId: 3,
+      pointerType: 'mouse',
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    await waitFor(() => {
+      expect(postMessage.mock.calls.some(([message]) => (
+        (message as ApplauseEmbedMessage).type === 'action'
+        && (message as Extract<ApplauseEmbedMessage, { type: 'action' }>).payload.continuous
+      ))).toBe(true);
+    });
+    fireEvent.pointerUp(continuationTrigger as Element, {
+      button: 0,
+      clientX: 56,
+      clientY: 96,
+      isPrimary: true,
+      pointerId: 3,
+      pointerType: 'mouse',
+    });
+    expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+      .toBeInTheDocument();
+    expect(postMessage.mock.calls.some(([message]) => (
+      (message as ApplauseEmbedMessage).type === 'surface'
+      && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+    ))).toBe(false);
+
+    postMessage.mockClear();
     const backdrop = document.querySelector('[data-daoyuan-applause-backdrop]');
     expect(backdrop).toBeInTheDocument();
 

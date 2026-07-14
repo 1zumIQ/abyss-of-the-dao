@@ -286,26 +286,23 @@ export function ApplauseEmbedClient() {
     ));
   }, [channelId, clearQueuedGesture, publishForActive]);
 
-  const renderTrigger = useCallback((state: ApplauseTriggerRenderState) => {
-    const current = activeRef.current;
-    const anchorStyle = current ? {
-      blockSize: `${current.anchor.height}px`,
-      inlineSize: `${current.anchor.width}px`,
-      insetBlockStart: `${current.anchor.top}px`,
-      insetInlineStart: `${current.anchor.left}px`,
-    } satisfies CSSProperties : undefined;
+  const renderTrigger = useCallback(({
+    disabled,
+    handlers,
+    ownerId,
+    triggerRef,
+  }: ApplauseTriggerRenderState) => {
     return (
-      <button
-        ref={state.triggerRef}
-        type="button"
-        className="c-applause-embed__anchor"
-        style={anchorStyle}
-        tabIndex={-1}
-        aria-hidden="true"
-        data-applause-feedback-trigger={state.ownerId}
+      <ApplauseContinuationTrigger
+        anchor={activeRef.current?.anchor}
+        disabled={disabled}
+        enabled={surface === 'feedback'}
+        handlers={handlers}
+        ownerId={ownerId}
+        triggerRef={triggerRef}
       />
     );
-  }, []);
+  }, [surface]);
 
   if (!channelId) return null;
 
@@ -337,6 +334,44 @@ function ApplauseSurfaceBackdrop({ onDismiss }: { onDismiss: () => void }) {
       data-daoyuan-applause-backdrop=""
       aria-hidden="true"
       onPointerDown={onDismiss}
+    />
+  );
+}
+
+function ApplauseContinuationTrigger({
+  anchor,
+  disabled,
+  enabled,
+  handlers,
+  ownerId,
+  triggerRef,
+}: {
+  anchor: ApplauseEmbedAnchor | undefined;
+  disabled: boolean;
+  enabled: boolean;
+  handlers: ApplauseTriggerRenderState['handlers'];
+  ownerId: string;
+  triggerRef: ApplauseTriggerRenderState['triggerRef'];
+}) {
+  const style = anchor ? {
+    blockSize: `${anchor.height}px`,
+    inlineSize: `${anchor.width}px`,
+    insetBlockStart: `${anchor.top}px`,
+    insetInlineStart: `${anchor.left}px`,
+  } satisfies CSSProperties : undefined;
+
+  return (
+    <button
+      {...handlers}
+      ref={triggerRef}
+      type="button"
+      className="c-applause-embed__continuation-trigger"
+      style={style}
+      disabled={!enabled || disabled}
+      tabIndex={-1}
+      aria-hidden="true"
+      data-applause-feedback-trigger={ownerId}
+      data-daoyuan-applause-continuation-trigger=""
     />
   );
 }
