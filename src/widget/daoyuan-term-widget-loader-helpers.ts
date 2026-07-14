@@ -45,12 +45,19 @@ export function installTavernBridge(parentWindow: Window, bridge: TavernBridge |
 
 export function findAccessibleParentTavernWindow(currentWindow: Window): Window | undefined {
   try {
-    const parentWindow = currentWindow.parent;
-    if (!parentWindow || parentWindow === currentWindow) {
-      return undefined;
+    let parentWindow = currentWindow.parent;
+    const visited = new Set<Window>();
+
+    while (parentWindow && parentWindow !== currentWindow && !visited.has(parentWindow)) {
+      visited.add(parentWindow);
+      if (parentWindow.document?.querySelector('#chat')) return parentWindow;
+
+      const nextWindow = parentWindow.parent;
+      if (!nextWindow || nextWindow === parentWindow) return undefined;
+      parentWindow = nextWindow;
     }
 
-    return parentWindow.document?.querySelector('#chat') ? parentWindow : undefined;
+    return undefined;
   } catch {
     return undefined;
   }

@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from 'react';
 import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
+import { APPLAUSE_SURFACE_DISMISS_EVENT } from '../applause/auth-events';
 import {
   createApplauseEmbedActionMessage,
   createApplauseEmbedReadyMessage,
@@ -223,6 +224,7 @@ export function ApplauseEmbedClient() {
       }
     };
     syncAuthSurface();
+    const onSurfaceDismiss = () => dismissSurface();
     const observer = new MutationObserver(syncAuthSurface);
     observer.observe(document.body, {
       attributes: true,
@@ -230,11 +232,13 @@ export function ApplauseEmbedClient() {
       childList: true,
       subtree: true,
     });
+    document.addEventListener(APPLAUSE_SURFACE_DISMISS_EVENT, onSurfaceDismiss);
     return () => {
       observer.disconnect();
+      document.removeEventListener(APPLAUSE_SURFACE_DISMISS_EVENT, onSurfaceDismiss);
       delete document.documentElement.dataset.embed;
     };
-  }, [publishSurface]);
+  }, [dismissSurface, publishSurface]);
 
   const handleControllerChange = useCallback((controller: ApplauseGestureController | null) => {
     controllerRef.current = controller ?? undefined;

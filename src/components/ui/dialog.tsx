@@ -32,7 +32,7 @@ function DialogContent({
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay onClick={onBackdropClick} />
+      <DialogOverlay onPointerDown={onBackdropClick} />
       <DialogPrimitive.Content className={cn('c-auth-dialog__content', className)} {...props}>
         {children}
         {showCloseButton ? (
