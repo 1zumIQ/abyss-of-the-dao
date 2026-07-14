@@ -31,7 +31,7 @@ Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data
 
 同一页面只加载一个可信 origin。`data-app-origin` 不能写在组件实例上。
 
-`data-local-mode` 用于指定组件在当前文档注册。默认情况下，脚本在可识别的 SillyTavern 子 frame 中会把运行时注册到宿主窗口；在 `srcdoc`、嵌套 iframe 或其他独立文档中，需要让组件留在当前文档时设置此属性。
+`data-local-mode` 用于指定组件在当前文档注册。若当前文档能访问 SillyTavern 宿主窗口，共享 surface 仍会提升到宿主窗口，以覆盖宿主完整可视区域；组件的 anchor 会自动转换为宿主视口坐标。在无法访问宿主的独立文档中，surface 才留在当前文档。
 
 嵌套文档中的配置示例：
 
@@ -44,7 +44,7 @@ Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data
 ></script>
 ```
 
-该属性只影响注册位置。iframe 的 DaoYuan origin 由脚本级 `data-app-origin` 单独决定，未设置时使用默认生产 origin。
+该属性只影响组件注册位置，不改变 surface owner。iframe 的 DaoYuan origin 由脚本级 `data-app-origin` 单独决定，未设置时使用默认生产 origin。
 
 ### 放置组件
 
