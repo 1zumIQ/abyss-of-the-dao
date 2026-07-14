@@ -40,16 +40,28 @@ Shadow DOM 结构语义等价于：
 
 slot 只能包含普通视觉内容，不得嵌套 `<button>`、`<a>` 或其他交互控件。
 
-### 文档级协调器
+### 组件文档协调器
 
-同一 `Document` 只有一个协调器，负责：
+每个包含 `<daoyuan-applause>` 的 `Document` 只有一个输入协调器，负责：
 
 - 所有实例的注册、注销和配置 revision；
 - 视口附近预热和首次交互强制加载；
-- 唯一 active owner、指针捕获与父组件事件仲裁；
-- 唯一共享 iframe、ready timeout、重试和销毁；
-- anchor rect 更新、top-layer 打开/关闭和焦点恢复；
+- 指针捕获、键盘输入与父组件事件仲裁；
+- 将实例局部 anchor 和标准化手势交给 surface runtime；
+- 镜像 surface runtime 返回的状态并派发公开事件。
+
+### Surface runtime
+
+surface owner 文档只有一个 runtime。普通页面中它与组件协调器位于同一 window；可访问的
+SillyTavern `srcdoc` 中，它必须安装并执行于 Tavern 父 window 的 JavaScript realm，负责：
+
+- 唯一 active owner、唯一共享 iframe、ready timeout、重试和销毁；
+- 将组件局部 anchor 与 pointer 坐标转换为 surface owner 视口坐标；
+- top-layer 打开、关闭、焦点恢复和祖先 window 的 scroll/resize 同步；
 - 严格的 `postMessage` source、origin、channel、owner 和 revision 校验。
+
+发送给共享 iframe 的最终 `postMessage` 必须由 surface owner realm 执行，使 iframe 收到的
+`event.source` 恒等于其 `window.parent`。不得通过放宽 source 校验兼容嵌套状态栏。
 
 第一位开始有效手势的实例获得 owner lock。其他实例临时设置 `data-runtime-blocked`，但不得把该状态伪装为额度意义上的 `data-disabled`。owner 完成、取消、报错或断开后释放 lock。
 
@@ -87,7 +99,7 @@ iframe 预热时保持隐藏；只有 `feedback` 或 `auth` surface 打开时才
 
 重复加载脚本且 origin 冲突时拒绝后来的配置。组件实例不得覆盖 origin。
 
-`data-local-mode` 是当前文档注册选项：在 `srcdoc`、嵌套 iframe 或其他独立文档中，设置后脚本在当前 `window` 注册。若该文档能访问 SillyTavern 宿主窗口，共享 surface 仍提升到宿主窗口，并把组件 anchor 转换为宿主视口坐标；无法访问宿主时才回退到当前文档。该选项不改变 iframe 的 DaoYuan origin，origin 由 `data-app-origin` 单独决定。
+`data-local-mode` 是当前文档注册选项：在 `srcdoc`、嵌套 iframe 或其他独立文档中，设置后脚本在当前 `window` 注册 Web Component。若该文档能访问 SillyTavern 宿主窗口，脚本会自行在宿主 realm 安装唯一 surface runtime；共享 surface 提升到宿主窗口，并把组件 anchor 与 pointer 坐标转换为宿主视口坐标。无法访问宿主时才在当前文档安装 runtime。该选项不改变 iframe 的 DaoYuan origin，origin 由 `data-app-origin` 单独决定。
 
 ### 实例属性
 
