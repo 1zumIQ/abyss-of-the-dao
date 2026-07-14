@@ -1,10 +1,14 @@
 # DaoYuan Applause Web Component
 
-`<daoyuan-applause>` 是可嵌入第三方 HTTPS 页面和 Web App 的无头点赞按钮。宿主页控制按钮外观；DaoYuan 的共享 iframe 负责登录、额度、点赞写入、反馈 Popover 和认证 Modal。
+`<daoyuan-applause>` 是给第三方 HTTPS 页面使用的点赞按钮。宿主页面只负责按钮外观；登录、额度、写入和反馈 UI 由 DaoYuan 共享 iframe 处理。
 
-## 快速开始
+更完整的 iframe、消息协议和安全约束见 [`applause-iframe-widget-spec.md`](./applause-iframe-widget-spec.md)。
 
-### 加载脚本
+## 1. 接入
+
+### 加载一次脚本
+
+生产环境：
 
 ```html
 <script
@@ -14,7 +18,7 @@
 ></script>
 ```
 
-Preview 可以在脚本上设置一次文档级 origin：
+Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data-app-origin`：
 
 ```html
 <script
@@ -25,7 +29,7 @@ Preview 可以在脚本上设置一次文档级 origin：
 ></script>
 ```
 
-`app-origin` 不能写在组件实例上。同一页面重复加载不同 origin 的脚本会被拒绝。
+同一页面只加载一个可信 origin。`data-app-origin` 不能写在组件实例上。
 
 ### 放置组件
 
@@ -40,9 +44,25 @@ Preview 可以在脚本上设置一次文档级 origin：
 </daoyuan-applause>
 ```
 
-`character-id` 必须是角色数字 ID。slot 只放普通视觉内容，不要嵌套 `<button>`、`<a>` 或其他交互控件；组件 Shadow DOM 已提供唯一的原生 button。
+- `character-id` 必须是正整数角色 ID。
+- slot 只放视觉内容，不要放 `<button>`、`<a>` 或其他交互元素。
+- 页面可以放多个组件，但它们共享一个 iframe，同一时间只有一个组件处理点赞。
 
-### 定义外观
+## 2. 属性与样式
+
+| 属性 | 默认值 | 用途 |
+| --- | --- | --- |
+| `character-id` | 必填 | 角色数字 ID |
+| `version` | 当前默认版本 | 角色版本；非法值会报告 `invalid-version` |
+| `aria-label` | `点赞` | 内部原生 button 的可访问名称 |
+| `disabled` | 未设置 | 禁用当前组件，不加载、不抢占宿主事件、不发送点赞 |
+
+公开的 style parts 只有：
+
+- `::part(surface)`：内部原生 button；
+- `::part(visual)`：slot 的视觉包装层。
+
+共享 iframe 不属于组件样式 API，宿主 CSS 不应尝试修改它。
 
 ```css
 .c-demo-applause {
@@ -84,120 +104,77 @@ Preview 可以在脚本上设置一次文档级 origin：
 }
 ```
 
-公开 style parts 只有：
+常用只读状态：
 
-- `::part(surface)`：原生 button；
-- `::part(visual)`：slot 的视觉包装层。
-
-共享全屏 iframe 完全封装，不能由宿主页通过 CSS 修改。
-
-## 属性
-
-| 属性 | 默认值 | 说明 |
-| --- | --- | --- |
-| `character-id` | 无 | 必填，纯数字角色 ID |
-| `version` | 当前默认版本 | 显式非法值会进入实例错误，不会静默回退 |
-| `aria-label` | `点赞` | Shadow DOM button 的可访问名称 |
-| `disabled` | 未设置 | 禁用按钮；不加载、不抢占父级事件、不发送操作 |
-
-V2 不支持实例级 `app-origin` 或 `loading`。
-
-## 状态
-
-| 属性 | 说明 |
+| 状态 | 含义 |
 | --- | --- |
 | `data-state="idle|loading|ready|error"` | 共享运行时生命周期 |
-| `data-hold-state="idle|arming|active|complete"` | 当前手势阶段 |
-| `data-surface="closed|feedback|auth"` | 当前互斥 UI surface |
+| `data-hold-state="idle|arming|active|complete"` | 当前按压阶段 |
+| `data-surface="closed|feedback|auth"` | 当前 iframe UI |
 | `data-busy` | 正在初始化、认证或提交 |
-| `data-disabled` | DaoYuan 运行时当前不可写 |
-| `data-runtime-blocked` | 另一个组件正在占用共享运行时 |
-| `data-error-code` | 稳定错误码 |
-| `data-error-scope="runtime|instance|action"` | 错误归属 |
-| `data-retryable` | 运行时错误可由 `retry()` 重建 |
+| `data-disabled` | 当前不可写（例如额度或认证状态） |
+| `data-runtime-blocked` | 另一个组件正在使用共享 iframe |
 
-`disabled` 是接入方控制的属性；`data-disabled` 是只读运行时状态。不要通过手工修改 `data-*` 绕过服务端权限或额度校验。
+不要手工修改 `data-*` 状态来绕过权限或额度校验。
 
-## 事件
+## 3. 事件
 
-所有事件从当前 `<daoyuan-applause>` 冒泡，并设置 `composed: true`。
+事件从 `<daoyuan-applause>` 冒泡，并设置 `composed: true`：
 
-| 事件 | `event.detail` |
+| 事件 | 重点字段 |
 | --- | --- |
 | `daoyuan-applause-ready` | `appOrigin`、`characterId`、`version` |
-| `daoyuan-applause-state-change` | `busy`、`disabled`、`holdState` 和配置字段 |
-| `daoyuan-applause-action` | `count`、`continuous` 和配置字段 |
-| `daoyuan-applause-surface-change` | `surface` 和配置字段 |
-| `daoyuan-applause-error` | `scope`、`code`、`message`、`retryable` 和配置字段 |
+| `daoyuan-applause-state-change` | `busy`、`disabled`、`holdState` |
+| `daoyuan-applause-action` | `count`、`continuous` |
+| `daoyuan-applause-surface-change` | `surface`：`closed`、`feedback`、`auth` |
+| `daoyuan-applause-error` | `scope`、`code`、`message`、`retryable` |
 
 ```js
 const applause = document.querySelector('daoyuan-applause');
+const retryButton = document.querySelector('[data-applause-retry]');
 
 applause?.addEventListener('daoyuan-applause-action', (event) => {
-  console.log(event.detail.count, event.detail.continuous);
+  console.log('accepted applause:', event.detail.count);
 });
 
-applause?.addEventListener('daoyuan-applause-surface-change', (event) => {
-  console.log(event.detail.surface);
-});
-```
-
-V2 不再派发旧的 feedback/overlay change 事件。
-
-## 交互行为
-
-- 短按点赞，按住约 `0.4s` 后进入连续点赞；Enter 和 Space 具有相同行为。
-- 点赞区域对父级卡片点击、拖拽和装饰层拥有交互优先权。
-- 独立 Dialog、Popover 或遮罩真实覆盖时，覆盖层优先，不会触发隐形点赞。
-- Feedback 在 DaoYuan 全屏 iframe 内锚定按钮显示；popover 打开后仍可在原按钮位置继续短按或长按。原按钮范围之外的新一轮空白指针操作或 Escape 才会关闭，事件不会穿透宿主页。
-- 全屏 iframe 保持透明；runtime 会统一 iframe 元素与内部文档的 color scheme，暗色宿主也不会出现白色整屏背景。
-- Auth Modal 在 iframe 内居中；Discord 登录按钮负责 Storage Access 和 OAuth popup。
-- 登录前触发的点赞不会在登录成功后自动补发。
-- 同一页面所有组件共享一个 iframe，任意时刻只有一个组件可以操作。
-
-父组件的 `overflow`、`transform`、hover animation 和普通 `z-index` 不会改变 iframe 的视口尺寸。
-
-## 错误与重试
-
-```js
 applause?.addEventListener('daoyuan-applause-error', (event) => {
-  if (event.detail.retryable) {
-    document.querySelector('[data-applause-retry]')?.addEventListener(
-      'click',
-      () => applause.retry(),
-      { once: true },
-    );
-  }
+  if (retryButton) retryButton.hidden = !event.detail.retryable;
+});
+
+retryButton?.addEventListener('click', () => {
+  applause?.retry();
 });
 ```
 
-| code | scope | 说明 |
-| --- | --- | --- |
-| `unsupported-top-layer` | `runtime` | 浏览器不支持所需 top-layer 能力 |
-| `missing-character-id` | `instance` | 缺少角色 ID |
-| `invalid-character-id` | `instance` | 角色 ID 格式非法 |
-| `invalid-version` | `instance` | 显式版本不受支持 |
-| `iframe-load-failed` | `runtime` | 共享 iframe 加载失败 |
-| `ready-timeout` | `runtime` | 共享运行时未按时 ready |
-| `protocol-error` | `runtime` | 消息协议不兼容 |
-| `action-error` | `action` | 当前操作失败 |
+## 4. 交互边界
 
-实例配置错误只能通过修正属性恢复。`retry()` 只重建共享运行时，不重复旧操作。
+- 短按提交一次点赞；按住约 `0.4s` 后进入连续点赞。Enter 和 Space 同样支持。
+- 组件会在 capture 阶段保护自己的按钮区域，父级卡片点击、拖拽和装饰层不能吞掉点赞输入。
+- Feedback 打开后，透明 iframe 覆盖完整可视视口，但仍在原按钮位置提供同一个短按/长按入口；不会关闭反馈，也不会把事件穿透回宿主页面。
+- 只有在按钮锚点之外开始的新一轮空白 `pointerdown`，或按 Escape，才会关闭当前 iframe UI。
+- iframe 保持透明，并与宿主同步正常 `color-scheme`；宿主的 `overflow`、`transform`、hover 动画和普通 `z-index` 不会裁剪或改变其视口大小。
+- Auth Modal 在 iframe 内居中。Discord 登录按钮负责 Storage Access 和 OAuth popup；登录前未提交的点赞不会自动补发。
 
-## 隐私与浏览器要求
+## 5. 接入要求与排错
 
-- 宿主页不会取得 DaoYuan cookie、Discord OAuth token、session key 或用户身份标识。
-- iframe sandbox 保留 Storage Access、popup 和 popup escape 所需能力。
-- 浏览器必须支持 Popover/top layer；不支持时组件失败关闭，不提供会重新受到父级裁剪的 fixed fallback。
-- CSP 必须允许 DaoYuan 脚本、iframe 和 Discord 登录所需 popup。
-- 旧 WebView 不属于 V2 的保证范围。
+- 宿主页面必须是 HTTPS（本地开发可使用 `http://localhost`）。
+- CSP 需要允许 DaoYuan 脚本、`/embed/applause` iframe 和 Discord 登录 popup。
+- 浏览器需要支持 Popover/top layer；不支持时组件报告 `unsupported-top-layer`，不会退回到容易被父级裁剪的 fixed iframe。
+- 宿主页不会取得 DaoYuan cookie、OAuth token、session key 或账户标识。
 
-## 上线自检
+常见错误：
 
-- 页面只配置一个可信 `app-origin`。
-- 每个组件都有数字 `character-id`，显式 `version` 合法。
-- slot 内没有交互元素。
-- 宿主为 `surface`、focus、busy、disabled 和 blocked 状态定义了外观。
-- 在真实目标页面验证父级卡片点击、拖拽、`overflow: hidden` 和 hover transform。
-- 验证 Feedback 打开后的连续短按、长按与空白关闭，以及 Auth 登录、Storage Access 和 OAuth popup。
-- 网络或 CSP 失败时提供清晰的错误提示和用户触发的重试入口。
+| code | 处理 |
+| --- | --- |
+| `missing-character-id` / `invalid-character-id` | 修正组件属性 |
+| `invalid-version` | 使用受支持的版本 key |
+| `iframe-load-failed` / `ready-timeout` / `protocol-error` | 检查 origin、CSP、网络后调用 `retry()` |
+| `action-error` | 展示操作失败提示，等待用户再次操作 |
+
+## 6. 上线前检查
+
+- 每页只加载一个生产或 Preview origin。
+- 每个实例都有合法 `character-id`，slot 内没有交互元素。
+- 已定义 focus、busy、disabled 和 blocked 状态的外观。
+- 在真实宿主页面验证 `overflow: hidden`、hover transform、父级点击层，以及 Feedback 打开后的再次短按、长按和空白关闭。
+- 验证 Discord 登录、Storage Access、OAuth popup，以及网络/CSP 失败时的重试入口。

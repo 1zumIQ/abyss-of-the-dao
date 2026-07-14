@@ -10,6 +10,8 @@
 
 ## 当前架构与规范
 
+- [DaoYuan Applause 第三方接入](./docs/daoyuan-applause.md)：脚本、组件属性、样式、事件和交互边界。
+- [DaoYuan Applause iframe Widget 规范](./docs/applause-iframe-widget-spec.md)：共享 iframe 的架构、安全和消息协议事实源。
 - [Gallery 发现与综合排序架构](./docs/gallery-ordering-architecture.md)：当前排序管线、稳定随机、热榜首行、SSR/虚拟化和排障入口。
 - [人物点赞与热度统计 V1 规格](./docs/applause-counter-spec.md)：applause 与 Gallery 热度能力的产品和跨栈事实源。
 - [人物点赞 V1 运维与本地验证](./docs/applause-counter-operations.md)：环境变量、Redis provider、WAF、Preview 和发布验证。

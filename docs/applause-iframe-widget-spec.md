@@ -1,6 +1,6 @@
 # 第三方点赞 iframe Widget 规范
 
-> 面向第三方的安装与使用说明见 [`daoyuan-applause.md`](./daoyuan-applause.md)。本文是架构、安全、消息和运行时行为的事实源。
+> 第三方只需要阅读 [`daoyuan-applause.md`](./daoyuan-applause.md)。本文面向维护者，记录共享 iframe 的架构、安全、消息和运行时行为事实源。
 
 ## 目标与不变量
 
