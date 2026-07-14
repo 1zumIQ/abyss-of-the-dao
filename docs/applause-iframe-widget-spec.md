@@ -87,6 +87,8 @@ iframe 预热时保持隐藏；只有 `feedback` 或 `auth` surface 打开时才
 
 重复加载脚本且 origin 冲突时拒绝后来的配置。组件实例不得覆盖 origin。
 
+`data-local-mode` 是当前文档注册选项：在 `srcdoc`、嵌套 iframe 或其他独立文档中，设置后脚本在当前 `window` 注册。该选项只影响注册位置；iframe 的 DaoYuan origin 由 `data-app-origin` 单独决定。
+
 ### 实例属性
 
 | 属性 | 必填 | 说明 |
