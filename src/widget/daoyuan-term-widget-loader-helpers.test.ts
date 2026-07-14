@@ -69,6 +69,24 @@ describe('daoyuan term widget loader helpers', () => {
     expect(findAccessibleParentTavernWindow(childWindow)).toBe(parentWindow);
   });
 
+  it('walks through nested frames until it finds the SillyTavern surface', () => {
+    const tavernWindow = {
+      document: {
+        querySelector: jest.fn(() => ({})),
+      },
+      parent: undefined,
+    } as unknown as Window;
+    const wrapperWindow = {
+      document: {
+        querySelector: jest.fn(() => null),
+      },
+      parent: tavernWindow,
+    } as unknown as Window;
+    const childWindow = { parent: wrapperWindow } as unknown as Window;
+
+    expect(findAccessibleParentTavernWindow(childWindow)).toBe(tavernWindow);
+  });
+
   it('injects namespaced widget modules with caller-owned configuration', async () => {
     await injectWindowModule(window, 'export {};', {
       appOrigin: 'https://preview.daoyuan.example',

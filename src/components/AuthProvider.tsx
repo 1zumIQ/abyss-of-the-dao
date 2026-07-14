@@ -30,6 +30,7 @@ import {
 } from '../auth/contracts';
 import {
   APPLAUSE_AUTH_REQUIRED_EVENT,
+  APPLAUSE_SURFACE_DISMISS_EVENT,
   type ApplauseAuthRequiredDetail,
 } from '../applause/auth-events';
 import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
@@ -654,7 +655,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         state={prompt}
         onOpenChange={(open) => {
           if (open) setPrompt((current) => ({ ...current, open: true }));
-          else dismissApplausePrompt();
+          else {
+            dismissApplausePrompt();
+            if (isEmbed) document.dispatchEvent(new Event(APPLAUSE_SURFACE_DISMISS_EVENT));
+          }
         }}
         onLogin={() => startDiscordLogin(isEmbed ? 'embed' : 'prompt')}
       />

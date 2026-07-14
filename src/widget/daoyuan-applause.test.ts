@@ -8,6 +8,7 @@ import {
 import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
   DAOYUAN_APPLAUSE_TAG,
+  translateApplauseAnchor,
 } from './daoyuan-applause';
 
 const originalShowPopover = HTMLElement.prototype.showPopover;
@@ -118,6 +119,57 @@ describe('daoyuan applause V2 web component', () => {
       expect.objectContaining({ kind: 'pointer-start', pointerId: 11 }),
       { kind: 'pointer-end', pointerId: 11 },
     ]);
+  });
+
+  it('accepts touch pointerdown events that report button -1', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const channelId = getChannelId(iframe);
+    const postMessage = installFrameWindow(iframe).postMessage;
+    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
+    if (!surface) throw new Error('Expected native applause surface.');
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+
+    surface.dispatchEvent(pointerEvent('pointerdown', {
+      button: -1,
+      isPrimary: true,
+      pointerId: 17,
+      pointerType: 'touch',
+    }));
+
+    expect(postMessage.mock.calls.map(([message]) => message as { payload?: { intent?: unknown } })
+      .some((message) => (
+        (message.payload?.intent as { kind?: unknown } | undefined)?.kind === 'pointer-start'
+      ))).toBe(true);
+  });
+
+  it('translates a nested iframe anchor into the promoted surface viewport', () => {
+    const surfaceWindow = { parent: undefined } as unknown as Window;
+    const wrapperFrame = {
+      clientLeft: 1,
+      clientTop: 2,
+      getBoundingClientRect: () => ({ left: 10, top: 20 }),
+    } as unknown as HTMLIFrameElement;
+    const childFrame = {
+      clientLeft: 3,
+      clientTop: 4,
+      getBoundingClientRect: () => ({ left: 30, top: 40 }),
+    } as unknown as HTMLIFrameElement;
+    const wrapperWindow = {
+      frameElement: wrapperFrame,
+      parent: surfaceWindow,
+    } as unknown as Window;
+    const childWindow = {
+      frameElement: childFrame,
+      parent: wrapperWindow,
+    } as unknown as Window;
+
+    expect(translateApplauseAnchor(
+      { height: 28, left: 5, top: 7, width: 40 },
+      childWindow,
+      surfaceWindow,
+    )).toEqual({ height: 28, left: 49, top: 73, width: 40 });
   });
 
   it('validates the shared channel and mirrors state and surfaces to the active owner', () => {
@@ -302,6 +354,7 @@ function installFrameWindow(iframe: HTMLIFrameElement): { postMessage: jest.Mock
 function pointerEvent(
   type: string,
   init: {
+    button?: number;
     clientX?: number;
     clientY?: number;
     isPrimary?: boolean;
@@ -311,6 +364,7 @@ function pointerEvent(
 ): PointerEvent {
   const event = new MouseEvent(type, {
     bubbles: true,
+    button: init.button ?? 0,
     cancelable: true,
     composed: true,
     clientX: init.clientX ?? 0,
