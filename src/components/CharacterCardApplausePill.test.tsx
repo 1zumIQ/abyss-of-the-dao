@@ -86,6 +86,7 @@ describe('CharacterCardApplausePill', () => {
 
     const button = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
     const pill = button.closest('.c-character-card__applause-pill');
+    expect(pill).not.toHaveClass('c-character-applause-pill--modal');
     expect(pill).toHaveAttribute('data-state', 'ranked');
     expect(pill).toHaveAttribute('data-has-rank', 'true');
     expect(screen.getByRole('button', {

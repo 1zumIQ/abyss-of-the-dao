@@ -51,7 +51,7 @@ function eventTargetsStatsHandoff(event: PointerEvent): boolean {
   if (target.closest('.c-applause-stats-trigger')) return true;
   if (target.closest('.c-character-card__favorite:not(:disabled)')) return true;
   const actionBand = target.closest(
-    '.c-character-modal__mobile-action-menu, .c-character-modal__absolute-controls, .c-character-detail__hero-actions',
+    '.c-character-modal__mobile-action-menu, .c-character-modal__absolute-controls, .c-character-applause-pill--modal, .c-character-detail__hero-actions',
   );
   if (!actionBand) return false;
   const interactive = target.closest(
