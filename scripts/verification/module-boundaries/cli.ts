@@ -12,10 +12,7 @@ export function validateModuleBoundaries(projectRoot = process.cwd()): number {
   const report = evaluateModuleBoundaries(graph, moduleBoundaryConfig);
 
   if (report.issues.length === 0) {
-    console.log(
-      `Module boundaries passed for ${report.sourceFileCount} production sources `
-      + `(${report.ratchetedViolationCount} exact legacy violations ratcheted).`,
-    );
+    console.log(`Module boundaries passed for ${report.sourceFileCount} production sources.`);
     return 0;
   }
 

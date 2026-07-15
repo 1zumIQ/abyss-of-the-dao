@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation';
 import { Badge } from '@/shared/ui';
-import { FortuneCountBadge } from '../../../components/FortuneCountBadge';
-import { FortuneDirectory } from '../../../components/FortuneDirectory';
-import { FortunePageProvider } from '../../../components/FortunePageProvider';
+import {
+  FortuneCountBadge,
+  FortuneDirectory,
+  FortunePageProvider,
+} from '@/modules/catalog/fortune/ui';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
 import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';

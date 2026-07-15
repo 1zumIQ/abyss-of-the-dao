@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import postcss, { type AtRule, type ChildNode, type Container } from 'postcss';
+import postcss, { type AtRule, type ChildNode } from 'postcss';
 import ts from 'typescript';
 import { assertProjectLocalBuildDir } from './next-build';
 import { assertFreshNextBuild } from './routes';
@@ -21,6 +21,43 @@ type CssCounts = {
   keyframes: number;
 };
 
+type CssImportContract =
+  | { kind: 'external'; params: string }
+  | { kind: 'project'; params: string; path: string };
+
+type CssSourceComposition = {
+  entry: string;
+  orderedImports: CssImportContract[];
+};
+
+type NormalizedCssNode =
+  | {
+    type: 'declaration';
+    property: string;
+    value: string;
+    important: boolean;
+  }
+  | {
+    type: 'rule';
+    selector: string;
+    nodes: NormalizedCssNode[];
+  }
+  | {
+    type: 'at-rule';
+    name: string;
+    params: string;
+    nodes: NormalizedCssNode[];
+  };
+
+const mergeableCssContainerAtRules = new Set([
+  'container',
+  'document',
+  'layer',
+  'media',
+  'scope',
+  'supports',
+]);
+
 export function extractCssContractBaseline(projectRoot: string, buildDir: string): JsonValue {
   const resolvedBuildDir = assertProjectLocalBuildDir(projectRoot, buildDir);
   assertFreshNextBuild(projectRoot, [
@@ -29,45 +66,104 @@ export function extractCssContractBaseline(projectRoot: string, buildDir: string
     path.join(resolvedBuildDir, 'routes-manifest.json'),
     path.join(resolvedBuildDir, 'prerender-manifest.json'),
   ]);
-  const sourcePath = discoverGlobalCssEntry(projectRoot);
+  const source = discoverGlobalCssContract(projectRoot);
   const compiled = extractCompiledCssContract(resolvedBuildDir);
 
   return toJsonValue({
-    schemaVersion: 1,
-    source: {
-      orderedImports: discoverOrderedCssImports(sourcePath),
-    },
+    schemaVersion: 2,
+    source,
     compiled,
   });
 }
 
-/**
- * Keeps semantic package imports ordered while recursively flattening relative
- * aggregation imports, whose physical paths are intentionally migration-safe.
- */
-export function discoverOrderedCssImports(entryPath: string): string[] {
-  const inspect = (pathname: string, stack: ReadonlySet<string>): string[] => {
-    const resolvedPath = path.resolve(pathname);
-    if (stack.has(resolvedPath)) throw new Error(`Circular CSS import detected at ${resolvedPath}.`);
-    const nextStack = new Set([...stack, resolvedPath]);
-    const root = postcss.parse(fs.readFileSync(resolvedPath, 'utf8'), { from: resolvedPath });
-    const imports: string[] = [];
-    for (const node of root.nodes) {
-      if (node.type !== 'atrule' || node.name.toLowerCase() !== 'import') continue;
-      const target = cssImportTarget(node.params);
-      if (target?.startsWith('.')) {
-        const importedPath = path.resolve(path.dirname(resolvedPath), target);
-        if (!fs.existsSync(importedPath)) {
-          throw new Error(`Relative CSS import does not exist: ${target}.`);
-        }
-        imports.push(...inspect(importedPath, nextStack));
-      } else {
-        imports.push(normalizeCssText(node.params));
-      }
+export function discoverGlobalCssContract(projectRoot: string): CssSourceComposition {
+  const entryPath = discoverGlobalCssEntry(projectRoot);
+  const composition = discoverGlobalCssComposition(projectRoot, entryPath);
+  assertGlobalCssLeafClosure(projectRoot, entryPath, composition);
+  return composition;
+}
+
+export function discoverGlobalCssComposition(
+  projectRoot: string,
+  entryPath = discoverGlobalCssEntry(projectRoot),
+): CssSourceComposition {
+  const resolvedProjectRoot = path.resolve(projectRoot);
+  const resolvedEntryPath = path.resolve(entryPath);
+  assertProjectCssPath(resolvedProjectRoot, resolvedEntryPath, 'Global CSS entry');
+
+  const root = postcss.parse(fs.readFileSync(resolvedEntryPath, 'utf8'), { from: resolvedEntryPath });
+  const orderedImports: CssImportContract[] = [];
+  const importedKeys = new Set<string>();
+
+  for (const node of root.nodes) {
+    if (node.type === 'comment') continue;
+    if (node.type !== 'atrule' || node.name.toLowerCase() !== 'import') {
+      throw new Error('The global CSS entry may contain only top-level @import rules.');
     }
-    return imports;
+
+    const params = normalizeCssText(node.params);
+    const target = cssImportTarget(node.params);
+    if (!target) throw new Error(`Unable to resolve CSS import: ${node.params}.`);
+
+    if (!target.startsWith('.')) {
+      assertUniqueCssImport(importedKeys, `external:${params}`, params);
+      orderedImports.push({ kind: 'external', params });
+      continue;
+    }
+
+    const importedPath = path.resolve(path.dirname(resolvedEntryPath), target);
+    assertProjectCssPath(resolvedProjectRoot, importedPath, `CSS import ${target}`);
+    if (isCssModulePath(importedPath)) {
+      throw new Error(`CSS Modules cannot be aggregated as global stylesheets: ${target}.`);
+    }
+    assertUniqueCssImport(importedKeys, `project:${importedPath}`, target);
+    assertLeafCssStylesheet(importedPath);
+    orderedImports.push({
+      kind: 'project',
+      params,
+      path: projectRelativeCssPath(resolvedProjectRoot, importedPath),
+    });
+  }
+
+  return {
+    entry: projectRelativeCssPath(resolvedProjectRoot, resolvedEntryPath),
+    orderedImports,
   };
-  return inspect(entryPath, new Set());
+}
+
+function assertProjectCssPath(projectRoot: string, pathname: string, label: string): void {
+  const relativePath = path.relative(projectRoot, pathname);
+  if (
+    relativePath === '..'
+    || relativePath.startsWith(`..${path.sep}`)
+    || path.isAbsolute(relativePath)
+  ) {
+    throw new Error(`${label} must stay inside the project root.`);
+  }
+  if (path.extname(pathname).toLowerCase() !== '.css') {
+    throw new Error(`${label} must resolve to a CSS file.`);
+  }
+  if (!fs.existsSync(pathname) || !fs.statSync(pathname).isFile()) {
+    throw new Error(`${label} does not exist: ${pathname}.`);
+  }
+}
+
+function assertUniqueCssImport(importedKeys: Set<string>, key: string, displayName: string): void {
+  if (importedKeys.has(key)) throw new Error(`Duplicate CSS import detected: ${displayName}.`);
+  importedKeys.add(key);
+}
+
+function assertLeafCssStylesheet(pathname: string): void {
+  const root = postcss.parse(fs.readFileSync(pathname, 'utf8'), { from: pathname });
+  root.walkAtRules((node) => {
+    if (node.name.toLowerCase() === 'import') {
+      throw new Error(`Nested CSS import is not allowed in aggregated leaf stylesheet: ${pathname}.`);
+    }
+  });
+}
+
+function projectRelativeCssPath(projectRoot: string, pathname: string): string {
+  return path.relative(projectRoot, pathname).split(path.sep).join('/');
 }
 
 function cssImportTarget(params: string): string | undefined {
@@ -78,17 +174,90 @@ function cssImportTarget(params: string): string | undefined {
 }
 
 export function discoverGlobalCssEntry(projectRoot: string): string {
-  const layoutPath = path.join(projectRoot, 'src', 'app', 'layout.tsx');
-  const source = fs.readFileSync(layoutPath, 'utf8');
-  const sourceFile = ts.createSourceFile(layoutPath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const specifier = statement.moduleSpecifier.text;
-    if (!specifier.endsWith('.css') || !specifier.startsWith('.')) continue;
-    const resolved = path.resolve(path.dirname(layoutPath), specifier);
-    if (fs.existsSync(resolved)) return resolved;
+  const resolvedProjectRoot = path.resolve(projectRoot);
+  const sourceRoot = path.join(resolvedProjectRoot, 'src');
+  const layoutPath = path.join(sourceRoot, 'app', 'layout.tsx');
+  const expectedEntryPath = path.join(sourceRoot, 'app', 'globals.css');
+  const imports: Array<{ importer: string; specifier: string }> = [];
+
+  for (const pathname of listFiles(sourceRoot).filter(isProductionTypeScriptPath)) {
+    const source = fs.readFileSync(pathname, 'utf8');
+    const sourceFile = ts.createSourceFile(
+      pathname,
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      pathname.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    for (const statement of sourceFile.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const specifier = statement.moduleSpecifier.text;
+      if (!isGlobalCssSpecifier(specifier)) continue;
+      imports.push({ importer: pathname, specifier });
+    }
   }
-  throw new Error('Unable to discover the global CSS import from src/app/layout.tsx.');
+
+  if (
+    imports.length !== 1
+    || imports[0]?.importer !== layoutPath
+    || imports[0].specifier !== './globals.css'
+  ) {
+    const discovered = imports.map(({ importer, specifier }) => (
+      `${projectRelativeCssPath(resolvedProjectRoot, importer)} -> ${specifier}`
+    ));
+    throw new Error([
+      'Production source must have exactly one global CSS import: src/app/layout.tsx -> ./globals.css.',
+      ...discovered.map((value) => `- ${value}`),
+    ].join('\n'));
+  }
+
+  assertProjectCssPath(resolvedProjectRoot, expectedEntryPath, 'Global CSS entry');
+  return expectedEntryPath;
+}
+
+function isProductionTypeScriptPath(pathname: string): boolean {
+  if (!/\.tsx?$/u.test(pathname) || /\.d\.ts$/u.test(pathname)) return false;
+  if (/\.(?:test|spec)\.tsx?$/u.test(pathname)) return false;
+  const segments = pathname.split(path.sep);
+  return !segments.includes('__fixtures__') && !segments.includes('__tests__');
+}
+
+function isGlobalCssSpecifier(specifier: string): boolean {
+  const pathname = specifier.split(/[?#]/u, 1)[0] ?? '';
+  return pathname.endsWith('.css') && !isCssModulePath(pathname);
+}
+
+function isCssModulePath(pathname: string): boolean {
+  return pathname.toLowerCase().endsWith('.module.css');
+}
+
+function assertGlobalCssLeafClosure(
+  projectRoot: string,
+  entryPath: string,
+  composition: CssSourceComposition,
+): void {
+  const sourceRoot = path.join(path.resolve(projectRoot), 'src');
+  const expectedLeaves = listFiles(sourceRoot)
+    .filter((pathname) => pathname.endsWith('.css'))
+    .filter((pathname) => !isCssModulePath(pathname))
+    .filter((pathname) => path.resolve(pathname) !== path.resolve(entryPath));
+  const importedLeaves = composition.orderedImports
+    .filter((entry): entry is Extract<CssImportContract, { kind: 'project' }> => entry.kind === 'project')
+    .map((entry) => path.resolve(projectRoot, entry.path));
+  const expectedSet = new Set(expectedLeaves.map((pathname) => path.resolve(pathname)));
+  const importedSet = new Set(importedLeaves);
+  const orphaned = [...expectedSet].filter((pathname) => !importedSet.has(pathname));
+  const outsideSourceClosure = [...importedSet].filter((pathname) => !expectedSet.has(pathname));
+
+  if (orphaned.length === 0 && outsideSourceClosure.length === 0) return;
+
+  throw new Error([
+    'Global CSS leaf closure is incomplete.',
+    ...orphaned.map((pathname) => `- orphan: ${projectRelativeCssPath(projectRoot, pathname)}`),
+    ...outsideSourceClosure.map((pathname) => (
+      `- imported outside src non-module CSS closure: ${projectRelativeCssPath(projectRoot, pathname)}`
+    )),
+  ].join('\n'));
 }
 
 export function cssSemanticContract(css: string, from: string): {
@@ -101,10 +270,9 @@ export function cssSemanticContract(css: string, from: string): {
   const orderedImports = root.nodes
     .filter((node): node is AtRule => node.type === 'atrule' && node.name.toLowerCase() === 'import')
     .map((node) => normalizeCssText(node.params));
-  const ast = toJsonValue(root.nodes
-    .filter((node) => node.type !== 'comment')
-    .map(normalizeCssNode));
-  const counts = countCssNodes(root);
+  const normalizedNodes = normalizeCssNodes(root.nodes);
+  const ast = toJsonValue(normalizedNodes);
+  const counts = countCssNodes(normalizedNodes);
   return {
     orderedImports,
     ast,
@@ -113,28 +281,49 @@ export function cssSemanticContract(css: string, from: string): {
   };
 }
 
-function normalizeCssNode(node: ChildNode): JsonValue {
+function normalizeCssNodes(nodes: readonly ChildNode[]): NormalizedCssNode[] {
+  const normalized: NormalizedCssNode[] = [];
+  for (const node of nodes) {
+    if (node.type === 'comment') continue;
+    const current = normalizeCssNode(node);
+    const previous = normalized.at(-1);
+    if (
+      current.type === 'at-rule'
+      && previous?.type === 'at-rule'
+      && mergeableCssContainerAtRules.has(current.name)
+      && current.name === previous.name
+      && current.params === previous.params
+    ) {
+      previous.nodes.push(...current.nodes);
+      continue;
+    }
+    normalized.push(current);
+  }
+  return normalized;
+}
+
+function normalizeCssNode(node: ChildNode): NormalizedCssNode {
   switch (node.type) {
     case 'decl':
-      return toJsonValue({
+      return {
         type: 'declaration',
         property: node.prop,
         value: normalizeCssText(node.value),
         important: node.important,
-      });
+      };
     case 'rule':
-      return toJsonValue({
+      return {
         type: 'rule',
         selector: normalizeCssText(node.selector),
-        nodes: node.nodes.filter((child) => child.type !== 'comment').map(normalizeCssNode),
-      });
+        nodes: normalizeCssNodes(node.nodes),
+      };
     case 'atrule':
-      return toJsonValue({
+      return {
         type: 'at-rule',
         name: node.name.toLowerCase(),
         params: normalizeCssText(node.params),
-        nodes: node.nodes?.filter((child) => child.type !== 'comment').map(normalizeCssNode) ?? [],
-      });
+        nodes: node.nodes ? normalizeCssNodes(node.nodes) : [],
+      };
     default:
       throw new Error(`Unsupported CSS node ${node.type}.`);
   }
@@ -181,18 +370,21 @@ function normalizeCssText(value: string): string {
   return result;
 }
 
-function countCssNodes(root: Container): CssCounts {
+function countCssNodes(nodes: readonly NormalizedCssNode[]): CssCounts {
   const counts: CssCounts = { rules: 0, declarations: 0, media: 0, layers: 0, keyframes: 0 };
-  root.walk((node) => {
-    if (node.type === 'rule') counts.rules += 1;
-    if (node.type === 'decl') counts.declarations += 1;
-    if (node.type === 'atrule') {
-      const name = node.name.toLowerCase();
-      if (name === 'media') counts.media += 1;
-      if (name === 'layer') counts.layers += 1;
-      if (name === 'keyframes' || name.endsWith('keyframes')) counts.keyframes += 1;
+  const visit = (children: readonly NormalizedCssNode[]): void => {
+    for (const node of children) {
+      if (node.type === 'rule') counts.rules += 1;
+      if (node.type === 'declaration') counts.declarations += 1;
+      if (node.type === 'at-rule') {
+        if (node.name === 'media') counts.media += 1;
+        if (node.name === 'layer') counts.layers += 1;
+        if (node.name === 'keyframes' || node.name.endsWith('keyframes')) counts.keyframes += 1;
+      }
+      if (node.type !== 'declaration') visit(node.nodes);
     }
-  });
+  };
+  visit(nodes);
   return counts;
 }
 

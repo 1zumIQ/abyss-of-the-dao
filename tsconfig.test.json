@@ -1,5 +1,5 @@
 {
-  "extends": "./tsconfig.app.json",
+  "extends": "./tsconfig.next.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
     "types": ["node", "jest", "@testing-library/jest-dom"]
@@ -7,7 +7,11 @@
   "include": [
     "jest.setup.ts",
     "src",
-    "scripts"
+    "scripts",
+    "tests",
+    "e2e",
+    "playwright.config.ts",
+    "playwright.streaming-perf.config.ts"
   ],
   "exclude": []
 }

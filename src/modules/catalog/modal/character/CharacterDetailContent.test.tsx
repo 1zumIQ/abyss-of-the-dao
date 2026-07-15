@@ -360,7 +360,10 @@ describe('CharacterDetailContent', () => {
   it('keeps markdown and info primitives in focused shared modules', () => {
     const detailSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/modal/character/CharacterDetailContent.tsx'), 'utf8');
     const standaloneSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/character-detail/ui/StandaloneCharacterPage.tsx'), 'utf8');
-    const lorePagesSource = readFileSync(resolve(process.cwd(), 'src/components/LorePages.tsx'), 'utf8');
+    const lorePagesSource = readFileSync(
+      resolve(process.cwd(), 'src/app/composition/lore/LorePages.tsx'),
+      'utf8',
+    );
     const loreModalSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/modal/lore/LoreModalShell.tsx'), 'utf8');
 
     expect(detailSource).toContain("from '@/modules/catalog/character/ui'");

@@ -35,13 +35,15 @@
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
     "perf:streaming-compare": "tsx scripts/run-streaming-perf-compare.ts",
     "typecheck": "tsc -b",
-    "lint": "eslint src scripts next.config.mjs --max-warnings=0",
+    "lint": "eslint src scripts tests e2e next.config.mjs playwright*.config.ts --max-warnings=0",
     "prepare": "husky",
     "kill": "tsx scripts/kill-port.ts",
     "dev:clean": "pnpm kill 3000 && sh -c 'if [ -d .next/dev ]; then mv .next/dev \"/tmp/daoyuan-next-dev-$(date +%Y%m%d%H%M%S)\"; else echo \".next/dev is already clean.\"; fi' && pnpm exec vercel dev --listen 127.0.0.1:3000"
   },
   "imports": {
-    "#test/helpers": "./src/test/jest-helpers.ts"
+    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.cjs",
+    "#test/environment": "./src/shared/testing/test-environment.ts",
+    "#test/global-css": "./src/shared/testing/global-css.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.2",

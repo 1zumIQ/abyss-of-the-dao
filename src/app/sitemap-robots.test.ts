@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/environment';
 import sitemap from './sitemap';
 import robots from './robots';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';

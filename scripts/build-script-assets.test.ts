@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/environment';
 import { buildScriptAssets, getScriptOutputPaths } from './build-script-assets';
 import {
   type TermSummaryFile,

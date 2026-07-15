@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { isAgentFriendlyEnabled } from '../../../../config/agent-friendly.cjs';
+import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { VERSION_LABELS, normalizeVersionKey } from '@/modules/catalog/versioning';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
 import { characterPath, isCanonicalRouteName } from '@/modules/catalog/character/routes';
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<CharacterPa
   if (!resolution) return {};
 
   const url = characterPath(version, resolution.canonicalName);
-  const alternates = isAgentFriendlyEnabled()
+  const alternates = isAgentFriendlyEnabled(process.env)
     ? {
       canonical: url,
       types: {

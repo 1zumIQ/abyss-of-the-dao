@@ -1,4 +1,4 @@
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/environment';
 import { getFortuneData } from './index';
 
 describe('fortune query', () => {

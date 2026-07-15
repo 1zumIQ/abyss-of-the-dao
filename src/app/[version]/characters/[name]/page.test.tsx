@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/environment';
 import { metadata, resolveMetadataBaseUrl } from '../../../layout';
 import CharacterPage, { generateMetadata, generateStaticParams } from './page';
 

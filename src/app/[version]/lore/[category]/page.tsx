@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
-import { LoreCategoryPage } from '../../../../components/LorePages';
+import { LoreCategoryPage } from '@/app/composition/lore/LorePages';
 import { markdownPlainTextSummary } from '@/shared/lib';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@/modules/catalog/lore/routes';
 import {

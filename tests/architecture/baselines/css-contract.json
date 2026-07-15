@@ -41097,11 +41097,218 @@
       }
     ]
   },
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": {
+    "entry": "src/app/globals.css",
     "orderedImports": [
-      "\"tailwindcss\"",
-      "\"tw-animate-css\""
+      {
+        "kind": "external",
+        "params": "\"tailwindcss\""
+      },
+      {
+        "kind": "external",
+        "params": "\"tw-animate-css\""
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/styles/tailwind.css\"",
+        "path": "src/shared/styles/tailwind.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/styles/tokens.css\"",
+        "path": "src/shared/styles/tokens.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/embed/embed.css\"",
+        "path": "src/modules/catalog/modal/embed/embed.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/applause/embed/applause-embed.css\"",
+        "path": "src/modules/catalog/applause/embed/applause-embed.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/embed/close-surface.css\"",
+        "path": "src/modules/catalog/modal/embed/close-surface.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/styles/base.css\"",
+        "path": "src/shared/styles/base.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/ui/toast.css\"",
+        "path": "src/shared/ui/toast.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/preferences/ui/migration.css\"",
+        "path": "src/modules/catalog/preferences/ui/migration.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/gallery.css\"",
+        "path": "src/modules/catalog/gallery/ui/gallery.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/character/ui/character.css\"",
+        "path": "src/modules/catalog/character/ui/character.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/character-card.css\"",
+        "path": "src/modules/catalog/gallery/ui/character-card.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/applause/ui/applause.css\"",
+        "path": "src/modules/catalog/applause/ui/applause.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/preferences/ui/favorites.css\"",
+        "path": "src/modules/catalog/preferences/ui/favorites.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/loading.css\"",
+        "path": "src/modules/catalog/gallery/ui/loading.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/ui/loading-skeleton.css\"",
+        "path": "src/shared/ui/loading-skeleton.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/loading-context.css\"",
+        "path": "src/modules/catalog/gallery/ui/loading-context.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/loading/modal-loading.css\"",
+        "path": "src/modules/catalog/modal/loading/modal-loading.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/loading-variants.css\"",
+        "path": "src/modules/catalog/gallery/ui/loading-variants.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/loading/modal-loading-skeleton.css\"",
+        "path": "src/modules/catalog/modal/loading/modal-loading-skeleton.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/ui/modal.css\"",
+        "path": "src/modules/catalog/modal/ui/modal.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/sharing/ui/sharing.css\"",
+        "path": "src/modules/catalog/sharing/ui/sharing.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/character/ui/detail-content.css\"",
+        "path": "src/modules/catalog/character/ui/detail-content.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/terms/popover/markdown/markdown.css\"",
+        "path": "src/modules/catalog/terms/popover/markdown/markdown.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/ui/back-navigation.css\"",
+        "path": "src/modules/catalog/modal/ui/back-navigation.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/styles/layout.css\"",
+        "path": "src/shared/styles/layout.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/character-detail/ui/character-detail.css\"",
+        "path": "src/modules/catalog/character-detail/ui/character-detail.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/responsive.css\"",
+        "path": "src/modules/catalog/gallery/ui/responsive.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/ui/mobile-backdrop.css\"",
+        "path": "src/modules/catalog/modal/ui/mobile-backdrop.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/gallery/ui/mobile.css\"",
+        "path": "src/modules/catalog/gallery/ui/mobile.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/ui/responsive.css\"",
+        "path": "src/modules/catalog/modal/ui/responsive.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/ui/media-preview.css\"",
+        "path": "src/modules/catalog/modal/ui/media-preview.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/sharing/ui/share-dialog.css\"",
+        "path": "src/modules/catalog/sharing/ui/share-dialog.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/modal/ui/transitions.css\"",
+        "path": "src/modules/catalog/modal/ui/transitions.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/character-detail/ui/navigation.css\"",
+        "path": "src/modules/catalog/character-detail/ui/navigation.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/lore/ui/lore.css\"",
+        "path": "src/modules/catalog/lore/ui/lore.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/ui/catalog-search-controls.css\"",
+        "path": "src/shared/ui/catalog-search-controls.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/lore/ui/lore-directory.css\"",
+        "path": "src/modules/catalog/lore/ui/lore-directory.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/fortune/ui/fortune.css\"",
+        "path": "src/modules/catalog/fortune/ui/fortune.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/catalog/changelog/ui/changelog.css\"",
+        "path": "src/modules/catalog/changelog/ui/changelog.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../modules/auth/ui/auth.css\"",
+        "path": "src/modules/auth/ui/auth.css"
+      }
     ]
   }
 }

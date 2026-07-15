@@ -1,4 +1,4 @@
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/environment';
 import {
   DATASET_INDEX_SCHEMA_VERSION,
   isDatasetIndex,

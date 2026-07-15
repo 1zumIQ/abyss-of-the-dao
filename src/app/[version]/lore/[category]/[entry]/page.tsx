@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { isAgentFriendlyEnabled } from '../../../../../config/agent-friendly.cjs';
+import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
-import { LoreEntryPage } from '../../../../../components/LorePages';
+import { LoreEntryPage } from '@/app/composition/lore/LorePages';
 import { markdownPlainTextSummary } from '@/shared/lib';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@/modules/catalog/lore/routes';
 import { getCharacterNavigationEntries } from '@/modules/catalog/character/query';
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
   if (!data) return {};
 
   const url = loreEntryPath(version, data.entry);
-  const alternates = isAgentFriendlyEnabled()
+  const alternates = isAgentFriendlyEnabled(process.env)
     ? {
       canonical: url,
       types: {

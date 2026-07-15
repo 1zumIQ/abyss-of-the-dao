@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/environment';
 import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import type { LoreRecord } from '@/modules/catalog/lore/domain';
 import {

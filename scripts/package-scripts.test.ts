@@ -70,6 +70,9 @@ describe('package scripts', () => {
   });
 
   it('exposes architecture checks without making baseline updates implicit', () => {
+    expect(packageJson.scripts?.lint).toBe(
+      'eslint src scripts tests e2e next.config.mjs playwright*.config.ts --max-warnings=0',
+    );
     expect(packageJson.scripts?.['validate:module-boundaries']).toBe(
       'tsx scripts/verification/module-boundaries/cli.ts',
     );

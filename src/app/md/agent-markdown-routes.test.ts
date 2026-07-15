@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/environment';
 import { GET as getDirectCharacter } from './[version]/characters/[name]/route';
 import { GET as getDirectLore } from './[version]/lore/[category]/[entry]/route';
 import { GET as getNegotiatedCharacter } from './negotiated/[version]/characters/[name]/route';
@@ -6,7 +6,7 @@ import { GET as getNegotiatedLore } from './negotiated/[version]/lore/[category]
 import {
   generateCharacterMarkdownStaticParams,
   generateLoreMarkdownStaticParams,
-} from '@/app/composition/PublishingServerComposition';
+} from '@/app/composition/publishing-server-composition';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);

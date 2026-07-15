@@ -1,24 +1,25 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { builtinModules } from 'node:module';
 import type {
   ModuleBoundaryConfig,
   ModuleRuntimeKind,
-  RatchetRule,
 } from './config';
 import type { ImportEdge, ImportGraph, ImportGraphNode } from './graph';
 import { projectRelativePath } from './graph';
 
 export type BoundaryRuleId =
-  | RatchetRule
-  | 'stale-ratchet-exception'
+  | 'route-inbound-import'
   | 'file-cycle'
   | 'client-runtime-poisoning'
   | 'invalid-boundary-config'
+  | 'retired-source-root'
+  | 'unowned-src-root'
   | 'unregistered-strict-source'
   | 'missing-public-entry'
   | 'deep-import'
   | 'disallowed-entry-edge'
-  | 'strict-source-imports-legacy'
+  | 'owned-source-imports-unowned'
   | 'private-area-import'
   | 'runtime-boundary';
 
@@ -31,7 +32,6 @@ export type BoundaryIssue = {
 
 export type BoundaryReport = {
   issues: readonly BoundaryIssue[];
-  ratchetedViolationCount: number;
   sourceFileCount: number;
 };
 
@@ -53,7 +53,17 @@ const serverSensitiveImports = new Set([
   'next/og',
 ]);
 const nodeBuiltins = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`)]);
-const routeConventionNames = new Set(['page', 'layout', 'route', 'loading']);
+const routeConventionNames = new Set([
+  'layout',
+  'page',
+  'loading',
+  'not-found',
+  'error',
+  'global-error',
+  'route',
+  'template',
+  'default',
+]);
 
 export function evaluateModuleBoundaries(
   graph: ImportGraph,
@@ -63,12 +73,7 @@ export function evaluateModuleBoundaries(
   const configIssues = validateConfig(graph, config);
   issues.push(...configIssues);
 
-  const rawRatchetedIssues = [
-    ...findRouteInboundImports(graph),
-    ...findClientServerTypeImports(graph),
-  ];
-  const ratchetResult = applyRatchet(rawRatchetedIssues, config);
-  issues.push(...ratchetResult.issues);
+  issues.push(...findRouteInboundImports(graph));
   issues.push(...findFileCycles(graph));
   issues.push(...findClientRuntimePoisoning(graph));
   if (configIssues.length === 0) {
@@ -77,7 +82,6 @@ export function evaluateModuleBoundaries(
 
   return {
     issues: sortIssues(deduplicateIssues(issues)),
-    ratchetedViolationCount: ratchetResult.matchedCount,
     sourceFileCount: graph.nodes.size,
   };
 }
@@ -92,23 +96,6 @@ function findRouteInboundImports(graph: ImportGraph): BoundaryIssue[] {
         from: projectRelativePath(graph, node.file),
         to: projectRelativePath(graph, edge.to),
         message: `Production source imports a Next.js route convention file at line ${edge.line}.`,
-      });
-    }
-  }
-  return issues;
-}
-
-function findClientServerTypeImports(graph: ImportGraph): BoundaryIssue[] {
-  const issues: BoundaryIssue[] = [];
-  for (const node of graph.nodes.values()) {
-    if (!node.directives.has('use client')) continue;
-    for (const edge of node.imports) {
-      if (!edge.typeOnly || !edge.to || !isLegacyServerPath(graph, edge.to)) continue;
-      issues.push({
-        rule: 'client-server-type-import',
-        from: projectRelativePath(graph, node.file),
-        to: projectRelativePath(graph, edge.to),
-        message: `Client entry imports a type from the legacy server tree at line ${edge.line}.`,
       });
     }
   }
@@ -157,7 +144,6 @@ function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
 
 function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
   const reasons: string[] = [];
-  if (isLegacyServerPath(graph, node.file)) reasons.push('legacy server module');
   for (const edge of node.imports) {
     if (edge.typeOnly) continue;
     if (isServerSensitiveSpecifier(edge.specifier)) reasons.push(`server import ${edge.specifier}`);
@@ -195,7 +181,7 @@ function findStrictArchitectureIssues(
   graph: ImportGraph,
   config: ModuleBoundaryConfig,
 ): BoundaryIssue[] {
-  const issues: BoundaryIssue[] = [];
+  const issues: BoundaryIssue[] = findUnownedSrcTopLevelRoots(graph, config);
   const areas = createSourceAreas(config);
   const allowedEdges = new Set(config.allowedEntryEdges.map((edge) => `${edge.from}\0${edge.to}`));
 
@@ -211,7 +197,16 @@ function findStrictArchitectureIssues(
 
   for (const node of graph.nodes.values()) {
     const sourcePath = projectRelativePath(graph, node.file);
+    if (isRetiredPath(sourcePath, config)) {
+      issues.push({
+        rule: 'retired-source-root',
+        from: sourcePath,
+        message: 'Source remains under a retired pre-modular ownership root.',
+      });
+      continue;
+    }
     const sourceArea = findArea(sourcePath, areas);
+    const sourceIsApp = isAppPath(sourcePath);
     if (isStrictPath(sourcePath, config) && !sourceArea) {
       issues.push({
         rule: 'unregistered-strict-source',
@@ -227,12 +222,13 @@ function findStrictArchitectureIssues(
       const targetPath = projectRelativePath(graph, edge.to);
       const targetArea = findArea(targetPath, areas);
       if (!targetArea && !isStrictPath(targetPath, config)) {
-        if (sourceArea) {
+        const isAppLocalImport = sourceIsApp && isAppPath(targetPath);
+        if ((sourceArea || sourceIsApp) && !isAppLocalImport) {
           issues.push({
-            rule: 'strict-source-imports-legacy',
+            rule: 'owned-source-imports-unowned',
             from: sourcePath,
             to: targetPath,
-            message: 'Strict architecture source imports a legacy implementation path.',
+            message: 'Registered architecture source imports an unowned implementation path.',
           });
         }
         continue;
@@ -274,6 +270,51 @@ function findStrictArchitectureIssues(
   return issues;
 }
 
+function findUnownedSrcTopLevelRoots(
+  graph: ImportGraph,
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  const srcRoot = path.join(graph.projectRoot, 'src');
+  if (!fs.existsSync(srcRoot)) return [];
+  const allowedRoots = new Set(config.srcTopLevelRoots.map(normalizeProjectPath));
+  return fs.readdirSync(srcRoot, { withFileTypes: true })
+    .flatMap<BoundaryIssue>((entry): BoundaryIssue[] => {
+      const projectPath = `src/${entry.name}`;
+      if (allowedRoots.has(projectPath)) return [];
+      if (isRetiredPath(projectPath, config)) {
+        const retiredPaths = entry.isDirectory()
+          ? collectFilesystemFiles(path.join(srcRoot, entry.name), graph.projectRoot)
+          : [projectPath];
+        return (retiredPaths.length > 0 ? retiredPaths : [projectPath]).map((retiredPath) => ({
+          rule: 'retired-source-root' as const,
+          from: retiredPath,
+          message: 'Source remains under a retired pre-modular ownership root.',
+        }));
+      }
+      return [{
+        rule: 'unowned-src-root' as const,
+        from: projectPath,
+        message: 'Top-level src ownership is limited to app, modules, platform, shared, and generated.',
+      }];
+    });
+}
+
+function collectFilesystemFiles(root: string, projectRoot: string): string[] {
+  const files: string[] = [];
+  const visit = (directory: string): void => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        visit(target);
+      } else {
+        files.push(normalizeProjectPath(path.relative(projectRoot, target)));
+      }
+    }
+  };
+  visit(root);
+  return files;
+}
+
 function validateRuntimeEdge(
   sourceNode: ImportGraphNode,
   sourceArea: SourceArea | undefined,
@@ -282,7 +323,7 @@ function validateRuntimeEdge(
   targetPath: string,
 ): BoundaryIssue[] {
   const sourceKind = sourceArea?.runtimeKind
-    ?? inferLegacyRuntimeKind(sourceNode, sourcePath);
+    ?? inferUnownedRuntimeKind(sourceNode, sourcePath);
   if (sourceKind && !isRuntimeEdgeCompatible(sourceKind, targetArea.runtimeKind)) {
     return [{
       rule: 'runtime-boundary',
@@ -294,7 +335,7 @@ function validateRuntimeEdge(
   return [];
 }
 
-function inferLegacyRuntimeKind(
+function inferUnownedRuntimeKind(
   sourceNode: ImportGraphNode,
   sourcePath: string,
 ): ModuleRuntimeKind | null {
@@ -408,7 +449,14 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
     ...duplicates(config.publicEntries.map((entry) => entry.importPath)).map((value) => `duplicate import path ${value}`),
     ...duplicates([...config.publicEntries, ...config.privateAreas].map((area) => area.sourceRoot))
       .map((value) => `duplicate source root ${value}`),
-    ...duplicates(config.ratchetExceptions.map(ratchetKey)).map((value) => `duplicate ratchet ${value}`),
+    ...duplicates(config.retiredSourceRoots.map(normalizeProjectPath))
+      .map((value) => `duplicate retired source root ${value}`),
+    ...duplicates(config.srcTopLevelRoots.map(normalizeProjectPath))
+      .map((value) => `duplicate src top-level root ${value}`),
+    ...duplicates(config.testSupportEntries.map((entry) => entry.id))
+      .map((value) => `duplicate test support id ${value}`),
+    ...duplicates(config.testSupportEntries.map((entry) => entry.importPath))
+      .map((value) => `duplicate test support import path ${value}`),
   ];
   for (const value of values) {
     issues.push({ rule: 'invalid-boundary-config', message: value });
@@ -419,36 +467,8 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
       issues.push({ rule: 'invalid-boundary-config', message: `Unknown allowed edge ${edge.from} -> ${edge.to}.` });
     }
   }
-  for (const exception of config.ratchetExceptions) {
-    if (exception.removeByPhase < 1 || !exception.reason.trim()) {
-      issues.push({ rule: 'invalid-boundary-config', from: exception.from, to: exception.to, message: 'Ratchet exceptions require a phase and reason.' });
-    }
-  }
   void graph;
   return issues;
-}
-
-function applyRatchet(
-  rawIssues: readonly BoundaryIssue[],
-  config: ModuleBoundaryConfig,
-): { issues: BoundaryIssue[]; matchedCount: number } {
-  const rawByKey = new Map(rawIssues.map((issue) => [issueKey(issue), issue]));
-  const exceptions = new Map(config.ratchetExceptions.map((exception) => [ratchetKey(exception), exception]));
-  const issues = rawIssues.filter((issue) => !exceptions.has(issueKey(issue)));
-  let matchedCount = 0;
-  for (const [key, exception] of exceptions) {
-    if (rawByKey.has(key)) {
-      matchedCount += 1;
-    } else {
-      issues.push({
-        rule: 'stale-ratchet-exception',
-        from: exception.from,
-        to: exception.to,
-        message: `Phase ${exception.removeByPhase} ratchet is stale and must be removed.`,
-      });
-    }
-  }
-  return { issues, matchedCount };
 }
 
 function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
@@ -481,14 +501,21 @@ function isStrictPath(file: string, config: ModuleBoundaryConfig): boolean {
   });
 }
 
+function isRetiredPath(file: string, config: ModuleBoundaryConfig): boolean {
+  return config.retiredSourceRoots.some((root) => {
+    const normalized = normalizeProjectPath(root);
+    return file === normalized || file.startsWith(`${normalized}/`);
+  });
+}
+
+function isAppPath(file: string): boolean {
+  return file === 'src/app' || file.startsWith('src/app/');
+}
+
 function isNextRouteConventionFile(graph: ImportGraph, file: string): boolean {
   const relative = projectRelativePath(graph, file);
   const baseName = path.posix.basename(relative).replace(/\.[^.]+$/u, '');
   return relative.startsWith('src/app/') && routeConventionNames.has(baseName);
-}
-
-function isLegacyServerPath(graph: ImportGraph, file: string): boolean {
-  return projectRelativePath(graph, file).startsWith('src/server/');
 }
 
 function isServerSensitiveSpecifier(specifier: string): boolean {
@@ -497,10 +524,6 @@ function isServerSensitiveSpecifier(specifier: string): boolean {
 
 function issueKey(issue: Pick<BoundaryIssue, 'rule' | 'from' | 'to'>): string {
   return `${issue.rule}\0${issue.from ?? ''}\0${issue.to ?? ''}`;
-}
-
-function ratchetKey(exception: { rule: RatchetRule; from: string; to: string }): string {
-  return `${exception.rule}\0${exception.from}\0${exception.to}`;
 }
 
 function normalizeProjectPath(file: string): string {

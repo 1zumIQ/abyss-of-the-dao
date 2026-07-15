@@ -209,11 +209,7 @@ async function installStreamingWidgetFixture(
       Reflect.deleteProperty(window, 'Highlight');
     }
     await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
-    await (window as Window & {
-      DaoYuanTermWidget: {
-        install: (options: Record<string, unknown>) => Promise<void> | void;
-      };
-    }).DaoYuanTermWidget.install({
+    await window.DaoYuanTermWidget.install({
       root: document.body,
       version: 'v52',
       origin: window.location.origin,
@@ -276,7 +272,8 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
   const initialTermCount = await message.locator('dao-term').count();
   await page.evaluate(async () => {
-    await import('/scripts/prod/latest/daoyuan-term-widget.min.js?repeat=1');
+    const repeatWidgetUrl = '/scripts/prod/latest/daoyuan-term-widget.min.js?repeat=1';
+    await import(repeatWidgetUrl);
   });
   await expect(message.locator('dao-term')).toHaveCount(initialTermCount);
 
