@@ -12,14 +12,11 @@
 
 - [项目结构与模块边界规范](./docs/architecture/project-structure.md)：稳定的目标目录、模块职责、依赖矩阵和运行时边界。
 - [模块化单体架构决策](./docs/decisions/2026-07-15-modular-monolith.md)：Catalog、Auth、Platform Redis、Version Policy 与 Modal 所有权的决策依据。
-- [模块化单体迁移计划](./docs/architecture/migrations/modular-monolith.md)：行为保持基线、阶段顺序、退出条件和 release gate；完成后归档。
 - [DaoYuan Applause 第三方接入](./docs/daoyuan-applause.md)：脚本、组件属性、样式、事件和交互边界。
 - [DaoYuan Applause iframe Widget 规范](./docs/applause-iframe-widget-spec.md)：共享 iframe 的架构、安全和消息协议事实源。
 - [Gallery 发现与综合排序架构](./docs/gallery-ordering-architecture.md)：当前排序管线、稳定随机、热榜首行、SSR/虚拟化和排障入口。
 - [人物点赞与热度统计 V1 规格](./docs/applause-counter-spec.md)：applause 与 Gallery 热度能力的产品和跨栈事实源。
 - [人物点赞 V1 运维与本地验证](./docs/applause-counter-operations.md)：环境变量、Redis provider、WAF、Preview 和发布验证。
-
-`docs/superpowers/specs` 下的 dated 文件是当时的设计决策记录；维护当前 Gallery 排序时应先阅读上面的当前态文档，不要直接照搬历史 Vite、`public/data.json` 或旧默认排序模型。
 
 ## Production build 与部署 Gate
 
@@ -42,7 +39,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 本地开发仍可使用 `.env.development.local` 配合 `vercel dev`。完整本地 build 使用 Next.js production env 文件语义；不要假定 development-only env 文件会被 `pnpm build` 自动读取，也不要提交任何真实 `.env*` 值。
 
-模块化单体迁移期间，使用以下命令执行机器可读护栏：
+使用以下命令执行机器可读架构护栏：
 
 ```bash
 pnpm validate:module-boundaries

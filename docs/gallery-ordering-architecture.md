@@ -12,7 +12,7 @@
 - `discovery`：无搜索和筛选时突出一个由上一周决定的 Top N 首行，其余人物稳定随机；上一周对当前版本全员为零时，首行回退本周 Top N。有搜索或筛选时全部候选稳定随机。
 - `ranked`：始终使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；无搜索和筛选时把同一组上周（或本周回退）Top N 置于第 0 行，剩余人物继续按本周完整排序。
 
-该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：当前安全迁移阶段继续返回包含 `featuredTopByVersion` 的六字段 body，同时在版本化 `X-Applause-Featured-Top` JSON header 携带同一份服务端按版本预先裁剪的最多 7 位首行人物；新客户端接受五/六字段 body，并以合法 header 为准。不新增 Gallery 专用请求、不轮询、不把排序结果写入存储。
+该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：兼容协议返回包含 `featuredTopByVersion` 的六字段 body，同时在版本化 `X-Applause-Featured-Top` JSON header 携带同一份服务端按版本预先裁剪的最多 7 位首行人物；客户端接受五/六字段 body，并以合法 header 为准。不新增 Gallery 专用请求、不轮询、不把排序结果写入存储。
 
 ## 2. 术语
 
