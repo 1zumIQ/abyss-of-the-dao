@@ -1,6 +1,6 @@
 # 模块化单体迁移计划
 
-> 状态：待实施
+> 状态：实施中
 >
 > 稳定架构：[`../project-structure.md`](../project-structure.md)
 >
@@ -8,250 +8,182 @@
 >
 > 约束：行为保持型重构，不包含产品、视觉、协议或存储语义变更。
 
-本文是一次性实施与验收计划。完成后归档，不作为长期模块规范。
+本文只负责实施顺序、检查点和验收。目标目录、模块职责、依赖矩阵及长期 Redis 规则以稳定架构为准，不在这里重复维护。迁移完成后本文归档。
 
-## 1. 通用迁移规则
+## 1. 执行方式
 
-- 每阶段结束时必须处于可合并状态，不把失效 import、重复实现或失败验证带入下一阶段。
-- 旧路径 re-export shim 只允许在当前阶段内部短暂存在；该阶段退出前必须删除。
-- URL、API、Redis、widget 和旧域名协议兼容层不是内部 import shim，继续按契约保留。
-- 尚未进入迁移阶段的模块保留原实现，不提前制造 shim。
-- 所有公开 package script 名保持；可以新增验证聚合命令。
-- 每阶段记录实际命令、结果、允许差异和环境限制。
+一次执行只完成一个里程碑。接手者先查看当前 diff、已完成检查和失败点，再继续现有实现；不得因为换模型或换会话从头重做。
 
-## 2. Phase 0：基线、护栏与配置 Gate
+### 快速循环
 
-### 工作
+完成一个内聚改动后只执行：
 
-1. 建立长期规范、ADR 和本迁移计划三份事实源。
-2. 新增机器可读稳定契约基线：
+- 与改动直接相关的 Jest 测试。
+- 对改动目录执行 ESLint；全量 `pnpm lint` 留到里程碑出口。
+- Lua、生成器或 Widget build 发生变化时，按需执行对应的单项校验；后续 `pnpm build` 已覆盖的命令不重复执行。
+- `git diff --check`。
 
-   ```text
-   tests/architecture/baselines/
-   ├── routes.json
-   ├── public-assets.json
-   ├── widget-contract.json
-   ├── generated-catalog.json
-   ├── redis-scripts.sha256.json
-   └── css-contract.json
-   ```
+不要在每个文件移动、import 修正或测试拆分后运行全量 Jest、Next build、provider test、架构基线和浏览器 E2E。
 
-3. 新增 `validate:architecture-baselines` 和模块边界检查骨架。
-4. 新增 `validate:runtime-env`，完整 production build 按以下顺序执行：
+### 验证档位
 
-   ```text
-   validate:runtime-env
-   → validate:agent-friendly
-   → validate:redis-scripts
-   → build:data
-   → build:script
-   → next build
-   ```
+每个里程碑只组合以下必要档位：
 
-5. `validate:runtime-env` 使用与 Next production build 一致的环境加载语义，并复用各所有者模块的纯配置 schema，统一校验 Auth、Applause 和 Redis 必需配置。不得通过 Auth 读取 applause secret，也不得输出 secret 值。
-6. 完整本地 `pnpm build` 与部署 build 同样严格；test、typecheck、lint、独立数据/widget 命令不要求生产 secret。
-7. 同步更新 README 的 production build 前置条件和本地构建说明；Phase 0 结束时不得保留旧的“无部署 secret 也能完整 build”说明。
-8. 新增 `pnpm build:deploy`：先在目标部署环境执行 `pnpm test:redis:provider`，成功后再执行无 Redis 写入的普通 `pnpm build`。Vercel Preview 与 Production 的 build command 都必须调用 `pnpm build:deploy`，不能绕过 provider gate。
+| 档位 | 命令/范围 | 使用时机 |
+| --- | --- | --- |
+| Core | `pnpm typecheck` → `pnpm lint` → `pnpm validate:module-boundaries` | 每个里程碑出口 |
+| Artifact | `pnpm build` → `pnpm validate:architecture-baselines` | 生成物、route、runtime boundary 或 CSS 改变后 |
+| Redis | `pnpm test:redis:provider` | Redis/Repository 改变或部署前 |
+| Browser | 复用端口 3000 的 `vercel dev`，只验证本里程碑触及的流程 | 场景、路由、交互或 Widget 改变后 |
+| Final | `pnpm test --runInBand` + 所有仍需在最终源码状态更新的档位 + 全量浏览器验收 | 迁移结束一次 |
 
-### 基线内容
+`pnpm build` 已包含 runtime env、agent-friendly、Redis Lua、Catalog data、Widget assets 和 Next build；同一检查不得在它前后重复执行。只有为了快速失败或定位问题，才先运行其中的单项命令。
 
-- Route/API/public resource path、静态参数和稳定 headers。
-- Widget tag、attributes、events、parts、protocol、manifest 和公开文件名。
-- 规范化后的 Catalog 业务数据，不记录生成时间等允许变化字段。
-- 渲染后的 Redis Lua 精确 SHA-256；Lua 迁移要求字节一致。
-- CSS 有序 import 清单，以及规范化后的 selector、declaration、media query、layer 和 keyframe 结构。
+若某档位成功后，其相关源码、配置和生成输入均未变化，直接复用结果；发生相关变化后才重跑该档位。失败时先修复失败项，不机械重跑无关命令。
 
-普通验证只能比较基线。更新模式必须显式执行，并在同一变更中解释契约变化；本次行为保持重构不得更新外部契约基线。
+只保留一份简短检查记录：当前源码状态、通过的命令、失败原因和未完成项。不生成重复报告或临时计划文档。
 
-### 退出条件
+### 迁移纪律
 
-- 基线可重复生成且不制造工作树漂移。
-- 完整配置下当前 test、typecheck、lint 和 production build 结果已记录。
-- 护栏不改变运行结果，尚未移动业务实现。
+- 每个里程碑结束时必须可合并，不遗留失效 import、重复实现或失败检查。
+- 旧路径 re-export shim 只能在当前里程碑内短暂存在，出口前删除。
+- URL、API、Redis、Widget 和旧域名兼容层是外部契约，不属于可删除 shim。
+- 尚未进入当前里程碑的模块保持原样，不提前搬运或制造占位目录。
+- 优先移动完整所有权切片并一次更新消费者，避免“复制、兼容、再删除”的三遍操作。
+- 保留现有公开 package script 名；只新增已批准的验证聚合命令。
+- 不迁移 Jest、不拆 workspace、不顺便重写算法或视觉样式。
 
-## 3. Phase 1：Catalog Version 与数据边界
+## 2. Milestone 0：完成基线与门禁
 
-### 工作
+> 当前检查点：Milestone 0 已完成并通过出口验证；本轮停止于 Milestone 1 之前。
 
-- 建立 `catalog/versioning` Registry 与独立 Policy。
-- Registry 固定旧到新；Policy 显式声明 `published`、`default`、`termIndexLatest`。
-- 当前 `default` 与 `termIndexLatest` 都保持 `v52`；旧分享 fallback 继续保持 `v51` 并由 Sharing policy 拥有。
-- 将 raw inputs 调整为 `data/catalog/versions/<version>`。
-- 将 `src/gen/datasets` 迁移为 `src/generated/catalog`。
-- 重组 Catalog 数据 scripts，新增 `validate:catalog-versions`。
-- 扫描并阻止 `src`/`scripts` 中完整版本映射、逐版本空对象和具体版本号 capability 判断。
-- 同步更新 README 的当前数据路径、新版本接入流程和 Registry/Policy 发布步骤。
+### 交付
 
-### 退出条件
+- `validate:runtime-env` 复用模块纯配置 schema，并采用与 Next production build 一致的环境加载语义；只报告缺失/无效变量名，不输出值。
+- 普通 `pnpm build` 严格校验 Auth、Applause、Redis 配置，但不写 Redis。
+- `pnpm build:deploy` 先执行 `test:redis:provider`，再执行普通 build；Vercel Preview 与 Production 统一使用该命令。
+- `validate:module-boundaries` 落地公开入口和 runtime 污染检查骨架。
+- `validate:architecture-baselines` 只读比较以下稳定契约；更新必须显式使用 `update:architecture-baselines`：
 
-- 规范化生成数据完全一致。
-- published 顺序、selector、默认跳转、legacy share fallback、term-index latest、sitemap 和静态路由不变。
-- 新增 staged Registry 条目不会进入公开表面。
+  ```text
+  tests/architecture/baselines/
+  ├── routes.json
+  ├── public-assets.json
+  ├── widget-contract.json
+  ├── generated-catalog.json
+  ├── redis-scripts.sha256.json
+  └── css-contract.json
+  ```
 
-## 4. Phase 2：Platform Redis 与独立 Auth
+- 基线忽略生成时间等允许变化字段，并能重复生成而不制造工作树漂移。
+- README 说明完整 build 的环境前置条件和部署门禁。
 
-### 工作
+### 出口验证
 
-- 将现有通用 Redis 能力收敛为 `platform/redis`。
-- 保留完整 `RedisStore`，并拆出 string、hash、script 等可组合能力。
-- 显式实现并测试原子 `SET NX EX/PX`、`GETDEL`、单次 `HMGET` 和 `EVALSHA`/`NOSCRIPT` fallback。
-- Upstash adapter 统一拥有 provider transport、deadline、retry、telemetry 与 auto-pipelining；按模块注入当前策略，不擅自统一行为。
-- 为 Applause、Sharing、Embed Grant 建立业务 Repository，只注入所需能力。
-- Auth 暴露 server-only principal；Applause 自己读取 secret 并派生 account identifier。
-- Auth 不再读取 `APPLAUSE_IP_HMAC_SECRET`，也不导入 Catalog。
+运行 env/baseline/boundary/provider targeted tests，然后执行 `Core → Redis → Artifact`。最后执行一次 `git diff --check`。
 
-### Redis provider release gate
+真实 Redis 测试遵循稳定架构中的 UUID namespace、精确清理和禁止扫描规则；不得因缺少 Redis 环境跳过本里程碑。
 
-新增聚合命令 `test:redis:provider`，保留现有 `test:applause:redis` 名称。测试可以使用现有 Redis URL/token，但必须：
+### 完成记录（2026-07-15）
 
-- 每次采用不可预测的 `{module}:provider-test:{uuid}` 根 namespace。
-- 通过注入 keyspace 运行，禁止回落到正式业务 root。
-- 只删除本次显式 key；禁止通配删除、`SCAN` 清理和 `FLUSHDB`。
-- 在 `finally`/`afterAll` 删除并验证所有本次 key 不存在。
-- 失败时报告遗留 namespace，方便人工清理。
-- 覆盖 Platform 原子能力以及 Applause、Sharing、Embed Grant Repository contract。
+- 已落地 runtime env 纯 schema、严格本地/部署 build gate、UUID provider runner、模块边界骨架及六份架构基线；尚未移动业务实现或创建后续模块占位目录。
+- Targeted Jest：9 suites、84 tests 通过；真实 Redis provider：21 tests 通过，测试 namespace 已精确清理。
+- Core：`pnpm typecheck`、`pnpm lint`、`pnpm validate:module-boundaries` 通过；边界扫描 1481 个生产源码/资源，保留 11 个精确 legacy ratchet。
+- Artifact：完整 `pnpm build` 通过，Next.js 生成 11,814 个静态页面；首次六份契约快照通过显式 `update:architecture-baselines` 建立，不代表外部契约变化。
+- 可重复性：随后在 `zh_CN.UTF-8` 下由全新临时 Next、Catalog 与 Widget 构建执行只读比较，六份基线一致；随机 distDir、Next 可改写配置和 tracked 生成数据均无残留漂移。
+- 允许的实现差异只有护栏本身：Tailwind 排除机器生成的基线目录，避免契约快照反向生成 utility；生产 CSS 语义基线保持一致。完整 build 产生的 `generatedAt` 噪声已恢复。
+- 后续项保持在既定里程碑：Milestone 2 随 Platform/Sharing/Embed Grant Repository 落地扩充 provider 聚合；Milestone 4 完整边界 enforcement 时加入 CSS `@import` 图检查。
 
-Provider gate 不进入普通 `pnpm build`。本地 Redis 相关阶段显式执行 `pnpm test:redis:provider`；Vercel Preview 与 Production 部署通过 `pnpm build:deploy` 强制执行。Provider test 使用目标部署环境注入的 Redis URL/token，因此 Preview 验证 Preview provider、Production 验证 Production provider，但始终只写 UUID 隔离 namespace。Phase 2、Phase 5 和任何 Redis 相关 release/deploy 都不得豁免。
+## 3. Milestone 1：Catalog 基础边界
 
-Provider 聚合命令使用与 runtime env gate 一致的环境加载器，`process.env` 优先，并容忍任一约定本地 env 文件不存在；禁止无条件读取 `.env.local`。
+按以下顺序一次完成基础层，避免重复修改相同消费者：
 
-### 退出条件
+1. 建立 Version Registry 与独立 Policy，固定旧到新；`published`、`default`、`termIndexLatest` 和 Sharing legacy fallback 保持现值。
+2. 将输入调整到 `data/catalog/versions/<version>`，生成物迁至 `src/generated/catalog`，`catalog/data` 只负责 manifest/生成物装载。
+3. 迁移 Character、Lore、Fortune、Search 与 path contracts；业务查询回到各自所有者，Character 只保留无派生依赖的展示原语。
+4. 迁移 Terms resolution、index、popover 和 browser-safe contract，使后续场景与 Widget 不再依赖旧 `TermPopoverHost`/`term-popover-element`。
+5. 建立这些模块的 runtime-specific 公开入口，并启用对应边界规则。
 
-- `SET NX EX/PX`、`GETDEL`、Lua、deadline、cookie、OAuth、session 和 embed grant 行为一致。
-- Auth 无 Catalog 反向依赖，浏览器 contract 不包含 Discord subject。
-- 真实 Redis provider gate 通过并完成 namespace 清理。
+### 出口条件
 
-## 5. Phase 3：Catalog Foundations
+- 规范化 Catalog 数据、版本顺序、selector、默认跳转、legacy fallback、term-index latest、sitemap、metadata、SSG、canonical path 和查询结果不变。
+- staged Registry 条目不会自动公开。
+- Foundation 不依赖 Applause、Sharing、Preferences 或任何 surface。
+- Web、Markdown 和现有 Widget 的 Terms 消费入口保持绿色。
 
-### 工作
+### 出口验证
 
-- 直接使用 Phase 1 已落定的 Versioning、Data 公开入口，不在本阶段二次迁移。
-- 迁移 Character、Lore、Fortune、Search 和 path contracts。
-- `catalog/data` 只拥有生成物/manifest 装载；业务查询分别归 Character、Lore、Fortune。
-- Character 只保留实体、查询、路径和无派生依赖的展示原语。
-- 建立 runtime-specific 公开入口并启用 foundation dependency checks。
+运行 version/data/character/lore/fortune/terms targeted tests 和 `pnpm validate:catalog-versions`，然后执行 `Core → Artifact`。最后执行一次 `git diff --check`。
 
-### 退出条件
+## 4. Milestone 2：Redis、Auth、Applause 与 Sharing
 
-- 数据查询、canonical path、metadata、SSG、prefetch target 和静态路由结果不变。
-- Foundation 不依赖 Terms、Applause、Sharing、Preferences 或任何 surface。
+这些改动共享 composition root 和 account/storage contract，必须在同一里程碑闭合，避免 Auth 与 Applause 之间出现临时双向适配。
 
-## 6. Phase 4：Terms Browser-safe Core
+### 实施顺序
 
-### 工作
+1. 建立 `platform/redis` 的完整 `RedisStore`、窄能力接口和唯一 Upstash adapter，保持 `SET NX EX/PX`、`GETDEL`、单次 `HMGET`、`EVALSHA`/`NOSCRIPT`、deadline 和 retry 语义。
+2. 为 Applause、Sharing、Embed Grant 建立业务 Repository，只注入所需能力；业务 keyspace、TTL、payload schema、兼容解析和 Lua 留在业务模块。
+3. Auth 暴露 server-only principal；Applause 读取自己的 `APPLAUSE_IP_HMAC_SECRET` 并派生 account identifier。Auth 不再读取 applause secret 或导入 Catalog。
+4. 一次内聚 Applause 的 domain/application/protocol/client/server/UI/embed/widget contract，以及 Sharing 的完整能力；API route 和 server action 仅保留交付适配。
+5. 将 Applause 静态输入归入 `data/catalog/applause`，构建脚本归入 `scripts/catalog/applause`，WAF/Redis migration 归入 `scripts/operations/applause`。
 
-- 迁移 term resolution、index、popover 和 browser-safe contract。
-- Web、Modal、Markdown 和 Widget 只通过 Terms 公开入口消费 popover/term 能力。
-- 此阶段不迁移最终 widget entrypoint 和发布目录。
-- 将无业务的 parent-window/module injection 准备为 `platform/embedded`；Term-specific SillyTavern bridge 仍归 Terms。
+### 出口条件
 
-### 退出条件
+- API body/status/headers、Auth cookie/OAuth/session/embed grant、Redis key/TTL/Lua、quota、ranking、share URL/OG 和 iframe protocol 不变。
+- Auth 无 Catalog 反向依赖，browser contract 不包含 Discord subject。
+- Lua 渲染字节一致，真实 provider contract 全部通过并完成 namespace 清理。
 
-- 站点术语解析、popover、Markdown 导航和现有 term widget 消费入口保持绿色。
-- 后续阶段不再依赖旧 `components/TermPopoverHost` 或 `components/term-popover-element`。
+### 出口验证
 
-## 7. Phase 5：Applause 与 Sharing
+运行 auth/applause/sharing/redis targeted tests，然后执行 `Core → Redis → Artifact`。最后执行一次 `git diff --check`。`pnpm build` 已校验 Redis Lua，不再额外重复运行同一校验。
 
-### 工作
+## 5. Milestone 3：场景与 Widget 交付
 
-- 内聚 Applause 的 domain、application、protocol、client、server、UI、embed、widget contract 和 Redis adapter。
-- 内聚 Sharing 与其 Redis Repository。
-- 业务 Lua、contract、generated sources 和 fixtures 归 `catalog/applause/server/redis/scripts`；通用 renderer/executor 留在 Platform。
-- API route 和 server action 收薄为交付适配。
-- Applause character registry 进入 `data/catalog/applause`。
-- Registry 构建/校验进入 `scripts/catalog/applause`；WAF 与 Redis migration 进入 `scripts/operations/applause`。
+### 场景层
 
-### 退出条件
+- `character-detail` 只组合 canonical standalone 人物详情。
+- `modal` 统一拥有 Character/Lore modal 的渲染、history、focus、gesture、loading 和 route session；`modal/embed` 复用 Modal，不经过 Character Detail。
+- Gallery、Changelog 和 Sharing 只保留 modal-opening adapter。
+- 迁移 Gallery、Preferences、Changelog、Publishing UI 和共享 route implementation；Next parallel/intercepted route 文件仍留在 `src/app`，不得 route-to-route import。
 
-- API body/status/headers、Redis key/TTL/Lua、quota、ranking、share URL、OG 和 iframe protocol 与基线一致。
-- Lua 渲染结果字节一致，真实 Redis provider gate 通过。
+### Widget
 
-## 8. Phase 6：Catalog 场景层
-
-### 工作
-
-- `character-detail` 只拥有 canonical standalone 人物详情组合。
-- `modal` 统一拥有 Character/Lore modal 的渲染、history、focus、gesture、loading 和 route session。
-- `modal/embed` 复用 Modal，不经过 Character Detail。
-- Gallery、Changelog 和 Sharing 只拥有 modal-opening adapter，通过 `modal/client` 提供 source/background/close/sequence context。
-- 迁移 Gallery、Preferences、Changelog 和 Publishing UI。
-- 把共享 route implementation 移入模块；多个 Next route adapter 分别导入，消除 route-to-route import/re-export。
-- 保留全部 parallel/intercepted route 目录和 URL 行为。
-- 阶段退出前删除已迁移范围的旧 `components`、`domain` 和 `navigation` 路径。
-
-### 退出条件
-
-- Standalone、Gallery、Changelog、Share 和 Embed 的 modal 行为、返回目标、history、focus、gesture、prefetch 和响应式结果不变。
-- Character foundation、Character Detail 与 Modal 之间不存在反向依赖。
-- 已迁移范围没有旧路径 shim。
-
-## 9. Phase 7：Widget 交付
-
-### 工作
-
-- 迁移 Terms 与 Applause widget entrypoint/runtime。
+- 迁移 Terms 与 Applause Widget entrypoint/runtime，但保留独立 tsconfig、bundle、manifest、CDN 路径和协议。
 - 通用 parent-window/module injection 使用 `platform/embedded`。
-- SillyTavern bridge 留在 `catalog/terms/widget/adapters/silly-tavern`。
-- Applause widget 不再依赖带 Terms 所有权的 helper。
-- 保留独立 tsconfig、bundle、manifest 和发布验证。
+- SillyTavern bridge 留在 Terms；Applause Widget 不依赖 Terms-owned helper。
 
-### 退出条件
+场景和 Widget 共享 Terms/Applause 的最终入口，因此合并验证，但按“场景层 → Widget”顺序实施。
 
-- Widget build、fixtures、共存测试、SillyTavern/JS-Slash-Runner 适配通过。
-- 公开 global API、自定义元素、bundle/manifest/CDN 文件名和 protocol v2 完全一致。
+### 出口条件
 
-## 10. Phase 8：CSS、测试与文档收尾
+- Standalone、Gallery、Changelog、Share、Character/Lore Modal 与 Embed 的 URL、返回目标、history、focus、gesture、prefetch 和响应式结果不变。
+- Character foundation、Character Detail 与 Modal 之间没有反向依赖。
+- Widget global API、自定义元素、bundle/manifest/CDN 文件名、protocol v2 及 SillyTavern/JS-Slash-Runner 适配不变。
+- 已迁移范围不再使用旧 `components`、`domain`、`navigation` 或顶层 `widget` 路径。
 
-### 工作
+### 出口验证
 
-- 机械拆分全局 CSS，由 `src/app/globals.css` 严格按原顺序聚合。
-- 由 `pnpm validate:architecture-baselines` 生成并比较 `css-contract.json`：记录 `src/app/globals.css` 的有序 imports，以及规范化后的 selector/declaration、media query、layer 和 keyframe 结构。浏览器 E2E 验证视觉、焦点和响应式行为，不提交大规模易抖动截图。
-- 整理测试、scripts 和 docs，启用完整 boundary enforcement。
-- 删除所有临时 shim。
-- 将本文移至 `docs/archive/architecture/modular-monolith.md`；同一变更中从 README 和稳定规范移除实施中链接，并把 ADR 的迁移记录链接更新到归档路径，禁止产生断链。
+运行 scene/modal/widget targeted tests，然后执行 `Core → Artifact → Browser`。Browser 只 smoke test Gallery、standalone detail、modal、embed 和两个 Widget fixture。最后执行一次 `git diff --check`。
 
-### 退出条件
+## 6. Milestone 4：机械清理与最终验收
 
-- 旧顶层杂物目录不再承载业务实现。
-- CSS selector、specificity、declaration、media query、layer、keyframe 和浏览器结果一致。
-- 稳定架构文档、运维文档和 README 与真实代码一致。
+### 交付
 
-## 11. 每阶段验证
+- 按所有权机械拆分全局 CSS，由 `src/app/globals.css` 严格保持原 import 顺序。
+- `css-contract.json` 比较有序 imports 和规范化后的 selector/declaration、media query、layer、keyframe；不进行视觉重设计。
+- 整理测试与文档，启用完整 boundary enforcement，删除所有临时 shim 和已证明无入口的旧文件。
+- 将本文移至 `docs/archive/architecture/modular-monolith.md`，并在同一变更中更新 README、稳定规范与 ADR 链接。
 
-每阶段至少执行并记录：
+### 最终验收
 
-```text
-targeted Jest tests
-pnpm typecheck
-pnpm lint
-module-boundary checks
-pnpm build
-pnpm validate:architecture-baselines
-git diff --check
-```
+最终只执行一次 `Final`：`pnpm test --runInBand`、`pnpm validate:catalog-versions`、`Core → Redis → Artifact` 和 `git diff --check`。`pnpm build` 已包含 Redis Lua、Catalog data 与 Widget assets 校验，不再重复执行它们。若某档位成功后相关输入未再变化，直接引用该结果。
 
-基线校验在 build 之后执行，并从实际生成结果读取契约；对于未落盘或被 Git 忽略的产物，validator 必须在临时目录重建后比较。`git diff` 只用于工作树审查，不作为生成产物相等性的证据。
+最后在最终源码状态上完成一次浏览器验收：桌面与移动端 Gallery、Standalone Character Detail、Character/Lore Modal、Changelog、Fortune、Share、Auth、Migration、Applause embed、modal embed、term widget 和 daoyuan-applause fixture；检查 console error 及关键请求的 status/header/body。
 
-最终还必须执行：
+## 7. 完成定义
 
-- 完整 Jest suite。
-- Next.js production build。
-- Catalog Version Registry/Policy 校验。
-- Redis Lua 字节一致性校验。
-- 规范化生成数据比较。
-- Widget build、manifest 和公开文件名检查。
-- 端口 3000 的 `vercel dev` 浏览器验证。
-- 桌面与移动端 Gallery、Standalone Character Detail、Character/Lore Modal、Changelog、Fortune、Share、Auth 和 Migration。
-- Applause embed、modal embed、term widget fixture 和 daoyuan-applause fixture。
-- Console error、关键网络请求、response status/header/body 检查。
-- Redis 相关阶段和 release/deploy 的真实 provider gate。
-
-不存在“缺少 Redis 环境但仍可完成 Redis 阶段”的豁免。普通非 Redis 阶段可以不执行 provider gate，但仍必须通过无副作用的 Redis contract 和 Lua 基线验证。
-
-## 12. 完成定义
-
-- 所有阶段退出条件和最终验证通过。
+- 五个里程碑出口条件全部满足，且没有未解释的行为基线变化。
 - 目标目录、依赖矩阵和 runtime entry 落地。
-- 没有跨阶段内部 shim、route-to-route import 或未解释的边界例外。
-- 所有行为保持基线无未授权变化。
-- 本文移入 `docs/archive/architecture/modular-monolith.md`，README、稳定规范和 ADR 的链接已在同一变更中同步，稳定架构规范成为唯一长期入口。
+- 没有跨里程碑 shim、route-to-route import、重复实现或边界例外。
+- 完整测试、build、架构基线、Redis provider 和浏览器验证均对最终源码状态有效。
+- 迁移计划已归档，稳定架构规范成为唯一长期入口。
