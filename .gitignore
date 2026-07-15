@@ -2,6 +2,8 @@
 __pycache__/
 *.py[oc]
 build/
+!src/modules/catalog/applause/build/
+!src/modules/catalog/applause/build/**
 dist/
 wheels/
 *.egg-info

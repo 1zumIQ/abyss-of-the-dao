@@ -1,6 +1,10 @@
-import { readAuthSessionRuntimeConfig } from '../../../../server/auth/config';
-import { authJson, authServiceUnavailable } from '../../../../server/auth/response';
-import { readRequestSession, toAuthSessionResponse } from '../../../../server/auth/session';
+import {
+  authJson,
+  authServiceUnavailable,
+  readAuthSessionRuntimeConfig,
+  readRequestSession,
+  toAuthSessionResponse,
+} from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

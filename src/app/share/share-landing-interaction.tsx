@@ -7,7 +7,7 @@ import {
 } from '../../components/ModalInteractionProvider';
 import type { ModalCharacterSequenceEntry } from '../../components/modalCharacterSequence';
 import type { VersionKey } from '@/modules/catalog/versioning';
-import type { ShareLandingPayload } from '../../domain/share';
+import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 
 export type ShareLandingInteractionState = {
   closeToPath: import('next').Route;

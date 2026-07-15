@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { getApplausePeriodEndMs, getBeijingPeriods } from '../src/applause/periods';
+import { getApplausePeriodEndMs, getBeijingPeriods } from '@/modules/catalog/applause/domain';
 
 type RegistryCharacter = {
   characterId: number;
@@ -9,7 +9,7 @@ type RegistryCharacter = {
 };
 
 const registry = JSON.parse(readFileSync(
-  new URL('../data/applause-character-registry.json', import.meta.url),
+  new URL('../data/catalog/applause/character-registry.json', import.meta.url),
   'utf8',
 )) as { characters: RegistryCharacter[] };
 const ACTIVE_APPLAUSE_CHARACTERS = registry.characters.filter(({ status }) => status === 'active');

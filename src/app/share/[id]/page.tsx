@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { resolveCachedShortShareLanding } from '../../../server/share-landing';
+import { resolveCachedShortShareLanding } from '@/modules/catalog/sharing/server';
 import { metadataFromShareLanding, ShareLandingBackground } from '../share-page';
 
 type ShareIdPageParams = {

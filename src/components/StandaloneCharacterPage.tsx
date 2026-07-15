@@ -4,7 +4,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Badge } from '@/components/ui/badge';
 
-import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
+import {
+  PUBLISHED_VERSION_KEYS,
+  VERSION_LABELS,
+  type VersionKey,
+} from '@/modules/catalog/versioning';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
@@ -23,12 +27,11 @@ import {
   PortraitVariantToggle,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection } from './MarkdownSection';
-import { ShareButton } from './ShareButton';
+import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferencesContext } from './UserPreferencesProvider';
-import { ApplauseButton } from './ApplauseButton';
-import { ApplauseStatsPopover } from './ApplauseStatsPopover';
-import { useApplauseCharacterConsumer } from './ApplauseProvider';
-import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
+import { ApplauseButton, ApplauseStatsPopover } from '@/modules/catalog/applause/ui';
+import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
+import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 
 type StandaloneCharacterPageProps = {
   character: CharacterRecord;
@@ -39,7 +42,7 @@ type StandaloneCharacterPageProps = {
 
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
   return (
-    <ApplauseCoreBoundary>
+    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
       <StandaloneCharacterPageContent {...props} />
     </ApplauseCoreBoundary>
   );

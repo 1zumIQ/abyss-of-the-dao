@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import type { VersionKey } from '@/modules/catalog/versioning';
-import type { ShareLandingPayload } from '../domain/share';
+import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import { MODAL_ROUTE_NAVIGATION_OPTIONS } from '../navigation/modalHistory';
 import { consumeShareModalPendingTarget } from '../navigation/shareModalNavigation';
 import { ModalInteractionProvider } from './ModalInteractionProvider';

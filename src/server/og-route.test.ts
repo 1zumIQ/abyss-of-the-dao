@@ -2,7 +2,7 @@ import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
 import { characterOgImageFor } from '@/modules/catalog/character/domain';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
-import type { ShareStore } from './share-store';
+import type { ShareReader } from '@/modules/catalog/sharing/server';
 
 describe('OG route', () => {
   it('rejects direct latest OG requests', async () => {
@@ -213,7 +213,7 @@ describe('OG route', () => {
 
 function createTestHandler(
   rendered: unknown[] = [],
-  store: Pick<ShareStore, 'get'> = {
+  store: ShareReader = {
     async get() {
       return null;
     },

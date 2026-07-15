@@ -1,11 +1,18 @@
 import { NextResponse } from 'next/server';
-import { evaluateApplauseWriteBrowserAttestation } from '../../../../../server/applause/browser-attestation';
-import { setEmbedSessionCookie } from '../../../../../server/auth/cookies';
-import { readAuthSessionRuntimeConfig } from '../../../../../server/auth/config';
-import { redeemEmbedGrant } from '../../../../../server/auth/embed-grant';
-import { parseEmbedBootstrapRequest } from '../../../../../server/auth/embed-request';
-import { AUTH_NO_STORE_HEADERS, authJson, authServiceUnavailable } from '../../../../../server/auth/response';
-import { decryptDiscordSessionToken } from '../../../../../server/auth/session';
+import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import {
+  AUTH_NO_STORE_HEADERS,
+  authJson,
+  authServiceUnavailable,
+  decryptDiscordSessionToken,
+  readAuthSessionRuntimeConfig,
+  setEmbedSessionCookie,
+} from '@/modules/auth/server';
+import {
+  createRuntimeEmbedGrantRepository,
+  parseEmbedBootstrapRequest,
+  redeemEmbedGrant,
+} from '@/modules/auth/embed-session/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +27,10 @@ export async function POST(request: Request) {
     if (!parsed.ok) {
       return authJson({ error: 'INVALID_REQUEST' }, 400);
     }
-    const token = await redeemEmbedGrant(parsed.grant, config);
+    const token = await redeemEmbedGrant(
+      parsed.grant,
+      createRuntimeEmbedGrantRepository(config.environment),
+    );
     if (!token) return authJson({ error: 'UNAUTHORIZED' }, 401);
     await decryptDiscordSessionToken(token, config);
     const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });

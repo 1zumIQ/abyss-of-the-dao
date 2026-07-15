@@ -18,7 +18,7 @@ import {
   HEAD as QUOTA_HEAD,
   POST as QUOTA_POST,
 } from './quota/route';
-import { resetApplauseRuntimeForTests } from '../../../../../server/applause/runtime';
+import { resetApplauseRuntimeForTests } from '@/modules/catalog/applause/server';
 
 describe('applause route integration', () => {
   const originalEnvironment = process.env.VERCEL_ENV;

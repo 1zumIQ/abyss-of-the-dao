@@ -5,17 +5,19 @@ import {
   isAuthWindowMode,
   type AuthSurface,
   type AuthWindowMode,
-} from '@/auth/contracts';
-import { setOAuthStateCookie } from '@/server/auth/cookies';
-import { readDiscordOAuthRuntimeConfig } from '@/server/auth/config';
-import { createDiscordAuthorizeUrl } from '@/server/auth/discord';
+} from '@/modules/auth/contracts';
 import {
+  AUTH_NO_STORE_HEADERS,
+  authJson,
+  authServiceUnavailable,
+  createDiscordAuthorizeUrl,
   createOAuthState,
   createPkcePair,
   normalizeAuthReturnTo,
   oauthStateCookieName,
-} from '@/server/auth/oauth-state';
-import { AUTH_NO_STORE_HEADERS, authJson, authServiceUnavailable } from '@/server/auth/response';
+  readDiscordOAuthRuntimeConfig,
+  setOAuthStateCookie,
+} from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

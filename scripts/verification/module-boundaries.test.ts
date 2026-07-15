@@ -22,6 +22,64 @@ describe('module boundary verification', () => {
     ))).toBe(true);
   });
 
+  it('registers the Milestone 2 entries and private ownership areas by runtime', () => {
+    const entries = Object.fromEntries(moduleBoundaryConfig.publicEntries.map((entry) => [
+      entry.id,
+      entry.runtimeKind,
+    ]));
+    expect(entries).toMatchObject({
+      'platform.http': 'browser-safe',
+      'platform.http.server': 'server',
+      'platform.redis': 'browser-safe',
+      'platform.redis.server': 'server',
+      'auth.config': 'browser-safe',
+      'auth.contracts': 'browser-safe',
+      'auth.client': 'client',
+      'auth.ui': 'client',
+      'auth.session.server': 'server',
+      'auth.discord-oauth.server': 'server',
+      'auth.embed-session.server': 'server',
+      'auth.server': 'server',
+      'auth.server.principal': 'server',
+      'catalog.applause.domain': 'browser-safe',
+      'catalog.applause.application': 'browser-safe',
+      'catalog.applause.protocol': 'browser-safe',
+      'catalog.applause.client': 'client',
+      'catalog.applause.ui': 'client',
+      'catalog.applause.embed': 'client',
+      'catalog.applause.server': 'server',
+      'catalog.applause.build': 'build',
+      'catalog.sharing.domain': 'browser-safe',
+      'catalog.sharing.client': 'client',
+      'catalog.sharing.ui': 'client',
+      'catalog.sharing.server': 'server',
+    });
+
+    const privateAreas = Object.fromEntries(moduleBoundaryConfig.privateAreas.map((area) => [
+      area.id,
+      area.runtimeKind,
+    ]));
+    expect(privateAreas).toMatchObject({
+      'data.catalog.applause': 'browser-safe',
+      'catalog.applause.server.redis.scripts': 'browser-safe',
+    });
+
+    const edges = new Set(moduleBoundaryConfig.allowedEntryEdges.map(({ from, to }) => (
+      `${from} -> ${to}`
+    )));
+    expect([...edges]).toEqual(expect.arrayContaining([
+      'auth.session.server -> auth.config',
+      'auth.server -> auth.session.server',
+      'catalog.applause.domain -> data.catalog.applause',
+      'catalog.applause.build -> catalog.applause.server.redis.scripts',
+      'catalog.applause.server -> auth.server.principal',
+      'catalog.applause.server -> platform.redis.server',
+      'catalog.sharing.server -> platform.redis.server',
+    ]));
+    expect([...edges].filter((edge) => edge.startsWith('auth.') && edge.includes('catalog.')))
+      .toEqual([]);
+  });
+
   it('treats a top-level use-server module as a legal client graph stop', () => {
     usingProject({
       'src/client.ts': "'use client';\nimport { save } from './action';\nvoid save;\n",

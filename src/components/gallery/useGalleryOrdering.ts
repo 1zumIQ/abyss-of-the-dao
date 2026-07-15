@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store-contract';
+import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
 import type { VersionKey } from '@/modules/catalog/versioning';
 import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import {

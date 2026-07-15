@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { buildRedisScriptModule } from '../../generate-redis-scripts';
+import { buildRedisScriptModule } from '../../catalog/applause/generate-redis-scripts';
 import { compareCodeUnits, sha256, toJsonValue, type JsonValue } from './shared';
 
 const EXPORT_TO_LOGICAL_KEY = {

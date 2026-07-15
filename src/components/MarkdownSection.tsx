@@ -7,7 +7,7 @@ import * as remarkBreaksModule from 'remark-breaks';
 import type { Root } from 'mdast';
 import type { Plugin, PluggableList } from 'unified';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
-import { SharedFragmentHighlight } from './SharedFragmentHighlight';
+import { SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
 import {
   CHARACTER_LINK_PROTOCOL,
   LORE_LINK_PROTOCOL,

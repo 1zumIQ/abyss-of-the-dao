@@ -20,6 +20,7 @@
     "types": ["node"]
   },
   "include": [
+    "data/catalog/applause/**/*.json",
     "scripts",
     "src/config",
     "src/auth",
@@ -27,6 +28,7 @@
     "src/domain",
     "src/generated",
     "src/modules",
+    "src/platform",
     "src/server",
     "src/shared",
     "src/types",

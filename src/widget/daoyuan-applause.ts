@@ -5,7 +5,7 @@ import {
 import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
-} from './applause-embed-messages';
+} from '@/modules/catalog/applause/protocol';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,

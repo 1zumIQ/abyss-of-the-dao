@@ -1,5 +1,5 @@
 import { stubEnv, unstubAllEnvs } from '#test/helpers';
-import { getRequestOrigin } from '../src/server/request-url';
+import { getRequestOrigin } from '@/platform/http/server';
 
 describe('request origin resolution', () => {
   afterEach(() => {

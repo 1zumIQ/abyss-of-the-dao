@@ -48,7 +48,7 @@ import {
 import {
   buildPublicApplauseCharacterRegistry,
   validateApplauseCharacterRegistry,
-} from '../../applause-character-registry';
+} from '../applause/applause-character-registry';
 
 const root = process.cwd();
 const outputRoot = process.env.DATASET_OUTPUT_ROOT || root;
@@ -56,7 +56,10 @@ const DATASET_INDEX_SCHEMA_VERSION = 2 as const;
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const imageAssetManifestPath = path.join(root, 'data/catalog/image-assets.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
-const applauseCharacterRegistryPath = path.join(root, 'data/applause-character-registry.json');
+const applauseCharacterRegistryPath = path.join(
+  root,
+  'data/catalog/applause/character-registry.json',
+);
 const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
 const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
 type ImageMap = Record<string, string>;

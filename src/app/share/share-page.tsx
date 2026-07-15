@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { VersionGallery } from '../[version]/(gallery)/page';
-import type { ShareLandingResult } from '../../server/share-landing';
+import type { ShareLandingResult } from '@/modules/catalog/sharing/server';
 
 export function metadataFromShareLanding(result: Exclude<ShareLandingResult, { kind: 'invalid' }>): Metadata {
   const description = result.kind === 'expired' ? result.description : undefined;

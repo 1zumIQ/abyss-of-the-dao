@@ -146,6 +146,17 @@
 
 运行 auth/applause/sharing/redis targeted tests，然后执行 `Core → Redis → Artifact`。最后执行一次 `git diff --check`。`pnpm build` 已校验 Redis Lua，不再额外重复运行同一校验。
 
+### 完成记录（2026-07-15）
+
+- 已建立 `platform/http` 与 `platform/redis` 公开入口、窄能力接口和唯一 Upstash adapter；Auth、Applause、Sharing 分别拥有自己的 Repository port、Redis adapter、keyspace、TTL、兼容解析与业务 Lua，application 不感知 provider。
+- Auth 已按 contracts/config/session/Discord OAuth/embed session/client/UI/server facade 拆分，只向服务端暴露 principal；Applause 在自己的 server composition 中读取 HMAC 配置并派生 account identifier。Auth 无 Catalog 依赖，browser session contract 不包含 Discord subject。
+- Applause 已内聚 domain/application/protocol/client/server/UI/embed/build，Sharing 已内聚 domain/client/UI/server/modal-opening；Next route、server action 与根布局只保留交付和 composition。Widget runtime 留待 Milestone 3，但只消费 Applause 公开 protocol；发布版本策略由 composition 注入，protocol v2 的有效契约基线保持不变。
+- Applause 永久 registry 已迁入 `data/catalog/applause`，构建、运维和验证脚本分别归入 `scripts/catalog/applause`、`scripts/operations/applause` 与 `scripts/verification`；公开 pnpm command、Lua 渲染字节及公开 registry 输出保持不变。
+- Targeted Jest：62 suites、515 tests 通过；真实 Redis provider：Platform、Auth Embed Grant、Applause、Sharing 共 4 suites、30 tests 通过，测试 UUID namespace 已清理。Core 全部通过，边界扫描 1,532 个生产源码/资源，保留 8 个精确 legacy ratchet。
+- Artifact：完整 `pnpm build` 与独立临时 baseline build 均生成 11,814 个静态页面，六份架构基线匹配且未更新快照；12 个构建产生的 `generatedAt` 噪声已恢复。
+- 浏览器验收通过 Gallery、Auth 设置、Standalone 分享弹窗与 Applause embed；无 error overlay、page error 或 console error。匿名 Auth session 为 `200/private, no-store` 且不含 subject，quota 保持 `401/no-store`，weekly rankings 保持 `200/public, max-age=0, must-revalidate`；未执行 Redis 写操作。
+- `git diff --check` 通过；本轮停在 Milestone 2 出口，尚未迁移 Milestone 3 的场景与 Widget runtime 所有权。
+
 ## 5. Milestone 3：场景与 Widget 交付
 
 ### 场景层

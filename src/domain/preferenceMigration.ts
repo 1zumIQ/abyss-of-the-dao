@@ -1,5 +1,8 @@
 import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@/modules/catalog/versioning';
 import { versionPath } from '@/modules/catalog/versioning';
+import { normalizeOrigin, parseOriginList } from '@/platform/http';
+
+export { normalizeOrigin, parseOriginList } from '@/platform/http';
 
 export const MIGRATION_SCHEMA_VERSION = 1;
 export const MIGRATION_DISMISS_SESSION_KEY = 'daoyuan_domain_migration_dismissed';
@@ -288,27 +291,6 @@ export function buildMigrationCode(input: {
   const payload = createMigrationPayload(input);
   if (!payload.ok) return fail(payload.error);
   return encodeMigrationPayload(payload.value);
-}
-
-export function normalizeOrigin(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-
-  try {
-    return new URL(value.trim()).origin;
-  } catch {
-    return undefined;
-  }
-}
-
-export function parseOriginList(value: string | undefined): string[] {
-  const origins = new Set<string>();
-
-  for (const item of value?.split(',') ?? []) {
-    const origin = normalizeOrigin(item);
-    if (origin) origins.add(origin);
-  }
-
-  return [...origins];
 }
 
 export function isConfiguredLegacyOrigin(currentOrigin: string, configuredLegacyOrigins: string | undefined): boolean {

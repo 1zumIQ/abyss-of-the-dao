@@ -9,7 +9,7 @@ import {
   type PortraitVariant,
 } from '@/modules/catalog/character/domain';
 import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
-import { getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
+import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import { FavoriteButton } from './FavoriteButton';
 import {
   CharacterGenderSymbol,
@@ -18,7 +18,7 @@ import {
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from './MarkdownSection';
 import { ModalVersionSelect } from './ModalVersionSelect';
-import { ShareButton } from './ShareButton';
+import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { buildCharacterModalTermLinks } from '../navigation/modalTermLinks';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];

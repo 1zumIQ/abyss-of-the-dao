@@ -4,7 +4,7 @@ import {
   createApplauseEmbedStateMessage,
   createApplauseEmbedSurfaceMessage,
   type ApplauseHostGestureMessage,
-} from './applause-embed-messages';
+} from '@/modules/catalog/applause/protocol';
 import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
   DAOYUAN_APPLAUSE_TAG,

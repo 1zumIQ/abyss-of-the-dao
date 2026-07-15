@@ -22,10 +22,16 @@ describe('package scripts', () => {
     expect(packageJson.scripts?.['release:script:prod']).toBe('tsx scripts/release-script-assets.ts --channel prod');
     expect(packageJson.scripts?.['release:script:preview']).toBe('tsx scripts/release-script-assets.ts --channel preview');
     expect(packageJson.scripts?.['validate:agent-friendly']).toBe('node scripts/validate-agent-friendly.mjs');
-    expect(packageJson.scripts?.['generate:redis-scripts']).toBe('tsx scripts/generate-redis-scripts.ts');
-    expect(packageJson.scripts?.['validate:redis-scripts']).toBe('tsx scripts/generate-redis-scripts.ts --check');
+    expect(packageJson.scripts?.['generate:redis-scripts'])
+      .toBe('tsx scripts/catalog/applause/generate-redis-scripts.ts');
+    expect(packageJson.scripts?.['validate:redis-scripts'])
+      .toBe('tsx scripts/catalog/applause/generate-redis-scripts.ts --check');
     expect(packageJson.scripts?.['build:data']).toBe('tsx scripts/catalog/data/build-data.ts');
     expect(packageJson.scripts?.['sync:images:r2']).toBe('tsx scripts/catalog/images/sync-r2-images.ts');
+    expect(packageJson.scripts?.['sync:applause:waf'])
+      .toBe('tsx scripts/operations/applause/sync-applause-firewall.ts');
+    expect(packageJson.scripts?.['migrate:applause:global-limiter'])
+      .toBe('tsx scripts/operations/applause/retire-applause-global-limiter.ts');
     expect(packageJson.scripts?.['validate:catalog-versions']).toBe(
       'tsx scripts/catalog/versions/validate-catalog-versions.ts',
     );
@@ -51,10 +57,10 @@ describe('package scripts', () => {
       'pnpm validate:runtime-env && pnpm validate:agent-friendly && pnpm validate:redis-scripts && pnpm validate:catalog-versions && pnpm build:data && pnpm build:script && next build',
     );
     expect(packageJson.scripts?.['test:applause:redis']).toBe(
-      'tsx scripts/run-redis-provider-tests.ts',
+      'tsx scripts/verification/run-redis-provider-tests.ts',
     );
     expect(packageJson.scripts?.['test:redis:provider']).toBe(
-      'tsx scripts/run-redis-provider-tests.ts',
+      'tsx scripts/verification/run-redis-provider-tests.ts',
     );
     expect(packageJson.scripts?.['build:deploy']).toBe(
       'pnpm test:redis:provider && pnpm build',

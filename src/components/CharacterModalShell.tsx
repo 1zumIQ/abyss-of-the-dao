@@ -4,7 +4,11 @@ import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEve
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
+import {
+  PUBLISHED_VERSION_KEYS,
+  VERSION_LABELS,
+  type VersionKey,
+} from '@/modules/catalog/versioning';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
@@ -20,7 +24,7 @@ import {
   type PortraitRouteState,
 } from '../domain/portraitRouteState';
 import { ActionDrawer } from './ActionDrawer';
-import { CharacterApplausePill } from './CharacterApplausePill';
+import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from './EmbedWikiLink';
 import { FavoriteButton } from './FavoriteButton';
@@ -31,7 +35,7 @@ import {
 } from './modalPageScrollLock';
 import { useModalInteraction } from './ModalInteractionProvider';
 import { ModalVersionSelect } from './ModalVersionSelect';
-import { ShareButton } from './ShareButton';
+import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferences } from './UserPreferencesProvider';
 import { useModalRouteSession } from './useModalRouteSession';
 import {
@@ -57,8 +61,8 @@ import {
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { resolveModalCharacterSequence } from './modalCharacterSequence';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
-import { useApplauseCharacterConsumer } from './ApplauseProvider';
-import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
+import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
+import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
@@ -257,7 +261,7 @@ export function MissingCharacterModalShell({
 
 export function CharacterModalShell(props: CharacterModalShellProps) {
   return (
-    <ApplauseCoreBoundary>
+    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
       <CharacterModalShellContent {...props} />
     </ApplauseCoreBoundary>
   );

@@ -300,7 +300,7 @@ describe('real data build', () => {
         `[applause-registry] wrote ${path.relative(root, publicRegistryPath)}`,
       );
       const sourceRegistry = JSON.parse(fs.readFileSync(
-        path.join(root, 'data/applause-character-registry.json'),
+        path.join(root, 'data/catalog/applause/character-registry.json'),
         'utf8',
       )) as { characters: Array<{ characterId: number; name: string; status: string }> };
       expect(publicRegistry).toEqual({
