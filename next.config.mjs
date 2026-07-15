@@ -1,13 +1,33 @@
-import { dirname } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import agentFriendlyPolicy from './src/config/agent-friendly.cjs';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+const architectureBaselineDistDir = (() => {
+  const requested = process.env.DAOYUAN_ARCHITECTURE_BASELINE_NEXT_DIST_DIR?.trim();
+  if (!requested) return undefined;
+  const resolved = resolve(projectRoot, requested);
+  const projectRelative = relative(projectRoot, resolved);
+  if (
+    !projectRelative
+    || projectRelative === '..'
+    || projectRelative.startsWith(`..${sep}`)
+    || isAbsolute(projectRelative)
+  ) {
+    throw new Error('Architecture baseline distDir must stay inside the project root.');
+  }
+  const normalized = projectRelative.split(sep).join('/');
+  if (!normalized.startsWith('.next/architecture-baseline-')) {
+    throw new Error('Architecture baseline distDir must use the reserved .next prefix.');
+  }
+  return normalized;
+})();
 const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';
 const agentFriendlyEnabled = agentFriendlyPolicy.isAgentFriendlyEnabled();
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(architectureBaselineDistDir ? { distDir: architectureBaselineDistDir } : {}),
   allowedDevOrigins: ['127.0.0.1'],
   typedRoutes: true,
   typescript: {

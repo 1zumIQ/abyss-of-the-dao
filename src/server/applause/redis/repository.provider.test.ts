@@ -3,9 +3,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
 import { Redis } from '@upstash/redis';
 import { getBeijingPeriods } from '../../../applause/periods';
 import { createRedisScriptExecutor } from '../../redis/script-executor';
@@ -71,8 +68,7 @@ describeProvider('Upstash applause repository provider contract', () => {
   let legacyGlobalLimitKey: string;
 
   beforeAll(() => {
-    const fileEnv = parseEnv(readFileSync(resolve(process.cwd(), '.env.local'), 'utf8'));
-    const config = readRedisRestConfig({ ...fileEnv, ...process.env });
+    const config = readRedisRestConfig(process.env);
     redis = new Redis({
       ...config,
       retry: { retries: 0 },
@@ -93,8 +89,13 @@ describeProvider('Upstash applause repository provider contract', () => {
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
       ...sourceIdentifiers.map((source) => keyspace.accountDayLimit(source)),
     ];
-    await Promise.all(keys.map((key) => redis.del(key)));
-    await expect(redis.exists(...keys)).resolves.toBe(0);
+    try {
+      await Promise.all(keys.map((key) => redis.del(key)));
+      const remaining = await redis.exists(...keys);
+      if (remaining !== 0) throw new Error('Provider test keys remain');
+    } catch {
+      throw new Error(`Redis provider cleanup failed for namespace ${providerRoot}`);
+    }
   });
 
   function repository(
@@ -313,8 +314,8 @@ describeProvider('Upstash applause repository provider contract', () => {
       }),
     ]);
     expect(results.map(({ kind }) => kind).sort()).toEqual([
-      'applied',
       'account-rate-limited',
+      'applied',
     ]);
     await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 200]);
     await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
