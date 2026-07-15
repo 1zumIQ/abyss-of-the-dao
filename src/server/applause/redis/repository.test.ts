@@ -1,8 +1,8 @@
-import { getBeijingPeriods } from '../../applause/periods';
+import { getBeijingPeriods } from '../../../applause/periods';
 import {
   ApplauseStorageError,
-  UpstashApplauseRepository,
-} from './store';
+  RedisApplauseRepository,
+} from './repository';
 import {
   APPLAUSE_GLOBAL_LIMIT_FIELDS,
   createApplauseStorageKeyspace,
@@ -14,9 +14,11 @@ import {
 import {
   slidingAllowsAt as modelSlidingAllowsAt,
   slidingRetryAtMs as modelSlidingRetryAtMs,
-} from './write-admission-model';
-import { APPLAUSE_WRITE_SCRIPT } from './write-script';
-import type { ApplauseScriptExecutor, ApplauseWriteExecutor } from './write-script-executor';
+} from './scripts/write-admission-model';
+import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
+import type { RedisScriptExecutor } from '../../redis/script-executor';
+import type { RedisStore } from '../../redis/store';
+import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
 
 /** Thin adapter over the single TS sliding oracle in write-admission-model. */
 type SlidingWindowScenario = {
@@ -53,7 +55,7 @@ function slidingAllowsAt(scenario: SlidingWindowScenario, atMs: number): boolean
   });
 }
 
-describe('UpstashApplauseRepository', () => {
+describe('RedisApplauseRepository', () => {
   const nowMs = Date.parse('2026-07-10T12:00:00.000Z');
   const resetAtMs = Date.parse('2026-07-10T16:00:00.000Z');
   const periods = getBeijingPeriods(new Date(nowMs));
@@ -64,21 +66,27 @@ describe('UpstashApplauseRepository', () => {
   };
 
   function repository(
-    redis: ConstructorParameters<typeof UpstashApplauseRepository>[0],
+    redis: Pick<RedisStore, 'hmget'>,
     environment: 'production' | 'preview' | 'development' = 'development',
     monotonicNow: () => number = () => 0,
-    execute: ApplauseWriteExecutor['execute'] = async () => {
+    execute: RedisScriptExecutor['execute'] = async () => {
       throw new Error('Unexpected applause write in read-only test');
     },
-    quotaExecute: ApplauseScriptExecutor['execute'] = async () => {
+    quotaExecute: RedisScriptExecutor['execute'] = async () => {
       throw new Error('Unexpected applause quota read');
     },
   ) {
-    return new UpstashApplauseRepository(redis, {
+    const redisStore: RedisStore = {
+      ...redis,
+      createScript(source) {
+        return source === APPLAUSE_QUOTA_SCRIPT
+          ? { execute: quotaExecute }
+          : { execute };
+      },
+    };
+    return new RedisApplauseRepository(redisStore, {
       keyspace: createApplauseStorageKeyspace(environment),
       monotonicNow,
-      writeExecutor: { execute },
-      quotaExecutor: { execute: quotaExecute },
     });
   }
 
@@ -154,35 +162,6 @@ describe('UpstashApplauseRepository', () => {
     ]));
     expect(hmget).toHaveBeenCalledWith(getApplauseCountsKey('development'), ...fields);
     expect(hmget).toHaveBeenCalledTimes(1);
-  });
-
-  it('uses the dedicated ranking-read runner without widening quota or write deadlines', async () => {
-    const characterIds = [7];
-    const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
-    const hmget = jest.fn(async () => Object.fromEntries(fields.map((field, index) => [field, index + 1])));
-    let defaultOperations = 0;
-    let rankingReadOperations = 0;
-    const runRedisOperation = async <T>(operation: () => Promise<T>): Promise<T> => {
-      defaultOperations += 1;
-      return operation();
-    };
-    const runRankingReadOperation = async <T>(operation: () => Promise<T>): Promise<T> => {
-      rankingReadOperations += 1;
-      return operation();
-    };
-    const store = new UpstashApplauseRepository({ hmget } as never, {
-      keyspace: createApplauseStorageKeyspace('development'),
-      monotonicNow: () => 0,
-      writeExecutor: { execute: async () => { throw new Error('Unexpected write'); } },
-      quotaExecutor: { execute: async () => { throw new Error('Unexpected quota read'); } },
-      runRedisOperation,
-      runRankingReadOperation,
-    });
-
-    await store.readRankings(characterIds, periods);
-
-    expect(rankingReadOperations).toBe(1);
-    expect(defaultOperations).toBe(0);
   });
 
   it('fills every missing full-ranking field with zero in the same HMGET snapshot', async () => {
@@ -530,7 +509,7 @@ describe('applause sliding-window retry contract', () => {
 
   it('orders count precheck before post-HMGET limiter consumption in the production script', () => {
     // Executable corrupt-count → no-persist coverage: write-admission-model.test.ts
-    // + store.provider.test.ts. This is only a secondary Lua ordering guard.
+    // + repository.provider.test.ts. This is only a secondary Lua ordering guard.
     const hmgetAt = APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HMGET"');
     const countPrecheckAt = APPLAUSE_WRITE_SCRIPT.indexOf(
       'Validate all count fields before further limiter consumption',

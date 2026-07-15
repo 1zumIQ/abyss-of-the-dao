@@ -20,7 +20,7 @@ import {
   type ApplauseBackgroundTaskScheduler,
   ApplauseRankingSnapshotService,
 } from './ranking-snapshots';
-import type { ApplauseRepository, ApplauseWeeklyRankingPair } from './store';
+import type { ApplauseRepository, ApplauseWeeklyRankingPair } from './repository';
 
 const AS_OF = '2026-07-10T12:00:00.000Z';
 const AS_OF_MS = Date.parse(AS_OF);

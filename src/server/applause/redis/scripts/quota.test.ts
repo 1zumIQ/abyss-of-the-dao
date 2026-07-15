@@ -2,7 +2,7 @@ import {
   APPLAUSE_QUOTA_READ_FAILURE,
   APPLAUSE_QUOTA_READ_OK,
   APPLAUSE_QUOTA_SCRIPT,
-} from './quota-script';
+} from './quota';
 
 describe('applause quota Lua contract', () => {
   it('is a single-key read-only snapshot script with strict day-state validation', () => {

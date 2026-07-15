@@ -10,7 +10,7 @@ import {
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
 import type { ApplauseRuntimeServices } from './runtime';
-import type { ApplauseRepository } from './store';
+import type { ApplauseRepository } from './repository';
 import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureLog } from './handler';
 
 const NOW = new Date('2026-07-10T12:00:00.000Z');

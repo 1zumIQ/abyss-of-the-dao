@@ -1,5 +1,4 @@
-import type { Redis } from '@upstash/redis';
-import type { ApplauseEnvironment } from './config';
+import type { ApplauseEnvironment } from '../config';
 
 export const APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL =
   'retired:counts-hash-global-limiter:v1' as const;
@@ -7,7 +6,11 @@ export const APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL =
 const APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_ERROR =
   'Legacy applause global limiter retirement could not be verified';
 
-export type ApplauseLegacyGlobalLimiterRedis = Pick<Redis, 'set' | 'get' | 'pttl'>;
+export interface ApplauseLegacyGlobalLimiterStore {
+  set(key: string, value: string): Promise<unknown>;
+  get<T>(key: string): Promise<T | null>;
+  pttl(key: string): Promise<number>;
+}
 
 export type ApplauseLegacyGlobalLimiterRetirement = Readonly<{
   key: string;
@@ -34,7 +37,7 @@ export function getApplauseLegacyGlobalLimiterKey(
  * three-key writer fails closed instead of creating a split limiter model.
  */
 export async function retireApplauseLegacyGlobalLimiter(
-  redis: ApplauseLegacyGlobalLimiterRedis,
+  redis: ApplauseLegacyGlobalLimiterStore,
   environment: ApplauseEnvironment,
   root = 'applause:v2',
 ): Promise<ApplauseLegacyGlobalLimiterRetirement> {

@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { Redis } from '@upstash/redis';
 import { getCache } from '@vercel/functions';
 import { after } from 'next/server';
+import { createUpstashRedisStore } from '../redis/upstash-store';
 import { readAuthSessionRuntimeConfig } from '../auth/config';
 import { getApplauseAccountIdentifier, readRequestSession } from '../auth/session';
 import {
@@ -15,14 +15,9 @@ import {
   createApplauseRankingSnapshotService,
   type ApplauseRankingSnapshots,
 } from './ranking-snapshots';
-import { createRedisOperationDeadline } from './redis-operation-deadline';
-import { APPLAUSE_QUOTA_SCRIPT } from './quota-script';
-import { createApplauseStorageKeyspace } from './storage-keys';
-import { UpstashApplauseRepository, type ApplauseRepository } from './store';
-import {
-  createApplauseScriptExecutor,
-  createApplauseWriteExecutor,
-} from './write-script-executor';
+import type { ApplauseRepository } from './repository';
+import { RedisApplauseRepository } from './redis/repository';
+import { createApplauseStorageKeyspace } from './redis/storage-keys';
 
 export type ApplauseRuntimeServices = {
   config: ApplauseRuntimeConfig;
@@ -50,23 +45,13 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
   const signature = configSignature(config);
   if (cachedServices && cachedSignature === signature) return cachedServices;
 
-  const deadline = createRedisOperationDeadline(REDIS_OPERATION_DEADLINE_MS);
-  const redis = new Redis({
+  const redisStore = createUpstashRedisStore({
     url: config.redisUrl,
     token: config.redisToken,
-    retry: { retries: 0 },
-    signal: deadline.signal,
-    enableAutoPipelining: false,
-    enableTelemetry: false,
+    operationDeadlineMs: REDIS_OPERATION_DEADLINE_MS,
   });
-  const writeExecutor = createApplauseWriteExecutor(redis);
-  const quotaExecutor = createApplauseScriptExecutor(redis, APPLAUSE_QUOTA_SCRIPT);
-  const repository = new UpstashApplauseRepository(redis, {
+  const repository = new RedisApplauseRepository(redisStore, {
     keyspace: createApplauseStorageKeyspace(config.environment),
-    writeExecutor,
-    quotaExecutor,
-    runRedisOperation: deadline.run,
-    runRankingReadOperation: deadline.run,
   });
   const rankingCache = createVercelRuntimeRankingCache({
     environment: config.environment,

@@ -9,7 +9,7 @@ import {
   getApplauseLegacyGlobalLimiterKey,
   retireApplauseLegacyGlobalLimiter,
   type ApplauseLegacyGlobalLimiterRetirement,
-} from '../src/server/applause/legacy-global-limiter';
+} from '../src/server/applause/redis/legacy-global-limiter';
 
 const USAGE = 'Usage: pnpm migrate:applause:global-limiter --environment <development|preview|production> [--apply]';
 

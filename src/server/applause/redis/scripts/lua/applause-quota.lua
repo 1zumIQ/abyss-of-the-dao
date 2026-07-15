@@ -1,13 +1,8 @@
-import { APPLAUSE_DAILY_QUOTA_MAX_APPLIED } from '../../applause/contracts';
-
-export const APPLAUSE_QUOTA_READ_OK = 1 as const;
-export const APPLAUSE_QUOTA_READ_FAILURE = -1 as const;
-
-export const APPLAUSE_QUOTA_SCRIPT = String.raw`#!lua flags=allow-key-locking
+#!lua flags=allow-key-locking
 local MAX_SAFE = 9007199254740991
-local OK = ${APPLAUSE_QUOTA_READ_OK}
-local FAILURE = ${APPLAUSE_QUOTA_READ_FAILURE}
-local MAX_APPLIED = ${APPLAUSE_DAILY_QUOTA_MAX_APPLIED}
+local OK = __APPLAUSE_QUOTA_READ_OK__
+local FAILURE = __APPLAUSE_QUOTA_READ_FAILURE__
+local MAX_APPLIED = __APPLAUSE_DAILY_QUOTA_MAX_APPLIED__
 local BEIJING_OFFSET_MS = 28800000
 local DAY_MS = 86400000
 
@@ -93,4 +88,3 @@ if invalid then
 end
 
 return { OK, applied_delta, now, reset_at }
-`;

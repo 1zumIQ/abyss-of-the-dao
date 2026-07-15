@@ -10,7 +10,7 @@ import {
   prepareSliding,
   simulatePostHmgetAdmission,
 } from './write-admission-model';
-import { APPLAUSE_WRITE_SCRIPT } from './write-script';
+import { APPLAUSE_WRITE_SCRIPT } from './write';
 
 describe('write admission model (account natural day)', () => {
   it.each([
@@ -35,7 +35,7 @@ describe('write admission model (peer delta stage)', () => {
   const nowMs = 1_000_000; // mid-bucket for 10s / 10m / 24h
 
   /**
-   * Provider Redis peer cases (`store.provider.test.ts`) bind this oracle to live
+   * Provider Redis peer cases (`repository.provider.test.ts`) bind this oracle to live
    * Lua EVAL. Keep both in sync when changing write-script peer admission.
    */
 

@@ -1,5 +1,5 @@
-import type { ApplausePeriods } from '../../applause/contracts';
-import type { ApplauseEnvironment } from './config';
+import type { ApplausePeriods } from '../../../applause/contracts';
+import type { ApplauseEnvironment } from '../config';
 
 export type ApplauseStorageKeyspace = {
   counts: string;

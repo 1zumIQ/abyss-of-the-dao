@@ -1,4 +1,4 @@
-import { readRedisRestConfig, RedisRestConfigError } from './redis-rest-config';
+import { readRedisRestConfig, RedisRestConfigError } from './config';
 
 describe('Redis REST config', () => {
   it('reads the Vercel KV REST environment contract', () => {

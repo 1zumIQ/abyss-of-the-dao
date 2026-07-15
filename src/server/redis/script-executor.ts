@@ -1,23 +1,20 @@
 import 'server-only';
 
 import { errors, type Redis } from '@upstash/redis';
-import { APPLAUSE_WRITE_SCRIPT } from './write-script';
 
-export interface ApplauseScriptExecutor {
+export interface RedisScriptExecutor {
   execute(keys: readonly string[], args: readonly string[]): Promise<unknown>;
 }
-
-export type ApplauseWriteExecutor = ApplauseScriptExecutor;
 
 export function isExplicitNoScriptError(error: unknown): boolean {
   return error instanceof errors.UpstashError
     && /^(?:Command failed:\s*)?NOSCRIPT(?:\s|$)/iu.test(error.message.trim());
 }
 
-export function createApplauseScriptExecutor(
+export function createRedisScriptExecutor(
   redis: Pick<Redis, 'createScript'>,
   source: string,
-): ApplauseScriptExecutor {
+): RedisScriptExecutor {
   const script = redis.createScript<unknown>(source);
 
   return {
@@ -32,11 +29,4 @@ export function createApplauseScriptExecutor(
       }
     },
   };
-}
-
-export function createApplauseWriteExecutor(
-  redis: Pick<Redis, 'createScript'>,
-  source = APPLAUSE_WRITE_SCRIPT,
-): ApplauseWriteExecutor {
-  return createApplauseScriptExecutor(redis, source);
 }

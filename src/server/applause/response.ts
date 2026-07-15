@@ -12,7 +12,7 @@ import {
   type ApplauseErrorCode,
   type ApplauseErrorResponse,
 } from '../../applause/contracts';
-import type { ApplauseQuotaSnapshot } from './store';
+import type { ApplauseQuotaSnapshot } from './repository';
 
 const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 

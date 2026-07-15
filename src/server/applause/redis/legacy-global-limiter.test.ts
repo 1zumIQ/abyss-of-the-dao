@@ -2,15 +2,13 @@
  * @jest-environment node
  */
 
-import type { Redis } from '@upstash/redis';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
+  type ApplauseLegacyGlobalLimiterStore,
   ApplauseLegacyGlobalLimiterRetirementError,
   getApplauseLegacyGlobalLimiterKey,
   retireApplauseLegacyGlobalLimiter,
 } from './legacy-global-limiter';
-
-type RetirementRedis = Pick<Redis, 'set' | 'get' | 'pttl'>;
 
 function retirementRedis({
   value = APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
@@ -19,7 +17,7 @@ function retirementRedis({
   value?: unknown;
   pttl?: number;
 } = {}): {
-  redis: RetirementRedis;
+  redis: ApplauseLegacyGlobalLimiterStore;
   set: jest.Mock;
   get: jest.Mock;
   readPttl: jest.Mock;
@@ -28,7 +26,7 @@ function retirementRedis({
   const get = jest.fn().mockResolvedValue(value);
   const readPttl = jest.fn().mockResolvedValue(pttl);
   return {
-    redis: { set, get, pttl: readPttl } as unknown as RetirementRedis,
+    redis: { set, get, pttl: readPttl } as ApplauseLegacyGlobalLimiterStore,
     set,
     get,
     readPttl,
