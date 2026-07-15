@@ -2,8 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ShareButton } from './ShareButton';
-import { Button } from '@/components/ui/button';
-import { ToastProvider, useToast } from '@/components/ToastProvider';
+import { Button, ToastProvider, useToast } from '@/shared/ui';
 import { SharingClientProvider } from '@/modules/catalog/sharing/client';
 
 const mockCreateShareAction = jest.fn();

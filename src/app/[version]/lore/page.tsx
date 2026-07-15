@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 import { LoreIndexPage } from '../../../components/LorePages';
 import { loreIndexPath } from '@/modules/catalog/lore/routes';
-import { getLoreIndexRouteData } from '../../../server/lore-data';
+import { getLoreIndexData } from '@/modules/catalog/lore/query';
 
 type LoreIndexPageParams = {
   version: string;
@@ -40,7 +40,7 @@ export default async function LorePage({ params }: { params: Promise<LoreIndexPa
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getLoreIndexRouteData(version);
+  const data = await getLoreIndexData(version);
 
   return (
     <LoreIndexPage

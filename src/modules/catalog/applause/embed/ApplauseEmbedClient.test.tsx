@@ -8,7 +8,7 @@ import {
 import { ApplauseProvider } from '../client/ApplauseProvider';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from './ApplauseEmbedClient';
-import { ToastProvider } from '@/components/ToastProvider';
+import { ToastProvider } from '@/shared/ui';
 import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 
 jest.mock('next/navigation', () => ({

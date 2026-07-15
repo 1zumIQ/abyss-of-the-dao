@@ -1,0 +1,48 @@
+'use client';
+
+export {
+  ModalInteractionProvider,
+  useModalInteraction,
+  useModalInteractionContext,
+  type ModalCloseStrategy,
+  type ModalInteractionState,
+  type ModalInteractionVariant,
+} from './ModalInteractionProvider';
+export {
+  clampModalMediaAspect,
+  formatModalMediaAspect,
+  getInitialModalImageAspect,
+  getInitialModalMediaAspect,
+  getModalImageAspect,
+  getModalMediaStyle,
+  isValidModalImageSize,
+  type ModalMediaStyle,
+} from './modal-media';
+export type { ModalImageSize } from '@/modules/catalog/modal/contracts';
+export {
+  prefetchFullModalRoute,
+  prefetchFullRoute,
+  prefetchModalRoute,
+  prefetchModalThumbnail,
+  prefetchRoute,
+  resetPrefetchedRoutes,
+  type RoutePrefetchKind,
+} from './prefetch';
+export * from './modal-history';
+export {
+  useModalRouteSession,
+  type UseModalRouteSessionInput,
+  type UseModalRouteSessionResult,
+} from './useModalRouteSession';
+export {
+  deferModalCleanup,
+  lockModalPageScroll,
+  lockModalPageScrollWithReplayGuard,
+  type DeferredModalCleanup,
+} from './modal-page-scroll-lock';
+export {
+  RouteModalCoordinatorStateProvider,
+  useRouteModalCoordinator,
+  useRouteModalOpeningState,
+  type RouteModalOpeningState,
+} from './RouteModalCoordinator';

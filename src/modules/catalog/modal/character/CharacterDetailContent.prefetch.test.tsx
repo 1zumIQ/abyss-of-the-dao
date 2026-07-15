@@ -1,0 +1,962 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act } from 'react';
+import type { ReactNode } from 'react';
+import { MarkdownSection } from '@/modules/catalog/terms/popover/markdown';
+import { LoreDirectory } from '@/components/LoreDirectory';
+import { LoreCatalogShell } from '@/components/LoreCatalogShell';
+import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from '@/components/LorePages';
+import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
+import { navigateDocumentHref } from '@/modules/catalog/terms/popover';
+import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@/modules/catalog/lore/domain';
+
+const mockUsePathname = jest.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+const mockUseSearchParams = jest.fn(() => new URLSearchParams(window.location.search));
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => mockUsePathname(),
+  useSearchParams: () => mockUseSearchParams(),
+}));
+
+jest.mock('@/modules/catalog/terms/popover', () => {
+  const actual = jest.requireActual<typeof import('@/modules/catalog/terms/popover')>('@/modules/catalog/terms/popover');
+  return {
+    ...actual,
+    navigateDocumentHref: jest.fn(),
+  };
+});
+
+jest.mock('next/link', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement('a', {
+      href,
+      'data-next-link': 'true',
+      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+      ...props,
+    }, children),
+  };
+});
+
+describe('MarkdownSection detail route prefetching', () => {
+  it('prefetches generated character detail links only after user intent', () => {
+    render(
+      <MarkdownSection
+        value="相关人物：乔梦玉"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[
+          {
+            terms: ['乔梦玉'],
+            href: '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '乔梦玉' });
+
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(link).toHaveAttribute('data-next-link', 'true');
+
+    fireEvent.mouseEnter(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('prefetches generated lore detail links only after user intent', () => {
+    render(
+      <MarkdownSection
+        value="设定：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '境界' });
+
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('prioritizes character links over lore links when the same term matches both', () => {
+    render(
+      <MarkdownSection
+        value="相关：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/characters/%E5%A2%83%E7%95%8C',
+          },
+        ]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '境界' });
+    expect(link).toHaveAttribute('href', '/v51/characters/%E5%A2%83%E7%95%8C');
+    expect(link).toHaveClass('c-character-link');
+    expect(link).not.toHaveClass('c-lore-link');
+  });
+
+  it('opens a shared popover for duplicate markdown terms and delegates the selected action', () => {
+    const onNavigateCharacterLink = jest.fn();
+    const onNavigateLoreLink = jest.fn();
+    const characterLink = {
+      terms: ['苏琉璃', '东极青木域'],
+      href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+      target: {
+        kind: 'character' as const,
+        version: 'v51' as const,
+        name: '苏琉璃',
+      },
+    };
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+    render(
+      <MarkdownSection
+        value="相关：东极青木域"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+        onNavigateCharacterLink={onNavigateCharacterLink}
+        onNavigateLoreLink={onNavigateLoreLink}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '东极青木域' });
+    expect(link).toHaveAttribute('href', loreLink.href);
+    expect(link).toHaveClass('c-lore-link');
+
+    fireEvent.click(link);
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+    expect(onNavigateLoreLink).not.toHaveBeenCalled();
+    expect(onNavigateCharacterLink).not.toHaveBeenCalled();
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('苏琉璃');
+
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(onNavigateCharacterLink).toHaveBeenCalledWith(characterLink, '东极青木域');
+    expect(onNavigateLoreLink).not.toHaveBeenCalled();
+  });
+
+  it('renders lore links with the lore link treatment', () => {
+    render(
+      <MarkdownSection
+        value="设定：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '境界' });
+    expect(link).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(link).toHaveClass('c-lore-link');
+  });
+
+  it('can render generated term links as document links for standalone detail pages', () => {
+    render(
+      <MarkdownSection
+        value="相关人物：乔梦玉。设定：境界"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[
+          {
+            terms: ['乔梦玉'],
+            href: '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
+          },
+        ]}
+        loreLinks={[
+          {
+            terms: ['境界'],
+            href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+          },
+        ]}
+        termLinkNavigation="document"
+      />,
+    );
+
+    const characterLink = screen.getByRole('link', { name: '乔梦玉' });
+    expect(characterLink).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(characterLink).not.toHaveAttribute('data-next-link');
+
+    const loreLink = screen.getByRole('link', { name: '境界' });
+    expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    expect(loreLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for duplicate term popover actions on standalone pages', () => {
+    const characterLink = {
+      terms: ['苏琉璃', '东极青木域'],
+      href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+      target: {
+        kind: 'character' as const,
+        version: 'v51' as const,
+        name: '苏琉璃',
+      },
+    };
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+
+    const mockNavigateDocumentHref = navigateDocumentHref as jest.MockedFunction<typeof navigateDocumentHref>;
+    mockNavigateDocumentHref.mockReset();
+
+    render(
+      <MarkdownSection
+        value="相关：东极青木域"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+        termLinkNavigation="document"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+  });
+
+  it('removes a mounted shared popover when the markdown host unmounts', () => {
+    const characterLink = {
+      terms: ['苏琉璃', '东极青木域'],
+      href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+      target: {
+        kind: 'character' as const,
+        version: 'v51' as const,
+        name: '苏琉璃',
+      },
+    };
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+
+    const view = render(
+      <MarkdownSection
+        value="相关：东极青木域"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
+    expect(document.querySelector('dao-term-popover')).not.toBeNull();
+
+    view.unmount();
+
+    expect(document.querySelector('dao-term-popover')).toBeNull();
+  });
+});
+
+const baseCharacter = {
+  id: 1,
+  name: '林若悠',
+  aliases: [],
+  enabled: true,
+  sourceComment: '林若悠',
+  affiliation: '玉灵宫',
+  affiliations: ['玉灵宫'],
+  gender: '女',
+  world: '玄天界',
+  realm: '元婴期',
+  realmTier: '元婴期',
+  rawText: '林若悠',
+  image: 'lin.png',
+} satisfies CharacterRecord;
+
+describe('StandaloneCharacterPage detail route navigation', () => {
+  it('prefetches fixed header links only after user intent', () => {
+    mockUsePathname.mockReturnValue('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    render(<WikiRouteHeader version="v51" section="character" />);
+
+    expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
+
+    for (const linkName of ['人物列表', '设定集', 'Changelog', '角色']) {
+      const link = screen.getByRole('link', { name: linkName });
+      expect(link).toHaveAttribute('data-next-link', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
+
+    const changelogLink = screen.getByRole('link', { name: 'Changelog' });
+    fireEvent.mouseEnter(changelogLink);
+    expect(changelogLink).toHaveAttribute('data-prefetch', 'null');
+
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+  });
+
+  it('uses document navigation for neighboring character detail links', () => {
+    const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
+    const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月', image: 'su.png' } satisfies CharacterRecord;
+
+    render(
+      <StandaloneCharacterPage
+        character={baseCharacter}
+        version="v51"
+        navigationCharacters={[previousCharacter, baseCharacter, nextCharacter]}
+      />,
+    );
+
+    const bottomNav = screen.getByRole('navigation', { name: '人物导航' });
+
+    expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for generated markdown character links', () => {
+    const linkedCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
+
+    render(
+      <StandaloneCharacterPage
+        character={{
+          ...baseCharacter,
+          rawText: '相关人物：乔梦玉',
+        }}
+        version="v51"
+        navigationCharacters={[baseCharacter, linkedCharacter]}
+      />,
+    );
+
+    const markdown = document.querySelector('.c-markdown-body');
+    if (!markdown) throw new Error('Expected markdown body');
+
+    const link = within(markdown as HTMLElement).getByRole('link', { name: '乔梦玉' });
+    expect(link).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+    expect(link).not.toHaveAttribute('data-next-link');
+  });
+
+  it('opens the shared popover for duplicate terms on standalone character pages', () => {
+    const linkedCharacter = {
+      ...baseCharacter,
+      id: 4,
+      name: '苏琉璃',
+      aliases: ['东极青木域'],
+      image: 'su.png',
+    } satisfies CharacterRecord;
+    const mockNavigateDocumentHref = navigateDocumentHref as jest.MockedFunction<typeof navigateDocumentHref>;
+    mockNavigateDocumentHref.mockReset();
+
+    render(
+      <StandaloneCharacterPage
+        character={{
+          ...baseCharacter,
+          rawText: '相关：东极青木域',
+        }}
+        version="v51"
+        navigationCharacters={[baseCharacter, linkedCharacter]}
+        loreEntriesForLinks={[
+          {
+            id: 89,
+            category: '地点',
+            title: '东极青木域',
+            keys: [],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+  });
+});
+
+const loreGroups: LoreCategoryGroup[] = [
+  {
+    category: '境界体系',
+    count: 2,
+    entries: [
+      { id: 10, title: '境界', category: '境界体系', keys: [], searchText: '境界\n境界体系\n境界说明' },
+      { id: 98, title: '炼气期', category: '境界体系', keys: [], searchText: '炼气期\n境界体系\n灵气淬体入门' },
+    ],
+  },
+];
+
+const loreEntries: LoreIndexEntry[] = [
+  { id: 10, title: '境界', category: '境界体系', keys: [] },
+  { id: 98, title: '炼气期', category: '境界体系', keys: [] },
+];
+
+const loreEntry = {
+  id: 10,
+  title: '境界',
+  category: '境界体系',
+  keys: [],
+  enabled: true,
+  sourceComment: '境界',
+  rawText: '相关人物：林若悠。相关设定：炼气期。',
+} satisfies LoreRecord;
+
+describe('LoreEntryPage detail route prefetching', () => {
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+  });
+
+  it('prefetches fixed directory overview links only after user intent', () => {
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const overviewLink = within(directory).getByRole('link', { name: '设定集总览' });
+    const categoryLink = within(directory).getByRole('link', { name: '境界体系 2' });
+
+    expect(overviewLink).toHaveAttribute('data-next-link', 'true');
+    expect(overviewLink).toHaveAttribute('data-prefetch', 'false');
+    expect(categoryLink).toHaveAttribute('data-next-link', 'true');
+    expect(categoryLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(categoryLink);
+    expect(categoryLink).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('uses document navigation for dense directory entry links', () => {
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    const directoryEntryLink = within(directory).getByRole('link', { name: '炼气期' });
+    expect(directoryEntryLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+    );
+    expect(directoryEntryLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('filters directory entries by generated body search text', () => {
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    const searchBox = screen.getAllByRole('searchbox', { name: '搜索设定' })[0];
+    fireEvent.change(searchBox, { target: { value: '淬体' } });
+
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    expect(within(directory).getByRole('link', { name: '境界体系 1' })).toBeInTheDocument();
+    expect(within(directory).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
+    expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
+  });
+
+  it('keeps mobile lore search inside the reader panel with a filter trigger', () => {
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    const { container } = render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    const mobileControls = within(reader).getByLabelText('移动设定目录控制');
+
+    expect(mobileControls).toHaveClass('c-lore-page__mobile-controls');
+    expect(reader).toContainElement(mobileControls);
+    expect(within(mobileControls).getByRole('searchbox', { name: '搜索设定' })).toBeInTheDocument();
+    expect(within(mobileControls).getByRole('button', { name: /筛选/ })).toBeInTheDocument();
+    expect(within(mobileControls).queryByText('5.1')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-character-detail__shell > .c-lore-page__mobile-controls')).not.toBeInTheDocument();
+  });
+
+  it('keeps mobile lore controls out of the desktop directory component', () => {
+    const { container } = render(<LoreDirectory version="v51" groups={loreGroups} />);
+
+    expect(screen.queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-lore-page__mobile-controls')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-lore-directory--mobile .c-lore-directory__search')).not.toBeInTheDocument();
+  });
+
+  it('renders filtered lore search results in the reader panel while searching', () => {
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    expect(within(reader).getByRole('heading', { name: '境界体系' })).toBeInTheDocument();
+
+    const searchBox = within(reader).getByRole('searchbox', { name: '搜索设定' });
+    fireEvent.change(searchBox, { target: { value: '淬体' } });
+
+    expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    expect(within(reader).queryByRole('heading', { name: '境界体系' })).not.toBeInTheDocument();
+
+    const results = within(reader).getByLabelText('设定搜索结果');
+    expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
+    expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
+  });
+
+  it('restores lore search text from the URL when returning to a filtered page', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB?q=%E6%B7%AC%E4%BD%93',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
+  });
+
+  it('preserves lore search text in result links and shows detail content after entering a term', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB?q=%E6%B7%AC%E4%BD%93',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    const { rerender } = render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+
+    const resultLink = within(reader).getByRole('link', { name: '炼气期' });
+    expect(resultLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
+    );
+    const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
+    expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
+    );
+
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    rerender(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreEntryPage
+          version="v51"
+          entries={loreEntries}
+          characterLinks={[baseCharacter]}
+          entry={{ ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' }}
+          previousEntry={loreEntries[0]}
+          nextEntry={null}
+        />
+      </LoreCatalogShell>,
+    );
+
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
+    expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+  });
+
+  it('uses the filtered search result order for neighboring lore entry links', async () => {
+    const searchGroups: LoreCategoryGroup[] = [
+      {
+        category: '世界规则',
+        count: 2,
+        entries: [
+          {
+            id: 67,
+            title: '仙界天骄大比',
+            category: '世界规则',
+            keys: ['赛事'],
+            searchText: '仙界天骄大比\n参赛需要缴纳灵石押金',
+          },
+          {
+            id: 88,
+            title: '报名规则',
+            category: '世界规则',
+            keys: ['赛事'],
+            searchText: '报名规则\n灵石押金退还规则',
+          },
+        ],
+      },
+      {
+        category: '经济体系',
+        count: 2,
+        entries: [
+          {
+            id: 19,
+            title: '玄天界灵石体系',
+            category: '经济体系',
+            keys: ['货币'],
+            searchText: '玄天界灵石体系\n玄天界货币说明',
+          },
+          {
+            id: 74,
+            title: '突破丹药',
+            category: '经济体系',
+            keys: ['灵石消耗'],
+            searchText: '突破丹药\n丹药价格',
+          },
+        ],
+      },
+    ];
+    const currentEntry = {
+      id: 67,
+      title: '仙界天骄大比',
+      category: '世界规则',
+      keys: ['赛事'],
+      enabled: true,
+      sourceComment: '仙界天骄大比',
+      rawText: '参赛需要缴纳灵石押金',
+    } satisfies LoreRecord;
+
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94?q=%E7%81%B5%E7%9F%B3',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
+
+    render(
+      <LoreCatalogShell version="v51" groups={searchGroups}>
+        <LoreEntryPage
+          version="v51"
+          entries={searchGroups.flatMap((group) => group.entries)}
+          characterLinks={[baseCharacter]}
+          entry={currentEntry}
+          previousEntry={null}
+          nextEntry={null}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
+
+    const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
+    expect(within(bottomNav).getByRole('link', { name: '上一条 突破丹药' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
+    );
+    expect(within(bottomNav).getByRole('link', { name: '下一条 报名规则' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3',
+    );
+  });
+
+  it('falls back to the search result sequence when the current lore entry is outside the results', async () => {
+    const searchGroups: LoreCategoryGroup[] = [
+      {
+        category: '世界规则',
+        count: 1,
+        entries: [
+          {
+            id: 67,
+            title: '仙界天骄大比',
+            category: '世界规则',
+            keys: ['赛事'],
+            searchText: '仙界天骄大比\n飞升者必须参与',
+          },
+        ],
+      },
+      {
+        category: '经济体系',
+        count: 2,
+        entries: [
+          {
+            id: 19,
+            title: '玄天界灵石体系',
+            category: '经济体系',
+            keys: ['货币'],
+            searchText: '玄天界灵石体系\n玄天界货币说明',
+          },
+          {
+            id: 74,
+            title: '突破丹药',
+            category: '经济体系',
+            keys: ['灵石消耗'],
+            searchText: '突破丹药\n丹药价格',
+          },
+        ],
+      },
+    ];
+    const currentEntry = {
+      id: 67,
+      title: '仙界天骄大比',
+      category: '世界规则',
+      keys: ['赛事'],
+      enabled: true,
+      sourceComment: '仙界天骄大比',
+      rawText: '飞升者必须参与',
+    } satisfies LoreRecord;
+
+    window.history.replaceState(
+      null,
+      '',
+      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94?q=%E7%81%B5%E7%9F%B3',
+    );
+    mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
+
+    render(
+      <LoreCatalogShell version="v51" groups={searchGroups}>
+        <LoreEntryPage
+          version="v51"
+          entries={searchGroups.flatMap((group) => group.entries)}
+          characterLinks={[baseCharacter]}
+          entry={currentEntry}
+          previousEntry={null}
+          nextEntry={null}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
+
+    const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
+    expect(within(bottomNav).getByRole('link', { name: '上一条 突破丹药' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
+    );
+    expect(within(bottomNav).getByRole('link', { name: '下一条 玄天界灵石体系' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
+    );
+  });
+
+  it('stores lore search text in the current URL entry without changing the route filter', () => {
+    window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+
+    render(
+      <LoreCatalogShell version="v51" groups={loreGroups}>
+        <LoreCategoryPage
+          version="v51"
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>,
+    );
+
+    const reader = screen.getByLabelText('设定正文');
+    const searchBox = within(reader).getByRole('searchbox', { name: '搜索设定' });
+    fireEvent.change(searchBox, { target: { value: '淬体' } });
+
+    expect(window.location.pathname).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('淬体');
+
+    fireEvent.change(searchBox, { target: { value: '' } });
+    expect(new URLSearchParams(window.location.search).has('q')).toBe(false);
+  });
+
+  it('uses document navigation for neighboring lore entry links', () => {
+    render(
+      <LoreEntryPage
+        version="v51"
+        entries={loreEntries}
+        characterLinks={[baseCharacter]}
+        entry={loreEntry}
+        previousEntry={loreEntries[0]}
+        nextEntry={loreEntries[1]}
+      />,
+    );
+
+    const bottomNav = screen.getByRole('navigation', { name: '词条导航' });
+    expect(within(bottomNav).getByRole('link', { name: '上一条 境界' })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: '下一条 炼气期' })).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for generated markdown lore and character links', () => {
+    render(
+      <LoreEntryPage
+        version="v51"
+        entries={loreEntries}
+        characterLinks={[baseCharacter]}
+        entry={loreEntry}
+        previousEntry={null}
+        nextEntry={null}
+      />,
+    );
+
+    const markdown = document.querySelector('.c-markdown-body');
+    if (!markdown) throw new Error('Expected markdown body');
+
+    const characterLink = within(markdown as HTMLElement).getByRole('link', { name: '林若悠' });
+    expect(characterLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    expect(characterLink).not.toHaveAttribute('data-next-link');
+
+    const loreLink = within(markdown as HTMLElement).getByRole('link', { name: '炼气期' });
+    expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
+    expect(loreLink).not.toHaveAttribute('data-next-link');
+  });
+});
+
+describe('Lore catalog page detail route navigation', () => {
+  const categoryEntries: LoreRecord[] = [
+    {
+      id: 10,
+      title: '境界',
+      category: '境界体系',
+      keys: ['核心规则'],
+      enabled: true,
+      sourceComment: '境界',
+      rawText: '境界说明',
+    },
+    {
+      id: 98,
+      title: '炼气期',
+      category: '境界体系',
+      keys: ['境界'],
+      enabled: true,
+      sourceComment: '炼气期',
+      rawText: '炼气期说明',
+    },
+  ];
+
+  it('uses document navigation for lore entry samples from the lore index', () => {
+    render(<LoreIndexPage version="v51" groups={loreGroups} />);
+
+    const categoryLink = screen.getByRole('link', { name: '境界体系' });
+    expect(categoryLink).toHaveAttribute('data-next-link', 'true');
+    expect(categoryLink).toHaveAttribute('data-prefetch', 'false');
+
+    const sampleList = document.querySelector('.c-lore-category-card__samples');
+    if (!sampleList) throw new Error('Expected lore category samples');
+
+    const sampleLink = within(sampleList as HTMLElement).getByRole('link', { name: '炼气期' });
+    expect(sampleLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+    );
+    expect(sampleLink).not.toHaveAttribute('data-next-link');
+  });
+
+  it('uses document navigation for lore entry cards from category pages', () => {
+    render(
+      <LoreCategoryPage
+        version="v51"
+        category="境界体系"
+        entries={categoryEntries}
+      />,
+    );
+
+    const entryList = screen.getByLabelText('境界体系 词条');
+    const entryLink = within(entryList).getByRole('link', { name: '炼气期' });
+    expect(entryLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+    );
+    expect(entryLink).not.toHaveAttribute('data-next-link');
+  });
+});

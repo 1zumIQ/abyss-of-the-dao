@@ -8,6 +8,7 @@ import {
   parsePositiveInt,
   renderReport,
   resolveBenchmarkVariants,
+  resolveTermWidgetBuildEntries,
   stats,
   VARIANTS,
   type RunResult,
@@ -217,6 +218,48 @@ describe('run-streaming-perf-compare helpers', () => {
         headSha: 'same',
         workingTreeDirty: false,
       }).map((variant) => variant.id)).toEqual(['origin-main']);
+    });
+  });
+
+  describe('resolveTermWidgetBuildEntries', () => {
+    const root = path.resolve('/repo');
+
+    it('uses the modular layout for the migrated working tree', () => {
+      const files = new Set([
+        path.join(root, 'src/modules/catalog/terms/widget/entrypoint/loader.ts'),
+        path.join(root, 'scripts/catalog/terms/widget-runtime-entrypoint.ts'),
+      ]);
+
+      expect(resolveTermWidgetBuildEntries(root, (pathname) => files.has(pathname)))
+        .toEqual({
+          layout: 'modular',
+          loader: path.join(root, 'src/modules/catalog/terms/widget/entrypoint/loader.ts'),
+          runtime: path.join(root, 'scripts/catalog/terms/widget-runtime-entrypoint.ts'),
+        });
+    });
+
+    it('uses legacy paths when benchmarking an unmigrated ref', () => {
+      const files = new Set([
+        path.join(root, 'src/widget/daoyuan-term-widget-loader.ts'),
+        path.join(root, 'src/widget/daoyuan-term-widget.ts'),
+      ]);
+
+      expect(resolveTermWidgetBuildEntries(root, (pathname) => files.has(pathname)))
+        .toEqual({
+          layout: 'legacy',
+          loader: path.join(root, 'src/widget/daoyuan-term-widget-loader.ts'),
+          runtime: path.join(root, 'src/widget/daoyuan-term-widget.ts'),
+        });
+    });
+
+    it('rejects a partial layout instead of mixing revisions', () => {
+      const files = new Set([
+        path.join(root, 'src/modules/catalog/terms/widget/entrypoint/loader.ts'),
+        path.join(root, 'src/widget/daoyuan-term-widget.ts'),
+      ]);
+
+      expect(() => resolveTermWidgetBuildEntries(root, (pathname) => files.has(pathname)))
+        .toThrow(/complete term Widget source layout/);
     });
   });
 });

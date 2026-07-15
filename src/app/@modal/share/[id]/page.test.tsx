@@ -1,11 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '../../../../components/ModalInteractionProvider';
-import { UserPreferencesProvider } from '../../../../components/UserPreferencesProvider';
-import { ToastProvider } from '../../../../components/ToastProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ToastProvider } from '@/shared/ui';
 import ShareIdModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../../../../domain/preferences';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
 
 const mockResolveCachedShortShareLanding = jest.fn();
 const pushMock = jest.fn();

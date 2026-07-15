@@ -319,7 +319,7 @@ describe('publishScriptAssets', () => {
         channel: 'prod',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
-        getGitStatus: async () => ' M src/widget/example.ts',
+        getGitStatus: async () => ' M src/modules/catalog/terms/widget/example.ts',
         uploadObject: async () => undefined,
         purgeLatestPrefix: async () => undefined,
       })).rejects.toThrow('Production script publishing requires a clean Git worktree');

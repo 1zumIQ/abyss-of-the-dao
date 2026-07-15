@@ -111,7 +111,7 @@ describe('releaseScriptAssets', () => {
 
     await expect(releaseScriptAssets({
       argv: ['--channel', 'prod'],
-      getGitStatus: async () => ' M src/widget/example.ts',
+      getGitStatus: async () => ' M src/modules/catalog/terms/widget/example.ts',
       getGitSha,
       runPnpm,
     })).rejects.toThrow('Production script release requires a clean Git worktree before building');
@@ -121,7 +121,7 @@ describe('releaseScriptAssets', () => {
   });
 
   it('keeps the explicit dirty-production override', async () => {
-    const getGitStatus = jest.fn(async () => ' M src/widget/example.ts');
+    const getGitStatus = jest.fn(async () => ' M src/modules/catalog/terms/widget/example.ts');
     const calls: string[][] = [];
 
     await releaseScriptAssets({

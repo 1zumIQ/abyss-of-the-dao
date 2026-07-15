@@ -1,0 +1,447 @@
+import type { PhrasingContent, Root, Text } from 'mdast';
+import type { Plugin } from 'unified';
+import { SKIP, visit } from 'unist-util-visit';
+import type { CatalogTermLink } from '@/modules/catalog/terms/domain';
+import {
+  type ResolvedTermMatcher,
+  type TermResolutionCandidate,
+} from '@/modules/catalog/terms/domain';
+
+export const CHARACTER_LINK_PROTOCOL = 'character://';
+export const LORE_LINK_PROTOCOL = 'lore://';
+export const SHARE_HIGHLIGHT_PROTOCOL = 'share-highlight://';
+export const TERM_LINK_PROTOCOL = 'term://';
+
+export type MarkdownTermLink = CatalogTermLink;
+export type MarkdownTermCandidate = TermResolutionCandidate & {
+  linkKind: 'character' | 'lore';
+  link: MarkdownTermLink;
+  badgeLabel: string;
+};
+
+export type BuildMarkdownTermMatcherInput = {
+  characterNames: readonly string[];
+  characterLinks?: readonly MarkdownTermLink[];
+  loreLinks?: readonly MarkdownTermLink[];
+  excludeCharacterTerms: ReadonlySet<string>;
+  excludeLoreTerms: ReadonlySet<string>;
+};
+
+export function buildMarkdownTermCandidates(input: BuildMarkdownTermMatcherInput): MarkdownTermCandidate[] {
+  return [
+    ...characterCandidates(input.characterLinks, input.characterNames, input.excludeCharacterTerms),
+    ...loreCandidates(input.loreLinks, input.excludeLoreTerms),
+  ];
+}
+
+export function remarkResolvedTermLinks(matcher: ResolvedTermMatcher<MarkdownTermCandidate>): Plugin<[], Root, Root> {
+  return () => (tree: Root) => {
+    visit(tree, 'text', (node: Text, index, parent) => {
+      if (!parent || index == null) return;
+      if (parent.type === 'link') return;
+      const matches = matcher.findMatches(node.value);
+      if (matches.length === 0) return;
+
+      const parts: PhrasingContent[] = [];
+      let lastIndex = 0;
+
+      for (const match of matches) {
+        if (match.start > lastIndex) {
+          parts.push({ type: 'text', value: node.value.slice(lastIndex, match.start) });
+        }
+        parts.push({
+          type: 'link',
+          url: `${TERM_LINK_PROTOCOL}${encodeURIComponent(match.primary.id)}?term=${encodeURIComponent(match.text)}`,
+          children: [{ type: 'text', value: match.text }],
+        });
+        lastIndex = match.end;
+      }
+
+      if (lastIndex < node.value.length) {
+        parts.push({ type: 'text', value: node.value.slice(lastIndex) });
+      }
+
+      parent.children.splice(index, 1, ...parts);
+      return [SKIP, index + parts.length];
+    });
+  };
+}
+
+function characterCandidates(
+  characterLinks: readonly MarkdownTermLink[] | undefined,
+  characterNames: readonly string[],
+  excludeTerms: ReadonlySet<string>,
+): MarkdownTermCandidate[] {
+  const candidates: MarkdownTermCandidate[] = [];
+
+  for (const link of characterLinks ?? []) {
+    const title = link.target?.kind === 'character' ? link.target.name : firstTerm(link.terms);
+    const terms = link.terms.map((term) => term.trim()).filter((term) => term && !excludeTerms.has(term));
+    if (!title || terms.length === 0) continue;
+
+    candidates.push({
+      id: characterCandidateId(link, title),
+      kind: 'character',
+      linkKind: 'character',
+      title,
+      terms,
+      href: link.href,
+      priority: 10,
+      link,
+      badgeLabel: '角色',
+    });
+  }
+
+  if (candidates.length > 0) {
+    return candidates;
+  }
+
+  for (const name of characterNames) {
+    const cleaned = name.trim();
+    if (!cleaned || excludeTerms.has(cleaned)) continue;
+
+    candidates.push({
+      id: `character:${encodeURIComponent(cleaned)}`,
+      kind: 'character',
+      linkKind: 'character',
+      title: cleaned,
+      terms: [cleaned],
+      href: '',
+      priority: 10,
+      link: { terms: [cleaned], href: '' },
+      badgeLabel: '角色',
+    });
+  }
+
+  return candidates;
+}
+
+function loreCandidates(
+  loreLinks: readonly MarkdownTermLink[] | undefined,
+  excludeTerms: ReadonlySet<string>,
+): MarkdownTermCandidate[] {
+  const candidates: MarkdownTermCandidate[] = [];
+
+  for (const link of loreLinks ?? []) {
+    const title = link.target?.kind === 'lore' ? link.target.entry.title : firstTerm(link.terms);
+    const category = link.target?.kind === 'lore' ? link.target.entry.category : undefined;
+    const terms = link.terms.map((term) => term.trim()).filter((term) => term && !excludeTerms.has(term));
+    if (!title || terms.length === 0) continue;
+
+    candidates.push({
+      id: loreCandidateId(link, title),
+      kind: 'lore',
+      linkKind: 'lore',
+      title,
+      terms,
+      href: link.href,
+      category,
+      priority: 20,
+      link,
+      badgeLabel: category ? `设定 - ${category}` : '设定',
+    });
+  }
+
+  return candidates;
+}
+
+function firstTerm(terms: readonly string[]): string {
+  return terms.find((term) => term.trim())?.trim() ?? '';
+}
+
+function characterCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
+  if (link.target?.kind === 'character') {
+    return `character:${link.target.version}:${encodeURIComponent(link.target.name)}`;
+  }
+  return `character:${encodeURIComponent(link.href || fallbackTitle)}`;
+}
+
+function loreCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
+  if (link.target?.kind === 'lore') {
+    return `lore:${link.target.version}:${link.target.entry.id}`;
+  }
+  return `lore:${encodeURIComponent(link.href || fallbackTitle)}`;
+}
+
+function stripShareFragmentMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^>\s*/, '')
+    .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+type ShareHighlightCandidateGroups = string[][];
+
+function uniqueSortedCandidates(candidates: string[]): string[] {
+  return [...new Set(candidates)].sort((a, b) => b.length - a.length);
+}
+
+export function normalizeShareHighlightCandidates(fragment: string | undefined): ShareHighlightCandidateGroups {
+  if (!fragment) return [];
+  const exactCandidates: string[] = [];
+  const fallbackCandidates: string[] = [];
+  const lines = fragment
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => stripShareFragmentMarkdown(line.trim()))
+    .filter((line) => Array.from(line).length >= 2);
+
+  for (const line of lines) {
+    exactCandidates.push(line);
+
+    const colonIndex = Math.max(line.lastIndexOf('：'), line.lastIndexOf(':'));
+    if (colonIndex === -1) continue;
+
+    const suffix = line.slice(colonIndex + 1).trim();
+    if (Array.from(suffix).length >= 2) {
+      fallbackCandidates.push(suffix);
+    }
+  }
+
+  return [uniqueSortedCandidates(exactCandidates), uniqueSortedCandidates(fallbackCandidates)].filter((group) => group.length > 0);
+}
+
+type ShareHighlightParent = {
+  type: string;
+  children: PhrasingContent[];
+};
+
+type ShareHighlightMatch = {
+  start: number;
+  end: number;
+  href: string;
+};
+
+const SHARE_HIGHLIGHT_PARENT_TYPES = new Set(['paragraph', 'heading', 'strong', 'emphasis', 'delete']);
+
+function isShareHighlightParent(node: unknown): node is ShareHighlightParent {
+  if (!node || typeof node !== 'object') return false;
+  const candidate = node as { type?: unknown; children?: unknown };
+  return typeof candidate.type === 'string' && SHARE_HIGHLIGHT_PARENT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
+}
+
+function clonePhrasingNode(node: PhrasingContent): PhrasingContent {
+  if ('children' in node && Array.isArray(node.children)) {
+    return {
+      ...node,
+      children: node.children.map((child) => clonePhrasingNode(child as PhrasingContent)),
+    } as PhrasingContent;
+  }
+  return { ...node };
+}
+
+function phrasingText(node: PhrasingContent): string {
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value;
+  if (node.type === 'break') return '\n';
+  if ('children' in node && Array.isArray(node.children)) {
+    return node.children.map((child) => phrasingText(child as PhrasingContent)).join('');
+  }
+  return '';
+}
+
+function slicePhrasingNode(node: PhrasingContent, start: number, end: number): PhrasingContent | null {
+  if (start >= end) return null;
+
+  if (node.type === 'text') {
+    return { ...node, value: node.value.slice(start, end) };
+  }
+
+  if (node.type === 'inlineCode') {
+    if (start === 0 && end === node.value.length) return clonePhrasingNode(node);
+    return { type: 'text', value: node.value.slice(start, end) };
+  }
+
+  if (node.type === 'break') {
+    return start === 0 && end >= 1 ? clonePhrasingNode(node) : null;
+  }
+
+  if ('children' in node && Array.isArray(node.children)) {
+    const children: PhrasingContent[] = [];
+    let cursor = 0;
+
+    for (const child of node.children as PhrasingContent[]) {
+      const childText = phrasingText(child);
+      const childStart = cursor;
+      const childEnd = childStart + childText.length;
+      const overlapStart = Math.max(start, childStart);
+      const overlapEnd = Math.min(end, childEnd);
+
+      if (overlapStart < overlapEnd) {
+        const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart);
+        if (sliced) children.push(sliced);
+      }
+
+      cursor = childEnd;
+    }
+
+    if (children.length === 0) return null;
+    return { ...node, children } as PhrasingContent;
+  }
+
+  return null;
+}
+
+function appendPhrasingRange(output: PhrasingContent[], children: PhrasingContent[], start: number, end: number) {
+  if (start >= end) return;
+  let cursor = 0;
+
+  for (const child of children) {
+    const childText = phrasingText(child);
+    const childStart = cursor;
+    const childEnd = childStart + childText.length;
+    const overlapStart = Math.max(start, childStart);
+    const overlapEnd = Math.min(end, childEnd);
+
+    if (overlapStart < overlapEnd) {
+      const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart);
+      if (sliced) output.push(sliced);
+    }
+
+    cursor = childEnd;
+  }
+}
+
+function hasDirectLinkChild(children: PhrasingContent[]): boolean {
+  return children.some((child) => child.type === 'link');
+}
+
+function findShareHighlightMatches(text: string, candidates: string[], insertedCommentButton: boolean): {
+  matches: ShareHighlightMatch[];
+  insertedCommentButton: boolean;
+} {
+  const matches: ShareHighlightMatch[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    let matchedCandidate = '';
+    let matchedIndex = -1;
+
+    for (const candidate of candidates) {
+      const nextIndex = text.indexOf(candidate, cursor);
+      if (nextIndex !== -1 && (matchedIndex === -1 || nextIndex < matchedIndex || (nextIndex === matchedIndex && candidate.length > matchedCandidate.length))) {
+        matchedCandidate = candidate;
+        matchedIndex = nextIndex;
+      }
+    }
+
+    if (matchedIndex === -1) break;
+
+    const href = insertedCommentButton ? `${SHARE_HIGHLIGHT_PROTOCOL}text` : `${SHARE_HIGHLIGHT_PROTOCOL}comment`;
+    matches.push({ start: matchedIndex, end: matchedIndex + matchedCandidate.length, href });
+    insertedCommentButton = true;
+    cursor = matchedIndex + matchedCandidate.length;
+  }
+
+  return { matches, insertedCommentButton };
+}
+
+export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): Plugin<[], Root, Root> {
+  return () => (tree: Root) => {
+    let insertedCommentButton = false;
+    let selectedCandidates: string[] = [];
+
+    for (const candidates of candidateGroups) {
+      let hasMatch = false;
+
+      visit(tree, (node) => {
+        if (hasMatch) return SKIP;
+        if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
+        const text = node.children.map(phrasingText).join('');
+        if (!candidates.some((candidate) => text.includes(candidate))) return;
+        hasMatch = true;
+        return SKIP;
+      });
+
+      if (hasMatch) {
+        selectedCandidates = candidates;
+        break;
+      }
+    }
+
+    if (selectedCandidates.length === 0) return;
+
+    visit(tree, (node) => {
+      if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
+
+      const text = node.children.map(phrasingText).join('');
+      const result = findShareHighlightMatches(text, selectedCandidates, insertedCommentButton);
+      const { matches } = result;
+      insertedCommentButton = result.insertedCommentButton;
+
+      if (matches.length === 0) return;
+
+      const parts: PhrasingContent[] = [];
+      let rangeStart = 0;
+
+      for (const match of matches) {
+        appendPhrasingRange(parts, node.children, rangeStart, match.start);
+        const highlightedChildren: PhrasingContent[] = [];
+        appendPhrasingRange(highlightedChildren, node.children, match.start, match.end);
+        parts.push({
+          type: 'link',
+          url: match.href,
+          children: highlightedChildren.length > 0 ? highlightedChildren : [{ type: 'text', value: text.slice(match.start, match.end) }],
+        });
+        rangeStart = match.end;
+      }
+
+      appendPhrasingRange(parts, node.children, rangeStart, text.length);
+      node.children = parts;
+      return SKIP;
+    });
+  };
+}
+
+export function normalizeMarkdown(text: string): string {
+  if (!text) return text;
+
+  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
+  const lines = normalized.split('\n');
+  let minIndent = Infinity;
+  for (const line of lines) {
+    if (line.trim().length === 0) continue;
+    const match = line.match(/^([ \t]*)/);
+    if (match) {
+      const indentLength = match[1].length;
+      if (indentLength < minIndent) {
+        minIndent = indentLength;
+      }
+    }
+  }
+
+  if (minIndent > 0 && minIndent !== Infinity) {
+    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
+    normalized = normalized.replace(indentRegex, '');
+  }
+
+  normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
+  return normalized;
+}
+
+export function normalizeSelectedFragment(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 800);
+}
+
+export function linkMapFromTerms(links: readonly MarkdownTermLink[] | undefined): Map<string, MarkdownTermLink> {
+  const map = new Map<string, MarkdownTermLink>();
+  for (const link of links ?? []) {
+    for (const term of link.terms) {
+      if (term && !map.has(term)) {
+        map.set(term, link);
+      }
+    }
+  }
+  return map;
+}

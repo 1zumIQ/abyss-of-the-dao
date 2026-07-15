@@ -5,9 +5,10 @@ import {
   ApplauseProvider,
   type ApplauseActionButtonComponent,
 } from '@/modules/catalog/applause/client';
-import { CharacterActionButton } from '@/components/CharacterActionButton';
-import { useToast } from '@/components/ToastProvider';
+import { CharacterActionButton } from '@/modules/catalog/preferences/ui';
+import { useToast } from '@/shared/ui';
 import { AuthClientComposition } from './AuthClientComposition';
+import { GalleryClientComposition } from './GalleryClientComposition';
 import { SharingClientComposition } from './SharingClientComposition';
 
 const APPLAUSE_ACTION_BUTTON = CharacterActionButton as ApplauseActionButtonComponent;
@@ -25,7 +26,9 @@ export function CatalogClientComposition({ children }: { children: ReactNode }) 
     >
       <AuthClientComposition>
         <SharingClientComposition>
-          {children}
+          <GalleryClientComposition>
+            {children}
+          </GalleryClientComposition>
         </SharingClientComposition>
       </AuthClientComposition>
     </ApplauseProvider>

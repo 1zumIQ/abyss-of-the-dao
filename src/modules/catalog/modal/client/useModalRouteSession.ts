@@ -1,0 +1,384 @@
+'use client';
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import { versionPath } from '@/modules/catalog/versioning';
+import {
+  buildActiveModalRoutePathSet,
+  buildNextModalNavigationSession,
+  buildPreviousModalNavigationSession,
+  clearModalCloseToPath,
+  clearModalNavigationPendingPath,
+  clearModalNavigationState,
+  getCurrentModalRoutePath,
+  isModalNavigationPendingStale,
+  modalRoutePathSetHas,
+  MODAL_ROUTE_NAVIGATION_OPTIONS,
+  normalizeModalNavigationDepth,
+  readModalCloseToPath,
+  readModalNavigationPendingPath,
+  readModalNavigationState,
+  reconcileStaleModalNavigationPendingState,
+  writeModalCloseToPath,
+  writeModalNavigationState,
+  type ModalNavigationSession,
+} from './modal-history';
+import {
+  resolveModalRoute,
+  scheduleModalDisplayPath,
+} from '@/modules/catalog/modal/routes';
+import type { ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
+import { prefetchFullModalRoute } from './prefetch';
+import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
+import { useModalInteraction } from './ModalInteractionProvider';
+import { useRouteModalCoordinator } from './RouteModalCoordinator';
+
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+export type UseModalRouteSessionInput = {
+  version: VersionKey;
+  canonicalPath: import('next').Route;
+  routeAdapter?: ModalSurfaceRouteAdapter;
+  onBeforeClose?: () => void;
+  onBeforeReplace?: () => void;
+};
+
+export type UseModalRouteSessionResult = {
+  modalRouteTarget: ScopedModalRouteTarget;
+  resolveModalPath: (path: string) => ScopedModalRouteTarget;
+  modalNavigationDepth: number;
+  isOpeningCancelled: boolean;
+  clearShareLanding: () => void;
+  prefetchLinkedModalRoute: (path: string) => void;
+  pushLinkedModalRoute: (path: string) => void;
+  replaceModalRoute: (
+    path: string,
+    options?: { transition?: (navigate: () => void) => void },
+  ) => void;
+  closeModal: () => void;
+  goBackToPreviousModalTarget: () => void;
+};
+
+function useLatestCallback(callback: (() => void) | undefined) {
+  const callbackRef = useRef(callback);
+  useEffect(() => {
+    callbackRef.current = callback;
+  }, [callback]);
+
+  return useCallback(() => {
+    callbackRef.current?.();
+  }, []);
+}
+
+export function useModalRouteSession({
+  version,
+  canonicalPath,
+  routeAdapter,
+  onBeforeClose,
+  onBeforeReplace,
+}: UseModalRouteSessionInput): UseModalRouteSessionResult {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
+  const { completeRouteModalOpen, isRouteModalOpeningCancelled, trackMountedRouteModal } = useRouteModalCoordinator();
+  const modalNavigationDepthRef = useRef(0);
+  const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
+  const closeToPath = modalInteraction.closeToPath;
+  const closeStrategy = modalInteraction.closeStrategy;
+  const characterSequenceVersion = modalInteraction.characterSequenceVersion ?? version;
+  const resolveSourceRoute = modalInteraction.resolveRoute ?? resolveModalRoute;
+  const backgroundPath = versionPath(characterSequenceVersion);
+  const backgroundPathRef = useRef(backgroundPath);
+  const modalRouteTarget = useMemo(() => (
+    resolveSourceRoute(canonicalPath)
+  ), [canonicalPath, resolveSourceRoute]);
+  const isOpeningCancelled = isRouteModalOpeningCancelled(
+    modalRouteTarget.href,
+    modalRouteTarget.displayPath,
+  );
+  const callBeforeClose = useLatestCallback(onBeforeClose);
+  const callBeforeReplace = useLatestCallback(onBeforeReplace);
+  const resolveNavigationTarget = useCallback((path: string): ScopedModalRouteTarget => {
+    if (routeAdapter) {
+      const href = routeAdapter.resolveHref(path);
+      return { href, displayPath: href };
+    }
+    return resolveSourceRoute(path);
+  }, [resolveSourceRoute, routeAdapter]);
+
+  useEffect(() => {
+    routerRef.current = router;
+    backgroundPathRef.current = backgroundPath;
+  }, [backgroundPath, router]);
+
+  useBrowserLayoutEffect(() => {
+    if (isOpeningCancelled) {
+      router.replace(backgroundPath);
+      return;
+    }
+
+    const releaseMountedRouteModal = trackMountedRouteModal(
+      modalRouteTarget.href,
+      modalRouteTarget.displayPath,
+    );
+    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
+    patchModalInteractionState({
+      openingImageThumb: undefined,
+      openingImageSize: undefined,
+    });
+
+    return releaseMountedRouteModal;
+  }, [
+    backgroundPath,
+    completeRouteModalOpen,
+    isOpeningCancelled,
+    modalRouteTarget.displayPath,
+    modalRouteTarget.href,
+    patchModalInteractionState,
+    router,
+    trackMountedRouteModal,
+  ]);
+
+  useEffect(() => {
+    if (isOpeningCancelled) return;
+    if (modalInteraction.suppressDisplayPathSync) return;
+    if (routeAdapter) return;
+    scheduleModalDisplayPath(canonicalPath);
+  }, [canonicalPath, isOpeningCancelled, modalInteraction.suppressDisplayPathSync, routeAdapter]);
+
+  useEffect(() => {
+    if (isOpeningCancelled) return;
+    writeModalCloseToPath(closeToPath);
+  }, [closeToPath, isOpeningCancelled]);
+
+  const updateModalNavigationState = useCallback((nextDepth: number, nextSession?: ModalNavigationSession, pendingPath?: string) => {
+    const normalizedDepth = normalizeModalNavigationDepth(nextDepth);
+    modalNavigationDepthRef.current = normalizedDepth;
+    writeModalNavigationState(normalizedDepth, nextSession, pendingPath);
+    setModalNavigationDepth(normalizedDepth);
+  }, []);
+
+  const reconcilePendingNavigation = useCallback(() => {
+    if (!readModalNavigationPendingPath()) return false;
+    if (!isModalNavigationPendingStale()) return true;
+
+    const depth = reconcileStaleModalNavigationPendingState();
+    modalNavigationDepthRef.current = depth;
+    setModalNavigationDepth(depth);
+    return false;
+  }, []);
+
+  const clearShareLanding = useCallback(() => {
+    if (!modalInteraction.shareLanding) return;
+    patchModalInteractionState({ shareLanding: undefined });
+  }, [modalInteraction.shareLanding, patchModalInteractionState]);
+
+  const interceptLinkedNavigation = modalInteraction.interceptLinkedNavigation;
+
+  const replaceCurrentModalNavigationEntry = useCallback((nextPath: string) => {
+    const currentPath = getCurrentModalRoutePath();
+    const { depth, session } = readModalNavigationState();
+    const normalizedDepth = normalizeModalNavigationDepth(depth);
+    const canPreserveLinkedHistory = normalizedDepth > 0
+      && session?.currentPath === currentPath
+      && session.pathStack.length === normalizedDepth + 1
+      && session.pathStack.at(-1) === currentPath;
+
+    if (!canPreserveLinkedHistory) {
+      updateModalNavigationState(0);
+      return;
+    }
+
+    updateModalNavigationState(normalizedDepth, {
+      currentPath: nextPath,
+      pathStack: [...session.pathStack.slice(0, -1), nextPath],
+    });
+  }, [updateModalNavigationState]);
+
+  const pushLinkedModalRoute = useCallback((path: string) => {
+    if (interceptLinkedNavigation?.(path)) {
+      updateModalNavigationState(0);
+      return;
+    }
+    if (reconcilePendingNavigation()) return;
+
+    const targetRoute = resolveNavigationTarget(path);
+    const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
+    writeModalNavigationState(
+      modalNavigationDepthRef.current + 1,
+      buildNextModalNavigationSession(routeHistoryPath),
+      routeHistoryPath,
+    );
+    routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
+  }, [interceptLinkedNavigation, reconcilePendingNavigation, resolveNavigationTarget, updateModalNavigationState]);
+
+  const prefetchLinkedModalRoute = useCallback((path: string) => {
+    const targetRoute = resolveNavigationTarget(path);
+    prefetchFullModalRoute(routerRef.current, targetRoute.href);
+  }, [resolveNavigationTarget]);
+
+  const replaceModalRoute = useCallback<UseModalRouteSessionResult['replaceModalRoute']>((path, options) => {
+    if (interceptLinkedNavigation?.(path)) {
+      updateModalNavigationState(0);
+      return;
+    }
+
+    const targetRoute = resolveNavigationTarget(path);
+    const routeHistoryPath = targetRoute.displayPath ?? targetRoute.href;
+    callBeforeReplace();
+    replaceCurrentModalNavigationEntry(routeHistoryPath);
+
+    const navigate = () => {
+      routerRef.current.replace(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
+    };
+    if (options?.transition) {
+      options.transition(navigate);
+      return;
+    }
+    navigate();
+  }, [callBeforeReplace, interceptLinkedNavigation, replaceCurrentModalNavigationEntry, resolveNavigationTarget, updateModalNavigationState]);
+
+  const closeModal = useCallback(() => {
+    clearShareLanding();
+    callBeforeClose();
+
+    if (routeAdapter?.onClose) {
+      updateModalNavigationState(0);
+      clearModalCloseToPath();
+      routeAdapter.onClose();
+      return;
+    }
+
+    if (reconcilePendingNavigation()) return;
+
+    const storedCloseToPath = closeToPath ?? readModalCloseToPath();
+    if (storedCloseToPath && closeStrategy !== 'history-first') {
+      updateModalNavigationState(0);
+      clearModalCloseToPath();
+      routerRef.current.replace(storedCloseToPath);
+      return;
+    }
+
+    const depth = modalNavigationDepthRef.current;
+    if (depth > 0 && typeof window.history.go === 'function') {
+      updateModalNavigationState(0);
+      if (storedCloseToPath) clearModalCloseToPath();
+      window.history.go(-(depth + 1));
+      return;
+    }
+    if (depth > 0) {
+      updateModalNavigationState(0);
+    }
+
+    if (window.history.length > 1) {
+      if (storedCloseToPath) clearModalCloseToPath();
+      routerRef.current.back();
+      return;
+    }
+    if (storedCloseToPath) {
+      clearModalCloseToPath();
+      routerRef.current.replace(storedCloseToPath);
+      return;
+    }
+    routerRef.current.replace(backgroundPathRef.current);
+  }, [callBeforeClose, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, routeAdapter, updateModalNavigationState]);
+
+  const goBackToPreviousModalTarget = useCallback(() => {
+    if (reconcilePendingNavigation()) return;
+
+    const depth = modalNavigationDepthRef.current;
+    if (depth <= 0) return;
+
+    const nextDepth = normalizeModalNavigationDepth(depth - 1);
+    const nextSession = buildPreviousModalNavigationSession();
+    writeModalNavigationState(
+      nextDepth,
+      nextSession,
+      nextSession.currentPath,
+    );
+    routerRef.current.back();
+  }, [reconcilePendingNavigation]);
+
+  useEffect(() => {
+    const currentPath = getCurrentModalRoutePath();
+    const activeRoutePaths = buildActiveModalRoutePathSet(
+      currentPath,
+      modalRouteTarget.href,
+      modalRouteTarget.displayPath,
+    );
+    const { depth, session } = readModalNavigationState();
+    const pendingPath = readModalNavigationPendingPath();
+    const canAcceptPendingNavigation = modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
+      && modalRoutePathSetHas(activeRoutePaths, pendingPath)
+      && !isModalNavigationPendingStale();
+
+    if (canAcceptPendingNavigation) {
+      let cancelled = false;
+      modalNavigationDepthRef.current = depth;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setModalNavigationDepth(depth);
+        }
+      });
+      if (depth > 0) {
+        clearModalNavigationPendingPath();
+      } else {
+        clearModalNavigationState();
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (pendingPath && isModalNavigationPendingStale()) {
+      let cancelled = false;
+      const reconciledDepth = reconcileStaleModalNavigationPendingState();
+      modalNavigationDepthRef.current = reconciledDepth;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setModalNavigationDepth(reconciledDepth);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const canReuseCommittedNavigation = depth > 0
+      && session !== null
+      && modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
+      && session.pathStack.length === depth + 1
+      && modalRoutePathSetHas(activeRoutePaths, session.pathStack.at(-1));
+
+    if (!pendingPath && canReuseCommittedNavigation) {
+      let cancelled = false;
+      modalNavigationDepthRef.current = depth;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setModalNavigationDepth(depth);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    modalNavigationDepthRef.current = 0;
+    writeModalNavigationState(0);
+    return undefined;
+  }, [modalRouteTarget.displayPath, modalRouteTarget.href]);
+
+  return {
+    modalRouteTarget,
+    resolveModalPath: resolveNavigationTarget,
+    modalNavigationDepth,
+    isOpeningCancelled,
+    clearShareLanding,
+    prefetchLinkedModalRoute,
+    pushLinkedModalRoute,
+    replaceModalRoute,
+    closeModal,
+    goBackToPreviousModalTarget,
+  };
+}

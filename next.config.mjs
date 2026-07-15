@@ -159,7 +159,7 @@ const nextConfig = {
         condition: {
           all: [
             { not: 'foreign' },
-            { path: /^src\/assets\/icon-192\.png$/ },
+            { path: /^src\/modules\/catalog\/publishing\/server\/assets\/icon-192\.png$/ },
             { query: /[?&]inline(?=&|$)/ },
           ],
         },

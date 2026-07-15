@@ -28,12 +28,12 @@ import {
   type ApplauseAuthRequiredDetail,
 } from '@/modules/catalog/applause/client';
 import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
-import { useToast } from '@/components/ToastProvider';
 import {
   Dialog,
   DialogContent,
   DialogTitle,
-} from '@/components/ui/dialog';
+  useToast,
+} from '@/shared/ui';
 
 const AUTH_DIALOG_PRIMITIVES = {
   Dialog,

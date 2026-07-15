@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { VersionGallery } from '../[version]/(gallery)/page';
+import { VersionGallery } from '@/app/composition/VersionGallery';
 import type { ShareLandingResult } from '@/modules/catalog/sharing/server';
 
 export function metadataFromShareLanding(result: Exclude<ShareLandingResult, { kind: 'invalid' }>): Metadata {

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '../../config/agent-friendly.cjs';
-import { createMarkdownDocumentResponse, renderAgentMarkdownSitemap } from '../../server/agent-markdown';
+import { createMarkdownDocumentResponse, renderAgentMarkdownSitemap } from '@/modules/catalog/publishing/server';
 
 export const dynamic = 'force-static';
 

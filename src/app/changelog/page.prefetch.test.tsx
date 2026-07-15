@@ -38,14 +38,6 @@ jest.mock('next/link', () => {
   };
 });
 
-jest.mock('@/components/ChangelogTimeline', () => ({
-  ChangelogTimeline: () => <div data-testid="changelog-timeline" />,
-}), { virtual: true });
-
-jest.mock('../../components/ChangelogTimeline', () => ({
-  ChangelogTimeline: () => <div data-testid="changelog-timeline" />,
-}));
-
 async function renderChangelogLayout() {
   const tree = await ChangelogLayout({
     children: <div data-testid="changelog-content-slot" />,
@@ -90,5 +82,13 @@ describe('Changelog route chrome', () => {
     expect(pageSource).not.toContain('c-changelog__sidebar');
     expect(pageSource).not.toContain('NavigationMenu');
     expect(pageSource).not.toContain('WikiRouteHeader');
+  });
+
+  it('keeps the default route as an independent module-backed adapter', () => {
+    const defaultSource = readFileSync(resolve(process.cwd(), 'src/app/changelog/default.tsx'), 'utf8');
+
+    expect(defaultSource).toContain('@/modules/catalog/changelog/server');
+    expect(defaultSource).toContain('@/modules/catalog/changelog/ui');
+    expect(defaultSource).not.toContain("from './page'");
   });
 });

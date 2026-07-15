@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '../../components/ModalInteractionProvider';
-import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { GalleryClientProvider } from '@/modules/catalog/gallery/client';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { VersionGallery } from '@/app/composition/VersionGallery';
+import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { loreIndexPath } from '@/modules/catalog/lore/routes';
 import RootPage from '../page';
-import VersionPage, { dynamicParams, generateStaticParams, VersionGallery } from './(gallery)/page';
+import VersionPage, { dynamicParams, generateStaticParams } from './(gallery)/page';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -87,7 +91,14 @@ describe('version app routes', () => {
       <NuqsAdapter>
         <UserPreferencesProvider initialVersion="v51">
           <ModalInteractionProvider>
-            {await VersionGallery({ version: 'v51' })}
+            <GalleryClientProvider dependencies={{
+              openSettings: jest.fn(),
+              consumePendingModalTarget: () => undefined,
+              resolveFortuneIndexPath: fortuneIndexPath,
+              resolveLoreIndexPath: loreIndexPath,
+            }}>
+              {await VersionGallery({ version: 'v51' })}
+            </GalleryClientProvider>
           </ModalInteractionProvider>
         </UserPreferencesProvider>
       </NuqsAdapter>,
@@ -103,8 +114,9 @@ describe('version app routes', () => {
     const pageBody = source.slice(source.indexOf('export default async function VersionPage'));
 
     expect(source).toContain("import { Suspense } from 'react';");
-    expect(source).toContain("import { GalleryLoadingState } from '../../../components/LoadingViews';");
-    expect(source).toContain('export async function VersionGallery');
+    expect(source).toContain("import { VersionGallery } from '@/app/composition/VersionGallery';");
+    expect(source).toContain("import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';");
+    expect(source).not.toContain('export async function VersionGallery');
     expect(pageBody).toContain('<Suspense fallback={<GalleryLoadingState />}>');
     expect(pageBody).toContain('<VersionGallery version={version} />');
   });

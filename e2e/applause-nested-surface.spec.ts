@@ -86,7 +86,7 @@ async function buildApplauseBundle(): Promise<string> {
   const result = await build({
     absWorkingDir: process.cwd(),
     bundle: true,
-    entryPoints: [path.join(process.cwd(), 'src/widget/daoyuan-applause.ts')],
+    entryPoints: [path.join(process.cwd(), 'scripts/catalog/applause/widget-entrypoint.ts')],
     format: 'esm',
     minify: false,
     sourcemap: false,

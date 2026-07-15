@@ -29,18 +29,28 @@ const ogRuntimeFiles = [
   'src/modules/catalog/data/server/index.ts',
   'src/modules/catalog/sharing/server/share-repository.ts',
   'src/platform/http/server/index.ts',
-  'src/server/og-render.tsx',
-  'src/server/og-assets.ts',
+  'src/modules/catalog/publishing/server/og-render.tsx',
+  'src/modules/catalog/publishing/server/og-assets.ts',
 ];
 
 
 const serverOnlyFiles = [
-  'src/server/character-data.ts',
+  'src/modules/catalog/character-detail/server/character-detail-projection.ts',
+  'src/modules/catalog/modal/server/character-projection.ts',
+  'src/modules/catalog/modal/server/lore-projection.ts',
+  'src/modules/catalog/gallery/server/gallery-data.ts',
   'src/app/[version]/(gallery)/page.tsx',
   'src/app/[version]/characters/[name]/page.tsx',
 ];
 const serverOnlyGuardFiles = [
-  'src/server/character-data.ts',
+  'src/modules/catalog/character-detail/server/index.ts',
+  'src/modules/catalog/character-detail/server/character-detail-projection.ts',
+  'src/modules/catalog/modal/server/index.ts',
+  'src/modules/catalog/modal/server/character-projection.ts',
+  'src/modules/catalog/modal/server/lore-projection.ts',
+  'src/modules/catalog/gallery/server/index.ts',
+  'src/modules/catalog/gallery/server/gallery-data.ts',
+  'src/app/composition/VersionGallery.tsx',
   'src/modules/catalog/sharing/server/share-landing.ts',
   'src/modules/catalog/sharing/server/share-resolution.ts',
 ];
@@ -100,7 +110,7 @@ describe('runtime boundary safety', () => {
     expect(readFileSync(join(root, 'src/app/[version]/(gallery)/page.tsx'), 'utf8')).not.toContain(
       '/api/datasets',
     );
-    expect(readFileSync(join(root, 'src/components/GalleryClient.tsx'), 'utf8')).not.toContain(
+    expect(readFileSync(join(root, 'src/modules/catalog/gallery/client/GalleryClient.tsx'), 'utf8')).not.toContain(
       '/api/datasets',
     );
   });

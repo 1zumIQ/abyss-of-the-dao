@@ -1,10 +1,13 @@
 import { notFound, redirect } from 'next/navigation';
-import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../components/CharacterModalShell';
-import { EmbedModalBridge } from '../../../../../components/EmbedModalBridge';
+import { CharacterModalShell, MissingCharacterModalShell } from '@/modules/catalog/modal/ui';
+import { EMBED_MODAL_ROUTE_ADAPTER, EmbedModalBridge } from '@/modules/catalog/modal/embed/client';
 import { normalizeVersionKey } from '@/modules/catalog/versioning';
 import { characterPath, isCanonicalRouteName } from '@/modules/catalog/character/routes';
-import { resolveEmbedModalPath } from '../../../../../navigation/embedModalRoutes';
-import { getAllModalCharacterRouteParams, getModalCharacterRouteData } from '../../../../../server/character-data';
+import { resolveEmbedModalPath } from '@/modules/catalog/modal/embed/routes';
+import {
+  getAllModalCharacterRouteParams,
+  getModalCharacterRouteData,
+} from '@/modules/catalog/modal/server';
 
 type CharacterEmbedPageParams = {
   version: string;
@@ -41,6 +44,7 @@ export default async function CharacterEmbedPage({ params }: CharacterEmbedPageP
           version={version}
           availableVersions={routeData.versionsWithCharacter}
           surface="embed"
+          routeAdapter={EMBED_MODAL_ROUTE_ADAPTER}
         />
       ) : (
         <CharacterModalShell
@@ -51,6 +55,7 @@ export default async function CharacterEmbedPage({ params }: CharacterEmbedPageP
           availableVersions={routeData.versionsWithCharacter}
           initialImageSize={routeData.character.imageSize}
           surface="embed"
+          routeAdapter={EMBED_MODAL_ROUTE_ADAPTER}
         />
       )}
     </EmbedModalBridge>

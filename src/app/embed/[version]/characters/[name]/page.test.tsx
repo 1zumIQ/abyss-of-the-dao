@@ -15,7 +15,7 @@ jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
-jest.mock('../../../../../components/CharacterModalShell', () => ({
+jest.mock('@/modules/catalog/modal/ui', () => ({
   CharacterModalShell: ({ character, surface }: { character: { name: string }; surface: string }) => (
     <div data-testid="character-modal" data-surface={surface}>
       {character.name}
@@ -28,7 +28,7 @@ jest.mock('../../../../../components/CharacterModalShell', () => ({
   ),
 }));
 
-jest.mock('../../../../../components/EmbedModalBridge', () => ({
+jest.mock('@/modules/catalog/modal/embed/client', () => ({
   EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
     <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
       {children}

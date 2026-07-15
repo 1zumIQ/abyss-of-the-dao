@@ -12,3 +12,7 @@ export * from './inert-client-store';
 export * from './long-press-events';
 export * from './quota';
 export * from './ui-dependencies';
+export {
+  APPLAUSE_FEATURED_TOP_LIMIT,
+  type ApplauseFeaturedTopSource,
+} from '@/modules/catalog/applause/domain';

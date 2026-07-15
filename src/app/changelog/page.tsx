@@ -1,10 +1,5 @@
-import { ChangelogTimeline, type ChangelogItem } from '@/components/ChangelogTimeline';
-import { loadCatalogChangelog } from '@/modules/catalog/data/server';
-import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
-
-const changelogData = loadCatalogChangelog().filter(({ version }) => (
-  PUBLISHED_VERSION_KEYS.some((publishedVersion) => publishedVersion === version)
-)) as ChangelogItem[];
+import { getPublishedChangelog } from '@/modules/catalog/changelog/server';
+import { ChangelogTimeline } from '@/modules/catalog/changelog/ui';
 
 export const metadata = {
   title: '《道渊》版本更新日志',
@@ -12,5 +7,5 @@ export const metadata = {
 };
 
 export default function ChangelogPage() {
-  return <ChangelogTimeline items={changelogData} />;
+  return <ChangelogTimeline items={getPublishedChangelog()} />;
 }
