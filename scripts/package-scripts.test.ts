@@ -16,7 +16,11 @@ describe('package scripts', () => {
     expect(packageJson.scripts?.['release:script:prod']).toBe('tsx scripts/release-script-assets.ts --channel prod');
     expect(packageJson.scripts?.['release:script:preview']).toBe('tsx scripts/release-script-assets.ts --channel preview');
     expect(packageJson.scripts?.['validate:agent-friendly']).toBe('node scripts/validate-agent-friendly.mjs');
-    expect(packageJson.scripts?.build).toContain('pnpm validate:agent-friendly && pnpm build:data');
+    expect(packageJson.scripts?.['generate:redis-scripts']).toBe('tsx scripts/generate-redis-scripts.ts');
+    expect(packageJson.scripts?.['validate:redis-scripts']).toBe('tsx scripts/generate-redis-scripts.ts --check');
+    expect(packageJson.scripts?.build).toContain(
+      'pnpm validate:agent-friendly && pnpm validate:redis-scripts && pnpm build:data',
+    );
     expect(packageJson.scripts?.build).toContain('pnpm build:script');
     expect(packageJson.scripts?.build).not.toContain('build:widget');
   });

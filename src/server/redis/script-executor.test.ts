@@ -3,11 +3,12 @@
  */
 
 import { errors } from '@upstash/redis';
-import { APPLAUSE_WRITE_SCRIPT } from './write-script';
 import {
-  createApplauseWriteExecutor,
+  createRedisScriptExecutor,
   isExplicitNoScriptError,
-} from './write-script-executor';
+} from './script-executor';
+
+const TEST_SCRIPT = 'return ARGV[1]';
 
 function harness() {
   const script = {
@@ -15,11 +16,11 @@ function harness() {
     eval: jest.fn<Promise<unknown>, [string[], string[]]>(),
   };
   const createScript = jest.fn(() => script);
-  const executor = createApplauseWriteExecutor({ createScript } as never);
+  const executor = createRedisScriptExecutor({ createScript } as never, TEST_SCRIPT);
   return { createScript, executor, script };
 }
 
-describe('createApplauseWriteExecutor', () => {
+describe('createRedisScriptExecutor', () => {
   it('reuses one cached script and sends only EVALSHA on the warm path', async () => {
     const { createScript, executor, script } = harness();
     script.evalsha.mockResolvedValueOnce(['first']).mockResolvedValueOnce(['second']);
@@ -28,7 +29,7 @@ describe('createApplauseWriteExecutor', () => {
     await expect(executor.execute(['counts'], ['2'])).resolves.toEqual(['second']);
 
     expect(createScript).toHaveBeenCalledTimes(1);
-    expect(createScript).toHaveBeenCalledWith(APPLAUSE_WRITE_SCRIPT);
+    expect(createScript).toHaveBeenCalledWith(TEST_SCRIPT);
     expect(script.evalsha).toHaveBeenNthCalledWith(1, ['counts'], ['1']);
     expect(script.evalsha).toHaveBeenNthCalledWith(2, ['counts'], ['2']);
     expect(script.eval).not.toHaveBeenCalled();

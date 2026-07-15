@@ -2,9 +2,9 @@
  * Pure TypeScript semantic oracle for the applause write-script admission path.
  *
  * ## Production binding
- * Runtime admission is Redis Lua in `write-script.ts`. This module is the **single
+ * Runtime admission is Redis Lua in `write.ts`. This module is the **single
  * TypeScript source of sliding math** used by unit tests. Provider Redis tests
- * (`store.provider.test.ts`, `pnpm test:applause:redis`) bind the same scenarios
+ * (`repository.provider.test.ts`, `pnpm test:applause:redis`) bind the same scenarios
  * to live `EVAL` of the production Lua — required when changing write-script peer
  * or count-precheck behavior.
  *
@@ -30,7 +30,7 @@ import {
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_MAX_BATCH_DELTA,
-} from '../../applause/contracts';
+} from '../../../../applause/contracts';
 
 export const SOURCE_STATE_LENGTH = 17;
 

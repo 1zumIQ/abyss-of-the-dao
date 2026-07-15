@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { createRedisOperationDeadline } from './redis-operation-deadline';
+import { createRedisOperationDeadline } from './operation-deadline';
 
 describe('createRedisOperationDeadline', () => {
   it('shares one abort signal across every command in a logical operation', async () => {

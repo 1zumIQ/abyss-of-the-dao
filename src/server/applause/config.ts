@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHmac } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
-import { readRedisRestConfig } from '../redis-rest-config';
+import { readRedisRestConfig } from '../redis/config';
 
 export type ApplauseEnvironment = 'production' | 'preview' | 'development';
 

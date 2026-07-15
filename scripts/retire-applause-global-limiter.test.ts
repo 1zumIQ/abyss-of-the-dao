@@ -7,7 +7,7 @@ import {
   runApplauseGlobalLimiterMigration,
   type ApplauseGlobalLimiterMigrationDependencies,
 } from './retire-applause-global-limiter';
-import { APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL } from '../src/server/applause/legacy-global-limiter';
+import { APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL } from '../src/server/applause/redis/legacy-global-limiter';
 
 const INVALID_ARGS: readonly (readonly [readonly string[]])[] = [
   [[]],

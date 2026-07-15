@@ -1,19 +1,9 @@
-/**
- * Frozen copy of the v2 three-key writer immediately before the limiter
- * moved into reserved fields of the counts hash. Do not update this fixture
- * to match the current writer: it protects the deployment retirement fence.
- */
-export const APPLAUSE_WRITE_SOURCE_DENIED = 0 as const;
-export const APPLAUSE_WRITE_APPLIED = 1 as const;
-export const APPLAUSE_WRITE_GLOBAL_DENIED = 2 as const;
-export const APPLAUSE_WRITE_FAILURE = -1 as const;
-
-export const LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT = String.raw`#!lua flags=allow-key-locking
+#!lua flags=allow-key-locking
 local MAX_SAFE = 9007199254740991
-local SOURCE_DENIED = ${APPLAUSE_WRITE_SOURCE_DENIED}
-local APPLIED = ${APPLAUSE_WRITE_APPLIED}
-local GLOBAL_DENIED = ${APPLAUSE_WRITE_GLOBAL_DENIED}
-local FAILURE = ${APPLAUSE_WRITE_FAILURE}
+local SOURCE_DENIED = __APPLAUSE_WRITE_SOURCE_DENIED__
+local APPLIED = __APPLAUSE_WRITE_APPLIED__
+local GLOBAL_DENIED = __APPLAUSE_WRITE_GLOBAL_DENIED__
+local FAILURE = __APPLAUSE_WRITE_FAILURE__
 
 local SOURCE_TTL_MS = 172801000
 local GLOBAL_TTL_MS = 121000
@@ -402,4 +392,3 @@ end
 persist_limits(source, global)
 redis.call("HSET", KEYS[1], unpack(writes))
 return result
-`;

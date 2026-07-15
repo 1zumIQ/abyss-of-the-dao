@@ -7,9 +7,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { Redis } from '@upstash/redis';
-import { getBeijingPeriods } from '../../applause/periods';
-import { readRedisRestConfig } from '../redis-rest-config';
-import { LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT } from './__fixtures__/legacy-three-key-write-script';
+import { getBeijingPeriods } from '../../../applause/periods';
+import { createRedisScriptExecutor } from '../../redis/script-executor';
+import { createUpstashRedisStoreFromClient } from '../../redis/upstash-store';
+import { readRedisRestConfig } from '../../redis/config';
+import { LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT } from './scripts/__fixtures__/legacy-three-key-write';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
   getApplauseLegacyGlobalLimiterKey,
@@ -22,10 +24,9 @@ import {
   getApplauseWriteKeysFor,
   type ApplauseStorageKeyspace,
 } from './storage-keys';
-import { ApplauseStorageError, UpstashApplauseRepository } from './store';
-import { APPLAUSE_QUOTA_SCRIPT } from './quota-script';
-import { APPLAUSE_WRITE_SCRIPT } from './write-script';
-import { createApplauseScriptExecutor, createApplauseWriteExecutor } from './write-script-executor';
+import { ApplauseStorageError, RedisApplauseRepository } from './repository';
+import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
+import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
 
 const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
 
@@ -99,11 +100,11 @@ describeProvider('Upstash applause repository provider contract', () => {
   function repository(
     script = APPLAUSE_WRITE_SCRIPT,
     quotaScript = APPLAUSE_QUOTA_SCRIPT,
-  ): UpstashApplauseRepository {
-    return new UpstashApplauseRepository(redis, {
+  ): RedisApplauseRepository {
+    return new RedisApplauseRepository(createUpstashRedisStoreFromClient(redis), {
       keyspace,
-      writeExecutor: createApplauseWriteExecutor(redis, script),
-      quotaExecutor: createApplauseScriptExecutor(redis, quotaScript),
+      writeScript: script,
+      quotaScript,
     });
   }
 
@@ -760,7 +761,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       ];
       await redis.set(legacySourceKey, legacySourceState, { px: 172_801_000 });
 
-      const legacyResult = await createApplauseWriteExecutor(
+      const legacyResult = await createRedisScriptExecutor(
         redis,
         LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT,
       ).execute(
@@ -859,7 +860,7 @@ describeProvider('Upstash applause repository provider contract', () => {
     await redis.set(sourceKey, sourceState, { px: 172_801_000 });
     await expect(redis.get(sourceKey)).resolves.toEqual(sourceState);
 
-    const result = await createApplauseWriteExecutor(redis).execute(
+    const result = await createRedisScriptExecutor(redis, APPLAUSE_WRITE_SCRIPT).execute(
       getApplauseWriteKeysFor(keyspace, sourceIdentifier, sourceIdentifier),
       [
         '12', '200', '1000', '5000',

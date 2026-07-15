@@ -2,7 +2,7 @@ import type { Redis } from '@upstash/redis';
 import { normalizePortraitVariant, type PortraitVariant } from '../domain/character';
 import { normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../domain/share';
 import { normalizeVersionKey, type VersionKey } from '../config/versions';
-import { readRedisRestConfig } from './redis-rest-config';
+import { readRedisRestConfig } from './redis/config';
 
 export {
   DEFAULT_SHARE_MESSAGE,

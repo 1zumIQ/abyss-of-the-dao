@@ -2,7 +2,7 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 import { Redis } from '@upstash/redis';
-import { readRedisRestConfig } from '../redis-rest-config';
+import { readRedisRestConfig } from '../redis/config';
 import type { AuthSessionRuntimeConfig } from './config';
 
 export const EMBED_GRANT_TTL_SECONDS = 5 * 60;

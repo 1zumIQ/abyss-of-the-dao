@@ -1,6 +1,5 @@
 import 'server-only';
 
-import type { Redis } from '@upstash/redis';
 import {
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
@@ -8,9 +7,18 @@ import {
   type ApplauseCounts,
   type ApplauseIncrement,
   type ApplausePeriods,
-} from '../../applause/contracts';
-import { BoundedExpiryCache, BoundedExpiryMap } from './expiry-cache';
-import { FailureCircuit } from './failure-circuit';
+} from '../../../applause/contracts';
+import type { RedisScriptExecutor } from '../../redis/script-executor';
+import type { RedisStore } from '../../redis/store';
+import { BoundedExpiryCache, BoundedExpiryMap } from '../expiry-cache';
+import { FailureCircuit } from '../failure-circuit';
+import type {
+  ApplauseApplyResult,
+  ApplauseQuotaSnapshot,
+  ApplauseRepository,
+  ApplauseWeeklyRankingPair,
+  ApplauseWriteContext,
+} from '../repository';
 import {
   getApplauseCountFields,
   getApplauseQuotaKeyFor,
@@ -19,17 +27,18 @@ import {
   type ApplauseStorageKeyspace,
 } from './storage-keys';
 import {
+  APPLAUSE_QUOTA_SCRIPT,
   APPLAUSE_QUOTA_READ_FAILURE,
   APPLAUSE_QUOTA_READ_OK,
-} from './quota-script';
+} from './scripts/quota';
 import {
+  APPLAUSE_WRITE_SCRIPT,
   APPLAUSE_WRITE_APPLIED,
   APPLAUSE_WRITE_FAILURE,
   APPLAUSE_WRITE_ACCOUNT_DENIED,
   APPLAUSE_WRITE_GLOBAL_DENIED,
   APPLAUSE_WRITE_SOURCE_DENIED,
-} from './write-script';
-import type { ApplauseScriptExecutor, ApplauseWriteExecutor } from './write-script-executor';
+} from './scripts/write';
 
 const KNOWN_SOURCE_LIMITS = {
   write10s: 24,
@@ -44,9 +53,6 @@ const UNKNOWN_SOURCE_LIMITS = {
   delta10m: 1_000,
   delta24h: 5_000,
 } as const;
-
-type ApplauseRedis = Pick<Redis, 'hmget'>;
-type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 
 export class ApplauseStorageError extends Error {
   /**
@@ -128,83 +134,32 @@ type AccountDenial = ApplauseQuotaSnapshot & {
   capturedAtMono: number;
 };
 
-export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
-
-export type ApplauseWeeklyRankingPair = {
-  current: Map<number, number>;
-  /** Omitted when any historical field is invalid. */
-  previous?: Map<number, number>;
-};
-
-export type ApplauseQuotaSnapshot = {
-  appliedDelta: number;
-  redisNowMs: number;
-  resetAtMs: number;
-};
-
-export type ApplauseApplyResult =
-  | { kind: 'applied'; applied: AppliedCounts[]; quota: ApplauseQuotaSnapshot }
-  | { kind: 'account-rate-limited'; quota: ApplauseQuotaSnapshot }
-  | { kind: 'source-rate-limited'; retryAfterMs: number }
-  | { kind: 'global-rate-limited'; retryAfterMs: number };
-
-export type ApplauseWriteContext = {
-  sourceIdentifier: string;
-  sourceUnknown: boolean;
-  accountIdentifier: string;
-};
-
-export interface ApplauseRepository {
-  readWeeklyRankings(characterIds: readonly number[], weekId: string): Promise<Map<number, number>>;
-  readWeeklyRankingPair(
-    characterIds: readonly number[],
-    currentWeekId: string,
-    previousWeekId: string,
-  ): Promise<ApplauseWeeklyRankingPair>;
-  readRankings(
-    characterIds: readonly number[],
-    periods: ApplausePeriods,
-  ): Promise<Map<number, ApplauseCounts>>;
-  readQuota(accountIdentifier: string): Promise<ApplauseQuotaSnapshot>;
-  apply(
-    increments: readonly ApplauseIncrement[],
-    periods: ApplausePeriods,
-    context: ApplauseWriteContext,
-  ): Promise<ApplauseApplyResult>;
-}
-
-export class UpstashApplauseRepository implements ApplauseRepository {
+export class RedisApplauseRepository implements ApplauseRepository {
   private globalDeniedUntilMono = 0;
   private readonly keyspace: ApplauseStorageKeyspace;
   private readonly sourceDenials: BoundedExpiryCache;
   private readonly accountDenials: BoundedExpiryMap<AccountDenial>;
   private readonly failureCircuit: FailureCircuit;
   private readonly monotonicNow: () => number;
-  private readonly runRedisOperation: RunRedisOperation;
-  private readonly runRankingReadOperation: RunRedisOperation;
-  private readonly writeExecutor: ApplauseWriteExecutor;
-  private readonly quotaExecutor: ApplauseScriptExecutor;
+  private readonly writeExecutor: RedisScriptExecutor;
+  private readonly quotaExecutor: RedisScriptExecutor;
 
   constructor(
-    private readonly redis: ApplauseRedis,
+    private readonly store: RedisStore,
     options: {
       keyspace: ApplauseStorageKeyspace;
-      writeExecutor: ApplauseWriteExecutor;
-      quotaExecutor: ApplauseScriptExecutor;
+      writeScript?: string;
+      quotaScript?: string;
       sourceDenials?: BoundedExpiryCache;
       accountDenials?: BoundedExpiryMap<AccountDenial>;
       failureCircuit?: FailureCircuit;
       monotonicNow?: () => number;
-      runRedisOperation?: RunRedisOperation;
-      runRankingReadOperation?: RunRedisOperation;
     },
   ) {
     this.monotonicNow = options.monotonicNow ?? (() => performance.now());
     this.keyspace = options.keyspace;
-    this.writeExecutor = options.writeExecutor;
-    this.quotaExecutor = options.quotaExecutor;
-    this.runRedisOperation = options.runRedisOperation ?? ((operation) => operation());
-    this.runRankingReadOperation = options.runRankingReadOperation ?? this.runRedisOperation;
+    this.writeExecutor = store.createScript(options.writeScript ?? APPLAUSE_WRITE_SCRIPT);
+    this.quotaExecutor = store.createScript(options.quotaScript ?? APPLAUSE_QUOTA_SCRIPT);
     this.sourceDenials = options.sourceDenials ?? new BoundedExpiryCache();
     this.accountDenials = options.accountDenials ?? new BoundedExpiryMap();
     this.failureCircuit = options.failureCircuit ?? new FailureCircuit({
@@ -212,14 +167,11 @@ export class UpstashApplauseRepository implements ApplauseRepository {
     });
   }
 
-  private async execute<T>(
-    operation: () => Promise<T>,
-    runRedisOperation = this.runRedisOperation,
-  ): Promise<T> {
+  private async execute<T>(operation: () => Promise<T>): Promise<T> {
     const permit = this.failureCircuit.tryAcquire();
     if (!permit) throw new ApplauseStorageError();
     try {
-      const result = await runRedisOperation(operation);
+      const result = await operation();
       this.failureCircuit.succeed(permit);
       return result;
     } catch (error) {
@@ -260,12 +212,12 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       const fields = characterIds.map((characterId) => getApplauseWeekField(characterId, weekId));
       const result = fields.length === 0
         ? null
-        : await this.redis.hmget<Record<string, unknown>>(
+        : await this.store.hmget<Record<string, unknown>>(
           this.keyspace.counts,
           ...fields,
         );
       return this.weeklyCountsFromResult(characterIds, fields, result);
-    }, this.runRankingReadOperation);
+    });
   }
 
   async readWeeklyRankingPair(
@@ -288,7 +240,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       // tighter logical snapshot, and avoids @upstash/redis pipeline error
       // deserializers throwing before `keepErrors` can expose an optional
       // historical-command failure.
-      const result = await this.redis.hmget<Record<string, unknown>>(
+      const result = await this.store.hmget<Record<string, unknown>>(
         this.keyspace.counts,
         ...currentFields,
         ...previousFields,
@@ -312,7 +264,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         previous = undefined;
       }
       return { current, ...(previous ? { previous } : {}) };
-    }, this.runRankingReadOperation);
+    });
   }
 
   async readRankings(
@@ -325,7 +277,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
       ));
       const result = fields.length === 0
         ? null
-        : await this.redis.hmget<Record<string, unknown>>(
+        : await this.store.hmget<Record<string, unknown>>(
           this.keyspace.counts,
           ...fields,
         );
@@ -339,7 +291,7 @@ export class UpstashApplauseRepository implements ApplauseRepository {
         );
       }
       return rankings;
-    }, this.runRankingReadOperation);
+    });
   }
 
   async readQuota(accountIdentifier: string): Promise<ApplauseQuotaSnapshot> {

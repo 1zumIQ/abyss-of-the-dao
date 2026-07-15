@@ -14,7 +14,7 @@ import {
   unavailableFeaturedTopByVersion,
 } from './featured-top';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
-import type { ApplauseRepository } from './store';
+import type { ApplauseRepository } from './repository';
 
 const ACTIVE_CHARACTER_IDS = Object.freeze(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
