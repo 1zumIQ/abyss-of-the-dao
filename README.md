@@ -10,6 +10,7 @@
 
 ## 当前架构与规范
 
+- [项目结构与模块边界规范](./docs/architecture/project-structure.md)：已接受的目标架构、依赖规则、行为保持契约和分阶段迁移计划；当前处于待实施状态。
 - [DaoYuan Applause 第三方接入](./docs/daoyuan-applause.md)：脚本、组件属性、样式、事件和交互边界。
 - [DaoYuan Applause iframe Widget 规范](./docs/applause-iframe-widget-spec.md)：共享 iframe 的架构、安全和消息协议事实源。
 - [Gallery 发现与综合排序架构](./docs/gallery-ordering-architecture.md)：当前排序管线、稳定随机、热榜首行、SSR/虚拟化和排障入口。
