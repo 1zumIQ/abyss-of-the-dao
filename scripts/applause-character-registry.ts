@@ -12,7 +12,10 @@ export type ApplauseRegistry = {
   characters: ApplauseRegistryEntry[];
 };
 
-export type PublicApplauseCharacterRegistry = Record<string, number>;
+export type PublicApplauseCharacterRegistry = {
+  schemaVersion: 1;
+  characters: Record<string, number>;
+};
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -109,7 +112,10 @@ export function buildPublicApplauseCharacterRegistry(
     }
   }
 
-  return Object.fromEntries(activeEntries);
+  return {
+    schemaVersion: 1,
+    characters: Object.fromEntries(activeEntries),
+  };
 }
 
 export function validateApplauseCharacterRegistry(

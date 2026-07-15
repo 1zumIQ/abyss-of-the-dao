@@ -48,6 +48,23 @@ Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data
 
 ### 放置组件
 
+每个组件需要人物的永久数字 ID。可从公开登记表按规范人物名查询：
+
+```js
+const response = await fetch(
+  'https://daoyuan.mayuworld.com/applause-character-registry.json',
+);
+if (!response.ok) throw new Error(`人物登记表请求失败：${response.status}`);
+
+const registry = await response.json();
+if (registry.schemaVersion !== 1) throw new Error('不支持的人物登记表版本');
+
+const characterId = registry.characters['林若悠'];
+if (!Number.isSafeInteger(characterId)) throw new Error('人物不在当前公开登记表中');
+```
+
+`characters` 是只读的规范人物名到 ID 映射，只包含当前可用于点赞的人物。宿主可缓存响应，但不应在业务代码中另行维护人物 ID 副本。
+
 ```html
 <daoyuan-applause
   class="c-demo-applause"
@@ -59,7 +76,7 @@ Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data
 </daoyuan-applause>
 ```
 
-- `character-id` 必须是正整数角色 ID。
+- `character-id` 必须是公开登记表中的正整数人物 ID。
 - slot 只放视觉内容，不要放 `<button>`、`<a>` 或其他交互元素。
 - 页面可以放多个组件，但它们共享一个 iframe，同一时间只有一个组件处理点赞。
 

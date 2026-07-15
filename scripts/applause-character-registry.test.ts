@@ -46,8 +46,11 @@ describe('applause character registry', () => {
     expect(registry.characters).toHaveLength(166);
     expect(registry.characters.every((entry) => entry.status === 'active')).toBe(true);
     expect(buildPublicApplauseCharacterRegistry(registry)).toMatchObject({
-      林若悠: 2,
-      宫银叶: 3,
+      schemaVersion: 1,
+      characters: {
+        林若悠: 2,
+        宫银叶: 3,
+      },
     });
   });
 
@@ -68,7 +71,10 @@ describe('applause character registry', () => {
         { characterId: 2, name: '林若悠', status: 'active' },
         { characterId: 3, name: '宫银叶', status: 'retired' },
       ],
-    })).toEqual({ 林若悠: 2 });
+    })).toEqual({
+      schemaVersion: 1,
+      characters: { 林若悠: 2 },
+    });
   });
 
   it('rejects unsafe canonical path names', () => {
