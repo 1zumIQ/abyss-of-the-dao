@@ -166,8 +166,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   unregister(element: DaoyuanApplauseElementPort): void {
     if (this.active?.element === element) this.releaseActive(true);
-    this.elements.delete(element);
-    this.unobserveElementWindows(element);
+    this.purgeElement(element);
     element.removeAttribute('data-runtime-blocked');
   }
 
@@ -487,7 +486,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   }
 
   private syncBlockedState(): void {
-    for (const element of this.elements) {
+    for (const element of this.liveElements()) {
       element.toggleAttribute(
         'data-runtime-blocked',
         Boolean(this.active && this.active.element !== element),
@@ -497,7 +496,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   private setState(state: ApplauseRuntimeState): void {
     this.state = state;
-    for (const element of this.elements) element.receiveRuntimeState(state);
+    for (const element of this.liveElements()) element.receiveRuntimeState(state);
   }
 
   private failRuntime(code: string, message: string, retryable: boolean): void {
@@ -505,9 +504,34 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.releaseActive(false);
     this.teardownFrame();
     this.setState('error');
-    for (const element of this.elements) {
+    for (const element of this.liveElements()) {
       element.reportError('runtime', code, message, retryable);
     }
+  }
+
+  /**
+   * Yields only elements whose owning window is still alive, then purges any
+   * detached elements discovered during iteration. This prevents operating on
+   * elements from destroyed iframes and avoids mutating the Set mid-iteration.
+   */
+  private liveElements(): Iterable<DaoyuanApplauseElementPort> {
+    const live: DaoyuanApplauseElementPort[] = [];
+    const dead: DaoyuanApplauseElementPort[] = [];
+    for (const element of this.elements) {
+      (element.ownerDocument.defaultView ? live : dead).push(element);
+    }
+    for (const element of dead) this.purgeElement(element);
+    return live;
+  }
+
+  /**
+   * Removes an element from all tracking structures without triggering
+   * side-effects (frame messages, DOM attribute removal) that are meaningless
+   * for elements whose window has already been destroyed.
+   */
+  private purgeElement(element: DaoyuanApplauseElementPort): void {
+    this.elements.delete(element);
+    this.unobserveElementWindows(element);
   }
 
   private teardownFrame(): void {

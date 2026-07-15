@@ -344,7 +344,9 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     }
 
     private dispatch(type: string, detail: Record<string, unknown>): void {
-      this.dispatchEvent(new CustomEvent(type, {
+      const targetWindow = this.ownerDocument.defaultView;
+      if (!targetWindow || typeof targetWindow.CustomEvent !== 'function') return;
+      this.dispatchEvent(new targetWindow.CustomEvent(type, {
         bubbles: true,
         composed: true,
         detail,
