@@ -3,8 +3,12 @@ import 'server-only';
 import { createHmac } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { readRedisRestConfig } from '../redis/config';
+import {
+  parseApplauseRuntimeConfigSchema,
+  type ApplauseEnvironment,
+} from './config-schema';
 
-export type ApplauseEnvironment = 'production' | 'preview' | 'development';
+export type { ApplauseEnvironment } from './config-schema';
 
 export type ApplauseRuntimeConfig = {
   environment: ApplauseEnvironment;
@@ -20,25 +24,11 @@ export class ApplauseConfigError extends Error {
   }
 }
 
-function parseEnvironment(value: string | undefined): ApplauseEnvironment {
-  if (value === 'production' || value === 'preview' || value === 'development') return value;
-  throw new ApplauseConfigError();
-}
-
-function decodeHmacSecret(value: string | undefined): Uint8Array {
-  if (!value || value.trim() !== value || value.length % 4 !== 0) throw new ApplauseConfigError();
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
-    throw new ApplauseConfigError();
-  }
-  const decoded = Buffer.from(value, 'base64');
-  if (decoded.length < 32 || decoded.toString('base64') !== value) throw new ApplauseConfigError();
-  return decoded;
-}
-
 export function readApplauseRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): ApplauseRuntimeConfig {
-  const environment = parseEnvironment(env.VERCEL_ENV);
+  const owned = parseApplauseRuntimeConfigSchema(env).config;
+  if (!owned) throw new ApplauseConfigError();
   let redis: ReturnType<typeof readRedisRestConfig>;
   try {
     redis = readRedisRestConfig(env);
@@ -47,10 +37,10 @@ export function readApplauseRuntimeConfig(
   }
 
   return {
-    environment,
+    environment: owned.environment,
     redisUrl: redis.url,
     redisToken: redis.token,
-    ipHmacSecret: decodeHmacSecret(env.APPLAUSE_IP_HMAC_SECRET),
+    ipHmacSecret: owned.ipHmacSecret,
   };
 }
 

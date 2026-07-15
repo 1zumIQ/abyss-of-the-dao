@@ -1,0 +1,23 @@
+{
+  "algorithm": "sha256",
+  "encoding": "utf8",
+  "normalization": "none; rendered Lua bytes are hashed exactly",
+  "schemaVersion": 1,
+  "scripts": [
+    {
+      "byteLength": 2416,
+      "logicalKey": "applause:quota",
+      "sha256": "3409ebd67136e200416621da4320be6edaf82793af5d94dc75080272fe39585a"
+    },
+    {
+      "byteLength": 16642,
+      "logicalKey": "applause:write",
+      "sha256": "5fa2c90976bec353dd5b2f9a39f81e26076470056ed56ad71ec47f6477d0416e"
+    },
+    {
+      "byteLength": 12205,
+      "logicalKey": "fixture:legacy-three-key-write",
+      "sha256": "d41b8a096b5d488258be0e3096c9b635ef63cec6f0f4be327ecacf770a71a369"
+    }
+  ]
+}

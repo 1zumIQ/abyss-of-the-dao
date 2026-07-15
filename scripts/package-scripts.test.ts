@@ -6,7 +6,12 @@ type PackageJson = {
   scripts?: Record<string, string>;
 };
 
+type VercelJson = {
+  buildCommand?: string;
+};
+
 const packageJson = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as PackageJson;
+const vercelJson = JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8')) as VercelJson;
 
 describe('package scripts', () => {
   it('uses script build and publish commands for the external term widget release flow', () => {
@@ -32,6 +37,37 @@ describe('package scripts', () => {
     expect(script).toContain('mv .next/dev "/tmp/daoyuan-next-dev-$(date +%Y%m%d%H%M%S)"');
     expect(script).toContain('pnpm exec vercel dev --listen 127.0.0.1:3000');
     expect(script).not.toContain('rm -rf');
+  });
+
+  it('gates production builds and deployment Redis access in the required order', () => {
+    expect(packageJson.scripts?.['validate:runtime-env']).toBe('tsx scripts/validate-runtime-env.ts');
+    expect(packageJson.scripts?.build).toBe(
+      'pnpm validate:runtime-env && pnpm validate:agent-friendly && pnpm validate:redis-scripts && pnpm build:data && pnpm build:script && next build',
+    );
+    expect(packageJson.scripts?.['test:applause:redis']).toBe(
+      'tsx scripts/run-redis-provider-tests.ts',
+    );
+    expect(packageJson.scripts?.['test:redis:provider']).toBe(
+      'tsx scripts/run-redis-provider-tests.ts',
+    );
+    expect(packageJson.scripts?.['build:deploy']).toBe(
+      'pnpm test:redis:provider && pnpm build',
+    );
+    expect(vercelJson.buildCommand).toBe('pnpm build:deploy');
+    expect(packageJson.scripts?.build).not.toContain('test:redis:provider');
+  });
+
+  it('exposes architecture checks without making baseline updates implicit', () => {
+    expect(packageJson.scripts?.['validate:module-boundaries']).toBe(
+      'tsx scripts/verification/module-boundaries/cli.ts',
+    );
+    expect(packageJson.scripts?.['validate:architecture-baselines']).toBe(
+      'tsx scripts/verification/architecture-baselines/index.ts',
+    );
+    expect(packageJson.scripts?.['update:architecture-baselines']).toBe(
+      'tsx scripts/verification/architecture-baselines/index.ts --update',
+    );
+    expect(packageJson.scripts?.['validate:architecture-baselines']).not.toContain('--update');
   });
 
   it('keeps real term-summary provider tests opt-in', () => {

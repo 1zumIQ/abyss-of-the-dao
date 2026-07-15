@@ -1,9 +1,8 @@
 import 'server-only';
 
-export type RedisRestConfig = {
-  url: string;
-  token: string;
-};
+import { parseRedisRestConfigSchema, type RedisRestConfig } from './config-schema';
+
+export type { RedisRestConfig } from './config-schema';
 
 export class RedisRestConfigError extends Error {
   constructor() {
@@ -12,32 +11,10 @@ export class RedisRestConfigError extends Error {
   }
 }
 
-function readRedisRestUrl(value: string | undefined): string {
-  const normalized = value?.trim();
-  if (!normalized || normalized !== value) throw new RedisRestConfigError();
-  try {
-    const url = new URL(normalized);
-    if (
-      url.protocol !== 'https:'
-      || url.username
-      || url.password
-      || url.search
-      || url.hash
-    ) throw new RedisRestConfigError();
-    return url.toString().replace(/\/$/u, '');
-  } catch (error) {
-    if (error instanceof RedisRestConfigError) throw error;
-    throw new RedisRestConfigError();
-  }
-}
-
 export function readRedisRestConfig(
   env: Record<string, string | undefined> = process.env,
 ): RedisRestConfig {
-  const token = env.KV_REST_API_TOKEN?.trim();
-  if (!token || token !== env.KV_REST_API_TOKEN) throw new RedisRestConfigError();
-  return {
-    url: readRedisRestUrl(env.KV_REST_API_URL),
-    token,
-  };
+  const config = parseRedisRestConfigSchema(env).config;
+  if (!config) throw new RedisRestConfigError();
+  return config;
 }

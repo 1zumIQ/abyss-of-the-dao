@@ -21,6 +21,36 @@
 
 `docs/superpowers/specs` 下的 dated 文件是当时的设计决策记录；维护当前 Gallery 排序时应先阅读上面的当前态文档，不要直接照搬历史 Vite、`public/data.json` 或旧默认排序模型。
 
+## Production build 与部署 Gate
+
+完整 `pnpm build` 是严格的 production build。运行前必须通过 shell、Vercel 环境变量或 Next.js production 加载顺序支持的未跟踪 `.env*` 文件提供以下配置：
+
+```text
+VERCEL_ENV=development | preview | production
+DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
+DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
+DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
+DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
+APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
+KV_REST_API_URL=<HTTPS Redis REST URL>
+KV_REST_API_TOKEN=<Redis REST token>
+```
+
+`pnpm build` 首先运行 `validate:runtime-env`，随后依次执行 agent-friendly 配置、Redis Lua、Catalog 数据、widget/script 与 Next.js build 校验。缺少或非法配置会在生成可部署产物前失败；错误只报告配置类别和变量名，不回显值。
+
+普通 `pnpm build` 只校验 Redis 配置，不连接或写入 Redis。Vercel Preview 与 Production 统一运行 `pnpm build:deploy`：先通过 UUID namespace 隔离的 `pnpm test:redis:provider`，再执行普通 build。`test`、`typecheck`、`lint`、独立 `build:data` 和 `build:script` 不要求 production secret。
+
+本地开发仍可使用 `.env.development.local` 配合 `vercel dev`。完整本地 build 使用 Next.js production env 文件语义；不要假定 development-only env 文件会被 `pnpm build` 自动读取，也不要提交任何真实 `.env*` 值。
+
+模块化单体迁移期间，使用以下命令执行机器可读护栏：
+
+```bash
+pnpm validate:module-boundaries
+pnpm validate:architecture-baselines
+```
+
+架构基线验证同样要求上述 production 配置，并会在临时目录重建 Next、Catalog 与 widget 产物后只读比较。只有首次建立基线或已明确审查的契约变化才运行 `pnpm update:architecture-baselines`；普通重构和 CI 不得隐式更新基线。
+
 ## Agent-Friendly Markdown 构建开关
 
 `DAOYUAN_ENABLE_AGENT_FRIENDLY` 是构建期环境变量，控制人物/词条 Markdown、内容协商和 agent discovery surface。
@@ -30,7 +60,7 @@
 - 关闭时，`/md/...`、`/sitemap.md`、`/llms.txt` 都返回 `404`；即使详情 URL 带 `Accept: text/markdown` 也仍返回 HTML，详情 HTML 也不会声明 Markdown alternate。
 - 该变量不是密钥。部署值在 Vercel 环境变量中配置，不提交 `.env*` 文件。
 
-本地检查两种构建状态：
+在上述 runtime 配置已完整提供时，本地检查两种完整构建状态：
 
 ```bash
 DAOYUAN_ENABLE_AGENT_FRIENDLY=false pnpm build
@@ -201,7 +231,7 @@ DAOYUAN_ENABLE_AGENT_FRIENDLY=true pnpm build
    注意：
 
    - `public/scripts/*/latest/` 是构建产物，默认被 `.gitignore` 忽略，不要当成源码提交。
-   - `pnpm build` 已经包含 `pnpm build:data && pnpm build:script && next build`，所以如果 `build:script` 过不了，站点构建也会失败。
+   - `pnpm build` 会先严格校验 runtime 配置，再执行 `pnpm build:data && pnpm build:script && next build`；所以缺少部署配置或 `build:script` 失败时，站点构建都会失败。
 
    如果这次新版本还需要对外更新 Tavern widget / CDN 脚本，再执行远端发布：
 

@@ -1,0 +1,238 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ModuleBoundaryConfig } from './module-boundaries/config';
+import { moduleBoundaryConfig } from './module-boundaries/config';
+import { buildImportGraph } from './module-boundaries/graph';
+import { evaluateModuleBoundaries } from './module-boundaries/rules';
+
+const emptyConfig: ModuleBoundaryConfig = {
+  strictSourceRoots: ['src/modules', 'src/platform', 'src/shared', 'src/generated'],
+  publicEntries: [],
+  privateAreas: [],
+  allowedEntryEdges: [],
+  ratchetExceptions: [],
+};
+
+describe('module boundary verification', () => {
+  it('keeps the accepted migration debt exact and phase-scoped', () => {
+    expect(moduleBoundaryConfig.ratchetExceptions).toHaveLength(11);
+    expect(moduleBoundaryConfig.ratchetExceptions.every((exception) => (
+      exception.removeByPhase === 6 && exception.reason.length > 0
+    ))).toBe(true);
+  });
+
+  it('treats a top-level use-server module as a legal client graph stop', () => {
+    usingProject({
+      'src/client.ts': "'use client';\nimport { save } from './action';\nvoid save;\n",
+      'src/action.ts': "'use server';\nimport { readFile } from 'node:fs/promises';\nexport async function save() { return readFile('x'); }\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues).toEqual([]);
+    });
+  });
+
+  it('detects transitive client poisoning and file cycles', () => {
+    usingProject({
+      'src/client.ts': "'use client';\nimport { secret } from './secret';\nvoid secret;\n",
+      'src/secret.ts': "import 'server-only';\nexport { value as secret } from './value';\n",
+      'src/value.ts': "import './secret';\nexport const value = 1;\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues.map((issue) => issue.rule)).toEqual(expect.arrayContaining([
+        'client-runtime-poisoning',
+        'file-cycle',
+      ]));
+    });
+  });
+
+  it('accepts an exact route ratchet and rejects both additions and stale entries', () => {
+    const ratchetConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      ratchetExceptions: [{
+        rule: 'route-inbound-import',
+        from: 'src/app/consumer.ts',
+        to: 'src/app/catalog/page.ts',
+        removeByPhase: 6,
+        reason: 'Temporary route implementation reuse.',
+      }],
+    };
+    usingProject({
+      'src/app/catalog/page.ts': 'export default function Page() {}\n',
+      'src/app/consumer.ts': "import Page from './catalog/page';\nvoid Page;\n",
+    }, (projectRoot) => {
+      const accepted = evaluateModuleBoundaries(buildGraph(projectRoot), ratchetConfig);
+      expect(accepted.issues).toEqual([]);
+      expect(accepted.ratchetedViolationCount).toBe(1);
+
+      writeProjectFile(projectRoot, 'src/app/other/page.ts', 'export default function Other() {}\n');
+      writeProjectFile(projectRoot, 'src/app/new-consumer.ts', "import Other from './other/page';\nvoid Other;\n");
+      const addition = evaluateModuleBoundaries(buildGraph(projectRoot), ratchetConfig);
+      expect(addition.issues.some((issue) => (
+        issue.rule === 'route-inbound-import' && issue.from === 'src/app/new-consumer.ts'
+      ))).toBe(true);
+
+      writeProjectFile(projectRoot, 'src/app/consumer.ts', 'export const consumer = true;\n');
+      const stale = evaluateModuleBoundaries(buildGraph(projectRoot), ratchetConfig);
+      expect(stale.issues.some((issue) => issue.rule === 'stale-ratchet-exception')).toBe(true);
+    });
+  });
+
+  it('requires exact public entries and registered edges in strict roots', () => {
+    const strictConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        {
+          id: 'catalog.a',
+          sourceRoot: 'src/modules/catalog/a',
+          entryFile: 'src/modules/catalog/a/index.ts',
+          importPath: '@/modules/catalog/a',
+          runtimeKind: 'browser-safe',
+        },
+        {
+          id: 'catalog.b',
+          sourceRoot: 'src/modules/catalog/b',
+          entryFile: 'src/modules/catalog/b/index.ts',
+          importPath: '@/modules/catalog/b',
+          runtimeKind: 'browser-safe',
+        },
+      ],
+      allowedEntryEdges: [{ from: 'catalog.a', to: 'catalog.b' }],
+    };
+    usingProject({
+      'src/modules/catalog/a/index.ts': "import { value } from '@/modules/catalog/b/internal';\nexport { value };\n",
+      'src/modules/catalog/b/index.ts': "export { value } from './internal';\n",
+      'src/modules/catalog/b/internal.ts': 'export const value = 1;\n',
+    }, (projectRoot) => {
+      const deepImport = evaluateModuleBoundaries(buildGraph(projectRoot), strictConfig);
+      expect(deepImport.issues.some((issue) => issue.rule === 'deep-import')).toBe(true);
+
+      writeProjectFile(
+        projectRoot,
+        'src/modules/catalog/a/index.ts',
+        "import { value } from '@/modules/catalog/b';\nexport { value };\n",
+      );
+      const disallowedEdge = evaluateModuleBoundaries(buildGraph(projectRoot), {
+        ...strictConfig,
+        allowedEntryEdges: [],
+      });
+      expect(disallowedEdge.issues.some((issue) => issue.rule === 'disallowed-entry-edge')).toBe(true);
+
+      const publicEntry = evaluateModuleBoundaries(buildGraph(projectRoot), strictConfig);
+      expect(publicEntry.issues).toEqual([]);
+    });
+  });
+
+  it('requires strict resource files to have an explicit owner', () => {
+    usingProject({
+      'src/anchor.ts': 'export const anchor = true;\n',
+      'src/generated/catalog/record.json': '{"id":1}\n',
+      'src/shared/theme.css': ':root { color-scheme: dark; }\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'unregistered-strict-source',
+          from: 'src/generated/catalog/record.json',
+        }),
+        expect.objectContaining({
+          rule: 'unregistered-strict-source',
+          from: 'src/shared/theme.css',
+        }),
+      ]));
+      expect(report.issues).toHaveLength(2);
+    });
+  });
+
+  it('enforces runtime compatibility for legacy and registered build consumers', () => {
+    const runtimeConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        {
+          id: 'catalog.server',
+          sourceRoot: 'src/modules/catalog/server',
+          entryFile: 'src/modules/catalog/server/index.ts',
+          importPath: '@/modules/catalog/server',
+          runtimeKind: 'server',
+        },
+        {
+          id: 'catalog.ui',
+          sourceRoot: 'src/modules/catalog/ui',
+          entryFile: 'src/modules/catalog/ui/index.ts',
+          importPath: '@/modules/catalog/ui',
+          runtimeKind: 'client',
+        },
+        {
+          id: 'catalog.build',
+          sourceRoot: 'src/modules/catalog/build',
+          entryFile: 'src/modules/catalog/build/index.ts',
+          importPath: '@/modules/catalog/build',
+          runtimeKind: 'build',
+        },
+      ],
+      allowedEntryEdges: [{ from: 'catalog.build', to: 'catalog.ui' }],
+    };
+    usingProject({
+      'src/modules/catalog/server/index.ts': "import 'server-only';\nexport type Secret = string;\n",
+      'src/modules/catalog/ui/index.ts': "'use client';\nexport const View = 'view';\n",
+      'src/modules/catalog/build/index.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
+      'src/legacy-client.ts': "'use client';\nimport type { Secret } from '@/modules/catalog/server';\nexport type ClientSecret = Secret;\n",
+      'scripts/generate.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot, ['src', 'scripts']), runtimeConfig);
+      expect(report.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'src/legacy-client.ts',
+          to: 'src/modules/catalog/server/index.ts',
+        }),
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'src/modules/catalog/build/index.ts',
+          to: 'src/modules/catalog/ui/index.ts',
+        }),
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'scripts/generate.ts',
+          to: 'src/modules/catalog/ui/index.ts',
+        }),
+      ]));
+    });
+  });
+});
+
+function buildGraph(projectRoot: string, sourceRoots: readonly string[] = ['src']) {
+  return buildImportGraph({ projectRoot, tsconfigPath: 'tsconfig.json', sourceRoots });
+}
+
+function usingProject(
+  files: Record<string, string>,
+  assertion: (projectRoot: string) => void,
+): void {
+  const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-boundaries-'));
+  try {
+    writeProjectFile(projectRoot, 'tsconfig.json', `${JSON.stringify({
+      compilerOptions: {
+        allowJs: true,
+        baseUrl: '.',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        paths: { '@/*': ['src/*'] },
+        resolveJsonModule: true,
+      },
+      include: ['src'],
+    }, null, 2)}\n`);
+    for (const [file, contents] of Object.entries(files)) {
+      writeProjectFile(projectRoot, file, contents);
+    }
+    assertion(projectRoot);
+  } finally {
+    fs.rmSync(projectRoot, { recursive: true, force: true });
+  }
+}
+
+function writeProjectFile(projectRoot: string, file: string, contents: string): void {
+  const target = path.join(projectRoot, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+}
