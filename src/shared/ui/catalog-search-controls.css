@@ -52,7 +52,7 @@
 
 .c-catalog-sticky-panel {
   position: sticky;
-  bottom: 0;
+  bottom: var(--catalog-sticky-panel-offset, 0);
   z-index: var(--z-sticky);
   border: 0.0625rem solid rgba(194, 163, 91, 0.2);
   border-radius: var(--radius);

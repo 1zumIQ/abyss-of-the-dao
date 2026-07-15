@@ -393,7 +393,8 @@ describe('styles', () => {
 
   it('keeps mobile lore search in the reader panel instead of a viewport-fixed banner', () => {
     expect(readRule('.c-catalog-sticky-panel')).toContain('position: sticky;');
-    expect(readRule('.c-catalog-sticky-panel')).toContain('bottom: 0;');
+    expect(readRule('.c-catalog-sticky-panel')).toContain('bottom: var(--catalog-sticky-panel-offset, 0);');
+    expect(readRule('.c-fortune-detail-panel')).toContain('--catalog-sticky-panel-offset: 0.75rem;');
     expect(readRule('.c-lore-page__mobile-controls')).toContain('display: none;');
 
     const mobileMarker = '@media (max-width: 45rem) {\n  .c-lore-page__shell {';
@@ -407,6 +408,10 @@ describe('styles', () => {
     expect(readRule('.c-lore-page__mobile-toolbar')).toContain('display: grid;');
     expect(readRule('.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto auto;');
     expect(readRule('.c-lore-page__mobile-toolbar .c-catalog-mobile-toolbar__search')).toContain('min-width: 0;');
+
+    const fortuneMobileMarker = '@media (max-width: 45rem) {\n  .c-fortune-page__shell {';
+    const fortuneMobileRule = readRuleAfter(fortuneMobileMarker, '.c-fortune-detail-panel');
+    expect(fortuneMobileRule).toContain('--catalog-sticky-panel-offset: max(0.75rem, env(safe-area-inset-bottom));');
 
     const narrowMarker = '@media (max-width: 27rem)';
     expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto;');
