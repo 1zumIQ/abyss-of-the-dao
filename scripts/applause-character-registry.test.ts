@@ -3,6 +3,7 @@ import path from 'node:path';
 import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
 import type { CharacterData } from '../src/domain/character';
 import {
+  buildPublicApplauseCharacterRegistry,
   parseApplauseCharacterRegistry,
   validateApplauseCanonicalName,
   validateApplauseCharacterRegistry,
@@ -44,6 +45,30 @@ describe('applause character registry', () => {
     const registry = validateApplauseCharacterRegistry(registryValue, currentDatasets());
     expect(registry.characters).toHaveLength(166);
     expect(registry.characters.every((entry) => entry.status === 'active')).toBe(true);
+    expect(buildPublicApplauseCharacterRegistry(registry)).toMatchObject({
+      林若悠: 2,
+      宫银叶: 3,
+    });
+  });
+
+  it('rejects duplicate ids while building the public name-to-id map', () => {
+    expect(() => buildPublicApplauseCharacterRegistry({
+      schemaVersion: 1,
+      characters: [
+        { characterId: 2, name: '林若悠', status: 'active' },
+        { characterId: 2, name: '宫银叶', status: 'active' },
+      ],
+    })).toThrow('Duplicate applause registry characterId: 2');
+  });
+
+  it('omits retired identities from the public name-to-id map', () => {
+    expect(buildPublicApplauseCharacterRegistry({
+      schemaVersion: 1,
+      characters: [
+        { characterId: 2, name: '林若悠', status: 'active' },
+        { characterId: 3, name: '宫银叶', status: 'retired' },
+      ],
+    })).toEqual({ 林若悠: 2 });
   });
 
   it('rejects unsafe canonical path names', () => {

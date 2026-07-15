@@ -12,6 +12,8 @@ export type ApplauseRegistry = {
   characters: ApplauseRegistryEntry[];
 };
 
+export type PublicApplauseCharacterRegistry = Record<string, number>;
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -67,11 +69,14 @@ export function parseApplauseCharacterRegistry(value: unknown): ApplauseRegistry
       throw new Error('Invalid applause registry entry value');
     }
     validateApplauseCanonicalName(name);
+    if (ids.has(characterId as number)) {
+      throw new Error(`Duplicate applause registry characterId: ${characterId}`);
+    }
+    if (names.has(name)) {
+      throw new Error(`Duplicate applause registry name: ${JSON.stringify(name)}`);
+    }
     if ((characterId as number) <= previousId) {
       throw new Error('Applause registry must remain sorted by ascending characterId');
-    }
-    if (ids.has(characterId as number) || names.has(name)) {
-      throw new Error('Duplicate applause registry identity');
     }
     previousId = characterId as number;
     ids.add(characterId as number);
@@ -80,6 +85,31 @@ export function parseApplauseCharacterRegistry(value: unknown): ApplauseRegistry
   });
 
   return { schemaVersion: 1, characters };
+}
+
+export function buildPublicApplauseCharacterRegistry(
+  registry: ApplauseRegistry,
+): PublicApplauseCharacterRegistry {
+  const ids = new Set<number>();
+  const names = new Set<string>();
+  const activeEntries: Array<[string, number]> = [];
+
+  for (const entry of registry.characters) {
+    if (ids.has(entry.characterId)) {
+      throw new Error(`Duplicate applause registry characterId: ${entry.characterId}`);
+    }
+    if (names.has(entry.name)) {
+      throw new Error(`Duplicate applause registry name: ${JSON.stringify(entry.name)}`);
+    }
+    ids.add(entry.characterId);
+    names.add(entry.name);
+
+    if (entry.status === 'active') {
+      activeEntries.push([entry.name, entry.characterId]);
+    }
+  }
+
+  return Object.fromEntries(activeEntries);
 }
 
 export function validateApplauseCharacterRegistry(
@@ -124,4 +154,3 @@ export function validateApplauseCharacterRegistry(
 
   return registry;
 }
-

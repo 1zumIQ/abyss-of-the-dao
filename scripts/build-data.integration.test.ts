@@ -261,6 +261,8 @@ describe('real data build', () => {
       );
 
       const publicDataPath = path.join(testOutputRoot, 'public/data');
+      const publicRegistryPath = path.join(testOutputRoot, 'public/applause-character-registry.json');
+      const publicRegistry = JSON.parse(fs.readFileSync(publicRegistryPath, 'utf8')) as Record<string, number>;
       const datasetIndex = JSON.parse(
         fs.readFileSync(path.join(testOutputRoot, 'src/gen/datasets/v52/index.json'), 'utf8'),
       ) as DatasetIndex;
@@ -289,6 +291,19 @@ describe('real data build', () => {
       );
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
+      expect(output).toContain(
+        `[applause-registry] wrote ${path.relative(root, publicRegistryPath)}`,
+      );
+      const sourceRegistry = JSON.parse(fs.readFileSync(
+        path.join(root, 'data/applause-character-registry.json'),
+        'utf8',
+      )) as { characters: Array<{ characterId: number; name: string; status: string }> };
+      expect(publicRegistry).toEqual(Object.fromEntries(
+        sourceRegistry.characters
+          .filter((entry) => entry.status === 'active')
+          .map((entry) => [entry.name, entry.characterId]),
+      ));
+      expect(publicRegistry.林若悠).toBe(2);
       expect(datasetIndex.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
       expect(datasetIndex.sourceVersion).toBe('v52');
       expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
