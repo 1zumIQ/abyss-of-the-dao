@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store-contract';
+import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
 import { useRetainedWeeklyRanking } from './useGalleryOrdering';
 
 function readySnapshot(

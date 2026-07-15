@@ -5,7 +5,11 @@ import { SCRIPT_CHANNELS, type ScriptReleaseManifest } from '../../build-script-
 import {
   isApplauseEmbedMessage,
   isApplauseHostMessage,
-} from '../../../src/widget/applause-embed-messages';
+} from '@/modules/catalog/applause/protocol';
+import {
+  PUBLISHED_VERSION_KEYS,
+  type PublishedVersionKey,
+} from '@/modules/catalog/versioning';
 import {
   isDaoyuanEmbedMessage,
   isIframeToParentEmbedMessage,
@@ -36,7 +40,7 @@ const SOURCE_PATHS = [
   'src/widget/daoyuan-term-widget.ts',
   'src/widget/highlight-dom-attributes.ts',
   'src/widget/embed-messages.ts',
-  'src/widget/applause-embed-messages.ts',
+  'src/modules/catalog/applause/protocol/applause-embed-messages.ts',
   'src/widget/applause-surface-runtime.ts',
   'src/widget/scan-rules.ts',
   'src/widget/scan-eligibility.ts',
@@ -121,7 +125,6 @@ export function extractWidgetContractBaseline(
   const scanRules = sourceNamed(sources, 'scan-rules.ts');
   const scanEligibility = sourceNamed(sources, 'scan-eligibility.ts');
   const versions = sourceNamed(sources, 'policy.ts');
-  requirePublishedVersionKeyImport(applause);
   requirePublishedVersionKeyImport(applauseSurface);
   const actualFiles = listFiles(widgetBuild.channelRoot)
     .map((pathname) => slashPath(path.relative(widgetBuild.channelRoot, pathname)))
@@ -159,7 +162,7 @@ export function extractWidgetContractBaseline(
       version: requireConstant(applause, 'DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION'),
       hostTypes: messageTypes(applause, 'ApplauseHostMessage', ['MessageEnvelope', 'OwnerEnvelope']),
       embedTypes: messageTypes(applause, 'ApplauseEmbedMessage', ['MessageEnvelope', 'OwnerEnvelope']),
-      hostSchema: requireTypeSchema(applause, 'ApplauseHostMessage'),
+      hostSchema: requirePolicyBoundApplauseHostSchema(applause),
       embedSchema: requireTypeSchema(applause, 'ApplauseEmbedMessage'),
     },
   ];
@@ -335,6 +338,64 @@ function requireTypeSchema(source: ParsedSource, aliasName: string): JsonValue {
   const alias = source.aliases.get(aliasName);
   if (!alias) throw new Error(`Unable to extract widget public type ${aliasName}.`);
   return typeNodeSchema(alias.type, source, new Map(), new Set([aliasName]));
+}
+
+function requirePolicyBoundApplauseHostSchema(source: ParsedSource): JsonValue {
+  const schema = requireTypeSchema(source, 'ApplauseHostMessage');
+  let boundTargets = 0;
+
+  const bindPublishedVersion = (value: JsonValue): JsonValue => {
+    if (Array.isArray(value)) return value.map(bindPublishedVersion);
+    if (!isJsonObject(value)) return value;
+
+    const members = value.kind === 'object' && Array.isArray(value.members)
+      ? value.members
+      : undefined;
+    const propertyNames = members?.flatMap((member) => (
+      isJsonObject(member) && member.kind === 'property' && typeof member.name === 'string'
+        ? [member.name]
+        : []
+    ));
+    const isApplauseTarget = propertyNames?.length === 3
+      && ['characterId', 'label', 'version'].every((name) => propertyNames.includes(name));
+
+    if (isApplauseTarget && members) {
+      boundTargets += 1;
+      return toJsonValue({
+        ...value,
+        members: members.map((member) => {
+          if (!isJsonObject(member) || member.kind !== 'property' || member.name !== 'version') {
+            return bindPublishedVersion(member);
+          }
+          if (
+            !isJsonObject(member.type)
+            || member.type.kind !== 'keyword'
+            || member.type.name !== 'string'
+          ) {
+            throw new Error('Applause embed target version must remain a string policy input.');
+          }
+          return toJsonValue({
+            ...member,
+            type: { kind: 'reference', name: 'VersionKey', typeArguments: [] },
+          });
+        }),
+      });
+    }
+
+    return toJsonValue(Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, bindPublishedVersion(child)]),
+    ));
+  };
+
+  const boundSchema = bindPublishedVersion(schema);
+  if (boundTargets !== 1) {
+    throw new Error(`Expected one policy-bound applause embed target, found ${boundTargets}.`);
+  }
+  return boundSchema;
+}
+
+function isJsonObject(value: JsonValue): value is { [key: string]: JsonValue } {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function requirePublishedVersionKeyImport(source: ParsedSource): void {
@@ -1054,7 +1115,10 @@ function extractProtocolValidationFixtures(): JsonValue {
     })),
     applauseEmbed: applauseCases.map(([id, value]) => ({
       id,
-      host: isApplauseHostMessage(value),
+      host: isApplauseHostMessage(
+        value,
+        (version) => PUBLISHED_VERSION_KEYS.includes(version as PublishedVersionKey),
+      ),
       embed: isApplauseEmbedMessage(value),
     })),
   });

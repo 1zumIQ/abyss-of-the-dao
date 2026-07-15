@@ -11,7 +11,7 @@ import {
   type ApplauseEmbedSurface,
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
-} from './applause-embed-messages';
+} from '@/modules/catalog/applause/protocol';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';

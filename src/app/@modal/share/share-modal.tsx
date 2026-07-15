@@ -1,6 +1,6 @@
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../components/CharacterModalShell';
 import { getModalCharacterRouteData } from '../../../server/character-data';
-import type { ReadyShareLanding } from '../../../server/share-landing';
+import type { ReadyShareLanding } from '@/modules/catalog/sharing/server';
 import { ShareLandingInteractionInitializer } from '../../share/share-landing-interaction';
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {

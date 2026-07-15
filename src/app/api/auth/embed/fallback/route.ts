@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
-import { evaluateApplauseWriteBrowserAttestation } from '../../../../../server/applause/browser-attestation';
-import { clearEmbedSessionCookie } from '../../../../../server/auth/cookies';
-import { readAuthSessionRuntimeConfig } from '../../../../../server/auth/config';
-import { AUTH_NO_STORE_HEADERS, authJson, authServiceUnavailable } from '../../../../../server/auth/response';
+import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import {
+  AUTH_NO_STORE_HEADERS,
+  authJson,
+  authServiceUnavailable,
+  clearEmbedSessionCookie,
+  readAuthSessionRuntimeConfig,
+} from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

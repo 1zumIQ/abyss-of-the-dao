@@ -1,0 +1,184 @@
+import 'server-only';
+
+import {
+  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
+  APPLAUSE_ORIGIN_AGE_HEADER,
+  APPLAUSE_QUOTA_POLICY,
+  APPLAUSE_SCHEMA_VERSION,
+  type ApplauseErrorCode,
+  type ApplauseErrorResponse,
+} from '@/modules/catalog/applause/protocol';
+import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/application';
+
+const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+
+export type ApplauseSuccessCachePolicy = {
+  originAgeSeconds: number;
+  sharedMaxAgeSeconds: number;
+};
+
+export type ApplauseQuotaResponseMetadata = {
+  date: string;
+  rateLimit: string;
+  remaining: number;
+  resetAfterSeconds: number;
+};
+
+export function getApplauseQuotaResponseMetadata(
+  snapshot: ApplauseQuotaSnapshot,
+): ApplauseQuotaResponseMetadata {
+  const { appliedDelta, redisNowMs, resetAtMs } = snapshot;
+  const resetAfterMs = resetAtMs - redisNowMs;
+  if (
+    !Number.isSafeInteger(appliedDelta)
+    || appliedDelta < 0
+    || appliedDelta > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
+    || !Number.isFinite(redisNowMs)
+    || redisNowMs <= 0
+    || !Number.isSafeInteger(resetAtMs)
+    || resetAfterMs <= 0
+    || resetAfterMs > APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS * 1000
+  ) {
+    throw new Error('Invalid applause quota response metadata');
+  }
+  const remaining = Math.max(0, APPLAUSE_DAILY_QUOTA_THRESHOLD - appliedDelta);
+  const resetAfterSeconds = Math.min(
+    APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+    Math.max(1, Math.ceil(resetAfterMs / 1000)),
+  );
+  return {
+    date: new Date(redisNowMs).toUTCString(),
+    rateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${resetAfterSeconds}`,
+    remaining,
+    resetAfterSeconds,
+  };
+}
+
+function setQuotaHeaders(headers: Headers, quota: ApplauseQuotaSnapshot): void {
+  const metadata = getApplauseQuotaResponseMetadata(quota);
+  headers.set('Date', metadata.date);
+  headers.set('RateLimit', metadata.rateLimit);
+}
+
+export function getApplauseSuccessCachePolicy(
+  snapshotAtMs: number,
+  freshUntilMs: number,
+  responseAtMs: number,
+): ApplauseSuccessCachePolicy {
+  if (![snapshotAtMs, freshUntilMs, responseAtMs].every(Number.isFinite)) {
+    throw new Error('Invalid applause cache policy timestamp');
+  }
+  if (snapshotAtMs > responseAtMs || freshUntilMs < snapshotAtMs) {
+    throw new Error('Invalid applause cache policy ordering');
+  }
+  // Origin age rounds up and HTTP Age is an integer number of seconds. Reserve
+  // the delivery headroom so cache age plus the next foreground request cannot
+  // consume the client's full 15s propagation budget at receipt.
+  const remainingSharedMs = freshUntilMs - responseAtMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+  return {
+    originAgeSeconds: Math.max(0, Math.ceil((responseAtMs - snapshotAtMs) / 1000)),
+    sharedMaxAgeSeconds: Math.max(
+      0,
+      Math.min(
+        (APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS) / 1000,
+        Math.floor(remainingSharedMs / 1000),
+      ),
+    ),
+  };
+}
+
+const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
+  INVALID_REQUEST: '请求格式无效',
+  METHOD_NOT_ALLOWED: '请求方法不受支持',
+  UNAUTHORIZED: '请先使用 Discord 登录',
+  FORBIDDEN: '请求来源不受支持',
+  PAYLOAD_TOO_LARGE: '请求体过大',
+  UNSUPPORTED_MEDIA_TYPE: '仅支持 UTF-8 JSON',
+  RATE_LIMITED: '请求过于频繁',
+  SERVICE_UNAVAILABLE: '服务暂时不可用',
+};
+
+function bodyResponse(
+  body: unknown,
+  init: ResponseInit,
+  head: boolean,
+): Response {
+  const headers = new Headers(init.headers);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  return new Response(head ? null : JSON.stringify(body), { ...init, headers });
+}
+
+export function applauseSuccessResponse(
+  body: unknown,
+  head: boolean,
+  cachePolicy: ApplauseSuccessCachePolicy,
+  cacheTag: string,
+  metadataHeaders?: HeadersInit,
+): Response {
+  const sharedCacheControl = cachePolicy.sharedMaxAgeSeconds > 0
+    ? `public, s-maxage=${cachePolicy.sharedMaxAgeSeconds}`
+    : 'no-store';
+  const headers = new Headers(metadataHeaders);
+  headers.set('Cache-Control', APPLAUSE_BROWSER_CACHE_CONTROL);
+  headers.set('Vercel-CDN-Cache-Control', sharedCacheControl);
+  headers.set('Vercel-Cache-Tag', cacheTag);
+  headers.set(APPLAUSE_ORIGIN_AGE_HEADER, String(cachePolicy.originAgeSeconds));
+  return bodyResponse(body, {
+    status: 200,
+    headers,
+  }, head);
+}
+
+export function applausePostSuccessResponse(
+  body: unknown,
+  quota: ApplauseQuotaSnapshot,
+): Response {
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  setQuotaHeaders(headers, quota);
+  return bodyResponse(body, {
+    status: 200,
+    headers,
+  }, false);
+}
+
+export function applauseQuotaResponse(
+  quota: ApplauseQuotaSnapshot,
+): Response {
+  const headers = new Headers({
+    'Cache-Control': 'private, no-store',
+    'Vercel-CDN-Cache-Control': 'no-store',
+  });
+  setQuotaHeaders(headers, quota);
+  return new Response(null, { status: 204, headers });
+}
+
+export function applauseErrorResponse(options: {
+  status: 400 | 401 | 403 | 405 | 413 | 415 | 429 | 503;
+  code: ApplauseErrorCode;
+  head?: boolean;
+  retryAfterSeconds?: number;
+  allow?: string;
+  quota?: ApplauseQuotaSnapshot;
+}): Response {
+  const body: ApplauseErrorResponse = {
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
+    error: {
+      code: options.code,
+      message: ERROR_MESSAGES[options.code],
+      ...(options.retryAfterSeconds === undefined
+        ? {}
+        : { retryAfterSeconds: options.retryAfterSeconds }),
+    },
+  };
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  if (options.retryAfterSeconds !== undefined) {
+    headers.set('Retry-After', String(options.retryAfterSeconds));
+  }
+  if (options.allow) headers.set('Allow', options.allow);
+  if (options.quota) setQuotaHeaders(headers, options.quota);
+  return bodyResponse(body, { status: options.status, headers }, options.head ?? false);
+}

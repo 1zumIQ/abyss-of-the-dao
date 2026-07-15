@@ -1,0 +1,42 @@
+import type { EmbedGrantRepository } from './embed-grant-repository';
+import { createEmbedGrant, EMBED_GRANT_TTL_SECONDS, redeemEmbedGrant } from './embed-grant';
+
+function repository(overrides: Partial<EmbedGrantRepository> = {}): jest.Mocked<EmbedGrantRepository> {
+  return {
+    storeOneTimeGrant: jest.fn(async () => true),
+    consumeOneTimeGrant: jest.fn(async () => null),
+    ...overrides,
+  } as jest.Mocked<EmbedGrantRepository>;
+}
+
+describe('Auth embed grant service', () => {
+  it('creates an opaque grant through the repository with the fixed TTL', async () => {
+    const repo = repository();
+    const grant = await createEmbedGrant('session-token', repo);
+
+    expect(grant).toMatch(/^[A-Za-z0-9_-]{32}$/u);
+    expect(repo.storeOneTimeGrant).toHaveBeenCalledWith(
+      grant,
+      'session-token',
+      EMBED_GRANT_TTL_SECONDS,
+    );
+  });
+
+  it('fails closed when the one-shot grant cannot be stored', async () => {
+    const repo = repository({ storeOneTimeGrant: jest.fn(async () => false) });
+    await expect(createEmbedGrant('session-token', repo)).rejects.toThrow('Embed grant unavailable');
+  });
+
+  it('validates before consuming and only returns bounded string payloads', async () => {
+    const repo = repository({ consumeOneTimeGrant: jest.fn(async () => 'session-token') });
+    await expect(redeemEmbedGrant('invalid grant', repo)).resolves.toBeNull();
+    expect(repo.consumeOneTimeGrant).not.toHaveBeenCalled();
+
+    const grant = 'a'.repeat(32);
+    await expect(redeemEmbedGrant(grant, repo)).resolves.toBe('session-token');
+    expect(repo.consumeOneTimeGrant).toHaveBeenCalledWith(grant);
+
+    repo.consumeOneTimeGrant.mockResolvedValueOnce('x'.repeat(4097));
+    await expect(redeemEmbedGrant(grant, repo)).resolves.toBeNull();
+  });
+});

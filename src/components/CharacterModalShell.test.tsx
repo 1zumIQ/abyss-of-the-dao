@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '@/modules/catalog/versioning';
 import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
-import type { ShareLandingPayload } from '../domain/share';
+import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
 import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';

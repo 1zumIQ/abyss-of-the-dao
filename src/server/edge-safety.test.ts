@@ -6,7 +6,16 @@ import { describe, expect, it } from '@jest/globals';
 const root = resolve(import.meta.dirname, '../..');
 
 function gitFiles(paths: string[]): string[] {
-  const output = execFileSync('git', ['-C', root, 'ls-files', ...paths], {
+  const output = execFileSync('git', [
+    '-C',
+    root,
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    ...paths,
+  ], {
     encoding: 'utf8',
   });
   return output
@@ -18,8 +27,8 @@ function gitFiles(paths: string[]): string[] {
 const ogRuntimeFiles = [
   'src/app/api/og/route.tsx',
   'src/modules/catalog/data/server/index.ts',
-  'src/server/share-store.ts',
-  'src/server/request-url.ts',
+  'src/modules/catalog/sharing/server/share-repository.ts',
+  'src/platform/http/server/index.ts',
   'src/server/og-render.tsx',
   'src/server/og-assets.ts',
 ];
@@ -32,8 +41,8 @@ const serverOnlyFiles = [
 ];
 const serverOnlyGuardFiles = [
   'src/server/character-data.ts',
-  'src/server/share-landing.ts',
-  'src/server/share-resolution.ts',
+  'src/modules/catalog/sharing/server/share-landing.ts',
+  'src/modules/catalog/sharing/server/share-resolution.ts',
 ];
 const runtimeSourceFiles = gitFiles(['src']).filter((file) => {
   if (file.endsWith('.test.ts') || file.endsWith('.test.tsx')) return false;
@@ -42,7 +51,7 @@ const runtimeSourceFiles = gitFiles(['src']).filter((file) => {
 const runtimeLocationReplaceAllowlist = new Set([
   // OAuth current-tab mode returns to a strictly normalized same-origin path.
   // This is not the retired raw HTML share-landing redirect.
-  'src/server/auth/callback-response.ts',
+  'src/modules/auth/discord-oauth/server/callback-response.ts',
 ]);
 const legacyClientModalPatterns = [
   new RegExp(`\\bmodal${'CharacterData'}\\b`),

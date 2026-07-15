@@ -1,0 +1,929 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  APPLAUSE_AUTH_REQUIRED_EVENT,
+  ApplauseProvider,
+  ApplauseStore,
+  InertApplauseStore,
+  useApplauseStore,
+  type ApplauseQuotaSnapshot,
+  type ApplauseStorePort,
+} from '@/modules/catalog/applause/client';
+import {
+  APPLAUSE_QUOTA_POLICY,
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+} from '@/modules/catalog/applause/domain';
+import { ApplauseButton } from '@/modules/catalog/applause/ui';
+import { useAuth } from '@/modules/auth/client';
+import { ToastProvider } from '@/components/ToastProvider';
+import {
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  AUTH_RESULT_CHANNEL_NAME,
+  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_SESSION_STORAGE_RESULT_KEY,
+} from '@/modules/auth/contracts';
+import { AuthClientComposition } from './AuthClientComposition';
+
+let pathname = '/v52';
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => pathname,
+}));
+
+const AUTHENTICATED_SESSION = {
+  authenticated: true,
+  profile: {
+    username: 'dao_user',
+    displayName: '道友',
+    avatarUrl: null,
+  },
+  sessionKey: 'test_auth_session_key_1234',
+  expiresAt: '2026-08-12T08:00:00.000Z',
+} as const;
+
+function Probe() {
+  const auth = useAuth();
+  return (
+    <div>
+      <output data-testid="auth-status">{auth.status}</output>
+      <button type="button" onClick={auth.openSettings}>open settings</button>
+      <button
+        type="button"
+        onClick={() => {
+          void Promise.resolve(auth.requireSession()).then((allowed) => {
+            document.body.dataset.authAllowed = String(allowed);
+          });
+        }}
+      >
+        require applause
+      </button>
+    </div>
+  );
+}
+
+function StoreCapture({ onStore }: { onStore: (store: ApplauseStorePort) => void }) {
+  onStore(useApplauseStore());
+  return null;
+}
+
+function quotaResponse(remaining: number): Response {
+  const dateMs = Math.floor(Date.now() / 1000) * 1000;
+  const date = new Date(dateMs);
+  const dayId = getBeijingPeriods(date).day;
+  const resetAtMs = getApplausePeriodEndMs('day', dayId);
+  if (resetAtMs === null) throw new Error('Invalid quota test day');
+  return new Response(null, {
+    status: 204,
+    headers: {
+      Date: date.toUTCString(),
+      RateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${Math.max(1, Math.ceil((resetAtMs - dateMs) / 1000))}`,
+    },
+  });
+}
+
+class QuotaProbeStore extends InertApplauseStore {
+  private quotaSnapshot: ApplauseQuotaSnapshot = {
+    state: 'unknown',
+    limit: 200,
+    remaining: 200,
+    pending: 0,
+    inFlight: 0,
+    hasLocalAuthority: false,
+  };
+
+  private readonly quotaListeners = new Set<() => void>();
+  private quotaVersion = 0;
+
+  subscribeQuota = (listener?: () => void): (() => void) => {
+    if (!listener) return () => undefined;
+    this.quotaListeners.add(listener);
+    return () => this.quotaListeners.delete(listener);
+  };
+
+  getQuotaSnapshot = (): ApplauseQuotaSnapshot => this.quotaSnapshot;
+
+  bindAuthSession = (): void => {
+    this.quotaSnapshot = {
+      ...this.quotaSnapshot,
+      state: 'unknown',
+      remaining: 200,
+      hasLocalAuthority: false,
+    };
+    this.quotaListeners.forEach((listener) => listener());
+  };
+
+  ensureQuota = jest.fn(async (): Promise<void> => {
+    this.quotaVersion += 1;
+    this.quotaSnapshot = {
+      ...this.quotaSnapshot,
+      state: 'authoritative',
+      remaining: 200 - this.quotaVersion,
+      hasLocalAuthority: true,
+    };
+    this.quotaListeners.forEach((listener) => listener());
+  });
+}
+
+function mockAuthSessionChannel() {
+  const listeners = new Map<string, Set<(event: MessageEvent) => void>>();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+  class MockBroadcastChannel {
+    constructor(private readonly name: string) {}
+
+    addEventListener(type: string, callback: unknown): void {
+      if (type !== 'message') return;
+      const channelListeners = listeners.get(this.name) ?? new Set();
+      channelListeners.add(callback as (event: MessageEvent) => void);
+      listeners.set(this.name, channelListeners);
+    }
+
+    removeEventListener(type: string, callback: unknown): void {
+      if (type !== 'message') return;
+      listeners.get(this.name)?.delete(callback as (event: MessageEvent) => void);
+    }
+
+    postMessage(): void {}
+
+    close(): void {}
+  }
+
+  Object.defineProperty(globalThis, 'BroadcastChannel', {
+    configurable: true,
+    writable: true,
+    value: MockBroadcastChannel,
+  });
+
+  return {
+    emit(data: unknown): void {
+      listeners.get('daoyuan:auth:v1')?.forEach((listener) => {
+        listener(new MessageEvent('message', { data }));
+      });
+    },
+    emitResult(data: unknown): void {
+      listeners.get(AUTH_RESULT_CHANNEL_NAME)?.forEach((listener) => {
+        listener(new MessageEvent('message', { data }));
+      });
+    },
+    restore(): void {
+      if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
+      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    },
+  };
+}
+
+function renderProvider(
+  applauseStore: ApplauseStorePort | null = new InertApplauseStore(),
+  onStore?: (store: ApplauseStorePort) => void,
+) {
+  return render(
+    <ToastProvider>
+      <ApplauseProvider
+        {...(applauseStore ? { store: applauseStore } : {})}
+        enableLifecycle={false}
+      >
+        {onStore ? <StoreCapture onStore={onStore} /> : null}
+        <AuthClientComposition><Probe /></AuthClientComposition>
+      </ApplauseProvider>
+    </ToastProvider>,
+  );
+}
+
+describe('AuthProvider', () => {
+  beforeEach(() => {
+    pathname = '/v52';
+    document.body.removeAttribute('data-auth-allowed');
+    window.sessionStorage.clear();
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, 'hasStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false }),
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, 'hasStorageAccess', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+
+  it('opens the Gallery settings container lazily and shows the frozen disclosure', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    renderProvider();
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+
+    expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '账户' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
+      cache: 'no-store',
+      credentials: 'include',
+    }));
+  });
+
+  it('renders the Discord avatar and falls back to the account initial when it fails', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({
+        ...AUTHENTICATED_SESSION,
+        profile: {
+          ...AUTHENTICATED_SESSION.profile,
+          avatarUrl: '/api/auth/discord/avatar',
+        },
+      }),
+    );
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    const avatar = await screen.findByRole('img', { name: '道友 的 Discord 头像' });
+    expect(avatar).toHaveAttribute('src', '/api/auth/discord/avatar');
+
+    fireEvent.error(avatar);
+
+    expect(screen.queryByRole('img', { name: '道友 的 Discord 头像' })).not.toBeInTheDocument();
+    expect(screen.getByText('道', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('赞数')).toBeInTheDocument();
+    const connectedStatus = screen.getByText('已连接', { exact: true });
+    expect(connectedStatus).toHaveClass('c-settings-account__status');
+    expect(connectedStatus.parentElement).toHaveClass('c-settings-dialog__section-title-row');
+  });
+
+  it('closes settings and shows a toast when Discord login is cancelled', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+      location: { replace: jest.fn() },
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(window.open).toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/discord/start?surface=settings&mode=popup'),
+      'daoyuan-discord-oauth',
+      'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes',
+    );
+    expect(popup.location.replace).not.toHaveBeenCalled();
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        surface: 'settings',
+        error: 'cancelled',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens embed OAuth directly from the user-activated popup call', async () => {
+    pathname = '/embed/v52/characters/example';
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(window.open).toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/discord/start?surface=embed&mode=popup'),
+      'daoyuan-discord-oauth',
+      'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes',
+    );
+    expect(popup.focus).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('无法打开授权窗口，请允许弹窗后再次点击登录')).not.toBeInTheDocument();
+  });
+
+  it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {
+    pathname = '/embed/v52/characters/example';
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        surface: 'embed',
+        error: 'cancelled',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+    expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles a closed embed popup as cancelled when storage access is unavailable', async () => {
+    jest.useFakeTimers();
+    pathname = '/embed/v52/characters/example';
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json({ authenticated: false });
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+
+    try {
+      renderProvider();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
+        await Promise.resolve();
+      });
+      expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      popup.closed = true;
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+      expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session').length)
+        .toBeGreaterThan(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not reopen the embed prompt when it is dismissed during auth completion', async () => {
+    pathname = '/embed/v52/characters/example';
+    let resolveBootstrap: ((response: Response) => void) | undefined;
+    jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input) === '/api/auth/session') {
+        return Promise.resolve(Response.json({ authenticated: false }));
+      }
+      if (String(input) === '/api/auth/embed/bootstrap') {
+        return new Promise<Response>((resolve) => {
+          resolveBootstrap = resolve;
+        });
+      }
+      return Promise.reject(new Error(`Unexpected request ${String(input)}`));
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+        grant: 'g'.repeat(32),
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+    expect(resolveBootstrap).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveBootstrap?.(new Response(null, { status: 204 }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+  });
+
+  it('finishes embed auth through the result channel when the popup has no opener', async () => {
+    pathname = '/embed/v52/characters/example';
+    const channel = mockAuthSessionChannel();
+    const sessions = [
+      { authenticated: false },
+      AUTHENTICATED_SESSION,
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/bootstrap') return new Response(null, { status: 204 });
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    jest.spyOn(window, 'open').mockReturnValue(null);
+    renderProvider();
+
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+      expect(await screen.findByText(/正在等待授权结果/u)).toBeInTheDocument();
+      const authUrl = new URL((window.open as jest.Mock).mock.calls[0][0] as string);
+      const requestId = authUrl.searchParams.get('requestId');
+      expect(requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/u);
+
+      await act(async () => {
+        channel.emitResult({
+          schemaVersion: 1,
+          type: 'auth-result',
+          requestId,
+          message: {
+            type: AUTH_POPUP_MESSAGE_TYPE,
+            ok: true,
+            surface: 'embed',
+            grant: 'g'.repeat(32),
+          },
+        });
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      });
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ grant: 'g'.repeat(32) }),
+      }));
+      expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+    } finally {
+      channel.restore();
+    }
+  });
+
+  it('finishes embed auth through Storage Access when popup channels are unavailable', async () => {
+    pathname = '/embed/v52/characters/example';
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(undefined),
+    });
+    const sessions = [
+      { authenticated: false },
+      { authenticated: false },
+      AUTHENTICATED_SESSION,
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/fallback') {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+    Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    renderProvider();
+
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+      expect(popup.focus).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
+          .toHaveLength(2);
+      });
+
+      // The embed callback closes even when neither opener nor BroadcastChannel
+      // can deliver a result, which releases the existing session polling path.
+      popup.closed = true;
+
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      }, { timeout: 4_000 });
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(3);
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+        method: 'DELETE',
+        credentials: 'include',
+      }));
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+        method: 'POST',
+      }));
+      expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+    } finally {
+      if (previous) Object.defineProperty(globalThis, 'BroadcastChannel', previous);
+      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('lets standalone applause adopt an existing primary session through Storage Access', async () => {
+    pathname = '/embed/applause';
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(undefined),
+    });
+    const sessions = [
+      { authenticated: false },
+      AUTHENTICATED_SESSION,
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/fallback') {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    });
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+      method: 'DELETE',
+      credentials: 'include',
+    }));
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
+      method: 'POST',
+    }));
+  });
+
+  it('retires a persisted embed fallback and revalidates the primary session on focus', async () => {
+    pathname = '/embed/v52/characters/example';
+    Object.defineProperty(document, 'hasStorageAccess', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(true),
+    });
+    const sessions = [
+      AUTHENTICATED_SESSION,
+      { authenticated: false },
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/embed/fallback') {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    renderProvider();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+    });
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+    });
+
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
+      .toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
+      .toHaveLength(2);
+  });
+
+  it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const popup = {
+      closed: false,
+      focus: jest.fn(),
+      location: { replace: jest.fn() },
+    } as unknown as Window;
+    jest.spyOn(window, 'open').mockReturnValue(popup);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        error: 'failed',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      await Promise.resolve();
+    });
+
+    const toast = await screen.findByText('没能连接 Discord，请再试一次');
+    expect(toast).toHaveAttribute('role', 'status');
+    expect(toast).toHaveAttribute('data-tone', 'error');
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('restores an unrecoverable redirect callback on the original surface', async () => {
+    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
+      surface: 'settings',
+      returnTo: '/v52',
+    }));
+    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: false,
+      error: 'failed',
+    }));
+
+    renderProvider();
+
+    const toast = await screen.findByText('没能连接 Discord，请再试一次');
+    expect(toast).toHaveAttribute('data-tone', 'error');
+    expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
+  });
+
+  it('activates the real applause store before loading the settings quota', async () => {
+    let activeStore: ApplauseStorePort | undefined;
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      if (String(input) === '/api/v1/characters/applause/quota') return quotaResponse(137);
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+
+    try {
+      renderProvider(null, (store) => { activeStore = store; });
+      await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+
+      expect(await screen.findByText('137', { exact: true })).toBeInTheDocument();
+      expect(activeStore).toBeInstanceOf(ApplauseStore);
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/characters/applause/quota',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    } finally {
+      await act(async () => {
+        activeStore?.bindAuthSession(undefined);
+        await Promise.resolve();
+      });
+    }
+  });
+
+  it('refreshes the settings quota when the same account signs in again', async () => {
+    const channel = mockAuthSessionChannel();
+    const secondSession = {
+      ...AUTHENTICATED_SESSION,
+      sessionKey: 'test_auth_session_key_5678',
+    };
+    const sessions = [AUTHENTICATED_SESSION, secondSession];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      expect(String(input)).toBe('/api/auth/session');
+      return Response.json(sessions.shift());
+    });
+    const store = new QuotaProbeStore();
+
+    try {
+      renderProvider(store);
+      await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+
+      expect(await screen.findByText('199', { exact: true })).toBeInTheDocument();
+      expect(store.ensureQuota).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        channel.emit({ schemaVersion: 1, type: 'session-changed' });
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByText('198', { exact: true })).toBeInTheDocument();
+      expect(store.ensureQuota).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      channel.restore();
+    }
+  });
+
+  it('uses the shared session transition when applause reports an expired login', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(AUTHENTICATED_SESSION));
+    const store = new InertApplauseStore();
+    const bindAuthSession = jest.spyOn(store, 'bindAuthSession');
+    renderProvider(store);
+
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    expect(await screen.findByText('道友')).toBeInTheDocument();
+
+    act(() => {
+      document.dispatchEvent(new CustomEvent(APPLAUSE_AUTH_REQUIRED_EVENT, {
+        detail: { reason: 'expired' },
+      }));
+    });
+
+    expect(await screen.findByRole('heading', { name: '登录已过期' })).toBeInTheDocument();
+    expect(bindAuthSession).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('checks auth only after an applause intent and opens the lightweight prompt', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    renderProvider();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(document.body.dataset.authAllowed).toBe('false');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the applause prompt when its iframe backdrop is clicked', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+
+    const backdrop = document.querySelector<HTMLElement>('.c-auth-dialog__overlay');
+    expect(backdrop).not.toBeNull();
+    await userEvent.click(backdrop!);
+
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+  });
+
+  it('keeps an unauthenticated long-press intent out of the applause store', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ authenticated: false }),
+    );
+    const storeFetch = jest.fn(() => new Promise<Response>(() => undefined));
+    const store = new ApplauseStore({
+      fetch: storeFetch as unknown as typeof fetch,
+      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+      monoNow: () => 0,
+      setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+      clearTimeout: () => undefined,
+    });
+    render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <AuthClientComposition>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </AuthClientComposition>
+      </ApplauseProvider>,
+    );
+    const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+    fireEvent.pointerDown(button, {
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.click(button);
+
+    expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+    expect(storeFetch).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the first long press while lazily restoring an existing session', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    let resolveSession: ((response: Response) => void) | undefined;
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input) === '/api/auth/session') {
+        return new Promise<Response>((resolve) => {
+          resolveSession = resolve;
+        });
+      }
+      if (String(input) === '/api/v1/characters/applause/quota') {
+        return Promise.resolve(quotaResponse(200));
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    const store = new ApplauseStore({
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: Date.now,
+      monoNow: Date.now,
+      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimeout: (timer) => clearTimeout(timer),
+    });
+
+    try {
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition>
+            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+          </AuthClientComposition>
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+      fireEvent.pointerDown(button, {
+        button: 0,
+        isPrimary: true,
+        pointerId: 2,
+        pointerType: 'touch',
+      });
+      act(() => jest.advanceTimersByTime(400));
+
+      expect(button).toHaveAttribute('data-hold-state', 'arming');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+
+      await act(async () => {
+        resolveSession?.(Response.json(AUTHENTICATED_SESSION));
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(button).toHaveAttribute('data-hold-state', 'active');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+        .toHaveAttribute('data-current-value', '+1');
+
+      fireEvent.pointerUp(button, { pointerId: 2, pointerType: 'touch' });
+      fireEvent.click(button);
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('passively reuses an authenticated embed session before opening auth UI', async () => {
+    pathname = '/embed/v52/characters/example';
+    const requestStorageAccess = jest.fn(async () => undefined);
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await waitFor(() => expect(document.body.dataset.authAllowed).toBe('true'));
+    expect(requestStorageAccess).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/auth/embed/bootstrap',
+      expect.anything(),
+    );
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
+  });
+});

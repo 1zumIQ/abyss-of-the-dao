@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { VersionKey } from '@/modules/catalog/versioning';
-import type { ShareLandingPayload } from '../domain/share';
+import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import type { ModalImageSize } from './modalMedia';
 import type { ModalCharacterSequenceEntry } from './modalCharacterSequence';
 

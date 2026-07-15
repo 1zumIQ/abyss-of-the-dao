@@ -15,7 +15,7 @@ import { characterPath } from '@/modules/catalog/character/routes';
 import type { VersionKey } from '@/modules/catalog/versioning';
 import { FavoriteButton } from './FavoriteButton';
 import { CharacterGenderSymbol } from '@/modules/catalog/character/ui';
-import { CharacterCardApplausePill } from './CharacterCardApplausePill';
+import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
 
 export type CharacterPrefetchTrigger = 'viewport' | 'intent';
 

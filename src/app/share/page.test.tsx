@@ -4,7 +4,7 @@ import { ModalInteractionProvider } from '../../components/ModalInteractionProvi
 import { UserPreferencesProvider } from '../../components/UserPreferencesProvider';
 import { ToastProvider } from '../../components/ToastProvider';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '../../server/share-landing';
+import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 
 const mockResolveCachedDirectShareLanding = jest.fn();
 const pushMock = jest.fn();
@@ -19,8 +19,8 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-jest.mock('../../server/share-landing', () => {
-  const actual = jest.requireActual('../../server/share-landing');
+jest.mock('@/modules/catalog/sharing/server', () => {
+  const actual = jest.requireActual('@/modules/catalog/sharing/server');
   return {
     ...actual,
     resolveCachedDirectShareLanding: (...args: unknown[]) => mockResolveCachedDirectShareLanding(...args),

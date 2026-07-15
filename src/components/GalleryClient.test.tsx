@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { CharacterData, CharacterRecord } from '@/modules/catalog/character/domain';
 import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
@@ -10,12 +11,12 @@ import { ModalInteractionProvider, useModalInteraction } from './ModalInteractio
 import { RouteModalCoordinatorProvider } from './RouteModalCoordinator';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { resetPrefetchedRoutes } from '../navigation/prefetch';
-import { ApplauseStore } from '../applause/client-store';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
-import { getBeijingPeriods } from '../applause/periods';
+import { ApplauseStore } from '@/modules/catalog/applause/client';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@/modules/catalog/applause/domain';
+import { getBeijingPeriods } from '@/modules/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
-import { ApplauseProvider } from './ApplauseProvider';
-import { ToastProvider } from './ToastProvider';
+import { ApplauseProvider } from '@/modules/catalog/applause/client';
+import { ToastProvider, useToast } from './ToastProvider';
 import type { GalleryFeaturedRow } from '../domain/galleryOrdering';
 
 const replaceMock = jest.fn();
@@ -239,6 +240,25 @@ function ModalSequenceProbe() {
   );
 }
 
+function GalleryApplauseProvider({
+  children,
+  store,
+}: {
+  children: ReactNode;
+  store: ApplauseStore;
+}) {
+  const { showToast } = useToast();
+  return (
+    <ApplauseProvider
+      store={store}
+      enableLifecycle={false}
+      onNotice={(message) => showToast(message)}
+    >
+      {children}
+    </ApplauseProvider>
+  );
+}
+
 function renderGallery(
   backgroundSearch?: string,
   applauseStore?: ApplauseStore,
@@ -265,7 +285,7 @@ function renderGallery(
     <NuqsAdapter>
       <ToastProvider>
         {applauseStore ? (
-          <ApplauseProvider store={applauseStore} enableLifecycle={false}>{gallery}</ApplauseProvider>
+          <GalleryApplauseProvider store={applauseStore}>{gallery}</GalleryApplauseProvider>
         ) : gallery}
       </ToastProvider>
     </NuqsAdapter>,
@@ -284,7 +304,7 @@ function createTestApplauseStore(
     monoNow: () => 0,
     setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
     clearTimeout: (timer) => globalThis.clearTimeout(timer),
-  });
+  }, PUBLISHED_VERSION_KEYS);
 }
 
 function createWeeklyRankingStore(

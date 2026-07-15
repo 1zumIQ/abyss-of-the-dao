@@ -1,8 +1,10 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseApplauseRuntimeConfigSchema } from '../src/server/applause/config-schema';
-import { parseDiscordOAuthRuntimeConfigSchema } from '../src/server/auth/config-schema';
-import { parseRedisRestConfigSchema } from '../src/server/redis/config-schema';
+import { parseApplauseRuntimeConfigSchema } from '@/modules/catalog/applause/protocol';
+import {
+  parseDiscordOAuthRuntimeConfigSchema,
+} from '@/modules/auth/config';
+import { parseRedisRestConfigSchema } from '@/platform/redis';
 import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{

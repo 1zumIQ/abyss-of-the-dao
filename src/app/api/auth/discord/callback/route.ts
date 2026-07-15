@@ -1,18 +1,29 @@
-import { NextRequest } from 'next/server';
-import { clearOAuthStateCookie, setPrimarySessionCookie } from '@/server/auth/cookies';
+import { NextRequest, NextResponse } from 'next/server';
 import {
+  authServiceUnavailable,
+  clearOAuthStateCookie,
   createOAuthCallbackResponse,
   createOAuthRecoveryResponse,
-} from '@/server/auth/callback-response';
-import { readOAuthCallbackContext } from '@/server/auth/callback-request';
-import { readDiscordOAuthRuntimeConfig } from '@/server/auth/config';
-import { exchangeDiscordCode } from '@/server/auth/discord';
-import { createEmbedGrant } from '@/server/auth/embed-grant';
-import { authServiceUnavailable } from '@/server/auth/response';
-import { createDiscordSessionToken } from '@/server/auth/session';
+  createDiscordSessionToken,
+  exchangeDiscordCode,
+  readDiscordOAuthRuntimeConfig,
+  readOAuthCallbackContext,
+  setPrimarySessionCookie,
+} from '@/modules/auth/server';
+import {
+  createEmbedGrant,
+  createRuntimeEmbedGrantRepository,
+} from '@/modules/auth/embed-session/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function toNextResponse(response: Response): NextResponse {
+  return new NextResponse(response.body, {
+    status: response.status,
+    headers: response.headers,
+  });
+}
 
 export async function GET(request: NextRequest) {
   let config: ReturnType<typeof readDiscordOAuthRuntimeConfig>;
@@ -26,14 +37,14 @@ export async function GET(request: NextRequest) {
   const { cookieName, query, state } = context;
 
   if (query.kind !== 'success') {
-    const response = createOAuthCallbackResponse(
+    const response = toNextResponse(createOAuthCallbackResponse(
       config,
       state,
       {
         ok: false,
         error: query.kind === 'error' && query.error === 'access_denied' ? 'cancelled' : 'failed',
       },
-    );
+    ));
     clearOAuthStateCookie(response, cookieName, config);
     return response;
   }
@@ -42,14 +53,21 @@ export async function GET(request: NextRequest) {
     const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
     const created = await createDiscordSessionToken(identity, config);
     const grant = state.surface === 'embed'
-      ? await createEmbedGrant(created.token, config)
+      ? await createEmbedGrant(
+        created.token,
+        createRuntimeEmbedGrantRepository(config.environment),
+      )
       : undefined;
-    const response = createOAuthCallbackResponse(config, state, { ok: true, grant });
+    const response = toNextResponse(createOAuthCallbackResponse(config, state, { ok: true, grant }));
     setPrimarySessionCookie(response, created.token, config);
     clearOAuthStateCookie(response, cookieName, config);
     return response;
   } catch {
-    const response = createOAuthCallbackResponse(config, state, { ok: false, error: 'failed' });
+    const response = toNextResponse(createOAuthCallbackResponse(
+      config,
+      state,
+      { ok: false, error: 'failed' },
+    ));
     clearOAuthStateCookie(response, cookieName, config);
     return response;
   }

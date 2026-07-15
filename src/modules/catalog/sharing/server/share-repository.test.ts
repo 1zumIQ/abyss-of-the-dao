@@ -1,0 +1,116 @@
+import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import {
+  SHARE_FRAGMENT_MAX_LENGTH,
+  SHARE_MESSAGE_MAX_LENGTH,
+} from '@/modules/catalog/sharing/domain';
+import {
+  createRedisShareStore,
+  createShareId,
+  parseStoredSharePayload,
+} from './share-repository';
+import type { RedisStringStore } from '@/platform/redis/server';
+
+describe('Redis share repository', () => {
+  it('uses the stable share keyspace and atomic 30-day expiry capability', async () => {
+    const setIfAbsentWithExpiry = jest.fn(async () => true);
+    const get = jest.fn(async () => ({
+      schemaVersion: 1,
+      name: '林若悠',
+      createdAt: '2026-06-08T00:00:00.000Z',
+    }));
+    const store = createRedisShareStore({
+      get: get as unknown as RedisStringStore['get'],
+      setIfAbsentWithExpiry,
+    });
+    const payload = {
+      schemaVersion: 1 as const,
+      name: '林若悠',
+      version: 'v51' as const,
+      createdAt: '2026-06-08T00:00:00.000Z',
+    };
+
+    await expect(store.create('abc123xyz', payload, 2_592_000)).resolves.toBe(true);
+    await expect(store.get('abc123xyz')).resolves.toEqual({
+      schemaVersion: 1,
+      name: '林若悠',
+      createdAt: '2026-06-08T00:00:00.000Z',
+    });
+
+    expect(setIfAbsentWithExpiry).toHaveBeenCalledWith(
+      'share:abc123xyz',
+      payload,
+      { seconds: 2_592_000 },
+    );
+    expect(get).toHaveBeenCalledWith('share:abc123xyz');
+  });
+});
+
+describe('stored share payload parsing', () => {
+  it('rejects incomplete and invalid stored payloads', () => {
+    const basePayload = {
+      schemaVersion: 1,
+      name: '林若悠',
+      createdAt: '2026-06-08T00:00:00.000Z',
+    };
+
+    expect(parseStoredSharePayload({ ...basePayload, createdAt: undefined })).toBeNull();
+    expect(parseStoredSharePayload({ ...basePayload, name: '   ' })).toBeNull();
+    expect(parseStoredSharePayload({ ...basePayload, version: 'latest' })).toBeNull();
+  });
+
+  it('returns a canonical bounded payload', () => {
+    const payload = parseStoredSharePayload({
+      schemaVersion: 1,
+      name: '  林若悠  ',
+      version: 'V51',
+      rev: '2',
+      portrait: 'FEMALE',
+      message: `  ${'问'.repeat(SHARE_MESSAGE_MAX_LENGTH + 20)}  `,
+      fragment: `  ${'设'.repeat(SHARE_FRAGMENT_MAX_LENGTH + 20)}  `,
+      createdAt: '2026-06-08T00:00:00.000Z',
+    });
+
+    expect(payload).toEqual({
+      schemaVersion: 1,
+      name: '林若悠',
+      version: 'v51',
+      rev: 2,
+      portrait: 'female',
+      message: '问'.repeat(SHARE_MESSAGE_MAX_LENGTH),
+      fragment: '设'.repeat(SHARE_FRAGMENT_MAX_LENGTH),
+      createdAt: '2026-06-08T00:00:00.000Z',
+    });
+  });
+
+  it('ignores unsupported portrait hints without rejecting the stored share', () => {
+    expect(
+      parseStoredSharePayload({
+        schemaVersion: 1,
+        name: '韩立',
+        version: 'v52',
+        portrait: 'dragon',
+        createdAt: '2026-06-08T00:00:00.000Z',
+      }),
+    ).toEqual({
+      schemaVersion: 1,
+      name: '韩立',
+      version: 'v52',
+      createdAt: '2026-06-08T00:00:00.000Z',
+    });
+  });
+});
+
+describe('share id generation', () => {
+  afterEach(() => {
+    unstubAllEnvs();
+  });
+
+  it('returns a URL-safe id without requiring Redis environment variables', () => {
+    stubEnv('KV_REST_API_URL', '');
+    stubEnv('KV_REST_API_TOKEN', '');
+
+    const id = createShareId();
+
+    expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+  });
+});

@@ -6,9 +6,8 @@ import { ModalInteractionProvider } from '../components/ModalInteractionProvider
 import { RouteModalCoordinatorProvider } from '../components/RouteModalCoordinator';
 import { RuntimeChrome } from '../components/RuntimeChrome';
 import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
-import { ApplauseProvider } from '../components/ApplauseProvider';
-import { AuthProvider } from '../components/AuthProvider';
 import { ToastProvider } from '../components/ToastProvider';
+import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 import '../styles.css';
 
@@ -49,17 +48,15 @@ export default function RootLayout({
         <ToastProvider>
           <NuqsAdapter>
             <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
-              <ApplauseProvider>
-                <AuthProvider>
-                  <ModalInteractionProvider>
-                    <RouteModalCoordinatorProvider>
-                      {children}
-                      {modal}
-                      <RuntimeChrome />
-                    </RouteModalCoordinatorProvider>
-                  </ModalInteractionProvider>
-                </AuthProvider>
-              </ApplauseProvider>
+              <CatalogClientComposition>
+                <ModalInteractionProvider>
+                  <RouteModalCoordinatorProvider>
+                    {children}
+                    {modal}
+                    <RuntimeChrome />
+                  </RouteModalCoordinatorProvider>
+                </ModalInteractionProvider>
+              </CatalogClientComposition>
             </UserPreferencesProvider>
           </NuqsAdapter>
         </ToastProvider>

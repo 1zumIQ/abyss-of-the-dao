@@ -11,11 +11,11 @@ import {
   normalizeShareId,
   normalizeShareMessage,
   normalizeShareRev,
-} from '../domain/share';
+} from '@/modules/catalog/sharing/domain';
 import { normalizeVersionKey } from '@/modules/catalog/versioning';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
-import { getQueryParam, getRequestOrigin } from './request-url';
-import { upstashShareStore, type ShareStore } from './share-store';
+import { getQueryParam, getRequestOrigin } from '@/platform/http/server';
+import { readStoredSharePayload, type ShareReader } from '@/modules/catalog/sharing/server';
 const FONT_URLS = {
   400: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-400-normal.woff',
   700: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-700-normal.woff',
@@ -86,7 +86,7 @@ type OgTag = {
   limit: number;
 };
 type OgHandlerOptions = {
-  store?: Pick<ShareStore, 'get'>;
+  store?: ShareReader;
   ImageResponse: ImageResponseLike;
   loadFonts?: () => Promise<ImageResponseFont[]>;
   wikiAvatarUrl: string;
@@ -642,7 +642,6 @@ function linesReferToSameFragment(fragmentLine: string, sourceLine: string): boo
 }
 
 export function createOgHandler(options: OgHandlerOptions) {
-  const store = options.store ?? upstashShareStore;
   const { ImageResponse, wikiAvatarUrl } = options;
   const loadFonts = options.loadFonts ?? loadBundledOgFonts;
 
@@ -652,7 +651,9 @@ export function createOgHandler(options: OgHandlerOptions) {
         const origin = getRequestOrigin(request);
         const resolvedWikiAvatarUrl = resolveImageUrl(origin, wikiAvatarUrl) ?? wikiAvatarUrl;
         const shareId = normalizeShareId(getQueryParam(request, 'share'));
-        const sharePayload = shareId ? await store.get(shareId) : null;
+        const sharePayload = shareId
+          ? await readStoredSharePayload(shareId, options.store)
+          : null;
         const shouldRenderExpiredFallback = getQueryParam(request, 'expired') === '1' || Boolean(shareId && !sharePayload);
 
         if (shouldRenderExpiredFallback) {

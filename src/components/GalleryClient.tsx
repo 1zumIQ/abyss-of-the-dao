@@ -9,7 +9,7 @@ import { EmptyState } from './StateViews';
 import { GalleryLoadingState } from './LoadingViews';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { type CharacterData } from '@/modules/catalog/character/domain';
-import { versionPath } from '@/modules/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS, versionPath } from '@/modules/catalog/versioning';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@/modules/catalog/lore/routes';
 import { type VersionKey } from '@/modules/catalog/versioning';
@@ -21,9 +21,9 @@ import { useGalleryFilters } from './gallery/useGalleryFilters';
 import { useGalleryOrdering } from './gallery/useGalleryOrdering';
 import { useGalleryModalOpening } from './gallery/useGalleryModalOpening';
 import { useSharePendingModalTarget } from './gallery/useSharePendingModalTarget';
-import { useApplauseStore, useApplauseWeeklyConsumer } from './ApplauseProvider';
-import { ApplauseCoreBoundary } from './ApplauseCoreBoundary';
-import { useAuth } from './AuthProvider';
+import { useApplauseStore, useApplauseWeeklyConsumer } from '@/modules/catalog/applause/client';
+import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
+import { useAuth } from '@/modules/auth/client';
 import { useToast } from './ToastProvider';
 
 interface GalleryClientProps {
@@ -45,7 +45,7 @@ function unavailableTopNoticeWeeksFor(documentValue: Document): Set<string> {
 
 export function GalleryClient(props: GalleryClientProps) {
   return (
-    <ApplauseCoreBoundary>
+    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
       <GalleryClientContent {...props} />
     </ApplauseCoreBoundary>
   );

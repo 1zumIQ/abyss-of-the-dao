@@ -1,4 +1,4 @@
-import { applauseHandlers, applauseMethodNotAllowed } from '../../../../../../../server/applause/handler';
+import { applauseHandlers, applauseMethodNotAllowed } from '@/app/composition/applause-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import {
   resolveCachedDirectShareLanding,
   searchParamsRecordToURLSearchParams,
-} from '../../server/share-landing';
+} from '@/modules/catalog/sharing/server';
 import { metadataFromShareLanding, ShareLandingBackground } from './share-page';
 
 type SharePageSearchParams = Record<string, string | string[] | undefined>;
