@@ -2,15 +2,15 @@ import { jest } from '@jest/globals';
 import { releaseScriptAssets } from './release-script-assets';
 
 describe('releaseScriptAssets', () => {
-  it('prints the release version and full current and latest links after publishing completes', async () => {
+  it('prints a grouped release summary with term widget, applause, and term index links', async () => {
     const calls: string[][] = [];
     const logs: string[] = [];
     const runPnpm = jest.fn(async (args: string[]) => {
       calls.push(args);
       if (args[0] === 'publish:script') {
-        expect(logs).toEqual([]);
+        expect(logs.join('\n')).not.toContain('Release complete');
       }
-      return {};
+      return { stdout: '[data:v52] noisy child output\n' };
     });
 
     await releaseScriptAssets({
@@ -59,18 +59,21 @@ describe('releaseScriptAssets', () => {
         '--no-purge',
       ],
     ]);
-    expect(logs).toEqual([
-      '[release:script] completed',
-      '[release:script] channel: preview',
-      '[release:script] version: 20260707153022-a1b2c3d',
-      '[release:script] app origin: https://daoyuan-git-dev.example.vercel.app',
-      '[release:script] asset origin: https://cdn.example.com',
-      '[release:script] current import: https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js',
-      '[release:script] current term index: https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/term-index/latest.json',
-      '[release:script] latest import: https://cdn.example.com/scripts/preview/latest/daoyuan-term-widget.min.js',
-      '[release:script] latest term index: https://cdn.example.com/scripts/preview/latest/term-index/latest.json',
-      '[release:script] purge: skipped',
-    ]);
+    const output = logs.join('\n');
+    expect(output).toContain('Script asset release');
+    expect(output).toContain('preview · 20260707153022-a1b2c3d');
+    expect(output).toContain('1/3  Catalog data generated');
+    expect(output).toContain('2/3  Script assets bundled');
+    expect(output).toContain('3/3  Release published');
+    expect(output).toContain('Entrypoints');
+    expect(output).toContain('Term widget');
+    expect(output).toContain('Applause');
+    expect(output).toContain('https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js');
+    expect(output).toContain('https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-applause.min.js');
+    expect(output).toContain('https://cdn.example.com/scripts/preview/latest/daoyuan-applause.min.js');
+    expect(output).toContain('https://cdn.example.com/scripts/preview/latest/term-index/latest.json');
+    expect(output).toContain('Latest purge  skipped');
+    expect(output).not.toContain('noisy child output');
   });
 
   it('checks production cleanliness before building and allows its generated data changes to publish', async () => {
