@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { stubEnv, unstubAllEnvs } from '#test/helpers';
+import { stubEnv, unstubAllEnvs } from '#test/environment';
 import LoreEntryRoutePage, { generateMetadata, generateStaticParams } from './page';
 
 const notFoundMock = jest.fn(() => {

@@ -1,6 +1,6 @@
 # 项目结构与模块边界规范
 
-> 状态：目标架构已接受，迁移中
+> 状态：当前稳定架构
 >
 > 决策日期：2026-07-15
 >
@@ -8,9 +8,9 @@
 >
 > 决策依据：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 >
-> 实施跟踪：[`migrations/modular-monolith.md`](./migrations/modular-monolith.md)
+> 实施历史：[`modular-monolith.md`](../archive/architecture/modular-monolith.md)
 
-本文只描述迁移完成后的稳定架构事实。阶段顺序、临时约束和验收记录属于迁移计划，不在本文维护。
+本文描述当前稳定架构事实。阶段顺序、临时约束和验收记录保留在归档的迁移记录中，不在本文维护。
 
 ## 1. 架构原则
 
@@ -47,7 +47,7 @@
 
 完整 production build 只支持通过运行时环境校验的配置。缺少 Auth、Applause 或 Redis 必需配置时，构建必须失败，不生成可部署产物；这替代模块之间在请求时互相读取配置的隐式耦合。
 
-## 3. 目标目录
+## 3. 当前目录
 
 ```text
 src/
@@ -534,14 +534,14 @@ Catalog 数据生成和静态 registry 校验归 `scripts/catalog`；WAF 同步�
 ```text
 docs/
 ├── architecture/
-│   └── migrations/
 ├── guides/
 ├── operations/
 ├── decisions/
 └── archive/
+    └── architecture/
 ```
 
-稳定架构、ADR 和临时迁移计划分别维护。README 只链接当前事实来源；迁移完成后计划移入 `docs/archive/architecture`，并在同一变更中更新或移除所有反向链接。
+稳定架构、ADR 和归档迁移记录分别维护。README 只链接当前事实来源；已完成的迁移记录保留在 `docs/archive/architecture`，不再作为长期规范入口。
 
 ## 14. 命名与清理规则
 

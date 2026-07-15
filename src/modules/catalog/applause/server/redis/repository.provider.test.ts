@@ -91,7 +91,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       ...sourceIdentifiers.map((source) => keyspace.accountDayLimit(source)),
     ];
     try {
-      await Promise.all(keys.map((key) => redis.del(key)));
+      await redis.del(...keys);
       const remaining = await redis.exists(...keys);
       if (remaining !== 0) throw new Error('Provider test keys remain');
     } catch {

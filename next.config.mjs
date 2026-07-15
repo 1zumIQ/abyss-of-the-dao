@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import agentFriendlyPolicy from './src/config/agent-friendly.cjs';
+import agentFriendlyPolicy from '#publishing/agent-friendly';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const architectureBaselineDistDir = (() => {
@@ -23,7 +23,7 @@ const architectureBaselineDistDir = (() => {
   return normalized;
 })();
 const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';
-const agentFriendlyEnabled = agentFriendlyPolicy.isAgentFriendlyEnabled();
+const agentFriendlyEnabled = agentFriendlyPolicy.isAgentFriendlyEnabled(process.env);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

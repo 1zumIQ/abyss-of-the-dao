@@ -21,6 +21,7 @@ import { ToastProvider, useToast } from '@/shared/ui';
 import type { GalleryFeaturedRow } from '@/modules/catalog/gallery/contracts';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@/modules/catalog/lore/routes';
+import { readGlobalCssSource } from '#test/global-css';
 
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
@@ -893,7 +894,7 @@ describe('GalleryClient', () => {
   });
 
   it('keeps medium-width page header controls on the title row', () => {
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const styles = readGlobalCssSource();
     const mediumHeaderStart = styles.indexOf('@media (max-width: 57.5rem)');
     const mobileHeaderStart = styles.indexOf('@media (max-width: 45rem)', mediumHeaderStart);
     const mediumHeaderStyles = styles.slice(mediumHeaderStart, mobileHeaderStart);
@@ -903,7 +904,7 @@ describe('GalleryClient', () => {
   });
 
   it('layers the page header action drawer above the mobile filter panel', () => {
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const styles = readGlobalCssSource();
 
     expect(styles).toContain('--z-page-header-action-menu:');
     expect(styles).toContain('.c-page-header__action-menu {\n  position: relative;');
@@ -912,7 +913,7 @@ describe('GalleryClient', () => {
   });
 
   it('uses one size token for the page header action trigger and drawer links', () => {
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const styles = readGlobalCssSource();
 
     expect(styles).toContain('--page-header-action-size:');
     expect(styles).toContain('--page-header-action-icon-size:');
@@ -924,7 +925,7 @@ describe('GalleryClient', () => {
   });
 
   it('opens the desktop page header action drawer toward the left', () => {
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const styles = readGlobalCssSource();
     const mobileHeaderStart = styles.indexOf('@media (max-width: 45rem)');
     const desktopStyles = styles.slice(0, mobileHeaderStart);
     const mobileStyles = styles.slice(mobileHeaderStart);

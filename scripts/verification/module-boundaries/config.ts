@@ -25,32 +25,49 @@ export type AllowedEntryEdge = {
   to: string;
 };
 
-export type RatchetRule =
-  | 'route-inbound-import'
-  | 'client-server-type-import';
-
-export type BoundaryRatchetException = {
-  rule: RatchetRule;
-  from: string;
-  to: string;
-  removeByPhase: number;
-  reason: string;
+export type TestSupportEntryDefinition = {
+  id: string;
+  entryFile: string;
+  importPath: string;
 };
 
 export type ModuleBoundaryConfig = {
+  srcTopLevelRoots: readonly string[];
   strictSourceRoots: readonly string[];
+  retiredSourceRoots: readonly string[];
   publicEntries: readonly PublicEntryDefinition[];
   privateAreas: readonly PrivateAreaDefinition[];
+  testSupportEntries: readonly TestSupportEntryDefinition[];
   allowedEntryEdges: readonly AllowedEntryEdge[];
-  ratchetExceptions: readonly BoundaryRatchetException[];
 };
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
+  srcTopLevelRoots: [
+    'src/app',
+    'src/modules',
+    'src/platform',
+    'src/shared',
+    'src/generated',
+  ],
   strictSourceRoots: [
     'src/modules',
     'src/platform',
     'src/shared',
     'src/generated',
+  ],
+  retiredSourceRoots: [
+    'src/applause',
+    'src/assets',
+    'src/auth',
+    'src/components',
+    'src/config',
+    'src/domain',
+    'src/hooks',
+    'src/lib',
+    'src/navigation',
+    'src/server',
+    'src/test',
+    'src/widget',
   ],
   publicEntries: [
     {
@@ -229,6 +246,13 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
       runtimeKind: 'server',
     },
     {
+      id: 'catalog.lore.ui',
+      sourceRoot: 'src/modules/catalog/lore/ui',
+      entryFile: 'src/modules/catalog/lore/ui/index.ts',
+      importPath: '@/modules/catalog/lore/ui',
+      runtimeKind: 'client',
+    },
+    {
       id: 'catalog.fortune.domain',
       sourceRoot: 'src/modules/catalog/fortune/domain',
       entryFile: 'src/modules/catalog/fortune/domain/index.ts',
@@ -248,6 +272,13 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
       entryFile: 'src/modules/catalog/fortune/query/index.ts',
       importPath: '@/modules/catalog/fortune/query',
       runtimeKind: 'server',
+    },
+    {
+      id: 'catalog.fortune.ui',
+      sourceRoot: 'src/modules/catalog/fortune/ui',
+      entryFile: 'src/modules/catalog/fortune/ui/index.ts',
+      importPath: '@/modules/catalog/fortune/ui',
+      runtimeKind: 'client',
     },
     {
       id: 'catalog.search',
@@ -558,6 +589,13 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
       runtimeKind: 'server',
     },
     {
+      id: 'catalog.publishing.config',
+      sourceRoot: 'src/modules/catalog/publishing/config',
+      entryFile: 'src/modules/catalog/publishing/config/agent-friendly.cjs',
+      importPath: '#publishing/agent-friendly',
+      runtimeKind: 'browser-safe',
+    },
+    {
       id: 'catalog.terms.popover.markdown',
       sourceRoot: 'src/modules/catalog/terms/popover/markdown',
       entryFile: 'src/modules/catalog/terms/popover/markdown/index.ts',
@@ -566,6 +604,16 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     },
   ],
   privateAreas: [
+    {
+      id: 'shared.testing',
+      sourceRoot: 'src/shared/testing',
+      runtimeKind: 'build',
+    },
+    {
+      id: 'shared.styles',
+      sourceRoot: 'src/shared/styles',
+      runtimeKind: 'browser-safe',
+    },
     {
       id: 'catalog.changelog.internal',
       sourceRoot: 'src/modules/catalog/changelog/internal',
@@ -590,6 +638,18 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
       id: 'catalog.applause.server.redis.scripts',
       sourceRoot: 'src/modules/catalog/applause/server/redis/scripts',
       runtimeKind: 'browser-safe',
+    },
+  ],
+  testSupportEntries: [
+    {
+      id: 'test.environment',
+      entryFile: 'src/shared/testing/test-environment.ts',
+      importPath: '#test/environment',
+    },
+    {
+      id: 'test.global-css',
+      entryFile: 'src/shared/testing/global-css.ts',
+      importPath: '#test/global-css',
     },
   ],
   allowedEntryEdges: [
@@ -800,6 +860,9 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.lore.query', to: 'catalog.lore.domain' },
     { from: 'catalog.lore.query', to: 'catalog.lore.routes' },
     { from: 'catalog.lore.query', to: 'shared.lib' },
+    { from: 'catalog.lore.ui', to: 'catalog.versioning' },
+    { from: 'catalog.lore.ui', to: 'catalog.lore.domain' },
+    { from: 'catalog.lore.ui', to: 'catalog.lore.routes' },
     { from: 'catalog.fortune.domain', to: 'catalog.versioning' },
     { from: 'catalog.fortune.domain', to: 'shared.lib' },
     { from: 'catalog.fortune.routes', to: 'catalog.versioning' },
@@ -809,6 +872,9 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.fortune.query', to: 'catalog.fortune.domain' },
     { from: 'catalog.fortune.query', to: 'catalog.fortune.routes' },
     { from: 'catalog.fortune.query', to: 'shared.lib' },
+    { from: 'catalog.fortune.ui', to: 'catalog.versioning' },
+    { from: 'catalog.fortune.ui', to: 'catalog.fortune.domain' },
+    { from: 'catalog.fortune.ui', to: 'shared.ui' },
     { from: 'catalog.search', to: 'shared.lib' },
     { from: 'catalog.terms.domain', to: 'catalog.versioning' },
     { from: 'catalog.terms.domain', to: 'catalog.character.domain' },
@@ -921,5 +987,4 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'generated.catalog', to: 'catalog.lore.domain' },
     { from: 'generated.catalog', to: 'catalog.fortune.domain' },
   ],
-  ratchetExceptions: [],
 };

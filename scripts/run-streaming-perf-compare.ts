@@ -149,8 +149,8 @@ export function resolveBenchmarkVariants(state: BenchmarkRevisionState): Variant
 }
 
 /**
- * Each benchmark ref owns its source layout. During the modular-monolith
- * migration, historical refs still expose the legacy top-level Widget paths.
+ * Each benchmark ref owns its source layout. Historical refs may still expose
+ * the legacy top-level Widget paths.
  */
 export function resolveTermWidgetBuildEntries(
   sourceRoot: string,

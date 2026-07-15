@@ -9,7 +9,7 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
-import '../styles.css';
+import './globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
 export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';

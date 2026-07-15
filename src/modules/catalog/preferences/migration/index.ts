@@ -1,1 +1,1 @@
-export * from './preferenceMigration';
+export * from './preference-migration';

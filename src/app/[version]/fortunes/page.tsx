@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { FortuneGallery } from '../../../components/FortuneGallery';
+import { FortuneGalleryComposition } from '@/app/composition/FortuneGalleryComposition';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 
@@ -39,5 +39,5 @@ export default async function FortunePage({ params }: { params: Promise<FortuneP
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  return <FortuneGallery />;
+  return <FortuneGalleryComposition />;
 }

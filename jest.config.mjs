@@ -8,9 +8,11 @@ const createJestConfig = nextJest({
 const config = {
   clearMocks: true,
   moduleNameMapper: {
-    '^#test/helpers$': '<rootDir>/src/test/jest-helpers.ts',
-    '^.+\\.png\\?inline$': '<rootDir>/src/test/png-inline-data-url.ts',
-    '^.+\\.woff\\?inline$': '<rootDir>/src/test/font-inline-bytes.ts',
+    '^#publishing/agent-friendly$': '<rootDir>/src/modules/catalog/publishing/config/agent-friendly.cjs',
+    '^#test/environment$': '<rootDir>/src/shared/testing/test-environment.ts',
+    '^#test/global-css$': '<rootDir>/src/shared/testing/global-css.ts',
+    '^.+\\.png\\?inline$': '<rootDir>/src/shared/testing/png-inline-data-url.ts',
+    '^.+\\.woff\\?inline$': '<rootDir>/src/shared/testing/font-inline-bytes.ts',
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   modulePathIgnorePatterns: [
@@ -23,6 +25,8 @@ const config = {
     '<rootDir>/src/**/*.test.ts',
     '<rootDir>/src/**/*.test.tsx',
     '<rootDir>/scripts/**/*.test.ts',
+    '<rootDir>/tests/**/*.test.ts',
+    '<rootDir>/tests/**/*.test.tsx',
   ],
 };
 

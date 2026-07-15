@@ -6,7 +6,7 @@
 >
 > 稳定规范：[`../architecture/project-structure.md`](../architecture/project-structure.md)
 >
-> 迁移计划：[`../architecture/migrations/modular-monolith.md`](../architecture/migrations/modular-monolith.md)
+> 实施记录：[`../archive/architecture/modular-monolith.md`](../archive/architecture/modular-monolith.md)
 
 ## Context
 

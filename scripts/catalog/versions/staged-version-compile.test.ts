@@ -137,7 +137,7 @@ function propertyName(name: ts.PropertyName | undefined): string | undefined {
 }
 
 function compileAppWithOverrides(overrides: ReadonlyMap<string, string>): readonly ts.Diagnostic[] {
-  const configPath = path.join(PROJECT_ROOT, 'tsconfig.app.json');
+  const configPath = path.join(PROJECT_ROOT, 'tsconfig.next.json');
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) return [config.error];
 

@@ -1,4 +1,4 @@
-import { stubGlobal, unstubAllGlobals } from '#test/helpers';
+import { stubGlobal, unstubAllGlobals } from '#test/environment';
 import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import {
   getAllLoreCategoryRouteParams,

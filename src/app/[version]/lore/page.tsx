@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
-import { LoreIndexPage } from '../../../components/LorePages';
+import { LoreIndexPage } from '@/app/composition/lore/LorePages';
 import { loreIndexPath } from '@/modules/catalog/lore/routes';
 import { getLoreIndexData } from '@/modules/catalog/lore/query';
 

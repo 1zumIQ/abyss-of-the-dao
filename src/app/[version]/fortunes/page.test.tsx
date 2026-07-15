@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
-import { FortunePageProvider } from '../../../components/FortunePageProvider';
+import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
 import type { FortuneData } from '@/modules/catalog/fortune/domain';
 

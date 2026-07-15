@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { LoreCatalogShell } from '../../../components/LoreCatalogShell';
+import { LoreCatalogShell } from '@/app/composition/lore/LoreCatalogShell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { normalizeVersionKey } from '@/modules/catalog/versioning';
 import { getLoreIndexData } from '@/modules/catalog/lore/query';

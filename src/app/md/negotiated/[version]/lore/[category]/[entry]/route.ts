@@ -2,7 +2,7 @@ import {
   generateLoreMarkdownStaticParams,
   handleLoreMarkdownRoute,
   type LoreMarkdownParams,
-} from '@/app/composition/PublishingServerComposition';
+} from '@/app/composition/publishing-server-composition';
 
 export const dynamic = 'force-static';
 

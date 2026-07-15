@@ -7,9 +7,9 @@
     }
   },
   "references": [
+    { "path": "./tsconfig.next.json" },
     { "path": "./tsconfig.widget.json" },
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.scripts.json" },
     { "path": "./tsconfig.test.json" }
   ]
 }

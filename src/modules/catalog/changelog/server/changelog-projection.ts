@@ -10,7 +10,7 @@ export type ChangelogNavigationItem = Pick<PublishedChangelogItem, 'version' | '
 
 export function getPublishedChangelog(): PublishedChangelogItem[] {
   const publishedEntries = loadCatalogChangelog().filter(({ version }) => (
-    PUBLISHED_VERSION_KEYS.includes(version)
+    PUBLISHED_VERSION_KEYS.some((publishedVersion) => publishedVersion === version)
   ));
 
   return [...publishedEntries] as unknown as PublishedChangelogItem[];
