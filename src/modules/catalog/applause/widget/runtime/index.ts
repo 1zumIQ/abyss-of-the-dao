@@ -460,7 +460,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     );
   }
 
-  private releaseActive(notifyFrame: boolean): void {
+  private releaseActive(notifyFrame: boolean, restoreFocus = true): void {
     const active = this.active;
     if (!active) return;
     if (notifyFrame) {
@@ -476,7 +476,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.syncBlockedState();
     if (this.restoreFocusTo === active.element) {
       this.restoreFocusTo = undefined;
-      active.element.restoreFocus();
+      if (restoreFocus) active.element.restoreFocus();
     }
   }
 
@@ -525,13 +525,19 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   }
 
   /**
-   * Removes an element from all tracking structures without triggering
-   * side-effects (frame messages, DOM attribute removal) that are meaningless
-   * for elements whose window has already been destroyed.
+   * Removes an element from all tracking structures. A destroyed active owner
+   * still releases the shared frame and the remaining element lock, but skips
+   * focus restoration because its document realm no longer exists.
    */
   private purgeElement(element: DaoyuanApplauseElementPort): void {
+    const wasActive = this.active?.element === element;
     this.elements.delete(element);
     this.unobserveElementWindows(element);
+    if (wasActive) {
+      this.releaseActive(true, false);
+    } else if (this.restoreFocusTo === element) {
+      this.restoreFocusTo = undefined;
+    }
   }
 
   private teardownFrame(): void {

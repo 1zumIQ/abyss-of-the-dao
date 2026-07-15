@@ -51,7 +51,7 @@ describe('package scripts', () => {
     expect(script).not.toContain('rm -rf');
   });
 
-  it('gates production builds and deployment Redis access in the required order', () => {
+  it('keeps provider tests explicit and deployment builds free of Redis writes', () => {
     expect(packageJson.scripts?.['validate:runtime-env']).toBe('tsx scripts/validate-runtime-env.ts');
     expect(packageJson.scripts?.build).toBe(
       'pnpm validate:runtime-env && pnpm validate:agent-friendly && pnpm validate:redis-scripts && pnpm validate:catalog-versions && pnpm build:data && pnpm build:script && next build',
@@ -62,10 +62,8 @@ describe('package scripts', () => {
     expect(packageJson.scripts?.['test:redis:provider']).toBe(
       'tsx scripts/verification/run-redis-provider-tests.ts',
     );
-    expect(packageJson.scripts?.['build:deploy']).toBe(
-      'pnpm test:redis:provider && pnpm build',
-    );
-    expect(vercelJson.buildCommand).toBe('pnpm build:deploy');
+    expect(packageJson.scripts?.['build:deploy']).toBeUndefined();
+    expect(vercelJson.buildCommand).toBe('pnpm build');
     expect(packageJson.scripts?.build).not.toContain('test:redis:provider');
   });
 

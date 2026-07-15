@@ -3,7 +3,7 @@
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
   "devCommand": "next dev --port $PORT",
-  "buildCommand": "pnpm build:deploy",
+  "buildCommand": "pnpm build",
   "routes": [
     {
       "src": "/v[0-9]+/characters/[^/]+",

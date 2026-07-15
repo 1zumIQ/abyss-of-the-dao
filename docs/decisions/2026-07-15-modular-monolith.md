@@ -49,7 +49,7 @@ Auth 提供 browser-safe client contract 和 server-only principal contract。Di
 
 Test、typecheck、lint、数据生成和独立 widget build 不要求生产 secret。
 
-普通 `pnpm build` 只做严格配置校验和无 Redis 写入的构建。部署统一调用 `pnpm build:deploy`，先使用目标环境凭据通过 UUID namespace 隔离的 Redis provider contract test，再执行普通 build。
+普通 `pnpm build` 只做严格配置校验和无 Redis 写入的构建，Vercel Preview 与 Production 直接调用该命令。Redis provider contract test 作为显式发布前验证，在隔离测试 Redis 上独立运行，不与部署产物构建耦合。
 
 ### 5. Platform Redis 同时提供完整 Store 与窄能力
 
@@ -111,4 +111,4 @@ Applause character registry 等静态业务输入进入 `data/catalog/applause`�
 - 不得用总 barrel 混合 client、server 和 widget。
 - 不得重新把 `termIndexLatest` 隐式等同于 default。
 - 不得改变现有 modal-opening、widget、Redis 和公开 route 契约。
-- Vercel Preview 与 Production build command 不得绕过 `pnpm build:deploy`；provider gate 的长期规则以稳定架构规范为准。
+- Vercel Preview 与 Production build command 必须保持无 Redis 写入；provider contract test 只能作为使用隔离测试凭据的显式发布前门禁。

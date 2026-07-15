@@ -24,7 +24,6 @@
     "update:architecture-baselines": "tsx scripts/verification/architecture-baselines/index.ts --update",
     "validate:agent-friendly": "node scripts/validate-agent-friendly.mjs",
     "build": "pnpm validate:runtime-env && pnpm validate:agent-friendly && pnpm validate:redis-scripts && pnpm validate:catalog-versions && pnpm build:data && pnpm build:script && next build",
-    "build:deploy": "pnpm test:redis:provider && pnpm build",
     "preview": "next start --hostname 127.0.0.1",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:applause:redis": "tsx scripts/verification/run-redis-provider-tests.ts",

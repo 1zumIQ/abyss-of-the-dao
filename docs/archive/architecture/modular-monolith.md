@@ -61,7 +61,7 @@
 
 - `validate:runtime-env` 复用模块纯配置 schema，并采用与 Next production build 一致的环境加载语义；只报告缺失/无效变量名，不输出值。
 - 普通 `pnpm build` 严格校验 Auth、Applause、Redis 配置，但不写 Redis。
-- `pnpm build:deploy` 先执行 `test:redis:provider`，再执行普通 build；Vercel Preview 与 Production 统一使用该命令。
+- Vercel Preview 与 Production 直接执行无 Redis 写入的普通 build；`test:redis:provider` 作为使用隔离测试凭据的独立发布前检查。
 - `validate:module-boundaries` 落地公开入口和 runtime 污染检查骨架。
 - `validate:architecture-baselines` 只读比较以下稳定契约；更新必须显式使用 `update:architecture-baselines`：
 
