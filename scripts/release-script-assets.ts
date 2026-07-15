@@ -8,6 +8,11 @@ import {
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   type ScriptChannel,
 } from './build-script-assets';
+import {
+  formatReleaseIntro,
+  formatReleaseStep,
+  formatReleaseSummary,
+} from './script-release-ui';
 
 const execFileAsync = promisify(execFile);
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -18,10 +23,6 @@ type ReleaseScriptArgs = {
   assetOrigin: string;
   allowDirty: boolean;
   noPurge: boolean;
-};
-
-type ReleaseScriptSummary = ReleaseScriptArgs & {
-  releaseId: string;
 };
 
 type RunPnpmResult = {
@@ -109,7 +110,10 @@ export async function releaseScriptAssets({
 
   const gitSha = (await getGitSha()).trim();
   const releaseId = createReleaseId(now(), gitSha);
+  log(formatReleaseIntro({ channel: args.channel, releaseId }));
+  log('');
   await runPnpmStep(runPnpm, ['build:data']);
+  log(formatReleaseStep(0));
   await runPnpmStep(runPnpm, [
     'build:script',
     '--channel',
@@ -123,6 +127,7 @@ export async function releaseScriptAssets({
     '--git-sha',
     gitSha,
   ]);
+  log(formatReleaseStep(1));
   const publishArgs = [
     'publish:script',
     '--channel',
@@ -141,7 +146,15 @@ export async function releaseScriptAssets({
     publishArgs.push('--no-purge');
   }
   await runPnpmStep(runPnpm, publishArgs);
-  logReleaseSummary({ ...args, releaseId }, log);
+  log(formatReleaseStep(2));
+  log('');
+  log(formatReleaseSummary({
+    channel: args.channel,
+    releaseId,
+    appOrigin: args.appOrigin ?? '',
+    assetOrigin: args.assetOrigin,
+    purge: !args.noPurge,
+  }));
 }
 
 async function runPnpmCommand(args: string[]): Promise<RunPnpmResult> {
@@ -165,31 +178,10 @@ async function runPnpmStep(
   args: string[],
 ): Promise<void> {
   const result = await runPnpm(args);
-  const stdout = result?.stdout;
   const stderr = result?.stderr;
-  if (stdout) {
-    process.stdout.write(stdout);
-  }
   if (stderr) {
     process.stderr.write(stderr);
   }
-}
-
-function logReleaseSummary(args: ReleaseScriptSummary, log: (message: string) => void): void {
-  const assetOrigin = normalizeOrigin(args.assetOrigin);
-  const appOrigin = args.appOrigin ? normalizeOrigin(args.appOrigin) : '';
-  const currentPrefix = `${assetOrigin}/scripts/${args.channel}/releases/${args.releaseId}`;
-  const latestPrefix = `${assetOrigin}/scripts/${args.channel}/latest`;
-  log('[release:script] completed');
-  log(`[release:script] channel: ${args.channel}`);
-  log(`[release:script] version: ${args.releaseId}`);
-  log(`[release:script] app origin: ${appOrigin}`);
-  log(`[release:script] asset origin: ${assetOrigin}`);
-  log(`[release:script] current import: ${currentPrefix}/daoyuan-term-widget.min.js`);
-  log(`[release:script] current term index: ${currentPrefix}/term-index/latest.json`);
-  log(`[release:script] latest import: ${latestPrefix}/daoyuan-term-widget.min.js`);
-  log(`[release:script] latest term index: ${latestPrefix}/term-index/latest.json`);
-  log(`[release:script] purge: ${args.noPurge ? 'skipped' : 'completed'}`);
 }
 
 function parseChannel(value: string): ScriptChannel {
@@ -204,10 +196,6 @@ function requireValue(flag: string, value: string | undefined): string {
     throw new Error(`Missing value for ${flag}`);
   }
   return value;
-}
-
-function normalizeOrigin(origin: string): string {
-  return origin.replace(/\/+$/, '');
 }
 
 function createReleaseId(date: Date, gitSha: string): string {
