@@ -31,7 +31,7 @@ Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data
 
 同一页面只加载一个可信 origin。`data-app-origin` 不能写在组件实例上。
 
-`data-local-mode` 用于指定组件在当前文档注册，适用于 `srcdoc`、嵌套 iframe 或其他独立文档。若当前文档能访问 SillyTavern 宿主窗口，共享 surface runtime 会提升到宿主窗口，以覆盖宿主完整可视区域；组件的 anchor 会自动转换为宿主视口坐标。无法访问宿主时，surface 留在当前文档；若当前文档本身位于受限的嵌套 iframe 中，surface 的可视范围也会受该 iframe 限制。
+`data-local-mode` 用于指定组件在当前文档注册，适用于 `srcdoc`、嵌套 iframe 或其他独立文档(比如正则替换的 MVU 状态栏)。若当前文档能访问 SillyTavern 宿主窗口，共享 surface runtime 会提升到宿主窗口，以覆盖宿主完整可视区域；组件的 anchor 会自动转换为宿主视口坐标。无法访问宿主时，surface 留在当前文档；若当前文档本身位于受限的嵌套 iframe 中，surface 的可视范围也会受该 iframe 限制。
 
 嵌套文档中的配置示例：
 
@@ -48,22 +48,19 @@ Preview 环境使用 Preview 脚本，并在脚本上设置一次文档级 `data
 
 ### 放置组件
 
-每个组件需要人物的永久数字 ID。可从公开登记表按规范人物名查询：
+每个组件需要人物的永久数字 ID。可从公开登记表`https://daoyuan.mayuworld.com/applause-character-registry.json`按规范人物名查询：
 
-```js
-const response = await fetch(
-  'https://daoyuan.mayuworld.com/applause-character-registry.json',
-);
-if (!response.ok) throw new Error(`人物登记表请求失败：${response.status}`);
-
-const registry = await response.json();
-if (registry.schemaVersion !== 1) throw new Error('不支持的人物登记表版本');
-
-const characterId = registry.characters['林若悠'];
-if (!Number.isSafeInteger(characterId)) throw new Error('人物不在当前公开登记表中');
+```json
+{
+  "schemaVersion": 1,
+  "characters": {
+    "林若悠": 2,
+    "...": 999
+  }
+}
 ```
 
-`characters` 是只读的规范人物名到 ID 映射，只包含当前可用于点赞的人物。宿主可缓存响应，但不应在业务代码中另行维护人物 ID 副本。
+`characters` 是只读的规范人物名到 ID 映射，只包含当前可用于点赞的人物。如果是按版本发布的项目，可以直接固化到项目里减少运行时请求和复杂度。
 
 ```html
 <daoyuan-applause
@@ -72,12 +69,12 @@ if (!Number.isSafeInteger(characterId)) throw new Error('人物不在当前公�
   version="v52"
   aria-label="为林若悠点赞"
 >
-  <span aria-hidden="true">👏 点赞</span>
+  <span class="c-demo-applause__icon" aria-hidden="true">👏</span>
+  <span class="c-demo-applause__label">点赞</span>
 </daoyuan-applause>
 ```
 
 - `character-id` 必须是公开登记表中的正整数人物 ID。
-- slot 只放视觉内容，不要放 `<button>`、`<a>` 或其他交互元素。
 - 页面可以放多个组件，但它们共享一个 iframe，同一时间只有一个组件处理点赞。
 
 ## 2. 属性与样式
@@ -87,7 +84,15 @@ if (!Number.isSafeInteger(characterId)) throw new Error('人物不在当前公�
 | `character-id` | 必填 | 角色数字 ID |
 | `version` | 当前默认版本 | 角色版本；非法值会报告 `invalid-version` |
 | `aria-label` | `点赞` | 内部原生 button 的可访问名称 |
-| `disabled` | 未设置 | 禁用当前实例，不参与输入仲裁、不发送点赞手势 |
+| `disabled` | - | 禁用当前实例，不参与输入仲裁、不发送点赞手势 |
+
+### 默认 slot
+
+组件的所有直接子节点都会投影到内部原生 button 的默认 slot。宿主可以自由组合图标、文字、数值或其他静态视觉节点，不需要用单个 `span` 包裹全部内容。组件没有子节点时，slot 回退文本为“点赞”。
+
+- slot 内只放静态视觉内容，不要放入 `<button>`、`<a>`、表单控件或其他可交互元素。
+- 可访问名称由宿主元素的 `aria-label` 提供；纯装饰图标应设置 `aria-hidden="true"`。
+- slot 子节点位于宿主页面的 light DOM，可以直接用宿主 CSS class 设置样式。
 
 公开的 style parts 只有：
 
@@ -116,6 +121,14 @@ if (!Number.isSafeInteger(characterId)) throw new Error('人物不在当前公�
   justify-content: center;
   min-block-size: 100%;
   padding: 0.5rem 0.875rem;
+}
+
+.c-demo-applause::part(visual) {
+  gap: 0.375rem;
+}
+
+.c-demo-applause__icon {
+  line-height: 1;
 }
 
 .c-demo-applause:focus-within {
@@ -183,7 +196,7 @@ retryButton?.addEventListener('click', () => {
 ## 4. 交互边界
 
 - 短按提交一次点赞；按住约 `0.4s` 后进入连续点赞。Enter 和 Space 同样支持。
-- 组件会在 capture 阶段保护自己的按钮区域，避免父级卡片点击、拖拽和装饰层吞掉点赞输入；真实覆盖在按钮之上的独立遮罩仍然优先。
+- 组件会在 capture 阶段保护自己的按钮区域，避免父级卡片点击、拖拽和装饰层吞掉点赞输入；真实覆盖在按钮之上的独立遮罩仍然优先（不保证目前没有 BUG）。
 - Feedback 打开后，透明 iframe 覆盖完整可视视口，但仍在原按钮位置提供同一个短按/长按入口；不会关闭反馈，也不会把事件穿透回宿主页面。
 - 只有在按钮锚点之外开始的新一轮空白 `pointerdown`，或按 Escape，才会关闭当前 iframe UI。
 - iframe 保持透明，并与宿主同步正常 `color-scheme`；宿主的 `overflow`、`transform`、hover 动画和普通 `z-index` 不会裁剪或改变其视口大小。
@@ -192,9 +205,9 @@ retryButton?.addEventListener('click', () => {
 ## 5. 接入要求与排错
 
 - 宿主页面必须是 HTTPS（本地开发可使用 `http://localhost`）。
-- CSP 需要允许 CDN 上的 DaoYuan 脚本，以及对应 DaoYuan origin 的 `/embed/applause` iframe。
+- CSP 需要允许 CDN 上的 DaoYuan WIKI 脚本，以及对应 DaoYuan WIKI origin 的 `/embed/applause` iframe。
 - 浏览器需要支持 Popover/top layer；不支持时组件报告 `unsupported-top-layer`，不会退回到容易被父级裁剪的 fixed iframe。
-- 宿主页不能读取 DaoYuan cookie、OAuth grant、session key 或账户标识。
+- 宿主页不能读取 DaoYuan WIKI cookie、OAuth grant、session key 或账户标识。
 
 常见错误：
 
