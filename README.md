@@ -34,7 +34,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 `pnpm build` 首先运行 `validate:runtime-env`，随后依次执行 agent-friendly 配置、Redis Lua、Catalog version validator、Catalog 数据、widget/script 与 Next.js build 校验。缺少或非法配置会在生成可部署产物前失败；错误只报告配置类别和变量名，不回显值。
 
-普通 `pnpm build` 只校验 Redis 配置，不连接或写入 Redis。Vercel Preview 与 Production 统一运行 `pnpm build:deploy`：先通过 UUID namespace 隔离的 `pnpm test:redis:provider`，再执行普通 build。`test`、`typecheck`、`lint`、独立 `build:data` 和 `build:script` 不要求 production secret。
+普通 `pnpm build` 只校验 Redis 配置，不连接或写入 Redis，Vercel Preview 与 Production 也直接运行该命令。`pnpm test:redis:provider` 保留为显式的发布前验证，只应在配置了隔离测试 Redis 凭据的 CI 或人工检查中运行。`test`、`typecheck`、`lint`、独立 `build:data` 和 `build:script` 不要求 production secret。
 
 本地开发仍可使用 `.env.development.local` 配合 `vercel dev`。完整本地 build 使用 Next.js production env 文件语义；不要假定 development-only env 文件会被 `pnpm build` 自动读取，也不要提交任何真实 `.env*` 值。
 

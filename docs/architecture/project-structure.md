@@ -409,12 +409,12 @@ src/platform/redis/
 
 Retry、deadline、telemetry、auto-pipelining、Redis command 编码和 provider reply decoding 属于 platform adapter；业务 payload 的序列化格式、schema 和兼容解析属于业务 Repository。Composition root 按模块注入现有 transport 策略；统一 adapter 不等于统一超时或重试政策。
 
-### Redis provider 部署门禁
+### Redis provider 发布前门禁
 
 - 普通 `pnpm build` 必须严格校验 Redis 配置，但不得写 Redis。
-- `pnpm test:redis:provider` 使用当前目标环境的 Redis 凭据，对 Platform 原子能力及 Applause、Sharing、Embed Grant Repository contract 做真实 provider 验证。
+- `pnpm test:redis:provider` 使用隔离测试 Redis 凭据，对 Platform 原子能力及 Applause、Sharing、Embed Grant Repository contract 做真实 provider 验证。
 - 每次测试只能写不可预测的 `{module}:provider-test:{uuid}` namespace，并在 `finally`/`afterAll` 精确删除及验证本次 keys；禁止通配删除、`SCAN` 清理和 `FLUSHDB`。
-- `pnpm build:deploy` 必须先通过 provider test，再执行普通 build；Vercel Preview 与 Production build command 都调用该命令，因此分别验证各自目标环境，且不能以缺少 Redis 环境为由豁免。
+- Vercel Preview 与 Production build command 直接运行无 Redis 写入的 `pnpm build`。Provider test 由独立 CI job 或人工发布前检查显式执行，不得隐式使用部署目标的运行时 Redis。
 - 本地 test 命令使用与 runtime env gate 一致且容忍约定 env 文件不存在的加载器，`process.env` 优先；不得无条件读取单一 `.env.local`。
 
 业务模块定义 Repository port、keyspace、解析和 Redis adapter：

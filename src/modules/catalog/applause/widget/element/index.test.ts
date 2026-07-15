@@ -17,6 +17,10 @@ import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
 } from '@/modules/catalog/versioning';
+import {
+  getApplauseSurfaceRuntime,
+  type DaoyuanApplauseElementPort,
+} from '../runtime';
 
 configureDaoyuanApplauseVersionPolicy({
   defaultVersion: DEFAULT_VERSION_KEY,
@@ -354,7 +358,69 @@ describe('daoyuan applause V2 web component', () => {
     dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
     expect(element.dataset.state).toBe('ready');
   });
+
+  it('releases an active owner when its iframe window is destroyed', () => {
+    const runtime = getApplauseSurfaceRuntime(window)?.runtime;
+    if (!runtime) throw new Error('Expected shared applause runtime.');
+    let ownerWindow: Window | null = window;
+    const owner = fakeRuntimeElement('destroyed-owner', () => ownerWindow);
+    const contender = fakeRuntimeElement('live-contender', () => window);
+
+    try {
+      runtime.register(owner);
+      runtime.beginGesture(owner, { kind: 'key-start', key: 'Enter', elapsedMs: 0 });
+      ownerWindow = null;
+
+      runtime.register(contender);
+
+      expect(contender.hasAttribute('data-runtime-blocked')).toBe(false);
+    } finally {
+      ownerWindow = window;
+      runtime.unregister(owner);
+      runtime.unregister(contender);
+    }
+  });
 });
+
+function fakeRuntimeElement(
+  ownerId: string,
+  defaultView: () => Window | null,
+): DaoyuanApplauseElementPort {
+  const attributes = new Set<string>();
+  let revision = 0;
+  return {
+    ownerId,
+    get revision() {
+      return revision;
+    },
+    ownerDocument: {
+      get defaultView() {
+        return defaultView();
+      },
+    },
+    beginInteractionRevision: () => {
+      revision += 1;
+      return revision;
+    },
+    getAnchor: () => ({ height: 1, left: 0, top: 0, width: 1 }),
+    getConfig: () => ({ characterId: 2, label: '点赞', version: DEFAULT_VERSION_KEY }),
+    hasAttribute: (name: string) => attributes.has(name),
+    isInteractionDisabled: () => false,
+    receiveRuntimeMessage: () => undefined,
+    receiveRuntimeState: () => undefined,
+    removeAttribute: (name: string) => {
+      attributes.delete(name);
+    },
+    reportError: () => undefined,
+    restoreFocus: () => undefined,
+    toggleAttribute: (name: string, force?: boolean) => {
+      const enabled = force ?? !attributes.has(name);
+      if (enabled) attributes.add(name);
+      else attributes.delete(name);
+      return enabled;
+    },
+  } as unknown as DaoyuanApplauseElementPort;
+}
 
 function getElement(): HTMLElement {
   const element = document.querySelector<HTMLElement>(DAOYUAN_APPLAUSE_TAG);
