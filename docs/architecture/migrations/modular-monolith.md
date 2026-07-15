@@ -185,6 +185,18 @@
 
 运行 scene/modal/widget targeted tests，然后执行 `Core → Artifact → Browser`。Browser 只 smoke test Gallery、standalone detail、modal、embed 和两个 Widget fixture。最后执行一次 `git diff --check`。
 
+### 完成记录（2026-07-15）
+
+- 场景所有权已按既定边界落地：Gallery、Preferences、Changelog、Character Detail、Modal、Publishing 与 Sharing modal-opening 均通过公开 entry 协作；共享 UI 进入 `shared/ui`，Next parallel/intercepted route 只保留 delivery/composition adapter，8 个 route-to-route legacy ratchet 已清零。
+- Modal 统一拥有 Character/Lore renderer、history、focus、gesture、loading、route session 与 embed surface；Gallery、Changelog、Sharing 只注入各自 modal-opening adapter。Standalone Character Detail 保持独立 canonical composition，embed 直接复用 Modal，不经过 Character Detail。
+- Terms 与 Applause Widget 已迁入各自 `catalog/*/widget`；通用 accessible parent discovery/module injection 进入 `platform/embedded`，SillyTavern bridge 留在 Terms。Applause 通过通用 predicate 保持 `#chat` surface owner 与跨源 fail-closed 行为，不依赖 Terms helper。
+- 新增独立 `tsconfig.widget.json`；Widget 根目录不直接导入 React、Next、Node 或 Markdown TSX，Versioning policy 仅由 `scripts/catalog/*` build composition 注入。六个 bundle、manifest、CDN 文件名、global API、自定义元素、事件、protocol v2 与 JS-Slash-Runner 动态注入契约保持基线一致。
+- 历史 streaming perf 比较会按每个 checkout 独立探测 modular/legacy Widget entry，不会用当前工作树路径破坏 `origin/main` 或旧 HEAD 基线。
+- Targeted：Scene/App Jest 71 suites、526 tests 通过；Widget/Platform Jest 23 suites、254 tests 通过；Applause nested-surface Playwright 1 test 通过。Widget 独立 TypeScript、build/publish/release/architecture contract 定向验证均通过。
+- Core 全部通过；模块边界扫描 1,585 个生产源码/资源，legacy ratchet 为 0。完整 `pnpm build` 生成 11,814 个静态页面，独立临时 Next/Catalog/Widget 构建的六份架构基线全部匹配且未更新快照；12 个构建产生的纯 `generatedAt` 噪声已恢复。
+- Browser 验收通过 Gallery、Character Modal 关闭/history、Standalone Character Detail、Lore embed、Terms fixture 与 Applause fixture；全部目标为 200，无 console error、4xx/5xx 或加载失败。Applause 两个元素均进入 `ready`，网络仅有只读 weekly ranking GET，未发送 applause POST 或执行 Redis 写操作。
+- 已迁移生产源与当前构建消费者不再使用旧 `components`、`domain`、`navigation` 或顶层 `widget` 路径；仅 streaming perf 为识别未迁移历史 checkout 保留两条 legacy entry 字符串。`git diff --check` 通过。本轮停在 Milestone 3 出口，CSS 所有权拆分、完整 boundary enforcement 与最终验收仍留在 Milestone 4。
+
 ## 6. Milestone 4：机械清理与最终验收
 
 ### 交付

@@ -3,10 +3,13 @@
 import { useDeferredValue, useMemo } from 'react';
 import { displayFortuneName } from '@/modules/catalog/fortune/domain';
 import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '@/modules/catalog/search';
-import { CatalogMobileToolbar, CatalogStickyPanel } from './CatalogSearchControls';
-import { Badge } from './ui/badge';
-import { Button } from './ui/button';
-import { SheetClose } from './ui/sheet';
+import {
+  Badge,
+  Button,
+  CatalogMobileToolbar,
+  CatalogStickyPanel,
+  SheetClose,
+} from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';

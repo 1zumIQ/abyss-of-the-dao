@@ -10,7 +10,7 @@ jest.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
-jest.mock('../../../../../../components/LoreModalShell', () => ({
+jest.mock('@/modules/catalog/modal/ui', () => ({
   LoreModalShell: ({ entry, surface }: { entry: { title: string }; surface: string }) => (
     <div data-testid="lore-modal" data-surface={surface}>
       {entry.title}
@@ -18,7 +18,7 @@ jest.mock('../../../../../../components/LoreModalShell', () => ({
   ),
 }));
 
-jest.mock('../../../../../../components/EmbedModalBridge', () => ({
+jest.mock('@/modules/catalog/modal/embed/client', () => ({
   EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
     <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
       {children}

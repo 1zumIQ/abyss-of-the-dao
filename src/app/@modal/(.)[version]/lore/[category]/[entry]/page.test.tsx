@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { ModalInteractionProvider } from '../../../../../../components/ModalInteractionProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import ModalLorePage, { generateStaticParams } from './page';
 
 const notFoundMock = jest.fn(() => {
@@ -43,7 +43,7 @@ describe('intercepted lore modal route', () => {
     const source = readFileSync(join(root, 'src/app/@modal/(.)[version]/lore/[category]/[entry]/page.tsx'), 'utf8');
 
     expect(source).toContain('generateStaticParams');
-    expect(source).toContain('getLoreEntryRouteData');
+    expect(source).toContain('resolveModalLorePage');
     expect(source).not.toContain('searchParams');
     expect(source).not.toContain('shareLanding');
     expect(source).not.toContain('characterSequenceEntries');

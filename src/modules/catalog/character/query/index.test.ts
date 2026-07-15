@@ -7,6 +7,7 @@ import {
   getCharacterByCanonicalName,
   getCharacterById,
   getCharacterNavigationEntries,
+  getCharacterRouteContext,
   getCharacterVersionAvailability,
   getVersionDataset,
   resolveCharacterRouteName,
@@ -94,5 +95,17 @@ describe('character query', () => {
       name: '林若悠',
       aliases: expect.arrayContaining(['玉灵宫圣女']),
     }));
+  });
+
+  it('composes the character-owned route context for scene projections', async () => {
+    await expect(getCharacterRouteContext('v51', '玉灵宫圣女')).resolves.toMatchObject({
+      canonicalName: '林若悠',
+      matchedBy: 'alias',
+      versionsWithCharacter: expect.arrayContaining(['v51']),
+      charactersForNavigation: expect.arrayContaining([
+        expect.objectContaining({ name: '林若悠' }),
+      ]),
+    });
+    await expect(getCharacterRouteContext('v51', '不存在的人物')).resolves.toBeNull();
   });
 });

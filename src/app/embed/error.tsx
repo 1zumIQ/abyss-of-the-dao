@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
-import { EmbedCloseSurface } from '../../components/EmbedCloseSurface';
-import { EmbedModalBridge } from '../../components/EmbedModalBridge';
+import {
+  EmbedCloseSurface,
+  EmbedModalBridge,
+} from '@/modules/catalog/modal/embed/client';
 
 export default function EmbedError({
   error,

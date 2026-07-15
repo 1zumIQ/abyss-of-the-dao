@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey } from '@/modules/catalog/versioning';
 import { loreEntryPath } from '@/modules/catalog/lore/routes';
-import { getLoreEntryRouteData } from '../../../../server/lore-data';
+import { getLoreEntryData } from '@/modules/catalog/lore/query';
 
 type VersionLoreCatchAllPageParams = {
   version: string;
@@ -21,7 +21,7 @@ export default async function VersionLoreCatchAllPage({
 
   const [rawCategory, ...entrySegments] = catchAll;
   const rawEntry = entrySegments.join('/');
-  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  const data = await getLoreEntryData(version, rawCategory, rawEntry);
   if (!data) notFound();
 
   redirect(loreEntryPath(version, data.entry));

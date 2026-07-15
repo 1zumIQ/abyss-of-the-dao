@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '../../../../../components/ModalInteractionProvider';
-import { UserPreferencesProvider } from '../../../../../components/UserPreferencesProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import ModalCharacterPage, { generateStaticParams } from './page';
 
 const redirectMock = jest.fn((path: string) => {

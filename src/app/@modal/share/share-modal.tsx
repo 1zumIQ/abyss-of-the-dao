@@ -1,7 +1,7 @@
-import { CharacterModalShell, MissingCharacterModalShell } from '../../../components/CharacterModalShell';
-import { getModalCharacterRouteData } from '../../../server/character-data';
+import { CharacterModalShell, MissingCharacterModalShell } from '@/modules/catalog/modal/ui';
+import { getModalCharacterRouteData } from '@/modules/catalog/modal/server';
 import type { ReadyShareLanding } from '@/modules/catalog/sharing/server';
-import { ShareLandingInteractionInitializer } from '../../share/share-landing-interaction';
+import { ShareLandingInteractionInitializer } from '@/modules/catalog/sharing/modal-opening';
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {
   const routeData = await getModalCharacterRouteData(result.version, result.character.name);
@@ -22,21 +22,19 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
 
   if (routeData.kind === 'missing-in-version') {
     return (
-      <>
-        <ShareLandingInteractionInitializer state={interactionState} />
+      <ShareLandingInteractionInitializer state={interactionState}>
         <MissingCharacterModalShell
           name={routeData.canonicalName}
           version={result.version}
           availableVersions={routeData.versionsWithCharacter}
           surface="default"
         />
-      </>
+      </ShareLandingInteractionInitializer>
     );
   }
 
   return (
-    <>
-      <ShareLandingInteractionInitializer state={interactionState} />
+    <ShareLandingInteractionInitializer state={interactionState}>
       <CharacterModalShell
         character={routeData.character}
         version={result.version}
@@ -46,6 +44,6 @@ export async function ShareLandingModal({ result }: { result: ReadyShareLanding 
         initialImageSize={routeData.character.imageSize}
         surface="default"
       />
-    </>
+    </ShareLandingInteractionInitializer>
   );
 }

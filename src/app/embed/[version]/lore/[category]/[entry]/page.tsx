@@ -1,10 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
-import { EmbedModalBridge } from '../../../../../../components/EmbedModalBridge';
-import { LoreModalShell } from '../../../../../../components/LoreModalShell';
+import { EMBED_MODAL_ROUTE_ADAPTER, EmbedModalBridge } from '@/modules/catalog/modal/embed/client';
+import { LoreModalShell } from '@/modules/catalog/modal/ui';
 import { normalizeVersionKey } from '@/modules/catalog/versioning';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@/modules/catalog/lore/routes';
 import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
-import { getAllKnownLoreCharacterLinks, getLoreEntryRouteData } from '../../../../../../server/lore-data';
+import { getModalLoreRouteData } from '@/modules/catalog/modal/server';
 
 type LoreEmbedPageParams = {
   version: string;
@@ -25,11 +25,11 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  const data = await getModalLoreRouteData(version, rawCategory, rawEntry);
   if (!data) notFound();
 
   const canonicalPath = loreEntryPath(version, data.entry);
-  if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
+  if (!isCanonicalLoreCategory(rawCategory, data.entry.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
     redirect(`/embed${canonicalPath}` as `/embed/${string}`);
   }
 
@@ -38,9 +38,10 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
       <LoreModalShell
         version={version}
         entry={data.entry}
-        loreEntries={data.entries}
-        characterLinks={await getAllKnownLoreCharacterLinks()}
+        loreEntries={data.loreEntries}
+        characterLinks={data.characterLinks}
         surface="embed"
+        routeAdapter={EMBED_MODAL_ROUTE_ADAPTER}
       />
     </EmbedModalBridge>
   );

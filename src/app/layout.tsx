@@ -2,17 +2,17 @@ import type { Metadata, Viewport } from 'next';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '../components/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '../components/RouteModalCoordinator';
-import { RuntimeChrome } from '../components/RuntimeChrome';
-import { UserPreferencesProvider } from '../components/UserPreferencesProvider';
-import { ToastProvider } from '../components/ToastProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
+import { RuntimeChrome } from '@/modules/catalog/preferences/ui';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 import '../styles.css';
 
-import { resolveMetadataBaseUrl } from '../config/site';
-export { resolveMetadataBaseUrl };
+import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
+export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBaseUrl(),

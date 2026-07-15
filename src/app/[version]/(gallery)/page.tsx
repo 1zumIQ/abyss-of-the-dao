@@ -1,32 +1,13 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '@/modules/catalog/versioning';
-import { getVersionDataset } from '@/modules/catalog/character/query';
-import { GalleryClient } from '../../../components/GalleryClient';
-import { GalleryLoadingState } from '../../../components/LoadingViews';
+import { PUBLISHED_VERSION_KEYS, normalizeVersionKey } from '@/modules/catalog/versioning';
+import { VersionGallery } from '@/app/composition/VersionGallery';
+import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';
 
 export const dynamicParams = false;
 
 export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
-}
-
-export async function VersionGallery({
-  version,
-  initialShareToastMessage,
-}: {
-  version: VersionKey;
-  initialShareToastMessage?: string;
-}) {
-  const data = await getVersionDataset(version);
-
-  return (
-    <GalleryClient
-      initialData={data}
-      initialVersion={version}
-      initialShareToastMessage={initialShareToastMessage}
-    />
-  );
 }
 
 export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {

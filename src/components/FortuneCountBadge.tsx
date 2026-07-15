@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge } from './ui/badge';
+import { Badge } from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 
 export function FortuneCountBadge() {

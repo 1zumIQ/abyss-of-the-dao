@@ -2,9 +2,10 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
-import { UserPreferencesProvider } from '../../../../../../components/UserPreferencesProvider';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import ChangelogModalCharacterPage, { generateStaticParams } from './page';
-import { ModalInteractionProvider } from '../../../../../../components/ModalInteractionProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 
 const replaceMock = jest.fn();
 const pushMock = jest.fn();
@@ -52,6 +53,7 @@ describe('changelog intercepted character modal route', () => {
               variant: 'changelog',
               closeToPath: '/changelog',
               closeStrategy: 'history-first',
+              resolveRoute: resolveChangelogModalRoute,
               characterSequenceEntries: [
                 { version: 'v51', name: '许千寻' },
                 { version: 'v50', name: '璃宫花火' },

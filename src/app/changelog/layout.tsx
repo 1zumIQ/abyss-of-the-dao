@@ -1,15 +1,9 @@
-import { Badge } from '@/components/ui/badge';
-import { WikiRouteHeader } from '../../components/WikiRouteHeader';
-import {
-  DEFAULT_VERSION_KEY,
-  PUBLISHED_VERSION_KEYS,
-} from '@/modules/catalog/versioning';
-import { loadCatalogChangelog } from '@/modules/catalog/data/server';
-import type { ChangelogItem } from '@/components/ChangelogTimeline';
+import { Badge } from '@/shared/ui';
+import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
+import { getChangelogNavigationItems } from '@/modules/catalog/changelog/server';
+import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 
-const changelogData = loadCatalogChangelog().filter(({ version }) => (
-  PUBLISHED_VERSION_KEYS.some((publishedVersion) => publishedVersion === version)
-)) as ChangelogItem[];
+const changelogNavigationItems = getChangelogNavigationItems();
 
 export default function ChangelogLayout({
   children,
@@ -54,7 +48,7 @@ export default function ChangelogLayout({
                 <div className="c-changelog__sidebar-inner">
                   <span className="c-changelog__sidebar-title">版本目录</span>
                   <nav className="c-changelog__nav-list">
-                    {changelogData.map((item) => (
+                    {changelogNavigationItems.map((item) => (
                       <a
                         key={item.version}
                         href={`#version-${item.version}`}

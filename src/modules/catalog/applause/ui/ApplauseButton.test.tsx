@@ -12,7 +12,7 @@ import {
   type ApplauseTriggerRenderState,
 } from './ApplauseButton';
 import { ApplauseProvider } from '../client/ApplauseProvider';
-import { ToastProvider, useToast } from '@/components/ToastProvider';
+import { ToastProvider, useToast } from '@/shared/ui';
 import type { ApplauseGestureController } from './useApplauseLongPress';
 
 /** Pending forever so accidental ranking reads (if any) do not flip character readState. */

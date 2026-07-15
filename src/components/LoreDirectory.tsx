@@ -14,11 +14,15 @@ import {
 } from '@/modules/catalog/lore/routes';
 import { filterLoreGroups } from '../domain/filterLore';
 import { normalizeSearchQuery } from '@/modules/catalog/search';
-import { CatalogMobileToolbar, CatalogSearchField, CatalogStickyPanel } from './CatalogSearchControls';
-import { IntentPrefetchLink } from './IntentPrefetchLink';
-import { Badge } from './ui/badge';
-import { Button } from './ui/button';
-import { SheetClose } from './ui/sheet';
+import {
+  Badge,
+  Button,
+  CatalogMobileToolbar,
+  CatalogSearchField,
+  CatalogStickyPanel,
+  IntentPrefetchLink,
+  SheetClose,
+} from '@/shared/ui';
 
 type LoreDirectoryProps = {
   version: VersionKey;

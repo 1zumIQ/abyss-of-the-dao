@@ -1,0 +1,42 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createEmbedCloseMessage } from '@/modules/catalog/modal/embed/protocol';
+import {
+  EmbedCloseSurface,
+} from './index';
+import { EmbedWikiLink } from '@/modules/catalog/modal/ui';
+
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+
+describe('embed modal surfaces', () => {
+  afterEach(() => {
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
+  });
+
+  it('posts the locked close message from the close surface', async () => {
+    const user = userEvent.setup();
+    const postMessage = jest.fn();
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage } as unknown as Window,
+    });
+
+    render(<EmbedCloseSurface title="未找到嵌入内容" description="宿主页面仍可继续浏览。" />);
+    await user.click(screen.getByRole('button', { name: '关闭嵌入窗口' }));
+
+    expect(postMessage).toHaveBeenCalledWith(createEmbedCloseMessage(), '*');
+  });
+
+  it('renders the external wiki link contract', () => {
+    render(<EmbedWikiLink href="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0" />);
+
+    expect(screen.getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute(
+      'href',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    );
+    expect(screen.getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+});

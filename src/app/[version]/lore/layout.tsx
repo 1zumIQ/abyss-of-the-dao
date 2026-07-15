@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
 import { LoreCatalogShell } from '../../../components/LoreCatalogShell';
-import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
+import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { normalizeVersionKey } from '@/modules/catalog/versioning';
-import { getLoreIndexRouteData } from '../../../server/lore-data';
+import { getLoreIndexData } from '@/modules/catalog/lore/query';
 
 export default async function LoreRoutesLayout({
   children,
@@ -15,7 +15,7 @@ export default async function LoreRoutesLayout({
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getLoreIndexRouteData(version);
+  const data = await getLoreIndexData(version);
 
   return (
     <>

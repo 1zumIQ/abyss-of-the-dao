@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '../../../components/ModalInteractionProvider';
-import { UserPreferencesProvider } from '../../../components/UserPreferencesProvider';
-import { ToastProvider } from '../../../components/ToastProvider';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { GalleryClientProvider } from '@/modules/catalog/gallery/client';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { loreIndexPath } from '@/modules/catalog/lore/routes';
+import { ToastProvider } from '@/shared/ui';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 
@@ -33,7 +36,14 @@ function renderSharePage(node: React.ReactNode) {
       <NuqsAdapter>
         <UserPreferencesProvider initialVersion="v51">
           <ModalInteractionProvider>
-            {node}
+            <GalleryClientProvider dependencies={{
+              openSettings: jest.fn(),
+              consumePendingModalTarget: () => undefined,
+              resolveFortuneIndexPath: fortuneIndexPath,
+              resolveLoreIndexPath: loreIndexPath,
+            }}>
+              {node}
+            </GalleryClientProvider>
           </ModalInteractionProvider>
         </UserPreferencesProvider>
       </NuqsAdapter>

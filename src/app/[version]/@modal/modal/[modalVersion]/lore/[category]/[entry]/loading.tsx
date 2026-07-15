@@ -1,1 +1,5 @@
-export { default } from '../../../../../../../@modal/(.)[version]/lore/[category]/[entry]/loading';
+import { LoreModalLoadingState } from '@/modules/catalog/modal/loading';
+
+export default function BackgroundLoreModalLoading() {
+  return <LoreModalLoadingState />;
+}

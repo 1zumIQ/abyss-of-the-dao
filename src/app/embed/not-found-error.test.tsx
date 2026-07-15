@@ -2,16 +2,31 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EmbedError from './error';
 import EmbedNotFound from './not-found';
-import { postEmbedClose } from '../../components/EmbedModalBridge';
+import { postEmbedClose } from '@/modules/catalog/modal/embed/client';
 
-jest.mock('../../components/EmbedModalBridge', () => ({
-  EmbedModalBridge: ({ children, canonicalPath }: { children: React.ReactNode; canonicalPath: string }) => (
-    <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
-      {children}
-    </div>
-  ),
-  postEmbedClose: jest.fn(),
-}));
+jest.mock('@/modules/catalog/modal/embed/client', () => {
+  const postEmbedClose = jest.fn();
+  return {
+    EmbedCloseSurface: ({
+      title,
+      description,
+    }: {
+      title: string;
+      description: string;
+    }) => (
+      <button type="button" aria-label="关闭嵌入窗口" onClick={postEmbedClose}>
+        <span>{title}</span>
+        <span>{description}</span>
+      </button>
+    ),
+    EmbedModalBridge: ({ children, canonicalPath }: { children: React.ReactNode; canonicalPath: string }) => (
+      <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
+        {children}
+      </div>
+    ),
+    postEmbedClose,
+  };
+});
 
 describe('embed route error states', () => {
   beforeEach(() => {

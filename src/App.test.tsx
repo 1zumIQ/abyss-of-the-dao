@@ -2,19 +2,27 @@ import { fireEvent, render, screen, waitFor, within, act } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { stubGlobal, unstubAllGlobals } from '#test/helpers';
-import { GalleryClient } from './components/GalleryClient';
-import { ModalInteractionProvider, useModalInteraction } from './components/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from './components/RouteModalCoordinator';
-import { UserPreferencesProvider } from './components/UserPreferencesProvider';
-import { ToastProvider } from './components/ToastProvider';
+import {
+  GalleryClient,
+  GalleryClientProvider,
+} from '@/modules/catalog/gallery/client';
+import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ToastProvider } from '@/shared/ui';
 import type {
   CharacterData,
   CharacterRecord,
 } from '@/modules/catalog/character/domain';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
 import type { VersionKey } from '@/modules/catalog/versioning';
-import { writeShareModalPendingTarget } from './navigation/shareModalNavigation';
-import { resetPrefetchedRoutes } from './navigation/prefetch';
+import {
+  consumeShareModalPendingTarget,
+  writeShareModalPendingTarget,
+} from '@/modules/catalog/sharing/modal-opening';
+import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
+import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { loreIndexPath } from '@/modules/catalog/lore/routes';
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -111,11 +119,18 @@ function renderGallery(options: {
         <UserPreferencesProvider initialVersion={initialVersion}>
           <ModalInteractionProvider>
             <RouteModalCoordinatorProvider>
-              <GalleryClient
-                initialData={options.initialData ?? mockData}
-                initialVersion={initialVersion}
-                initialShareToastMessage={options.initialShareToastMessage}
-              />
+              <GalleryClientProvider dependencies={{
+                openSettings: jest.fn(),
+                consumePendingModalTarget: consumeShareModalPendingTarget,
+                resolveFortuneIndexPath: fortuneIndexPath,
+                resolveLoreIndexPath: loreIndexPath,
+              }}>
+                <GalleryClient
+                  initialData={options.initialData ?? mockData}
+                  initialVersion={initialVersion}
+                  initialShareToastMessage={options.initialShareToastMessage}
+                />
+              </GalleryClientProvider>
               {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
             </RouteModalCoordinatorProvider>
           </ModalInteractionProvider>

@@ -32,6 +32,11 @@ export type CharacterVersionAvailability = {
   versions: VersionKey[];
 };
 
+export type CharacterRouteContext = CharacterRouteResolution & {
+  versionsWithCharacter: VersionKey[];
+  charactersForNavigation: CharacterNavigationEntry[];
+};
+
 type CharacterRouteParamOptions = {
   includeAliases?: boolean;
 };
@@ -113,6 +118,26 @@ export async function resolveCharacterRouteName(
     character: file.character,
     canonicalName: file.character.name,
     matchedBy: file.character.name === decodedName ? 'name' : 'alias',
+  };
+}
+
+export async function getCharacterRouteContext(
+  versionValue: unknown,
+  rawName: string,
+): Promise<CharacterRouteContext | null> {
+  const resolution = await resolveCharacterRouteName(versionValue, rawName);
+  if (!resolution) return null;
+
+  const [availability, charactersForNavigation] = await Promise.all([
+    getCharacterVersionAvailability(resolution.canonicalName),
+    getCharacterNavigationEntries(versionValue),
+  ]);
+  if (!availability) return null;
+
+  return {
+    ...resolution,
+    versionsWithCharacter: availability.versions,
+    charactersForNavigation,
   };
 }
 

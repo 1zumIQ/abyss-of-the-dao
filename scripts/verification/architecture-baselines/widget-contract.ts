@@ -14,7 +14,7 @@ import {
   isDaoyuanEmbedMessage,
   isIframeToParentEmbedMessage,
   isParentToIframeEmbedMessage,
-} from '../../../src/widget/embed-messages';
+} from '@/modules/catalog/modal/embed/protocol';
 import {
   compareCodeUnits,
   listFiles,
@@ -36,16 +36,19 @@ type ParsedSource = {
 };
 
 const SOURCE_PATHS = [
-  'src/widget/daoyuan-applause.ts',
-  'src/widget/daoyuan-term-widget.ts',
-  'src/widget/highlight-dom-attributes.ts',
-  'src/widget/embed-messages.ts',
+  'src/modules/catalog/applause/widget/element/index.ts',
+  'src/modules/catalog/applause/widget/entrypoint/index.ts',
+  'src/modules/catalog/terms/widget/entrypoint/runtime.ts',
+  'src/modules/catalog/terms/widget/highlighting/highlight-dom-attributes.ts',
+  'src/modules/catalog/modal/embed/protocol/embed-messages.ts',
   'src/modules/catalog/applause/protocol/applause-embed-messages.ts',
-  'src/widget/applause-surface-runtime.ts',
-  'src/widget/scan-rules.ts',
-  'src/widget/scan-eligibility.ts',
+  'src/modules/catalog/applause/widget/runtime/index.ts',
+  'src/modules/catalog/terms/widget/highlighting/scan-rules.ts',
+  'src/modules/catalog/terms/widget/adapters/silly-tavern/scan-eligibility.ts',
   'src/modules/catalog/terms/popover/term-popover-element.ts',
   'src/modules/catalog/versioning/policy.ts',
+  'scripts/catalog/terms/widget-runtime-entrypoint.ts',
+  'scripts/catalog/applause/widget-entrypoint.ts',
 ] as const;
 
 export function extractWidgetContractBaseline(
@@ -97,7 +100,7 @@ export function extractWidgetContractBaseline(
         }
       }
     });
-    if (source.pathname.endsWith('daoyuan-applause.ts')) {
+    if (slashPath(source.pathname).endsWith('/applause/widget/element/index.ts')) {
       for (const match of source.text.matchAll(/\bpart\s*=\s*["']([^"']+)["']/g)) {
         for (const part of match[1]!.split(/\s+/).filter(Boolean)) parts.add(part);
       }
@@ -120,12 +123,35 @@ export function extractWidgetContractBaseline(
 
   const embed = sourceNamed(sources, 'embed-messages.ts');
   const applause = sourceNamed(sources, 'applause-embed-messages.ts');
-  const applauseSurface = sourceNamed(sources, 'applause-surface-runtime.ts');
-  const termWidget = sourceNamed(sources, 'daoyuan-term-widget.ts');
-  const scanRules = sourceNamed(sources, 'scan-rules.ts');
-  const scanEligibility = sourceNamed(sources, 'scan-eligibility.ts');
+  const applauseElement = sourceAt(sources, 'src/modules/catalog/applause/widget/element/index.ts');
+  const applauseEntrypoint = sourceAt(
+    sources,
+    'src/modules/catalog/applause/widget/entrypoint/index.ts',
+  );
+  const applauseSurface = sourceAt(sources, 'src/modules/catalog/applause/widget/runtime/index.ts');
+  const termWidget = sourceAt(sources, 'src/modules/catalog/terms/widget/entrypoint/runtime.ts');
+  const scanRules = sourceAt(sources, 'src/modules/catalog/terms/widget/highlighting/scan-rules.ts');
+  const scanEligibility = sourceAt(
+    sources,
+    'src/modules/catalog/terms/widget/adapters/silly-tavern/scan-eligibility.ts',
+  );
   const versions = sourceNamed(sources, 'policy.ts');
-  requirePublishedVersionKeyImport(applauseSurface);
+  const termComposition = sourceAt(sources, 'scripts/catalog/terms/widget-runtime-entrypoint.ts');
+  const applauseComposition = sourceAt(sources, 'scripts/catalog/applause/widget-entrypoint.ts');
+  requireNoVersioningImport(termWidget);
+  requireNoVersioningImport(applauseEntrypoint);
+  requireNoVersioningImport(applauseElement);
+  requireNoVersioningImport(applauseSurface);
+  requireInjectedVersionPolicy(
+    termComposition,
+    'configureTermWidgetRuntime',
+    ['DEFAULT_VERSION_KEY'],
+  );
+  requireInjectedVersionPolicy(
+    applauseComposition,
+    'initializeDaoyuanApplauseWidget',
+    ['DEFAULT_VERSION_KEY', 'normalizeVersionKey'],
+  );
   const actualFiles = listFiles(widgetBuild.channelRoot)
     .map((pathname) => slashPath(path.relative(widgetBuild.channelRoot, pathname)))
     .sort(compareCodeUnits);
@@ -293,6 +319,13 @@ function sourceNamed(sources: ParsedSource[], basename: string): ParsedSource {
   return source;
 }
 
+function sourceAt(sources: ParsedSource[], relativePath: string): ParsedSource {
+  const normalizedSuffix = slashPath(relativePath);
+  const source = sources.find((candidate) => slashPath(candidate.pathname).endsWith(normalizedSuffix));
+  if (!source) throw new Error(`Missing widget contract source ${relativePath}.`);
+  return source;
+}
+
 function requireConstant(source: ParsedSource, name: string): string | number {
   const value = source.constants.get(name);
   if (typeof value !== 'string' && typeof value !== 'number') {
@@ -398,24 +431,48 @@ function isJsonObject(value: JsonValue): value is { [key: string]: JsonValue } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function requirePublishedVersionKeyImport(source: ParsedSource): void {
-  const importsPublishedVersion = source.sourceFile.statements.some((statement) => {
+function requireNoVersioningImport(source: ParsedSource): void {
+  const importsVersioning = source.sourceFile.statements.some((statement) => (
+    ts.isImportDeclaration(statement)
+    && ts.isStringLiteralLike(statement.moduleSpecifier)
+    && statement.moduleSpecifier.text === '@/modules/catalog/versioning'
+  ));
+  if (importsVersioning) {
+    throw new Error(`${slashPath(source.pathname)} must receive version policy through composition.`);
+  }
+}
+
+function requireInjectedVersionPolicy(
+  source: ParsedSource,
+  initializerName: string,
+  requiredVersioningImports: readonly string[],
+): void {
+  const importedVersioningNames = new Set<string>();
+  for (const statement of source.sourceFile.statements) {
     if (
       !ts.isImportDeclaration(statement)
       || !ts.isStringLiteralLike(statement.moduleSpecifier)
       || statement.moduleSpecifier.text !== '@/modules/catalog/versioning'
       || !statement.importClause?.namedBindings
       || !ts.isNamedImports(statement.importClause.namedBindings)
-    ) return false;
+    ) continue;
 
-    return statement.importClause.namedBindings.elements.some((element) => (
-      (statement.importClause?.isTypeOnly || element.isTypeOnly)
-      && element.propertyName?.text === 'PublishedVersionKey'
-      && element.name.text === 'VersionKey'
-    ));
+    for (const element of statement.importClause.namedBindings.elements) {
+      importedVersioningNames.add(element.propertyName?.text ?? element.name.text);
+    }
+  }
+
+  const missingImports = requiredVersioningImports.filter((name) => !importedVersioningNames.has(name));
+  let invokesInitializer = false;
+  visit(source.sourceFile, (node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      invokesInitializer ||= node.expression.text === initializerName;
+    }
   });
-  if (!importsPublishedVersion) {
-    throw new Error(`${path.basename(source.pathname)} must bind VersionKey to Policy PublishedVersionKey.`);
+  if (missingImports.length > 0 || !invokesInitializer) {
+    throw new Error(
+      `${slashPath(source.pathname)} must inject Catalog version policy through ${initializerName}.`,
+    );
   }
 }
 

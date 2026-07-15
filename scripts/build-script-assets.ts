@@ -189,12 +189,12 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   if (options.bundleWidget !== false) {
     const build = options.bundleBuilder ?? (await import('esbuild')).build;
     const bundles = [
-      ['src/widget/daoyuan-term-widget.ts', paths.runtimeBundle, false],
-      ['src/widget/daoyuan-term-widget.ts', paths.runtimeMinBundle, true],
-      ['src/widget/daoyuan-term-widget-loader.ts', paths.loaderBundle, false],
-      ['src/widget/daoyuan-term-widget-loader.ts', paths.loaderMinBundle, true],
-      ['src/widget/daoyuan-applause.ts', paths.applauseBundle, false],
-      ['src/widget/daoyuan-applause.ts', paths.applauseMinBundle, true],
+      ['scripts/catalog/terms/widget-runtime-entrypoint.ts', paths.runtimeBundle, false],
+      ['scripts/catalog/terms/widget-runtime-entrypoint.ts', paths.runtimeMinBundle, true],
+      ['src/modules/catalog/terms/widget/entrypoint/loader.ts', paths.loaderBundle, false],
+      ['src/modules/catalog/terms/widget/entrypoint/loader.ts', paths.loaderMinBundle, true],
+      ['scripts/catalog/applause/widget-entrypoint.ts', paths.applauseBundle, false],
+      ['scripts/catalog/applause/widget-entrypoint.ts', paths.applauseMinBundle, true],
     ] as const;
     for (const [entryPoint, outfile, minify] of bundles) {
       await buildWidgetBundle(build, entryPoint, outfile, minify);

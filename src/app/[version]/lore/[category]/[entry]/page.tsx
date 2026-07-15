@@ -5,9 +5,12 @@ import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versionin
 import { LoreEntryPage } from '../../../../../components/LorePages';
 import { markdownPlainTextSummary } from '@/shared/lib';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@/modules/catalog/lore/routes';
-import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
-import { absoluteAgentUrl, loreMarkdownPath } from '../../../../../server/agent-markdown-paths';
-import { getLoreEntryRouteData } from '../../../../../server/lore-data';
+import { getCharacterNavigationEntries } from '@/modules/catalog/character/query';
+import {
+  getAllLoreEntryRouteParams,
+  getLoreEntryData,
+} from '@/modules/catalog/lore/query';
+import { absoluteAgentUrl, loreMarkdownPath } from '@/modules/catalog/publishing/server';
 
 type LoreEntryPageParams = {
   version: string;
@@ -26,7 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
   const version = normalizeVersionKey(rawVersion);
   if (!version) return {};
 
-  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  const data = await getLoreEntryData(version, rawCategory, rawEntry);
   if (!data) return {};
 
   const url = loreEntryPath(version, data.entry);
@@ -57,7 +60,10 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getLoreEntryRouteData(version, rawCategory, rawEntry);
+  const [data, characterLinks] = await Promise.all([
+    getLoreEntryData(version, rawCategory, rawEntry),
+    getCharacterNavigationEntries(version),
+  ]);
   if (!data) notFound();
   if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
     redirect(loreEntryPath(version, data.entry));
@@ -67,7 +73,7 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
     <LoreEntryPage
       version={version}
       entries={data.entries}
-      characterLinks={data.characterLinks}
+      characterLinks={characterLinks.map(({ name, aliases }) => ({ name, aliases }))}
       entry={data.entry}
       previousEntry={data.previousEntry}
       nextEntry={data.nextEntry}

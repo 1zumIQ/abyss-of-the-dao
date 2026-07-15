@@ -1,4 +1,4 @@
-import { __ogLayoutForTest } from '../src/server/og-render';
+import { __ogLayoutForTest } from '../src/modules/catalog/publishing/server/og-render';
 
 type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];
 

@@ -2,7 +2,7 @@ import {
   generateCharacterMarkdownStaticParams,
   handleCharacterMarkdownRoute,
   type CharacterMarkdownParams,
-} from '../../../../../server/agent-markdown-routes';
+} from '@/app/composition/PublishingServerComposition';
 
 export const dynamic = 'force-static';
 

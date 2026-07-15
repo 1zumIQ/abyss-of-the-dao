@@ -6,7 +6,7 @@ import { GET as getNegotiatedLore } from './negotiated/[version]/lore/[category]
 import {
   generateCharacterMarkdownStaticParams,
   generateLoreMarkdownStaticParams,
-} from '../../server/agent-markdown-routes';
+} from '@/app/composition/PublishingServerComposition';
 
 const redirectMock = jest.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);

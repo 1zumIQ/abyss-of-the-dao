@@ -7,7 +7,7 @@ import {
   loadDatasetIndex,
   loadLoreIndex,
 } from '@/modules/catalog/data/server';
-import { resolveMetadataBaseUrl } from '../config/site';
+import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;

@@ -15,14 +15,11 @@ const emptyConfig: ModuleBoundaryConfig = {
 };
 
 describe('module boundary verification', () => {
-  it('keeps the accepted migration debt exact and phase-scoped', () => {
-    expect(moduleBoundaryConfig.ratchetExceptions).toHaveLength(8);
-    expect(moduleBoundaryConfig.ratchetExceptions.every((exception) => (
-      exception.removeByPhase === 6 && exception.reason.length > 0
-    ))).toBe(true);
+  it('has retired the route-import migration debt after Milestone 3', () => {
+    expect(moduleBoundaryConfig.ratchetExceptions).toEqual([]);
   });
 
-  it('registers the Milestone 2 entries and private ownership areas by runtime', () => {
+  it('registers the Milestone 3 entries and private ownership areas by runtime', () => {
     const entries = Object.fromEntries(moduleBoundaryConfig.publicEntries.map((entry) => [
       entry.id,
       entry.runtimeKind,
@@ -53,6 +50,34 @@ describe('module boundary verification', () => {
       'catalog.sharing.client': 'client',
       'catalog.sharing.ui': 'client',
       'catalog.sharing.server': 'server',
+      'catalog.sharing.modal-opening': 'client',
+      'catalog.preferences.domain': 'browser-safe',
+      'catalog.preferences.migration': 'browser-safe',
+      'catalog.preferences.client': 'client',
+      'catalog.preferences.ui': 'client',
+      'catalog.gallery.server': 'server',
+      'catalog.gallery.contracts': 'browser-safe',
+      'catalog.gallery.client': 'client',
+      'catalog.gallery.ui': 'client',
+      'catalog.gallery.modal-opening': 'client',
+      'catalog.character-detail.server': 'server',
+      'catalog.character-detail.ui': 'client',
+      'catalog.modal.contracts': 'browser-safe',
+      'catalog.modal.routes': 'browser-safe',
+      'catalog.modal.client': 'client',
+      'catalog.modal.loading': 'client',
+      'catalog.modal.embed.protocol': 'browser-safe',
+      'catalog.modal.embed.routes': 'browser-safe',
+      'catalog.modal.embed.client': 'client',
+      'catalog.modal.server': 'server',
+      'catalog.modal.ui': 'client',
+      'catalog.changelog.server': 'server',
+      'catalog.changelog.client': 'client',
+      'catalog.changelog.ui': 'client',
+      'catalog.changelog.modal-opening': 'client',
+      'catalog.publishing.server': 'server',
+      'catalog.terms.popover.markdown': 'client',
+      'shared.ui': 'client',
     });
 
     const privateAreas = Object.fromEntries(moduleBoundaryConfig.privateAreas.map((area) => [
@@ -62,6 +87,8 @@ describe('module boundary verification', () => {
     expect(privateAreas).toMatchObject({
       'data.catalog.applause': 'browser-safe',
       'catalog.applause.server.redis.scripts': 'browser-safe',
+      'catalog.changelog.internal': 'browser-safe',
+      'catalog.publishing.assets': 'browser-safe',
     });
 
     const edges = new Set(moduleBoundaryConfig.allowedEntryEdges.map(({ from, to }) => (
@@ -75,6 +102,11 @@ describe('module boundary verification', () => {
       'catalog.applause.server -> auth.server.principal',
       'catalog.applause.server -> platform.redis.server',
       'catalog.sharing.server -> platform.redis.server',
+      'catalog.modal.ui -> catalog.sharing.ui',
+      'catalog.sharing.modal-opening -> catalog.modal.client',
+      'catalog.gallery.modal-opening -> catalog.modal.client',
+      'catalog.changelog.modal-opening -> catalog.modal.client',
+      'catalog.publishing.server -> catalog.sharing.server',
     ]));
     expect([...edges].filter((edge) => edge.startsWith('auth.') && edge.includes('catalog.')))
       .toEqual([]);

@@ -125,6 +125,12 @@ export type BenchmarkRevisionState = {
   workingTreeDirty: boolean;
 };
 
+export type TermWidgetBuildEntries = {
+  layout: 'legacy' | 'modular';
+  loader: string;
+  runtime: string;
+};
+
 /**
  * Keep only source-distinct variants. A clean working tree is equivalent to
  * HEAD, and HEAD can also equal origin/main. When two sources are identical,
@@ -140,6 +146,37 @@ export function resolveBenchmarkVariants(state: BenchmarkRevisionState): Variant
     return state.workingTreeDirty ? [origin, working] : [origin];
   }
   return state.workingTreeDirty ? [origin, head, working] : [origin, working];
+}
+
+/**
+ * Each benchmark ref owns its source layout. During the modular-monolith
+ * migration, historical refs still expose the legacy top-level Widget paths.
+ */
+export function resolveTermWidgetBuildEntries(
+  sourceRoot: string,
+  fileExists: (pathname: string) => boolean = fs.existsSync,
+): TermWidgetBuildEntries {
+  const candidates: readonly TermWidgetBuildEntries[] = [
+    {
+      layout: 'modular',
+      loader: path.join(sourceRoot, 'src/modules/catalog/terms/widget/entrypoint/loader.ts'),
+      runtime: path.join(sourceRoot, 'scripts/catalog/terms/widget-runtime-entrypoint.ts'),
+    },
+    {
+      layout: 'legacy',
+      loader: path.join(sourceRoot, 'src/widget/daoyuan-term-widget-loader.ts'),
+      runtime: path.join(sourceRoot, 'src/widget/daoyuan-term-widget.ts'),
+    },
+  ];
+
+  const resolved = candidates.find(({ loader, runtime }) => (
+    fileExists(loader) && fileExists(runtime)
+  ));
+  if (resolved) return resolved;
+
+  throw new Error(
+    `Unable to resolve a complete term Widget source layout under ${sourceRoot}.`,
+  );
 }
 
 export function parsePositiveInt(flag: string, raw: string | undefined, options: {
@@ -585,24 +622,26 @@ async function buildVariant(
 
   const esbuild = await importEsbuild(sourceRoot);
   const esbuildVersion = esbuild.version ?? 'unknown';
+  const widgetEntries = resolveTermWidgetBuildEntries(sourceRoot);
+  console.log(`[perf] ${variant.label} widget layout: ${widgetEntries.layout}`);
   const entries = [
     {
-      entry: path.join(sourceRoot, 'src/widget/daoyuan-term-widget-loader.ts'),
+      entry: widgetEntries.loader,
       outfile: path.join(outDir, 'daoyuan-term-widget.js'),
       minify: false,
     },
     {
-      entry: path.join(sourceRoot, 'src/widget/daoyuan-term-widget-loader.ts'),
+      entry: widgetEntries.loader,
       outfile: path.join(outDir, 'daoyuan-term-widget.min.js'),
       minify: true,
     },
     {
-      entry: path.join(sourceRoot, 'src/widget/daoyuan-term-widget.ts'),
+      entry: widgetEntries.runtime,
       outfile: path.join(outDir, 'daoyuan-term-widget.runtime.js'),
       minify: false,
     },
     {
-      entry: path.join(sourceRoot, 'src/widget/daoyuan-term-widget.ts'),
+      entry: widgetEntries.runtime,
       outfile: path.join(outDir, 'daoyuan-term-widget.runtime.min.js'),
       minify: true,
     },

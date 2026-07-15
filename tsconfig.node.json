@@ -31,8 +31,15 @@
     "src/platform",
     "src/server",
     "src/shared",
-    "src/types",
-    "src/widget"
+    "src/types"
   ],
-  "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "src/**/*.test.tsx"]
+  "exclude": [
+    "scripts/**/*.test.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/modules/catalog/terms/widget",
+    "src/modules/catalog/applause/widget",
+    "scripts/catalog/terms/widget-runtime-entrypoint.ts",
+    "scripts/catalog/applause/widget-entrypoint.ts"
+  ]
 }

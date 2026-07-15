@@ -4,8 +4,10 @@ import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versionin
 import { LoreCategoryPage } from '../../../../components/LorePages';
 import { markdownPlainTextSummary } from '@/shared/lib';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@/modules/catalog/lore/routes';
-import { getAllLoreCategoryRouteParams } from '@/modules/catalog/lore/query';
-import { getLoreCategoryRouteData } from '../../../../server/lore-data';
+import {
+  getAllLoreCategoryRouteParams,
+  getLoreCategoryData,
+} from '@/modules/catalog/lore/query';
 
 type LoreCategoryPageParams = {
   version: string;
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreCategor
   const version = normalizeVersionKey(rawVersion);
   if (!version) return {};
 
-  const data = await getLoreCategoryRouteData(version, rawCategory);
+  const data = await getLoreCategoryData(version, rawCategory);
   if (!data) return {};
 
   const url = loreCategoryPath(version, data.category);
@@ -50,7 +52,7 @@ export default async function LoreCategoryRoutePage({ params }: { params: Promis
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getLoreCategoryRouteData(version, rawCategory);
+  const data = await getLoreCategoryData(version, rawCategory);
   if (!data) notFound();
   if (!isCanonicalLoreCategory(rawCategory, data.category)) {
     redirect(loreCategoryPath(version, data.category));

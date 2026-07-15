@@ -23,5 +23,10 @@
     "jsx": "react-jsx"
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/modules/catalog/terms/widget",
+    "src/modules/catalog/applause/widget"
+  ]
 }

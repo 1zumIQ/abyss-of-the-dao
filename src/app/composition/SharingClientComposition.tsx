@@ -2,8 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { createShareAction } from '@/app/actions/share';
-import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ToastProvider';
+import { Button, useToast } from '@/shared/ui';
 import {
   SharingClientProvider,
   type SharingClientDependencies,

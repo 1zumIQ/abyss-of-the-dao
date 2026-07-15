@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@/shared/ui';
 import { FortuneCountBadge } from '../../../components/FortuneCountBadge';
 import { FortuneDirectory } from '../../../components/FortuneDirectory';
 import { FortunePageProvider } from '../../../components/FortunePageProvider';
-import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
+import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
 import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 

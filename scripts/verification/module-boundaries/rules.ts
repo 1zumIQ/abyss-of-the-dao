@@ -300,7 +300,6 @@ function inferLegacyRuntimeKind(
 ): ModuleRuntimeKind | null {
   if (sourceNode.directives.has('use client')) return 'client';
   if (sourceNode.directives.has('use server')) return 'server';
-  if (sourcePath.startsWith('src/widget/')) return 'widget';
   if (sourcePath.startsWith('scripts/')) return 'build';
   return null;
 }

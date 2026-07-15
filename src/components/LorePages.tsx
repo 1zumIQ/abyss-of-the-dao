@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@/shared/ui';
 
 import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
 import type { CharacterLinkEntry } from '@/modules/catalog/character/domain';
@@ -15,8 +15,8 @@ import {
   loreEntryPath,
   withLoreSearchQuery,
 } from '@/modules/catalog/lore/routes';
-import { MarkdownSection } from './MarkdownSection';
-import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
+import { MarkdownSection } from '@/modules/catalog/terms/popover/markdown';
+import { buildCharacterTermLinks, buildLoreTermLinks } from '@/modules/catalog/terms/domain';
 import { LoreEntryBottomNavigation } from './LoreSearchNavigation';
 
 type LoreIndexPageProps = {
@@ -206,8 +206,8 @@ export function LoreEntryPage({
   previousEntry,
   nextEntry,
 }: LoreEntryPageProps) {
-  const loreLinks = buildLoreModalTermLinks(version, entries);
-  const characterMarkdownLinks = buildCharacterModalTermLinks(version, characterLinks);
+  const loreLinks = buildLoreTermLinks(version, entries);
+  const characterMarkdownLinks = buildCharacterTermLinks(version, characterLinks);
 
   return (
     <>
