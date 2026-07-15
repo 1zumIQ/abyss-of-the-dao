@@ -28,14 +28,12 @@ import {
   createMarkdownSelectionCopyState,
 } from './markdownSelectionCopy';
 import {
-  type TermPopoverRecord,
-} from './term-popover-element';
-import {
   createTermPopoverOwner,
   navigateDocumentHref,
+  type TermPopoverRecord,
   type TermPopoverOwner,
-} from './TermPopoverHost';
-import { createResolvedTermMatcher, resolveTermCandidates } from '../domain/term-resolution';
+} from '@/modules/catalog/terms/popover';
+import { createResolvedTermMatcher, resolveTermCandidates } from '@/modules/catalog/terms/domain';
 
 export type { MarkdownTermLink } from './markdownTermLinks';
 

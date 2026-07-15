@@ -7,15 +7,17 @@ import {
   hasFemalePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
-} from '../domain/character';
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
+} from '@/modules/catalog/character/domain';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
 import { getShareMessageDisplayText, type ShareLandingPayload } from '../domain/share';
 import { FavoriteButton } from './FavoriteButton';
-import { CharacterGenderSymbol } from './CharacterGenderSymbol';
-import { InfoGrid } from './InfoGrid';
+import {
+  CharacterGenderSymbol,
+  InfoGrid,
+  PortraitVariantToggle,
+} from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from './MarkdownSection';
 import { ModalVersionSelect } from './ModalVersionSelect';
-import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
 import { buildCharacterModalTermLinks } from '../navigation/modalTermLinks';
 

@@ -15,7 +15,7 @@ import { Heart } from 'lucide-react';
 import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '../applause/contracts';
 import type { ApplauseFeedbackPresentation } from '../applause/feedback-presentation';
 import type { ApplauseQuotaSnapshot } from '../applause/quota';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import {
   applauseDisplayEquals,
   formatApplauseAnnouncement,

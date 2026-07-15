@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '../../../../../config/agent-friendly.cjs';
-import { normalizeVersionKey, VERSION_LABELS } from '../../../../../config/versions';
+import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 import { LoreEntryPage } from '../../../../../components/LorePages';
-import { markdownPlainTextSummary } from '../../../../../domain/markdownSummary';
-import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../../../../../domain/loreRoute';
+import { markdownPlainTextSummary } from '@/shared/lib';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@/modules/catalog/lore/routes';
+import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
 import { absoluteAgentUrl, loreMarkdownPath } from '../../../../../server/agent-markdown-paths';
-import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../server/lore-data';
+import { getLoreEntryRouteData } from '../../../../../server/lore-data';
 
 type LoreEntryPageParams = {
   version: string;

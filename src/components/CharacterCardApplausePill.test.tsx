@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ApplauseStore, type ApplauseClientEnvironment } from '../applause/client-store';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import { ApplauseProvider } from './ApplauseProvider';
 import { CharacterCardApplausePill } from './CharacterCardApplausePill';
 
@@ -20,7 +20,7 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
       characterId: character.characterId,
       week: character.characterId === rankedCharacterId ? 10 : 0,
     })),
-    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
       version,
       {
         state: 'ready',

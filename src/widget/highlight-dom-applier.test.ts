@@ -9,7 +9,7 @@ import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { advanceHighlightState, type CommittedTermSpan } from './incremental-highlight-core';
 import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from './term-index';
+import type { TermIndex } from '@/modules/catalog/terms/index';
 
 const scanRules = compileScanRules({
   roots: [],

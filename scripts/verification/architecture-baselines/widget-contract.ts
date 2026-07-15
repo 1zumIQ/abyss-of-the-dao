@@ -37,10 +37,11 @@ const SOURCE_PATHS = [
   'src/widget/highlight-dom-attributes.ts',
   'src/widget/embed-messages.ts',
   'src/widget/applause-embed-messages.ts',
+  'src/widget/applause-surface-runtime.ts',
   'src/widget/scan-rules.ts',
   'src/widget/scan-eligibility.ts',
-  'src/components/term-popover-element.ts',
-  'src/config/versions.ts',
+  'src/modules/catalog/terms/popover/term-popover-element.ts',
+  'src/modules/catalog/versioning/policy.ts',
 ] as const;
 
 export function extractWidgetContractBaseline(
@@ -115,10 +116,13 @@ export function extractWidgetContractBaseline(
 
   const embed = sourceNamed(sources, 'embed-messages.ts');
   const applause = sourceNamed(sources, 'applause-embed-messages.ts');
+  const applauseSurface = sourceNamed(sources, 'applause-surface-runtime.ts');
   const termWidget = sourceNamed(sources, 'daoyuan-term-widget.ts');
   const scanRules = sourceNamed(sources, 'scan-rules.ts');
   const scanEligibility = sourceNamed(sources, 'scan-eligibility.ts');
-  const versions = sourceNamed(sources, 'versions.ts');
+  const versions = sourceNamed(sources, 'policy.ts');
+  requirePublishedVersionKeyImport(applause);
+  requirePublishedVersionKeyImport(applauseSurface);
   const actualFiles = listFiles(widgetBuild.channelRoot)
     .map((pathname) => slashPath(path.relative(widgetBuild.channelRoot, pathname)))
     .sort(compareCodeUnits);
@@ -134,7 +138,7 @@ export function extractWidgetContractBaseline(
       instance: requireTypeSchema(termWidget, 'WidgetInstance'),
       scanRules: requireTypeSchema(scanRules, 'ScanRules'),
       tavernBridge: requireTypeSchema(scanEligibility, 'TavernBridge'),
-      versionKey: requireTypeSchema(versions, 'VersionKey'),
+      versionKey: catalogPublishedVersionKeySchema(versions),
     },
   };
 
@@ -331,6 +335,98 @@ function requireTypeSchema(source: ParsedSource, aliasName: string): JsonValue {
   const alias = source.aliases.get(aliasName);
   if (!alias) throw new Error(`Unable to extract widget public type ${aliasName}.`);
   return typeNodeSchema(alias.type, source, new Map(), new Set([aliasName]));
+}
+
+function requirePublishedVersionKeyImport(source: ParsedSource): void {
+  const importsPublishedVersion = source.sourceFile.statements.some((statement) => {
+    if (
+      !ts.isImportDeclaration(statement)
+      || !ts.isStringLiteralLike(statement.moduleSpecifier)
+      || statement.moduleSpecifier.text !== '@/modules/catalog/versioning'
+      || !statement.importClause?.namedBindings
+      || !ts.isNamedImports(statement.importClause.namedBindings)
+    ) return false;
+
+    return statement.importClause.namedBindings.elements.some((element) => (
+      (statement.importClause?.isTypeOnly || element.isTypeOnly)
+      && element.propertyName?.text === 'PublishedVersionKey'
+      && element.name.text === 'VersionKey'
+    ));
+  });
+  if (!importsPublishedVersion) {
+    throw new Error(`${path.basename(source.pathname)} must bind VersionKey to Policy PublishedVersionKey.`);
+  }
+}
+
+function catalogPublishedVersionKeySchema(source: ParsedSource): JsonValue {
+  const alias = source.aliases.get('PublishedVersionKey');
+  if (!alias) {
+    throw new Error('Unable to extract widget public type PublishedVersionKey.');
+  }
+  if (!isCatalogPublishedVersionKeyType(alias.type, source)) {
+    throw new Error('Widget public version type no longer derives from Catalog Policy published keys.');
+  }
+
+  let policy: ts.ObjectLiteralExpression | undefined;
+  visit(source.sourceFile, (node) => {
+    if (
+      policy
+      || !ts.isVariableDeclaration(node)
+      || !ts.isIdentifier(node.name)
+      || node.name.text !== 'CATALOG_VERSION_POLICY'
+      || !node.initializer
+    ) {
+      return;
+    }
+    const initializer = unwrapExpression(node.initializer);
+    if (ts.isObjectLiteralExpression(initializer)) policy = initializer;
+  });
+
+  const publishedProperty = policy?.properties.find((property) => (
+    ts.isPropertyAssignment(property)
+    && property.name.getText(source.sourceFile).replace(/^["']|["']$/gu, '') === 'published'
+  ));
+  const publishedInitializer = publishedProperty && ts.isPropertyAssignment(publishedProperty)
+    ? unwrapExpression(publishedProperty.initializer)
+    : undefined;
+  const keys = publishedInitializer && ts.isArrayLiteralExpression(publishedInitializer)
+    ? publishedInitializer.elements.flatMap((element) => {
+        if (!ts.isExpression(element)) return [];
+        const value = astLiteral(element, source.constants);
+        return typeof value === 'string' ? [value] : [];
+      })
+    : [];
+
+  if (keys.length === 0) {
+    throw new Error('Catalog Version Policy did not expose any literal published keys.');
+  }
+
+  return toJsonValue({
+    kind: 'indexed-access',
+    object: { kind: 'literal', value: keys },
+    index: { kind: 'keyword', name: 'number' },
+  });
+}
+
+function isCatalogPublishedVersionKeyType(node: ts.TypeNode, source: ParsedSource): boolean {
+  const publishedAccess = unwrapTypeNode(node);
+  if (!ts.isIndexedAccessTypeNode(publishedAccess)) return false;
+  if (unwrapTypeNode(publishedAccess.indexType).kind !== ts.SyntaxKind.NumberKeyword) return false;
+
+  const policyType = unwrapTypeNode(publishedAccess.objectType);
+  return ts.isTypeQueryNode(policyType)
+    && policyType.exprName.getText(source.sourceFile) === 'CATALOG_VERSION_POLICY.published';
+}
+
+function unwrapTypeNode(node: ts.TypeNode): ts.TypeNode {
+  return ts.isParenthesizedTypeNode(node) ? unwrapTypeNode(node.type) : node;
+}
+
+function unwrapExpression(node: ts.Expression): ts.Expression {
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+    return unwrapExpression(node.expression);
+  }
+  return node;
 }
 
 function typeNodeSchema(

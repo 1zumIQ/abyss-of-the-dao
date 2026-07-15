@@ -1,10 +1,11 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import { decodeCharacterRouteName, versionPath } from '../domain/characterRoute';
-import { fortuneIndexPath } from '../domain/fortuneRoute';
-import { decodeLorePathSegment, loreIndexPath } from '../domain/loreRoute';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
+import { decodeCharacterRouteName } from '@/modules/catalog/character/routes';
+import { versionPath } from '@/modules/catalog/versioning';
+import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { decodeLorePathSegment, loreIndexPath } from '@/modules/catalog/lore/routes';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
 import {
   Breadcrumb,

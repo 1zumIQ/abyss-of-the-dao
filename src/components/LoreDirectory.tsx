@@ -2,13 +2,18 @@
 
 import { useDeferredValue, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import type { LoreCategory } from '../domain/lore';
-import { decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug } from '../domain/loreRoute';
-import { withLoreSearchQuery } from '../domain/loreSearchRoute';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
+import type { LoreCategory, LoreCategoryGroup } from '@/modules/catalog/lore/domain';
+import {
+  decodeLorePathSegment,
+  loreCategoryPath,
+  loreEntryPath,
+  loreIndexPath,
+  parseLoreEntrySlug,
+  withLoreSearchQuery,
+} from '@/modules/catalog/lore/routes';
 import { filterLoreGroups } from '../domain/filterLore';
-import { normalizeSearchQuery } from '../domain/searchText';
-import type { LoreCategoryGroup } from '../server/lore-data';
+import { normalizeSearchQuery } from '@/modules/catalog/search';
 import { CatalogMobileToolbar, CatalogSearchField, CatalogStickyPanel } from './CatalogSearchControls';
 import { IntentPrefetchLink } from './IntentPrefetchLink';
 import { Badge } from './ui/badge';

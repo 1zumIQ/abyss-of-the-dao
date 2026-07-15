@@ -1,21 +1,19 @@
 /* eslint-disable @next/next/no-img-element -- ImageResponse JSX renders raw img elements, not next/image components. */
 import React from 'react';
-import type { CharacterRecord } from '../domain/character';
-import { characterOgImageFor, displayRealmLabel, normalizePortraitVariant } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import { characterOgImageFor, displayRealmLabel, normalizePortraitVariant } from '@/modules/catalog/character/domain';
 import {
   DEFAULT_SHARE_MESSAGE,
   DEFAULT_SHARE_REV,
+  LEGACY_SHARE_VERSION_KEY,
   normalizeDirectShareText,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareMessage,
   normalizeShareRev,
 } from '../domain/share';
-import {
-  LEGACY_SHARE_VERSION_KEY,
-  normalizeVersionKey,
-} from '../config/versions';
-import { findDatasetCharacterByName } from './dataset';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
+import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import { getQueryParam, getRequestOrigin } from './request-url';
 import { upstashShareStore, type ShareStore } from './share-store';
 const FONT_URLS = {

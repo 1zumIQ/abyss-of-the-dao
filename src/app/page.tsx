@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { DEFAULT_VERSION_KEY, normalizeVersionKey } from '../config/versions';
-import { versionPath } from '../domain/characterRoute';
+import { DEFAULT_VERSION_KEY, normalizeVersionKey } from '@/modules/catalog/versioning';
+import { versionPath } from '@/modules/catalog/versioning';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
 

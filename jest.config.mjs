@@ -11,6 +11,7 @@ const config = {
     '^#test/helpers$': '<rootDir>/src/test/jest-helpers.ts',
     '^.+\\.png\\?inline$': '<rootDir>/src/test/png-inline-data-url.ts',
     '^.+\\.woff\\?inline$': '<rootDir>/src/test/font-inline-bytes.ts',
+    '^@/(.*)$': '<rootDir>/src/$1',
   },
   modulePathIgnorePatterns: [
     '<rootDir>/scratch/',

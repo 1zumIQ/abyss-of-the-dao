@@ -1,14 +1,14 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '../../../config/versions';
+import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, type VersionKey } from '@/modules/catalog/versioning';
+import { getVersionDataset } from '@/modules/catalog/character/query';
 import { GalleryClient } from '../../../components/GalleryClient';
 import { GalleryLoadingState } from '../../../components/LoadingViews';
-import { getVersionDataset } from '../../../server/character-data';
 
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
+  return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
 }
 
 export async function VersionGallery({

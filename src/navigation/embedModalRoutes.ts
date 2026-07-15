@@ -1,8 +1,8 @@
 import type { Route } from 'next';
-import type { VersionKey } from '../config/versions';
-import { characterPath } from '../domain/characterRoute';
-import type { LoreRecord } from '../domain/lore';
-import { loreEntryPath } from '../domain/loreRoute';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import { characterPath } from '@/modules/catalog/character/routes';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 
 export function embedCharacterPath(version: VersionKey, name: string): `/embed/${VersionKey}/characters/${string}` {
   return `/embed${characterPath(version, name)}` as `/embed/${VersionKey}/characters/${string}`;

@@ -1,6 +1,6 @@
 import { stubEnv, unstubAllEnvs } from '#test/helpers';
-import type { CharacterRecord } from '../domain/character';
-import type { LoreRecord } from '../domain/lore';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
 import {
   renderCharacterMarkdown,
   renderLoreMarkdown,

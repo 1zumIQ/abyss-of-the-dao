@@ -2,13 +2,19 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
-import { characterImageFor, characterPortraitAssetFor, displayRealmLabel, hasFemalePortraitVariant } from '../domain/character';
-import { characterPath } from '../domain/characterRoute';
-import { characterCardSummary } from '../domain/characterSummary';
-import type { CharacterRecord, PortraitVariant } from '../domain/character';
-import type { VersionKey } from '../config/versions';
+import {
+  characterCardSummary,
+  characterImageFor,
+  characterPortraitAssetFor,
+  displayRealmLabel,
+  hasFemalePortraitVariant,
+  type CharacterRecord,
+  type PortraitVariant,
+} from '@/modules/catalog/character/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
+import type { VersionKey } from '@/modules/catalog/versioning';
 import { FavoriteButton } from './FavoriteButton';
-import { CharacterGenderSymbol } from './CharacterGenderSymbol';
+import { CharacterGenderSymbol } from '@/modules/catalog/character/ui';
 import { CharacterCardApplausePill } from './CharacterCardApplausePill';
 
 export type CharacterPrefetchTrigger = 'viewport' | 'intent';

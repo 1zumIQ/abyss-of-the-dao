@@ -1,5 +1,5 @@
-import { characterPath } from '../domain/characterRoute';
-import { loreEntryPath } from '../domain/loreRoute';
+import { characterPath } from '@/modules/catalog/character/routes';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 import { embedCharacterPath, embedLoreEntryPath, resolveEmbedModalPath } from './embedModalRoutes';
 
 const loreEntry = {

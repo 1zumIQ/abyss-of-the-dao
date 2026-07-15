@@ -1,11 +1,10 @@
 # 维护手册
 
-站点运行时的人物 / 设定 / 运势数据只来自 `src/gen/datasets`。维护新版本时，同时要处理以下几类文件和产物：
+站点运行时的人物 / 设定 / 运势数据只通过 `@/modules/catalog/data/server` 装载，`src/generated/catalog` 是该模块的私有生成物。维护 Catalog 版本时涉及以下输入和产物：
 
-- 原始输入：`data/《道渊》X.Y版本.json`
-- 图片 sidecar manifest：`data/image-assets.json`
-- 术语摘要输入：`data/term-summaries/<version>.json`
-- 站点运行时输出：`src/gen/datasets/<version>`
+- 版本输入：`data/catalog/versions/<version>/{source.json,term-summaries.json,cover.png}`
+- Catalog 共享输入：`data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`
+- 站点运行时输出：`src/generated/catalog/<version>`
 - widget / script 本地镜像输出：`public/scripts/<channel>/latest`（构建产物，默认不提交）
 
 ## 当前架构与规范
@@ -33,7 +32,7 @@ KV_REST_API_URL=<HTTPS Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
 ```
 
-`pnpm build` 首先运行 `validate:runtime-env`，随后依次执行 agent-friendly 配置、Redis Lua、Catalog 数据、widget/script 与 Next.js build 校验。缺少或非法配置会在生成可部署产物前失败；错误只报告配置类别和变量名，不回显值。
+`pnpm build` 首先运行 `validate:runtime-env`，随后依次执行 agent-friendly 配置、Redis Lua、Catalog version validator、Catalog 数据、widget/script 与 Next.js build 校验。缺少或非法配置会在生成可部署产物前失败；错误只报告配置类别和变量名，不回显值。
 
 普通 `pnpm build` 只校验 Redis 配置，不连接或写入 Redis。Vercel Preview 与 Production 统一运行 `pnpm build:deploy`：先通过 UUID namespace 隔离的 `pnpm test:redis:provider`，再执行普通 build。`test`、`typecheck`、`lint`、独立 `build:data` 和 `build:script` 不要求 production secret。
 
@@ -64,234 +63,94 @@ DAOYUAN_ENABLE_AGENT_FRIENDLY=false pnpm build
 DAOYUAN_ENABLE_AGENT_FRIENDLY=true pnpm build
 ```
 
-下面的流程统一用 `5.3` / `v53` 举例。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
+下面的流程统一用 `5.3` / `v53` 举例。Registry 与发布 Policy 是两个生命周期：先注册可构建版本，不会自动出现在公开 selector、路由、sitemap 或 widget term index；确认发布时再单独修改 Policy。
 
 ## 新版本接入流程
 
-1. 放入原始数据文件。
-
-   ```bash
-   data/《道渊》5.3版本.json
-   ```
-
-   原始 JSON 是事实来源，不要为了图片 CDN、缩略图、术语摘要或生成字段去改它。人物例外修正继续放在 `data/character-overrides.json`，并优先使用窄范围、按角色名的修正。
-
-2. 注册版本 key。
-
-   更新 `src/config/versions.ts`：
-
-   - 在 `CONCRETE_VERSION_KEYS` 加入 `v53`。
-   - 在 `VERSION_SELECTOR_ORDER` 中放入展示顺序，通常新版本排第一。
-   - 在 `VERSION_LABELS` 加入 `v53: '5.3'`。
-   - 如果新版本要成为默认版本，更新 `LATEST_CONCRETE_VERSION`。
-   - 如果不打算立刻把它设为默认版本，就不要改 `LATEST_CONCRETE_VERSION`。这会直接影响根路由默认版本，以及 `/scripts/*/term-index/latest.json` 指向的默认数据版本。
-   - 不要随手改 `LEGACY_SHARE_VERSION_KEY`；它是旧分享 payload 缺版本时的兼容 fallback，只有产品明确决定迁移旧分享语义时才改。
-
-3. 维护显式版本映射和固定对象形状。
-
-   更新 `scripts/build-data.ts`：
-
-   - 在 `sourceJsonPaths` 加入 `v53: path.join(root, 'data/《道渊》5.3版本.json')`。
-   - 在 `imageMapsForVersion()` 加入 `v53` 分支，确保每个版本只消费自己的图片表。
-   - 如果新版本沿用 `v52+` 的女立绘能力，保持它排在 `v52` 之后，`supportsPortraitVariantsForVersion()` 会自动继续消费 `charPortraitsFemale`。
-
-   更新 `scripts/sync-r2-images.ts`：
-
-   - 在 `sourcePathForVersion()` 加入 `v53: '《道渊》5.3版本.json'`。
-
-   如果 TypeScript 或测试提示缺少 `v53`，优先 grep 固定版本对象形状并同步补齐，尤其注意：
-
-   - `src/domain/character.ts` 这类手写 `v49/v50/v51/v52` 键的类型。
-   - `scripts/*.test.ts` 里的版本枚举断言和 fixture。
-
-4. 先 dry-run R2 图片同步。
-
-   ```bash
-   pnpm sync:images:r2 --versions v53 --dry-run
-   ```
-
-   dry-run 会下载源图并生成 `portrait` / `thumb` / `og` 输出，但不会上传 R2，也不会写 `data/image-assets.json`。如果怀疑远端图片 URL 没变但内容变了，增加内容校验：
-
-   ```bash
-   pnpm sync:images:r2 --versions v53 --dry-run --verify-content
-   ```
-
-5. 上传 R2 图片并更新 manifest。
-
-   dry-run 成功后再执行真实上传：
-
-   ```bash
-   pnpm sync:images:r2 --versions v53
-   ```
-
-   这一步会上传到 `daoyuan` R2 bucket，并写入 `data/image-assets.json`。公开 URL 使用 `https://cdn.daoyuan.mayuworld.com`。
-
-   R2 key 格式固定为：
+1. 建立版本输入目录。
 
    ```text
-   characters/images/{name}.{variant}.{hash}.{ext}
+   data/catalog/versions/v53/source.json
+   data/catalog/versions/v53/term-summaries.json
+   data/catalog/versions/v53/cover.png
    ```
 
-   例如：
+   `source.json` 是原始事实来源。人物例外修正放在 `data/catalog/character-overrides.json`，提取规则和图片 sidecar 分别位于 `data/catalog/extraction-settings.json` 与 `data/catalog/image-assets.json`。
 
-   ```text
-   characters/images/苏千媚.portrait.a13f9c.webp
-   characters/images/苏千媚.thumb.91b72d.webp
-   characters/images/苏千媚.og.4f21aa.jpg
-   ```
+2. 在 `src/modules/catalog/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
 
-   其中：
+   Registry 固定按旧到新排列；每项显式声明 `key`、`label`、`sourceFile: 'source.json'` 和完整 capabilities。图片能力必须由 Registry capability 声明，不得在生成器中用 `version >= 'v52'` 或固定版本映射推断。
 
-   - `portrait` 是完整大图，使用无损 WebP，保留原始宽高，不降采样。
-   - `thumb` 是画廊卡片预览图，按当前卡片 2:3、居中 `cover` 规则预裁剪。
-   - `og` 是分享 / OG 使用的 JPEG 变体。
+   此时先不要修改 `CATALOG_VERSION_POLICY`。新 Registry 项只是 staged、可构建版本，不会自动公开，也不会改变系统默认版本或 `term-index/latest`。
 
-   如果源 URL 没变但需要重编码或重新上传，使用：
-
-   ```bash
-   pnpm sync:images:r2 --versions v53 --force
-   ```
-
-6. 生成数据集。
+3. 生成 Catalog 数据并校验完整事实。
 
    ```bash
    pnpm build:data
+   pnpm validate:catalog-versions
    ```
 
-   生成结果应只落在 `src/gen/datasets`。不要恢复 `public/data`，不要引入客户端 dataset loader 或 `/api/datasets` 兼容层。
+   新 Registry 项首次接入时先生成 manifest，再运行包含 generated coverage 的 validator；普通 `pnpm build` 会在再次执行 `build:data` 前 fail-fast 校验已提交输入和生成物的一致性。
 
-   `build:data` 会把 `data/image-assets.json` 中的 R2 结果写入角色数据：
+   生成结果只落在 `src/generated/catalog`。其它运行时代码不得直接导入该目录；统一通过 `@/modules/catalog/data/server` 装载。不要恢复 `public/data`、客户端 dataset loader 或 `/api/datasets` 兼容层。
 
-   - `character.image`：完整 `portrait` URL。
-   - `character.imageSize`：完整图宽高。
-   - `character.imageThumb`：画廊 `thumb` URL。
-   - `character.imageThumbSize`：缩略图宽高。
-   - `character.imageOg`：OG 图 URL。
-   - `character.imageOgSize`：OG 图宽高。
-
-   画廊卡片使用 `imageThumb ?? image`，详情页、modal、分享和 OG 继续使用完整 `image` / `imageOg`。
-
-7. 生成并维护术语摘要文件。
-
-   `pnpm build:script` 和 `pnpm build` 严格依赖 `data/term-summaries/<version>.json`。维护 `v53` 时，至少要准备：
+4. 同步图片。
 
    ```bash
-   data/term-summaries/v53.json
+   pnpm sync:images:r2 --versions v53 --dry-run
+   pnpm sync:images:r2 --versions v53 --dry-run --verify-content
+   pnpm sync:images:r2 --versions v53
    ```
 
-   常见做法有两种：
+   dry-run 不上传也不写 manifest；真实同步会写 `data/catalog/image-assets.json`。需要在源 URL 未变化时强制重编码可增加 `--force`。R2 key 继续使用 `characters/images/{name}.{variant}.{hash}.{ext}`，variant 为 `portrait`、`thumb` 或 `og`。
 
-   - 本地基线快照：
+5. 生成并 review 术语摘要。
 
-     ```bash
-     pnpm generate:term-summaries --version v53 --no-llm
-     ```
+   ```bash
+   pnpm generate:term-summaries --version v53 --no-llm
+   pnpm generate:term-summaries --version v53
+   ```
 
-     这会把当前 `buildTermIndex()` 的摘要快照写成 baseline 文件，适合初始化、人工 review 或临时本地联调。
+   输出是版本控制输入 `data/catalog/versions/v53/term-summaries.json`。baseline 摘要只用于初始化和本地联调；正式构建要求可发布摘要。人工确认的条目仍可标记 `locked: true`。
 
-   - 正式可发布摘要：
+6. 决定公开发布时，再修改 `src/modules/catalog/versioning/policy.ts` 的 `CATALOG_VERSION_POLICY`。
 
-     ```bash
-     pnpm generate:term-summaries --version v53
-     ```
+   - 将 `v53` 按旧到新加入 `published`；公开 selector 会自动反向派生。
+   - 只有产品明确要切换根路由、默认 widget 与偏好 fallback 时才修改 `default`。
+   - 只有产品明确要切换 `/term-index/latest.json` 时才修改 `termIndexLatest`。
+   - `default` 与 `termIndexLatest` 相互独立，但都必须是 registered 且 published。
+   - 分享缺失版本的 legacy fallback 属于 Sharing policy，不在 Versioning Registry/Policy 中维护。
 
-     这需要 `.env` 里准备 `DAOYUAN_OPENAI_API_KEY`、`DAOYUAN_OPENAI_BASE_URL`、`DAOYUAN_OPENAI_MODEL`。生成器会优先复用其它版本中 `sourceHash` 未变化的摘要，只补真正新增或变化的记录。
-
-   维护要点：
-
-   - `data/term-summaries/v53.json` 是版本控制中的输入文件，不是临时缓存。
-   - 可以人工编辑；优秀条目可以标记为 `locked: true`。
-   - `--ignore-existing-summaries` 只在你明确要重跑而不复用旧摘要时使用。
-   - baseline 摘要默认不允许进入正式 `build:script` / 发布链路；`pnpm build:script --allow-baseline-term-summaries` 只用于临时本地验证，不是 release-safe 流程。
-
-8. 构建 script / widget 资产。
-
-   如果当前已经准备好了正式可发布摘要，运行：
+7. 构建 widget/script 资产。
 
    ```bash
    pnpm build:script
-   ```
-
-   如果当前只是 baseline 本地联调，还没有正式摘要，可以临时运行：
-
-   ```bash
+   # 仅 baseline 本地联调：
    pnpm build:script --allow-baseline-term-summaries
    ```
 
-   这一步会生成：
+   `term-index/<version>.json` 只覆盖 `published`；`term-index/latest.json` 与发布 manifest 的 source version 取 `termIndexLatest`，不隐式取 `default`。`public/scripts/*/latest/` 是忽略的构建产物，不作为源码提交。
 
-   - `public/scripts/prod/latest/term-index/v53.json`
-   - `public/scripts/prod/latest/term-index/latest.json`（仅当 `v53` 已成为 `DEFAULT_VERSION_KEY` / 默认版本时会切到它）
-   - `public/scripts/prod/latest/daoyuan-term-widget*.js`
-   - `public/scripts/prod/latest/manifest.json`
+8. 验证并发布。
 
-   注意：
+   ```bash
+   pnpm build:data
+   pnpm validate:catalog-versions
+   pnpm test --runInBand
+   pnpm typecheck
+   pnpm lint
+   pnpm build:script
+   pnpm build
+   ```
 
-   - `public/scripts/*/latest/` 是构建产物，默认被 `.gitignore` 忽略，不要当成源码提交。
-   - `pnpm build` 会先严格校验 runtime 配置，再执行 `pnpm build:data && pnpm build:script && next build`；所以缺少部署配置或 `build:script` 失败时，站点构建都会失败。
-
-   如果这次新版本还需要对外更新 Tavern widget / CDN 脚本，再执行远端发布：
+   检查新版本缺图、过期摘要、生成 manifest 覆盖和 `public/data` 回流。对外更新 widget/CDN 时先运行 preview channel，再运行 production channel：
 
    ```bash
    pnpm release:script:preview --app-origin https://<your-preview>.vercel.app
    pnpm release:script:prod
    ```
 
-   其中 preview 发布必须显式传 `--app-origin`，否则 term-index 中的 `href` / `embedHref` 会指向错误的站点 origin。
-
-9. 验证。
-
-   维护 `v53` 时，至少跑下面这些命令：
-
-   ```bash
-   pnpm build:data
-   pnpm test --runInBand
-   pnpm typecheck
-   pnpm lint
-   ```
-
-   然后根据当前摘要状态补一条构建验证：
-
-   - 只有 baseline 摘要时，本地临时验证：
-
-     ```bash
-     pnpm build:script --allow-baseline-term-summaries
-     ```
-
-   - 正式可发布状态：
-
-     ```bash
-     pnpm build:script
-     ```
-
-   正式发布前建议再跑：
-
-   ```bash
-   pnpm build:script
-   pnpm build
-   ```
-
-   重点检查：
-
-   - `pnpm build:data` 输出里，新版本的 `missing image` 和 `missing image size` 是否为 `none`。
-   - `pnpm build:script` 是否报 `missing term summary`、`stale term summary` 或 `baseline term summary rejected`。
-   - 没有 `public/data` 产物回流。
-   - 没有误把 `public/scripts/*/latest` 当源码加入提交。
-
-10. 提交和部署。
-
-   维护 `v53` 时，通常需要提交：
-
-   - `data/《道渊》5.3版本.json`
-   - `data/image-assets.json`
-   - `data/term-summaries/v53.json`
-   - `src/config/versions.ts`
-   - `scripts/build-data.ts`
-   - `scripts/sync-r2-images.ts`
-   - 其它被新版本 key 触发的类型 / 测试更新
-   - `src/gen/datasets/**`
-
-   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production。日常新版本先推 `dev` 看 preview，确认后再合入或推向 `main` 发布生产。外部 widget script 如果也要同步上线，先做 preview channel，再做 prod channel。
+   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production；只有生产发布时才推 `main`。
 
 ## 常用命令
 
@@ -300,6 +159,7 @@ pnpm sync:images:r2 --versions v53 --dry-run
 pnpm sync:images:r2 --versions v53 --dry-run --verify-content
 pnpm sync:images:r2 --versions v53
 pnpm sync:images:r2 --versions v53 --force
+pnpm validate:catalog-versions
 pnpm build:data
 pnpm generate:term-summaries --version v53 --no-llm
 pnpm generate:term-summaries --version v53

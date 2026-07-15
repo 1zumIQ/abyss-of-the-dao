@@ -2,8 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import type { VersionKey } from '../config/versions';
-import type { PortraitVariant } from '../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { PortraitVariant } from '@/modules/catalog/character/domain';
 import { mergeImportedFavoriteLists } from '../domain/preferenceMigration';
 import {
   DEFAULT_VERSION_COOKIE_NAME,

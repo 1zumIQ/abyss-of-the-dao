@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey } from '../../../../config/versions';
-import { loreEntryPath } from '../../../../domain/loreRoute';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 import { getLoreEntryRouteData } from '../../../../server/lore-data';
 
 type VersionLoreCatchAllPageParams = {

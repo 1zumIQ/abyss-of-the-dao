@@ -1,10 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONCRETE_VERSION_KEYS, DEFAULT_VERSION_KEY, type VersionKey } from '../src/config/versions';
-import type { CharacterRecord } from '../src/domain/character';
-import type { LoreRecord } from '../src/domain/lore';
-import { buildTermIndex, type TermRecord } from '../src/widget/term-index';
+import {
+  PUBLISHED_VERSION_KEYS,
+  TERM_INDEX_LATEST_VERSION_KEY,
+  type VersionKey,
+} from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
+import { buildTermIndex, type TermRecord } from '@/modules/catalog/terms/index';
 import {
   MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_GENERATED_BY_BASELINE,
@@ -17,8 +21,8 @@ import {
   type SourceRecord,
   type TermSummaryFile,
   type TermSummaryGeneratedBy,
-} from './generate-term-summaries';
-import { TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
+} from './catalog/terms/generate-term-summaries';
+import { TERM_SUMMARY_PROMPT_VERSION } from './catalog/terms/term-summary-prompt';
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -141,7 +145,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   const paths = getScriptOutputPaths(outputRoot, channel);
   const termIndexes: Array<{ version: VersionKey; serializedIndex: string }> = [];
 
-  for (const version of CONCRETE_VERSION_KEYS) {
+  for (const version of PUBLISHED_VERSION_KEYS) {
     const characters = readCharacters(version, datasetRoot);
     const loreEntries = readLoreEntries(version, datasetRoot);
     const baseInput = {
@@ -177,7 +181,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   for (const { version, serializedIndex } of termIndexes) {
     fs.writeFileSync(path.join(paths.termIndexDir, `${version}.json`), serializedIndex);
 
-    if (version === DEFAULT_VERSION_KEY) {
+    if (version === TERM_INDEX_LATEST_VERSION_KEY) {
       fs.writeFileSync(path.join(paths.termIndexDir, 'latest.json'), serializedIndex);
     }
   }
@@ -247,7 +251,7 @@ export function createScriptReleaseManifest({
     channel,
     releaseId,
     gitSha,
-    sourceVersion: DEFAULT_VERSION_KEY,
+    sourceVersion: TERM_INDEX_LATEST_VERSION_KEY,
     generatedAt,
     assetOrigin,
     appOrigin,
@@ -263,7 +267,7 @@ export function createScriptReleaseManifest({
       applause: 'daoyuan-applause.js',
       applauseMin: 'daoyuan-applause.min.js',
       termIndexLatest: 'term-index/latest.json',
-      termIndexes: CONCRETE_VERSION_KEYS.map((version) => `term-index/${version}.json`),
+      termIndexes: PUBLISHED_VERSION_KEYS.map((version) => `term-index/${version}.json`),
     },
   };
 }
@@ -399,7 +403,7 @@ function readLoreEntries(version: VersionKey, datasetRoot: string): LoreRecord[]
 }
 
 function datasetPath(datasetRoot: string, version: VersionKey, ...segments: string[]): string {
-  return path.join(datasetRoot, 'src', 'gen', 'datasets', version, ...segments);
+  return path.join(datasetRoot, 'src', 'generated', 'catalog', version, ...segments);
 }
 
 function readJson<T>(pathname: string): T {

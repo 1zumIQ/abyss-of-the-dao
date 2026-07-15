@@ -6,11 +6,10 @@ import { LoreDirectory } from './LoreDirectory';
 import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from './LorePages';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
-import { navigateDocumentHref } from './TermPopoverHost';
+import { navigateDocumentHref } from '@/modules/catalog/terms/popover';
 import { WikiRouteHeader } from './WikiRouteHeader';
-import type { CharacterRecord } from '../domain/character';
-import type { LoreCategoryGroup, LoreIndexEntry } from '../server/lore-data';
-import type { LoreRecord } from '../domain/lore';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@/modules/catalog/lore/domain';
 
 const mockUsePathname = jest.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
 const mockUseSearchParams = jest.fn(() => new URLSearchParams(window.location.search));
@@ -20,8 +19,8 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => mockUseSearchParams(),
 }));
 
-jest.mock('./TermPopoverHost', () => {
-  const actual = jest.requireActual<typeof import('./TermPopoverHost')>('./TermPopoverHost');
+jest.mock('@/modules/catalog/terms/popover', () => {
+  const actual = jest.requireActual<typeof import('@/modules/catalog/terms/popover')>('@/modules/catalog/terms/popover');
   return {
     ...actual,
     navigateDocumentHref: jest.fn(),

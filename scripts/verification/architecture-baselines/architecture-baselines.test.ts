@@ -74,9 +74,9 @@ describe('architecture baseline verification', () => {
       rows: [{ id: 1, generatedAt: 'inner' }],
     })).toEqual({ rows: [{ id: 1 }] });
     const root = '/tmp/generated-root';
-    expect(generatedCatalogLogicalKey(root, `${root}/src/gen/datasets/v52/characters/17.json`))
+    expect(generatedCatalogLogicalKey(root, `${root}/src/generated/catalog/v52/characters/17.json`))
       .toBe('dataset:v52:character:17');
-    expect(generatedCatalogLogicalKey(root, `${root}/src/gen/datasets/v52/lore/index.json`))
+    expect(generatedCatalogLogicalKey(root, `${root}/src/generated/catalog/v52/lore/index.json`))
       .toBe('dataset:v52:lore-index');
   });
 

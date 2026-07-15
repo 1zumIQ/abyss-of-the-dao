@@ -8,7 +8,7 @@ import {
   type TermSummaryFile,
   generateTermSummaries,
   termSummaryOutputPath,
-} from './generate-term-summaries';
+} from './catalog/terms/generate-term-summaries';
 
 const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
 
@@ -16,7 +16,10 @@ function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
   for (const version of concreteVersions) {
     const source = JSON.parse(
-      fs.readFileSync(path.join(process.cwd(), 'data', 'term-summaries', `${version}.json`), 'utf8'),
+      fs.readFileSync(
+        path.join(process.cwd(), 'data', 'catalog', 'versions', version, 'term-summaries.json'),
+        'utf8',
+      ),
     ) as TermSummaryFile;
     const strictFile: TermSummaryFile = {
       ...source,

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '../../../config/versions';
+import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 import { LoreIndexPage } from '../../../components/LorePages';
-import { loreIndexPath } from '../../../domain/loreRoute';
+import { loreIndexPath } from '@/modules/catalog/lore/routes';
 import { getLoreIndexRouteData } from '../../../server/lore-data';
 
 type LoreIndexPageParams = {
@@ -12,7 +12,7 @@ type LoreIndexPageParams = {
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
+  return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<LoreIndexPageParams> }): Promise<Metadata> {

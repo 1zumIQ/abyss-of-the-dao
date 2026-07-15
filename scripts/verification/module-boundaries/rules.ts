@@ -282,28 +282,49 @@ function validateRuntimeEdge(
   targetPath: string,
 ): BoundaryIssue[] {
   const sourceKind = sourceArea?.runtimeKind
-    ?? (sourceNode.directives.has('use client')
-      ? 'client'
-      : sourcePath.startsWith('scripts/')
-        ? 'build'
-        : null);
-  if (sourceKind === 'client' && targetArea.runtimeKind === 'server') {
+    ?? inferLegacyRuntimeKind(sourceNode, sourcePath);
+  if (sourceKind && !isRuntimeEdgeCompatible(sourceKind, targetArea.runtimeKind)) {
     return [{
       rule: 'runtime-boundary',
       from: sourcePath,
       to: targetPath,
-      message: 'Client source cannot import a server public entry, including through a type-only edge.',
-    }];
-  }
-  if (sourceKind === 'build' && targetArea.runtimeKind === 'client') {
-    return [{
-      rule: 'runtime-boundary',
-      from: sourcePath,
-      to: targetPath,
-      message: 'Build source cannot import a client/UI public entry.',
+      message: `${sourceKind} source cannot import a ${targetArea.runtimeKind} entry, including through a type-only edge.`,
     }];
   }
   return [];
+}
+
+function inferLegacyRuntimeKind(
+  sourceNode: ImportGraphNode,
+  sourcePath: string,
+): ModuleRuntimeKind | null {
+  if (sourceNode.directives.has('use client')) return 'client';
+  if (sourceNode.directives.has('use server')) return 'server';
+  if (sourcePath.startsWith('src/widget/')) return 'widget';
+  if (sourcePath.startsWith('scripts/')) return 'build';
+  return null;
+}
+
+function isRuntimeEdgeCompatible(
+  sourceKind: ModuleRuntimeKind,
+  targetKind: ModuleRuntimeKind,
+): boolean {
+  switch (sourceKind) {
+    case 'browser-safe':
+      return targetKind === 'browser-safe';
+    case 'client':
+      return targetKind === 'browser-safe' || targetKind === 'client';
+    case 'server':
+      return targetKind === 'browser-safe'
+        || targetKind === 'server'
+        || targetKind === 'generated';
+    case 'widget':
+      return targetKind === 'browser-safe' || targetKind === 'widget';
+    case 'build':
+      return targetKind !== 'client';
+    case 'generated':
+      return targetKind === 'browser-safe' || targetKind === 'generated';
+  }
 }
 
 function validatePublicTargetImport(

@@ -18,7 +18,9 @@ import {
 import { getApplausePeriodEndMs } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import type { ApplauseEnvironment } from './config';
-import { APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT } from '../../gen/datasets/index-manifest';
+import { CATALOG_DATASET_FINGERPRINT } from '@/modules/catalog/data/server';
+
+const APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT = CATALOG_DATASET_FINGERPRINT;
 
 export const APPLAUSE_RANKING_CACHE_VERSION = 'v2' as const;
 const CACHE_TAG_ROOT = `applause-rankings:${APPLAUSE_RANKING_CACHE_VERSION}`;

@@ -1,8 +1,8 @@
-import type { VersionKey } from '../config/versions';
-import { normalizePortraitVariant } from '../domain/character';
-import type { LoreRecord } from '../domain/lore';
-import { characterPath } from '../domain/characterRoute';
-import { loreEntryPath } from '../domain/loreRoute';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import { normalizePortraitVariant } from '@/modules/catalog/character/domain';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 
 export type ModalRouteScope = 'changelog' | {
   kind: 'gallery';

@@ -1,6 +1,6 @@
-import type { VersionKey } from '../config/versions';
-import type { CharacterRecord } from '../domain/character';
-import type { LoreRecord } from '../domain/lore';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
 import { routeModalTargetPath, type RouteModalTarget } from './modalRouteTargets';
 
 export type ModalTermLink = {

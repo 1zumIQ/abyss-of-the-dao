@@ -1,8 +1,8 @@
 'use client';
 
 import { useDeferredValue, useMemo } from 'react';
-import { displayFortuneName } from '../domain/fortune';
-import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '../domain/searchText';
+import { displayFortuneName } from '@/modules/catalog/fortune/domain';
+import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '@/modules/catalog/search';
 import { CatalogMobileToolbar, CatalogStickyPanel } from './CatalogSearchControls';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';

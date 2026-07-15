@@ -1,8 +1,8 @@
 import {
   createResolvedTermMatcher,
   type ResolvedTermMatch,
-} from '../domain/term-resolution';
-import type { TermIndex, TermRecord } from './term-index';
+} from '@/modules/catalog/terms/domain';
+import type { TermIndex, TermRecord } from '@/modules/catalog/terms/index';
 
 export type TermMatch = {
   start: number;

@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 
-import type { FortuneRecord } from '../domain/fortune';
-import { displayFortuneName } from '../domain/fortune';
+import type { FortuneRecord } from '@/modules/catalog/fortune/domain';
+import { displayFortuneName } from '@/modules/catalog/fortune/domain';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {

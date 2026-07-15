@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 
 const mockUseWindowVirtualizer = jest.fn();
 const mockMeasure = jest.fn();

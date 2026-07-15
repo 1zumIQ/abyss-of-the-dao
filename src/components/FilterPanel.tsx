@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../config/versions';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@/modules/catalog/versioning';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -23,7 +23,7 @@ import {
   type PortraitVariant,
   type RealmTier,
   type World,
-} from '../domain/character';
+} from '@/modules/catalog/character/domain';
 
 interface FilterPanelProps {
   query: string;

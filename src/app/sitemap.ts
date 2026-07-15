@@ -1,9 +1,12 @@
 import type { MetadataRoute } from 'next';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
-import { LORE_CATEGORIES } from '../domain/lore';
-import { loreCategoryPath, loreEntryPath, loreIndexPath } from '../domain/loreRoute';
-import { getAllCharacterRouteParams } from '../server/character-data';
-import { loadDatasetIndex, loadLoreIndex } from '../server/dataset';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
+import { getAllCharacterRouteParams } from '@/modules/catalog/character/query';
+import { LORE_CATEGORIES } from '@/modules/catalog/lore/domain';
+import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@/modules/catalog/lore/routes';
+import {
+  loadDatasetIndex,
+  loadLoreIndex,
+} from '@/modules/catalog/data/server';
 import { resolveMetadataBaseUrl } from '../config/site';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -11,7 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 1. Fetch index details for all versions to get lastModified (generatedAt)
   const versionInfo = await Promise.all(
-    CONCRETE_VERSION_KEYS.map(async (version) => {
+    PUBLISHED_VERSION_KEYS.map(async (version) => {
       const index = await loadDatasetIndex(version);
       return {
         version,

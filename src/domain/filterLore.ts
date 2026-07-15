@@ -1,5 +1,5 @@
-import type { LoreCategory } from './lore';
-import { buildSearchText, matchesSearchText, searchMatchPriority } from './searchText';
+import type { LoreCategory } from '@/modules/catalog/lore/domain';
+import { buildSearchText, matchesSearchText, searchMatchPriority } from '@/modules/catalog/search';
 
 export type SearchableLoreEntry = {
   id: number;

@@ -16,7 +16,7 @@ const emptyConfig: ModuleBoundaryConfig = {
 
 describe('module boundary verification', () => {
   it('keeps the accepted migration debt exact and phase-scoped', () => {
-    expect(moduleBoundaryConfig.ratchetExceptions).toHaveLength(11);
+    expect(moduleBoundaryConfig.ratchetExceptions).toHaveLength(8);
     expect(moduleBoundaryConfig.ratchetExceptions.every((exception) => (
       exception.removeByPhase === 6 && exception.reason.length > 0
     ))).toBe(true);
@@ -169,13 +169,33 @@ describe('module boundary verification', () => {
           importPath: '@/modules/catalog/build',
           runtimeKind: 'build',
         },
+        {
+          id: 'catalog.browser',
+          sourceRoot: 'src/modules/catalog/browser',
+          entryFile: 'src/modules/catalog/browser/index.ts',
+          importPath: '@/modules/catalog/browser',
+          runtimeKind: 'browser-safe',
+        },
+        {
+          id: 'catalog.widget',
+          sourceRoot: 'src/modules/catalog/widget',
+          entryFile: 'src/modules/catalog/widget/index.ts',
+          importPath: '@/modules/catalog/widget',
+          runtimeKind: 'widget',
+        },
       ],
-      allowedEntryEdges: [{ from: 'catalog.build', to: 'catalog.ui' }],
+      allowedEntryEdges: [
+        { from: 'catalog.build', to: 'catalog.ui' },
+        { from: 'catalog.browser', to: 'catalog.ui' },
+        { from: 'catalog.widget', to: 'catalog.server' },
+      ],
     };
     usingProject({
       'src/modules/catalog/server/index.ts': "import 'server-only';\nexport type Secret = string;\n",
       'src/modules/catalog/ui/index.ts': "'use client';\nexport const View = 'view';\n",
       'src/modules/catalog/build/index.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
+      'src/modules/catalog/browser/index.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
+      'src/modules/catalog/widget/index.ts': "import type { Secret } from '@/modules/catalog/server';\nexport type WidgetSecret = Secret;\n",
       'src/legacy-client.ts': "'use client';\nimport type { Secret } from '@/modules/catalog/server';\nexport type ClientSecret = Secret;\n",
       'scripts/generate.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
     }, (projectRoot) => {
@@ -195,6 +215,16 @@ describe('module boundary verification', () => {
           rule: 'runtime-boundary',
           from: 'scripts/generate.ts',
           to: 'src/modules/catalog/ui/index.ts',
+        }),
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'src/modules/catalog/browser/index.ts',
+          to: 'src/modules/catalog/ui/index.ts',
+        }),
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'src/modules/catalog/widget/index.ts',
+          to: 'src/modules/catalog/server/index.ts',
         }),
       ]));
     });

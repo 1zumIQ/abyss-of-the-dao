@@ -1,7 +1,7 @@
 'use client';
 
 import type { Ref } from 'react';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';

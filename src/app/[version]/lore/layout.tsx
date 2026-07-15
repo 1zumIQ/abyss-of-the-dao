@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { LoreCatalogShell } from '../../../components/LoreCatalogShell';
 import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
-import { normalizeVersionKey } from '../../../config/versions';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
 import { getLoreIndexRouteData } from '../../../server/lore-data';
 
 export default async function LoreRoutesLayout({

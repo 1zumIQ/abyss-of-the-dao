@@ -5,8 +5,8 @@ import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterPrefetchTrigger } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
-import type { VersionKey } from '../config/versions';
-import type { CharacterRecord, PortraitVariant } from '../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord, PortraitVariant } from '@/modules/catalog/character/domain';
 import type { GalleryFeaturedRow } from '../domain/galleryOrdering';
 
 type CharacterRouteTarget = {

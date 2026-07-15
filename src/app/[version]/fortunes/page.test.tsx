@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
 import { FortunePageProvider } from '../../../components/FortunePageProvider';
+import { getFortuneData } from '@/modules/catalog/fortune/query';
+import type { FortuneData } from '@/modules/catalog/fortune/domain';
 
 const notFoundMock = jest.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -11,6 +13,12 @@ jest.mock('next/navigation', () => ({
 }));
 
 describe('fortune route page', () => {
+  let initialData: FortuneData;
+
+  beforeAll(async () => {
+    initialData = await getFortuneData('v52');
+  });
+
   beforeEach(() => {
     notFoundMock.mockClear();
   });
@@ -21,7 +29,7 @@ describe('fortune route page', () => {
 
   it('renders the fortune gallery for a version', async () => {
     const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
-    render(<FortunePageProvider version="v52">{page}</FortunePageProvider>);
+    render(<FortunePageProvider version="v52" initialData={initialData}>{page}</FortunePageProvider>);
 
     await waitFor(() => {
       expect(screen.getByRole('searchbox', { name: '搜索气运' })).toBeInTheDocument();
@@ -33,7 +41,7 @@ describe('fortune route page', () => {
 
   it('renders a loading skeleton before data is available', async () => {
     const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
-    render(<FortunePageProvider version="v52">{page}</FortunePageProvider>);
+    render(<FortunePageProvider version="v52" initialData={initialData}>{page}</FortunePageProvider>);
 
     expect(screen.getByText('正在加载气运库…')).toBeInTheDocument();
 

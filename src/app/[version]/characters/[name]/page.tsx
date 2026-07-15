@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '../../../../config/agent-friendly.cjs';
-import { VERSION_LABELS, normalizeVersionKey } from '../../../../config/versions';
+import { VERSION_LABELS, normalizeVersionKey } from '@/modules/catalog/versioning';
 import { StandaloneCharacterPage } from '../../../../components/StandaloneCharacterPage';
-import { characterPath, isCanonicalRouteName } from '../../../../domain/characterRoute';
+import { characterPath, isCanonicalRouteName } from '@/modules/catalog/character/routes';
+import { getAllCharacterRouteParams, resolveCharacterRouteName } from '@/modules/catalog/character/query';
 import { absoluteAgentUrl, characterMarkdownPath } from '../../../../server/agent-markdown-paths';
-import { getAllCharacterRouteParams, getCharacterDetailRouteData, resolveCharacterRouteName } from '../../../../server/character-data';
+import { getCharacterDetailRouteData } from '../../../../server/character-data';
 
 type CharacterPageParams = {
   version: string;

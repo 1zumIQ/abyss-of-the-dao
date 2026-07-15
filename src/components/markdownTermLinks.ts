@@ -5,7 +5,7 @@ import type { ModalTermLink } from '../navigation/modalTermLinks';
 import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
-} from '../domain/term-resolution';
+} from '@/modules/catalog/terms/domain';
 
 export const CHARACTER_LINK_PROTOCOL = 'character://';
 export const LORE_LINK_PROTOCOL = 'lore://';

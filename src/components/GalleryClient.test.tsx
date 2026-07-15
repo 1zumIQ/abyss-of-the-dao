@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import type { CharacterData, CharacterRecord } from '../domain/character';
+import type { CharacterData, CharacterRecord } from '@/modules/catalog/character/domain';
 import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
 import { GalleryClient } from './GalleryClient';
 import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
@@ -13,7 +13,7 @@ import { resetPrefetchedRoutes } from '../navigation/prefetch';
 import { ApplauseStore } from '../applause/client-store';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
 import { getBeijingPeriods } from '../applause/periods';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import { ApplauseProvider } from './ApplauseProvider';
 import { ToastProvider } from './ToastProvider';
 import type { GalleryFeaturedRow } from '../domain/galleryOrdering';
@@ -304,7 +304,7 @@ function createWeeklyRankingStore(
       characterId: character.characterId,
       week: counts.get(character.characterId) ?? 0,
     })),
-    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
       version,
       featuredTopState === 'ready'
         ? {
@@ -764,7 +764,7 @@ describe('GalleryClient', () => {
         characterId,
         week: initialCounts.get(characterId) ?? 0,
       })),
-      featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+      featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
         version,
         {
           state: 'ready',

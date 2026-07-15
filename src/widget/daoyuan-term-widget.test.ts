@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, jest } from '@jest/globals';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, type ScanRules } from './scan-rules';
-import type { TermIndex, TermRecord } from './term-index';
+import type { TermIndex, TermRecord } from '@/modules/catalog/terms/index';
 
 type TestWidgetApi = typeof window.DaoYuanTermWidget & {
   autoInstall(options?: Record<string, unknown>): Promise<{

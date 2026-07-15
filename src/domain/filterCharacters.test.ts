@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AFFILIATIONS, normalizeRealmTier, type CharacterRecord } from './character';
+import { AFFILIATIONS, normalizeRealmTier, type CharacterRecord } from '@/modules/catalog/character/domain';
 import { filterCharacters, type CharacterFilters } from './filterCharacters';
 
 const characters: CharacterRecord[] = [

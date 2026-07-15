@@ -16,12 +16,12 @@ import { ChangelogCharacterLink } from './ChangelogCharacterLink';
 import { useModalInteraction } from './ModalInteractionProvider';
 import type { ModalCharacterSequenceEntry } from './modalCharacterSequence';
 import {
-  CONCRETE_VERSION_KEYS,
+  PUBLISHED_VERSION_KEYS,
   VERSION_LABELS,
   type VersionKey,
-} from '../config/versions';
-import { characterPath } from '../domain/characterRoute';
-import type { CharacterImageSize } from '../domain/character';
+} from '@/modules/catalog/versioning';
+import { characterPath } from '@/modules/catalog/character/routes';
+import type { CharacterImageSize } from '@/modules/catalog/character/domain';
 
 export interface ChangelogItem {
   version: string;
@@ -195,9 +195,9 @@ function measureRows(element: HTMLElement, options: RowMeasureOptions): RowMetri
 }
 
 function getPreviousVersionKey(version: string): VersionKey | undefined {
-  const currentIndex = CONCRETE_VERSION_KEYS.indexOf(version as VersionKey);
+  const currentIndex = PUBLISHED_VERSION_KEYS.indexOf(version as VersionKey);
   if (currentIndex > 0) {
-    return CONCRETE_VERSION_KEYS[currentIndex - 1];
+    return PUBLISHED_VERSION_KEYS[currentIndex - 1];
   }
   return undefined;
 }
@@ -224,7 +224,7 @@ function buildChangelogCharacterSequenceEntries(items: ChangelogItem[]): ModalCh
   const seen = new Set<string>();
 
   for (const item of items) {
-    const version = CONCRETE_VERSION_KEYS.includes(item.version as VersionKey)
+    const version = PUBLISHED_VERSION_KEYS.includes(item.version as VersionKey)
       ? item.version as VersionKey
       : undefined;
     const previousVersion = version ? getPreviousVersionKey(version) : undefined;

@@ -10,7 +10,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { APPLAUSE_PERIOD_KEYS, type ApplausePeriodKey } from '../applause/contracts';
 import { formatFullApplauseCount } from '../applause/display';
 import {

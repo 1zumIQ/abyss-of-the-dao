@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useTransition, type CSSProperties, type Re
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { VersionKey } from '../config/versions';
-import type { PortraitVariant } from '../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { PortraitVariant } from '@/modules/catalog/character/domain';
 import { createShareAction } from '../app/actions/share';
 import { useToast } from './ToastProvider';
 

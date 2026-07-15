@@ -1,4 +1,4 @@
-import type { VersionKey } from '../config/versions';
+import type { VersionKey } from '@/modules/catalog/versioning';
 
 export type ModalCharacterSequenceEntry = {
   version: VersionKey;

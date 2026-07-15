@@ -8,21 +8,21 @@ import {
 } from '../../applause/contracts';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
 import {
-  CONCRETE_VERSION_KEYS,
-  type ConcreteVersionKey,
-} from '../../config/versions';
+  PUBLISHED_VERSION_KEYS,
+  type PublishedVersionKey,
+} from '@/modules/catalog/versioning';
 import {
   selectTopWeeklyCharacters,
   type WeeklySortableCharacter,
 } from '../../domain/galleryOrdering';
-import { loadDatasetIndex } from '../dataset-index';
+import { loadDatasetIndex } from '@/modules/catalog/data/server';
 
 type FeaturedTopDataset = {
   characters: readonly WeeklySortableCharacter[];
 };
 
 export type FeaturedTopDatasetLoader = (
-  version: ConcreteVersionKey,
+  version: PublishedVersionKey,
 ) => Promise<FeaturedTopDataset>;
 
 export type FeaturedTopResolutionInput = {
@@ -42,7 +42,7 @@ function unavailableFeaturedTop(): ApplauseFeaturedTop {
 }
 
 export function unavailableFeaturedTopByVersion(): ApplauseFeaturedTopByVersion {
-  return Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+  return Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
     version,
     unavailableFeaturedTop(),
   ])) as ApplauseFeaturedTopByVersion;
@@ -86,7 +86,7 @@ export async function resolveFeaturedTopByVersion({
   previousCounts,
   loadDataset = loadDatasetIndex,
 }: FeaturedTopResolutionInput): Promise<ApplauseFeaturedTopByVersion> {
-  const entries = await Promise.all(CONCRETE_VERSION_KEYS.map(async (version) => {
+  const entries = await Promise.all(PUBLISHED_VERSION_KEYS.map(async (version) => {
     try {
       const dataset = await loadDataset(version);
       const candidates = dataset.characters.filter(({ id }) => ACTIVE_CHARACTER_IDS.has(id));

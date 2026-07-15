@@ -1,4 +1,4 @@
-import type { CharacterRecord } from './character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import {
   characterPathWithPortrait,
   replacePortraitSearchParam,

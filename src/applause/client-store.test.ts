@@ -13,7 +13,7 @@ import {
 } from './periods';
 import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 
 type Scheduled = { id: number; at: number; callback: () => void };
@@ -211,7 +211,7 @@ function weeklyBody(
       characterId: character.characterId,
       week: index === 0 ? week : 0,
     })),
-    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
       version,
       featuredTopState === 'unavailable'
         ? { state: 'unavailable' }

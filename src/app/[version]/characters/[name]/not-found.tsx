@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { DEFAULT_VERSION_KEY } from '../../../../config/versions';
-import { versionPath } from '../../../../domain/characterRoute';
+import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
+import { versionPath } from '@/modules/catalog/versioning';
 
 export default function CharacterNotFound() {
   return (

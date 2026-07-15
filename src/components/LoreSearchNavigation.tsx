@@ -1,11 +1,9 @@
 'use client';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { VersionKey } from '../config/versions';
-import type { LoreRecord } from '../domain/lore';
-import { loreEntryPath } from '../domain/loreRoute';
-import { withLoreSearchQuery } from '../domain/loreSearchRoute';
-import type { LoreIndexEntry } from '../server/lore-data';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { LoreIndexEntry, LoreRecord } from '@/modules/catalog/lore/domain';
+import { loreEntryPath, withLoreSearchQuery } from '@/modules/catalog/lore/routes';
 
 type LoreSearchNavigationValue = {
   isActive: boolean;

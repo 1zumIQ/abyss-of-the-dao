@@ -1,6 +1,6 @@
-import { characterAffiliations, type Affiliation, type CharacterRecord, type Gender, type RealmTier, type World } from './character';
+import { characterAffiliations, type Affiliation, type CharacterRecord, type Gender, type RealmTier, type World } from '@/modules/catalog/character/domain';
 import { characterSearchText } from './characterSearch';
-import { matchesSearchText, normalizeSearchQuery } from './searchText';
+import { matchesSearchText, normalizeSearchQuery } from '@/modules/catalog/search';
 
 export interface CharacterFilters {
   query: string;

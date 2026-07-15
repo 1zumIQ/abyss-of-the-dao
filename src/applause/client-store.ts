@@ -14,7 +14,7 @@ import {
   type ApplausePeriodKey,
   type ApplausePeriods,
 } from './contracts';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
@@ -298,7 +298,7 @@ function mergeFeaturedTopByVersion(
   if (current.weekId !== weekId || !current.featuredTopByVersion) return incoming;
 
   const merged = {} as ApplauseFeaturedTopByVersion;
-  for (const version of CONCRETE_VERSION_KEYS) {
+  for (const version of PUBLISHED_VERSION_KEYS) {
     const next = incoming[version];
     const previous = current.featuredTopByVersion[version];
     // Previous-week counts are immutable during the current week. Once that

@@ -7,9 +7,12 @@ import { ModalInteractionProvider, useModalInteraction } from './components/Moda
 import { RouteModalCoordinatorProvider } from './components/RouteModalCoordinator';
 import { UserPreferencesProvider } from './components/UserPreferencesProvider';
 import { ToastProvider } from './components/ToastProvider';
-import type { CharacterData, CharacterRecord } from './domain/character';
+import type {
+  CharacterData,
+  CharacterRecord,
+} from '@/modules/catalog/character/domain';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from './domain/preferences';
-import type { VersionKey } from './config/versions';
+import type { VersionKey } from '@/modules/catalog/versioning';
 import { writeShareModalPendingTarget } from './navigation/shareModalNavigation';
 import { resetPrefetchedRoutes } from './navigation/prefetch';
 

@@ -7,24 +7,32 @@ import type { Plugin } from 'unified';
 import { unified } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import { stringify as stringifyYaml } from 'yaml';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '../config/versions';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@/modules/catalog/versioning';
 import {
   characterAffiliations,
   defaultCharacterPortraitAsset,
   hasFemalePortraitVariant,
+  type CharacterLinkEntry,
+  type CharacterNavigationEntry,
   type CharacterRecord,
-} from '../domain/character';
-import { characterPath } from '../domain/characterRoute';
-import { LORE_CATEGORIES, type LoreRecord } from '../domain/lore';
-import { loreEntryPath } from '../domain/loreRoute';
+} from '@/modules/catalog/character/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
+import {
+  LORE_CATEGORIES,
+  type LoreIndexEntry,
+  type LoreRecord,
+} from '@/modules/catalog/lore/domain';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 import {
   createResolvedTermMatcher,
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
-} from '../domain/term-resolution';
-import type { CharacterNavigationEntry, CharacterModalLoreLinkEntry } from './character-data';
-import { loadDatasetIndex, loadLoreIndex } from './dataset';
-import type { LoreCharacterLink, LoreIndexEntry } from './lore-data';
+} from '@/modules/catalog/terms/domain';
+import type { CharacterModalLoreLinkEntry } from './character-data';
+import {
+  loadDatasetIndex,
+  loadLoreIndex,
+} from '@/modules/catalog/data/server';
 import { absoluteAgentUrl } from './agent-markdown-paths';
 
 type FrontmatterValue = string | string[];
@@ -41,7 +49,7 @@ type CharacterMarkdownData = {
 type LoreMarkdownData = {
   version: VersionKey;
   entry: LoreRecord;
-  characterLinks: readonly LoreCharacterLink[];
+  characterLinks: readonly CharacterLinkEntry[];
   loreEntriesForLinks: readonly LoreIndexEntry[];
 };
 

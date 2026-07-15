@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
-import { normalizeVersionKey } from '../../../config/versions';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
 
 export default async function CharacterRoutesLayout({
   children,

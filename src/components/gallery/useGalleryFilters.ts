@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { parseAsArrayOf, parseAsBoolean, parseAsString, parseAsStringLiteral, throttle, useQueryState } from 'nuqs';
-import { type VersionKey } from '../../config/versions';
+import { type VersionKey } from '@/modules/catalog/versioning';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -14,11 +14,11 @@ import {
   type Gender,
   type RealmTier,
   type World,
-} from '../../domain/character';
-import { versionPath } from '../../domain/characterRoute';
+} from '@/modules/catalog/character/domain';
+import { versionPath } from '@/modules/catalog/versioning';
 import { filterCharacters } from '../../domain/filterCharacters';
 import { type GalleryOrderMode } from '../../domain/galleryOrdering';
-import { normalizeSearchQuery } from '../../domain/searchText';
+import { normalizeSearchQuery } from '@/modules/catalog/search';
 import { buildGalleryModalBackgroundSearch } from '../../navigation/modalRouteTargets';
 import type { ModalInteractionVariant } from '../ModalInteractionProvider';
 

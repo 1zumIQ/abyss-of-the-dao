@@ -5,7 +5,7 @@ import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '../applause/contracts';
 import { formatFullApplauseCount } from '../applause/display';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import {
   ApplauseButton,
   ApplauseControl,
@@ -112,7 +112,7 @@ function createTimedWeeklyStore(): {
         characterId: character.characterId,
         week: index === 0 ? 10 : 0,
       })),
-      featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+      featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
         version,
         {
           state: 'ready',
