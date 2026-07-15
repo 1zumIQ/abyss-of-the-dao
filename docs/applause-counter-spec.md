@@ -47,6 +47,13 @@
 
 API 前缀固定为 `/api/v1`。所有 Route Handler 使用 Node.js runtime、动态执行，并拒绝未声明的 query 参数。
 
+### 3.0 公开人物登记表
+
+- `GET|HEAD /applause-character-registry.json` 是静态公开资源，不需要认证或来源证明。
+- 该文件由 `pnpm build:data` 从仓库内的永久身份基线 `data/applause-character-registry.json` 生成到 `public/`；外部接入方应读取这个 URL，不应依赖仓库 source 文件路径。
+- 响应是 exact JSON 对象，以规范人物名为 key、永久数字 `characterId` 为 value，例如 `{ "林若悠": 2 }`。
+- 公开映射只包含 `active` 人物；`retired` 身份仅保留在内部永久基线中。`pnpm build:data` 在写入公开文件前必须扫描并拒绝重复的人物名或 `characterId`。
+
 ### 3.1 `POST /api/v1/characters/applause`
 
 要求：

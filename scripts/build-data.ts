@@ -44,7 +44,10 @@ import {
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
 } from './sync-r2-images';
-import { validateApplauseCharacterRegistry } from './applause-character-registry';
+import {
+  buildPublicApplauseCharacterRegistry,
+  validateApplauseCharacterRegistry,
+} from './applause-character-registry';
 
 const root = process.cwd();
 const outputRoot = process.env.DATASET_OUTPUT_ROOT || root;
@@ -94,6 +97,10 @@ export function getDatasetLoreOutputPathForVersion(version: ConcreteVersionKey, 
 
 export function getDatasetFortuneOutputPathForVersion(version: ConcreteVersionKey): string {
   return path.join(outputRoot, 'src', 'gen', 'datasets', version, 'fortunes', 'index.json');
+}
+
+export function getApplauseCharacterRegistryOutputPath(): string {
+  return path.join(outputRoot, 'public', 'applause-character-registry.json');
 }
 
 export function imageMapsForVersion(
@@ -985,7 +992,16 @@ async function main() {
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
   }
 
-  validateApplauseCharacterRegistry(readJson(applauseCharacterRegistryPath), datasets);
+  const applauseCharacterRegistry = validateApplauseCharacterRegistry(
+    readJson(applauseCharacterRegistryPath),
+    datasets,
+  );
+  const applauseCharacterRegistryOutputPath = getApplauseCharacterRegistryOutputPath();
+  writeJsonFile(
+    applauseCharacterRegistryOutputPath,
+    buildPublicApplauseCharacterRegistry(applauseCharacterRegistry),
+  );
+  console.log(`[applause-registry] wrote ${path.relative(root, applauseCharacterRegistryOutputPath)}`);
   removePublicDataArtifacts();
 
   const resolvedImageSizes = await resolveImageSizeMap(datasets);

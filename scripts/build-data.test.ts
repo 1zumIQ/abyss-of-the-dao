@@ -7,6 +7,7 @@ import {
   applyImageAssetManifest,
   buildApplauseFeaturedTopDatasetFingerprint,
   buildChangelog,
+  getApplauseCharacterRegistryOutputPath,
   getDatasetCharacterOutputPathForVersion,
   getDatasetFortuneOutputPathForVersion,
   getDatasetIndexManifestOutputPath,
@@ -41,6 +42,9 @@ describe('versioned build paths', () => {
   });
 
   it('maps dataset module paths for concrete versions', () => {
+    expect(getApplauseCharacterRegistryOutputPath().replaceAll(path.sep, '/')).toMatch(
+      /public\/applause-character-registry\.json$/,
+    );
     expect(getDatasetManifestOutputPath().replaceAll(path.sep, '/')).toMatch(/src\/gen\/datasets\/manifest\.ts$/);
     expect(getDatasetIndexManifestOutputPath().replaceAll(path.sep, '/')).toMatch(
       /src\/gen\/datasets\/index-manifest\.ts$/,
