@@ -4,9 +4,9 @@ import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import type { LoreRecord } from '../domain/lore';
-import { loreEntryPath } from '../domain/loreRoute';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks, type CharacterTermLinkSource, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
 import {
   deferModalCleanup,
@@ -17,7 +17,7 @@ import { MarkdownSection } from './MarkdownSection';
 import { EmbedWikiLink } from './EmbedWikiLink';
 import { useModalRouteSession } from './useModalRouteSession';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
-import { shouldDeferModalEscapeToOverlay } from './term-popover-element';
+import { shouldDeferModalEscapeToOverlay } from '@/modules/catalog/terms/popover';
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 

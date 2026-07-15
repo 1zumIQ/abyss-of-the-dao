@@ -4,7 +4,8 @@ import { FortuneCountBadge } from '../../../components/FortuneCountBadge';
 import { FortuneDirectory } from '../../../components/FortuneDirectory';
 import { FortunePageProvider } from '../../../components/FortunePageProvider';
 import { WikiRouteHeader } from '../../../components/WikiRouteHeader';
-import { normalizeVersionKey, VERSION_LABELS } from '../../../config/versions';
+import { getFortuneData } from '@/modules/catalog/fortune/query';
+import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 
 export default async function FortuneLayout({
   children,
@@ -16,6 +17,7 @@ export default async function FortuneLayout({
   const { version: rawVersion } = await params;
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
+  const initialData = await getFortuneData(version);
 
   return (
     <>
@@ -23,7 +25,7 @@ export default async function FortuneLayout({
       <main className="l-app-shell c-character-detail c-fortune-page" aria-label="气运库">
         <div className="c-character-detail__stage">
           <article className="c-character-detail__shell c-fortune-page__shell">
-            <FortunePageProvider key={version} version={version}>
+            <FortunePageProvider key={version} version={version} initialData={initialData}>
               <FortuneDirectory />
               <section className="c-character-detail__reader-panel c-fortune-page__reader" aria-labelledby="fortune-title">
                 <div className="c-character-detail__hero">

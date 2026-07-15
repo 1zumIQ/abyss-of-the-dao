@@ -1,4 +1,4 @@
-import { DEFAULT_VERSION_KEY } from '../config/versions';
+import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 import {
   DEFAULT_PORTRAIT_COOKIE_NAME,
   DEFAULT_VERSION_COOKIE_NAME,

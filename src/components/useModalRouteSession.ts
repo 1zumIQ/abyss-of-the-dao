@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { VersionKey } from '../config/versions';
-import { versionPath } from '../domain/characterRoute';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import { versionPath } from '@/modules/catalog/versioning';
 import {
   buildActiveModalRoutePathSet,
   buildNextModalNavigationSession,

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey, VERSION_LABELS } from '../../../../config/versions';
+import { normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
 import { LoreCategoryPage } from '../../../../components/LorePages';
-import { markdownPlainTextSummary } from '../../../../domain/markdownSummary';
-import { isCanonicalLoreCategory, loreCategoryPath } from '../../../../domain/loreRoute';
-import { getAllLoreCategoryRouteParams, getLoreCategoryRouteData } from '../../../../server/lore-data';
+import { markdownPlainTextSummary } from '@/shared/lib';
+import { isCanonicalLoreCategory, loreCategoryPath } from '@/modules/catalog/lore/routes';
+import { getAllLoreCategoryRouteParams } from '@/modules/catalog/lore/query';
+import { getLoreCategoryRouteData } from '../../../../server/lore-data';
 
 type LoreCategoryPageParams = {
   version: string;

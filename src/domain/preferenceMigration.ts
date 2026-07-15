@@ -1,5 +1,5 @@
-import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
-import { versionPath } from './characterRoute';
+import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@/modules/catalog/versioning';
+import { versionPath } from '@/modules/catalog/versioning';
 
 export const MIGRATION_SCHEMA_VERSION = 1;
 export const MIGRATION_DISMISS_SESSION_KEY = 'daoyuan_domain_migration_dismissed';

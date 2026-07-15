@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
-import { type VersionKey } from '../../config/versions';
-import type { CharacterRecord } from '../../domain/character';
-import { versionPath } from '../../domain/characterRoute';
+import { type VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
+import { versionPath } from '@/modules/catalog/versioning';
 import {
   resolveScopedModalRoute,
   type ModalRouteScope,

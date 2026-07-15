@@ -1,9 +1,10 @@
 import 'server-only';
 
 import { cache } from 'react';
-import { DEFAULT_VERSION_KEY, LEGACY_SHARE_VERSION_KEY, normalizeVersionKey, type VersionKey } from '../config/versions';
-import type { CharacterRecord } from '../domain/character';
+import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import {
+  LEGACY_SHARE_VERSION_KEY,
   normalizeDirectShareText,
   normalizeShareFragment,
   normalizeShareId,
@@ -12,7 +13,7 @@ import {
   normalizeShareRev,
   type ShareLandingPayload,
 } from '../domain/share';
-import { findDatasetCharacterByName } from './dataset';
+import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import { type ShareStore, upstashShareStore } from './share-store';
 
 export const SHARE_LANDING_EXPIRED_TOAST = '分享链接已过期';

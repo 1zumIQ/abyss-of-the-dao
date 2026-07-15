@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { resolveMetadataBaseUrl } from '../config/site';
-import type { VersionKey } from '../config/versions';
-import type { LoreRecord } from '../domain/lore';
-import { loreEntryPath } from '../domain/loreRoute';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
+import { loreEntryPath } from '@/modules/catalog/lore/routes';
 
 export function characterMarkdownPath(version: VersionKey, name: string): `/md/${VersionKey}/characters/${string}` {
   return `/md/${version}/characters/${encodeURIComponent(name)}`;

@@ -2,7 +2,7 @@ import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTopSource,
 } from '../applause/contracts';
-import { realmSortWeight, type CharacterRecord } from './character';
+import { realmSortWeight, type CharacterRecord } from '@/modules/catalog/character/domain';
 import { characterSearchRelevance } from './characterSearch';
 
 export type GalleryOrderMode = 'discovery' | 'ranked';

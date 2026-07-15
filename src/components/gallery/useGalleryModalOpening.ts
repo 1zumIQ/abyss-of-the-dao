@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { type VersionKey } from '../../config/versions';
+import { type VersionKey } from '@/modules/catalog/versioning';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
-} from '../../domain/character';
-import { characterPath, versionPath } from '../../domain/characterRoute';
+} from '@/modules/catalog/character/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
+import { versionPath } from '@/modules/catalog/versioning';
 import {
   resolveScopedModalRoute,
   type ModalRouteScope,

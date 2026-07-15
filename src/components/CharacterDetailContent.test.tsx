@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
 const lin = {
@@ -363,9 +363,9 @@ describe('CharacterDetailContent', () => {
     const lorePagesSource = readFileSync(resolve(process.cwd(), 'src/components/LorePages.tsx'), 'utf8');
     const loreModalSource = readFileSync(resolve(process.cwd(), 'src/components/LoreModalShell.tsx'), 'utf8');
 
-    expect(detailSource).toContain("from './InfoGrid'");
+    expect(detailSource).toContain("from '@/modules/catalog/character/ui'");
     expect(detailSource).toContain("from './MarkdownSection'");
-    expect(standaloneSource).toContain("from './InfoGrid'");
+    expect(standaloneSource).toContain("from '@/modules/catalog/character/ui'");
     expect(standaloneSource).toContain("from './MarkdownSection'");
     expect(lorePagesSource).toContain("from './MarkdownSection'");
     expect(loreModalSource).toContain("from './MarkdownSection'");

@@ -1,6 +1,6 @@
 'use client';
 
-import type { FortuneCategorySummary, FortuneData } from '../domain/fortune';
+import type { FortuneCategorySummary, FortuneData } from '@/modules/catalog/fortune/domain';
 import { CatalogSearchField } from './CatalogSearchControls';
 import { useFortunePage } from './FortunePageProvider';
 

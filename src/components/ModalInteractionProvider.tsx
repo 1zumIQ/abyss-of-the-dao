@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import type { VersionKey } from '../config/versions';
+import type { VersionKey } from '@/modules/catalog/versioning';
 import type { ShareLandingPayload } from '../domain/share';
 import type { ModalImageSize } from './modalMedia';
 import type { ModalCharacterSequenceEntry } from './modalCharacterSequence';

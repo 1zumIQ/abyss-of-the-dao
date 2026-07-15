@@ -1,7 +1,10 @@
-import rawChangelogData from '../../gen/changelog.json';
 import { ChangelogTimeline, type ChangelogItem } from '@/components/ChangelogTimeline';
+import { loadCatalogChangelog } from '@/modules/catalog/data/server';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 
-const changelogData = rawChangelogData as ChangelogItem[];
+const changelogData = loadCatalogChangelog().filter(({ version }) => (
+  PUBLISHED_VERSION_KEYS.some((publishedVersion) => publishedVersion === version)
+)) as ChangelogItem[];
 
 export const metadata = {
   title: '《道渊》版本更新日志',

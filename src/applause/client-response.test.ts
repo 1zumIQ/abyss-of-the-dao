@@ -1,11 +1,15 @@
-import { ACTIVE_APPLAUSE_CHARACTERS } from './registry';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import {
+  ACTIVE_APPLAUSE_CHARACTERS,
+  type ApplauseCharacterIdentity,
+} from './registry';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import { APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION } from './contracts';
 import { getBeijingPeriods, getPreviousBeijingWeekId } from './periods';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
+  isApplauseResponseIdentityAllowed,
 } from './client-response';
 
 const first = ACTIVE_APPLAUSE_CHARACTERS[0];
@@ -20,7 +24,7 @@ function featuredTopByVersion(
   const weekId = source === 'previous'
     ? getPreviousBeijingWeekId(date)
     : getBeijingPeriods(date).week;
-  return Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+  return Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
     version,
     {
       state: 'ready',
@@ -32,6 +36,29 @@ function featuredTopByVersion(
 }
 
 describe('applause client response validation', () => {
+  it('rejects registered retired and staged-only active identities', () => {
+    const published: ApplauseCharacterIdentity = {
+      characterId: 2,
+      name: '已发布人物',
+      status: 'active',
+    };
+    const retired: ApplauseCharacterIdentity = {
+      characterId: 3,
+      name: '已退休人物',
+      status: 'retired',
+    };
+    const staged: ApplauseCharacterIdentity = {
+      characterId: 4,
+      name: '仅 staged 人物',
+      status: 'active',
+    };
+
+    expect(isApplauseResponseIdentityAllowed(published, published)).toBe(true);
+    expect(isApplauseResponseIdentityAllowed(retired, undefined)).toBe(false);
+    expect(isApplauseResponseIdentityAllowed(staged, undefined)).toBe(false);
+    expect(isApplauseResponseIdentityAllowed(undefined, undefined)).toBe(true);
+  });
+
   it('accepts a strict full ranking response and retains future characters', () => {
     const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
       characterId: character.characterId,
@@ -106,10 +133,10 @@ describe('applause client response validation', () => {
 
     expect(Object.values(
       parseApplauseWeeklyResponse(body)?.featuredTopByVersion ?? {},
-    )).toEqual(CONCRETE_VERSION_KEYS.map(() => ({ state: 'unavailable' })));
+    )).toEqual(PUBLISHED_VERSION_KEYS.map(() => ({ state: 'unavailable' })));
     expect(Object.values(
       parseApplauseWeeklyResponse(body, '{not-json')?.featuredTopByVersion ?? {},
-    )).toEqual(CONCRETE_VERSION_KEYS.map(() => ({ state: 'unavailable' })));
+    )).toEqual(PUBLISHED_VERSION_KEYS.map(() => ({ state: 'unavailable' })));
   });
 
   it('rejects incomplete, unsorted, retired, or period-drifted weekly snapshots', () => {

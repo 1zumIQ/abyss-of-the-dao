@@ -21,7 +21,7 @@ export async function extractGeneratedCatalogBaseline(
   fs.mkdirSync(outputRoot, { recursive: true });
   await runDatasetBuild(projectRoot, outputRoot);
 
-  const generatedRoot = path.join(outputRoot, 'src', 'gen');
+  const generatedRoot = path.join(outputRoot, 'src', 'generated', 'catalog');
   const jsonPaths = [
     ...listFiles(generatedRoot).filter((pathname) => pathname.endsWith('.json')),
     path.join(outputRoot, 'public', 'applause-character-registry.json'),
@@ -72,9 +72,9 @@ export function normalizeGeneratedCatalogValue(value: unknown): JsonValue {
 
 export function generatedCatalogLogicalKey(outputRoot: string, pathname: string): string {
   const relative = slashPath(path.relative(outputRoot, pathname));
-  if (relative === 'src/gen/changelog.json') return 'changelog';
+  if (relative === 'src/generated/catalog/changelog.json') return 'changelog';
   if (relative === 'public/applause-character-registry.json') return 'public:applause-character-registry';
-  const match = /^src\/gen\/datasets\/([^/]+)\/(.+)\.json$/.exec(relative);
+  const match = /^src\/generated\/catalog\/([^/]+)\/(.+)\.json$/.exec(relative);
   if (!match) throw new Error(`Unexpected generated catalog JSON path: ${relative}`);
   const [, version, suffix] = match;
   return datasetJsonLogicalKey(version!, suffix!);
@@ -94,7 +94,7 @@ export function extractGeneratedTypeScriptManifestContracts(generatedRoot: strin
   ];
 
   const manifests = manifestFiles.map(({ logicalKey, filename }) => {
-    const pathname = path.join(generatedRoot, 'datasets', filename);
+    const pathname = path.join(generatedRoot, filename);
     if (!fs.existsSync(pathname)) throw new Error(`Temporary dataset build did not emit ${filename}.`);
     const sourceFile = ts.createSourceFile(
       pathname,
@@ -197,7 +197,7 @@ function datasetJsonLogicalKey(version: string, suffix: string): string {
 
 async function runDatasetBuild(projectRoot: string, outputRoot: string): Promise<void> {
   const tsx = path.join(projectRoot, 'node_modules', '.bin', 'tsx');
-  const script = path.join(projectRoot, 'scripts', 'build-data.ts');
+  const script = path.join(projectRoot, 'scripts', 'catalog', 'data', 'build-data.ts');
   await new Promise<void>((resolve, reject) => {
     const child = spawn(tsx, [script], {
       cwd: projectRoot,

@@ -2,20 +2,19 @@ import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '../config/agent-friendly.cjs';
-import { normalizeVersionKey } from '../config/versions';
-import { characterPath, isCanonicalRouteName } from '../domain/characterRoute';
-import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '../domain/loreRoute';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
+import { getAllCharacterRouteParams } from '@/modules/catalog/character/query';
+import { characterPath, isCanonicalRouteName } from '@/modules/catalog/character/routes';
+import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@/modules/catalog/lore/routes';
 import {
   createMarkdownDetailResponse,
   renderCharacterMarkdown,
   renderLoreMarkdown,
 } from './agent-markdown';
 import { absoluteAgentUrl, characterMarkdownPath, loreMarkdownPath } from './agent-markdown-paths';
-import {
-  getAllCharacterRouteParams,
-  getCharacterDetailRouteData,
-} from './character-data';
-import { getAllLoreEntryRouteParams, getLoreEntryRouteData } from './lore-data';
+import { getCharacterDetailRouteData } from './character-data';
+import { getLoreEntryRouteData } from './lore-data';
 
 export type CharacterMarkdownParams = {
   version: string;

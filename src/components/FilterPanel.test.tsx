@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '../domain/character';
+import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@/modules/catalog/character/domain';
 import { FilterPanel, VersionControl } from './FilterPanel';
 
 describe('FilterPanel', () => {

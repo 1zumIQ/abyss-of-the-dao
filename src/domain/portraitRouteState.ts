@@ -1,11 +1,11 @@
-import type { VersionKey } from '../config/versions';
+import type { VersionKey } from '@/modules/catalog/versioning';
 import {
   hasFemalePortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
-} from './character';
-import { characterPath } from './characterRoute';
+} from '@/modules/catalog/character/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
 
 export type PortraitRouteState = {
   activeVariant: PortraitVariant;

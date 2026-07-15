@@ -1,7 +1,7 @@
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
-} from '../config/versions';
+} from '@/modules/catalog/versioning';
 import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,

@@ -1,4 +1,4 @@
-import { CONCRETE_VERSION_KEYS } from '@/config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import ModalLorePage, { generateStaticParams as generateLoreStaticParams } from '../../../../../../../@modal/(.)[version]/lore/[category]/[entry]/page';
 
 type BackgroundModalLorePageParams = {
@@ -15,7 +15,7 @@ type BackgroundModalLorePageProps = {
 export async function generateStaticParams() {
   const loreParams = await generateLoreStaticParams();
 
-  return CONCRETE_VERSION_KEYS.flatMap((backgroundVersion) => (
+  return PUBLISHED_VERSION_KEYS.flatMap((backgroundVersion) => (
     loreParams.map(({ version: modalVersion, category, entry }) => ({
       version: backgroundVersion,
       modalVersion,

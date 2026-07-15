@@ -1,7 +1,7 @@
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
-import { characterOgImageFor } from '../domain/character';
-import { findDatasetCharacterByName } from './dataset';
+import { characterOgImageFor } from '@/modules/catalog/character/domain';
+import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import type { ShareStore } from './share-store';
 
 describe('OG route', () => {

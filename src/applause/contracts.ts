@@ -1,4 +1,4 @@
-import type { ConcreteVersionKey } from '../config/versions';
+import type { PublishedVersionKey } from '@/modules/catalog/versioning';
 
 export const APPLAUSE_SCHEMA_VERSION = 1 as const;
 export const APPLAUSE_FEATURED_TOP_HEADER = 'X-Applause-Featured-Top';
@@ -56,7 +56,7 @@ export type ApplauseFeaturedTop =
     state: 'unavailable';
   };
 
-export type ApplauseFeaturedTopByVersion = Record<ConcreteVersionKey, ApplauseFeaturedTop>;
+export type ApplauseFeaturedTopByVersion = Record<PublishedVersionKey, ApplauseFeaturedTop>;
 
 export type ApplauseWeeklyBaseResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;

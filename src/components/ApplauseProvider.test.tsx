@@ -10,7 +10,7 @@ import type { ApplauseStorePort, ApplauseWeeklyRankingSnapshot } from '../applau
 import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '../applause/contracts';
 import { getBeijingPeriods } from '../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../applause/registry';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import { InertApplauseStore } from '../applause/inert-client-store';
 import { ApplauseButton } from './ApplauseButton';
 import {
@@ -72,7 +72,7 @@ function weeklyBody(asOf: string) {
       characterId: character.characterId,
       week: index === 0 ? 10 : 0,
     })),
-    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
       version,
       {
         state: 'ready',

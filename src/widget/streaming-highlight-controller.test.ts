@@ -5,7 +5,7 @@ import { createStreamingHighlightController } from './streaming-highlight-contro
 import { createTavernEventBridge, type StreamEventBridge } from './tavern-event-bridge';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from './term-index';
+import type { TermIndex } from '@/modules/catalog/terms/index';
 import type { TavernBridge } from './scan-eligibility';
 
 const termIndex: TermIndex = {

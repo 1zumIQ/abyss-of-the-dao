@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { FortuneData } from '../domain/fortune';
+import type { FortuneData } from '@/modules/catalog/fortune/domain';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
@@ -53,18 +53,9 @@ const mockSampleData: FortuneData = {
   ],
 };
 
-jest.mock('../gen/datasets/manifest', () => ({
-  datasetFortuneIndexLoaders: {
-    v49: jest.fn(),
-    v50: jest.fn(),
-    v51: jest.fn(),
-    v52: () => Promise.resolve(mockSampleData),
-  },
-}));
-
 async function renderFortunePage() {
   const result = render(
-    <FortunePageProvider version="v52">
+    <FortunePageProvider version="v52" initialData={mockSampleData}>
       <FortuneDirectory />
       <FortuneGallery />
     </FortunePageProvider>,

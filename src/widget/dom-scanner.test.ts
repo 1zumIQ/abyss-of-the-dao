@@ -3,7 +3,7 @@ import { scanElementForTerms } from './dom-scanner';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import type { TermMatcher } from './term-matcher';
-import type { TermIndex } from './term-index';
+import type { TermIndex } from '@/modules/catalog/terms/index';
 
 const termIndex: TermIndex = {
   schemaVersion: 2,

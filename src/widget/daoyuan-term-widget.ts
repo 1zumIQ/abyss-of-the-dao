@@ -14,10 +14,12 @@ import { resolveEmbedFrameCopy } from './embed-frame-copy';
 import { DEFAULT_AUTO_INSTALL_SCAN_RULES, compileScanRules, type CompiledScanRules, type ScanRules } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import {
+  mountTermPopover,
+  removeMountedTermPopovers,
   type TermPopoverRecord,
-} from '../components/term-popover-element';
-import { mountTermPopover, removeMountedTermPopovers } from '../components/TermPopoverHost';
-import type { TermIndex, TermRecord } from './term-index';
+} from '@/modules/catalog/terms/popover';
+import type { TermIndex, TermRecord } from '@/modules/catalog/terms/index';
+import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 import {
   TERM_TAG,
   unwrapWidgetTerms,
@@ -106,7 +108,7 @@ declare global {
   }
 }
 
-const DEFAULT_VERSION = 'v52';
+const DEFAULT_VERSION = DEFAULT_VERSION_KEY;
 const AUTO_INSTALL_VERSION = 'latest';
 const STATE_KEY = '__DaoYuanTermWidgetState__';
 const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';

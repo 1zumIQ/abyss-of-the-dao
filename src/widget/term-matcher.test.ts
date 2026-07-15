@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from './term-index';
+import type { TermIndex } from '@/modules/catalog/terms/index';
 
 const termIndex: TermIndex = {
   schemaVersion: 2,

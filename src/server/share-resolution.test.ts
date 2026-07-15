@@ -1,5 +1,5 @@
 import { resolveShareLandingFromSearchParams } from './share-resolution';
-import { LEGACY_SHARE_VERSION_KEY } from '../config/versions';
+import { LEGACY_SHARE_VERSION_KEY } from '../domain/share';
 import type { ShareStore } from './share-store';
 
 function fakeStore(payload: Awaited<ReturnType<ShareStore['get']>>): ShareStore {

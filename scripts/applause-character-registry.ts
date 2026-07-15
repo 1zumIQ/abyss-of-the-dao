@@ -1,5 +1,5 @@
-import type { ConcreteVersionKey } from '../src/config/versions';
-import type { CharacterData } from '../src/domain/character';
+import type { ConcreteVersionKey } from '@/modules/catalog/versioning';
+import type { CharacterData } from '@/modules/catalog/character/domain';
 
 export type ApplauseRegistryEntry = {
   characterId: number;
@@ -92,6 +92,7 @@ export function parseApplauseCharacterRegistry(value: unknown): ApplauseRegistry
 
 export function buildPublicApplauseCharacterRegistry(
   registry: ApplauseRegistry,
+  publishedCharacterIds: ReadonlySet<number>,
 ): PublicApplauseCharacterRegistry {
   const ids = new Set<number>();
   const names = new Set<string>();
@@ -107,7 +108,7 @@ export function buildPublicApplauseCharacterRegistry(
     ids.add(entry.characterId);
     names.add(entry.name);
 
-    if (entry.status === 'active') {
+    if (entry.status === 'active' && publishedCharacterIds.has(entry.characterId)) {
       activeEntries.push([entry.name, entry.characterId]);
     }
   }

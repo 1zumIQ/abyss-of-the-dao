@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { FortuneGallery } from '../../../components/FortuneGallery';
-import { CONCRETE_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '../../../config/versions';
-import { fortuneIndexPath } from '../../../domain/fortuneRoute';
+import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@/modules/catalog/versioning';
+import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 
 type FortunePageParams = {
   version: string;
@@ -11,7 +11,7 @@ type FortunePageParams = {
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return CONCRETE_VERSION_KEYS.map((version) => ({ version }));
+  return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<FortunePageParams> }): Promise<Metadata> {

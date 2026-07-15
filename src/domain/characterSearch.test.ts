@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import type { CharacterRecord } from './character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { characterSearchRelevance, characterSearchText } from './characterSearch';
 
 function character(overrides: Partial<CharacterRecord> = {}): CharacterRecord {

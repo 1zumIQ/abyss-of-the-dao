@@ -1,7 +1,7 @@
 import { planHighlightSpans, resolveHighlightSpanRange } from './highlight-span-plan';
 import type { CommittedTermSpan } from './incremental-highlight-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
-import type { TermRecord } from './term-index';
+import type { TermRecord } from '@/modules/catalog/terms/index';
 
 type HighlightLike = {
   add(range: Range): unknown;

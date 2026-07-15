@@ -1,4 +1,7 @@
-import { normalizeVersionKey, type VersionKey } from '../config/versions';
+import {
+  normalizeVersionKey,
+  type PublishedVersionKey as VersionKey,
+} from '@/modules/catalog/versioning';
 
 export const DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE = 'daoyuan-applause-host';
 export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE = 'daoyuan-applause-embed';

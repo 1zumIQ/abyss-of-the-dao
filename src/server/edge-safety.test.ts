@@ -17,7 +17,7 @@ function gitFiles(paths: string[]): string[] {
 
 const ogRuntimeFiles = [
   'src/app/api/og/route.tsx',
-  'src/server/dataset.ts',
+  'src/modules/catalog/data/server/index.ts',
   'src/server/share-store.ts',
   'src/server/request-url.ts',
   'src/server/og-render.tsx',

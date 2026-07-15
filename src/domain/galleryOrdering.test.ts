@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import type { CharacterRecord, RealmTier } from './character';
+import type { CharacterRecord, RealmTier } from '@/modules/catalog/character/domain';
 import {
   orderGalleryCharacters,
   type GalleryOrderingOptions,

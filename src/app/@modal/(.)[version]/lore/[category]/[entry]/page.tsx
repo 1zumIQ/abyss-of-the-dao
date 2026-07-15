@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { LoreModalShell } from '../../../../../../components/LoreModalShell';
-import { normalizeVersionKey } from '../../../../../../config/versions';
-import { getAllKnownLoreCharacterLinks, getAllLoreEntryRouteParams, getLoreEntryRouteData } from '../../../../../../server/lore-data';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
+import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
+import { getAllKnownLoreCharacterLinks, getLoreEntryRouteData } from '../../../../../../server/lore-data';
 
 type ModalLorePageParams = {
   version: string;

@@ -23,9 +23,11 @@ import {
 } from './periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
+  getActiveApplauseCharacterById,
   getApplauseCharacterById,
+  type ApplauseCharacterIdentity,
 } from './registry';
-import { CONCRETE_VERSION_KEYS } from '../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -78,15 +80,26 @@ function parseWeeklyCharacter(value: unknown): ApplauseWeeklyCharacter | null {
   return value as ApplauseWeeklyCharacter;
 }
 
+export function isApplauseResponseIdentityAllowed(
+  registered: ApplauseCharacterIdentity | undefined,
+  publishedActive: ApplauseCharacterIdentity | undefined,
+): boolean {
+  return !registered || Boolean(publishedActive);
+}
+
+function isApplauseResponseCharacterIdAllowed(characterId: number): boolean {
+  return isApplauseResponseIdentityAllowed(
+    getApplauseCharacterById(characterId),
+    getActiveApplauseCharacterById(characterId),
+  );
+}
+
 function validateCompleteCharacterIds(characterIds: readonly number[]): boolean {
   const receivedIds = new Set(characterIds);
   if (!ACTIVE_APPLAUSE_CHARACTERS.every(({ characterId }) => receivedIds.has(characterId))) {
     return false;
   }
-  return characterIds.every((characterId) => {
-    const known = getApplauseCharacterById(characterId);
-    return !known || known.status === 'active';
-  });
+  return characterIds.every(isApplauseResponseCharacterIdAllowed);
 }
 
 function parseFeaturedTopCharacters(value: unknown): ApplauseWeeklyCharacter[] | null {
@@ -100,10 +113,9 @@ function parseFeaturedTopCharacters(value: unknown): ApplauseWeeklyCharacter[] |
   const seenIds = new Set<number>();
   for (const raw of value) {
     const parsed = parseWeeklyCharacter(raw);
-    const registered = parsed && getApplauseCharacterById(parsed.characterId);
     if (
       !parsed
-      || (registered && registered.status !== 'active')
+      || !isApplauseResponseCharacterIdAllowed(parsed.characterId)
       || seenIds.has(parsed.characterId)
     ) return null;
     seenIds.add(parsed.characterId);
@@ -147,7 +159,7 @@ function parseFeaturedTopByVersion(
   const record = isPlainObject(value) ? value : {};
 
   const featuredTopByVersion = {} as ApplauseFeaturedTopByVersion;
-  for (const version of CONCRETE_VERSION_KEYS) {
+  for (const version of PUBLISHED_VERSION_KEYS) {
     featuredTopByVersion[version] = parseFeaturedTop(
       record[version],
       currentWeekId,

@@ -2,8 +2,8 @@
 
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ApplauseWeeklyRankingSnapshot } from '../../applause/client-store-contract';
-import type { VersionKey } from '../../config/versions';
-import type { CharacterRecord } from '../../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import {
   orderGalleryCharacters,
   type GalleryFeaturedTop,

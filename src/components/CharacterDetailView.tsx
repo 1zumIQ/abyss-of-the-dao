@@ -1,5 +1,5 @@
-import type { VersionKey } from '../config/versions';
-import type { CharacterRecord } from '../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
 
 interface CharacterDetailViewProps {

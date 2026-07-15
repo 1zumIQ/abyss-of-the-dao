@@ -3,7 +3,7 @@
  */
 
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
-import { CONCRETE_VERSION_KEYS } from '../../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import type { WeeklySortableCharacter } from '../../domain/galleryOrdering';
 import { resolveFeaturedTopByVersion } from './featured-top';
 
@@ -16,7 +16,7 @@ const candidates = candidateIds.map((id, index) => ({
 })) satisfies WeeklySortableCharacter[];
 
 function loadDataset(versionToFail?: string) {
-  return async (version: (typeof CONCRETE_VERSION_KEYS)[number]) => {
+  return async (version: (typeof PUBLISHED_VERSION_KEYS)[number]) => {
     if (version === versionToFail) throw new Error('invalid version index');
     return { characters: candidates };
   };
@@ -35,7 +35,7 @@ describe('weekly featured Top N resolver', () => {
       loadDataset: loadDataset(),
     });
 
-    for (const version of CONCRETE_VERSION_KEYS) {
+    for (const version of PUBLISHED_VERSION_KEYS) {
       expect(result[version]).toMatchObject({
         state: 'ready', source: 'previous', weekId: '2026-W27',
       });
@@ -105,7 +105,7 @@ describe('weekly featured Top N resolver', () => {
       loadDataset: loadDataset(),
     });
 
-    for (const version of CONCRETE_VERSION_KEYS) {
+    for (const version of PUBLISHED_VERSION_KEYS) {
       expect(result[version]).toMatchObject({
         state: 'ready', source: 'current', weekId: '2026-W28',
       });

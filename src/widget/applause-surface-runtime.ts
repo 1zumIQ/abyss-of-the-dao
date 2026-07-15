@@ -1,4 +1,4 @@
-import type { VersionKey } from '../config/versions';
+import type { PublishedVersionKey as VersionKey } from '@/modules/catalog/versioning';
 import {
   createApplauseHostAnchorMessage,
   createApplauseHostDismissMessage,

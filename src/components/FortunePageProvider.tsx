@@ -1,9 +1,8 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { FortuneCategoryId, FortuneData } from '../domain/fortune';
-import type { VersionKey } from '../config/versions';
-import { datasetFortuneIndexLoaders } from '../gen/datasets/manifest';
+import type { FortuneCategoryId, FortuneData } from '@/modules/catalog/fortune/domain';
+import type { VersionKey } from '@/modules/catalog/versioning';
 
 type FortunePageContextValue = {
   version: VersionKey;
@@ -18,7 +17,13 @@ type FortunePageContextValue = {
 
 const FortunePageContext = createContext<FortunePageContextValue | null>(null);
 
-export function FortunePageProvider({ version, children }: { version: VersionKey; children: ReactNode }) {
+type FortunePageProviderProps = {
+  version: VersionKey;
+  initialData: FortuneData;
+  children: ReactNode;
+};
+
+export function FortunePageProvider({ version, initialData, children }: FortunePageProviderProps) {
   const [data, setData] = useState<FortuneData | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<FortuneCategoryId | 'all'>('all');
   const [selectedFortuneId, setSelectedFortuneId] = useState<number | null>(null);
@@ -26,19 +31,15 @@ export function FortunePageProvider({ version, children }: { version: VersionKey
 
   useEffect(() => {
     let active = true;
-    const loader = datasetFortuneIndexLoaders[version];
-    if (!loader) return undefined;
-    loader()
-      .then((next) => {
-        if (active) setData(next);
-      })
-      .catch(() => {
-        if (active) setData(null);
-      });
+
+    Promise.resolve(initialData).then((next) => {
+      if (active) setData(next);
+    });
+
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [initialData, version]);
 
   const value = useMemo<FortunePageContextValue>(
     () => ({

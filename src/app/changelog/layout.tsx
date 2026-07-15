@@ -1,10 +1,15 @@
-import rawChangelogData from '../../gen/changelog.json';
 import { Badge } from '@/components/ui/badge';
 import { WikiRouteHeader } from '../../components/WikiRouteHeader';
-import { DEFAULT_VERSION_KEY } from '../../config/versions';
+import {
+  DEFAULT_VERSION_KEY,
+  PUBLISHED_VERSION_KEYS,
+} from '@/modules/catalog/versioning';
+import { loadCatalogChangelog } from '@/modules/catalog/data/server';
 import type { ChangelogItem } from '@/components/ChangelogTimeline';
 
-const changelogData = rawChangelogData as ChangelogItem[];
+const changelogData = loadCatalogChangelog().filter(({ version }) => (
+  PUBLISHED_VERSION_KEYS.some((publishedVersion) => publishedVersion === version)
+)) as ChangelogItem[];
 
 export default function ChangelogLayout({
   children,

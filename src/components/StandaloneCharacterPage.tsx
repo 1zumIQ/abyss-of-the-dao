@@ -4,24 +4,26 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Badge } from '@/components/ui/badge';
 
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
-} from '../domain/character';
-import { characterPath } from '../domain/characterRoute';
+} from '@/modules/catalog/character/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
 import {
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '../domain/portraitRouteState';
 import { buildLoreModalTermLinks, type LoreTermLinkSource } from '../navigation/modalTermLinks';
-import { InfoGrid } from './InfoGrid';
+import {
+  CharacterGenderSymbol,
+  InfoGrid,
+  PortraitVariantToggle,
+} from '@/modules/catalog/character/ui';
 import { MarkdownSection } from './MarkdownSection';
-import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { ShareButton } from './ShareButton';
-import { CharacterGenderSymbol } from './CharacterGenderSymbol';
 import { useUserPreferencesContext } from './UserPreferencesProvider';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';

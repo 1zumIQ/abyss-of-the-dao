@@ -1,4 +1,5 @@
-import registryJson from '../../data/applause-character-registry.json';
+import sourceRegistryJson from '../../data/applause-character-registry.json';
+import publicRegistryJson from '../../public/applause-character-registry.json';
 
 export type ApplauseCharacterStatus = 'active' | 'retired';
 
@@ -11,6 +12,11 @@ export type ApplauseCharacterIdentity = {
 type ApplauseCharacterRegistryFile = {
   schemaVersion: 1;
   characters: ApplauseCharacterIdentity[];
+};
+
+type PublicApplauseCharacterRegistryFile = {
+  schemaVersion: 1;
+  characters: Record<string, number>;
 };
 
 function loadRegistry(value: unknown): ApplauseCharacterRegistryFile {
@@ -47,20 +53,57 @@ function loadRegistry(value: unknown): ApplauseCharacterRegistryFile {
     });
   });
 
-  return {
-    schemaVersion: 1,
-    characters,
-  };
+  return { schemaVersion: 1, characters };
 }
 
-const registry = loadRegistry(registryJson);
+function loadPublicRegistry(value: unknown): PublicApplauseCharacterRegistryFile {
+  if (!value || typeof value !== 'object') throw new Error('Invalid public applause character registry');
+  const candidate = value as Partial<PublicApplauseCharacterRegistryFile>;
+  if (
+    candidate.schemaVersion !== 1
+    || !candidate.characters
+    || typeof candidate.characters !== 'object'
+    || Array.isArray(candidate.characters)
+  ) {
+    throw new Error('Invalid public applause character registry');
+  }
+  return { schemaVersion: 1, characters: candidate.characters };
+}
+
+export function projectPublishedActiveApplauseCharacters(
+  characters: readonly ApplauseCharacterIdentity[],
+  publishedCharacters: Readonly<Record<string, number>>,
+): readonly ApplauseCharacterIdentity[] {
+  const byId = new Map(characters.map((character) => [character.characterId, character]));
+  const publishedIds = new Set<number>();
+
+  for (const [name, characterId] of Object.entries(publishedCharacters)) {
+    if (!name || !Number.isSafeInteger(characterId) || characterId <= 0 || publishedIds.has(characterId)) {
+      throw new Error('Invalid public applause character registry entry');
+    }
+    const character = byId.get(characterId);
+    if (!character || character.name !== name || character.status !== 'active') {
+      throw new Error('Public applause character registry is not an active source projection');
+    }
+    publishedIds.add(characterId);
+  }
+
+  return Object.freeze(characters.filter((character) => (
+    character.status === 'active' && publishedIds.has(character.characterId)
+  )));
+}
+
+const registry = loadRegistry(sourceRegistryJson);
+const publicRegistry = loadPublicRegistry(publicRegistryJson);
 
 export const APPLAUSE_CHARACTERS = Object.freeze(registry.characters);
-export const ACTIVE_APPLAUSE_CHARACTERS = Object.freeze(
-  APPLAUSE_CHARACTERS.filter((character) => character.status === 'active'),
+export const ACTIVE_APPLAUSE_CHARACTERS = projectPublishedActiveApplauseCharacters(
+  APPLAUSE_CHARACTERS,
+  publicRegistry.characters,
 );
 
 const charactersById = new Map(APPLAUSE_CHARACTERS.map((character) => [character.characterId, character]));
+const publishedActiveIds = new Set(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId));
 
 export function getApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   return charactersById.get(characterId);
@@ -68,5 +111,7 @@ export function getApplauseCharacterById(characterId: number): ApplauseCharacter
 
 export function getActiveApplauseCharacterById(characterId: number): ApplauseCharacterIdentity | undefined {
   const character = getApplauseCharacterById(characterId);
-  return character?.status === 'active' ? character : undefined;
+  return character?.status === 'active' && publishedActiveIds.has(characterId)
+    ? character
+    : undefined;
 }

@@ -3,7 +3,7 @@
     "entrypoints": [
       {
         "stylesheets": [
-          "b6b95902ce2893ca138417cb1daf2d0eac6315c786c335c3805f84d17d8bc72f"
+          "c71120946e30cc1d3d63d1f54a179d04b91372892131c83a1beba4aef41edf50"
         ]
       }
     ],
@@ -1933,17 +1933,6 @@
                   }
                 ],
                 "selector": ".left-0",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "isolation",
-                    "type": "declaration",
-                    "value": "isolate"
-                  }
-                ],
-                "selector": ".isolate",
                 "type": "rule"
               },
               {
@@ -5138,89 +5127,12 @@
               {
                 "nodes": [
                   {
-                    "property": "data",
-                    "type": "declaration",
-                    "value": "latest"
-                  }
-                ],
-                "selector": ".\\[data\\:latest\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "data",
-                    "type": "declaration",
-                    "value": "v49"
-                  }
-                ],
-                "selector": ".\\[data\\:v49\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "data",
-                    "type": "declaration",
-                    "value": "v50"
-                  }
-                ],
-                "selector": ".\\[data\\:v50\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "data",
-                    "type": "declaration",
-                    "value": "v51"
-                  }
-                ],
-                "selector": ".\\[data\\:v51\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
                     "property": "dataset",
                     "type": "declaration",
                     "value": "v52"
                   }
                 ],
                 "selector": ".\\[dataset\\:v52\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "edge-data",
-                    "type": "declaration",
-                    "value": "v49"
-                  }
-                ],
-                "selector": ".\\[edge-data\\:v49\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "edge-data",
-                    "type": "declaration",
-                    "value": "v50"
-                  }
-                ],
-                "selector": ".\\[edge-data\\:v50\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "edge-data",
-                    "type": "declaration",
-                    "value": "v51"
-                  }
-                ],
-                "selector": ".\\[edge-data\\:v51\\]",
                 "type": "rule"
               },
               {
@@ -41175,13 +41087,13 @@
           }
         ],
         "counts": {
-          "declarations": 5718,
+          "declarations": 5710,
           "keyframes": 27,
           "layers": 5,
           "media": 44,
-          "rules": 1862
+          "rules": 1854
         },
-        "semanticSha256": "b6b95902ce2893ca138417cb1daf2d0eac6315c786c335c3805f84d17d8bc72f"
+        "semanticSha256": "c71120946e30cc1d3d63d1f54a179d04b91372892131c83a1beba4aef41edf50"
       }
     ]
   },

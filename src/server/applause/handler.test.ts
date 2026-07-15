@@ -1,5 +1,5 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
-import { CONCRETE_VERSION_KEYS } from '../../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FEATURED_TOP_HEADER,
@@ -28,7 +28,7 @@ const QUOTA = {
 function currentFeaturedTopByVersion(
   weekId: string,
 ): ApplauseWeeklySnapshot['featuredTopByVersion'] {
-  return Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+  return Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
     version,
     {
       state: 'ready',

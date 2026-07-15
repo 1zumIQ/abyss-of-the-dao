@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { CharacterImageSize } from '../domain/character';
+import type { CharacterImageSize } from '@/modules/catalog/character/domain';
 
 export const DEFAULT_MODAL_MEDIA_ASPECT = 0.667;
 const MIN_MODAL_MEDIA_ASPECT = 0.62;

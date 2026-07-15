@@ -6,7 +6,7 @@ import {
   type ModalInteractionState,
 } from '../../components/ModalInteractionProvider';
 import type { ModalCharacterSequenceEntry } from '../../components/modalCharacterSequence';
-import type { VersionKey } from '../../config/versions';
+import type { VersionKey } from '@/modules/catalog/versioning';
 import type { ShareLandingPayload } from '../../domain/share';
 
 export type ShareLandingInteractionState = {

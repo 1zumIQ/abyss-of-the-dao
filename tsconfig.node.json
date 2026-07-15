@@ -25,12 +25,12 @@
     "src/auth",
     "src/applause",
     "src/domain",
-    "src/gen",
+    "src/generated",
+    "src/modules",
     "src/server",
+    "src/shared",
     "src/types",
-    "src/widget",
-    "src/components/term-popover-element.ts",
-    "src/components/TermPopoverHost.tsx"
+    "src/widget"
   ],
   "exclude": ["scripts/**/*.test.ts", "src/**/*.test.ts", "src/**/*.test.tsx"]
 }

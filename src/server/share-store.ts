@@ -1,7 +1,7 @@
 import type { Redis } from '@upstash/redis';
-import { normalizePortraitVariant, type PortraitVariant } from '../domain/character';
+import { normalizePortraitVariant, type PortraitVariant } from '@/modules/catalog/character/domain';
 import { normalizeShareFragment, normalizeShareMessage, normalizeShareRev, type ShareRev } from '../domain/share';
-import { normalizeVersionKey, type VersionKey } from '../config/versions';
+import { normalizeVersionKey, type VersionKey } from '@/modules/catalog/versioning';
 import { readRedisRestConfig } from './redis/config';
 
 export {

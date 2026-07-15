@@ -55,7 +55,7 @@
 
 ## 2. Milestone 0：完成基线与门禁
 
-> 当前检查点：Milestone 0 已完成并通过出口验证；本轮停止于 Milestone 1 之前。
+> 当前检查点：Milestone 1 已完成并通过出口验证；本轮停止于 Milestone 2 之前。
 
 ### 交付
 
@@ -114,6 +114,15 @@
 ### 出口验证
 
 运行 version/data/character/lore/fortune/terms targeted tests 和 `pnpm validate:catalog-versions`，然后执行 `Core → Artifact`。最后执行一次 `git diff --check`。
+
+### 完成记录（2026-07-15）
+
+- 已落地独立 Version Registry/Policy、Catalog 输入与生成物新路径、Data server loader，以及 Character、Lore、Fortune、Search、Terms 的完整所有权切片；旧实现、旧生成目录和里程碑内临时 shim 均已删除。
+- staged 隔离已通过内存覆盖编译：Registry 加入未发布版本且生成 manifest 完整时，app 与 Node/build 类型链无新增诊断；公开 route、selector、sitemap、Widget 与 Applause projection 继续只消费 Policy。共享图片已有 published usage 时，staged-only 同步只合并 usage，不下载、上传或改写现有 variants。
+- 数据可重复性：迁移输入与四个版本共 1,136 个 JSON 逐文件和迁移前内容一致；12 个 `generatedAt` 已固定恢复，只有 generated manifest 的路径和类型入口按新结构改变。
+- Targeted Jest：31 suites、249 tests 通过，1 个显式 provider 测试按环境跳过；`pnpm validate:catalog-versions` 通过。Core 全部通过，边界扫描 1,494 个生产源码/资源，legacy ratchet 从 11 个收紧到 8 个。
+- Artifact：最终 `pnpm build` 与独立临时 baseline build 均生成 11,814 个静态页面，六份架构基线匹配。唯一显式接受的快照变化是删除 8 条由本里程碑起点之前已移除的旧计划文档所生成、且无消费者的 Tailwind 幽灵 utility；其余 CSS 语义及对外契约不变。
+- `git diff --check` 通过；本轮未迁移 Milestone 2 的 Platform、Redis、Auth、Applause 或 Sharing 所有权边界。
 
 ## 4. Milestone 2：Redis、Auth、Applause 与 Sharing
 

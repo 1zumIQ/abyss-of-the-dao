@@ -13,7 +13,7 @@ import {
 } from '../../applause/contracts';
 import { getBeijingPeriods } from '../../applause/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../../applause/registry';
-import { CONCRETE_VERSION_KEYS } from '../../config/versions';
+import { PUBLISHED_VERSION_KEYS } from '@/modules/catalog/versioning';
 import {
   createVercelRuntimeRankingCache,
   getApplauseFullRankingCacheKey,
@@ -41,7 +41,7 @@ function weeklySnapshot(asOf = AS_OF): ApplauseWeeklySnapshot {
       characterId,
       week: index,
     })),
-    featuredTopByVersion: Object.fromEntries(CONCRETE_VERSION_KEYS.map((version) => [
+    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
       version,
       {
         state: 'ready' as const,

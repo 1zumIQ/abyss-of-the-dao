@@ -1,4 +1,4 @@
-import { DEFAULT_VERSION_KEY } from '../config/versions';
+import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 import {
   MIGRATION_MAX_FAVORITES,
   MIGRATION_MAX_FAVORITE_NAME_LENGTH,

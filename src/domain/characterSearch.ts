@@ -1,5 +1,5 @@
-import { characterAffiliations, type CharacterRecord } from './character';
-import { buildSearchText, normalizeSearchQuery, searchMatchPriority } from './searchText';
+import { characterAffiliations, type CharacterRecord } from '@/modules/catalog/character/domain';
+import { buildSearchText, normalizeSearchQuery, searchMatchPriority } from '@/modules/catalog/search';
 
 const characterSearchTextCache = new WeakMap<CharacterRecord, string>();
 

@@ -1,5 +1,4 @@
 import { render, screen } from '@testing-library/react';
-import type { FortuneData } from '../../../domain/fortune';
 import FortuneLayout from './layout';
 
 jest.mock('next/navigation', () => ({
@@ -9,21 +8,14 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/v52/fortunes',
 }));
 
-jest.mock('../../../gen/datasets/manifest', () => ({
-  datasetFortuneIndexLoaders: {
-    v49: jest.fn(),
-    v50: jest.fn(),
-    v51: jest.fn(),
-    v52: () => new Promise<FortuneData>(() => undefined),
-  },
-}));
-
 describe('fortune route layout', () => {
   it('wraps the fortune page with wiki navigation and detail-style reader chrome', async () => {
     render(await FortuneLayout({
       children: <div>Fortune content</div>,
       params: Promise.resolve({ version: 'v52' }),
     }));
+
+    await screen.findByRole('searchbox', { name: '搜索气运' });
 
     expect(screen.getByText('《道渊》WIKI')).toBeInTheDocument();
     expect(screen.getByRole('main', { name: '气运库' })).toHaveClass('c-character-detail');
@@ -36,6 +28,8 @@ describe('fortune route layout', () => {
       children: <div>Fortune content</div>,
       params: Promise.resolve({ version: 'v52' }),
     }));
+
+    await screen.findByRole('searchbox', { name: '搜索气运' });
 
     const shell = container.querySelector('.c-character-detail__shell');
     expect(shell).toHaveClass('c-fortune-page__shell');

@@ -1,9 +1,9 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { findDatasetCharacterByName } from '../../server/dataset';
-import { normalizeVersionKey } from '../../config/versions';
-import { normalizePortraitVariant, type PortraitVariant } from '../../domain/character';
+import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
+import { normalizePortraitVariant, type PortraitVariant } from '@/modules/catalog/character/domain';
 import {
   createShareId,
   DEFAULT_SHARE_REV,

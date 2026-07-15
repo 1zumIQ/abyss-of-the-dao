@@ -2,11 +2,11 @@
 
 import { useCallback, useDeferredValue, useMemo, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import type { VersionKey } from '../config/versions';
+import type { VersionKey } from '@/modules/catalog/versioning';
 import { filterLoreEntries, filterLoreGroups } from '../domain/filterLore';
-import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '../domain/loreSearchRoute';
-import { normalizeSearchQuery } from '../domain/searchText';
-import type { LoreCategoryGroup } from '../server/lore-data';
+import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@/modules/catalog/lore/routes';
+import { normalizeSearchQuery } from '@/modules/catalog/search';
+import type { LoreCategoryGroup } from '@/modules/catalog/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LorePages';
 import { LoreSearchNavigationProvider } from './LoreSearchNavigation';

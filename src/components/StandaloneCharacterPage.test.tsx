@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { PORTRAIT_STORAGE_KEY } from '../domain/preferences';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
 import { UserPreferencesProvider } from './UserPreferencesProvider';

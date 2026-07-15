@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DEFAULT_VERSION_KEY } from '../config/versions';
+import { DEFAULT_VERSION_KEY } from '@/modules/catalog/versioning';
 import {
   MIGRATION_DISMISS_SESSION_KEY,
   MIGRATION_STARTED_STORAGE_KEY,

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CONCRETE_VERSION_KEYS, type ConcreteVersionKey } from '../src/config/versions';
-import type { CharacterData } from '../src/domain/character';
+import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@/modules/catalog/versioning';
+import type { CharacterData } from '@/modules/catalog/character/domain';
 import {
   buildPublicApplauseCharacterRegistry,
   parseApplauseCharacterRegistry,
@@ -11,9 +11,9 @@ import {
 
 function currentDatasets(): Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>> {
   const datasets = {} as Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>>;
-  for (const version of CONCRETE_VERSION_KEYS) {
+  for (const version of REGISTERED_VERSION_KEYS) {
     const index = JSON.parse(fs.readFileSync(
-      path.resolve(process.cwd(), `src/gen/datasets/${version}/index.json`),
+      path.resolve(process.cwd(), `src/generated/catalog/${version}/index.json`),
       'utf8',
     )) as { characters: Array<{ id: number; name: string }> };
     datasets[version] = {
@@ -43,9 +43,10 @@ describe('applause character registry', () => {
 
   it('pins the current 166-character union without identity drift', () => {
     const registry = validateApplauseCharacterRegistry(registryValue, currentDatasets());
+    const publishedCharacterIds = new Set(registry.characters.map(({ characterId }) => characterId));
     expect(registry.characters).toHaveLength(166);
     expect(registry.characters.every((entry) => entry.status === 'active')).toBe(true);
-    expect(buildPublicApplauseCharacterRegistry(registry)).toMatchObject({
+    expect(buildPublicApplauseCharacterRegistry(registry, publishedCharacterIds)).toMatchObject({
       schemaVersion: 1,
       characters: {
         林若悠: 2,
@@ -61,7 +62,7 @@ describe('applause character registry', () => {
         { characterId: 2, name: '林若悠', status: 'active' },
         { characterId: 2, name: '宫银叶', status: 'active' },
       ],
-    })).toThrow('Duplicate applause registry characterId: 2');
+    }, new Set([2]))).toThrow('Duplicate applause registry characterId: 2');
   });
 
   it('omits retired identities from the public name-to-id map', () => {
@@ -71,7 +72,20 @@ describe('applause character registry', () => {
         { characterId: 2, name: '林若悠', status: 'active' },
         { characterId: 3, name: '宫银叶', status: 'retired' },
       ],
-    })).toEqual({
+    }, new Set([2, 3]))).toEqual({
+      schemaVersion: 1,
+      characters: { 林若悠: 2 },
+    });
+  });
+
+  it('omits active identities that only belong to staged datasets', () => {
+    expect(buildPublicApplauseCharacterRegistry({
+      schemaVersion: 1,
+      characters: [
+        { characterId: 2, name: '林若悠', status: 'active' },
+        { characterId: 999, name: '未发布人物', status: 'active' },
+      ],
+    }, new Set([2]))).toEqual({
       schemaVersion: 1,
       characters: { 林若悠: 2 },
     });
@@ -88,7 +102,7 @@ describe('applause character registry', () => {
     const registry = parseApplauseCharacterRegistry(registryValue);
     const missingId = registry.characters[0].characterId;
     const datasets = currentDatasets();
-    for (const version of CONCRETE_VERSION_KEYS) {
+    for (const version of REGISTERED_VERSION_KEYS) {
       datasets[version].characters = datasets[version].characters.filter((item) => item.id !== missingId);
     }
     expect(() => validateApplauseCharacterRegistry(registry, datasets)).toThrow(/missing from every supported version/);

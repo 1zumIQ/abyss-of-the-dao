@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from './UserPreferencesProvider';
 import { ModalInteractionProvider } from './ModalInteractionProvider';
-import type { LoreRecord } from '../domain/lore';
+import type { LoreRecord } from '@/modules/catalog/lore/domain';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 
 const backMock = jest.fn();

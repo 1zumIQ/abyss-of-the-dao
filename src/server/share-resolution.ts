@@ -1,7 +1,8 @@
 import 'server-only';
-import { LEGACY_SHARE_VERSION_KEY, type VersionKey } from '../config/versions';
-import { normalizePortraitVariant } from '../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import { normalizePortraitVariant } from '@/modules/catalog/character/domain';
 import {
+  LEGACY_SHARE_VERSION_KEY,
   normalizeDirectShareText,
   normalizeShareFragment,
   normalizeShareId,

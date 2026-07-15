@@ -1,12 +1,20 @@
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
-import type { LoreCategory, LoreRecord } from '../domain/lore';
-import { markdownPlainTextSummary } from '../domain/markdownSummary';
-import { loreCategoryPath, loreEntryPath } from '../domain/loreRoute';
-import { withLoreSearchQuery } from '../domain/loreSearchRoute';
-import type { LoreCategoryGroup, LoreCharacterLink, LoreIndexEntry } from '../server/lore-data';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterLinkEntry } from '@/modules/catalog/character/domain';
+import type {
+  LoreCategory,
+  LoreCategoryGroup,
+  LoreIndexEntry,
+  LoreRecord,
+} from '@/modules/catalog/lore/domain';
+import { markdownPlainTextSummary } from '@/shared/lib';
+import {
+  loreCategoryPath,
+  loreEntryPath,
+  withLoreSearchQuery,
+} from '@/modules/catalog/lore/routes';
 import { MarkdownSection } from './MarkdownSection';
 import { buildCharacterModalTermLinks, buildLoreModalTermLinks } from '../navigation/modalTermLinks';
 import { LoreEntryBottomNavigation } from './LoreSearchNavigation';
@@ -32,7 +40,7 @@ type LoreSearchResultsPageProps = {
 type LoreEntryPageProps = {
   version: VersionKey;
   entries: LoreIndexEntry[];
-  characterLinks: LoreCharacterLink[];
+  characterLinks: CharacterLinkEntry[];
   entry: LoreRecord;
   previousEntry: LoreIndexEntry | null;
   nextEntry: LoreIndexEntry | null;

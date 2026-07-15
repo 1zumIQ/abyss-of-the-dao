@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { CharacterModalShell, MissingCharacterModalShell } from '../../../../../components/CharacterModalShell';
 import { EmbedModalBridge } from '../../../../../components/EmbedModalBridge';
-import { normalizeVersionKey } from '../../../../../config/versions';
-import { characterPath, isCanonicalRouteName } from '../../../../../domain/characterRoute';
+import { normalizeVersionKey } from '@/modules/catalog/versioning';
+import { characterPath, isCanonicalRouteName } from '@/modules/catalog/character/routes';
 import { resolveEmbedModalPath } from '../../../../../navigation/embedModalRoutes';
 import { getAllModalCharacterRouteParams, getModalCharacterRouteData } from '../../../../../server/character-data';
 

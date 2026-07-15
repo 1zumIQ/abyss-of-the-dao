@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import type { CharacterRecord } from '../domain/character';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { CharacterDetailView } from './CharacterDetailView';
 
 const character = {

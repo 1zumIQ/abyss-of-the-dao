@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { StrictMode, type ComponentProps } from 'react';
 import { renderToString } from 'react-dom/server';
-import type { VersionKey } from '../config/versions';
-import type { CharacterRecord } from '../domain/character';
+import type { VersionKey } from '@/modules/catalog/versioning';
+import type { CharacterRecord } from '@/modules/catalog/character/domain';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '../domain/preferences';
 import type { ShareLandingPayload } from '../domain/share';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';

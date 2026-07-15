@@ -4,15 +4,15 @@ import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEve
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { VERSION_LABELS, type VersionKey } from '../config/versions';
+import { VERSION_LABELS, type VersionKey } from '@/modules/catalog/versioning';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
-} from '../domain/character';
-import { characterPath } from '../domain/characterRoute';
+} from '@/modules/catalog/character/domain';
+import { characterPath } from '@/modules/catalog/character/routes';
 import {
   characterPathWithPortrait,
   replacePortraitSearchParam,
@@ -49,9 +49,11 @@ import {
   resolveScopedModalRoute,
 } from '../navigation/modalRouteTargets';
 import { buildLoreModalTermLinks, type LoreTermLinkSource, type ModalTermLink } from '../navigation/modalTermLinks';
-import { shouldDeferModalEscapeToOverlay } from './term-popover-element';
-import { DAO_TERM_POPOVER_OPEN_EVENT } from './term-popover-element';
-import { removeMountedTermPopovers } from './TermPopoverHost';
+import {
+  DAO_TERM_POPOVER_OPEN_EVENT,
+  removeMountedTermPopovers,
+  shouldDeferModalEscapeToOverlay,
+} from '@/modules/catalog/terms/popover';
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '../navigation/prefetch';
 import { resolveModalCharacterSequence } from './modalCharacterSequence';
 import { resolveModalSurface, type ModalSurfaceName } from './modalSurface';
