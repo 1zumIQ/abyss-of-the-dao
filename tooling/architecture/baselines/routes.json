@@ -1,0 +1,907 @@
+{
+  "dynamicRoutes": [
+    {
+      "fallback": null,
+      "route": "/(.)[version]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/(.)[version]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": false,
+      "route": "/[version]"
+    },
+    {
+      "fallback": null,
+      "route": "/[version]/characters/[name]"
+    },
+    {
+      "fallback": false,
+      "route": "/[version]/fortunes"
+    },
+    {
+      "fallback": false,
+      "route": "/[version]/lore"
+    },
+    {
+      "fallback": false,
+      "route": "/[version]/lore/[category]"
+    },
+    {
+      "fallback": false,
+      "route": "/[version]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": null,
+      "route": "/[version]/modal/[modalVersion]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/[version]/modal/[modalVersion]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": null,
+      "route": "/changelog/(..)[version]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/changelog/(..)[version]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": null,
+      "route": "/embed/[version]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/embed/[version]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": null,
+      "route": "/md/[version]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/md/[version]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": null,
+      "route": "/md/negotiated/[version]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/md/negotiated/[version]/lore/[category]/[entry]"
+    }
+  ],
+  "notFoundRoutes": [],
+  "projectHeaders": [
+    {
+      "headers": [
+        {
+          "key": "X-Daoyuan-Zone",
+          "value": "wiki"
+        }
+      ],
+      "source": "/:path*"
+    },
+    {
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=60, s-maxage=300, stale-while-revalidate=86400"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ],
+      "source": "/applause-character-registry.json"
+    },
+    {
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors *"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ],
+      "source": "/embed/applause"
+    }
+  ],
+  "projectRewrites": {
+    "afterFiles": [],
+    "beforeFiles": [
+      {
+        "destination": "/md/negotiated/:version/characters/:name",
+        "has": [
+          {
+            "key": "accept",
+            "type": "header",
+            "value": ".*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*"
+          }
+        ],
+        "source": "/:version/characters/:name"
+      },
+      {
+        "destination": "/md/negotiated/:version/lore/:category/:entry",
+        "has": [
+          {
+            "key": "accept",
+            "type": "header",
+            "value": ".*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*"
+          }
+        ],
+        "source": "/:version/lore/:category/:entry"
+      }
+    ],
+    "fallback": []
+  },
+  "provenance": {
+    "prerenderManifestVersion": 4,
+    "routesManifestVersion": 3,
+    "source": "fresh-next-build-manifests"
+  },
+  "routeHandlers": [
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "DELETE"
+      ],
+      "routePath": "/api/auth/embed/fallback"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/auth/discord/avatar"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/auth/discord/callback"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/auth/discord/start"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/auth/session"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "routePath": "/api/v1/characters/applause"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "routePath": "/api/v1/characters/applause/quota"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "routePath": "/api/v1/characters/applause/rankings"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "routePath": "/api/v1/characters/applause/rankings/weekly"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
+      "routePath": "/api/auth/embed/bootstrap"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
+      "routePath": "/api/auth/logout"
+    },
+    {
+      "config": {
+        "dynamic": "force-static"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/llms.txt"
+    },
+    {
+      "config": {
+        "dynamic": "force-static"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/md/[version]/characters/[name]"
+    },
+    {
+      "config": {
+        "dynamic": "force-static"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/md/[version]/lore/[category]/[entry]"
+    },
+    {
+      "config": {
+        "dynamic": "force-static"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/md/negotiated/[version]/characters/[name]"
+    },
+    {
+      "config": {
+        "dynamic": "force-static"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/md/negotiated/[version]/lore/[category]/[entry]"
+    },
+    {
+      "config": {
+        "dynamic": "force-static"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/sitemap.md"
+    },
+    {
+      "config": {
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/og"
+    },
+    {
+      "config": {},
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/fixture/status/[code]"
+    }
+  ],
+  "routeMappings": [
+    {
+      "appPath": "/@modal/(.)[version]/characters/[name]/page",
+      "kind": "page",
+      "routePath": "/(.)[version]/characters/[name]"
+    },
+    {
+      "appPath": "/@modal/(.)[version]/lore/[category]/[entry]/page",
+      "kind": "page",
+      "routePath": "/(.)[version]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/@modal/[...catchAll]/page",
+      "kind": "page",
+      "routePath": "/[...catchAll]"
+    },
+    {
+      "appPath": "/@modal/share/[id]/page",
+      "kind": "page",
+      "routePath": "/share/[id]"
+    },
+    {
+      "appPath": "/@modal/share/page",
+      "kind": "page",
+      "routePath": "/share"
+    },
+    {
+      "appPath": "/[version]/(gallery)/page",
+      "kind": "page",
+      "routePath": "/[version]"
+    },
+    {
+      "appPath": "/[version]/@modal/[...catchAll]/page",
+      "kind": "page",
+      "routePath": "/[version]/[...catchAll]"
+    },
+    {
+      "appPath": "/[version]/@modal/modal/[modalVersion]/characters/[name]/page",
+      "kind": "page",
+      "routePath": "/[version]/modal/[modalVersion]/characters/[name]"
+    },
+    {
+      "appPath": "/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/page",
+      "kind": "page",
+      "routePath": "/[version]/modal/[modalVersion]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/[version]/characters/[name]/page",
+      "kind": "page",
+      "routePath": "/[version]/characters/[name]"
+    },
+    {
+      "appPath": "/[version]/fortunes/page",
+      "kind": "page",
+      "routePath": "/[version]/fortunes"
+    },
+    {
+      "appPath": "/[version]/lore/[...catchAll]/page",
+      "kind": "page",
+      "routePath": "/[version]/lore/[...catchAll]"
+    },
+    {
+      "appPath": "/[version]/lore/[category]/[entry]/page",
+      "kind": "page",
+      "routePath": "/[version]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/[version]/lore/[category]/page",
+      "kind": "page",
+      "routePath": "/[version]/lore/[category]"
+    },
+    {
+      "appPath": "/[version]/lore/page",
+      "kind": "page",
+      "routePath": "/[version]/lore"
+    },
+    {
+      "appPath": "/api/auth/discord/avatar/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/discord/avatar"
+    },
+    {
+      "appPath": "/api/auth/discord/callback/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/discord/callback"
+    },
+    {
+      "appPath": "/api/auth/discord/start/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/discord/start"
+    },
+    {
+      "appPath": "/api/auth/embed/bootstrap/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/embed/bootstrap"
+    },
+    {
+      "appPath": "/api/auth/embed/fallback/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/embed/fallback"
+    },
+    {
+      "appPath": "/api/auth/logout/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/logout"
+    },
+    {
+      "appPath": "/api/auth/session/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/session"
+    },
+    {
+      "appPath": "/api/fixture/status/[code]/route",
+      "kind": "route-handler",
+      "routePath": "/api/fixture/status/[code]"
+    },
+    {
+      "appPath": "/api/og/route",
+      "kind": "route-handler",
+      "routePath": "/api/og"
+    },
+    {
+      "appPath": "/api/v1/characters/applause/quota/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/characters/applause/quota"
+    },
+    {
+      "appPath": "/api/v1/characters/applause/rankings/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/characters/applause/rankings"
+    },
+    {
+      "appPath": "/api/v1/characters/applause/rankings/weekly/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/characters/applause/rankings/weekly"
+    },
+    {
+      "appPath": "/api/v1/characters/applause/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/characters/applause"
+    },
+    {
+      "appPath": "/changelog/@modal/(..)[version]/characters/[name]/page",
+      "kind": "page",
+      "routePath": "/changelog/(..)[version]/characters/[name]"
+    },
+    {
+      "appPath": "/changelog/@modal/(..)[version]/lore/[category]/[entry]/page",
+      "kind": "page",
+      "routePath": "/changelog/(..)[version]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/changelog/@modal/[...catchAll]/page",
+      "kind": "page",
+      "routePath": "/changelog/[...catchAll]"
+    },
+    {
+      "appPath": "/changelog/@modal/page",
+      "kind": "page",
+      "routePath": "/changelog"
+    },
+    {
+      "appPath": "/changelog/page",
+      "kind": "page",
+      "routePath": "/changelog"
+    },
+    {
+      "appPath": "/embed/[version]/characters/[name]/page",
+      "kind": "page",
+      "routePath": "/embed/[version]/characters/[name]"
+    },
+    {
+      "appPath": "/embed/[version]/lore/[category]/[entry]/page",
+      "kind": "page",
+      "routePath": "/embed/[version]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/embed/applause/page",
+      "kind": "page",
+      "routePath": "/embed/applause"
+    },
+    {
+      "appPath": "/llms.txt/route",
+      "kind": "route-handler",
+      "routePath": "/llms.txt"
+    },
+    {
+      "appPath": "/md/[version]/characters/[name]/route",
+      "kind": "route-handler",
+      "routePath": "/md/[version]/characters/[name]"
+    },
+    {
+      "appPath": "/md/[version]/lore/[category]/[entry]/route",
+      "kind": "route-handler",
+      "routePath": "/md/[version]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/md/negotiated/[version]/characters/[name]/route",
+      "kind": "route-handler",
+      "routePath": "/md/negotiated/[version]/characters/[name]"
+    },
+    {
+      "appPath": "/md/negotiated/[version]/lore/[category]/[entry]/route",
+      "kind": "route-handler",
+      "routePath": "/md/negotiated/[version]/lore/[category]/[entry]"
+    },
+    {
+      "appPath": "/migrate/page",
+      "kind": "page",
+      "routePath": "/migrate"
+    },
+    {
+      "appPath": "/page",
+      "kind": "page",
+      "routePath": "/"
+    },
+    {
+      "appPath": "/robots.txt/route",
+      "kind": "route-handler",
+      "routePath": "/robots.txt"
+    },
+    {
+      "appPath": "/share/[id]/page",
+      "kind": "page",
+      "routePath": "/share/[id]"
+    },
+    {
+      "appPath": "/share/page",
+      "kind": "page",
+      "routePath": "/share"
+    },
+    {
+      "appPath": "/sitemap.md/route",
+      "kind": "route-handler",
+      "routePath": "/sitemap.md"
+    },
+    {
+      "appPath": "/sitemap.xml/route",
+      "kind": "route-handler",
+      "routePath": "/sitemap.xml"
+    }
+  ],
+  "schemaVersion": 1,
+  "staticParams": [
+    {
+      "count": 664,
+      "pathsSha256": "5ec9306c883519c9e886553e9deba2baa1d22063d042ba27d20cfaff0d7a05ed",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/(.)[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "5b88318fe6e19494d7b8613a19215037a6faa126f0073e8f6a9373435b4a95fa",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/(.)[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 4,
+      "pathsSha256": "fe28d431c5ed91a4314b0f9edec4c7e3ea4de3f20a7cb3d8e287484b3188fd3d",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 593,
+      "pathsSha256": "69c78f562cf854471037c4fe3bba475d4b6a3d334e0c3ead6163e961a1cb1293",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 4,
+      "pathsSha256": "02d6f1e1cc73b1670d8b98763f212fce129378359d51d76493bc581acdc54e07",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/fortunes",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 4,
+      "pathsSha256": "65f8d3836361beb5668974162e5fca5cb3c2c677436f05c6976ed16633c68947",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/lore",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 64,
+      "pathsSha256": "52e6f27f6614fb2875a3747fd1716fb75aa5786d641f310902a5866c55460ee0",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/lore/[category]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "f5853ec43a09d6e3d65a143e97f381eb1da66e68535f875b8bba0457e2325953",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 2656,
+      "pathsSha256": "2234398caf87f79b1bf599b4440d186a7407fc1f7a426e5968153be21be463e1",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/modal/[modalVersion]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 2120,
+      "pathsSha256": "5299d54d62f9473c992d75fbc009e91d475f421b128dc6d42a76c1a7e0b0e473",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/[version]/modal/[modalVersion]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "9433db80e998872b44e6a02e5a4110bfff46adb4a1fc2ca3fb64b4a23419f858",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/changelog",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 664,
+      "pathsSha256": "53cfd6e0d443322ef85704858c7022fa3bdc5d0f8f61e28fe0cbf3258bd1671e",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/changelog/(..)[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "150c70c48b68a77a24f82d312086c6d2e197e144fc48fa9eaec4c26cc6490a0f",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/changelog/(..)[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 664,
+      "pathsSha256": "584ea45e17dc8b56669f86dd5f6f7e6fc645cdd6fe69180440e79e81e5ddd41b",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/embed/[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "b30fb6a2b312e392a6e9e8c9bea265e9bc5375ca6ac4551d2e3195ed2b504ec0",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/embed/[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "e45006dce3878e44ab37e861fe52e3fa2742cde7222db1f906de407b6cc9083e",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/embed/applause",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "eb1119ab46acbbe2ac257ea98091c12f07d8e27df4b37206292850dc5d301fda",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/llms.txt",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 593,
+      "pathsSha256": "9def60778a7ad03b75ef5d675c6d519ff3f5a082ecd20adda0a9a5d7058b2339",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/md/[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "d63076c816432da969c7a06feab555bebb84182590415ab8a0a4a3d8c09556e7",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/md/[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 593,
+      "pathsSha256": "5bbad6c53d086c5461aa6c2f70de76db00eeeb095bd20ce14ff24cdbb29a781b",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/md/negotiated/[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "1920a9d6cdb038fa11456332a56b3d6818d86fc4780d630c30a9334f2efc7fe7",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/md/negotiated/[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "1fb94c7208b7e518a2fbec1e8491fca59776f1052972224e01bd32e1624de7ca",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/migrate",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "adada1317532a28bebf63fe6edbea3e43dc67d802d07c58395de71b3336a79a3",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/robots.txt",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "c7c1ccaa3fc196994fa6672e519714fe2da3e58c5485fa6c54085e7a03f50b89",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/sitemap.md",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 1,
+      "pathsSha256": "7efd2a819481844ebcfd47a818831dafb7a943e613143a5f96e09d14301a8821",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/sitemap.xml",
+      "statuses": [
+        200
+      ]
+    }
+  ],
+  "vercelRoutes": [
+    {
+      "continue": true,
+      "src": "/v[0-9]+/characters/[^/]+",
+      "transforms": [
+        {
+          "args": "Accept",
+          "op": "append",
+          "target": {
+            "key": "Vary"
+          },
+          "type": "response.headers"
+        }
+      ]
+    },
+    {
+      "continue": true,
+      "src": "/v[0-9]+/lore/[^/]+/[^/]+",
+      "transforms": [
+        {
+          "args": "Accept",
+          "op": "append",
+          "target": {
+            "key": "Vary"
+          },
+          "type": "response.headers"
+        }
+      ]
+    }
+  ]
+}

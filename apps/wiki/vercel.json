@@ -1,0 +1,44 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "devCommand": "next dev --port $PORT",
+  "buildCommand": "pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...",
+  "routes": [
+    {
+      "src": "/v[0-9]+/characters/[^/]+",
+      "transforms": [
+        {
+          "type": "response.headers",
+          "op": "append",
+          "target": {
+            "key": "Vary"
+          },
+          "args": "Accept"
+        }
+      ],
+      "continue": true
+    },
+    {
+      "src": "/v[0-9]+/lore/[^/]+/[^/]+",
+      "transforms": [
+        {
+          "type": "response.headers",
+          "op": "append",
+          "target": {
+            "key": "Vary"
+          },
+          "args": "Accept"
+        }
+      ],
+      "continue": true
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "*": false,
+      "dev": true,
+      "main": true
+    }
+  }
+}

@@ -1,24 +1,22 @@
-import { fixupConfigRules } from "@eslint/compat";
-import nextCoreWebVitalsConfig from "eslint-config-next/core-web-vitals";
-import tsEslint from "typescript-eslint";
-import { moduleBoundaryConfig } from "./scripts/verification/module-boundaries/config.ts";
-import { createModuleBoundaryPlugin } from "./scripts/verification/module-boundaries/eslint-plugin.mjs";
-import { createProjectModuleResolver } from "./scripts/verification/module-boundaries/resolver.ts";
+import { createNextEslintConfig } from "@daoyuan/config/eslint/next";
+import { moduleBoundaryConfig } from "@daoyuan/verification/module-boundaries/config";
+import { createModuleBoundaryPlugin } from "@daoyuan/verification/module-boundaries/eslint-plugin";
+import { createProjectModuleResolver } from "@daoyuan/verification/module-boundaries/resolver";
 
-// Remove next/typescript so it doesn't conflict with tsEslint plugin definition
-const filteredNextConfig = nextCoreWebVitalsConfig.filter(
-  (config) => config.name !== "next/typescript"
-);
-const projectRoot = process.cwd();
+const projectRoot = import.meta.dirname;
 const moduleBoundaryPlugin = createModuleBoundaryPlugin({
   projectRoot,
   config: moduleBoundaryConfig,
-  resolver: createProjectModuleResolver(projectRoot),
+  resolver: createProjectModuleResolver(projectRoot, "tsconfig.json"),
 });
+const nextFiles = [
+  "apps/wiki/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+  "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+  "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+];
 
-export default tsEslint.config(
-  ...fixupConfigRules(filteredNextConfig),
-  ...tsEslint.configs.recommended,
+export default createNextEslintConfig(
+  nextFiles,
   {
     plugins: {
       "daoyuan-boundaries": moduleBoundaryPlugin,
@@ -26,7 +24,13 @@ export default tsEslint.config(
     rules: {
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       "@typescript-eslint/no-explicit-any": "warn",
+      "@next/next/no-html-link-for-pages": "off",
       "daoyuan-boundaries/path-imports": "error",
     },
-  }
+  },
+  {
+    settings: {
+      react: { version: "19.2" },
+    },
+  },
 );

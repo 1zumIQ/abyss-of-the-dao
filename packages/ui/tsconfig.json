@@ -1,0 +1,17 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "tsBuildInfoFile": "../../node_modules/.tmp/ui-tsconfig.tsbuildinfo",
+    "baseUrl": ".",
+    "paths": {
+      "@daoyuan/ui": ["./src/components"],
+      "@daoyuan/ui/cn": ["./src/lib/cn.ts"],
+      "@daoyuan/ui/hooks": ["./src/hooks"],
+      "@daoyuan/ui/tokens.css": ["./src/styles/tokens.css"],
+      "@daoyuan/ui/*": ["./src/components/*"]
+    }
+  },
+  "include": ["src"]
+}

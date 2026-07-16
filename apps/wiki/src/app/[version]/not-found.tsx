@@ -1,0 +1,14 @@
+import Link from 'next/link';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { versionPath } from '@daoyuan/catalog/versioning';
+
+export default function VersionNotFound() {
+  return (
+    <main className="l-app-shell">
+      <div className="c-state-view c-state-view--error">
+        <p>未找到这个版本的人物数据</p>
+        <Link href={versionPath(DEFAULT_VERSION_KEY)}>返回默认版本</Link>
+      </div>
+    </main>
+  );
+}

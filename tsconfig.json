@@ -1,15 +1,9 @@
 {
-  "files": [],
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./apps/wiki/src/*"]
     }
   },
-  "references": [
-    { "path": "./tsconfig.next.json" },
-    { "path": "./tsconfig.widget.json" },
-    { "path": "./tsconfig.scripts.json" },
-    { "path": "./tsconfig.test.json" }
-  ]
+  "include": ["tooling/dev/**/*.ts"]
 }

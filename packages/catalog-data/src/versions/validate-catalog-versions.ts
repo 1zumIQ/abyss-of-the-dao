@@ -1,0 +1,404 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import {
+  CATALOG_VERSION_POLICY,
+  CATALOG_VERSION_REGISTRY,
+} from '@daoyuan/catalog/versioning';
+import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
+
+export type CatalogVersionRegistryEntry = {
+  key: string;
+  label: string;
+  sourceFile: string;
+  capabilities: { portraitVariants?: unknown };
+};
+
+export type CatalogVersionPolicyInput = {
+  published: readonly string[];
+  default: string;
+  termIndexLatest: string;
+};
+
+export type CatalogVersionValidationOptions = {
+  projectRoot?: string;
+  productionRoot?: string;
+  registry?: readonly CatalogVersionRegistryEntry[];
+  policy?: CatalogVersionPolicyInput;
+  scanProductionSources?: boolean;
+};
+
+const GENERATED_MANIFEST_EXPORTS = [
+  ['index-manifest.ts', 'datasetIndexLoaders'],
+  ['manifest.ts', 'datasetCharacterLoaders'],
+  ['manifest.ts', 'datasetLoreIndexLoaders'],
+  ['manifest.ts', 'datasetLoreLoaders'],
+  ['manifest.ts', 'datasetFortuneIndexLoaders'],
+] as const;
+
+const PRODUCTION_SOURCE_EXTENSIONS = new Set([
+  '.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs',
+]);
+
+export function validateCatalogVersions(
+  options: CatalogVersionValidationOptions = {},
+): string[] {
+  const projectRoot = options.projectRoot ?? catalogDataPackageRoot;
+  const productionRoot = options.productionRoot ?? (
+    options.projectRoot ? projectRoot : monorepoRoot
+  );
+  const registry = options.registry ?? CATALOG_VERSION_REGISTRY;
+  const policy = options.policy ?? CATALOG_VERSION_POLICY;
+  const errors = [
+    ...validateRegistryAndPolicy(projectRoot, registry, policy),
+    ...validateGeneratedCoverage(projectRoot, registry),
+  ];
+  if (options.scanProductionSources !== false) {
+    errors.push(...validateProductionVersionFacts(
+      productionRoot,
+      registry.map(({ key }) => key),
+      policy.published,
+    ));
+  }
+  return errors;
+}
+
+export function validateRegistryAndPolicy(
+  projectRoot: string,
+  registry: readonly CatalogVersionRegistryEntry[],
+  policy: CatalogVersionPolicyInput,
+): string[] {
+  const errors: string[] = [];
+  const keys = registry.map(({ key }) => key);
+  const labels = registry.map(({ label }) => label);
+  const sourcePaths = registry.map(({ key, sourceFile }) => (
+    path.resolve(projectRoot, 'data', 'catalog', 'versions', key, sourceFile)
+  ));
+
+  collectDuplicates(keys).forEach((key) => errors.push(`Registry key is duplicated: ${key}`));
+  collectDuplicates(labels).forEach((label) => errors.push(`Registry label is duplicated: ${label}`));
+  collectDuplicates(sourcePaths).forEach((sourcePath) => (
+    errors.push(`Registry source path is duplicated: ${sourcePath}`)
+  ));
+
+  const versionsRoot = path.resolve(projectRoot, 'data', 'catalog', 'versions');
+  for (const registration of registry) {
+    if (!/^v\d+$/u.test(registration.key)) {
+      errors.push(`Registry key is invalid: ${registration.key}`);
+    }
+    const versionRoot = path.resolve(versionsRoot, registration.key);
+    const sourcePath = path.resolve(versionRoot, registration.sourceFile);
+    if (!isPathInside(versionRoot, sourcePath)) {
+      errors.push(
+        `Registry source file escapes its version directory: ${registration.key} ${registration.sourceFile}`,
+      );
+    }
+  }
+
+  for (let index = 1; index < registry.length; index += 1) {
+    const previous = registry[index - 1]!;
+    const current = registry[index]!;
+    if (compareVersionLabels(previous.label, current.label) >= 0) {
+      errors.push(`Registry must be ordered old-to-new: ${previous.key} precedes ${current.key}`);
+    }
+  }
+
+  const registered = new Set(keys);
+  const published = [...policy.published];
+  collectDuplicates(published).forEach((key) => errors.push(`Policy published key is duplicated: ${key}`));
+
+  let previousRegistryIndex = -1;
+  for (const key of published) {
+    const registryIndex = keys.indexOf(key);
+    if (registryIndex < 0) {
+      errors.push(`Policy publishes an unregistered version: ${key}`);
+      continue;
+    }
+    if (registryIndex <= previousRegistryIndex) {
+      errors.push(`Policy published versions must preserve Registry old-to-new order: ${key}`);
+    }
+    previousRegistryIndex = registryIndex;
+  }
+
+  for (const [name, value] of [
+    ['default', policy.default],
+    ['termIndexLatest', policy.termIndexLatest],
+  ] as const) {
+    if (!registered.has(value)) errors.push(`Policy ${name} is not registered: ${value}`);
+    if (!published.includes(value)) errors.push(`Policy ${name} is not published: ${value}`);
+  }
+
+  for (const registration of registry) {
+    const capabilityKeys = Object.keys(registration.capabilities ?? {});
+    if (
+      capabilityKeys.length !== 1
+      || capabilityKeys[0] !== 'portraitVariants'
+      || typeof registration.capabilities?.portraitVariants !== 'boolean'
+    ) {
+      errors.push(`Registry capabilities are incomplete for ${registration.key}`);
+    }
+
+    const sourcePath = path.resolve(
+      projectRoot,
+      'data',
+      'catalog',
+      'versions',
+      registration.key,
+      registration.sourceFile,
+    );
+    if (!isFile(sourcePath)) errors.push(`Missing Catalog source: ${slash(sourcePath)}`);
+
+    const termSummariesPath = path.resolve(
+      projectRoot,
+      'data',
+      'catalog',
+      'versions',
+      registration.key,
+      'term-summaries.json',
+    );
+    if (!isFile(termSummariesPath)) {
+      errors.push(`Missing Catalog term summaries: ${slash(termSummariesPath)}`);
+    }
+  }
+
+  return errors;
+}
+
+export function validateGeneratedCoverage(
+  projectRoot: string,
+  registry: readonly Pick<CatalogVersionRegistryEntry, 'key'>[],
+): string[] {
+  const errors: string[] = [];
+  const expectedKeys = registry.map(({ key }) => key);
+  const generatedRoot = path.resolve(projectRoot, 'generated', 'catalog');
+
+  for (const key of expectedKeys) {
+    if (!fs.existsSync(path.join(generatedRoot, key))) {
+      errors.push(`Generated Catalog directory is missing Registry version: ${key}`);
+    }
+  }
+
+  for (const [filename, exportName] of GENERATED_MANIFEST_EXPORTS) {
+    const pathname = path.join(generatedRoot, filename);
+    if (!fs.existsSync(pathname)) {
+      errors.push(`Missing generated Catalog manifest: ${slash(pathname)}`);
+      continue;
+    }
+    const actualKeys = readObjectExportKeys(pathname, exportName);
+    if (!actualKeys) {
+      errors.push(`Generated manifest ${filename} does not export ${exportName}`);
+      continue;
+    }
+    const missing = expectedKeys.filter((key) => !actualKeys.includes(key));
+    const unexpected = actualKeys.filter((key) => !expectedKeys.includes(key));
+    if (missing.length > 0) {
+      errors.push(`Generated manifest ${exportName} is missing: ${missing.join(', ')}`);
+    }
+    if (unexpected.length > 0) {
+      errors.push(`Generated manifest ${exportName} has unregistered keys: ${unexpected.join(', ')}`);
+    }
+  }
+
+  return errors;
+}
+
+export function validateProductionVersionFacts(
+  projectRoot: string,
+  registeredKeys: readonly string[],
+  publishedKeys: readonly string[] = registeredKeys,
+): string[] {
+  const errors: string[] = [];
+  const guardedVersionMaps = uniqueVersionKeySets([registeredKeys, publishedKeys]);
+  for (const sourceRoot of ['apps', 'packages', 'scripts', 'tooling']) {
+    const absoluteRoot = path.resolve(projectRoot, sourceRoot);
+    if (!fs.existsSync(absoluteRoot)) continue;
+    for (const pathname of listProductionSourceFiles(absoluteRoot)) {
+      const relative = slash(path.relative(projectRoot, pathname));
+      if (isVersionFactOwnerOrGenerated(relative)) continue;
+
+      const text = fs.readFileSync(pathname, 'utf8');
+      const sourceFile = ts.createSourceFile(
+        pathname,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+        pathname.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      );
+      let reportedFullMap = false;
+      let reportedCapability = false;
+
+      const visit = (node: ts.Node): void => {
+        if (!reportedFullMap) {
+          const propertyKeys = readVersionMapPropertyNames(node);
+          if (guardedVersionMaps.some((keys) => keys.every((key) => propertyKeys.includes(key)))) {
+            errors.push(`${relative} duplicates the complete Catalog version map`);
+            reportedFullMap = true;
+          }
+        }
+
+        if (!reportedCapability && isCapabilityDecisionNode(node, sourceFile)) {
+          errors.push(`${relative} derives a capability from a concrete Catalog version`);
+          reportedCapability = true;
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sourceFile);
+    }
+  }
+  return errors;
+}
+
+function uniqueVersionKeySets(keySets: readonly (readonly string[])[]): string[][] {
+  const unique = new Map<string, string[]>();
+  for (const keys of keySets) {
+    const normalized = [...new Set(keys)];
+    if (normalized.length <= 1) continue;
+    unique.set(normalized.join('\0'), normalized);
+  }
+  return [...unique.values()];
+}
+
+function readVersionMapPropertyNames(node: ts.Node): string[] {
+  const properties = ts.isObjectLiteralExpression(node)
+    ? node.properties
+    : ts.isInterfaceDeclaration(node) || ts.isTypeLiteralNode(node)
+      ? node.members
+      : [];
+  return properties
+    .map(readPropertyName)
+    .filter((key): key is string => Boolean(key));
+}
+
+function compareVersionLabels(left: string, right: string): number {
+  return left.localeCompare(right, 'en', { numeric: true, sensitivity: 'base' });
+}
+
+function collectDuplicates(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const value of values) {
+    if (seen.has(value)) duplicates.add(value);
+    seen.add(value);
+  }
+  return [...duplicates];
+}
+
+function readObjectExportKeys(pathname: string, exportName: string): string[] | undefined {
+  const sourceFile = ts.createSourceFile(
+    pathname,
+    fs.readFileSync(pathname, 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== exportName) continue;
+      const initializer = declaration.initializer && unwrapExpression(declaration.initializer);
+      if (!initializer || !ts.isObjectLiteralExpression(initializer)) return undefined;
+      return initializer.properties
+        .map(readPropertyName)
+        .filter((key): key is string => Boolean(key));
+    }
+  }
+  return undefined;
+}
+
+function unwrapExpression(expression: ts.Expression): ts.Expression {
+  if (
+    ts.isAsExpression(expression)
+    || ts.isSatisfiesExpression(expression)
+    || ts.isParenthesizedExpression(expression)
+    || ts.isTypeAssertionExpression(expression)
+  ) return unwrapExpression(expression.expression);
+  return expression;
+}
+
+function readPropertyName(property: ts.NamedDeclaration): string | undefined {
+  const name = property.name;
+  if (!name) return undefined;
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) {
+    return name.text;
+  }
+  return undefined;
+}
+
+function listProductionSourceFiles(root: string): string[] {
+  const results: string[] = [];
+  const visit = (directory: string): void => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const pathname = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        visit(pathname);
+      } else if (
+        PRODUCTION_SOURCE_EXTENSIONS.has(path.extname(entry.name))
+        && !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(entry.name)
+      ) {
+        results.push(pathname);
+      }
+    }
+  };
+  visit(root);
+  return results;
+}
+
+function isVersionFactOwnerOrGenerated(relative: string): boolean {
+  return relative.startsWith('packages/catalog-data/generated/')
+    || relative === 'packages/catalog/src/versioning/registry.ts'
+    || relative === 'packages/catalog/src/versioning/policy.ts';
+}
+
+function isCapabilityDecisionNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
+  if (
+    ts.isCallExpression(node)
+    && ts.isPropertyAccessExpression(node.expression)
+    && node.expression.name.text === 'indexOf'
+    && node.arguments.some(isConcreteVersionLiteral)
+  ) return true;
+
+  if (!ts.isFunctionDeclaration(node) && !ts.isVariableDeclaration(node)) return false;
+  const name = ts.isFunctionDeclaration(node)
+    ? node.name?.text ?? ''
+    : ts.isIdentifier(node.name) ? node.name.text : '';
+  if (!/(?:capabil|portrait.*variant|supports.*portrait)/iu.test(name)) return false;
+  const nodeText = node.getText(sourceFile);
+  return /['"]v\d+['"]/u.test(nodeText)
+    && /(?:===|!==|>=|<=|>|<|indexOf|includes)/u.test(nodeText);
+}
+
+function isConcreteVersionLiteral(node: ts.Node): boolean {
+  return ts.isStringLiteralLike(node) && /^v\d+$/u.test(node.text);
+}
+
+function slash(value: string): string {
+  return value.replaceAll(path.sep, '/');
+}
+
+function isPathInside(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative.length > 0
+    && relative !== '..'
+    && !relative.startsWith(`..${path.sep}`)
+    && !path.isAbsolute(relative);
+}
+
+function isFile(pathname: string): boolean {
+  return fs.existsSync(pathname) && fs.statSync(pathname).isFile();
+}
+
+function main(): void {
+  const errors = validateCatalogVersions();
+  if (errors.length > 0) {
+    console.error(`Catalog version validation failed:\n${errors.map((error) => `- ${error}`).join('\n')}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log('Catalog version validation passed.');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

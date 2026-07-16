@@ -1,0 +1,26 @@
+{
+  "extends": "@daoyuan/config/tsconfig/next.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.tsbuildinfo",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@daoyuan/ui": ["../../packages/ui/src/components"],
+      "@daoyuan/ui/cn": ["../../packages/ui/src/lib/cn.ts"],
+      "@daoyuan/ui/tokens.css": ["../../packages/ui/src/styles/tokens.css"],
+      "@daoyuan/ui/*": ["../../packages/ui/src/components/*"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "src"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/modules/catalog/terms/widget",
+    "src/modules/catalog/applause/widget"
+  ]
+}

@@ -1,2 +1,6 @@
+sandbox_mode = "workspace-write"
 [features]
 unified_exec = false
+
+[sandbox_workspace_write]
+network_access = true
