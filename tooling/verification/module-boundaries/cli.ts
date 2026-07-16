@@ -1,0 +1,43 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { moduleBoundaryConfig } from './config';
+import { buildImportGraph } from './graph';
+import { evaluateModuleBoundaries } from './rules';
+
+const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+export function validateModuleBoundaries(projectRoot = monorepoRoot): number {
+  const graph = buildImportGraph({
+    projectRoot: path.resolve(projectRoot),
+    tsconfigPath: 'tsconfig.json',
+    sourceRoots: [
+      'apps/wiki/src',
+      'apps/workshop/src',
+      'apps/scripts/src',
+      'packages/catalog/src',
+      'packages/catalog-data/src',
+      'packages/catalog-data/generated',
+      'packages/ui/src',
+      'packages/config/testing',
+    ],
+  });
+  const report = evaluateModuleBoundaries(graph, moduleBoundaryConfig);
+
+  if (report.issues.length === 0) {
+    console.log(`Module boundaries passed for ${report.sourceFileCount} production sources.`);
+    return 0;
+  }
+
+  console.error(`Module boundary validation failed with ${report.issues.length} issue(s):`);
+  for (const issue of report.issues) {
+    const edge = issue.from
+      ? ` ${issue.from}${issue.to ? ` -> ${issue.to}` : ''}`
+      : '';
+    console.error(`- [${issue.rule}]${edge}: ${issue.message}`);
+  }
+  return 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = validateModuleBoundaries();
+}

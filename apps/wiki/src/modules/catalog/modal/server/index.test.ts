@@ -1,0 +1,45 @@
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import {
+  getAllModalCharacterRouteParams,
+  getModalCharacterRouteData,
+  getModalLoreRouteData,
+} from './index';
+
+describe('modal server projection', () => {
+  it('preserves found, alias, and missing-version character semantics', async () => {
+    await expect(getModalCharacterRouteData('v51', '玉灵宫圣女')).resolves.toMatchObject({
+      kind: 'found',
+      canonicalName: '林若悠',
+      matchedBy: 'alias',
+      loreEntriesForLinks: expect.any(Array),
+    });
+    await expect(getModalCharacterRouteData('v49', '姜梦')).resolves.toMatchObject({
+      kind: 'missing-in-version',
+      canonicalName: '姜梦',
+      versionsWithCharacter: expect.arrayContaining(['v52']),
+    });
+    await expect(getModalCharacterRouteData('v51', '不存在的人物')).resolves.toBeNull();
+    await expect(getModalCharacterRouteData('latest', '不存在的人物')).rejects.toThrow('Invalid version');
+  });
+
+  it('generates modal params for every published version and known character', async () => {
+    const params = await getAllModalCharacterRouteParams();
+
+    expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
+    expect(params).toContainEqual({ version: 'v52', name: '璃宫花火' });
+    expect(new Set(params.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
+  });
+
+  it('composes lore modal data with all known character links', async () => {
+    await expect(getModalLoreRouteData('v51', '境界体系', '10-境界')).resolves.toMatchObject({
+      version: 'v51',
+      entry: expect.objectContaining({ id: 10, title: '境界' }),
+      loreEntries: expect.arrayContaining([
+        expect.objectContaining({ id: 10, title: '境界' }),
+      ]),
+      characterLinks: expect.arrayContaining([
+        expect.objectContaining({ name: '林若悠' }),
+      ]),
+    });
+  });
+});

@@ -1,0 +1,30 @@
+{
+  "name": "@daoyuan/architecture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate:architecture-baselines": "tsx src/index.ts",
+    "update:architecture-baselines": "tsx src/index.ts --update",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests --max-warnings=0",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
+  },
+  "dependencies": {
+    "@daoyuan/catalog": "workspace:*",
+    "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/verification": "workspace:*",
+    "postcss": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@jest/globals": "catalog:",
+    "@types/jest": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "jest": "catalog:",
+    "next": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

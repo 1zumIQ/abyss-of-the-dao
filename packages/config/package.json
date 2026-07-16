@@ -1,0 +1,21 @@
+{
+  "name": "@daoyuan/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./eslint/next": "./eslint/next.mjs",
+    "./postcss": "./postcss.mjs",
+    "./testing/environment": "./testing/environment.ts",
+    "./testing/jest-setup": "./testing/jest-setup.ts",
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/next.json": "./tsconfig/next.json"
+  },
+  "dependencies": {
+    "@eslint/compat": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "eslint-config-next": "catalog:",
+    "typescript-eslint": "catalog:",
+    "undici": "catalog:"
+  }
+}

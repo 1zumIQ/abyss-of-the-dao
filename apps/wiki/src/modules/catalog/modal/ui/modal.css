@@ -1,0 +1,687 @@
+.l-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  z-index: var(--z-backdrop);
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  overscroll-behavior: contain;
+  background: var(--modal-backdrop);
+}
+
+.c-character-modal {
+  --modal-desktop-height: min(calc(100vh - 3rem), 47.5rem);
+  --modal-desktop-height: min(calc(100dvh - 3rem), 47.5rem);
+  --modal-media-height: var(--modal-desktop-height);
+  --modal-media-min-width: 22.5rem;
+  --modal-media-max-width: min(38.75rem, 52vw);
+  --modal-media-width: clamp(var(--modal-media-min-width),
+      calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667)),
+      var(--modal-media-max-width));
+  /*
+   * Header track: one shared vertical rhythm for title, chips, and action buttons.
+   * Track height matches control buttons so absolute controls center with the title row.
+   */
+  --modal-content-padding: 1.5rem;
+  --modal-header-control-size: 2.125rem;
+  --modal-header-control-icon-size: 1.25rem;
+  --modal-header-track-height: var(--modal-header-control-size);
+  --modal-header-chip-height: 1.5rem;
+  --modal-header-title-size: 1.55rem;
+  --modal-header-inline-gap: 0.5rem;
+  --modal-header-block-nudge: -0.375rem;
+  --modal-header-controls-offset: calc(
+    var(--modal-content-padding) + var(--modal-header-block-nudge)
+  );
+  --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: min(77.5rem, 100%);
+  height: var(--modal-desktop-height);
+  max-height: var(--modal-desktop-height);
+  min-height: min(26.25rem, var(--modal-desktop-height));
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 0.375rem;
+  background: var(--panel-strong);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+
+.c-character-modal:focus,
+.c-character-modal:focus-visible {
+  border-color: rgba(228, 200, 120, 0.52);
+}
+
+.c-lore-modal {
+  --modal-desktop-height: min(calc(100vh - 3rem), 44rem);
+  --modal-desktop-height: min(calc(100dvh - 3rem), 44rem);
+  flex-direction: column;
+  width: min(56rem, calc(100vw - 3rem));
+  min-width: min(36rem, calc(100vw - 3rem));
+  height: var(--modal-desktop-height);
+  max-height: var(--modal-desktop-height);
+  min-height: min(28rem, var(--modal-desktop-height));
+}
+
+.c-lore-modal.c-character-modal .c-lore-modal__content {
+  width: 100%;
+  padding: 4.25rem clamp(1.5rem, 4vw, 3rem) 2rem;
+  gap: 1.125rem;
+}
+
+.c-lore-modal__summary {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+}
+
+.c-lore-modal__title-row {
+  flex-wrap: wrap;
+}
+
+.c-lore-modal__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.c-lore-modal__badges.c-character-detail__meta-badges {
+  margin-bottom: 0;
+}
+
+.c-lore-modal__title {
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.c-lore-modal__separator {
+  flex: 0 0 auto;
+  width: 100%;
+  border-top: 0.0625rem solid rgba(194, 163, 91, 0.18);
+}
+
+.c-lore-modal__info-grid {
+  grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
+}
+
+.c-lore-modal .c-lore-info-grid {
+  margin-top: 0;
+}
+
+.c-lore-modal__info-grid .c-info-grid__alias {
+  grid-column: auto;
+}
+
+.c-character-detail-content {
+  display: contents;
+}
+
+.c-character-detail-content__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.c-character-modal__media {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex: 0 1 var(--modal-media-width);
+  min-width: 20rem;
+  overflow: hidden;
+  border-right: 0.0625rem solid rgba(194, 163, 91, 0.18);
+  background: var(--panel-soft);
+}
+
+.c-character-modal__media-blur-bg {
+  position: absolute;
+  inset: -10%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(1.5rem) brightness(0.6) saturate(1.2);
+  z-index: var(--z-local-bg);
+}
+
+.c-character-modal__portrait-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--z-local-fg) + 3);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.c-character-modal__portrait-fallback.is-releasing {
+  opacity: 0;
+}
+
+.c-character-modal__portrait-fallback-blur {
+  position: absolute;
+  inset: -10%;
+  z-index: var(--z-local-bg);
+  background-size: cover;
+  background-position: center;
+  filter: blur(1.5rem) brightness(0.6) saturate(1.2);
+}
+
+.c-character-modal__portrait-fallback-image {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-fg);
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.c-character-modal__media img,
+.c-character-modal__media .c-text-avatar--large {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-fg);
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.c-character-modal__media .c-character-modal__media-image--thumb {
+  z-index: var(--z-local-fg);
+  transition: opacity 200ms ease;
+}
+
+.c-character-modal__media .c-character-modal__media-image--thumb.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0s ease 180ms;
+}
+
+.c-character-modal__media .c-character-modal__media-image--large {
+  z-index: calc(var(--z-local-fg) + 1);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.c-character-modal__media .c-character-modal__media-image--large.is-loaded {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-character-modal__portrait-fallback {
+    transition: none;
+  }
+
+  .c-character-modal__media .c-character-modal__media-image--thumb,
+  .c-character-modal__media .c-character-modal__media-image--large {
+    transition: none;
+  }
+
+  .c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media {
+    transition: none;
+  }
+}
+
+.c-character-modal__media .c-text-avatar--large {
+  aspect-ratio: auto;
+}
+
+/* Reuse the gallery applause capsule with a modal-only action-size variant. */
+.c-character-modal__media > .c-character-applause-pill--modal {
+  /* Keep the capsule on the same inline action track as close and drawer. */
+  --character-card-applause-button-size: var(--modal-header-control-size, 2.125rem);
+  --character-card-applause-icon-size: var(--modal-header-control-icon-size, 1.25rem);
+  --character-card-rank-badge-size: calc(var(--character-card-applause-button-size) - 0.25rem);
+  right: var(--modal-header-controls-offset, 1.125rem);
+  bottom: var(--modal-header-controls-offset, 1.125rem);
+  z-index: var(--z-modal-absolute);
+}
+
+.c-portrait-switch {
+  position: absolute;
+  z-index: var(--z-modal-absolute);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 0.0625rem solid rgba(232, 205, 126, 0.38);
+  border-radius: 999rem;
+  background: rgba(10, 12, 9, 0.68);
+  box-shadow:
+    inset 0 0.0625rem 0.0625rem rgba(255, 246, 204, 0.12),
+    inset 0 -0.0625rem 0.125rem rgba(0, 0, 0, 0.18),
+    0 0.3125rem 1rem rgba(0, 0, 0, 0.32),
+    0 0 0.625rem rgba(202, 162, 74, 0.12);
+  backdrop-filter: blur(0.75rem);
+  -webkit-backdrop-filter: blur(0.75rem);
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-portrait-switch__button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 0;
+  border-radius: 999rem;
+  background: transparent;
+  color: rgba(248, 237, 203, 0.84);
+  font-size: 1rem;
+  line-height: 1;
+  pointer-events: none;
+  transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.c-portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
+.c-portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
+  color: #f5e7bd;
+  background: rgba(228, 200, 120, 0.14);
+}
+
+.c-portrait-switch:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+.c-portrait-switch__button[data-active="true"] {
+  color: rgba(17, 20, 15, 0.96);
+  background: linear-gradient(180deg, rgba(250, 239, 205, 0.94), rgba(218, 184, 104, 0.9));
+  box-shadow:
+    inset 0 0 0 0.0625rem rgba(255, 255, 255, 0.24),
+    0 0.125rem 0.5rem rgba(0, 0, 0, 0.28);
+}
+
+.c-portrait-switch:active .c-portrait-switch__button:not([data-active="true"]) {
+  transform: translateY(0.0625rem);
+}
+
+.c-character-modal__portrait-switch {
+  left: 0.75rem;
+  bottom: 0.75rem;
+}
+
+.c-character-detail__portrait-switch {
+  border-color: rgba(246, 219, 139, 0.5);
+  border-radius: 0.1875rem;
+  background: rgba(8, 11, 7, 0.86);
+  box-shadow:
+    inset 0 0 0 0.0625rem rgba(255, 246, 204, 0.08),
+    0 0.625rem 1.5rem rgba(0, 0, 0, 0.46),
+    0 0 0.75rem rgba(202, 162, 74, 0.16);
+}
+
+.c-character-detail__portrait-switch .c-portrait-switch__button {
+  border-radius: 0.125rem;
+  color: rgba(248, 237, 203, 0.86);
+}
+
+.c-character-detail__portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
+.c-character-detail__portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
+  color: #f5e7bd;
+  background: rgba(228, 200, 120, 0.14);
+}
+
+.c-character-detail__portrait-switch .c-portrait-switch__button[data-active="true"] {
+  color: #11140f;
+  background: linear-gradient(180deg, #f6db8b, #caa24a);
+  box-shadow:
+    inset 0 0 0 0.0625rem rgba(255, 255, 255, 0.28),
+    0 0.125rem 0.5rem rgba(0, 0, 0, 0.32);
+}
+
+.c-character-modal__content {
+  position: relative;
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: var(--modal-content-padding, 1.5rem);
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  min-width: 0;
+  min-height: 0;
+  scrollbar-width: none;
+  scrollbar-color: rgba(200, 164, 90, 0.45) transparent;
+  scrollbar-gutter: auto;
+}
+
+.c-character-modal__content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.c-character-modal__content h2 {
+  font-size: var(--modal-header-title-size, 1.55rem);
+}
+
+.c-character-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  width: 100%;
+  min-height: var(--modal-header-track-height, 2.125rem);
+  margin-top: var(--modal-header-block-nudge, -0.375rem);
+}
+
+.c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
+  padding-right: 7rem;
+}
+
+.c-character-modal__title-stack {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--modal-header-track-height, 2.125rem);
+  flex: 1 1 auto;
+}
+
+.c-character-modal__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--modal-header-track-height, 2.125rem);
+}
+
+.c-character-modal__title-row h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--modal-header-title-size, 1.55rem);
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Title-row chips (gender + version) share one height and center on the track. */
+.c-character-modal__title-row .c-character-gender-symbol {
+  width: var(--modal-header-chip-height, 1.5rem);
+  height: var(--modal-header-chip-height, 1.5rem);
+  font-size: 0.8125rem;
+}
+
+/*
+ * Beat shadcn SelectTrigger size utilities (data-[size=sm]:h-7, py-2, text-sm)
+ * so version pill matches the shared chip height.
+ */
+.c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
+.c-character-modal__version-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  width: auto;
+  height: var(--modal-header-chip-height, 1.5rem);
+  min-height: var(--modal-header-chip-height, 1.5rem);
+  max-height: var(--modal-header-chip-height, 1.5rem);
+  padding: 0 0.5rem;
+  border: 0.0625rem solid rgba(211, 177, 99, 0.3);
+  border-radius: 999rem;
+  color: var(--gold-bright);
+  background: rgba(200, 164, 90, 0.12);
+  box-shadow: none;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-character-modal__version-tag:hover {
+  border-color: rgba(228, 200, 120, 0.5);
+  background: rgba(200, 164, 90, 0.18);
+}
+
+.c-character-modal__version-tag--static {
+  cursor: default;
+}
+
+.c-character-modal__version-tag--static:hover {
+  border-color: rgba(211, 177, 99, 0.3);
+  background: rgba(200, 164, 90, 0.12);
+}
+
+.c-character-modal__version-tag:focus-visible {
+  outline: 0.125rem solid rgba(228, 200, 120, 0.38);
+  outline-offset: 0.125rem;
+}
+
+.c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag svg,
+.c-character-modal__version-tag svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: currentColor;
+  opacity: 0.78;
+}
+
+.c-character-modal__version-option[data-disabled] {
+  opacity: 0.35 !important;
+  pointer-events: none !important;
+}
+
+.c-character-modal--state {
+  width: min(38rem, calc(100vw - 2rem));
+  height: auto;
+  min-height: 18rem;
+}
+
+.c-character-modal__content--state {
+  min-height: 18rem;
+}
+
+.c-character-modal__state {
+  display: grid;
+  place-items: center;
+  gap: 0.75rem;
+  min-height: 12rem;
+  padding: 1rem;
+  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  background: rgba(9, 12, 8, 0.42);
+  text-align: center;
+}
+
+.c-character-modal__state svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--gold);
+}
+
+.c-character-modal__state p {
+  margin: 0;
+}
+
+.c-character-modal__state[data-tone="danger"] {
+  color: #f0b2aa;
+  border-color: rgba(208, 107, 97, 0.36);
+}
+
+.c-character-modal__header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  flex-shrink: 0;
+  min-height: var(--modal-header-track-height, 2.125rem);
+}
+
+.c-character-modal__header-actions .c-character-modal__close-btn {
+  position: relative;
+  top: auto;
+  right: auto;
+}
+
+.c-character-modal__mobile-action-menu {
+  display: none;
+}
+
+.c-character-modal__action-drawer {
+  display: none;
+}
+
+.c-embed-modal__wiki-link {
+  flex: 0 0 auto;
+  text-decoration: none;
+}
+
+.c-embed-modal__wiki-link svg {
+  color: var(--gold-bright);
+}
+
+.c-icon-button.c-embed-modal__wiki-link:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-character-modal__summary {
+  display: grid;
+  gap: 1rem;
+}
+
+.c-character-modal__control-btn {
+  --icon-button-size: var(--modal-header-control-size, 2.125rem);
+  --icon-button-icon-size: var(--modal-header-control-icon-size, 1.25rem);
+  flex: 0 0 auto;
+  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.15);
+}
+
+/* Rank logo is artwork, not a chrome-matched icon button. */
+.c-character-modal__control-btn.c-applause-stats-trigger {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c-icon-button.c-character-modal__control-btn {
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+}
+
+.c-icon-button.c-character-modal__control-btn svg {
+  width: var(--icon-button-icon-size);
+  height: var(--icon-button-icon-size);
+}
+
+.c-icon-button {
+  --icon-button-size: 2.125rem;
+  --icon-button-icon-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border: 0.0625rem solid var(--button-border);
+  border-radius: 62.4375rem;
+  color: var(--text);
+  background: rgba(8, 10, 7, 0.95);
+}
+
+.c-icon-button svg {
+  width: var(--icon-button-icon-size);
+  height: var(--icon-button-icon-size);
+}
+
+.c-character-modal__absolute-controls {
+  position: absolute;
+  top: var(--modal-header-controls-offset, 1.125rem);
+  right: var(--modal-header-controls-offset, 1.125rem);
+  z-index: var(--z-modal-absolute);
+  display: flex;
+  align-items: center;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  height: var(--modal-header-track-height, 2.125rem);
+  /* Rank logo scales past the track height; keep edges paintable. */
+  overflow: visible;
+}
+
+.c-icon-button:hover {
+  background: rgba(8, 10, 7, 1);
+}
+
+.c-action-drawer__panel {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-0.5rem) scale(0.94);
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.c-action-drawer__panel[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.c-action-drawer--expand-left .c-action-drawer__panel {
+  transform: translate(0.5rem, -50%) scale(0.94);
+  transform-origin: center right;
+}
+
+.c-action-drawer--expand-left .c-action-drawer__panel[data-open="true"] {
+  transform: translate(0, -50%) scale(1);
+}
+
+.c-action-drawer__trigger {
+  position: relative;
+  overflow: hidden;
+}
+
+.c-action-drawer__icon {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.c-action-drawer__icon--close {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.65);
+}
+
+.c-action-drawer__trigger.is-open .c-action-drawer__icon--open {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.65);
+}
+
+.c-action-drawer__trigger.is-open .c-action-drawer__icon--close {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+.c-icon-button.is-share-fragment-active {
+  border-color: rgba(228, 200, 120, 0.5);
+  color: #11130f;
+  background: #e4c878;
+  box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.32);
+}
+
+.c-icon-button.is-share-fragment-active:hover {
+  background: #f0d891;
+}
+
+.c-icon-button.is-share-fragment-active:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}

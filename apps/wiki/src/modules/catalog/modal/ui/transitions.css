@@ -1,0 +1,42 @@
+.c-character-modal.is-exit-right {
+  transform: translateX(100vw) rotate(6deg);
+  opacity: 0;
+}
+
+.c-character-modal.is-enter-left {
+  transform: translateX(-100vw) rotate(-6deg);
+  opacity: 0;
+  transition: none !important;
+}
+
+.c-character-modal.is-enter-right {
+  transform: translateX(100vw) rotate(6deg);
+  opacity: 0;
+  transition: none !important;
+}
+
+.c-character-modal.is-enter-swipe {
+  transform: none !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+
+.c-character-modal.is-idle {
+  transform: translateX(0) rotate(0);
+  opacity: 1;
+}
+
+.c-character-modal.c-character-modal--bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  z-index: var(--z-modal-bg);
+  pointer-events: none;
+}
+
+.c-character-modal.c-character-modal--fg {
+  position: relative;
+  z-index: var(--z-modal-fg);
+}

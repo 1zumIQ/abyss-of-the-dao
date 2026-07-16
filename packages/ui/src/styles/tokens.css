@@ -1,0 +1,58 @@
+.z-modal {
+  z-index: var(--z-modal);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0d100c;
+  --panel: #171a14;
+  --panel-soft: #12160f;
+  --panel-strong: #1d2118;
+  --line: rgba(194, 163, 91, 0.24);
+  --line-strong: rgba(211, 177, 99, 0.42);
+  --button-border: rgba(242, 234, 216, 0.2);
+  --text: #f2ead8;
+  --text-muted: #aaa08c;
+  --gold: #c8a45a;
+  --gold-bright: #e4c878;
+  --jade: #85ad95;
+  --red: #d06b61;
+  --shadow: 0 1rem 2.625rem rgba(0, 0, 0, 0.28);
+  --modal-backdrop: rgba(5, 6, 4, 0.78);
+  --radius: 0.375rem;
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--panel);
+  --card-foreground: var(--text);
+  --popover: #181b14;
+  --popover-foreground: var(--text);
+  --primary: var(--gold);
+  --primary-foreground: #15110a;
+  --secondary: rgba(132, 162, 141, 0.18);
+  --secondary-foreground: #dbe6d8;
+  --muted: rgba(242, 234, 216, 0.07);
+  --muted-foreground: var(--text-muted);
+  --accent: rgba(200, 164, 90, 0.14);
+  --accent-foreground: var(--text);
+  --destructive: var(--red);
+  --border: var(--line);
+  --input: rgba(221, 198, 137, 0.18);
+  --ring: rgba(228, 200, 120, 0.5);
+  --chart-1: var(--gold);
+  --chart-2: var(--jade);
+  --chart-3: #b8a6d9;
+  --chart-4: #c88964;
+  --chart-5: var(--red);
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--gold);
+  --sidebar-primary-foreground: #15110a;
+  --sidebar-accent: rgba(242, 234, 216, 0.07);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ring);
+}

@@ -1,0 +1,51 @@
+{
+  "name": "@daoyuan/catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./versioning": "./src/versioning/index.ts",
+    "./character/domain": "./src/character/domain/index.ts",
+    "./character/routes": "./src/character/routes/index.ts",
+    "./lore/domain": "./src/lore/domain/index.ts",
+    "./lore/routes": "./src/lore/routes/index.ts",
+    "./fortune/domain": "./src/fortune/domain/index.ts",
+    "./search": "./src/search/index.ts",
+    "./terms/domain": "./src/terms/domain/index.ts",
+    "./terms/index": "./src/terms/index/index.ts",
+    "./terms/popover": "./src/terms/popover/index.ts",
+    "./terms/popover/markdown": "./src/terms/popover/markdown/index.ts",
+    "./terms/popover/markdown.css": "./src/terms/popover/markdown/markdown.css",
+    "./applause/domain": "./src/applause/domain/index.ts",
+    "./applause/protocol": "./src/applause/protocol/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
+  },
+  "dependencies": {
+    "react": "catalog:",
+    "react-markdown": "catalog:",
+    "remark-breaks": "catalog:",
+    "unified": "catalog:",
+    "unist-util-visit": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@jest/globals": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/jest": "catalog:",
+    "@types/mdast": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "eslint": "catalog:",
+    "jest": "catalog:",
+    "jest-environment-jsdom": "catalog:",
+    "next": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}

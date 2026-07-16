@@ -1,0 +1,11 @@
+/* ==========================================================================
+   Lore Pages (BEM)
+   ========================================================================== */
+
+.c-lore-page__shell {
+  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+}
+
+.c-character-detail__title-stack .c-lore-page__intro {
+  margin-top: 0.375rem;
+}
