@@ -279,13 +279,15 @@ function findUnownedSrcTopLevelRoots(
   const allowedRoots = new Set(config.srcTopLevelRoots.map(normalizeProjectPath));
   return fs.readdirSync(srcRoot, { withFileTypes: true })
     .flatMap<BoundaryIssue>((entry): BoundaryIssue[] => {
+      if (entry.name.startsWith('.')) return [];
       const projectPath = `src/${entry.name}`;
       if (allowedRoots.has(projectPath)) return [];
+      const filesystemFiles = entry.isDirectory()
+        ? collectFilesystemFiles(path.join(srcRoot, entry.name), graph.projectRoot)
+        : [projectPath];
+      if (filesystemFiles.length === 0) return [];
       if (isRetiredPath(projectPath, config)) {
-        const retiredPaths = entry.isDirectory()
-          ? collectFilesystemFiles(path.join(srcRoot, entry.name), graph.projectRoot)
-          : [projectPath];
-        return (retiredPaths.length > 0 ? retiredPaths : [projectPath]).map((retiredPath) => ({
+        return filesystemFiles.map((retiredPath) => ({
           rule: 'retired-source-root' as const,
           from: retiredPath,
           message: 'Source remains under a retired pre-modular ownership root.',
@@ -303,6 +305,7 @@ function collectFilesystemFiles(root: string, projectRoot: string): string[] {
   const files: string[] = [];
   const visit = (directory: string): void => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
       const target = path.join(directory, entry.name);
       if (entry.isDirectory()) {
         visit(target);

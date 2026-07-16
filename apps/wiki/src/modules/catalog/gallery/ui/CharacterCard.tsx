@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- Data-driven portraits need native load failure handling. */
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { Badge } from '@daoyuan/ui/badge';
 import {
@@ -95,7 +95,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
         onMouseEnter={() => prefetchRoute('intent')}
         onFocus={() => prefetchRoute('intent')}
         onTouchStart={() => prefetchRoute('intent')}
-        onClick={(event) => {
+        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
           event.preventDefault();
