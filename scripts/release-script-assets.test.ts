@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { stripVTControlCharacters } from 'node:util';
 import { releaseScriptAssets } from './release-script-assets';
 
 describe('releaseScriptAssets', () => {
@@ -59,7 +60,7 @@ describe('releaseScriptAssets', () => {
         '--no-purge',
       ],
     ]);
-    const output = logs.join('\n');
+    const output = stripVTControlCharacters(logs.join('\n'));
     expect(output).toContain('Script asset release');
     expect(output).toContain('preview · 20260707153022-a1b2c3d');
     expect(output).toContain('1/3  Catalog data generated');
