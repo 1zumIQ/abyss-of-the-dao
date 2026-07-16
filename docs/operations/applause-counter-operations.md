@@ -104,7 +104,7 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<
 - 部署后平台会剥离 `Vercel-CDN-Cache-Control`，浏览器不应期待看到它。
 - quota 不应命中 CDN 或 Runtime Cache。
 - `Date + t` 与下一个北京时间零点误差最多 `1s`。
-- GET 与 HEAD 都不得创建或续期 account-day/account-character-day key。
+- GET 与 HEAD 都不得创建、续期或迁移 account-day key。
 - bare `r` 表示当前 Discord 账户到每日 `200` 次总软入场门槛的剩余成功增量；角色 item 的 `r` 表示到当前角色每日 `80` 次软入场门槛的剩余成功增量。两者都不是请求次数或硬上限，成功越额后为 `0`。
 - scoped quota 只允许一个有效 `characterId`；重复、空值、未知角色或其他 query 为 `400`。
 - 不发送会错误表达硬配额的 `RateLimit-Policy`，也不发送账户 identifier。
@@ -185,11 +185,11 @@ pnpm test:applause:redis
 
 provider 测试必须使用随机精确前缀，并在结束时只清理本次创建的 key。至少验证：
 
-- bare quota 只读 account-day，scoped quota 额外只读 account-character-day；两者都零写入。
+- bare/scoped quota 都只读同一个 account-day value；scoped 只额外返回 envelope 中目标角色的额度，两者都零写入。
 - 总额度 `190+20→210`、当前 writer 的 `199+100→299`、旧 writer 已持久化 `300..399` 的兼容读取与随后拒绝。
 - 角色子额度 `70+20→90`、`79+100→179`、达到 `80` 后拒绝、混合批次任一角色耗尽时整批零部分写入。
-- account-day 保持旧版兼容的内部 schema `v1`；角色稀疏状态写入独立 account-character-day `v1` key，旧 writer/reader 可忽略该 key。
-- account-day/account-character-day/source WRONGTYPE 零部分写入并 fail closed。
+- legacy `[1, dayBucket, total]` 在 quota 读取后保持原值，首次成功 POST 才原子迁移为 `{"schemaVersion":2,"data":...}` envelope；失败与额度拒绝不得触发迁移。
+- 当前 envelope 的 `accountAppliedDelta`、`characterAppliedDeltas`、条目数量和聚合一致性严格校验；account-day/source WRONGTYPE、未知 schema 或损坏 value 零部分写入并 fail closed。
 - 人物 counts、source、账户总额度和全部角色子额度同一 Lua 原子提交。
 - 两个脚本各自 `NOSCRIPT → EVAL` 冷路径与 warm `EVALSHA`。
 - Redis `TIME` 驱动的北京时间 bucket、TTL 和 reset。
@@ -206,7 +206,6 @@ provider 测试必须使用随机精确前缀，并在结束时只清理本次�
 applause:v2:development:counts
 applause:v2:development:rl:source:*
 applause:v2:development:rl:account-day:v1:*
-applause:v2:development:rl:account-character-day:v1:*
 daoyuan:auth:development:embed-grant:v1:*
 ```
 
@@ -219,7 +218,7 @@ daoyuan:auth:development:embed-grant:v1:*
 3. 人工确认列表，只对精确 key 执行 `UNLINK` 或 `DEL`。
 4. 禁止删除宽泛的 `applause:*` 或 `daoyuan:auth:*`。
 
-额度重置必须把同一 HMAC 账户的 account-day 与 account-character-day 精确 key 作为一对同时删除；禁止只删除其中一个，否则会产生总量/角色状态不一致并触发 fail closed。该操作只允许在可丢弃的 Development 数据中执行，Preview 与 Production 需要单独审批。人物 counts 无事件明细，不能从公开聚合值推导或撤回某个账户的历史点赞。
+额度重置只删除同一 HMAC 账户的精确 account-day key；账户总额度和角色子额度位于同一 envelope，不存在成对清理或部分状态。该操作只允许在可丢弃的 Development 数据中执行，Preview 与 Production 需要单独审批。人物 counts 无事件明细，不能从公开聚合值推导或撤回某个账户的历史点赞。
 
 既有 `applause:v2:{environment}:rl:global` retirement sentinel 是长期兼容栅栏，不属于清理数据。只要任何旧 deployment 仍有对应 Redis 写权限，就禁止删除或改写。
 
@@ -265,19 +264,21 @@ pnpm sync:applause:waf --apply
 
 1. 本地完成 docs、代码、单元/组件测试、typecheck、lint、production build 与浏览器矩阵。
 2. 用 Development 临时 namespace 完成 opt-in Redis provider contract；不得用规格预期代替实测成本。
-3. 取得 WAF dry-run 授权并回读 current active config。
-4. 如有变更，另取 WAF apply 授权并验证零 drift。
-5. 只有用户另行授权，才推送 `dev` 并部署 Preview。
-6. Preview 验证 OAuth callback、Cookie、Redis namespace、真实 SillyTavern embed 与 WAF。
-7. 只有独立 Production 授权，才推送 `main`。
+3. 确认目标环境没有依赖升级前二进制的回滚计划；首次成功写入 v2 后，旧二进制对该账户只会 fail closed 为 `503`。
+4. 取得 WAF dry-run 授权并回读 current active config。
+5. 如有变更，另取 WAF apply 授权并验证零 drift。
+6. 只有用户另行授权，才推送 `dev` 并部署 Preview。
+7. Preview 验证 OAuth callback、Cookie、Redis namespace、真实 SillyTavern embed、v1 Lazy Migration 与 WAF。
+8. 只有独立 Production 授权，才推送 `main`。
 
 不得先暴露新 endpoint 再补 WAF，不得把本地通过描述为线上已部署，也不得用 Preview 成功代替 Production 验证。
 
 ## 11. 回滚与已接受限制
 
 - 回滚应用不会回滚已经成功写入的人物聚合计数。
-- account-day 保持旧版 `v1` 三元组，旧 reader/writer 在回滚后仍可继续读取和更新账户总额度；account-character-day 会被旧版本安全忽略。
-- 旧 writer 期间产生的点赞不会进入角色稀疏 key，因此回到新 writer 后角色子额度可能少计回滚窗口内的写入；账户总额度仍保持权威，下一个北京时间零点恢复完整双额度语义。
+- 新代码可读取旧 v1 三元组，quota GET/HEAD 不写回，首次成功 POST 才 Lazy Migration；部署不需要手工 Redis migration。
+- 升级前二进制无法读取 `schemaVersion: 2` envelope：quota GET/HEAD 与 POST 会因确定性存储解码失败返回 `503`。一旦任何账户已迁移，不得回滚到升级前版本；使用修复后的兼容版本滚动前进，必要时先启用 WAF emergency-stop。
+- envelope 仍位于原 account-day key；key namespace 中的 `v1` 是 key derivation 版本，不是 JSON value schema。不要为 schema 升级新增平行额度 key。
 - 旧浏览器指纹日 key 自然过期，不与账户额度 key 迁移或互相读取。
 - 回滚到匿名旧部署会重新开放匿名写入。仍可访问且持有 Redis 凭证的历史 Vercel Deployment URL 同样可绕过当前认证；本版本明确不新增 Deployment Protection 或旧部署清理。
 - 如果必须紧急停止写入，优先启用目标环境既有 WAF emergency-stop，再确认在途请求排空；不要用删除 Redis key 代替停止流量。

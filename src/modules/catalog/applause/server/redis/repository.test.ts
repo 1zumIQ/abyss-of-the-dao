@@ -203,7 +203,6 @@ describe('RedisApplauseRepository', () => {
     });
     expect(quotaExecute).toHaveBeenCalledWith([
       'applause:v2:preview:rl:account-day:v1:account-hmac',
-      'applause:v2:preview:rl:account-character-day:v1:account-hmac',
     ], []);
     expect(hmget).not.toHaveBeenCalled();
   });
@@ -248,12 +247,11 @@ describe('RedisApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('uses rollback-compatible account and character quota keys in one atomic write', () => {
+  it('keeps account and character quota state in one account-day key', () => {
     expect(getApplauseWriteKeys('production', 'source-hmac', 'account-hmac')).toEqual([
       'applause:v2:production:counts',
       'applause:v2:production:rl:source:source-hmac',
       'applause:v2:production:rl:account-day:v1:account-hmac',
-      'applause:v2:production:rl:account-character-day:v1:account-hmac',
     ]);
     expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
       '_:rl:global:v1:bucket',
@@ -454,9 +452,8 @@ describe('RedisApplauseRepository', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('9007199254740991');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("TIME")');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 4');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 3');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[3])');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[4])');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[2])');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HMGET", KEYS[1], unpack(fields))');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HSET", KEYS[1], unpack(writes))');
@@ -467,7 +464,7 @@ describe('RedisApplauseRepository', () => {
       APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HSET"'),
     );
     expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return result')).toBe(true);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(3);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(2);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HMGET"/gu)).toHaveLength(1);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(2);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('KEYS[3]');

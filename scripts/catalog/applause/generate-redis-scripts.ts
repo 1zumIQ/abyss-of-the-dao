@@ -2,6 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
+  APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
@@ -21,6 +23,10 @@ import { renderRedisLuaScript } from '@/platform/redis';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const sourcePaths = {
+  accountDayState: resolve(
+    projectRoot,
+    'src/modules/catalog/applause/server/redis/scripts/lua/account-day-state.lua',
+  ),
   write: resolve(
     projectRoot,
     'src/modules/catalog/applause/server/redis/scripts/lua/applause-write.lua',
@@ -35,6 +41,8 @@ const sourcePaths = {
   ),
 } as const;
 
+const ACCOUNT_DAY_STATE_INCLUDE = '-- @include account-day-state';
+
 export const REDIS_SCRIPT_MODULE_PATH = resolve(
   projectRoot,
   'src/modules/catalog/applause/server/redis/scripts/generated/script-sources.ts',
@@ -44,12 +52,22 @@ function readTemplate(path: string): string {
   return readFileSync(path, 'utf8');
 }
 
+function includeAccountDayState(template: string): string {
+  const parts = template.split(ACCOUNT_DAY_STATE_INCLUDE);
+  if (parts.length !== 2) {
+    throw new TypeError('Redis Lua template must include account-day-state exactly once');
+  }
+  return parts.join(readTemplate(sourcePaths.accountDayState).trimEnd());
+}
+
 function generatedModuleExport(name: string, source: string): string {
   return `export const ${name} = ${JSON.stringify(source)};`;
 }
 
 export function buildRedisScriptModule(): string {
-  const write = renderRedisLuaScript(readTemplate(sourcePaths.write), {
+  const write = renderRedisLuaScript(includeAccountDayState(readTemplate(sourcePaths.write)), {
+    APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
+    APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
     APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
     APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
     APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
@@ -64,7 +82,9 @@ export function buildRedisScriptModule(): string {
     APPLAUSE_WRITE_QUOTA_DENIED,
     APPLAUSE_WRITE_SOURCE_DENIED,
   });
-  const quota = renderRedisLuaScript(readTemplate(sourcePaths.quota), {
+  const quota = renderRedisLuaScript(includeAccountDayState(readTemplate(sourcePaths.quota)), {
+    APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
+    APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
     APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
     APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
     APPLAUSE_QUOTA_READ_FAILURE,
