@@ -27,6 +27,7 @@ export type ApplauseCharacterSnapshot = {
   optimisticDelta: number;
   displayWeek?: number;
   readState: ApplauseReadState;
+  quotaExhausted: boolean;
   writeDisabled: boolean;
   writeDisabledUntilMono: number;
   statsTotal?: ApplauseAuthority;
@@ -60,7 +61,11 @@ export type ApplauseRankingSnapshot = {
 
 export type ApplauseNotice = {
   id: number;
-  message: '点赞太快了，请稍后再试' | '今日点赞额度已用尽，明日再来' | '点赞失败';
+  message:
+    | '点赞太快了，请稍后再试'
+    | '今日点赞额度已用尽，明日再来'
+    | '该角色今日点赞额度已用尽，明日再来'
+    | '点赞失败';
 };
 
 export type ApplauseGlobalSnapshot = {
@@ -72,7 +77,12 @@ export type ApplauseGlobalSnapshot = {
 };
 
 export type ApplauseQuotaPrefetchResult =
-  | { state: 'available'; remaining: number }
+  | {
+      state: 'available';
+      remaining: number;
+      accountRemaining: number;
+      characterRemaining?: number;
+    }
   | { state: 'unavailable' };
 
 export type ApplauseLongPressSession = {
@@ -115,7 +125,7 @@ export interface ApplauseStorePort {
   getRankingSnapshot(): ApplauseRankingSnapshot;
   getCharacterSnapshot(characterId: number): ApplauseCharacterSnapshot;
   getGlobalSnapshot(): ApplauseGlobalSnapshot;
-  getQuotaSnapshot(): ApplauseQuotaSnapshot;
+  getQuotaSnapshot(characterId?: number): ApplauseQuotaSnapshot;
   registerWeeklyConsumer(): () => void;
   registerRankingConsumer(): () => void;
   registerCharacterConsumer(characterId: number): () => void;
@@ -124,11 +134,11 @@ export interface ApplauseStorePort {
   ensureRankings(): Promise<void>;
   ensureQuota(): Promise<void>;
   bindAuthSession(sessionKey?: string): void;
-  prefetchQuota(): Promise<ApplauseQuotaPrefetchResult>;
+  prefetchQuota(characterId?: number): Promise<ApplauseQuotaPrefetchResult>;
   applaud(characterId: number): boolean;
   beginLongPress(characterId: number, quotaPending: boolean): ApplauseLongPressSession | null;
   addLongPress(sessionId: number, count: number): ApplauseLongPressUpdate | null;
-  shrinkLongPressLimit(sessionId: number, baseRemaining: number): ApplauseLongPressUpdate | null;
+  shrinkLongPressLimit(sessionId: number): ApplauseLongPressUpdate | null;
   releaseLongPressQuota(sessionId: number, allowSingleBatchOnly?: boolean): void;
   endLongPress(sessionId: number): void;
   cancelLongPress(sessionId: number): void;

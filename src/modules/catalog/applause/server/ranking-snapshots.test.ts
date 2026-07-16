@@ -54,6 +54,7 @@ function createRepository(overrides: Partial<ApplauseRepository> = {}): Applause
     readRankings: jest.fn(async (ids) => new Map(ids.map((id, index) => [id, counts(index)]))),
     readQuota: jest.fn(async () => ({
       appliedDelta: 0,
+      characters: [],
       redisNowMs: AS_OF_MS,
       resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
     })),
@@ -62,6 +63,7 @@ function createRepository(overrides: Partial<ApplauseRepository> = {}): Applause
       applied: [],
       quota: {
         appliedDelta: 0,
+        characters: [],
         redisNowMs: AS_OF_MS,
         resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
       },

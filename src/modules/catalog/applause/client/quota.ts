@@ -1,13 +1,20 @@
 import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_CHARACTER_QUOTA_POLICY,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
 } from '@/modules/catalog/applause/domain';
-import { getApplausePeriodEndMs, getBeijingPeriods } from '@/modules/catalog/applause/domain';
+import {
+  getActiveApplauseCharacterById,
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+} from '@/modules/catalog/applause/domain';
 
-export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 2 as const;
-export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota:v2';
-export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota:v2';
+export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 3 as const;
+export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota:v3';
+export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota:v3';
+export const APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS = ['daoyuan:applause-quota:v2'] as const;
 
 export type ApplauseQuotaState =
   | 'unknown'
@@ -29,32 +36,67 @@ export type ApplauseQuotaAuthority = ApplauseQuotaValue & {
   authorityAtEpochMs?: number;
 };
 
-export type ApplauseQuotaBroadcastMessage = ApplauseQuotaValue & {
-  schemaVersion: typeof APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION;
+export type ApplauseCharacterQuotaValue = {
+  policy: typeof APPLAUSE_CHARACTER_QUOTA_POLICY;
+  characterId: number;
+  dayId: string;
+  remaining: number;
+  resetAtEpochMs: number;
+};
+
+export type ApplauseCharacterQuotaAuthority = ApplauseCharacterQuotaValue & {
+  resetDeadlineMono: number;
+  authorityAtEpochMs?: number;
+};
+
+export type ApplauseQuotaAuthorities = {
+  account: ApplauseQuotaAuthority;
+  characters: ApplauseCharacterQuotaAuthority[];
+};
+
+export type ApplauseQuotaBroadcastMessage = (
+  | ApplauseQuotaValue
+  | ApplauseCharacterQuotaValue
+) & { schemaVersion: typeof APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION };
+
+export type ApplauseQuotaRequestRecord = {
+  dayId: string;
+  resetAtEpochMs: number;
+  hasLocalAuthority: boolean;
 };
 
 export type ApplauseQuotaSessionRecord = {
   schemaVersion: typeof APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION;
   sessionKey: string;
-  request: {
-    dayId: string;
-    resetAtEpochMs: number;
-    hasLocalAuthority: boolean;
-  };
+  request: ApplauseQuotaRequestRecord;
   localSnapshot?: ApplauseQuotaValue;
+  characters: Array<{
+    characterId: number;
+    request: ApplauseQuotaRequestRecord;
+    localSnapshot?: ApplauseCharacterQuotaValue;
+  }>;
 };
 
-export type ApplauseQuotaSnapshot = {
+export type ApplauseQuotaDimensionSnapshot = {
   state: ApplauseQuotaState;
-  limit: typeof APPLAUSE_DAILY_QUOTA_THRESHOLD;
+  limit: number;
   remaining: number;
-  /** Remaining from this account's local authority before optimistic use. */
   baseRemaining?: number;
   pending: number;
   inFlight: number;
   dayId?: string;
   resetAtEpochMs?: number;
   hasLocalAuthority: boolean;
+};
+
+export type ApplauseQuotaSnapshot = ApplauseQuotaDimensionSnapshot & {
+  limit: typeof APPLAUSE_DAILY_QUOTA_THRESHOLD;
+  character?: ApplauseQuotaDimensionSnapshot & {
+    characterId: number;
+    limit: typeof APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
+  };
+  effectiveRemaining: number;
+  limitingDimension: 'account' | 'character';
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -74,10 +116,16 @@ function isDayId(value: unknown): value is string {
   return end !== null;
 }
 
-function isRemaining(value: unknown): value is number {
+function isAccountRemaining(value: unknown): value is number {
   return Number.isSafeInteger(value)
     && (value as number) >= 0
     && (value as number) <= APPLAUSE_DAILY_QUOTA_THRESHOLD;
+}
+
+function isCharacterRemaining(value: unknown): value is number {
+  return Number.isSafeInteger(value)
+    && (value as number) >= 0
+    && (value as number) <= APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
 }
 
 function parseHttpDate(value: string | null): number | null {
@@ -208,39 +256,67 @@ function parseStructuredItem(value: string): StructuredItem | null {
   return { value: itemValue, params };
 }
 
-function parseRateLimit(value: string | null): { remaining: number; resetSeconds: number } | null {
+type ParsedRateLimits = {
+  account: { remaining: number; resetSeconds: number };
+  characters: Array<{ characterId: number; remaining: number; resetSeconds: number }>;
+};
+
+function parseUnsignedInteger(value: string | undefined): number | null {
+  if (!value || !/^\d+$/u.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function parseRateLimit(value: string | null): ParsedRateLimits | null {
   if (!value) return null;
   const rawItems = splitStructuredList(value);
   if (!rawItems) return null;
-  let target: StructuredItem | undefined;
+  let account: ParsedRateLimits['account'] | undefined;
+  const characters: ParsedRateLimits['characters'] = [];
+  const characterIds = new Set<number>();
   for (const raw of rawItems) {
     const item = parseStructuredItem(raw);
     if (!item) return null;
-    if (item.value !== APPLAUSE_QUOTA_POLICY) continue;
-    if (target) return null;
-    target = item;
+    if (item.value === APPLAUSE_QUOTA_POLICY) {
+      if (account || item.params.size !== 2) return null;
+      const remaining = parseUnsignedInteger(item.params.get('r'));
+      const resetSeconds = parseUnsignedInteger(item.params.get('t'));
+      if (
+        remaining === null
+        || resetSeconds === null
+        || !isAccountRemaining(remaining)
+        || resetSeconds < 1
+        || resetSeconds > APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS
+      ) return null;
+      account = { remaining, resetSeconds };
+      continue;
+    }
+    if (item.value !== APPLAUSE_CHARACTER_QUOTA_POLICY) continue;
+    if (item.params.size !== 3) return null;
+    const characterId = parseUnsignedInteger(item.params.get('id'));
+    const remaining = parseUnsignedInteger(item.params.get('r'));
+    const resetSeconds = parseUnsignedInteger(item.params.get('t'));
+    if (
+      characterId === null
+      || characterId <= 0
+      || !getActiveApplauseCharacterById(characterId)
+      || characterIds.has(characterId)
+      || remaining === null
+      || !isCharacterRemaining(remaining)
+      || resetSeconds === null
+      || resetSeconds < 1
+      || resetSeconds > APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS
+    ) return null;
+    characterIds.add(characterId);
+    characters.push({ characterId, remaining, resetSeconds });
   }
-  if (!target || target.params.size !== 2) return null;
-  const rawRemaining = target.params.get('r');
-  const rawReset = target.params.get('t');
-  if (!rawRemaining || !rawReset || !/^\d+$/.test(rawRemaining) || !/^\d+$/.test(rawReset)) {
-    return null;
-  }
-  const remaining = Number(rawRemaining);
-  const resetSeconds = Number(rawReset);
-  if (
-    !isRemaining(remaining)
-    || !Number.isSafeInteger(resetSeconds)
-    || resetSeconds < 1
-    || resetSeconds > APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS
-  ) return null;
-  return { remaining, resetSeconds };
+  return account ? { account, characters } : null;
 }
 
-export function parseApplauseQuotaHeaders(
+export function parseApplauseQuotaAuthorities(
   headers: Headers,
   receivedAtMono: number,
-): ApplauseQuotaAuthority | null {
+): ApplauseQuotaAuthorities | null {
   if (!Number.isFinite(receivedAtMono)) return null;
   const serverDateEpochMs = parseHttpDate(headers.get('Date'));
   const rateLimit = parseRateLimit(headers.get('RateLimit'));
@@ -249,16 +325,41 @@ export function parseApplauseQuotaHeaders(
   const dayId = getBeijingPeriods(new Date(serverDateEpochMs)).day;
   const expectedResetAt = getApplausePeriodEndMs('day', dayId);
   if (expectedResetAt === null) return null;
-  const advertisedResetAt = serverDateEpochMs + rateLimit.resetSeconds * 1000;
+  const advertisedResetAt = serverDateEpochMs + rateLimit.account.resetSeconds * 1000;
   if (Math.abs(advertisedResetAt - expectedResetAt) > 1000) return null;
+  const resetDeadlineMono = receivedAtMono + Math.max(0, expectedResetAt - serverDateEpochMs);
+  const characters = rateLimit.characters.map((character) => {
+    const characterResetAt = serverDateEpochMs + character.resetSeconds * 1000;
+    if (Math.abs(characterResetAt - expectedResetAt) > 1000) return null;
+    return {
+      policy: APPLAUSE_CHARACTER_QUOTA_POLICY,
+      characterId: character.characterId,
+      dayId,
+      remaining: character.remaining,
+      resetAtEpochMs: expectedResetAt,
+      resetDeadlineMono,
+      authorityAtEpochMs: serverDateEpochMs,
+    } satisfies ApplauseCharacterQuotaAuthority;
+  });
+  if (characters.some((character) => character === null)) return null;
   return {
-    policy: APPLAUSE_QUOTA_POLICY,
-    dayId,
-    remaining: rateLimit.remaining,
-    resetAtEpochMs: expectedResetAt,
-    resetDeadlineMono: receivedAtMono + Math.max(0, expectedResetAt - serverDateEpochMs),
-    authorityAtEpochMs: serverDateEpochMs,
+    account: {
+      policy: APPLAUSE_QUOTA_POLICY,
+      dayId,
+      remaining: rateLimit.account.remaining,
+      resetAtEpochMs: expectedResetAt,
+      resetDeadlineMono,
+      authorityAtEpochMs: serverDateEpochMs,
+    },
+    characters: characters as ApplauseCharacterQuotaAuthority[],
   };
+}
+
+export function parseApplauseQuotaHeaders(
+  headers: Headers,
+  receivedAtMono: number,
+): ApplauseQuotaAuthority | null {
+  return parseApplauseQuotaAuthorities(headers, receivedAtMono)?.account ?? null;
 }
 
 export function getClientBeijingDayWindow(wallNowMs: number): {
@@ -278,7 +379,7 @@ function parseQuotaValue(value: unknown): ApplauseQuotaValue | null {
   if (
     value.policy !== APPLAUSE_QUOTA_POLICY
     || !isDayId(value.dayId)
-    || !isRemaining(value.remaining)
+    || !isAccountRemaining(value.remaining)
     || typeof value.resetAtEpochMs !== 'number'
     || !Number.isSafeInteger(value.resetAtEpochMs)
   ) return null;
@@ -289,6 +390,52 @@ function parseQuotaValue(value: unknown): ApplauseQuotaValue | null {
     dayId: value.dayId,
     remaining: value.remaining,
     resetAtEpochMs: value.resetAtEpochMs,
+  };
+}
+
+function parseCharacterQuotaValue(value: unknown): ApplauseCharacterQuotaValue | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, [
+    'policy', 'characterId', 'dayId', 'remaining', 'resetAtEpochMs',
+  ])) return null;
+  if (
+    value.policy !== APPLAUSE_CHARACTER_QUOTA_POLICY
+    || !Number.isSafeInteger(value.characterId)
+    || !getActiveApplauseCharacterById(value.characterId as number)
+    || !isDayId(value.dayId)
+    || !isCharacterRemaining(value.remaining)
+    || typeof value.resetAtEpochMs !== 'number'
+    || !Number.isSafeInteger(value.resetAtEpochMs)
+  ) return null;
+  const expectedReset = getApplausePeriodEndMs('day', value.dayId);
+  if (expectedReset !== value.resetAtEpochMs) return null;
+  return {
+    policy: APPLAUSE_CHARACTER_QUOTA_POLICY,
+    characterId: value.characterId as number,
+    dayId: value.dayId,
+    remaining: value.remaining,
+    resetAtEpochMs: value.resetAtEpochMs,
+  };
+}
+
+function parseQuotaRequestRecord(
+  value: unknown,
+  wallNowMs: number,
+): ApplauseQuotaRequestRecord | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, [
+    'dayId', 'resetAtEpochMs', 'hasLocalAuthority',
+  ])) return null;
+  if (
+    !isDayId(value.dayId)
+    || typeof value.resetAtEpochMs !== 'number'
+    || !Number.isSafeInteger(value.resetAtEpochMs)
+    || value.resetAtEpochMs <= wallNowMs
+    || value.resetAtEpochMs !== getApplausePeriodEndMs('day', value.dayId)
+    || typeof value.hasLocalAuthority !== 'boolean'
+  ) return null;
+  return {
+    dayId: value.dayId,
+    resetAtEpochMs: value.resetAtEpochMs,
+    hasLocalAuthority: value.hasLocalAuthority,
   };
 }
 
@@ -305,26 +452,16 @@ export function parseApplauseQuotaSessionRecord(
   }
   if (!isPlainObject(value)) return null;
   const allowedKeys = value.localSnapshot === undefined
-    ? ['schemaVersion', 'sessionKey', 'request']
-    : ['schemaVersion', 'sessionKey', 'request', 'localSnapshot'];
+    ? ['schemaVersion', 'sessionKey', 'request', 'characters']
+    : ['schemaVersion', 'sessionKey', 'request', 'localSnapshot', 'characters'];
   if (!hasExactKeys(value, allowedKeys) || value.schemaVersion !== APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION) {
     return null;
   }
   if (typeof value.sessionKey !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/u.test(value.sessionKey)) {
     return null;
   }
-  if (!isPlainObject(value.request) || !hasExactKeys(value.request, [
-    'dayId', 'resetAtEpochMs', 'hasLocalAuthority',
-  ])) return null;
-  const request = value.request;
-  if (
-    !isDayId(request.dayId)
-    || typeof request.resetAtEpochMs !== 'number'
-    || !Number.isSafeInteger(request.resetAtEpochMs)
-    || request.resetAtEpochMs <= wallNowMs
-    || request.resetAtEpochMs !== getApplausePeriodEndMs('day', request.dayId)
-    || typeof request.hasLocalAuthority !== 'boolean'
-  ) return null;
+  const request = parseQuotaRequestRecord(value.request, wallNowMs);
+  if (!request || !Array.isArray(value.characters)) return null;
 
   const localSnapshot = value.localSnapshot === undefined
     ? undefined
@@ -336,6 +473,42 @@ export function parseApplauseQuotaSessionRecord(
       || localSnapshot.resetAtEpochMs !== request.resetAtEpochMs
     ))
   ) return null;
+  if (value.characters.length > 1000) return null;
+  const characters: ApplauseQuotaSessionRecord['characters'] = [];
+  const seenCharacterIds = new Set<number>();
+  for (const rawCharacter of value.characters) {
+    if (!isPlainObject(rawCharacter)) return null;
+    const characterKeys = rawCharacter.localSnapshot === undefined
+      ? ['characterId', 'request']
+      : ['characterId', 'request', 'localSnapshot'];
+    if (
+      !hasExactKeys(rawCharacter, characterKeys)
+      || !Number.isSafeInteger(rawCharacter.characterId)
+      || !getActiveApplauseCharacterById(rawCharacter.characterId as number)
+      || seenCharacterIds.has(rawCharacter.characterId as number)
+    ) return null;
+    const characterRequest = parseQuotaRequestRecord(rawCharacter.request, wallNowMs);
+    const characterSnapshot = rawCharacter.localSnapshot === undefined
+      ? undefined
+      : parseCharacterQuotaValue(rawCharacter.localSnapshot);
+    if (
+      !characterRequest
+      || characterRequest.dayId !== request.dayId
+      || characterRequest.resetAtEpochMs !== request.resetAtEpochMs
+      || characterRequest.hasLocalAuthority !== Boolean(characterSnapshot)
+      || (characterSnapshot && (
+        characterSnapshot.characterId !== rawCharacter.characterId
+        || characterSnapshot.dayId !== request.dayId
+        || characterSnapshot.resetAtEpochMs !== request.resetAtEpochMs
+      ))
+    ) return null;
+    seenCharacterIds.add(rawCharacter.characterId as number);
+    characters.push({
+      characterId: rawCharacter.characterId as number,
+      request: characterRequest,
+      ...(characterSnapshot ? { localSnapshot: characterSnapshot } : {}),
+    });
+  }
   return {
     schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
     sessionKey: value.sessionKey,
@@ -345,21 +518,34 @@ export function parseApplauseQuotaSessionRecord(
       hasLocalAuthority: request.hasLocalAuthority,
     },
     ...(localSnapshot ? { localSnapshot } : {}),
+    characters,
   };
 }
 
 export function parseApplauseQuotaBroadcastMessage(
   value: unknown,
 ): ApplauseQuotaBroadcastMessage | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, [
-    'schemaVersion', 'policy', 'dayId', 'remaining', 'resetAtEpochMs',
-  ]) || value.schemaVersion !== APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION) return null;
-  const parsed = parseQuotaValue({
-    policy: value.policy,
-    dayId: value.dayId,
-    remaining: value.remaining,
-    resetAtEpochMs: value.resetAtEpochMs,
-  });
+  if (!isPlainObject(value) || value.schemaVersion !== APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION) {
+    return null;
+  }
+  const parsed = value.policy === APPLAUSE_QUOTA_POLICY
+    ? parseQuotaValue({
+        policy: value.policy,
+        dayId: value.dayId,
+        remaining: value.remaining,
+        resetAtEpochMs: value.resetAtEpochMs,
+      })
+    : parseCharacterQuotaValue({
+        policy: value.policy,
+        characterId: value.characterId,
+        dayId: value.dayId,
+        remaining: value.remaining,
+        resetAtEpochMs: value.resetAtEpochMs,
+      });
+  const expectedKeys = value.policy === APPLAUSE_QUOTA_POLICY
+    ? ['schemaVersion', 'policy', 'dayId', 'remaining', 'resetAtEpochMs']
+    : ['schemaVersion', 'policy', 'characterId', 'dayId', 'remaining', 'resetAtEpochMs'];
+  if (!hasExactKeys(value, expectedKeys)) return null;
   return parsed ? {
     schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
     ...parsed,
@@ -369,6 +555,18 @@ export function parseApplauseQuotaBroadcastMessage(
 export function quotaAuthorityToValue(authority: ApplauseQuotaAuthority): ApplauseQuotaValue {
   return {
     policy: authority.policy,
+    dayId: authority.dayId,
+    remaining: authority.remaining,
+    resetAtEpochMs: authority.resetAtEpochMs,
+  };
+}
+
+export function characterQuotaAuthorityToValue(
+  authority: ApplauseCharacterQuotaAuthority,
+): ApplauseCharacterQuotaValue {
+  return {
+    policy: authority.policy,
+    characterId: authority.characterId,
     dayId: authority.dayId,
     remaining: authority.remaining,
     resetAtEpochMs: authority.resetAtEpochMs,

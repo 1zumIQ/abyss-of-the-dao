@@ -1,5 +1,5 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '../domain/registry';
-import { parseApplausePostRequest } from './request';
+import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 
 const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
 
@@ -98,5 +98,27 @@ describe('parseApplausePostRequest', () => {
         { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 1 },
       ],
     })))).toMatchObject({ ok: false, status: 413 });
+  });
+});
+
+describe('parseApplauseQuotaRequest', () => {
+  it('accepts bare and one canonical active character scope', () => {
+    expect(parseApplauseQuotaRequest(new Request('https://example.test/quota'))).toEqual({ ok: true });
+    expect(parseApplauseQuotaRequest(new Request(
+      `https://example.test/quota?characterId=${characterId}`,
+    ))).toEqual({ ok: true, characterId });
+  });
+
+  it.each([
+    '?characterId=02',
+    '?characterId=0',
+    '?characterId=-1',
+    '?characterId=999999999',
+    `?characterId=${characterId}&characterId=${characterId}`,
+    `?characterId=${characterId}&x=1`,
+    '?x=1',
+  ])('rejects non-canonical quota scope %s', (query) => {
+    expect(parseApplauseQuotaRequest(new Request(`https://example.test/quota${query}`)))
+      .toEqual({ ok: false });
   });
 });

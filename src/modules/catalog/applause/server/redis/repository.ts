@@ -1,6 +1,8 @@
 import 'server-only';
 
 import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
@@ -13,7 +15,7 @@ import type {
   RedisScriptExecutor,
   RedisScriptRunner,
 } from '@/platform/redis/server';
-import { BoundedExpiryCache, BoundedExpiryMap } from '../expiry-cache';
+import { BoundedExpiryCache } from '../expiry-cache';
 import { FailureCircuit } from '../failure-circuit';
 import type {
   ApplauseApplyResult,
@@ -24,7 +26,7 @@ import type {
 } from '@/modules/catalog/applause/application';
 import {
   getApplauseCountFields,
-  getApplauseQuotaKeyFor,
+  getApplauseQuotaKeysFor,
   getApplauseWeekField,
   getApplauseWriteKeysFor,
   type ApplauseStorageKeyspace,
@@ -38,8 +40,8 @@ import {
   APPLAUSE_WRITE_SCRIPT,
   APPLAUSE_WRITE_APPLIED,
   APPLAUSE_WRITE_FAILURE,
-  APPLAUSE_WRITE_ACCOUNT_DENIED,
   APPLAUSE_WRITE_GLOBAL_DENIED,
+  APPLAUSE_WRITE_QUOTA_DENIED,
   APPLAUSE_WRITE_SOURCE_DENIED,
 } from './scripts/write';
 
@@ -110,9 +112,12 @@ function valuesForFields(
   return fields.map((field) => result?.[field] ?? null);
 }
 
-function parseQuotaSnapshot(values: readonly unknown[]): ApplauseQuotaSnapshot {
+function parseQuotaSnapshot(
+  values: readonly unknown[],
+  characterIds: readonly number[] = [],
+): ApplauseQuotaSnapshot {
   if (
-    values.length !== 3
+    values.length !== 3 + characterIds.length
     || !Number.isSafeInteger(values[0])
     || (values[0] as number) < 0
     || (values[0] as number) > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
@@ -126,22 +131,29 @@ function parseQuotaSnapshot(values: readonly unknown[]): ApplauseQuotaSnapshot {
   ) {
     throw new ApplauseStorageError();
   }
+  const characters = characterIds.map((characterId, index) => {
+    const appliedDelta = values[3 + index];
+    if (
+      !Number.isSafeInteger(appliedDelta)
+      || (appliedDelta as number) < 0
+      || (appliedDelta as number) > APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED
+    ) {
+      throw new ApplauseStorageError();
+    }
+    return { characterId, appliedDelta: appliedDelta as number };
+  });
   return {
     appliedDelta: values[0] as number,
+    characters,
     redisNowMs: values[1] as number,
     resetAtMs: values[2] as number,
   };
 }
 
-type AccountDenial = ApplauseQuotaSnapshot & {
-  capturedAtMono: number;
-};
-
 export class RedisApplauseRepository implements ApplauseRepository {
   private globalDeniedUntilMono = 0;
   private readonly keyspace: ApplauseStorageKeyspace;
   private readonly sourceDenials: BoundedExpiryCache;
-  private readonly accountDenials: BoundedExpiryMap<AccountDenial>;
   private readonly failureCircuit: FailureCircuit;
   private readonly monotonicNow: () => number;
   private readonly writeExecutor: RedisScriptExecutor;
@@ -154,7 +166,6 @@ export class RedisApplauseRepository implements ApplauseRepository {
       writeScript?: string;
       quotaScript?: string;
       sourceDenials?: BoundedExpiryCache;
-      accountDenials?: BoundedExpiryMap<AccountDenial>;
       failureCircuit?: FailureCircuit;
       monotonicNow?: () => number;
     },
@@ -164,7 +175,6 @@ export class RedisApplauseRepository implements ApplauseRepository {
     this.writeExecutor = store.createScript(options.writeScript ?? APPLAUSE_WRITE_SCRIPT);
     this.quotaExecutor = store.createScript(options.quotaScript ?? APPLAUSE_QUOTA_SCRIPT);
     this.sourceDenials = options.sourceDenials ?? new BoundedExpiryCache();
-    this.accountDenials = options.accountDenials ?? new BoundedExpiryMap();
     this.failureCircuit = options.failureCircuit ?? new FailureCircuit({
       monotonicNow: this.monotonicNow,
     });
@@ -297,20 +307,27 @@ export class RedisApplauseRepository implements ApplauseRepository {
     });
   }
 
-  async readQuota(accountIdentifier: string): Promise<ApplauseQuotaSnapshot> {
+  async readQuota(
+    accountIdentifier: string,
+    characterId?: number,
+  ): Promise<ApplauseQuotaSnapshot> {
     return this.execute(async () => {
       const result = await this.quotaExecutor.execute(
-        [getApplauseQuotaKeyFor(this.keyspace, accountIdentifier)],
-        [],
+        getApplauseQuotaKeysFor(this.keyspace, accountIdentifier),
+        characterId === undefined ? [] : [String(characterId)],
       );
       if (!Array.isArray(result)) throw new ApplauseStorageError();
       if (result.length === 1 && result[0] === APPLAUSE_QUOTA_READ_FAILURE) {
         throw new ApplauseStorageError({ opensCircuit: false });
       }
-      if (result.length !== 4 || result[0] !== APPLAUSE_QUOTA_READ_OK) {
+      const characterIds = characterId === undefined ? [] : [characterId];
+      if (
+        result.length !== 4 + characterIds.length
+        || result[0] !== APPLAUSE_QUOTA_READ_OK
+      ) {
         throw new ApplauseStorageError();
       }
-      return parseQuotaSnapshot(result.slice(1));
+      return parseQuotaSnapshot(result.slice(1), characterIds);
     });
   }
 
@@ -327,24 +344,6 @@ export class RedisApplauseRepository implements ApplauseRepository {
         retryAfterMs: Math.max(1, this.globalDeniedUntilMono - nowMono),
       };
     }
-    const cachedAccountDenial = this.accountDenials.get(
-      accountIdentifier,
-      nowMono,
-    );
-    if (cachedAccountDenial) {
-      const elapsed = Math.max(0, nowMono - cachedAccountDenial.capturedAtMono);
-      return {
-        kind: 'account-rate-limited',
-        quota: {
-          appliedDelta: cachedAccountDenial.appliedDelta,
-          redisNowMs: Math.min(
-            cachedAccountDenial.resetAtMs - 1,
-            cachedAccountDenial.redisNowMs + elapsed,
-          ),
-          resetAtMs: cachedAccountDenial.resetAtMs,
-        },
-      };
-    }
     const cachedExpiry = this.sourceDenials.get(context.sourceIdentifier, nowMono);
     if (cachedExpiry !== undefined) {
       return {
@@ -353,6 +352,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
       };
     }
     const limits = context.sourceUnknown ? UNKNOWN_SOURCE_LIMITS : KNOWN_SOURCE_LIMITS;
+    const characterIds = increments.map(({ characterId }) => characterId);
     const args = [
       String(limits.write10s),
       String(limits.delta10s),
@@ -375,21 +375,18 @@ export class RedisApplauseRepository implements ApplauseRepository {
       );
       if (!Array.isArray(result)) throw new ApplauseStorageError();
       if (
-        result.length === 4
-        && result[0] === APPLAUSE_WRITE_ACCOUNT_DENIED
+        result.length === 4 + characterIds.length
+        && result[0] === APPLAUSE_WRITE_QUOTA_DENIED
       ) {
-        const quota = parseQuotaSnapshot(result.slice(1));
-        if (quota.appliedDelta < APPLAUSE_DAILY_QUOTA_THRESHOLD) {
+        const quota = parseQuotaSnapshot(result.slice(1), characterIds);
+        const accountExhausted = quota.appliedDelta >= APPLAUSE_DAILY_QUOTA_THRESHOLD;
+        const characterExhausted = quota.characters.some(
+          ({ appliedDelta }) => appliedDelta >= APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+        );
+        if (!accountExhausted && !characterExhausted) {
           throw new ApplauseStorageError();
         }
-        const completedAtMono = this.monotonicNow();
-        this.accountDenials.set(
-          accountIdentifier,
-          { ...quota, capturedAtMono: completedAtMono },
-          completedAtMono + (quota.resetAtMs - quota.redisNowMs),
-          completedAtMono,
-        );
-        return { kind: 'account-rate-limited', quota };
+        return { kind: 'quota-rate-limited', quota };
       }
       if (
         result.length === 2
@@ -422,13 +419,14 @@ export class RedisApplauseRepository implements ApplauseRepository {
       }
       if (
         result[0] !== APPLAUSE_WRITE_APPLIED
-        || result.length !== 4 + increments.length * 5
+        || result.length !== 4 + increments.length + increments.length * 5
       ) {
         // Malformed EVAL payload is an operational failure.
         throw new ApplauseStorageError();
       }
       const appliedResult = result;
-      const quota = parseQuotaSnapshot(appliedResult.slice(1, 4));
+      const quotaEnd = 4 + increments.length;
+      const quota = parseQuotaSnapshot(appliedResult.slice(1, quotaEnd), characterIds);
       const batchDelta = increments.reduce((sum, increment) => sum + increment.delta, 0);
       if (!Number.isSafeInteger(batchDelta) || batchDelta < 1 || quota.appliedDelta < batchDelta) {
         throw new ApplauseStorageError();
@@ -437,7 +435,9 @@ export class RedisApplauseRepository implements ApplauseRepository {
         kind: 'applied',
         applied: increments.map((increment, index) => ({
           ...increment,
-          counts: countsFromValues(appliedResult.slice(4 + index * 5, 4 + (index + 1) * 5)),
+          counts: countsFromValues(
+            appliedResult.slice(quotaEnd + index * 5, quotaEnd + (index + 1) * 5),
+          ),
         })),
         quota,
       };

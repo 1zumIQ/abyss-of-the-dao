@@ -28,6 +28,10 @@ export type ParsedApplausePostRequest =
   | { ok: true; value: ApplausePostRequest; totalDelta: number }
   | RequestFailure;
 
+export type ParsedApplauseQuotaRequest =
+  | { ok: true; characterId?: number }
+  | { ok: false };
+
 function failure(
   status: RequestFailure['status'],
   code: RequestFailure['code'],
@@ -133,4 +137,19 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
     value: { schemaVersion: APPLAUSE_SCHEMA_VERSION, increments },
     totalDelta,
   };
+}
+
+export function parseApplauseQuotaRequest(request: Request): ParsedApplauseQuotaRequest {
+  const entries = Array.from(new URL(request.url).searchParams.entries());
+  if (entries.length === 0) return { ok: true };
+  if (entries.length !== 1 || entries[0][0] !== 'characterId') return { ok: false };
+  const rawCharacterId = entries[0][1];
+  if (!/^[1-9]\d*$/u.test(rawCharacterId)) return { ok: false };
+  const characterId = Number(rawCharacterId);
+  if (
+    !Number.isSafeInteger(characterId)
+    || String(characterId) !== rawCharacterId
+    || !getActiveApplauseCharacterById(characterId)
+  ) return { ok: false };
+  return { ok: true, characterId };
 }

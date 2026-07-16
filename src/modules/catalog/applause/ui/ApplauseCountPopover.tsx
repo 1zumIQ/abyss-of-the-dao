@@ -12,7 +12,6 @@ import {
 import { createPortal } from 'react-dom';
 import { Heart } from 'lucide-react';
 import {
-  useApplauseQuota,
   type ApplauseDisplayValue,
   type ApplauseQuotaSnapshot,
 } from '@/modules/catalog/applause/client';
@@ -134,6 +133,7 @@ export function ApplauseCountPopover({
   continuous,
   open,
   ownerId,
+  quota,
   rendered,
   triggerRef,
   transition,
@@ -144,6 +144,7 @@ export function ApplauseCountPopover({
   continuous: boolean;
   open: boolean;
   ownerId: string;
+  quota: ApplauseQuotaSnapshot;
   rendered: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   transition: ApplauseCountTransition;
@@ -151,7 +152,6 @@ export function ApplauseCountPopover({
   onQuotaSnapshot: (quota: ApplauseQuotaSnapshot, changed: boolean) => void;
   onRequestClose: () => void;
 }) {
-  const quota = useApplauseQuota();
   const previousQuotaRef = useRef<ApplauseQuotaSnapshot | undefined>(undefined);
   const [portalRoot, setPortalRoot] = useState<HTMLElement>();
   const [placement, setPlacement] = useState<'top' | 'bottom'>('top');
@@ -160,12 +160,7 @@ export function ApplauseCountPopover({
 
   useLayoutEffect(() => {
     const previous = previousQuotaRef.current;
-    const changed = Boolean(previous && (
-      previous.state !== quota.state
-      || previous.remaining !== quota.remaining
-      || previous.hasLocalAuthority !== quota.hasLocalAuthority
-      || previous.dayId !== quota.dayId
-    ));
+    const changed = previous !== undefined && previous !== quota;
     previousQuotaRef.current = quota;
     onQuotaSnapshot(quota, changed);
   }, [onQuotaSnapshot, quota]);

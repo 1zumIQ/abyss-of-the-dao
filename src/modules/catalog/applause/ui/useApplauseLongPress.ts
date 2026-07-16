@@ -23,10 +23,11 @@ import type {
   ApplauseQuotaPrefetchResult,
   ApplauseStorePort,
 } from '@/modules/catalog/applause/client';
+import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@/modules/catalog/applause/domain';
 
 const LONG_PRESS_DELAY_MS = 400;
 const LONG_PRESS_INTERVAL_MS = 40;
-const LONG_PRESS_LIMIT = 200;
+const LONG_PRESS_LIMIT = APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
 
 export type ApplauseHoldState = 'idle' | 'arming' | 'active' | 'complete';
 
@@ -68,7 +69,9 @@ export type UseApplauseLongPressOptions = {
   onAccepted: (count: number, continuous: boolean) => void;
   onLongPressStart: () => void;
   onLongPressStop: (completed: boolean) => void;
+  onQuotaInspect: () => void;
   ownerId: string;
+  quotaExhausted: boolean;
   store: ApplauseStorePort;
   triggerRef: RefObject<HTMLButtonElement | null>;
 };
@@ -151,7 +154,9 @@ export function useApplauseLongPress({
   onAccepted,
   onLongPressStart,
   onLongPressStop,
+  onQuotaInspect,
   ownerId,
+  quotaExhausted,
   store,
   triggerRef,
 }: UseApplauseLongPressOptions): {
@@ -294,9 +299,12 @@ export function useApplauseLongPress({
   const observeQuota = useCallback(() => {
     const sessionId = sessionIdRef.current;
     if (sessionId === undefined) return;
-    const quota = store.getQuotaSnapshot();
-    if (quota.baseRemaining === undefined) return;
-    const update = store.shrinkLongPressLimit(sessionId, quota.baseRemaining);
+    const quota = store.getQuotaSnapshot(characterId);
+    if (
+      quota.baseRemaining === undefined
+      && quota.character?.baseRemaining === undefined
+    ) return;
+    const update = store.shrinkLongPressLimit(sessionId);
     if (!applySessionUpdate(update)) return;
     // addLongPress synchronously publishes quota. Defer completion so the
     // accepted tick reaches the UI before its own observer can stop the same
@@ -310,7 +318,7 @@ export function useApplauseLongPress({
         stopGestureRef.current('flush', true, true);
       }
     });
-  }, [applySessionUpdate, store]);
+  }, [applySessionUpdate, characterId, store]);
 
   const attachStoreObservers = useCallback(() => {
     detachStoreObservers();
@@ -371,9 +379,7 @@ export function useApplauseLongPress({
     const sessionId = intent.sessionId;
     if (sessionId === undefined) return;
     let update: ApplauseLongPressUpdate | null = null;
-    if (intent.result?.state === 'available') {
-      update = store.shrinkLongPressLimit(sessionId, intent.result.remaining);
-    }
+    if (intent.result?.state === 'available') update = store.shrinkLongPressLimit(sessionId);
     store.releaseLongPressQuota(sessionId, intent.result?.state !== 'available');
     if (!mountedRef.current || sessionId !== sessionIdRef.current) return;
     if (completeIfNeeded(update)) return;
@@ -383,16 +389,16 @@ export function useApplauseLongPress({
   const beginQuotaIntent = useCallback(() => {
     const intent: QuotaIntent = { settled: false };
     quotaIntentRef.current = intent;
-    void store.prefetchQuota().then((result) => {
+    void store.prefetchQuota(characterId).then((result) => {
       intent.result = result;
       intent.settled = true;
       settleQuotaIntent(intent);
     });
-  }, [settleQuotaIntent, store]);
+  }, [characterId, settleQuotaIntent, store]);
 
   const activateLongPress = useCallback(() => {
     activationTimerRef.current = undefined;
-    if (stateRef.current !== 'arming' || disabled) return;
+    if (stateRef.current !== 'arming' || disabled || quotaExhausted) return;
     const authorization = authorizationIntentRef.current;
     if (!authorization?.settled) {
       if (authorization) authorization.activationDue = true;
@@ -413,7 +419,7 @@ export function useApplauseLongPress({
 
     if (intent?.settled) {
       if (intent.result?.state === 'available') {
-        applySessionUpdate(store.shrinkLongPressLimit(session.id, intent.result.remaining));
+        applySessionUpdate(store.shrinkLongPressLimit(session.id));
       }
       store.releaseLongPressQuota(session.id);
     }
@@ -449,6 +455,7 @@ export function useApplauseLongPress({
     stopGesture,
     store,
     updateState,
+    quotaExhausted,
   ]);
 
   const activateShortPress = useCallback(() => {
@@ -479,7 +486,7 @@ export function useApplauseLongPress({
     ) return;
     intent.settled = true;
     intent.authorized = authorized;
-    if (!authorized || disabled || stateRef.current !== 'arming') {
+    if (!authorized || disabled || quotaExhausted || stateRef.current !== 'arming') {
       stopGesture('cancel', true);
       return;
     }
@@ -500,11 +507,12 @@ export function useApplauseLongPress({
     attachStoreObservers,
     beginQuotaIntent,
     disabled,
+    quotaExhausted,
     stopGesture,
   ]);
 
   const startIntent = useCallback((input: ActiveInput, elapsedMs = 0) => {
-    if (disabled || stateRef.current !== 'idle') return;
+    if (disabled || quotaExhausted || stateRef.current !== 'idle') return;
     claimApplauseLongPress(ownerId);
     clearSuppressTimer();
     suppressClickRef.current = false;
@@ -537,6 +545,7 @@ export function useApplauseLongPress({
     clearSuppressTimer,
     disabled,
     ownerId,
+    quotaExhausted,
     settleAuthorization,
     updateState,
   ]);
@@ -570,6 +579,18 @@ export function useApplauseLongPress({
     pointerType: string;
     target?: HTMLButtonElement;
   }) => {
+    if (quotaExhausted) {
+      if (!input.target) {
+        inputRef.current = {
+          kind: 'pointer',
+          originX: input.clientX,
+          originY: input.clientY,
+          pointerId: input.pointerId,
+          pointerType: input.pointerType,
+        };
+      }
+      return;
+    }
     startIntent({
       kind: 'pointer',
       originX: input.clientX,
@@ -578,7 +599,7 @@ export function useApplauseLongPress({
       pointerType: input.pointerType,
       ...(input.target ? { target: input.target } : {}),
     }, input.elapsedMs);
-  }, [startIntent]);
+  }, [quotaExhausted, startIntent]);
 
   const movePointer = useCallback((input: {
     clientX: number;
@@ -601,8 +622,13 @@ export function useApplauseLongPress({
   const endPointer = useCallback((pointerId: number) => {
     const input = inputRef.current;
     if (input?.kind !== 'pointer' || input.pointerId !== pointerId) return;
+    if (quotaExhausted && stateRef.current === 'idle') {
+      inputRef.current = undefined;
+      onQuotaInspect();
+      return;
+    }
     releaseInput();
-  }, [releaseInput]);
+  }, [onQuotaInspect, quotaExhausted, releaseInput]);
 
   const cancelPointer = useCallback((pointerId: number) => {
     const input = inputRef.current;
@@ -614,17 +640,29 @@ export function useApplauseLongPress({
     elapsedMs?: number;
     key: KeyboardInput['key'];
   }) => {
+    if (quotaExhausted) {
+      inputRef.current = { kind: 'keyboard', key: input.key };
+      return;
+    }
     startIntent({ kind: 'keyboard', key: input.key }, input.elapsedMs);
-  }, [startIntent]);
+  }, [quotaExhausted, startIntent]);
 
   const endKey = useCallback((key: KeyboardInput['key']) => {
     const input = inputRef.current;
     if (input?.kind !== 'keyboard' || input.key !== key) return;
+    if (quotaExhausted && stateRef.current === 'idle') {
+      inputRef.current = undefined;
+      onQuotaInspect();
+      return;
+    }
     releaseInput();
-  }, [releaseInput]);
+  }, [onQuotaInspect, quotaExhausted, releaseInput]);
 
   const cancel = useCallback(() => {
-    if (stateRef.current === 'idle') return;
+    if (stateRef.current === 'idle') {
+      inputRef.current = undefined;
+      return;
+    }
     stopGesture(stopModeForState(stateRef.current), true);
   }, [stopGesture]);
 
@@ -787,18 +825,26 @@ export function useApplauseLongPress({
       }
       return;
     }
+    if (quotaExhausted) {
+      event.stopPropagation();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
     startKey({ key: event.key });
-  }, [startKey, stopGesture]);
+  }, [quotaExhausted, startKey, stopGesture]);
 
   const onKeyUp: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
     if (!isActivationKey(event.key)) return;
+    if (quotaExhausted) {
+      event.stopPropagation();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     endKey(event.key);
-  }, [endKey]);
+  }, [endKey, quotaExhausted]);
 
   const onClick: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
     event.preventDefault();
@@ -809,13 +855,25 @@ export function useApplauseLongPress({
       return;
     }
     if (stateRef.current !== 'idle') return;
+    if (quotaExhausted) {
+      onQuotaInspect();
+      return;
+    }
     const accept = (authorized: boolean) => {
       if (!authorized || !mountedRef.current || stateRef.current !== 'idle') return;
-      void store.prefetchQuota();
+      void store.prefetchQuota(characterId);
       if (store.applaud(characterId)) onAccepted(1, false);
     };
     resolveAuthorization(authorize, accept);
-  }, [authorize, characterId, clearSuppressTimer, onAccepted, store]);
+  }, [
+    authorize,
+    characterId,
+    clearSuppressTimer,
+    onAccepted,
+    onQuotaInspect,
+    quotaExhausted,
+    store,
+  ]);
 
   const onContextMenu: MouseEventHandler<HTMLButtonElement> = useCallback((event) => {
     const input = inputRef.current;

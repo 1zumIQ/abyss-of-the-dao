@@ -2,6 +2,7 @@ import {
   APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
+  parseApplauseQuotaAuthorities,
   parseApplauseQuotaHeaders,
   parseApplauseQuotaSessionRecord,
 } from './quota';
@@ -22,6 +23,31 @@ describe('applause quota header contract', () => {
       resetAtEpochMs: RESET_AT,
       resetDeadlineMono: 14_400_250,
       authorityAtEpochMs: Date.parse(DATE),
+    });
+  });
+
+  it('parses account and selected-character policies from the same authority', () => {
+    expect(parseApplauseQuotaAuthorities(headers(
+      '"applause-day";r=173;t=14400, '
+      + '"applause-character-day";id=2;r=42;t=14400',
+    ), 250)).toEqual({
+      account: {
+        policy: 'applause-day',
+        dayId: '2026-07-10',
+        remaining: 173,
+        resetAtEpochMs: RESET_AT,
+        resetDeadlineMono: 14_400_250,
+        authorityAtEpochMs: Date.parse(DATE),
+      },
+      characters: [{
+        policy: 'applause-character-day',
+        characterId: 2,
+        dayId: '2026-07-10',
+        remaining: 42,
+        resetAtEpochMs: RESET_AT,
+        resetDeadlineMono: 14_400_250,
+        authorityAtEpochMs: Date.parse(DATE),
+      }],
     });
   });
 
@@ -73,6 +99,7 @@ describe('applause quota persistence contract', () => {
       remaining: 17,
       resetAtEpochMs: RESET_AT,
     },
+    characters: [],
   };
 
   it('restores only an internally consistent unexpired local authority', () => {
@@ -102,6 +129,16 @@ describe('applause quota persistence contract', () => {
     expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(broadcast);
     expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, characterId: 62 })).toBeNull();
     expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 1 })).toBeNull();
+
+    const characterBroadcast = {
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      policy: 'applause-character-day',
+      characterId: 2,
+      dayId: '2026-07-10',
+      remaining: 42,
+      resetAtEpochMs: RESET_AT,
+    };
+    expect(parseApplauseQuotaBroadcastMessage(characterBroadcast)).toEqual(characterBroadcast);
   });
 
   it('computes the local marker window at Beijing midnight', () => {

@@ -14,13 +14,17 @@ export type ApplauseWeeklyRankingPair = {
 
 export type ApplauseQuotaSnapshot = {
   appliedDelta: number;
+  characters: Array<{
+    characterId: number;
+    appliedDelta: number;
+  }>;
   redisNowMs: number;
   resetAtMs: number;
 };
 
 export type ApplauseApplyResult =
   | { kind: 'applied'; applied: AppliedCounts[]; quota: ApplauseQuotaSnapshot }
-  | { kind: 'account-rate-limited'; quota: ApplauseQuotaSnapshot }
+  | { kind: 'quota-rate-limited'; quota: ApplauseQuotaSnapshot }
   | { kind: 'source-rate-limited'; retryAfterMs: number }
   | { kind: 'global-rate-limited'; retryAfterMs: number };
 
@@ -44,7 +48,10 @@ export interface ApplauseRepository {
     characterIds: readonly number[],
     periods: ApplausePeriods,
   ): Promise<Map<number, ApplauseCounts>>;
-  readQuota(accountIdentifier: string): Promise<ApplauseQuotaSnapshot>;
+  readQuota(
+    accountIdentifier: string,
+    characterId?: number,
+  ): Promise<ApplauseQuotaSnapshot>;
   apply(
     increments: readonly ApplauseIncrement[],
     periods: ApplausePeriods,

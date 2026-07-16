@@ -56,6 +56,8 @@ const UNKNOWN_QUOTA_SNAPSHOT: ApplauseQuotaSnapshot = Object.freeze({
   pending: 0,
   inFlight: 0,
   hasLocalAuthority: false,
+  effectiveRemaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  limitingDimension: 'account',
 });
 
 function transitionDirection(
@@ -109,7 +111,7 @@ function ApplauseFeedbackPopover({
   renderPopover: boolean;
 }) {
   const rankBadgeVisual = useApplauseRankBadgeVisual(characterId, characterWeekId);
-  const quota = useApplauseQuota();
+  const quota = useApplauseQuota(characterId);
   const presentationLifecycleRef = useRef(0);
 
   useEffect(() => {
@@ -123,10 +125,34 @@ function ApplauseFeedbackPopover({
         limit: quota.limit,
         remaining: quota.remaining,
         state: quota.state,
+        ...(quota.character ? {
+          character: {
+            characterId: quota.character.characterId,
+            limit: quota.character.limit,
+            remaining: quota.character.remaining,
+            state: quota.character.state,
+          },
+        } : {}),
+        effectiveRemaining: quota.effectiveRemaining,
+        limitingDimension: quota.limitingDimension,
       },
       revision: transition.revision,
     });
-  }, [continuous, onPresentationChange, open, quota.limit, quota.remaining, quota.state, rankBadgeVisual, transition.direction, transition.revision, transition.to.text]);
+  }, [
+    continuous,
+    onPresentationChange,
+    open,
+    quota.character,
+    quota.effectiveRemaining,
+    quota.limit,
+    quota.limitingDimension,
+    quota.remaining,
+    quota.state,
+    rankBadgeVisual,
+    transition.direction,
+    transition.revision,
+    transition.to.text,
+  ]);
 
   useEffect(() => {
     const lifecycle = presentationLifecycleRef.current + 1;
@@ -147,6 +173,7 @@ function ApplauseFeedbackPopover({
     <ApplauseCountPopover
       open={open}
       ownerId={ownerId}
+      quota={quota}
       rendered={rendered}
       triggerRef={triggerRef}
       transition={transition}
@@ -168,6 +195,7 @@ export type ApplauseTriggerRenderState = {
   label: string;
   open: boolean;
   ownerId: string;
+  quotaExhausted: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
 };
 
@@ -210,6 +238,7 @@ export function ApplauseControl({
   const displayRef = useRef(display);
   const quotaRef = useRef(UNKNOWN_QUOTA_SNAPSHOT);
   const openRef = useRef(false);
+  const quotaInspectionRef = useRef(false);
   const longPressActiveRef = useRef(false);
   const longPressSettlingRef = useRef(false);
   const closeTimerRef = useRef<number | undefined>(undefined);
@@ -235,6 +264,7 @@ export function ApplauseControl({
   const beginFeedbackExit = useCallback(() => {
     clearExitTimer();
     openRef.current = false;
+    quotaInspectionRef.current = false;
     setOpen(false);
     exitTimerRef.current = window.setTimeout(() => {
       exitTimerRef.current = undefined;
@@ -253,6 +283,7 @@ export function ApplauseControl({
     clearCloseTimer();
     clearExitTimer();
     openRef.current = false;
+    quotaInspectionRef.current = false;
     setOpen(false);
     setRendered(false);
   }, [clearCloseTimer, clearExitTimer, rendered]);
@@ -283,7 +314,9 @@ export function ApplauseControl({
     if (characterIdRef.current !== character.id) {
       characterIdRef.current = character.id;
       displayRef.current = display;
+      quotaRef.current = store.getQuotaSnapshot(character.id);
       openRef.current = false;
+      quotaInspectionRef.current = false;
       clearCloseTimer();
       clearExitTimer();
       if (announcementTimerRef.current !== undefined) {
@@ -313,6 +346,7 @@ export function ApplauseControl({
     }));
     if (longPressActiveRef.current) return;
     if (longPressSettlingRef.current) return;
+    if (quotaInspectionRef.current) return;
     scheduleClose();
     scheduleAnnouncement(display, quotaRef.current);
   }, [
@@ -323,6 +357,7 @@ export function ApplauseControl({
     scheduleAnnouncement,
     scheduleClose,
     snapshot.optimisticDelta,
+    store,
   ]);
 
   const handleQuotaSnapshot = useCallback((
@@ -332,12 +367,14 @@ export function ApplauseControl({
     quotaRef.current = nextQuota;
     if (!changed || !openRef.current) return;
     if (longPressActiveRef.current || longPressSettlingRef.current) return;
+    if (quotaInspectionRef.current) return;
     scheduleClose();
     scheduleAnnouncement(displayRef.current, nextQuota);
   }, [scheduleAnnouncement, scheduleClose]);
 
   const openFeedbackForAccepted = useCallback((count: number, continuous: boolean) => {
     onAction?.(count, continuous);
+    quotaInspectionRef.current = false;
     const before = displayRef.current;
     if (!openRef.current) {
       setTransition((current) => staticTransition(before, current.revision + 1));
@@ -356,6 +393,30 @@ export function ApplauseControl({
       scheduleClose();
     }
   }, [clearCloseTimer, clearExitTimer, onAction, ownerId, scheduleClose]);
+
+  const openFeedbackForQuotaInspection = useCallback(() => {
+    const nextQuota = store.getQuotaSnapshot(character.id);
+    quotaRef.current = nextQuota;
+    quotaInspectionRef.current = true;
+    const currentDisplay = displayRef.current;
+    if (!openRef.current) {
+      setTransition((current) => staticTransition(currentDisplay, current.revision + 1));
+    }
+    clearCloseTimer();
+    clearExitTimer();
+    openRef.current = true;
+    setRendered(true);
+    setOpen(true);
+    openApplauseFeedback(ownerId);
+    scheduleAnnouncement(currentDisplay, nextQuota);
+  }, [
+    character.id,
+    clearCloseTimer,
+    clearExitTimer,
+    ownerId,
+    scheduleAnnouncement,
+    store,
+  ]);
 
   const handleLongPressStart = useCallback(() => {
     longPressActiveRef.current = true;
@@ -403,7 +464,9 @@ export function ApplauseControl({
     onAccepted: openFeedbackForAccepted,
     onLongPressStart: handleLongPressStart,
     onLongPressStop: handleLongPressStop,
+    onQuotaInspect: openFeedbackForQuotaInspection,
     ownerId,
+    quotaExhausted: snapshot.quotaExhausted,
     store,
     triggerRef,
   });
@@ -460,6 +523,7 @@ export function ApplauseControl({
         label,
         open,
         ownerId,
+        quotaExhausted: snapshot.quotaExhausted,
         triggerRef,
       })}
       {rendered ? (
@@ -500,6 +564,7 @@ export function ApplauseButton({
     label,
     open,
     ownerId,
+    quotaExhausted,
     triggerRef,
   }: ApplauseTriggerRenderState) => (
     <CharacterActionButton
@@ -510,14 +575,17 @@ export function ApplauseButton({
         className,
       ].filter(Boolean).join(' ')}
       aria-label={label}
-      aria-description="短按点赞，长按可连续点赞；键盘可按住空格或回车。"
-      title={`${label}（长按可连续点赞）`}
+      aria-description={quotaExhausted
+        ? '今日额度已用尽，按下可查看账户与当前角色的剩余额度。'
+        : '短按点赞，长按可连续点赞；键盘可按住空格或回车。'}
+      title={quotaExhausted ? '查看今日点赞额度' : `${label}（长按可连续点赞）`}
       aria-expanded={open}
       aria-controls={open ? `${ownerId}-count-popover` : undefined}
       disabled={disabled}
       aria-busy={authBusy || undefined}
       data-applause-feedback-trigger={ownerId}
       data-hold-state={holdState}
+      data-quota-exhausted={quotaExhausted ? 'true' : 'false'}
       {...handlers}
     >
       <Heart aria-hidden="true" />

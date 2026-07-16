@@ -37,17 +37,34 @@ function createIdleStore(): ApplauseStore {
   return authenticatedStore(env);
 }
 
-function quotaResponse(remaining: number): Response {
+const QUOTA_PATH = '/api/v1/characters/applause/quota';
+
+function isQuotaRequest(input: RequestInfo | URL): boolean {
+  return String(input).startsWith(QUOTA_PATH);
+}
+
+function quotaResponse(
+  accountRemaining: number,
+  characterRemaining = 80,
+  characterId = 2,
+): Response {
   return new Response(null, {
     status: 204,
     headers: {
       Date: 'Fri, 10 Jul 2026 12:00:00 GMT',
-      RateLimit: `"applause-day";r=${remaining};t=14400`,
+      RateLimit: [
+        `"applause-day";r=${accountRemaining};t=14400`,
+        `"applause-character-day";id=${characterId};r=${characterRemaining};t=14400`,
+      ].join(', '),
     },
   });
 }
 
-function applausePostResponse(init: RequestInit | undefined, remaining: number): Response {
+function applausePostResponse(
+  init: RequestInit | undefined,
+  accountRemaining: number,
+  characterRemaining = 80,
+): Response {
   const request = JSON.parse(String(init?.body)) as {
     increments: Array<{ characterId: number; delta: number }>;
   };
@@ -66,7 +83,12 @@ function applausePostResponse(init: RequestInit | undefined, remaining: number):
     headers: {
       'Content-Type': 'application/json',
       Date: 'Fri, 10 Jul 2026 12:00:00 GMT',
-      RateLimit: `"applause-day";r=${remaining};t=14400`,
+      RateLimit: [
+        `"applause-day";r=${accountRemaining};t=14400`,
+        ...request.increments.map(({ characterId }) => (
+          `"applause-character-day";id=${characterId};r=${characterRemaining};t=14400`
+        )),
+      ].join(', '),
     },
   });
 }
@@ -207,12 +229,59 @@ describe('ApplauseButton', () => {
     expect(feedback?.querySelector('.c-applause-count-popover__divider')).toBeInTheDocument();
     const quotaRing = feedback?.querySelector('.c-applause-quota-ring');
     expect(quotaRing).toHaveAttribute('data-state', 'unknown');
-    expect(quotaRing).toHaveAttribute('data-remaining', '200');
-    expect(quotaRing?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('200');
+    expect(quotaRing).toHaveAttribute('data-account-remaining', '200');
+    expect(quotaRing).toHaveAttribute('data-character-remaining', '80');
+    expect(quotaRing).toHaveAttribute('data-remaining', '80');
+    expect(quotaRing?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('80');
+    expect(quotaRing?.querySelectorAll('circle')).toHaveLength(4);
     expect(feedback?.querySelectorAll('button')).toHaveLength(0);
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps an exhausted character inspectable without incrementing or auto-closing', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    try {
+      const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (isQuotaRequest(input)) return quotaResponse(150, 0);
+        if (init?.method === 'POST') throw new Error('Exhausted quota must not post');
+        return new Promise<Response>(() => undefined);
+      });
+      const store = createGestureStore(fetchMock);
+      await store.prefetchQuota(2);
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+      expect(button).not.toBeDisabled();
+      expect(button).not.toHaveAttribute('aria-disabled');
+
+      fireEvent.click(button);
+
+      const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
+      expect(feedback).toBeInTheDocument();
+      expect(feedback?.querySelector('.c-applause-quota-ring')).toHaveAttribute(
+        'data-limiting-dimension',
+        'character',
+      );
+      expect(feedback?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('0');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+
+      act(() => jest.advanceTimersByTime(2_000));
+      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+        .toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      act(() => jest.advanceTimersByTime(100));
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('reuses the main feedback state machine for a visually empty trigger', async () => {
@@ -318,7 +387,7 @@ describe('ApplauseButton', () => {
         pointerType: 'mouse',
       });
       await act(async () => Promise.resolve());
-      expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/quota'))).toHaveLength(1);
+      expect(fetchMock.mock.calls.filter(([input]) => isQuotaRequest(input))).toHaveLength(1);
 
       act(() => jest.advanceTimersByTime(399));
       fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'mouse' });
@@ -373,7 +442,7 @@ describe('ApplauseButton', () => {
     }
   });
 
-  it('takes over keyboard repeat and generates at most 200 increments at 25 per second', async () => {
+  it('takes over keyboard repeat and stops at the 80-click character quota', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
@@ -396,28 +465,27 @@ describe('ApplauseButton', () => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+1');
 
-      act(() => jest.advanceTimersByTime(3_920));
-      const feedbackAt99 = document.querySelector('[data-applause-count-popover-open="true"]');
-      expect(feedbackAt99).toHaveAttribute('data-current-value', '+99');
-      const plusSlotBefore = feedbackAt99?.querySelector('.c-applause-count-popover__slot--symbol');
+      act(() => jest.advanceTimersByTime(3_120));
+      const feedbackAt79 = document.querySelector('[data-applause-count-popover-open="true"]');
+      expect(feedbackAt79).toHaveAttribute('data-current-value', '+79');
+      const plusSlotBefore = feedbackAt79?.querySelector('.c-applause-count-popover__slot--symbol');
       expect(plusSlotBefore).toHaveTextContent('+');
 
       act(() => jest.advanceTimersByTime(40));
-      const feedbackAt100 = document.querySelector('[data-applause-count-popover-open="true"]');
-      expect(feedbackAt100).toHaveAttribute('data-current-value', '+100');
-      expect(feedbackAt100?.querySelector('.c-applause-count-popover__slot--symbol'))
+      const feedbackAt80 = document.querySelector('[data-applause-count-popover-open="true"]');
+      expect(feedbackAt80).toHaveAttribute('data-current-value', '+80');
+      expect(feedbackAt80?.querySelector('.c-applause-count-popover__slot--symbol'))
         .toBe(plusSlotBefore);
       expect(plusSlotBefore).toHaveAttribute('data-transition', 'static');
 
-      act(() => jest.advanceTimersByTime(4_040));
       expect(button).toHaveAttribute('data-hold-state', 'complete');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+200');
+        .toHaveAttribute('data-current-value', '+80');
 
       fireEvent.keyUp(button, { key: ' ' });
       fireEvent.click(button);
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toHaveAttribute('data-current-value', '+200');
+        .toHaveAttribute('data-current-value', '+80');
     } finally {
       jest.useRealTimers();
     }
@@ -428,7 +496,7 @@ describe('ApplauseButton', () => {
     jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
       const fetchMock = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
-        if (String(input).endsWith('/quota')) return quotaResponse(50);
+        if (isQuotaRequest(input)) return quotaResponse(200, 50);
         return new Promise<Response>(() => undefined);
       });
       const store = createGestureStore(fetchMock);
@@ -467,7 +535,7 @@ describe('ApplauseButton', () => {
       let resolvePost: ((response: Response) => void) | undefined;
       let postInit: RequestInit | undefined;
       const fetchMock = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        if (String(input).endsWith('/quota')) return Promise.resolve(quotaResponse(50));
+        if (isQuotaRequest(input)) return Promise.resolve(quotaResponse(200, 50));
         if (init?.method === 'POST') {
           postInit = init;
           return new Promise<Response>((resolve) => { resolvePost = resolve; });
@@ -499,7 +567,7 @@ describe('ApplauseButton', () => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
       expect(resolvePost).toBeDefined();
       await act(async () => {
-        resolvePost?.(applausePostResponse(postInit, 0));
+        resolvePost?.(applausePostResponse(postInit, 0, 0));
         await jest.advanceTimersByTimeAsync(0);
       });
       expect(store.getCharacterSnapshot(2)).toMatchObject({

@@ -130,12 +130,12 @@ export function useApplauseGlobal(): ApplauseGlobalSnapshot {
   );
 }
 
-export function useApplauseQuota(): ApplauseQuotaSnapshot {
+export function useApplauseQuota(characterId?: number): ApplauseQuotaSnapshot {
   const store = useApplauseStore();
   return useSyncExternalStore(
     store.subscribeQuota,
-    store.getQuotaSnapshot,
-    store.getQuotaSnapshot,
+    () => store.getQuotaSnapshot(characterId),
+    () => store.getQuotaSnapshot(characterId),
   );
 }
 

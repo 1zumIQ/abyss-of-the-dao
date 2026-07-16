@@ -407,14 +407,19 @@
 }
 
 .c-applause-quota-ring {
-  --applause-quota-ring-color: rgba(214, 195, 148, 0.28);
+  --applause-account-quota-color: #d2b565;
+  --applause-character-quota-color: #67b394;
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
   inline-size: 2rem;
   block-size: 2rem;
-  color: rgba(242, 234, 216, 0.52);
+  color: var(--applause-account-quota-color);
   font-variant-numeric: tabular-nums;
+}
+
+.c-applause-quota-ring[data-limiting-dimension="character"] {
+  color: var(--applause-character-quota-color);
 }
 
 .c-applause-quota-ring__graphic,
@@ -432,22 +437,43 @@
 .c-applause-quota-ring__track,
 .c-applause-quota-ring__value {
   fill: none;
-  stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
 
-.c-applause-quota-ring__track {
-  stroke: rgba(228, 217, 185, 0.12);
+.c-applause-quota-ring__track--account,
+.c-applause-quota-ring__value--account {
+  stroke-width: 2.25;
+}
+
+.c-applause-quota-ring__track--character,
+.c-applause-quota-ring__value--character {
+  stroke-width: 2;
+}
+
+.c-applause-quota-ring__track--account {
+  stroke: color-mix(in srgb, var(--applause-account-quota-color) 16%, transparent);
+}
+
+.c-applause-quota-ring__track--character {
+  stroke: color-mix(in srgb, var(--applause-character-quota-color) 18%, transparent);
 }
 
 .c-applause-quota-ring__value {
-  stroke: var(--applause-quota-ring-color);
   stroke-linecap: round;
   stroke-dasharray: 100;
-  stroke-dashoffset: var(--applause-quota-offset);
   transition:
     stroke-dashoffset 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    stroke 180ms ease;
+    opacity 180ms ease;
+}
+
+.c-applause-quota-ring__value--account {
+  stroke: var(--applause-account-quota-color);
+  stroke-dashoffset: var(--applause-account-quota-offset);
+}
+
+.c-applause-quota-ring__value--character {
+  stroke: var(--applause-character-quota-color);
+  stroke-dashoffset: var(--applause-character-quota-offset);
 }
 
 .c-applause-quota-ring__number {
@@ -456,34 +482,37 @@
   font-weight: 720;
   letter-spacing: -0.02em;
   line-height: 1;
+  text-shadow: 0 0 0.25rem rgba(8, 12, 9, 0.9);
 }
 
-.c-applause-quota-ring[data-state="unknown"] .c-applause-quota-ring__track {
+.c-applause-quota-ring[data-account-state="unknown"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="unknown"] .c-applause-quota-ring__value--character {
+  opacity: 0.34;
   stroke-dasharray: 2.5 3.5;
 }
 
-.c-applause-quota-ring[data-state="provisional"] {
-  --applause-quota-ring-color: rgba(214, 195, 148, 0.38);
-  color: rgba(242, 234, 216, 0.62);
+.c-applause-quota-ring[data-account-state="provisional"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="provisional"] .c-applause-quota-ring__value--character {
+  opacity: 0.58;
 }
 
-.c-applause-quota-ring[data-state="authoritative"] {
-  --applause-quota-ring-color: #d2b565;
-  color: #ead9a9;
+.c-applause-quota-ring[data-account-state="authoritative"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="authoritative"] .c-applause-quota-ring__value--character,
+.c-applause-quota-ring[data-account-state="exhausted"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="exhausted"] .c-applause-quota-ring__value--character {
+  opacity: 1;
 }
 
-.c-applause-quota-ring[data-state="stale"] {
-  --applause-quota-ring-color: rgba(210, 181, 101, 0.32);
-  color: rgba(234, 217, 169, 0.58);
-}
-
-.c-applause-quota-ring[data-state="stale"] .c-applause-quota-ring__value {
+.c-applause-quota-ring[data-account-state="stale"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="stale"] .c-applause-quota-ring__value--character {
+  opacity: 0.42;
   stroke-dasharray: 4 3;
 }
 
-.c-applause-quota-ring[data-state="exhausted"] {
-  --applause-quota-ring-color: #ad625f;
-  color: #d88a84;
+.c-applause-quota-ring[data-state="unknown"],
+.c-applause-quota-ring[data-state="provisional"],
+.c-applause-quota-ring[data-state="stale"] {
+  opacity: 0.72;
 }
 
 .c-applause-count-popover__slot {

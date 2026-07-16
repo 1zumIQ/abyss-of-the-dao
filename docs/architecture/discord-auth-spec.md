@@ -9,7 +9,7 @@
 - OAuth2 固定申请 `identify guilds`。当前只读取 `identify` 返回的基础资料，不请求、不保存、不记录服务器列表。
 - `guilds` 只为未来“仅指定 Discord 服务器成员可点赞”保留。启用该能力必须重新认证并建立新的授权契约；本版本不做服务器成员限制。
 - 不提供邮箱、账号年龄、MFA 或其他 Discord 账户门槛。
-- 不保存个人点赞历史，不公开点赞者身份，不新增用户事件表或行为日志。
+- 不保存单次点赞事件、时间戳或长期个人点赞历史，不公开点赞者身份，不新增用户事件表或行为日志。额度系统只临时保存到北京时间零点失效的账户总量与按角色聚合量。
 - 退出只清除 DaoYuan 会话，不撤销 Discord 授权。
 
 ## 2. 用户界面
@@ -24,7 +24,7 @@ Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 UR
 - 不渲染尚未实现的占位分区。
 - 已连接时显示 Discord 头像、展示名、连接状态、`赞数`、剩余额度数字、辅助说明“每天 0 点（北京时间）刷新”和退出按钮。
 - 未连接时显示权限说明与“使用 Discord 登录”。
-- 权限说明必须明确：只使用 Discord 的基础资料确认账户；不读取或保存服务器列表；不记录个人点赞历史。
+- 权限说明必须明确：只使用 Discord 的基础资料确认账户；不读取或保存服务器列表；不记录单次点赞事件或长期个人点赞历史。
 - 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
 - 从设置发起的 OAuth 被取消或失败时关闭设置 Dialog，并分别显示 info toast“已取消 Discord 登录”或 error toast“没能连接 Discord，请再试一次”；不自动重试。
 
@@ -205,7 +205,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 
 ## 8. 跨标签页同步
 
-- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；跨标签页不轮询。仅 embed OAuth 的无 opener 兜底允许在 Storage Access 已授权且独立窗口结束后，对 `/api/auth/session` 做有界指数退避检查，并在结果通道先行完成时立即停止。
+- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；额度消息可以包含账户总剩余量，以及已触达角色的 `characterId`、剩余量和 reset，但不包含点击事件或完整角色清单。跨标签页不轮询。仅 embed OAuth 的无 opener 兜底允许在 Storage Access 已授权且独立窗口结束后，对 `/api/auth/session` 做有界指数退避检查，并在结果通道先行完成时立即停止。
 - 登录或退出消息不得包含 profile、Discord ID 或 session token。接收标签页重新请求 `/api/auth/session`。
 - 切换账户时，客户端以新的随机 `sessionKey` 绑定额度缓存；不匹配的 `sessionStorage` 快照与 pending 写入立即丢弃。
 - 通道不可用时静默退化为各标签页独立懒检查。
@@ -214,10 +214,10 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 
 - 会话 JWE、OAuth state、PKCE verifier 和 HMAC 密钥均只存在于服务端或 HttpOnly Cookie。
 - 额度 Redis key 使用共享 `APPLAUSE_IP_HMAC_SECRET` 对 Discord ID 做版本化 HMAC；来源限流也使用该密钥，但只对归一化 IP 计算。
-- 原始 Discord ID 不进入 quota key、quota 响应、日志、Analytics、客户端存储或 BroadcastChannel。
+- 原始 Discord ID 不进入 quota key、quota 响应、日志、Analytics、客户端存储或 BroadcastChannel。`characterId` 只作为当日角色子额度的非身份维度进入 Redis 临时聚合、当前会话的已触达角色缓存和同源 quota hint。
 - `APPLAUSE_IP_HMAC_SECRET` 同时保护账户额度 identifier 与 HMAC IP 来源滑动限流。JA4 只留在 Vercel WAF 层，不再构成应用账户额度身份。
 - OAuth `state`、相对 return URL、消息 origin/source、session schema 与 Discord User DTO 必须严格校验；异常 fail closed。
-- 不记录成功登录、退出、点赞人物或 OAuth 事件。服务错误日志只使用固定分类，不附带 token、code、state、Cookie、Discord ID、profile、grant 或完整 URL。
+- 不记录成功登录、退出、点赞人物或 OAuth 事件。服务错误日志只使用固定分类，不附带 token、code、state、Cookie、Discord ID、profile、characterId、grant 或完整 URL。
 
 ## 10. 环境配置
 
@@ -251,7 +251,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 - 未登录 POST/quota 为 `401`，公开榜单保持匿名可读。
 - 首次会话检查前不乐观点赞；Storage Access 找到既有登录时只自动执行一次原点击；OAuth 成功后不重放。
 - 会话过期 `401` 回滚 pending、打开轻量 Dialog、不重试。
-- profile、quota、BroadcastChannel、日志与 Redis key 均不泄露 Discord ID、guild、token 或个人点赞历史。
+- profile、quota、BroadcastChannel、日志与 Redis key 均不泄露 Discord ID、guild、token 或事件级/跨日个人点赞历史；角色子额度只保留当日聚合。
 - Production 与非生产不复用 OAuth Application；Production、Preview、Development 的会话密钥、Cookie 上下文、Redis key 与 HMAC 结果互不复用。
 
 ## 12. 明确接受的限制
