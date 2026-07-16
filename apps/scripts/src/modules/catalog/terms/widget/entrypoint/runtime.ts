@@ -1,0 +1,1912 @@
+import type { TavernBridge as ImportedTavernBridge } from '../adapters/silly-tavern/scan-eligibility';
+import { shouldAutoInstallOnSurface } from '../installation/auto-install-surface';
+import {
+  resolveTrustedEmbedOrigins,
+  runtimeTrustedEmbedOrigins,
+} from './embed-origin-policy';
+import {
+  resolveEmbedSource,
+  resolveEmbedFrameState,
+  type EmbedFrameFailureReason,
+  type EmbedFrameState,
+} from './embed-frame-state';
+import { resolveEmbedFrameCopy } from './embed-frame-copy';
+import {
+  DEFAULT_AUTO_INSTALL_SCAN_RULES,
+  compileScanRules,
+  type CompiledScanRules,
+  type ScanRules,
+} from '../highlighting/scan-rules';
+import { createTermMatcher } from '../highlighting/term-matcher';
+import {
+  mountTermPopover,
+  removeMountedTermPopovers,
+  type TermPopoverRecord,
+} from '@daoyuan/catalog/terms/popover';
+import type { TermIndex, TermRecord } from '@daoyuan/catalog/terms/index';
+import {
+  TERM_TAG,
+  unwrapWidgetTerms,
+  WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE,
+} from '../highlighting/highlight-dom-applier';
+import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
+import { createTavernEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
+import {
+  createStreamingHighlightController,
+  type StreamingHighlightController,
+} from '../highlighting/streaming-highlight-controller';
+import { createStreamingHighlightPainter } from '../highlighting/streaming-highlight-painter';
+
+export type InstallOptions = {
+  root?: Document | DocumentFragment | Element;
+  version?: string;
+  indexUrl?: string;
+  origin?: string;
+  maxMatchesPerRoot?: number;
+  debug?: boolean;
+  tavernBridge?: TavernBridge;
+  scanRules: ScanRules;
+};
+
+export type TavernBridge = ImportedTavernBridge;
+
+export type AutoInstallOptions = Omit<InstallOptions, 'scanRules'> & {
+  scanRules?: ScanRules;
+};
+
+export type WidgetInstance = {
+  id: string;
+  uninstall(): void;
+  refresh(): void;
+};
+
+export type TermWidgetRuntimeConfig = {
+  defaultVersion: string;
+};
+
+type NavigatorConnection = {
+  saveData?: boolean;
+  effectiveType?: string;
+};
+
+export type DaoYuanTermWidgetApi = {
+  install(options: InstallOptions): Promise<WidgetInstance>;
+  autoInstall(options?: AutoInstallOptions): Promise<WidgetInstance | undefined>;
+  uninstall(instanceId?: string): void;
+};
+
+type InternalWidgetInstance = WidgetInstance & {
+  observer: MutationObserver;
+  registryKeys: Set<string>;
+  eventStops: Array<() => void>;
+  root: Document | DocumentFragment | Element;
+  disposed: boolean;
+  highlightController?: StreamingHighlightController;
+};
+
+type RegisteredTermRecord = {
+  record: TermRecord;
+  safeHref?: string;
+  safeEmbedHref?: string;
+};
+
+type WidgetState = {
+  instances: Map<string, InternalWidgetInstance>;
+  recordRegistry: Map<string, RegisteredTermRecord>;
+  nextInstanceId: number;
+  defaultInstanceId?: string;
+  defaultInstallPromise?: Promise<WidgetInstance | undefined>;
+  /**
+   * Sealed embed allowlist lives on window state so custom elements registered
+   * once still observe later installs after module re-evaluation (tests / HMR).
+   */
+  sealedTrustedEmbedOrigins: Set<string>;
+};
+
+type ScanContext = {
+  scanRules: CompiledScanRules;
+  tavernBridge?: TavernBridge;
+};
+
+declare global {
+  interface Window {
+    DaoYuanTermWidget: DaoYuanTermWidgetApi;
+    __DaoYuanTermWidgetState__?: WidgetState;
+    __DaoYuanTermWidgetTavernBridge__?: TavernBridge;
+  }
+}
+
+const AUTO_INSTALL_VERSION = 'latest';
+const STATE_KEY = '__DaoYuanTermWidgetState__';
+const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
+const TERM_ID_ATTRIBUTE = 'data-term-id';
+const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
+const TERM_KIND_ATTRIBUTE = 'data-term-kind';
+const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
+const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
+const DEFAULT_FRAME_READY_TIMEOUT_MS = 12_000;
+const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
+const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
+const FRAME_REVEAL_DURATION_MS = 220;
+const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
+const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
+const EMBED_IFRAME_ALLOW = 'clipboard-write; fullscreen; storage-access; web-share';
+
+let configuredDefaultVersion: string | undefined;
+
+export function configureTermWidgetRuntime(config: TermWidgetRuntimeConfig): void {
+  const defaultVersion = config.defaultVersion.trim();
+  if (!defaultVersion) {
+    throw new Error('DaoYuanTermWidget defaultVersion must be a non-empty string.');
+  }
+  configuredDefaultVersion = defaultVersion;
+}
+
+const state = getWidgetState();
+const instances = state.instances;
+const recordRegistry = state.recordRegistry;
+sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
+
+class DaoTermElement extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this.addEventListener('click', this.handleClick);
+  }
+
+  connectedCallback(): void {
+    this.render();
+    // Light DOM may not be fully assigned when connected; re-sync label after settle.
+    queueMicrotask(() => {
+      this.syncAccessibilityLabel();
+    });
+  }
+
+  focus(options?: FocusOptions): void {
+    const button = this.shadowRoot?.querySelector<HTMLButtonElement>('button');
+    if (button) {
+      button.focus(options);
+      return;
+    }
+
+    super.focus(options);
+  }
+
+  private handleClick = (event: Event): void => {
+    event.preventDefault();
+    event.stopPropagation();
+    openTermPopover(this);
+  };
+
+  private handleSlotChange = (): void => {
+    this.syncAccessibilityLabel();
+  };
+
+  private render(): void {
+    if (!this.shadowRoot) {
+      return;
+    }
+
+    // Light DOM holds the lifted host region; shadow chrome is a slotted button proxy.
+    this.shadowRoot.innerHTML = `<style>
+        :host {
+          --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
+          --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);
+          --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
+          --dao-term-lore-decoration: rgba(121, 205, 193, 0.64);
+          --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);
+          --dao-term-decoration-color: var(--dao-term-lore-decoration);
+          --dao-term-decoration-style: dotted;
+          --dao-term-focus: rgba(121, 205, 193, 0.6);
+          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+          --dao-term-font: inherit;
+          display: inline;
+          font: var(--dao-term-font);
+        }
+
+        :host([data-term-kind="character"]) {
+          --dao-term-decoration-color: var(--dao-term-character-decoration);
+          --dao-term-decoration-style: solid;
+          --dao-term-focus: var(--dao-term-character-focus);
+          --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
+          --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
+        }
+
+        :host([data-term-kind="lore"]) {
+          --dao-term-decoration-color: var(--dao-term-lore-decoration);
+          --dao-term-decoration-style: dotted;
+          --dao-term-focus: rgba(121, 205, 193, 0.6);
+          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+        }
+
+        button {
+          all: unset;
+          border-radius: 0.125rem;
+          cursor: pointer;
+          display: inline;
+          font: inherit;
+          line-height: inherit;
+          text-decoration: underline;
+          text-decoration-color: var(--dao-term-decoration-color);
+          text-decoration-style: var(--dao-term-decoration-style);
+          text-decoration-thickness: 0.09375rem;
+          text-underline-offset: 0.125rem;
+          transition: background-color 140ms ease, text-decoration-color 140ms ease;
+        }
+
+        button:hover {
+          background-color: var(--dao-term-hover-bg);
+          text-decoration-color: var(--dao-term-hover-decoration-color);
+        }
+
+        button:focus-visible {
+          outline: 0.125rem solid var(--dao-term-focus);
+          outline-offset: 0.0625rem;
+        }
+      </style><button type="button" aria-haspopup="dialog"><slot></slot></button>`;
+
+    const slot = this.shadowRoot.querySelector('slot');
+    slot?.addEventListener('slotchange', this.handleSlotChange);
+    this.syncAccessibilityLabel();
+  }
+
+  private syncAccessibilityLabel(): void {
+    const button = this.shadowRoot?.querySelector('button');
+    if (!button) {
+      return;
+    }
+
+    const label = (this.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (label) {
+      button.setAttribute('aria-label', label);
+    } else {
+      button.removeAttribute('aria-label');
+    }
+  }
+}
+
+class DaoModalFrameElement extends HTMLElement {
+  static get observedAttributes(): string[] {
+    return ['src', 'lang'];
+  }
+
+  private returnFocusElement?: HTMLElement;
+  private frameLoadTimeoutId?: number;
+  private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
+  private failure?: EmbedFrameFailureReason;
+  private iframeReady = false;
+  private focusRestored = false;
+  private isUpdatingSourceAttribute = false;
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback(): void {
+    this.render();
+    this.ownerDocument.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('message', this.handleMessage);
+  }
+
+  disconnectedCallback(): void {
+    this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('message', this.handleMessage);
+    this.clearFrameLoadTimeout();
+    this.restoreFocus();
+  }
+
+  attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (oldValue === newValue) {
+      return;
+    }
+    if (name === 'lang') {
+      if (this.isConnected) {
+        this.syncFrameCopy();
+      }
+      return;
+    }
+    if (name === 'src') {
+      if (this.isUpdatingSourceAttribute) {
+        return;
+      }
+      this.resetForSourceChange();
+    }
+    if (!this.isConnected) {
+      return;
+    }
+    this.render();
+  }
+
+  setReturnFocusElement(element: HTMLElement | undefined): void {
+    this.returnFocusElement = element;
+  }
+
+  /**
+   * Trusted load entry: only allowlisted http(s) URLs become iframe src.
+   * Prefer this over setting the raw `src` attribute from untrusted input.
+   */
+  loadTrusted(
+    src: string,
+    options?: { returnFocus?: HTMLElement; readyTimeoutMs?: number },
+  ): boolean {
+    const safeSrc = trustedEmbedSrc(src);
+    const source = resolveEmbedSource(src, safeSrc);
+    if (options?.returnFocus) {
+      this.returnFocusElement = options.returnFocus;
+      this.focusRestored = false;
+    }
+
+    this.failure = source.kind === 'rejected' ? source.reason : undefined;
+    this.frameReadyTimeoutMs = normalizeFrameReadyTimeoutMs(options?.readyTimeoutMs);
+    this.iframeReady = false;
+    this.clearFrameLoadTimeout();
+    this.setIframeCloseSurface(false);
+    this.isUpdatingSourceAttribute = true;
+    try {
+      if (source.kind === 'accepted') {
+        this.setAttribute('src', source.src);
+      } else {
+        this.removeAttribute('src');
+      }
+    } finally {
+      this.isUpdatingSourceAttribute = false;
+    }
+    if (this.isConnected) {
+      this.render();
+    }
+    return source.kind === 'accepted';
+  }
+
+  warm(): void {
+    this.setAttribute('data-frame-warming', 'true');
+    this.setAttribute('inert', '');
+    this.syncPresentationState();
+  }
+
+  activate(returnFocusElement?: HTMLElement): void {
+    if (returnFocusElement) {
+      this.returnFocusElement = returnFocusElement;
+      this.focusRestored = false;
+    }
+    this.removeAttribute('data-frame-warming');
+    this.removeAttribute('inert');
+    this.syncPresentationState();
+    if (this.iframeReady && !this.failure) {
+      this.postEmbedMessage('focus-request');
+    }
+  }
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    if (this.isWarming()) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      this.requestClose();
+    }
+  };
+
+  private handleMessage = (event: MessageEvent): void => {
+    const sourceOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
+    const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
+    if (!sourceOrigin || event.origin !== sourceOrigin || event.source !== frameWindow) {
+      return;
+    }
+
+    if (isEmbedReadyMessage(event.data)) {
+      this.markFrameReady();
+      return;
+    }
+
+    if (isEmbedRouteChangeMessage(event.data)) {
+      this.setIframeCloseSurface(isEmbedCloseSurfaceRoute(event.data.payload.path));
+      return;
+    }
+
+    if (isEmbedCloseMessage(event.data)) {
+      this.closeModal();
+    }
+  };
+
+  private handleFrameError = (): void => {
+    this.showFallback('load-error');
+  };
+
+  private handleFallbackCloseClick = (): void => {
+    this.closeModal();
+  };
+
+  private handleIframeCloseSurfaceClick = (): void => {
+    this.closeModal();
+  };
+
+  private get src(): string {
+    return this.getAttribute('src') ?? '';
+  }
+
+  private requestClose(): void {
+    this.postEmbedMessage('close-request');
+    this.closeModal();
+  }
+
+  private closeModal(): void {
+    if (this.isConnected) {
+      this.remove();
+    } else {
+      this.restoreFocus();
+    }
+  }
+
+  private postEmbedMessage(type: 'close-request' | 'focus-request'): void {
+    const targetOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
+    const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
+    if (!targetOrigin || !frameWindow) {
+      return;
+    }
+
+    frameWindow.postMessage({ source: EMBED_MESSAGE_SOURCE, version: 1, type }, targetOrigin);
+  }
+
+  private showFallback = (reason: EmbedFrameFailureReason): void => {
+    this.failure = reason;
+    this.iframeReady = false;
+    this.clearFrameLoadTimeout();
+    this.setIframeCloseSurface(false);
+    this.render();
+  };
+
+  private markFrameReady(): void {
+    if (this.failure || this.iframeReady) {
+      return;
+    }
+
+    this.iframeReady = true;
+    this.clearFrameLoadTimeout();
+    this.syncFrameState();
+    if (!this.isWarming()) {
+      this.postEmbedMessage('focus-request');
+    }
+  }
+
+  private scheduleFrameLoadTimeout(): void {
+    this.clearFrameLoadTimeout();
+    const view = this.ownerDocument.defaultView;
+    if (!view || !this.isConnected) {
+      return;
+    }
+
+    this.frameLoadTimeoutId = view.setTimeout(
+      () => this.showFallback('load-timeout'),
+      this.frameReadyTimeoutMs,
+    );
+  }
+
+  private clearFrameLoadTimeout(): void {
+    if (this.frameLoadTimeoutId === undefined) {
+      return;
+    }
+
+    this.ownerDocument.defaultView?.clearTimeout(this.frameLoadTimeoutId);
+    this.frameLoadTimeoutId = undefined;
+  }
+
+  private restoreFocus(): void {
+    if (this.focusRestored) {
+      return;
+    }
+
+    this.focusRestored = true;
+    if (this.returnFocusElement?.isConnected) {
+      this.returnFocusElement.focus({ preventScroll: true });
+    }
+  }
+
+  private isWarming(): boolean {
+    return this.getAttribute('data-frame-warming') === 'true';
+  }
+
+  private syncPresentationState(): void {
+    const dialog = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-dialog]');
+    if (!dialog) {
+      return;
+    }
+
+    if (this.isWarming()) {
+      dialog.setAttribute('aria-hidden', 'true');
+      dialog.setAttribute('aria-modal', 'false');
+      return;
+    }
+
+    dialog.removeAttribute('aria-hidden');
+    dialog.setAttribute('aria-modal', 'true');
+  }
+
+  private syncFrameCopy(): void {
+    const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
+    const textBySelector = new Map<string, string>([
+      ['[data-frame-loading-label]', copy.loadingLabel],
+      ['[data-frame-fallback-title]', copy.fallbackTitle],
+      ['[data-frame-fallback-description]', copy.fallbackDescription],
+    ]);
+
+    for (const [selector, text] of textBySelector) {
+      const element = this.shadowRoot?.querySelector<HTMLElement>(selector);
+      if (element) {
+        element.textContent = text;
+      }
+    }
+    this.shadowRoot?.querySelectorAll<HTMLElement>('[data-frame-close-label]')
+      .forEach((element) => {
+        element.textContent = copy.closeLabel;
+      });
+  }
+
+  private resetForSourceChange(): void {
+    this.failure = undefined;
+    this.frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
+    this.iframeReady = false;
+    this.clearFrameLoadTimeout();
+    this.setIframeCloseSurface(false);
+  }
+
+  private resolveFrameState(): EmbedFrameState {
+    return resolveEmbedFrameState({
+      requestedSrc: this.src,
+      trustedSrc: trustedEmbedSrc(this.src),
+      ready: this.iframeReady,
+      failure: this.failure,
+    });
+  }
+
+  private syncFrameState(frameState: EmbedFrameState = this.resolveFrameState()): void {
+    this.setAttribute('data-frame-state', frameState.kind);
+    if (frameState.kind === 'fallback') {
+      this.setAttribute('data-frame-failure', frameState.reason);
+    } else {
+      this.removeAttribute('data-frame-failure');
+    }
+
+    const isReady = frameState.kind === 'ready';
+    const isLoading = frameState.kind === 'loading';
+    const dialog = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-dialog]');
+    const loading = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-loading]');
+
+    if (isReady) {
+      this.setAttribute('data-frame-ready', 'true');
+    } else {
+      this.removeAttribute('data-frame-ready');
+    }
+
+    if (dialog) {
+      dialog.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+    }
+
+    if (!loading) {
+      return;
+    }
+
+    if (isReady) {
+      loading.setAttribute('aria-hidden', 'true');
+      loading.hidden = true;
+      return;
+    }
+
+    loading.hidden = false;
+    loading.removeAttribute('aria-hidden');
+  }
+
+  private setIframeCloseSurface(enabled: boolean): void {
+    if (enabled) {
+      this.setAttribute('data-frame-close-surface', 'true');
+    } else {
+      this.removeAttribute('data-frame-close-surface');
+    }
+
+    const surface = this.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-close-surface-button]');
+    if (!surface) {
+      return;
+    }
+
+    if (enabled) {
+      surface.hidden = false;
+      surface.removeAttribute('aria-hidden');
+      surface.removeAttribute('tabindex');
+      return;
+    }
+
+    surface.hidden = true;
+    surface.setAttribute('aria-hidden', 'true');
+    surface.tabIndex = -1;
+  }
+
+  private render(): void {
+    if (!this.shadowRoot) {
+      return;
+    }
+
+    const frameState = this.resolveFrameState();
+    const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
+    const warming = this.isWarming();
+    if (warming) {
+      this.setAttribute('inert', '');
+    } else {
+      this.removeAttribute('inert');
+    }
+    // Sandbox omits allow-top-navigation by default (blocks top-level nav).
+    const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
+    const iframeMarkup = frameState.kind !== 'fallback'
+      ? `<iframe class="c-dao-modal-frame__iframe" title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
+      : '';
+    const loadingMarkup = frameState.kind === 'loading'
+      ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
+          <span class="c-dao-modal-frame__spinner" aria-hidden="true"></span>
+          <span class="c-dao-modal-frame__loading-label" data-frame-loading-label>${escapeHtml(copy.loadingLabel)}</span>
+          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--loading" type="button" data-frame-host-close data-frame-loading-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
+        </div>`
+      : '';
+    const fallbackMarkup = frameState.kind === 'fallback'
+      ? `<div class="c-dao-modal-frame__fallback" data-frame-fallback role="status">
+          <p class="c-dao-modal-frame__fallback-title" data-frame-fallback-title>${escapeHtml(copy.fallbackTitle)}</p>
+          <p class="c-dao-modal-frame__fallback-text" data-frame-fallback-description>${escapeHtml(copy.fallbackDescription)}</p>
+          <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
+        </div>`
+      : '';
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          color: #f2ead8;
+          font-family: var(--dao-term-font, ui-sans-serif, system-ui, sans-serif);
+          inset: 0;
+          position: fixed;
+          z-index: 2147483647;
+        }
+
+        :host([data-frame-warming="true"]) {
+          pointer-events: none;
+        }
+
+        .c-dao-modal-frame__overlay {
+          background: transparent;
+          box-sizing: border-box;
+          display: block;
+          inset: 0;
+          padding: 0;
+          position: fixed;
+        }
+
+        .c-dao-modal-frame__dialog {
+          background: transparent;
+          border: 0;
+          border-radius: 0;
+          box-sizing: border-box;
+          display: grid;
+          grid-template-rows: 1fr;
+          inline-size: 100dvw;
+          block-size: 100dvh;
+          isolation: isolate;
+          opacity: 1;
+          overflow: hidden;
+          position: relative;
+        }
+
+        :host([data-frame-warming="true"]) .c-dao-modal-frame__dialog {
+          opacity: 0;
+        }
+
+        .c-dao-modal-frame__iframe {
+          background: transparent;
+          border: 0;
+          block-size: 100%;
+          grid-area: 1 / 1;
+          inline-size: 100%;
+          pointer-events: none;
+        }
+
+        :host([data-frame-ready="true"]) .c-dao-modal-frame__iframe {
+          pointer-events: auto;
+        }
+
+        .c-dao-modal-frame__close-surface {
+          appearance: none;
+          background: transparent;
+          border: 0;
+          block-size: 100%;
+          grid-area: 1 / 1;
+          inline-size: 100%;
+          margin: 0;
+          padding: 0;
+          pointer-events: none;
+          z-index: 3;
+        }
+
+        :host([data-frame-close-surface="true"]) .c-dao-modal-frame__close-surface {
+          cursor: pointer;
+          pointer-events: auto;
+        }
+
+        .c-dao-modal-frame__loading {
+          align-self: center;
+          background: rgba(18, 20, 15, 0.96);
+          border: 0.0625rem solid rgba(242, 234, 216, 0.18);
+          border-radius: 0.5rem;
+          box-shadow:
+            0 0.875rem 2rem rgba(6, 7, 4, 0.4),
+            0 0.25rem 0.75rem rgba(6, 7, 4, 0.28);
+          box-sizing: border-box;
+          display: grid;
+          gap: 0.625rem;
+          grid-area: 1 / 1;
+          justify-items: center;
+          justify-self: center;
+          max-inline-size: min(16.5rem, calc(100dvw - 2rem));
+          min-inline-size: min(12rem, calc(100dvw - 2rem));
+          padding: 1rem 1rem 0.875rem;
+          pointer-events: auto;
+          text-align: center;
+          z-index: 2;
+        }
+
+        .c-dao-modal-frame__loading[hidden],
+        .c-dao-modal-frame__close-surface[hidden] {
+          display: none;
+        }
+
+        :host([data-frame-ready="true"]) .c-dao-modal-frame__loading {
+          opacity: 0;
+          pointer-events: none;
+          visibility: hidden;
+        }
+
+        :host([data-frame-warming="true"]) .c-dao-modal-frame__loading,
+        :host([data-frame-warming="true"]) .c-dao-modal-frame__close-surface {
+          display: none;
+        }
+
+        .c-dao-modal-frame__spinner {
+          block-size: 1rem;
+          border: 0.125rem solid rgba(228, 200, 120, 0.2);
+          border-block-start-color: #e4c878;
+          border-radius: 999rem;
+          box-sizing: border-box;
+          display: block;
+          inline-size: 1rem;
+          transform: rotate(0turn);
+        }
+
+        .c-dao-modal-frame__loading-label {
+          color: #f2ead8;
+          font-size: 0.8125rem;
+          font-weight: 600;
+          line-height: 1.4;
+        }
+
+        .c-dao-modal-frame__fallback {
+          align-self: center;
+          box-sizing: border-box;
+          color: #aaa08c;
+          grid-area: 1 / 1;
+          justify-self: center;
+          max-inline-size: 28rem;
+          padding: 1.25rem;
+          text-align: center;
+          z-index: 2;
+        }
+
+        .c-dao-modal-frame__fallback-title {
+          color: #f2ead8;
+          font-size: 1rem;
+          font-weight: 700;
+          margin: 0;
+          text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.92), 0 0 1rem rgba(0, 0, 0, 0.72), 0 0 2rem rgba(0, 0, 0, 0.48);
+        }
+
+        .c-dao-modal-frame__fallback-text {
+          font-size: 0.875rem;
+          line-height: 1.5;
+          margin-block: 0.5rem 1rem;
+          text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.9), 0 0 0.875rem rgba(0, 0, 0, 0.72), 0 0 1.5rem rgba(0, 0, 0, 0.48);
+        }
+
+        .c-dao-modal-frame__close-button {
+          align-items: center;
+          appearance: none;
+          border-radius: 0.375rem;
+          box-sizing: border-box;
+          cursor: pointer;
+          display: inline-flex;
+          font: inherit;
+          font-size: 0.8125rem;
+          font-weight: 700;
+          justify-content: center;
+          letter-spacing: 0;
+          line-height: 1.2;
+          min-block-size: 2.125rem;
+          padding-block: 0.4375rem;
+          padding-inline: 0.75rem;
+          transition:
+            background-color 140ms ease,
+            border-color 140ms ease,
+            color 140ms ease,
+            transform 140ms ease;
+        }
+
+        .c-dao-modal-frame__close-button--loading {
+          background: rgba(18, 20, 15, 0.72);
+          border: 0.0625rem solid rgba(228, 200, 120, 0.44);
+          color: #e4c878;
+          inline-size: 100%;
+          margin-block-start: 0.125rem;
+        }
+
+        .c-dao-modal-frame__close-button--loading:hover {
+          background: rgba(31, 31, 22, 0.9);
+          border-color: rgba(228, 200, 120, 0.68);
+          color: #f8e8aa;
+        }
+
+        .c-dao-modal-frame__close-button--loading:active {
+          transform: translateY(0.0625rem);
+        }
+
+        .c-dao-modal-frame__close-button--fallback {
+          background: #e4c878;
+          border: 0.0625rem solid #f0db9b;
+          box-shadow: 0 0.625rem 1.5rem rgba(0, 0, 0, 0.58), 0 0 2.25rem rgba(0, 0, 0, 0.42), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+          color: #17110a;
+          text-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+        }
+
+        .c-dao-modal-frame__close-button--fallback:hover {
+          background: #f0db9b;
+          border-color: #f8e8aa;
+        }
+
+        .c-dao-modal-frame__close-button--fallback:active {
+          transform: translateY(0.0625rem);
+        }
+
+        .c-dao-modal-frame__close-button:focus-visible {
+          outline: 0.125rem solid rgba(228, 200, 120, 0.72);
+          outline-offset: 0.125rem;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+          .c-dao-modal-frame__dialog {
+            transition: opacity ${FRAME_REVEAL_DURATION_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1);
+          }
+
+          .c-dao-modal-frame__loading {
+            transition: opacity 160ms ease, visibility 160ms ease;
+          }
+
+          .c-dao-modal-frame__spinner {
+            animation: dao-frame-spin 780ms linear infinite;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .c-dao-modal-frame__dialog,
+          .c-dao-modal-frame__loading,
+          .c-dao-modal-frame__close-button {
+            transition: none;
+          }
+
+          .c-dao-modal-frame__spinner {
+            border-style: double;
+          }
+        }
+
+        @keyframes dao-frame-spin {
+          to {
+            transform: rotate(1turn);
+          }
+        }
+      </style>
+      <div class="c-dao-modal-frame__overlay">
+        <section class="c-dao-modal-frame__dialog" data-frame-dialog role="dialog" aria-modal="${this.isWarming() ? 'false' : 'true'}" aria-label="DaoYuan embed" aria-busy="${frameState.kind === 'loading' ? 'true' : 'false'}">
+          ${iframeMarkup}
+          ${loadingMarkup}
+          ${fallbackMarkup}
+          <button class="c-dao-modal-frame__close-surface" type="button" data-frame-close-surface-button aria-label="Close embed" aria-hidden="true" tabindex="-1" hidden></button>
+        </section>
+      </div>
+    `;
+
+    const iframe = this.shadowRoot.querySelector<HTMLIFrameElement>('iframe');
+    if (iframe) {
+      iframe.addEventListener('error', this.handleFrameError);
+      if (frameState.kind === 'loading') {
+        this.scheduleFrameLoadTimeout();
+      } else {
+        this.clearFrameLoadTimeout();
+      }
+    } else {
+      this.clearFrameLoadTimeout();
+    }
+
+    this.shadowRoot.querySelectorAll<HTMLButtonElement>('[data-frame-host-close]').forEach((button) => {
+      button.addEventListener('click', this.handleFallbackCloseClick);
+    });
+
+    if (frameState.kind === 'fallback') {
+      this.shadowRoot
+        .querySelector<HTMLElement>('[data-frame-dialog]')
+        ?.addEventListener('click', this.handleFallbackCloseClick);
+    }
+
+    this.shadowRoot
+      .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
+      ?.addEventListener('click', this.handleIframeCloseSurfaceClick);
+    this.setIframeCloseSurface(
+      frameState.kind !== 'fallback' && this.getAttribute('data-frame-close-surface') === 'true',
+    );
+    this.syncPresentationState();
+    this.syncFrameState(frameState);
+  }
+}
+
+class DaoTermWidgetElement extends HTMLElement {}
+
+const warmedEmbedFrames = new WeakMap<Document, DaoModalFrameElement>();
+
+type TrustedEmbedTarget = {
+  embedHref: string;
+};
+
+function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): void {
+  const doc = source.ownerDocument;
+  if (!target.embedHref || shouldSkipEmbedFrameWarmup(doc.defaultView?.navigator)) {
+    clearWarmedEmbedFrame(doc);
+    return;
+  }
+
+  const existingFrame = getWarmedEmbedFrame(doc);
+  if (existingFrame && existingFrame.getAttribute('src') === target.embedHref) {
+    copyOwnershipAttributes(source, existingFrame);
+    return;
+  }
+
+  clearWarmedEmbedFrame(doc);
+  const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+  if (!frame.loadTrusted(target.embedHref)) {
+    return;
+  }
+  copyOwnershipAttributes(source, frame);
+  frame.warm();
+  doc.body.append(frame);
+  warmedEmbedFrames.set(doc, frame);
+}
+
+/**
+ * Total consume: always clears the document warm map entry.
+ * Returns the frame only when src matches; otherwise removes the orphan.
+ */
+function takeWarmedEmbedFrame(
+  source: Element,
+  target: TrustedEmbedTarget,
+  returnFocusElement: HTMLElement,
+): DaoModalFrameElement | undefined {
+  const doc = source.ownerDocument;
+  const frame = getWarmedEmbedFrame(doc);
+  // Always release map ownership first (total consume).
+  warmedEmbedFrames.delete(doc);
+
+  if (!frame) {
+    return undefined;
+  }
+
+  if (frame.getAttribute('src') !== target.embedHref) {
+    frame.remove();
+    return undefined;
+  }
+
+  copyOwnershipAttributes(source, frame);
+  frame.activate(returnFocusElement);
+  return frame;
+}
+
+function clearWarmedEmbedFrame(doc: Document): void {
+  const frame = warmedEmbedFrames.get(doc);
+  warmedEmbedFrames.delete(doc);
+  if (!frame) {
+    return;
+  }
+  if (frame.isConnected && frame.getAttribute('data-frame-warming') === 'true') {
+    frame.remove();
+  }
+}
+
+function getWarmedEmbedFrame(doc: Document): DaoModalFrameElement | undefined {
+  const frame = warmedEmbedFrames.get(doc);
+  if (!frame) {
+    return undefined;
+  }
+  if (!frame.isConnected || frame.getAttribute('data-frame-warming') !== 'true') {
+    warmedEmbedFrames.delete(doc);
+    return undefined;
+  }
+  return frame;
+}
+
+/** Central popover/frame surface teardown — always clears warm ownership for the document. */
+function removeTermPopoverSurface(popover: HTMLElement): void {
+  clearWarmedEmbedFrame(popover.ownerDocument);
+  if (popover.isConnected) {
+    popover.remove();
+  }
+}
+
+function removeModalFrameElement(frame: Element): void {
+  const doc = frame.ownerDocument;
+  if (warmedEmbedFrames.get(doc) === frame) {
+    warmedEmbedFrames.delete(doc);
+  }
+  frame.remove();
+}
+
+function shouldSkipEmbedFrameWarmup(navigator: Navigator | undefined): boolean {
+  if (!navigator) {
+    return false;
+  }
+
+  const connection = (navigator as Navigator & { connection?: NavigatorConnection }).connection;
+  return Boolean(
+    connection?.saveData
+      || connection?.effectiveType === 'slow-2g'
+      || connection?.effectiveType === '2g',
+  );
+}
+
+export async function install(options: InstallOptions): Promise<WidgetInstance> {
+  if (!supportsWidgetRuntime()) {
+    throw new Error('DaoYuanTermWidget is not supported in this browser.');
+  }
+  if (!options?.scanRules) {
+    throw new Error('DaoYuanTermWidget.install() requires scanRules.');
+  }
+
+  defineElements();
+
+  const version = options.version ?? resolveConfiguredDefaultVersion();
+  const hasExplicitOrigin = Boolean(options.origin);
+  const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
+  const indexVersion = version === AUTO_INSTALL_VERSION ? AUTO_INSTALL_VERSION : version;
+  const indexUrl = options.indexUrl ?? defaultTermIndexUrl(indexVersion, origin, hasExplicitOrigin);
+  const root = normalizeRoot(options.root);
+  const compiledScanRules = compileScanRules(options.scanRules);
+  const scanContext: ScanContext = {
+    scanRules: compiledScanRules,
+    tavernBridge: options.tavernBridge ?? resolveTavernBridge(),
+  };
+  let index: TermIndex;
+
+  try {
+    index = await loadTermIndex(indexUrl);
+  } catch (error) {
+    if (options.debug) {
+      console.warn('DaoYuanTermWidget failed to load term index.', error);
+    }
+    throw error;
+  }
+
+  const id = `dao-widget-${state.nextInstanceId += 1}`;
+  const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
+  const allowedOrigins = resolveTrustedEmbedOrigins({
+    runtimeOrigin: RUNTIME_MODULE_ORIGIN,
+    installationOrigin: origin,
+    canonicalOrigin: index.canonicalOrigin,
+    appOrigin,
+    assetOrigin: index.assetOrigin,
+  });
+  sealTrustedEmbedOrigins(allowedOrigins);
+  const registryKeys = registerRecords(
+    id,
+    index.records,
+    allowedOrigins,
+    origin,
+    index.canonicalOrigin,
+    appOrigin,
+  );
+  const matcher = createTermMatcher(index);
+  const instanceRef: { current?: InternalWidgetInstance } = {};
+  const observerOptions: MutationObserverInit = {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  };
+
+  const observer = new MutationObserver((mutationRecords) => {
+    const currentInstance = instanceRef.current;
+    if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
+      return;
+    }
+    currentInstance.highlightController?.handleMutations(mutationRecords);
+  });
+
+  const withDomWrite = <T>(write: () => T): T => {
+    observer.disconnect();
+    try {
+      return write();
+    } finally {
+      // Drain undelivered mutations queued before disconnect (host + widget).
+      // Widget-owned nodes are filtered inside handleMutations / collectAffected…
+      const pending = observer.takeRecords();
+      const currentInstance = instanceRef.current;
+      if (currentInstance && !currentInstance.disposed && instances.has(id)) {
+        if (pending.length > 0) {
+          currentInstance.highlightController?.handleMutations(pending);
+        }
+        observer.observe(root, observerOptions);
+        // Stream re-snapshot is controller-owned (wraps this withDomWrite).
+      }
+    }
+  };
+
+  const eventBridge = createTavernEventBridge(scanContext.tavernBridge);
+  const binding = createMessageBindingResolver({
+    root,
+    scanRules: scanContext.scanRules,
+    tavernBridge: scanContext.tavernBridge,
+  });
+
+  const highlightController = createStreamingHighlightController({
+    widgetId: id,
+    root,
+    scanRules: scanContext.scanRules,
+    matcher,
+    tavernBridge: scanContext.tavernBridge,
+    binding,
+    eventBridge,
+    streamPainter: createStreamingHighlightPainter({
+      widgetId: id,
+      root,
+      getRecord(recordId) {
+        return matcher.getRecord(recordId);
+      },
+    }),
+    maxMatchesPerRoot: options.maxMatchesPerRoot,
+    debug: options.debug,
+    withDomWrite,
+    stampTerms(scanRoot, createdTerms) {
+      stampTermElements(scanRoot, id, createdTerms);
+    },
+  });
+
+  const refresh = (): void => {
+    const currentInstance = instanceRef.current;
+    if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
+      return;
+    }
+    highlightController.refreshAll();
+  };
+
+  const instance: InternalWidgetInstance = {
+    id,
+    observer,
+    registryKeys,
+    eventStops: [() => {
+      eventBridge.dispose();
+    }],
+    root,
+    disposed: false,
+    highlightController,
+    refresh,
+    uninstall() {
+      uninstall(id);
+    },
+  };
+  instanceRef.current = instance;
+
+  try {
+    observer.observe(root, observerOptions);
+    instances.set(id, instance);
+    refresh();
+  } catch (error) {
+    rollbackInstall(instance);
+    throw error;
+  }
+
+  return {
+    id,
+    refresh,
+    uninstall: instance.uninstall,
+  };
+}
+
+export async function autoInstall(options: AutoInstallOptions = {}): Promise<WidgetInstance | undefined> {
+  if (!supportsWidgetRuntime()) {
+    return undefined;
+  }
+
+  const existingDefault = state.defaultInstanceId ? instances.get(state.defaultInstanceId) : undefined;
+  if (existingDefault && !existingDefault.disposed) {
+    existingDefault.refresh();
+    return existingDefault;
+  }
+
+  if (state.defaultInstallPromise) {
+    return state.defaultInstallPromise;
+  }
+
+  const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
+  const hasExplicitOrigin = Boolean(options.origin);
+  const root = normalizeRoot(options.root);
+  const tavernBridge = options.tavernBridge ?? resolveTavernBridge();
+  const scanRules = options.scanRules ?? DEFAULT_AUTO_INSTALL_SCAN_RULES;
+  // Gate on host surface (or explicit rules), never on currently-eligible roots.
+  // Eligibility is re-evaluated during scan/refresh/mutations once the observer is live.
+  if (!shouldAutoInstallOnSurface(root, { hasExplicitScanRules: Boolean(options.scanRules) })) {
+    return undefined;
+  }
+
+  state.defaultInstallPromise = install({
+    ...options,
+    root,
+    origin,
+    version: options.version ?? AUTO_INSTALL_VERSION,
+    indexUrl: options.indexUrl ?? defaultTermIndexUrl(AUTO_INSTALL_VERSION, origin, hasExplicitOrigin),
+    scanRules,
+    tavernBridge,
+  }).then((instance) => {
+    state.defaultInstanceId = instance.id;
+    state.defaultInstallPromise = undefined;
+    return instance;
+  }).catch((error: unknown) => {
+    state.defaultInstallPromise = undefined;
+    if (options.debug) {
+      console.warn('DaoYuanTermWidget auto-install failed.', error);
+    }
+    return undefined;
+  });
+
+  return state.defaultInstallPromise;
+}
+
+export function uninstall(instanceId?: string): void {
+  const ids = instanceId ? [instanceId] : Array.from(instances.keys());
+  for (const id of ids) {
+    const instance = instances.get(id);
+    if (!instance) {
+      continue;
+    }
+
+    instance.disposed = true;
+    instance.observer.disconnect();
+    instance.highlightController?.dispose();
+    instance.highlightController = undefined;
+    for (const stop of instance.eventStops) {
+      stop();
+    }
+    instance.eventStops = [];
+    removeTransientElementsForInstance(id);
+    unwrapTermElementsForInstance(instance.root, id);
+    for (const registryKey of instance.registryKeys) {
+      recordRegistry.delete(registryKey);
+    }
+    instances.delete(id);
+    if (state.defaultInstanceId === id) {
+      state.defaultInstanceId = undefined;
+    }
+  }
+
+  if (!instanceId || instances.size === 0) {
+    removeTransientElements();
+    recordRegistry.clear();
+    state.defaultInstanceId = undefined;
+    state.defaultInstallPromise = undefined;
+    // Drop install-scoped trust while preserving the executing runtime's
+    // immutable baseline. Manual frame consumers remain usable after teardown.
+    state.sealedTrustedEmbedOrigins.clear();
+    sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
+  }
+}
+
+function defineElements(): void {
+  if (!supportsWidgetRuntime()) {
+    return;
+  }
+
+  defineElement('dao-term', DaoTermElement);
+  defineElement('dao-modal-frame', DaoModalFrameElement);
+  defineElement('dao-term-widget', DaoTermWidgetElement);
+}
+
+function defineElement(name: string, constructor: CustomElementConstructor): void {
+  if (!customElements.get(name)) {
+    customElements.define(name, constructor);
+  }
+}
+
+function rollbackInstall(instance: InternalWidgetInstance): void {
+  instance.disposed = true;
+  instance.observer.disconnect();
+  instance.highlightController?.dispose();
+  instance.highlightController = undefined;
+  for (const stop of instance.eventStops) {
+    stop();
+  }
+  instance.eventStops = [];
+  removeTransientElementsForInstance(instance.id);
+  unwrapTermElementsForInstance(instance.root, instance.id);
+  for (const registryKey of instance.registryKeys) {
+    recordRegistry.delete(registryKey);
+  }
+  instances.delete(instance.id);
+}
+
+async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
+  const response = await fetch(indexUrl);
+  if (!response.ok) {
+    throw new Error(`Failed to load DaoYuan term index: ${response.status}`);
+  }
+  return await response.json() as TermIndex;
+}
+
+function unwrapTermElementsForInstance(root: Document | DocumentFragment | Element, instanceId: string): void {
+  unwrapWidgetTerms(root, instanceId);
+}
+
+function stampTermElements(
+  root: Element,
+  instanceId: string,
+  createdTerms?: readonly Element[],
+): void {
+  // Prefer the apply-created set for the hot path, then self-heal any live
+  // widget terms still missing registry/kind attrs (keep-only / prior stamp throw).
+  if (createdTerms) {
+    for (const termElement of createdTerms) {
+      stampOneTermElement(termElement, instanceId);
+    }
+  }
+
+  const candidates: Element[] = [];
+  if (root instanceof Element && root.matches(TERM_TAG) && root.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+    candidates.push(root);
+  }
+  root.querySelectorAll(TERM_TAG).forEach((element) => {
+    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+      candidates.push(element);
+    }
+  });
+
+  for (const termElement of candidates) {
+    if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
+      continue;
+    }
+    stampOneTermElement(termElement, instanceId);
+  }
+}
+
+function stampOneTermElement(termElement: Element, instanceId: string): void {
+  if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
+    return;
+  }
+
+  const recordId = termElement.getAttribute(TERM_ID_ATTRIBUTE);
+  if (!recordId) {
+    return;
+  }
+
+  const key = registryKey(instanceId, recordId);
+  const registeredRecord = recordRegistry.get(key);
+  if (!registeredRecord) {
+    return;
+  }
+
+  termElement.setAttribute(REGISTRY_KEY_ATTRIBUTE, key);
+  termElement.setAttribute(WIDGET_ID_ATTRIBUTE, instanceId);
+  termElement.setAttribute(TERM_KIND_ATTRIBUTE, registeredRecord.record.kind);
+}
+
+function registerRecords(
+  instanceId: string,
+  records: readonly TermRecord[],
+  allowedOrigins: ReadonlySet<string>,
+  origin: string,
+  canonicalOrigin: string,
+  appOrigin: string,
+): Set<string> {
+  const registryKeys = new Set<string>();
+
+  for (const record of records) {
+    const key = registryKey(instanceId, record.id);
+    recordRegistry.set(key, {
+      record,
+      safeHref: sanitizeRecordLink(record.href, appOrigin, canonicalOrigin, allowedOrigins),
+      safeEmbedHref: sanitizeRecordLink(record.embedHref, appOrigin, canonicalOrigin, allowedOrigins),
+    });
+    registryKeys.add(key);
+  }
+
+  return registryKeys;
+}
+
+function registryKey(instanceId: string, recordId: string): string {
+  return `${instanceId}:${recordId}`;
+}
+
+function fallbackRegistryKeyForTerm(termElement: HTMLElement): string | undefined {
+  const recordId = termElement.getAttribute(TERM_ID_ATTRIBUTE);
+  const instanceId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
+  if (!recordId) {
+    return undefined;
+  }
+
+  if (instanceId) {
+    const key = registryKey(instanceId, recordId);
+    return recordRegistry.has(key) ? key : undefined;
+  }
+
+  const matchingKeys = Array.from(recordRegistry.keys()).filter((key) => key.endsWith(`:${recordId}`));
+  return matchingKeys.length === 1 ? matchingKeys[0] : undefined;
+}
+
+function normalizeFrameReadyTimeoutMs(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return DEFAULT_FRAME_READY_TIMEOUT_MS;
+  }
+  return Math.min(
+    MAX_FRAME_READY_TIMEOUT_MS,
+    Math.max(MIN_FRAME_READY_TIMEOUT_MS, Math.trunc(value)),
+  );
+}
+
+function normalizeRoot(root: InstallOptions['root']): Document | DocumentFragment | Element {
+  return root ?? document.body ?? document.documentElement;
+}
+
+function resolveTavernBridge(): TavernBridge | undefined {
+  return window[TAVERN_BRIDGE_KEY] ?? bridgeFromWindow(window);
+}
+
+function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
+  const record = sourceWindow as Window & Record<string, unknown>;
+  const bridge: TavernBridge = {};
+  if (typeof record.eventOn === 'function') {
+    bridge.eventOn = record.eventOn as TavernBridge['eventOn'];
+  }
+  if (typeof record.eventMakeFirst === 'function') {
+    bridge.eventMakeFirst = record.eventMakeFirst as TavernBridge['eventMakeFirst'];
+  }
+  if (isRecord(record.tavern_events)) {
+    bridge.tavern_events = record.tavern_events;
+  }
+  if (typeof record.retrieveDisplayedMessage === 'function') {
+    bridge.retrieveDisplayedMessage = record.retrieveDisplayedMessage as TavernBridge['retrieveDisplayedMessage'];
+  }
+  if (typeof record.getChatMessages === 'function') {
+    bridge.getChatMessages = record.getChatMessages as TavernBridge['getChatMessages'];
+  }
+
+  return Object.keys(bridge).length > 0 ? bridge : undefined;
+}
+
+function kindLabelForRecord(record: TermRecord): string {
+  if (record.kind === 'character') {
+    return '角色';
+  }
+
+  const category = record.category?.trim();
+  return category || '设定';
+}
+
+function openTermPopover(termElement: HTMLElement): void {
+  const registryKey = termElement.getAttribute(REGISTRY_KEY_ATTRIBUTE)
+    ?? fallbackRegistryKeyForTerm(termElement);
+  const registeredRecord = registryKey ? recordRegistry.get(registryKey) : undefined;
+  if (!registryKey || !registeredRecord) {
+    return;
+  }
+
+  const registeredRecords = registeredRecordsForTerm(termElement, registeredRecord);
+  const primaryRecord = termPopoverRecord(registeredRecord);
+  const alternativeRecords = registeredRecords
+    .filter((record) => record.record.id !== registeredRecord.record.id)
+    .map(termPopoverRecord);
+  const popover = mountTermPopover({
+    anchor: termElement,
+    actionLabel: '窥探天道',
+    records: {
+      primary: primaryRecord,
+      alternatives: alternativeRecords,
+    },
+    onOpenRecord: (record, activePopover) => {
+      openEmbedFromPopoverRecord(record, termElement, activePopover);
+    },
+    onChangeRecord: (record, activePopover) => {
+      const trusted = resolveTrustedPopoverEmbed(record, activePopover);
+      if (trusted) {
+        warmEmbedFrameForRecord(activePopover, trusted);
+      } else {
+        clearWarmedEmbedFrame(activePopover.ownerDocument);
+      }
+    },
+    onClose: (activePopover) => {
+      clearWarmedEmbedFrame(activePopover.ownerDocument);
+    },
+  });
+  popover.setAttribute(REGISTRY_KEY_ATTRIBUTE, registryKey);
+  const widgetId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
+  if (widgetId) {
+    popover.setAttribute(WIDGET_ID_ATTRIBUTE, widgetId);
+  }
+  const trustedPrimary = resolveTrustedPopoverEmbed(primaryRecord, popover);
+  if (trustedPrimary) {
+    warmEmbedFrameForRecord(popover, trustedPrimary);
+  } else {
+    // Remount may have left a prior term's warm frame if close teardown was skipped.
+    clearWarmedEmbedFrame(popover.ownerDocument);
+  }
+}
+
+function registeredRecordsForTerm(
+  termElement: HTMLElement,
+  primaryRecord: RegisteredTermRecord,
+): RegisteredTermRecord[] {
+  const instanceId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
+  const candidateIds = termElement.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE)
+    ?.split('\n')
+    .map((id) => id.trim())
+    .filter(Boolean) ?? [];
+  const records: RegisteredTermRecord[] = [];
+
+  for (const candidateId of candidateIds) {
+    const key = instanceId ? registryKey(instanceId, candidateId) : undefined;
+    const record = key ? recordRegistry.get(key) : undefined;
+    if (record) {
+      records.push(record);
+    }
+  }
+
+  if (!records.some((record) => record.record.id === primaryRecord.record.id)) {
+    records.unshift(primaryRecord);
+  }
+
+  return uniqueRegisteredRecords(records.length > 0 ? records : [primaryRecord]);
+}
+
+function uniqueRegisteredRecords(records: readonly RegisteredTermRecord[]): RegisteredTermRecord[] {
+  const recordsById = new Map<string, RegisteredTermRecord>();
+  for (const record of records) {
+    if (!recordsById.has(record.record.id)) {
+      recordsById.set(record.record.id, record);
+    }
+  }
+  return Array.from(recordsById.values());
+}
+
+function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverRecord {
+  return {
+    id: registeredRecord.record.id,
+    kind: registeredRecord.record.kind,
+    title: registeredRecord.record.title,
+    // Never fall back to unsanitized record.href after failed sanitize.
+    href: registeredRecord.safeHref ?? '',
+    embedHref: registeredRecord.safeEmbedHref,
+    summary: registeredRecord.record.summary,
+    category: registeredRecord.record.category,
+    badgeLabel: kindLabelForRecord(registeredRecord.record),
+    actionAvailable: Boolean(registeredRecord.safeEmbedHref),
+  };
+}
+
+/**
+ * Re-resolve popover event records through the install registry and sealed
+ * allowlist. Event-detail embed URLs are never used for navigation.
+ */
+function resolveTrustedPopoverEmbed(
+  record: TermPopoverRecord,
+  context: Element,
+): TrustedEmbedTarget | undefined {
+  const registered = lookupRegisteredRecord(record.id, context);
+  if (!registered?.safeEmbedHref) {
+    return undefined;
+  }
+  const embedHref = trustedEmbedSrc(registered.safeEmbedHref);
+  if (!embedHref) {
+    return undefined;
+  }
+  return { embedHref };
+}
+
+function lookupRegisteredRecord(
+  recordId: string,
+  context: Element,
+): RegisteredTermRecord | undefined {
+  const widgetId = context.getAttribute(WIDGET_ID_ATTRIBUTE)
+    ?? context.closest(`[${WIDGET_ID_ATTRIBUTE}]`)?.getAttribute(WIDGET_ID_ATTRIBUTE)
+    ?? undefined;
+
+  if (widgetId) {
+    const byId = recordRegistry.get(registryKey(widgetId, recordId));
+    if (byId) {
+      return byId;
+    }
+  }
+
+  const contextKey = context.getAttribute(REGISTRY_KEY_ATTRIBUTE);
+  if (contextKey) {
+    const fromContext = recordRegistry.get(contextKey);
+    if (fromContext?.record.id === recordId) {
+      return fromContext;
+    }
+  }
+
+  // Unique global match only (multi-instance ambiguity → undefined).
+  const matches = Array.from(recordRegistry.entries())
+    .filter(([key]) => key.endsWith(`:${recordId}`))
+    .map(([, value]) => value);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLElement, popover: HTMLElement): void {
+  const trusted = resolveTrustedPopoverEmbed(record, popover);
+  if (!trusted) {
+    removeTermPopoverSurface(popover);
+    return;
+  }
+
+  const doc = popover.ownerDocument;
+  // Total take: always clears warm map; mismatch orphans are removed inside take.
+  let frame = takeWarmedEmbedFrame(popover, trusted, anchor);
+  if (!frame) {
+    frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+    if (!frame.loadTrusted(trusted.embedHref, {
+      returnFocus: anchor,
+    })) {
+      removeTermPopoverSurface(popover);
+      return;
+    }
+    copyOwnershipAttributes(popover, frame);
+    doc.body.append(frame);
+  }
+
+  // popover.remove skips close event — clear any residual warm ownership explicitly.
+  removeTermPopoverSurface(popover);
+}
+
+function removeTransientElements(): void {
+  removeMountedTermPopovers(document);
+  clearWarmedEmbedFrame(document);
+  document.querySelectorAll('dao-modal-frame').forEach((element) => {
+    removeModalFrameElement(element);
+  });
+}
+
+function removeTransientElementsForInstance(instanceId: string): void {
+  const warm = warmedEmbedFrames.get(document);
+  if (warm?.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+    clearWarmedEmbedFrame(document);
+  }
+
+  document.querySelectorAll('dao-term-popover, dao-modal-frame').forEach((element) => {
+    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) !== instanceId) {
+      return;
+    }
+    if (element.tagName.toLowerCase() === 'dao-modal-frame') {
+      removeModalFrameElement(element);
+      return;
+    }
+    removeTermPopoverSurface(element as HTMLElement);
+  });
+}
+
+function defaultTermIndexUrl(indexVersion: string, origin: string, hasExplicitOrigin: boolean): string {
+  if (hasExplicitOrigin) {
+    return `${origin}/scripts/prod/latest/term-index/${indexVersion}.json`;
+  }
+
+  const url = new URL(import.meta.url);
+  url.pathname = url.pathname.replace(
+    /\/daoyuan-term-widget(?:\.runtime)?(?:\.min)?\.js$/,
+    `/term-index/${indexVersion}.json`,
+  );
+  return url.href;
+}
+
+function copyOwnershipAttributes(source: Element, target: Element): void {
+  for (const attribute of [WIDGET_ID_ATTRIBUTE, REGISTRY_KEY_ATTRIBUTE]) {
+    const value = source.getAttribute(attribute);
+    if (value) {
+      target.setAttribute(attribute, value);
+    }
+  }
+}
+
+function sealTrustedEmbedOrigins(origins: ReadonlySet<string>): void {
+  // Admission decisions live in embed-origin-policy. This function only shares
+  // the resolved seal across module re-evaluation, HMR, and custom elements.
+  const liveState = getWidgetState();
+  for (const origin of origins) {
+    liveState.sealedTrustedEmbedOrigins.add(origin);
+  }
+}
+
+function getSealedTrustedEmbedOrigins(): ReadonlySet<string> {
+  return getWidgetState().sealedTrustedEmbedOrigins;
+}
+
+/** Fail-closed embed URL check against the sealed install allowlist. */
+function trustedEmbedSrc(value: string | undefined | null): string | undefined {
+  const sealed = getSealedTrustedEmbedOrigins();
+  if (sealed.size === 0) {
+    return undefined;
+  }
+  return sanitizeHttpUrl(value ?? undefined, { allowedOrigins: sealed });
+}
+
+function sanitizeRecordLink(
+  value: string | undefined,
+  origin: string,
+  canonicalOrigin: string,
+  allowedOrigins: ReadonlySet<string>,
+): string | undefined {
+  return sanitizeHttpUrl(rebaseCanonicalRecordUrl(value, origin, canonicalOrigin), { allowedOrigins });
+}
+
+function rebaseCanonicalRecordUrl(
+  value: string | undefined,
+  origin: string,
+  canonicalOrigin: string,
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const safeOrigin = sanitizeHttpUrl(origin);
+  const safeCanonicalOrigin = sanitizeHttpUrl(canonicalOrigin);
+  if (!safeOrigin || !safeCanonicalOrigin) {
+    return trimmed;
+  }
+
+  try {
+    const url = new URL(trimmed);
+    const targetOrigin = new URL(safeOrigin).origin;
+    const sourceOrigin = new URL(safeCanonicalOrigin).origin;
+    if (url.origin !== sourceOrigin || url.origin === targetOrigin) {
+      return trimmed;
+    }
+
+    return `${targetOrigin}${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+function sanitizeHttpUrl(
+  value: string | undefined,
+  options?: { allowedOrigins?: ReadonlySet<string> },
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return undefined;
+  }
+  if (options?.allowedOrigins && !options.allowedOrigins.has(url.origin)) {
+    return undefined;
+  }
+
+  return url.href;
+}
+
+function normalizeOrigin(origin: string): string {
+  return origin.replace(/\/+$/, '');
+}
+
+function originForUrl(url: string): string {
+  try {
+    return new URL(url, window.location.href).origin;
+  } catch {
+    return '';
+  }
+}
+
+function isEmbedCloseMessage(value: unknown): boolean {
+  return isEmbedMessageType(value, 'close');
+}
+
+function isEmbedReadyMessage(value: unknown): boolean {
+  return isEmbedMessageType(value, 'ready');
+}
+
+function isEmbedRouteChangeMessage(value: unknown): value is { payload: { path: string } } {
+  if (!isEmbedMessageType(value, 'route-change')) {
+    return false;
+  }
+
+  const message = value as { payload?: unknown };
+  return isRecord(message.payload) && typeof message.payload.path === 'string';
+}
+
+function isEmbedCloseSurfaceRoute(path: string): boolean {
+  return path === '/embed/not-found' || path === '/embed/error';
+}
+
+function isEmbedMessageType(value: unknown, type: 'close' | 'ready' | 'route-change'): boolean {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const message = value as { source?: unknown; version?: unknown; type?: unknown };
+  return message.source === EMBED_MESSAGE_SOURCE
+    && message.version === 1
+    && message.type === type;
+}
+
+function supportsWidgetRuntime(): boolean {
+  return typeof window !== 'undefined'
+    && typeof document !== 'undefined'
+    && typeof customElements !== 'undefined'
+    && typeof HTMLElement !== 'undefined'
+    && typeof ShadowRoot !== 'undefined'
+    && typeof MutationObserver !== 'undefined'
+    && typeof HTMLElement.prototype.attachShadow === 'function';
+}
+
+function resolveConfiguredDefaultVersion(): string {
+  if (!configuredDefaultVersion) {
+    throw new Error('DaoYuanTermWidget runtime is not configured.');
+  }
+  return configuredDefaultVersion;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    switch (char) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      case "'":
+        return '&#39;';
+      default:
+        return char;
+    }
+  });
+}
+
+function getWidgetState(): WidgetState {
+  const existingState = window[STATE_KEY];
+  if (existingState) {
+    // Migrate older state shapes (pre-sealed-allowlist) in place.
+    if (!existingState.sealedTrustedEmbedOrigins) {
+      existingState.sealedTrustedEmbedOrigins = new Set();
+    }
+    return existingState;
+  }
+
+  const nextState: WidgetState = {
+    instances: new Map(),
+    recordRegistry: new Map(),
+    nextInstanceId: 0,
+    sealedTrustedEmbedOrigins: new Set(),
+  };
+  window[STATE_KEY] = nextState;
+  return nextState;
+}
+
+defineElements();
+window.DaoYuanTermWidget = { install, autoInstall, uninstall };
+
+export {};

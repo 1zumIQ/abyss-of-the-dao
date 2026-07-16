@@ -1,0 +1,122 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "globalEnv": [
+    "CI",
+    "NODE_ENV",
+    "SOURCE_DATE_EPOCH",
+    "VERCEL_ENV"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": [
+        "DAOYUAN_ENABLE_AGENT_FRIENDLY",
+        "DAOYUAN_SCRIPTS_ZONE_ENABLED",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_LEGACY_ORIGINS",
+        "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
+        "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
+        "NEXT_PUBLIC_SITE_URL",
+        "PUBLIC_SITE_ORIGIN",
+        "SCRIPTS_ZONE_ORIGIN",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_URL",
+        "WORKSHOP_ZONE_ORIGIN"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "dist/**",
+        "generated/**",
+        "public/scripts/*/latest/**"
+      ]
+    },
+    "build:data": {
+      "dependsOn": ["^build"],
+      "outputs": ["generated/**"]
+    },
+    "build:script": {
+      "dependsOn": ["^build", "build:data"],
+      "env": [
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
+        "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
+        "NEXT_PUBLIC_SITE_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_URL"
+      ],
+      "outputs": ["public/scripts/*/latest/**"]
+    },
+    "dev": {
+      "cache": false,
+      "passThroughEnv": [
+        "DAOYUAN_ENABLE_AGENT_FRIENDLY",
+        "DAOYUAN_SCRIPTS_ZONE_ENABLED",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_LEGACY_ORIGINS",
+        "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
+        "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
+        "NEXT_PUBLIC_SITE_URL",
+        "PUBLIC_SITE_ORIGIN",
+        "SCRIPTS_ZONE_ORIGIN",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_URL",
+        "WORKSHOP_ZONE_ORIGIN"
+      ],
+      "persistent": true
+    },
+    "dev:vercel": {
+      "cache": false,
+      "passThroughEnv": [
+        "DAOYUAN_ENABLE_AGENT_FRIENDLY",
+        "DAOYUAN_SCRIPTS_ZONE_ENABLED",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_LEGACY_ORIGINS",
+        "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
+        "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
+        "NEXT_PUBLIC_SITE_URL",
+        "PUBLIC_SITE_ORIGIN",
+        "SCRIPTS_ZONE_ORIGIN",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "VERCEL_URL",
+        "WORKSHOP_ZONE_ORIGIN"
+      ],
+      "persistent": true
+    },
+    "lint": {},
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "test": {
+      "dependsOn": ["^typecheck"]
+    },
+    "validate:module-boundaries": {
+      "cache": false
+    },
+    "validate:runtime-env": {
+      "cache": false
+    },
+    "release:script:prod": {
+      "cache": false
+    },
+    "release:script:preview": {
+      "cache": false
+    },
+    "publish:script": {
+      "cache": false
+    },
+    "test:redis:provider": {
+      "cache": false
+    }
+  }
+}

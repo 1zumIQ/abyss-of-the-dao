@@ -1,12 +1,14 @@
 # ADR：以 Catalog、Auth 与 Platform 重组模块化单体
 
-> 状态：Accepted
+> 状态：Superseded（领域分层原则继续有效；package、build、Widget 与数据物理布局以 2026-07-16 ADR 为准）
 >
 > 日期：2026-07-15
 >
 > 稳定规范：[`../architecture/project-structure.md`](../architecture/project-structure.md)
 >
 > 实施记录：[`../archive/architecture/modular-monolith.md`](../archive/architecture/modular-monolith.md)
+>
+> 后续决策：[`2026-07-16-monorepo-turborepo-multi-zone.md`](./2026-07-16-monorepo-turborepo-multi-zone.md)
 
 ## Context
 

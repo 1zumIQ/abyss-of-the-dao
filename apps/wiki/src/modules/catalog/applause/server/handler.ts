@@ -1,0 +1,406 @@
+import 'server-only';
+
+import {
+  APPLAUSE_FEATURED_TOP_HEADER,
+  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
+  APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
+  APPLAUSE_SCHEMA_VERSION,
+  type ApplauseErrorCode,
+  type ApplauseFeaturedTopHeader,
+  type ApplauseRankingResponse,
+  type ApplauseWeeklyResponse,
+  type ApplauseWeeklySnapshot,
+} from '@daoyuan/catalog/applause/protocol';
+import { parseCanonicalIsoTimestamp } from '@daoyuan/catalog/applause/protocol';
+import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+import type { ApplauseEnvironment } from './config';
+import { BoundedExpiryCache } from './expiry-cache';
+import {
+  getApplauseRankingCacheTag,
+  getApplauseRankingSnapshotFreshUntilMs,
+} from './ranking-cache';
+import { evaluateApplauseWriteBrowserAttestation } from './browser-attestation';
+import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
+import {
+  applauseErrorResponse,
+  applausePostSuccessResponse,
+  applauseQuotaResponse,
+  applauseSuccessResponse,
+  getApplauseQuotaResponseMetadata,
+  getApplauseSuccessCachePolicy,
+} from './response';
+import type { ApplauseRuntimeServices } from './runtime';
+
+type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';
+type ApplauseMethodContract = 'write' | 'rankings';
+type FailureStage =
+  | 'config'
+  | 'read-store'
+  | 'write-limit'
+  | 'write-store';
+
+export type ApplauseFailureLog = {
+  event: 'applause_api_failure';
+  environment: ApplauseEnvironment | 'invalid';
+  route: ApplauseRouteName;
+  method: 'GET' | 'HEAD' | 'POST' | 'OTHER';
+  stage: FailureStage;
+  errorCode: Extract<ApplauseErrorCode, 'RATE_LIMITED' | 'SERVICE_UNAVAILABLE'>;
+};
+
+type HandlerDependencies = {
+  getRuntimeServices: () => ApplauseRuntimeServices;
+  now: () => Date;
+  random: () => number;
+  logFailure: (record: ApplauseFailureLog) => void;
+  monotonicNow: () => number;
+  allowServiceFailureLog: (record: ApplauseFailureLog) => boolean;
+};
+
+const defaultDependencies = {
+  getRuntimeServices: () => {
+    throw new Error('Applause runtime composition is not configured');
+  },
+  now: () => new Date(),
+  random: Math.random,
+  logFailure: (record) => console.error(JSON.stringify(record)),
+  monotonicNow: () => performance.now(),
+} satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
+
+type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklySnapshot;
+
+function rankingSnapshotResponse(
+  snapshot: ApplauseRankingSnapshot,
+  body: ApplauseRankingResponse | ApplauseWeeklyResponse,
+  responseAt: Date,
+  head: boolean,
+  environment: ApplauseEnvironment,
+  metadataHeaders?: HeadersInit,
+): Response {
+  const snapshotAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
+  const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
+  const responseAtMs = responseAt.getTime();
+  if (snapshotAtMs === null || freshUntilMs === null || !Number.isFinite(responseAtMs)) {
+    throw new Error('Invalid applause ranking snapshot cache metadata');
+  }
+  return applauseSuccessResponse(
+    body,
+    head,
+    getApplauseSuccessCachePolicy(snapshotAtMs, freshUntilMs, responseAtMs),
+    getApplauseRankingCacheTag(environment),
+    metadataHeaders,
+  );
+}
+
+function weeklySnapshotResponse(
+  snapshot: ApplauseWeeklySnapshot,
+  responseAt: Date,
+  head: boolean,
+  environment: ApplauseEnvironment,
+): Response {
+  const body: ApplauseWeeklyResponse = {
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
+    asOf: snapshot.asOf,
+    timezone: snapshot.timezone,
+    periods: snapshot.periods,
+    characters: snapshot.characters,
+    // Rolling compatibility: production clients currently require this body
+    // field. The versioned header lets the dual-read client ship first; body
+    // removal must happen in a later deployment after that client has aged in.
+    featuredTopByVersion: snapshot.featuredTopByVersion,
+  };
+  const featuredTopHeader: ApplauseFeaturedTopHeader = {
+    schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
+    asOf: snapshot.asOf,
+    featuredTopByVersion: snapshot.featuredTopByVersion,
+  };
+  return rankingSnapshotResponse(snapshot, body, responseAt, head, environment, {
+    [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify(featuredTopHeader),
+  });
+}
+
+function retryAfterSeconds(retryAfterMs: number): number {
+  return Math.min(
+    APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
+    Math.max(1, Math.ceil(retryAfterMs / 1000)),
+  );
+}
+
+/** Global fuse product ceiling (1-minute bucket) — distinct from source 172800s max. */
+const GLOBAL_FUSE_MAX_RETRY_AFTER_SECONDS = 60;
+
+function globalFuseRetryAfterSeconds(retryAfterMs: number): number {
+  return Math.min(
+    GLOBAL_FUSE_MAX_RETRY_AFTER_SECONDS,
+    Math.max(1, Math.ceil(retryAfterMs / 1000)),
+  );
+}
+
+function hasQueryParameters(request: Request): boolean {
+  return new URL(request.url).searchParams.size > 0;
+}
+
+function environmentFor(services: ApplauseRuntimeServices | undefined): ApplauseEnvironment | 'invalid' {
+  return services?.config.environment ?? 'invalid';
+}
+
+function logMethod(method: string): ApplauseFailureLog['method'] {
+  return method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'OTHER';
+}
+
+function report(
+  deps: HandlerDependencies,
+  services: ApplauseRuntimeServices | undefined,
+  route: ApplauseRouteName,
+  method: string,
+  stage: FailureStage,
+  errorCode: ApplauseFailureLog['errorCode'],
+): void {
+  if (errorCode === 'RATE_LIMITED' && deps.random() >= 0.01) return;
+  const record: ApplauseFailureLog = {
+    event: 'applause_api_failure',
+    environment: environmentFor(services),
+    route,
+    method: logMethod(method),
+    stage,
+    errorCode,
+  };
+  if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
+  deps.logFailure(record);
+}
+
+function serviceUnavailable(
+  deps: HandlerDependencies,
+  services: ApplauseRuntimeServices | undefined,
+  route: ApplauseRouteName,
+  method: string,
+  stage: FailureStage,
+  head = false,
+): Response {
+  report(deps, services, route, method, stage, 'SERVICE_UNAVAILABLE');
+  return applauseErrorResponse({
+    status: 503,
+    code: 'SERVICE_UNAVAILABLE',
+    retryAfterSeconds: 60,
+    head,
+  });
+}
+
+function getServices(
+  deps: HandlerDependencies,
+  route: ApplauseRouteName,
+  method: string,
+  head: boolean,
+): ApplauseRuntimeServices | Response {
+  try {
+    return deps.getRuntimeServices();
+  } catch {
+    return serviceUnavailable(deps, undefined, route, method, 'config', head);
+  }
+}
+
+export function createApplauseHandlers(overrides: Partial<HandlerDependencies> = {}) {
+  const serviceFailureLogs = new BoundedExpiryCache(128);
+  const deps: HandlerDependencies = {
+    ...defaultDependencies,
+    allowServiceFailureLog(record) {
+      const nowMono = (overrides.monotonicNow ?? defaultDependencies.monotonicNow)();
+      const key = [record.environment, record.route, record.method, record.stage].join(':');
+      if (serviceFailureLogs.get(key, nowMono) !== undefined) return false;
+      serviceFailureLogs.set(key, nowMono + 30_000, nowMono);
+      return true;
+    },
+    ...overrides,
+  };
+
+  async function requireAccount(
+    services: ApplauseRuntimeServices,
+    route: Extract<ApplauseRouteName, 'quota' | 'write'>,
+    request: Request,
+    head = false,
+  ): Promise<{ ok: true; identifier: string } | { ok: false; response: Response }> {
+    try {
+      const account = await services.authenticateAccount(request);
+      return account
+        ? { ok: true, identifier: account.identifier }
+        : {
+            ok: false,
+            response: applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }),
+          };
+    } catch {
+      return {
+        ok: false,
+        response: serviceUnavailable(deps, services, route, request.method, 'config', head),
+      };
+    }
+  }
+
+  async function weeklyGet(request: Request, head = false): Promise<Response> {
+    const route = 'weekly-rankings' as const;
+    if (hasQueryParameters(request)) {
+      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
+    }
+    const resolved = getServices(deps, route, request.method, head);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
+
+    const asOf = deps.now();
+    if (!Number.isFinite(asOf.getTime())) {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    }
+    const periods = getBeijingPeriods(asOf);
+    try {
+      const snapshot = await services.rankingSnapshots.readWeekly(asOf);
+      if (snapshot.periods.week !== periods.week) {
+        throw new Error('Applause weekly snapshot period mismatch');
+      }
+      return weeklySnapshotResponse(snapshot, deps.now(), head, services.config.environment);
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    }
+  }
+
+  async function rankingsGet(request: Request, head = false): Promise<Response> {
+    const route = 'rankings' as const;
+    if (hasQueryParameters(request)) {
+      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
+    }
+    const resolved = getServices(deps, route, request.method, head);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
+
+    const asOf = deps.now();
+    if (!Number.isFinite(asOf.getTime())) {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    }
+    const periods = getBeijingPeriods(asOf);
+    try {
+      const snapshot = await services.rankingSnapshots.readFull(asOf);
+      if (
+        snapshot.periods.day !== periods.day
+        || snapshot.periods.week !== periods.week
+        || snapshot.periods.month !== periods.month
+        || snapshot.periods.year !== periods.year
+      ) {
+        throw new Error('Applause ranking snapshot period mismatch');
+      }
+      return rankingSnapshotResponse(
+        snapshot,
+        snapshot,
+        deps.now(),
+        head,
+        services.config.environment,
+      );
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    }
+  }
+
+  async function quotaGet(request: Request, head = false): Promise<Response> {
+    const route = 'quota' as const;
+    const parsedRequest = parseApplauseQuotaRequest(request);
+    if (!parsedRequest.ok) {
+      return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
+    }
+    const resolved = getServices(deps, route, request.method, head);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
+    const account = await requireAccount(services, route, request, head);
+    if (!account.ok) return account.response;
+    try {
+      const quota = await services.repository.readQuota(
+        account.identifier,
+        parsedRequest.characterId,
+      );
+      return applauseQuotaResponse(quota);
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
+    }
+  }
+
+  async function post(request: Request): Promise<Response> {
+    const route = 'write' as const;
+    // Browser attestation before body read / Redis: reject cross-origin and
+    // header-less scripts without spending parse or Upstash budget.
+    if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+      return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
+    }
+    const resolved = getServices(deps, route, request.method, false);
+    if (resolved instanceof Response) return resolved;
+    const services = resolved;
+    const account = await requireAccount(services, route, request);
+    if (!account.ok) return account.response;
+    const appliedAt = deps.now();
+    const parsed = await parseApplausePostRequest(request);
+    if (!parsed.ok) {
+      return applauseErrorResponse({ status: parsed.status, code: parsed.code });
+    }
+    if (!Number.isFinite(appliedAt.getTime())) {
+      return serviceUnavailable(deps, services, route, request.method, 'write-store');
+    }
+
+    const source = services.identifySource(request.headers.get('x-vercel-forwarded-for'));
+    const periods = getBeijingPeriods(appliedAt);
+    try {
+      const result = await services.repository.apply(parsed.value.increments, periods, {
+        sourceIdentifier: source.identifier,
+        sourceUnknown: source.unknown,
+        accountIdentifier: account.identifier,
+      });
+      if (result.kind === 'global-rate-limited') {
+        // Keep 503 to hide the global fuse, but plumb the real minute-bucket
+        // remaining time (product ceiling 60s) so clients need not wait a full
+        // minute when the fuse resets sooner.
+        const seconds = globalFuseRetryAfterSeconds(result.retryAfterMs);
+        report(deps, services, route, request.method, 'write-limit', 'SERVICE_UNAVAILABLE');
+        return applauseErrorResponse({
+          status: 503,
+          code: 'SERVICE_UNAVAILABLE',
+          retryAfterSeconds: seconds,
+        });
+      }
+      if (result.kind === 'source-rate-limited') {
+        const seconds = retryAfterSeconds(result.retryAfterMs);
+        report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
+        return applauseErrorResponse({
+          status: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: seconds,
+        });
+      }
+      if (result.kind === 'quota-rate-limited') {
+        const { resetAfterSeconds } = getApplauseQuotaResponseMetadata(result.quota);
+        report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
+        return applauseErrorResponse({
+          status: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: resetAfterSeconds,
+          quota: result.quota,
+        });
+      }
+      return applausePostSuccessResponse({
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        appliedAt: appliedAt.toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods,
+        applied: result.applied,
+      }, result.quota);
+    } catch {
+      return serviceUnavailable(deps, services, route, request.method, 'write-store');
+    }
+  }
+
+  return { weeklyGet, rankingsGet, quotaGet, post };
+}
+
+export function applauseMethodNotAllowed(
+  contract: ApplauseMethodContract,
+  method: string,
+): Response {
+  return applauseErrorResponse({
+    status: 405,
+    code: 'METHOD_NOT_ALLOWED',
+    allow: contract === 'write' ? 'POST' : 'GET, HEAD',
+    head: method === 'HEAD',
+  });
+}
