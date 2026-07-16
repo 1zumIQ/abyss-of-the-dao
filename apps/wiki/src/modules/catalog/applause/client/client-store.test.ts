@@ -368,6 +368,62 @@ describe('ApplauseStore', () => {
     });
   });
 
+  it.each(['quota-first', 'weekly-first'] as const)(
+    'publishes weekly authority when exhausted quota settles the optimistic click (%s)',
+    async (settlementOrder) => {
+      const env = new FakeClientEnvironment();
+      const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+      let resolveQuota: ((response: Response) => void) | undefined;
+      let resolveWeekly: ((response: Response) => void) | undefined;
+      env.fetchMock.mockImplementation(async (input, init) => {
+        if (isQuotaRequest(input)) {
+          return new Promise<Response>((resolve) => { resolveQuota = resolve; });
+        }
+        if (init?.method === 'POST') throw new Error('Exhausted quota must not post');
+        return new Promise<Response>((resolve) => { resolveWeekly = resolve; });
+      });
+      const store = authenticatedStore(env.value);
+      const weeklyRequest = store.ensureWeeklyRanking();
+
+      expect(store.applaud(character.characterId)).toBe(true);
+      expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+        confirmedWeek: undefined,
+        optimisticDelta: 1,
+      });
+
+      if (settlementOrder === 'quota-first') {
+        resolveQuota?.(quotaResponse(env.wall, 0, character.characterId, 0));
+        await env.flush();
+        expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+          confirmedWeek: undefined,
+          optimisticDelta: 0,
+          quotaExhausted: true,
+        });
+        resolveWeekly?.(weeklyResponse(150, new Date(env.wall).toISOString()));
+        await weeklyRequest;
+      } else {
+        resolveWeekly?.(weeklyResponse(150, new Date(env.wall).toISOString()));
+        await weeklyRequest;
+        expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+          confirmedWeek: undefined,
+          optimisticDelta: 1,
+          readState: 'ready',
+        });
+        resolveQuota?.(quotaResponse(env.wall, 0, character.characterId, 0));
+        await env.flush();
+      }
+
+      expect(store.getWeeklyRankingSnapshot()).toMatchObject({ state: 'ready' });
+      expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
+        confirmedWeek: 150,
+        displayWeek: 150,
+        optimisticDelta: 0,
+        readState: 'ready',
+      });
+      expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    },
+  );
+
   it('coalesces clicks spaced below the 1s idle window', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);

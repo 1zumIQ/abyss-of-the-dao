@@ -118,7 +118,7 @@ type CharacterEntry = {
   pending: number;
   inFlight: number;
   revision: number;
-  candidate?: ApplausePeriodAuthority;
+  deferredWeek?: ApplausePeriodAuthority;
   readState: ApplauseReadState;
   statsTotal?: ApplauseAuthority;
   periods: Partial<Record<ApplausePeriodKey, ApplausePeriodAuthority>>;
@@ -1059,16 +1059,24 @@ export class ApplauseStore implements ApplauseStorePort {
     const quotaChanged = this.quotaPending > 0 || this.quotaInFlight > 0;
     this.quotaPending = 0;
     this.quotaInFlight = 0;
+    const affectedCharacters = new Set<number>();
+    for (const [characterId, entry] of this.entries) {
+      if (entry.pending > 0 || entry.inFlight > 0 || entry.deferredWeek) {
+        affectedCharacters.add(characterId);
+      }
+    }
+    for (const session of this.longPressSessions.values()) {
+      if (session.held > 0) affectedCharacters.add(session.characterId);
+    }
     this.longPressSessions.clear();
     this.activeLongPressId = undefined;
     this.singleCharacterBatch = undefined;
     this.immediateDrainRequested = false;
-    for (const [characterId, entry] of this.entries) {
-      if (entry.pending === 0 && entry.inFlight === 0) continue;
-      entry.pending = 0;
-      entry.inFlight = 0;
-      this.applyCandidateIfReady(entry);
-      this.notifyCharacter(characterId);
+    for (const characterId of affectedCharacters) {
+      this.transitionCharacter(characterId, (current) => {
+        current.pending = 0;
+        current.inFlight = 0;
+      });
     }
     // Intentionally leave networkWriteOutstanding: a live fetch must still
     // occupy the single-flight slot until it settles (spec: at most one POST).
@@ -1200,10 +1208,10 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
-  private storeCandidate(entry: CharacterEntry, authority: ApplausePeriodAuthority): void {
-    const current = entry.candidate;
+  private mergeDeferredWeek(entry: CharacterEntry, authority: ApplausePeriodAuthority): void {
+    const current = entry.deferredWeek;
     if (!current) {
-      entry.candidate = { ...authority };
+      entry.deferredWeek = { ...authority };
       return;
     }
     if (current.periodId === authority.periodId) {
@@ -1214,14 +1222,35 @@ export class ApplauseStore implements ApplauseStorePort {
         current.boundaryDeadlineMono = authority.boundaryDeadlineMono;
       }
     } else if (authority.authorityAtMs > current.authorityAtMs) {
-      entry.candidate = { ...authority };
+      entry.deferredWeek = { ...authority };
     }
   }
 
-  private applyCandidateIfReady(entry: CharacterEntry): void {
-    if (!entry.candidate || entry.pending > 0 || entry.inFlight > 0) return;
-    this.mergeButtonAuthority(entry, entry.candidate);
-    entry.candidate = undefined;
+  private hasOptimisticWork(characterId: number, entry: CharacterEntry): boolean {
+    return entry.pending > 0
+      || entry.inFlight > 0
+      || this.heldLongPressForCharacter(characterId) > 0;
+  }
+
+  private promoteDeferredWeekIfSettled(characterId: number, entry: CharacterEntry): void {
+    if (!entry.deferredWeek || this.hasOptimisticWork(characterId, entry)) return;
+    this.mergeButtonAuthority(entry, entry.deferredWeek);
+    entry.deferredWeek = undefined;
+  }
+
+  /**
+   * Commits one character-state transition, then restores the invariant that
+   * deferred server authority becomes visible as soon as local work settles.
+   * Optimistic counters and long-press state must change through this boundary.
+   */
+  private transitionCharacter(
+    characterId: number,
+    transition: (entry: CharacterEntry) => void,
+  ): void {
+    const entry = this.entry(characterId);
+    transition(entry);
+    this.promoteDeferredWeekIfSettled(characterId, entry);
+    this.notifyCharacter(characterId);
   }
 
   private applyGetWeek(
@@ -1231,7 +1260,6 @@ export class ApplauseStore implements ApplauseStorePort {
     freshness: Freshness,
     revisionAtStart: number,
   ): void {
-    const entry = this.entry(characterId);
     const authority = {
       value: week,
       periodId: weekId,
@@ -1239,13 +1267,14 @@ export class ApplauseStore implements ApplauseStorePort {
       deadlineMono: freshness.periodDeadlinesMono.week,
       boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
     };
-    if (entry.revision !== revisionAtStart || entry.pending > 0 || entry.inFlight > 0) {
-      this.storeCandidate(entry, authority);
-    } else {
-      this.mergeButtonAuthority(entry, authority);
-    }
-    entry.readState = 'ready';
-    this.notifyCharacter(characterId);
+    this.transitionCharacter(characterId, (entry) => {
+      if (entry.revision !== revisionAtStart || this.hasOptimisticWork(characterId, entry)) {
+        this.mergeDeferredWeek(entry, authority);
+      } else {
+        this.mergeButtonAuthority(entry, authority);
+      }
+      entry.readState = 'ready';
+    });
   }
 
   private async activeFetch(
@@ -1663,7 +1692,7 @@ export class ApplauseStore implements ApplauseStorePort {
     const now = this.env.monoNow();
     const deadlines = [
       ...Array.from(this.entries.values(), (entry) => entry.buttonWeek?.boundaryDeadlineMono),
-      ...Array.from(this.entries.values(), (entry) => entry.candidate?.boundaryDeadlineMono),
+      ...Array.from(this.entries.values(), (entry) => entry.deferredWeek?.boundaryDeadlineMono),
       this.weeklyRankingSnapshot.boundaryDeadlineMono,
     ].filter((deadline): deadline is number => typeof deadline === 'number' && deadline > now);
     if (deadlines.length === 0) return;
@@ -1685,8 +1714,8 @@ export class ApplauseStore implements ApplauseStorePort {
         buttonExpired = true;
         changed = true;
       }
-      if (entry.candidate && entry.candidate.boundaryDeadlineMono <= now) {
-        entry.candidate = undefined;
+      if (entry.deferredWeek && entry.deferredWeek.boundaryDeadlineMono <= now) {
+        entry.deferredWeek = undefined;
       }
       if (changed) this.notifyCharacter(characterId);
     }
@@ -2161,20 +2190,20 @@ export class ApplauseStore implements ApplauseStorePort {
 
   applaud = (characterId: number): boolean => {
     if (!this.canWriteCharacter(characterId)) return false;
-    const entry = this.entry(characterId);
     const current = this.projectedCharacterCount(characterId);
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
       this.emitNotice('点赞失败');
       return false;
     }
     void this.prefetchQuota(characterId);
-    entry.pending += 1;
-    this.quotaPending += 1;
-    entry.revision += 1;
+    this.transitionCharacter(characterId, (entry) => {
+      entry.pending += 1;
+      entry.revision += 1;
+      this.quotaPending += 1;
+    });
     const now = this.env.monoNow();
     this.firstPendingMono ??= now;
     this.lastClickMono = now;
-    this.notifyCharacter(characterId);
     this.notifyQuota();
     if (this.batchLimitReached()) {
       this.clearSchedulerTimers();
@@ -2232,10 +2261,11 @@ export class ApplauseStore implements ApplauseStorePort {
     count: number,
   ): void {
     if (count <= 0 || count > session.held) return;
-    const entry = this.entry(session.characterId);
-    session.held -= count;
-    session.committed += count;
-    entry.pending += count;
+    this.transitionCharacter(session.characterId, (entry) => {
+      session.held -= count;
+      session.committed += count;
+      entry.pending += count;
+    });
     const now = this.env.monoNow();
     this.firstPendingMono ??= now;
     this.lastClickMono = now;
@@ -2258,15 +2288,17 @@ export class ApplauseStore implements ApplauseStorePort {
     let discarded = 0;
     for (const [sessionId, session] of this.longPressSessions) {
       if (!predicate(session)) continue;
-      discarded += session.held;
-      session.generated -= session.held;
-      session.held = 0;
-      this.longPressSessions.delete(sessionId);
-      if (this.activeLongPressId === sessionId) this.activeLongPressId = undefined;
-      this.notifyCharacter(session.characterId);
+      const held = session.held;
+      discarded += held;
+      this.quotaPending = Math.max(0, this.quotaPending - held);
+      this.transitionCharacter(session.characterId, () => {
+        session.generated -= held;
+        session.held = 0;
+        this.longPressSessions.delete(sessionId);
+        if (this.activeLongPressId === sessionId) this.activeLongPressId = undefined;
+      });
     }
     if (discarded > 0) {
-      this.quotaPending = Math.max(0, this.quotaPending - discarded);
       this.notifyQuota();
     }
   }
@@ -2322,7 +2354,6 @@ export class ApplauseStore implements ApplauseStorePort {
     ) {
       return this.longPressUpdate(session);
     }
-    const entry = this.entry(session.characterId);
     const current = this.projectedCharacterCount(session.characterId);
     const safeRoom = Number.MAX_SAFE_INTEGER - current;
     const gestureRoom = session.limit - session.generated;
@@ -2331,11 +2362,12 @@ export class ApplauseStore implements ApplauseStorePort {
       if (safeRoom <= 0) this.emitNotice('点赞失败');
       return this.longPressUpdate(session);
     }
-    session.generated += accepted;
-    session.held += accepted;
-    this.quotaPending += accepted;
-    entry.revision += 1;
-    this.notifyCharacter(session.characterId);
+    this.transitionCharacter(session.characterId, (entry) => {
+      session.generated += accepted;
+      session.held += accepted;
+      entry.revision += 1;
+      this.quotaPending += accepted;
+    });
     this.notifyQuota();
     if (session.quotaGate !== 'pending') this.advanceLongPressSessions();
     return this.longPressUpdate(session, accepted);
@@ -2385,12 +2417,12 @@ export class ApplauseStore implements ApplauseStorePort {
     const removed = Math.min(excess, session.held);
     session.limit = Math.max(session.committed, nextLimit);
     if (removed > 0) {
-      session.held -= removed;
-      session.generated -= removed;
-      this.quotaPending = Math.max(0, this.quotaPending - removed);
-      const entry = this.entry(session.characterId);
-      entry.revision += 1;
-      this.notifyCharacter(session.characterId);
+      this.transitionCharacter(session.characterId, (current) => {
+        session.held -= removed;
+        session.generated -= removed;
+        current.revision += 1;
+        this.quotaPending = Math.max(0, this.quotaPending - removed);
+      });
       this.notifyQuota();
     }
     return this.longPressUpdate(session);
@@ -2422,10 +2454,11 @@ export class ApplauseStore implements ApplauseStorePort {
     if (this.activeLongPressId === sessionId) this.activeLongPressId = undefined;
     this.longPressSessions.delete(session.id);
     if (session.held > 0) {
-      this.quotaPending = Math.max(0, this.quotaPending - session.held);
-      const entry = this.entry(session.characterId);
-      entry.revision += 1;
-      this.notifyCharacter(session.characterId);
+      const held = session.held;
+      this.transitionCharacter(session.characterId, (entry) => {
+        entry.revision += 1;
+        this.quotaPending = Math.max(0, this.quotaPending - held);
+      });
       this.notifyQuota();
     }
     this.scheduleDrain();
@@ -2493,14 +2526,15 @@ export class ApplauseStore implements ApplauseStorePort {
         this.singleCharacterBatch = undefined;
         return null;
       }
-      entry.pending -= delta;
-      entry.inFlight += delta;
-      this.quotaPending = Math.max(0, this.quotaPending - delta);
-      this.quotaInFlight += delta;
+      this.transitionCharacter(singleCharacterBatch.characterId, (current) => {
+        current.pending -= delta;
+        current.inFlight += delta;
+        this.quotaPending = Math.max(0, this.quotaPending - delta);
+        this.quotaInFlight += delta;
+      });
       this.singleCharacterBatch = singleCharacterBatch.delta === delta
         ? undefined
         : { ...singleCharacterBatch, delta: singleCharacterBatch.delta - delta };
-      this.notifyCharacter(singleCharacterBatch.characterId);
       this.notifyQuota();
       this.cursorAfterId = singleCharacterBatch.characterId;
       return {
@@ -2529,16 +2563,17 @@ export class ApplauseStore implements ApplauseStorePort {
         APPLAUSE_MAX_BATCH_DELTA - total,
       );
       if (delta <= 0) continue;
-      entry.pending -= delta;
-      entry.inFlight += delta;
+      this.transitionCharacter(characterId, (current) => {
+        current.pending -= delta;
+        current.inFlight += delta;
+        this.quotaPending = Math.max(0, this.quotaPending - delta);
+        this.quotaInFlight += delta;
+      });
       increments.push({ characterId, delta });
       total += delta;
       lastVisitedId = characterId;
-      this.notifyCharacter(characterId);
     }
     if (increments.length === 0) return null;
-    this.quotaPending = Math.max(0, this.quotaPending - total);
-    this.quotaInFlight += total;
     this.notifyQuota();
     this.cursorAfterId = lastVisitedId;
     return { increments, generation: this.networkGeneration, sessionKey };
@@ -2561,10 +2596,9 @@ export class ApplauseStore implements ApplauseStorePort {
     const total = batch.increments.reduce((sum, increment) => sum + increment.delta, 0);
     this.quotaInFlight = Math.max(0, this.quotaInFlight - total);
     for (const increment of batch.increments) {
-      const entry = this.entry(increment.characterId);
-      entry.inFlight = Math.max(0, entry.inFlight - increment.delta);
-      this.applyCandidateIfReady(entry);
-      this.notifyCharacter(increment.characterId);
+      this.transitionCharacter(increment.characterId, (entry) => {
+        entry.inFlight = Math.max(0, entry.inFlight - increment.delta);
+      });
     }
     this.notifyQuota();
   }
@@ -2594,23 +2628,22 @@ export class ApplauseStore implements ApplauseStorePort {
       this.notifyQuota();
     }
     for (const applied of response.applied) {
-      const entry = this.entry(applied.characterId);
-      if (ownsInFlight) {
-        entry.inFlight = Math.max(0, entry.inFlight - applied.delta);
-      }
-      this.mergeButtonAuthority(entry, {
-        value: applied.counts.week,
-        periodId: response.periods.week,
-        authorityAtMs: freshness.authorityAtMs,
-        deadlineMono: freshness.periodDeadlinesMono.week,
-        boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
+      this.transitionCharacter(applied.characterId, (entry) => {
+        if (ownsInFlight) {
+          entry.inFlight = Math.max(0, entry.inFlight - applied.delta);
+        }
+        this.mergeButtonAuthority(entry, {
+          value: applied.counts.week,
+          periodId: response.periods.week,
+          authorityAtMs: freshness.authorityAtMs,
+          deadlineMono: freshness.periodDeadlinesMono.week,
+          boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
+        });
+        this.mergeStats(entry, response.periods, applied.counts, freshness);
+        if (entry.deferredWeek && entry.deferredWeek.authorityAtMs <= freshness.authorityAtMs) {
+          entry.deferredWeek = undefined;
+        }
       });
-      this.mergeStats(entry, response.periods, applied.counts, freshness);
-      if (entry.candidate && entry.candidate.authorityAtMs <= freshness.authorityAtMs) {
-        entry.candidate = undefined;
-      }
-      this.applyCandidateIfReady(entry);
-      this.notifyCharacter(applied.characterId);
     }
     this.patchWeeklyRankingFromPost(response.periods.week, response.applied, freshness);
     this.patchFullRankingFromPost(response.periods, response.applied, freshness);
@@ -2763,21 +2796,24 @@ export class ApplauseStore implements ApplauseStorePort {
     for (const [entryCharacterId, entry] of this.entries) {
       if (characterId !== undefined && entryCharacterId !== characterId) continue;
       if (entry.pending === 0) continue;
-      discarded += entry.pending;
-      entry.pending = 0;
-      this.applyCandidateIfReady(entry);
-      this.notifyCharacter(entryCharacterId);
+      const pending = entry.pending;
+      discarded += pending;
+      this.quotaPending = Math.max(0, this.quotaPending - pending);
+      this.transitionCharacter(entryCharacterId, (current) => {
+        current.pending = 0;
+      });
     }
     for (const [sessionId, session] of this.longPressSessions) {
       if (characterId !== undefined && session.characterId !== characterId) continue;
-      if (session.held > 0) {
-        discarded += session.held;
-        session.generated -= session.held;
+      const held = session.held;
+      discarded += held;
+      this.quotaPending = Math.max(0, this.quotaPending - held);
+      this.transitionCharacter(session.characterId, () => {
+        session.generated -= held;
         session.held = 0;
-        this.notifyCharacter(session.characterId);
-      }
-      this.longPressSessions.delete(sessionId);
-      if (this.activeLongPressId === sessionId) this.activeLongPressId = undefined;
+        this.longPressSessions.delete(sessionId);
+        if (this.activeLongPressId === sessionId) this.activeLongPressId = undefined;
+      });
     }
     if (characterId === undefined) {
       this.longPressSessions.clear();
@@ -2792,7 +2828,6 @@ export class ApplauseStore implements ApplauseStorePort {
       this.lastClickMono = undefined;
     }
     if (discarded > 0) {
-      this.quotaPending = Math.max(0, this.quotaPending - discarded);
       this.notifyQuota();
     }
   }
