@@ -1,0 +1,134 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ToastProvider } from '@/shared/ui';
+import ShareModalPage from './page';
+import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+
+const replaceMock = jest.fn();
+const backMock = jest.fn();
+const pushMock = jest.fn();
+const mockResolveCachedDirectShareLanding = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: pushMock, replace: replaceMock, back: backMock }),
+  usePathname: jest.fn(() => window.location.pathname),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+jest.mock('@/modules/catalog/sharing/server', () => {
+  const actual = jest.requireActual('@/modules/catalog/sharing/server');
+  return {
+    ...actual,
+    resolveCachedDirectShareLanding: (...args: unknown[]) => mockResolveCachedDirectShareLanding(...args),
+  };
+});
+
+const readyResult = {
+  kind: 'ready',
+  source: 'direct',
+  backgroundVersion: 'v51',
+  modalClosePath: '/v51',
+  title: '林若悠 的角色设定片段 - 《道渊》人物小全',
+  ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2',
+  version: 'v49',
+  character: { name: '林若悠' },
+  shareLanding: {
+    name: '林若悠',
+    version: 'v49',
+    rev: 2,
+    message: '这段很关键',
+    fragment: '功法/能力：空明幻体',
+  },
+} as ReadyShareLanding;
+
+function renderShareModal(node: React.ReactNode) {
+  return render(
+    <ToastProvider>
+      <NuqsAdapter>
+        <UserPreferencesProvider initialVersion="v51">
+          <ModalInteractionProvider>
+            {node}
+          </ModalInteractionProvider>
+        </UserPreferencesProvider>
+      </NuqsAdapter>
+    </ToastProvider>,
+  );
+}
+
+async function waitForPreferenceHydration() {
+  await waitFor(() => {
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+  });
+}
+
+describe('/@modal/share page', () => {
+  beforeEach(() => {
+    replaceMock.mockClear();
+    backMock.mockClear();
+    pushMock.mockClear();
+    mockResolveCachedDirectShareLanding.mockReset();
+    window.history.replaceState({}, '', '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49');
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it('renders the direct share modal and closes back to the clean gallery path', async () => {
+    const user = userEvent.setup();
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
+
+    renderShareModal(await ShareModalPage({
+      searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+    }));
+    await waitForPreferenceHydration();
+
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '关闭详情' }));
+
+    expect(replaceMock).toHaveBeenCalledWith('/v51');
+    expect(backMock).not.toHaveBeenCalled();
+  });
+
+  it('renders nothing for terminal non-ready share states', async () => {
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce({
+      kind: 'expired',
+      backgroundVersion: 'v51',
+      modalClosePath: '/v51',
+      toastMessage: '分享链接已过期',
+      title: '分享已过期 - 《道渊》人物小全',
+      description: '这条分享链接已过期，点击进入《道渊》人物小全首页。',
+      ogImagePath: '/api/og?expired=1',
+    } satisfies ShareLandingResult);
+
+    const { container } = renderShareModal(await ShareModalPage({
+      searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
+    }));
+    await waitForPreferenceHydration();
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders the direct-share modal with the dataset image aspect without runtime probing', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
+
+    try {
+      renderShareModal(await ShareModalPage({
+        searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+      }));
+      await waitForPreferenceHydration();
+
+      const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+      expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');
+      expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).not.toBe('1.499');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+});

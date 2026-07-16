@@ -1,0 +1,130 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from '@jest/globals';
+
+type PackageJson = { scripts?: Record<string, string> };
+type VercelJson = { buildCommand?: string };
+type TurboTask = {
+  cache?: boolean;
+  env?: string[];
+  outputs?: string[];
+  passThroughEnv?: string[];
+  persistent?: boolean;
+};
+type TurboConfig = { tasks?: Record<string, TurboTask> };
+
+const root = process.cwd();
+const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as PackageJson;
+const catalogDataPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/catalog-data/package.json'), 'utf8'),
+) as PackageJson;
+const wikiPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/wiki/package.json'), 'utf8'),
+) as PackageJson;
+const workshopPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/workshop/package.json'), 'utf8'),
+) as PackageJson;
+const scriptsPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/scripts/package.json'), 'utf8'),
+) as PackageJson;
+const turboConfig = JSON.parse(readFileSync(resolve(root, 'turbo.json'), 'utf8')) as TurboConfig;
+const wikiVercelJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
+) as VercelJson;
+
+describe('monorepo package scripts', () => {
+  it('preserves the public Widget and Catalog command names through workspace owners', () => {
+    expect(packageJson.scripts?.['build:data']).toContain('@daoyuan/catalog-data');
+    expect(packageJson.scripts?.['build:script']).toBe('pnpm --filter @daoyuan/scripts build:script');
+    expect(packageJson.scripts?.['publish:script']).toBe('pnpm --filter @daoyuan/scripts publish:script');
+    expect(packageJson.scripts?.['release:script:prod']).toBe(
+      'pnpm --filter @daoyuan/scripts release:script:prod',
+    );
+    expect(packageJson.scripts?.['generate:redis-scripts']).toBe(
+      'pnpm --filter @daoyuan/wiki generate:redis-scripts',
+    );
+    expect(packageJson.scripts?.['validate:catalog-versions']).toContain('@daoyuan/catalog-data');
+  });
+
+  it('exposes all-zone and zone-specific local development commands', () => {
+    expect(packageJson.scripts?.dev).toContain('turbo run dev:vercel');
+    expect(packageJson.scripts?.['dev:wiki']).toContain('@daoyuan/wiki dev:vercel');
+    expect(packageJson.scripts?.['dev:workshop']).toContain('@daoyuan/workshop dev:vercel');
+    expect(packageJson.scripts?.['dev:scripts']).toContain('@daoyuan/scripts dev:vercel');
+
+    for (const appPackage of [wikiPackageJson, workshopPackageJson, scriptsPackageJson]) {
+      expect(appPackage.scripts?.dev).toContain('next dev');
+      expect(appPackage.scripts?.dev).not.toContain('vercel dev');
+      expect(appPackage.scripts?.['dev:vercel']).toContain('vercel dev');
+    }
+    expect(scriptsPackageJson.scripts?.['predev:vercel']).toBe('pnpm build:test-assets');
+    expect(turboConfig.tasks?.['dev:vercel']).toMatchObject({ cache: false, persistent: true });
+  });
+
+  it('models build and development environment inputs in Turbo strict mode', () => {
+    const requiredEnvironment = [
+      'DAOYUAN_ENABLE_AGENT_FRIENDLY',
+      'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+      'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+      'NEXT_PUBLIC_CANONICAL_ORIGIN',
+      'NEXT_PUBLIC_LEGACY_ORIGINS',
+      'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
+      'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
+      'NEXT_PUBLIC_SITE_URL',
+      'PUBLIC_SITE_ORIGIN',
+      'SCRIPTS_ZONE_ORIGIN',
+      'VERCEL_BRANCH_URL',
+      'VERCEL_PROJECT_PRODUCTION_URL',
+      'VERCEL_URL',
+      'WORKSHOP_ZONE_ORIGIN',
+    ];
+
+    expect(turboConfig.tasks?.build?.env).toEqual(expect.arrayContaining(requiredEnvironment));
+    expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
+      'NEXT_PUBLIC_CANONICAL_ORIGIN',
+      'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
+      'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
+      'NEXT_PUBLIC_SITE_URL',
+      'VERCEL_BRANCH_URL',
+      'VERCEL_URL',
+    ]));
+    for (const taskName of ['dev', 'dev:vercel']) {
+      expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
+        expect.arrayContaining(requiredEnvironment),
+      );
+      expect(turboConfig.tasks?.[taskName]?.env).toBeUndefined();
+    }
+  });
+
+  it('caches generated Scripts assets and always reruns the whole-repo boundary gate', () => {
+    expect(turboConfig.tasks?.build?.outputs).toContain('public/scripts/*/latest/**');
+    expect(turboConfig.tasks?.['build:script']?.outputs).toContain(
+      'public/scripts/*/latest/**',
+    );
+    expect(turboConfig.tasks?.['validate:module-boundaries']?.cache).toBe(false);
+    expect(packageJson.scripts?.['check:affected']).toBe(
+      'turbo run typecheck lint test --affected && pnpm validate:module-boundaries',
+    );
+  });
+
+  it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
+    expect(packageJson.scripts?.['validate:module-boundaries']).toContain('@daoyuan/verification');
+    expect(packageJson.scripts?.['validate:architecture-baselines']).toContain('@daoyuan/architecture');
+    expect(packageJson.scripts?.['update:architecture-baselines']).toContain('@daoyuan/architecture');
+    expect(wikiVercelJson.buildCommand).toBe(
+      'pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...',
+    );
+    expect(packageJson.scripts?.build).toBe('turbo run build');
+    expect(packageJson.scripts?.build).not.toContain('publish:script');
+  });
+
+  it('keeps provider and streaming performance checks opt-in', () => {
+    expect(packageJson.scripts?.['test:redis:provider']).toContain('@daoyuan/wiki');
+    expect(packageJson.scripts?.['test:term-summaries:provider']).toContain('@daoyuan/catalog-data');
+    expect(catalogDataPackageJson.scripts?.['test:provider']).toContain(
+      'DAOYUAN_TEST_OPENAI_PROVIDER=1',
+    );
+    expect(packageJson.scripts?.['perf:streaming-compare']).toContain('@daoyuan/scripts');
+    expect(packageJson.scripts?.['test:e2e:streaming-perf']).toContain('@daoyuan/scripts');
+  });
+});

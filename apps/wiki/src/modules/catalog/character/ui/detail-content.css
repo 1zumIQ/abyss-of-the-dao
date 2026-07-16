@@ -1,0 +1,65 @@
+.c-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4375rem;
+}
+
+.c-info-grid div {
+  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border-radius: 0.3125rem;
+  padding: 0.3125rem 0.5rem;
+  background: rgba(242, 234, 216, 0.035);
+}
+
+.c-info-grid__alias {
+  grid-column: 1 / -1;
+}
+
+.c-info-grid__gender {
+  display: none;
+}
+
+.c-info-grid dt {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.c-info-grid dd {
+  margin: 0.125rem 0 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.c-info-grid__alias-ellipsis {
+  color: var(--text-muted);
+  margin-right: 0.25rem;
+}
+
+.c-info-grid__alias-toggle-btn {
+  display: inline-block;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 0.25rem;
+  color: var(--gold-bright);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(228, 200, 120, 0.3);
+  text-underline-offset: 0.125rem;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-info-grid__alias-toggle-btn:hover {
+  color: #f0d891;
+  text-decoration-color: rgba(228, 200, 120, 0.8);
+}
+
+.c-info-grid__alias-toggle-btn:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}

@@ -1,0 +1,53 @@
+{
+  "name": "@daoyuan/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "pnpm build:test-assets",
+    "dev": "next dev --hostname 127.0.0.1 --port 3002",
+    "predev:vercel": "pnpm build:test-assets",
+    "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3002",
+    "build": "pnpm build:test-assets && next build",
+    "build:data": "pnpm --filter @daoyuan/catalog-data build:data",
+    "build:script": "tsx tooling/build-script-assets.ts",
+    "build:test-assets": "tsx tooling/build-zone-assets.ts",
+    "publish:script": "tsx tooling/publish-script-assets.ts",
+    "release:script:prod": "tsx tooling/release-script-assets.ts --channel prod",
+    "release:script:preview": "tsx tooling/release-script-assets.ts --channel preview",
+    "perf:streaming-compare": "tsx tooling/run-streaming-perf-compare.ts",
+    "test:e2e:streaming-perf": "playwright test -c playwright.streaming-perf.config.ts",
+    "preview": "next start --hostname 127.0.0.1 --port 3002",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tooling next.config.mjs --max-warnings=0",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
+  },
+  "dependencies": {
+    "@daoyuan/catalog": "workspace:*",
+    "@daoyuan/catalog-data": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@jest/globals": "catalog:",
+    "@next/env": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/jest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "esbuild": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-next": "catalog:",
+    "jest": "catalog:",
+    "jest-environment-jsdom": "catalog:",
+    "picocolors": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vercel": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

@@ -84,6 +84,15 @@ Since this project uses **Tailwind CSS** and **shadcn/ui**, it is crucial to ens
  
 Before any Next.js work, find and read the relevant doc in `node_modules/next/dist/docs/`. Your training data is outdated — the docs are the source of truth.
 
+# Monorepo Architecture
+
+- Read `docs/architecture/project-structure.md` and `docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md` before changing workspace, package, route, zone, or deployment boundaries.
+- `apps/wiki`, `apps/workshop`, and `apps/scripts` are independent delivery units. Apps must not import source from another app.
+- Shared runtime code belongs in `packages/*` only after at least two delivery units consume it. Cross-workspace imports must use explicit `@daoyuan/*` exports; filesystem deep imports and root barrels are prohibited.
+- `tooling/*` contains non-deployed validation and development workspaces. Catalog inputs and generated data belong to `packages/catalog-data`; Widget runtime and CDN tooling belong to `apps/scripts`.
+- Use `pnpm dev`, `pnpm dev:wiki`, `pnpm dev:workshop`, and `pnpm dev:scripts` for the three-zone local topology. Wiki is port 3000, Workshop 3001, and Scripts 3002.
+- Workshop and Scripts are disabled unless their enable flag is exactly `true`. Vercel builds must never publish CDN assets; only explicit `release:script:*` commands may write external state.
+
 # Embedded Script Dependencies
 
 The embedded script (`daoyuan-term-widget`) relies on the following local runtime environments located in `third-party/`:

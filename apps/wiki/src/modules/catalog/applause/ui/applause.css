@@ -1,0 +1,1179 @@
+.c-character-action-button {
+  --icon-button-size: 2.125rem;
+  --icon-button-icon-size: 1.125rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--icon-button-size);
+  min-width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  min-height: var(--icon-button-size);
+  padding: 0;
+  border: 0.0625rem solid var(--button-border);
+  border-radius: 62.4375rem;
+  color: var(--text);
+  background: rgba(8, 10, 7, 0.94);
+  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.22);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+
+.c-character-action-button svg {
+  flex: 0 0 auto;
+  width: var(--icon-button-icon-size);
+  height: var(--icon-button-icon-size);
+}
+
+.c-character-action-button:hover:not(:disabled) {
+  background: rgba(17, 20, 14, 0.98);
+}
+
+.c-character-action-button:focus-visible,
+.c-applause-stats-trigger:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-character-action-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.c-character-action-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.c-character-action-button--standard {
+  --icon-button-size: 2.125rem;
+  --icon-button-icon-size: 1.125rem;
+}
+
+.c-character-action-button--compact {
+  --icon-button-size: 1.875rem;
+  --icon-button-icon-size: 0.9375rem;
+}
+
+.c-applause-button {
+  --applause-hold-progress: 0deg;
+  position: relative;
+  color: var(--text);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.c-applause-button svg {
+  color: rgba(208, 107, 97, 0.76);
+}
+
+.c-applause-button::after {
+  position: absolute;
+  inset: -0.1875rem;
+  border-radius: 62.4375rem;
+  content: "";
+  background: conic-gradient(
+    from -90deg,
+    rgba(226, 185, 94, 0.92) var(--applause-hold-progress),
+    rgba(226, 185, 94, 0.08) 0
+  );
+  opacity: 0;
+  pointer-events: none;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 0.125rem), #000 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 0.125rem), #000 0);
+}
+
+.c-applause-button[data-hold-state="arming"]::after {
+  opacity: 1;
+  animation: c-applause-hold-progress 400ms linear forwards;
+}
+
+.c-applause-button[data-hold-state="active"]::after {
+  --applause-hold-progress: 360deg;
+  opacity: 1;
+  filter: drop-shadow(0 0 0.25rem rgba(208, 107, 97, 0.44));
+}
+
+.c-applause-button[data-hold-state="active"] svg {
+  color: #e16f68;
+  fill: rgba(225, 111, 104, 0.2);
+}
+
+.c-applause-button[data-hold-state="complete"] {
+  animation: c-applause-hold-complete 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@property --applause-hold-progress {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes c-applause-hold-progress {
+  to {
+    --applause-hold-progress: 360deg;
+  }
+}
+
+@keyframes c-applause-hold-complete {
+  45% {
+    border-color: rgba(228, 200, 120, 0.8);
+    box-shadow: 0 0 0 0.1875rem rgba(228, 200, 120, 0.12);
+    transform: scale(1.06);
+  }
+}
+
+.c-character-card__applause-pill {
+  --character-card-applause-button-size: 1.625rem;
+  --character-card-applause-icon-size: 0.9375rem;
+  --character-card-rank-badge-size: 1.375rem;
+  position: absolute;
+  right: var(--character-card-applause-inline-end);
+  bottom: calc(8.5rem + 0.4375rem);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  min-block-size: var(--character-card-applause-button-size);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] {
+  gap: 0.0625rem;
+  min-block-size: calc(var(--character-card-applause-button-size) + 0.125rem);
+  padding: 0.0625rem 0.0625rem 0.0625rem 0.125rem;
+  border: 0.0625rem solid rgba(228, 200, 120, 0.38);
+  border-radius: 62.4375rem;
+  background: rgba(8, 10, 7, 0.94);
+  box-shadow:
+    0 0.125rem 0.5rem rgba(0, 0, 0, 0.22),
+    inset 0 0.0625rem 0 rgba(242, 234, 216, 0.04);
+}
+
+.c-character-card__applause-pill .c-character-action-button {
+  --icon-button-size: var(--character-card-applause-button-size);
+  --icon-button-icon-size: var(--character-card-applause-icon-size);
+  pointer-events: auto;
+}
+
+.c-character-card__applause-pill .c-character-action-button > svg {
+  width: var(--character-card-applause-icon-size);
+  height: var(--character-card-applause-icon-size);
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button {
+  position: relative;
+  border-color: transparent;
+  border-radius: 0 62.4375rem 62.4375rem 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  inline-size: 0.0625rem;
+  border-radius: 62.4375rem;
+  background: rgba(228, 200, 120, 0.32);
+  pointer-events: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button:hover:not(:disabled) {
+  background: rgba(242, 234, 216, 0.055);
+}
+
+.c-character-card__rank-trigger {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--character-card-rank-badge-size);
+  inline-size: var(--character-card-rank-badge-size);
+  block-size: var(--character-card-rank-badge-size);
+  overflow: visible;
+}
+
+.c-character-card__rank-trigger .c-applause-rank-badge {
+  --rank-badge-size: var(--character-card-rank-badge-size);
+}
+
+.c-character-card__rank-trigger .c-applause-rank-badge[data-tier] {
+  /* The badge remains inside the smaller pill track without clipping. */
+  --rank-badge-image-scale: 100%;
+  --rank-badge-image-shift-y: 0%;
+}
+
+.c-character-card__rank-trigger .c-applause-rank-badge__image {
+  aspect-ratio: 1 / 1;
+}
+
+.c-character-card__applause-pill > .c-applause-stats-trigger.c-character-card__rank-trigger {
+  --icon-button-size: var(--character-card-rank-badge-size);
+  --rank-badge-size: var(--character-card-rank-badge-size);
+  flex: 0 0 var(--character-card-rank-badge-size);
+  inline-size: var(--character-card-rank-badge-size);
+  min-inline-size: var(--character-card-rank-badge-size);
+  block-size: var(--character-card-rank-badge-size);
+  min-block-size: var(--character-card-rank-badge-size);
+  pointer-events: auto;
+}
+
+.c-character-card__favorite {
+  position: absolute;
+  top: -0.75rem;
+  right: var(--character-card-favorite-inline-center);
+  bottom: auto;
+  z-index: 3;
+  translate: 50% 0;
+}
+
+.c-applause-count-popover {
+  position: fixed;
+  z-index: calc(var(--z-modal) + var(--z-modal-popover) + 1);
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: max-content;
+  max-width: calc(100dvw - 1rem);
+  min-height: 2.25rem;
+  padding: 0.375rem 0.5625rem 0.375rem 0.4375rem;
+  border: 0.0625rem solid rgba(228, 200, 120, 0.38);
+  border-radius: 0.5rem;
+  /* Badge pulse scale + rank image scale may paint slightly outside the slot. */
+  overflow: visible;
+  color: #f2ead8;
+  background: rgba(13, 17, 12, 0.98);
+  box-shadow:
+    0 0.75rem 1.75rem rgba(3, 7, 3, 0.42),
+    inset 0 0.0625rem 0 rgba(242, 234, 216, 0.06);
+  line-height: 1;
+  pointer-events: none;
+  transform-origin: var(--applause-count-transform-origin, center bottom);
+}
+
+.c-applause-count-popover--modal {
+  position: absolute;
+}
+
+.c-applause-count-popover[data-placement="top"] {
+  --applause-count-enter-y: 0.25rem;
+  --applause-count-transform-origin: center bottom;
+}
+
+.c-applause-count-popover[data-placement="bottom"] {
+  --applause-count-enter-y: -0.25rem;
+  --applause-count-transform-origin: center top;
+}
+
+.c-applause-count-popover[data-state="open"] {
+  animation: c-applause-count-popover-in 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.c-applause-count-popover[data-state="closed"] {
+  animation: c-applause-count-popover-out 100ms ease both;
+}
+
+.c-applause-count-popover::before {
+  position: absolute;
+  z-index: 0;
+  left: var(--applause-count-arrow-inline, 50%);
+  width: 0.5rem;
+  height: 0.5rem;
+  content: "";
+  background: rgba(13, 17, 12, 0.98);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.c-applause-count-popover[data-placement="top"]::before {
+  bottom: -0.3125rem;
+  border-right: 0.0625rem solid rgba(228, 200, 120, 0.38);
+  border-bottom: 0.0625rem solid rgba(228, 200, 120, 0.38);
+}
+
+.c-applause-count-popover[data-placement="bottom"]::before {
+  top: -0.3125rem;
+  border-top: 0.0625rem solid rgba(228, 200, 120, 0.38);
+  border-left: 0.0625rem solid rgba(228, 200, 120, 0.38);
+}
+
+.c-applause-count-popover__badge,
+.c-applause-count-popover__heart,
+.c-applause-count-popover__number,
+.c-applause-count-popover__divider,
+.c-applause-quota-ring {
+  position: relative;
+  z-index: 1;
+}
+
+.c-applause-count-popover__badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.375rem;
+  height: 1.375rem;
+  /* Keep layout slot tight; scaled rank PNGs may paint outside. */
+  overflow: visible;
+  border-radius: 62.4375rem;
+  transform-origin: center center;
+}
+
+.c-applause-count-popover__badge .c-applause-rank-badge {
+  --rank-badge-size: 1.375rem;
+}
+
+.c-applause-count-popover__badge .c-applause-rank-badge__image {
+  /* Tinted depth only; pulse glint runs on the image so filter never clips scale overflow. */
+  filter: drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42));
+}
+
+.c-applause-count-popover__badge[data-pulse="true"] {
+  /* Heart leads (0ms); badge settles ~1 frame later for seal-like weight.
+   * Scale envelope only on this wrapper — no filter here (filter clips overflow). */
+  animation: c-applause-count-badge-pulse 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] {
+  animation-name: c-applause-count-badge-pulse-ranked;
+  animation-duration: 460ms;
+}
+
+/* Brightness / gold glint on the painted image bounds (includes --rank-badge-image-scale). */
+.c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] .c-applause-rank-badge__image {
+  animation: c-applause-count-badge-glint-ranked 460ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__badge[data-pulse="true"]:not([data-state="ranked"]) .c-applause-rank-badge {
+  animation: c-applause-count-badge-glint-neutral 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__heart {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  color: #dd6464;
+  filter: drop-shadow(0 0 0.25rem rgba(207, 78, 78, 0.28));
+}
+
+.c-applause-count-popover__heart[data-pulse="true"] {
+  animation: c-applause-count-heart-pulse 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.c-applause-count-popover[data-continuous="true"] .c-applause-count-popover__heart {
+  color: #e16f68;
+  filter: drop-shadow(0 0 0.3125rem rgba(207, 78, 78, 0.4));
+  transform: scale(1.05);
+}
+
+.c-applause-count-popover__number {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: var(--applause-count-inline-size);
+  min-inline-size: 0.62em;
+  block-size: 1.05em;
+  overflow: hidden;
+  color: #f2ead8;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  transition: inline-size 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.c-applause-count-popover__number-track {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: max-content;
+}
+
+.c-applause-count-popover__divider {
+  flex: 0 0 auto;
+  inline-size: 0.0625rem;
+  block-size: 1.375rem;
+  margin-inline: 0.0625rem;
+  background: rgba(228, 200, 120, 0.22);
+}
+
+.c-applause-quota-ring {
+  --applause-account-quota-color: #d2b565;
+  --applause-character-quota-color: #67b394;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--applause-account-quota-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-applause-quota-ring[data-limiting-dimension="character"] {
+  color: var(--applause-character-quota-color);
+}
+
+.c-applause-quota-ring__graphic,
+.c-applause-quota-ring__number {
+  grid-area: 1 / 1;
+}
+
+.c-applause-quota-ring__graphic {
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.c-applause-quota-ring__track,
+.c-applause-quota-ring__value {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.c-applause-quota-ring__track--account,
+.c-applause-quota-ring__value--account {
+  stroke-width: 2.25;
+}
+
+.c-applause-quota-ring__track--character,
+.c-applause-quota-ring__value--character {
+  stroke-width: 2;
+}
+
+.c-applause-quota-ring__track--account {
+  stroke: color-mix(in srgb, var(--applause-account-quota-color) 16%, transparent);
+}
+
+.c-applause-quota-ring__track--character {
+  stroke: color-mix(in srgb, var(--applause-character-quota-color) 18%, transparent);
+}
+
+.c-applause-quota-ring__value {
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  transition:
+    stroke-dashoffset 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease;
+}
+
+.c-applause-quota-ring__value--account {
+  stroke: var(--applause-account-quota-color);
+  stroke-dashoffset: var(--applause-account-quota-offset);
+}
+
+.c-applause-quota-ring__value--character {
+  stroke: var(--applause-character-quota-color);
+  stroke-dashoffset: var(--applause-character-quota-offset);
+}
+
+.c-applause-quota-ring__number {
+  color: currentColor;
+  font-size: 0.5625rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-shadow: 0 0 0.25rem rgba(8, 12, 9, 0.9);
+}
+
+.c-applause-quota-ring[data-account-state="unknown"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="unknown"] .c-applause-quota-ring__value--character {
+  opacity: 0.34;
+  stroke-dasharray: 2.5 3.5;
+}
+
+.c-applause-quota-ring[data-account-state="provisional"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="provisional"] .c-applause-quota-ring__value--character {
+  opacity: 0.58;
+}
+
+.c-applause-quota-ring[data-account-state="authoritative"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="authoritative"] .c-applause-quota-ring__value--character,
+.c-applause-quota-ring[data-account-state="exhausted"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="exhausted"] .c-applause-quota-ring__value--character {
+  opacity: 1;
+}
+
+.c-applause-quota-ring[data-account-state="stale"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="stale"] .c-applause-quota-ring__value--character {
+  opacity: 0.42;
+  stroke-dasharray: 4 3;
+}
+
+.c-applause-quota-ring[data-state="unknown"],
+.c-applause-quota-ring[data-state="provisional"],
+.c-applause-quota-ring[data-state="stale"] {
+  opacity: 0.72;
+}
+
+.c-applause-count-popover__slot {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  block-size: 1.05em;
+  overflow: hidden;
+}
+
+.c-applause-count-popover__slot--digit {
+  inline-size: 0.62em;
+}
+
+.c-applause-count-popover__slot--separator {
+  inline-size: 0.34em;
+}
+
+.c-applause-count-popover__slot--symbol {
+  inline-size: 0.72em;
+}
+
+.c-applause-count-popover__glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="up"]
+  .c-applause-count-popover__glyph--previous {
+  animation: c-applause-count-glyph-out-up 200ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="up"]
+  .c-applause-count-popover__glyph--current {
+  animation: c-applause-count-glyph-in-up 200ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="down"]
+  .c-applause-count-popover__glyph--previous {
+  animation: c-applause-count-glyph-out-down 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="down"]
+  .c-applause-count-popover__glyph--current {
+  animation: c-applause-count-glyph-in-down 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="fade"]
+  .c-applause-count-popover__glyph--previous {
+  animation: c-applause-count-glyph-fade-out 160ms ease both;
+}
+
+.c-applause-count-popover__slot[data-transition="fade"]
+  .c-applause-count-popover__glyph--current {
+  animation: c-applause-count-glyph-fade-in 160ms ease both;
+}
+
+.c-applause-count-popover__number[data-continuous="true"]
+  .c-applause-count-popover__glyph {
+  animation-duration: 36ms;
+  animation-timing-function: linear;
+}
+
+@keyframes c-applause-count-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--applause-count-enter-y)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes c-applause-count-popover-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--applause-count-enter-y)) scale(0.98);
+  }
+}
+
+@keyframes c-applause-count-heart-pulse {
+  0% {
+    color: #dd6464;
+    filter: drop-shadow(0 0 0.125rem rgba(207, 78, 78, 0.18));
+    transform: scale(0.94);
+  }
+  50% {
+    color: #e87878;
+    filter: drop-shadow(0 0 0.35rem rgba(207, 78, 78, 0.36));
+    transform: scale(1.1);
+  }
+  100% {
+    color: #dd6464;
+    filter: drop-shadow(0 0 0.25rem rgba(207, 78, 78, 0.28));
+    transform: scale(1);
+  }
+}
+
+/* Neutral / unranked: quiet lift on the slot — filter lives on the badge (no overflow). */
+@keyframes c-applause-count-badge-pulse {
+  0% {
+    opacity: 0.86;
+    transform: scale(0.93);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/*
+ * Ranked: jade-seal settle (scale envelope on the slot).
+ * Filter/glint is a sibling keyframe on the image so scaled PNG edges are not clipped.
+ * No rotation, no neon halo — craft of the rank PNG stays primary.
+ */
+@keyframes c-applause-count-badge-pulse-ranked {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.94);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+  68% {
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Warm gold glint on the rank image itself (includes full scaled paint bounds). */
+@keyframes c-applause-count-badge-glint-ranked {
+  0% {
+    filter:
+      brightness(0.98)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0 0 rgba(228, 200, 120, 0));
+  }
+  38% {
+    filter:
+      brightness(1.05)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0 0.22rem rgba(228, 200, 120, 0.3));
+  }
+  68% {
+    filter:
+      brightness(1.02)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0 0.14rem rgba(228, 200, 120, 0.18));
+  }
+  100% {
+    filter:
+      brightness(1)
+      drop-shadow(0 0.0625rem 0.125rem rgba(3, 7, 3, 0.42))
+      drop-shadow(0 0.0625rem 0.1rem rgba(228, 200, 120, 0.12));
+  }
+}
+
+@keyframes c-applause-count-badge-glint-neutral {
+  0% {
+    filter: brightness(0.97);
+  }
+  42% {
+    filter: brightness(1.03);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+@keyframes c-applause-count-glyph-out-up {
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-out-down {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes c-applause-count-glyph-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.c-applause-rank-badge {
+  --rank-badge-size: var(--icon-button-size, 2.125rem);
+  --rank-badge-image-scale: 100%;
+  --rank-badge-image-shift-y: 0%;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: var(--rank-badge-size);
+  block-size: var(--rank-badge-size);
+  border-radius: 62.4375rem;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.c-applause-rank-badge--compact {
+  --rank-badge-size: 1.125rem;
+}
+
+.c-applause-rank-badge__image {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  /* Normalize by the visible outer ring, not by the transparent PNG canvas. */
+  transform: translateY(var(--rank-badge-image-shift-y)) scale(var(--rank-badge-image-scale));
+  transform-origin: center;
+  /* Soft depth only — no button chrome. Tinted to the dark green page hue. */
+  filter:
+    drop-shadow(0 0.0625rem 0.125rem rgba(4, 8, 4, 0.48))
+    drop-shadow(0 0.25rem 0.5rem rgba(3, 7, 3, 0.38))
+    drop-shadow(0 0.5rem 0.875rem rgba(3, 7, 3, 0.22));
+}
+
+.c-applause-rank-badge[data-tier="rank-1"] {
+  --rank-badge-image-scale: 126%;
+  --rank-badge-image-shift-y: -6.7%;
+}
+
+.c-applause-rank-badge[data-tier="rank-2"] {
+  --rank-badge-image-scale: 115.7%;
+  --rank-badge-image-shift-y: -2%;
+}
+
+.c-applause-rank-badge[data-tier="rank-3"] {
+  --rank-badge-image-scale: 115.5%;
+  --rank-badge-image-shift-y: -1.8%;
+}
+
+.c-applause-rank-badge[data-tier="rank-4"] {
+  --rank-badge-image-scale: 115.2%;
+  --rank-badge-image-shift-y: -2.3%;
+}
+
+.c-applause-rank-badge[data-tier="rank-5"] {
+  --rank-badge-image-scale: 114.2%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-6"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-7"] {
+  --rank-badge-image-scale: 112.6%;
+  --rank-badge-image-shift-y: -0.9%;
+}
+
+.c-applause-rank-badge[data-tier="rank-10"] {
+  --rank-badge-image-scale: 112.9%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100-plus"] {
+  --rank-badge-image-scale: 114.1%;
+  --rank-badge-image-shift-y: -1.8%;
+}
+
+.c-applause-rank-badge__neutral {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: calc(100% - 0.125rem);
+  block-size: calc(100% - 0.125rem);
+  border: 0.0625rem solid rgba(202, 180, 124, 0.34);
+  border-radius: inherit;
+  color: rgba(226, 210, 169, 0.74);
+  background: rgba(18, 24, 18, 0.94);
+  box-shadow:
+    inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.025),
+    inset 0 0.25rem 0.75rem rgba(4, 8, 4, 0.2);
+  font-size: calc(var(--rank-badge-size) * 0.43);
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+  line-height: 1;
+}
+
+.c-applause-rank-badge[data-state="unranked"] .c-applause-rank-badge__neutral::after {
+  content: "";
+  inline-size: 36%;
+  block-size: 0.0625rem;
+  border-radius: 62.4375rem;
+  background: rgba(226, 210, 169, 0.58);
+  box-shadow: 0 0.0625rem 0 rgba(4, 8, 4, 0.44);
+}
+
+.c-applause-rank-badge[data-state="loading"] .c-applause-rank-badge__neutral {
+  border-color: rgba(202, 180, 124, 0.18);
+  background: rgba(29, 35, 27, 0.66);
+  box-shadow: inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.02);
+}
+
+.c-applause-rank-badge[data-state="failed"] .c-applause-rank-badge__neutral {
+  border-color: rgba(202, 180, 124, 0.28);
+  color: rgba(226, 210, 169, 0.64);
+}
+
+.c-applause-stats-trigger {
+  --icon-button-size: 2.125rem;
+  --rank-badge-size: var(--icon-button-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--icon-button-size);
+  min-width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  min-height: var(--icon-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: 62.4375rem;
+  /* Rank PNGs scale past the slot; never clip on hover/active paint. */
+  overflow: visible;
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  /* Filter on this box clips scaled logo overflow — hover filter is on the badge children. */
+  transition: transform 120ms ease;
+}
+
+.c-applause-stats-trigger .c-applause-rank-badge__image,
+.c-applause-stats-trigger .c-applause-rank-badge__neutral {
+  transition: filter 140ms ease;
+}
+
+.c-applause-stats-trigger:hover .c-applause-rank-badge__image {
+  filter:
+    brightness(1.08) saturate(1.04)
+    drop-shadow(0 0.0625rem 0.125rem rgba(4, 8, 4, 0.48))
+    drop-shadow(0 0.25rem 0.5rem rgba(3, 7, 3, 0.38))
+    drop-shadow(0 0.5rem 0.875rem rgba(3, 7, 3, 0.22));
+}
+
+.c-applause-stats-trigger:hover .c-applause-rank-badge__neutral {
+  filter: brightness(1.08) saturate(1.04);
+}
+
+.c-applause-stats-trigger:active {
+  transform: scale(0.96);
+}
+
+.c-applause-stats-trigger .c-applause-rank-badge {
+  --rank-badge-size: var(--icon-button-size);
+}
+
+.c-applause-stats-popover {
+  position: fixed;
+  z-index: calc(var(--z-modal) + var(--z-modal-popover));
+  width: min(calc(100dvw - 1.5rem), 13.75rem);
+  padding: 0.5625rem 0.625rem 0.625rem;
+  border: 0.0625rem solid rgba(228, 200, 120, 0.3);
+  border-radius: 0.5rem;
+  color: var(--text);
+  background: rgba(13, 17, 12, 0.985);
+  box-shadow:
+    0 0.875rem 2rem rgba(3, 7, 3, 0.48),
+    inset 0 0.0625rem 0 rgba(242, 234, 216, 0.055);
+  pointer-events: auto;
+}
+
+.c-applause-stats-popover--modal {
+  position: absolute;
+}
+
+.c-applause-stats-popover__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.1875rem;
+  padding: 0.0625rem 0.125rem 0.375rem;
+  border-bottom: 0.0625rem solid rgba(242, 234, 216, 0.1);
+  color: rgba(228, 200, 120, 0.92);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.c-applause-stats-popover__loading {
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.c-applause-stats-popover__list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.c-applause-stats-popover__row {
+  /* label(2.25) + gap(0.3125) + badge(1.125) = 3.6875 | count */
+  --stats-label-width: 2.25rem;
+  --stats-badge-slot: 1.125rem;
+  --stats-label-badge-gap: 0.3125rem;
+  display: grid;
+  grid-template-columns: 3.6875rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.3125rem;
+  min-height: 1.625rem;
+  padding: 0.1875rem 0.125rem;
+}
+
+.c-applause-stats-popover__row dt,
+.c-applause-stats-popover__row dd {
+  margin: 0;
+}
+
+.c-applause-stats-popover__row dt {
+  display: grid;
+  grid-template-columns: var(--stats-label-width) var(--stats-badge-slot);
+  align-items: center;
+  column-gap: var(--stats-label-badge-gap);
+  color: rgba(190, 180, 157, 0.84);
+  font-size: 0.6875rem;
+  font-weight: 520;
+  letter-spacing: 0.035em;
+  line-height: 1;
+}
+
+.c-applause-stats-popover__label {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--stats-badge-slot);
+  white-space: nowrap;
+}
+
+.c-applause-stats-popover__rank-logo-slot {
+  display: grid;
+  place-items: center;
+  justify-self: stretch;
+  inline-size: var(--stats-badge-slot);
+  block-size: var(--stats-badge-slot);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.c-applause-stats-popover__rank-logo-slot .c-applause-rank-badge {
+  /* Compact badge fills the reserved slot so every row shares one centerline. */
+  --rank-badge-size: var(--stats-badge-slot);
+}
+
+.c-applause-stats-popover__rank-number {
+  color: rgba(226, 210, 169, 0.78);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 640;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-applause-stats-popover__row dd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  min-block-size: var(--stats-badge-slot);
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: rgba(242, 234, 216, 0.94);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 680;
+  letter-spacing: 0.015em;
+  line-height: 1;
+}
+
+.c-applause-stats-popover__row--featured {
+  position: relative;
+  margin-block: 0.0625rem;
+  margin-inline: -0.1875rem;
+  padding-inline: 0.3125rem;
+  border-radius: 0.375rem;
+  background: rgba(228, 200, 120, 0.065);
+  box-shadow:
+    inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.32),
+    inset 0 0.0625rem 0 rgba(242, 234, 216, 0.04);
+}
+
+.c-applause-stats-popover__row--featured dt {
+  color: rgba(228, 200, 120, 0.9);
+}
+
+.c-applause-stats-popover__row--featured dd {
+  color: rgba(248, 235, 199, 0.98);
+}
+
+.c-applause-stats-popover__row--total {
+  /* Same label|badge start as period rows; extra track room for optional #rank. */
+  grid-template-columns: 5.375rem minmax(0, 1fr);
+  margin-top: 0.125rem;
+  padding-top: 0.375rem;
+  border-top: 0.0625rem solid rgba(228, 200, 120, 0.24);
+  color: var(--gold-bright);
+}
+
+.c-applause-stats-popover__row--total dt {
+  /* Keep badge column origin identical to period rows (same gap). */
+  grid-template-columns: var(--stats-label-width) minmax(var(--stats-badge-slot), max-content);
+  column-gap: var(--stats-label-badge-gap);
+  color: rgba(228, 200, 120, 0.78);
+}
+
+.c-applause-stats-popover__row--total .c-applause-stats-popover__rank-logo-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  justify-self: start;
+  inline-size: auto;
+  min-inline-size: var(--stats-badge-slot);
+  block-size: var(--stats-badge-slot);
+}
+
+.c-applause-stats-popover__row--total dd {
+  color: var(--gold-bright);
+  font-size: 0.875rem;
+  font-weight: 720;
+}
+
+.c-applause-stats-popover__row--total dd[data-state="unavailable"] {
+  font-size: 0.65625rem;
+}
+
+.c-applause-stats-popover__row dd[data-state="unavailable"] {
+  justify-self: end;
+  color: rgba(190, 180, 157, 0.72);
+  font-size: 0.6875rem;
+  font-weight: 520;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.c-applause-stats-popover__row dd[data-state="loading"] {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.c-applause-stats-popover__value-skeleton {
+  display: inline-block;
+  inline-size: 3.125rem;
+  block-size: 0.625rem;
+  border-radius: 62.4375rem;
+  background: rgba(190, 180, 157, 0.14);
+  box-shadow: inset 0 0.0625rem 0 rgba(242, 234, 216, 0.025);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-character-action-button,
+  .c-applause-button,
+  .c-applause-button::after,
+  .c-applause-stats-trigger,
+  .c-applause-stats-trigger .c-applause-rank-badge__image,
+  .c-applause-stats-trigger .c-applause-rank-badge__neutral {
+    transition: none;
+    animation: none;
+  }
+
+  .c-applause-button[data-hold-state="arming"]::after {
+    --applause-hold-progress: 180deg;
+    opacity: 0.7;
+  }
+
+  .c-applause-button[data-hold-state="active"]::after {
+    --applause-hold-progress: 360deg;
+  }
+
+  .c-applause-stats-trigger:active {
+    transform: none;
+  }
+
+  .c-applause-count-popover,
+  .c-applause-count-popover__badge,
+  .c-applause-count-popover__badge .c-applause-rank-badge,
+  .c-applause-count-popover__badge .c-applause-rank-badge__image,
+  .c-applause-count-popover__heart,
+  .c-applause-count-popover__glyph {
+    animation: none !important;
+  }
+
+  .c-applause-count-popover[data-state="open"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .c-applause-count-popover[data-state="closed"] {
+    opacity: 0;
+    transform: none;
+  }
+
+  .c-applause-count-popover__number {
+    transition: none;
+  }
+
+  .c-applause-quota-ring__value {
+    transition: none;
+  }
+
+  .c-applause-count-popover__glyph--previous {
+    display: none;
+  }
+
+  .c-applause-count-popover__glyph--current {
+    opacity: 1;
+    transform: none;
+  }
+}

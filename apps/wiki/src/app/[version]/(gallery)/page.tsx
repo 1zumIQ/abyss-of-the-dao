@@ -1,0 +1,25 @@
+import { Suspense } from 'react';
+import { notFound } from 'next/navigation';
+import { PUBLISHED_VERSION_KEYS, normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { VersionGallery } from '@/app/composition/VersionGallery';
+import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
+}
+
+export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {
+  const { version: rawVersion } = await params;
+  const version = normalizeVersionKey(rawVersion);
+  if (!version) notFound();
+
+  return (
+    <>
+      <Suspense fallback={<GalleryLoadingState />}>
+        <VersionGallery version={version} />
+      </Suspense>
+    </>
+  );
+}

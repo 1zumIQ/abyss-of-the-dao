@@ -1,0 +1,380 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import userEvent from '@testing-library/user-event';
+import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import { CharacterDetailContent } from './CharacterDetailContent';
+
+const lin = {
+  id: 1,
+  name: '林若悠',
+  aliases: ['玉灵宫圣女'],
+  enabled: true,
+  sourceComment: '详细人物:林若悠',
+  affiliation: '玉灵宫',
+  identity: '玉灵宫圣女',
+  position: '',
+  gender: '女',
+  world: '仙界',
+  realm: '玄仙初期',
+  realmTier: '玄仙境',
+  appearance: '墨黑软发',
+  personality: '天然呆',
+  ability: '空明幻体',
+  deeds: '误入上古穷奇巢穴',
+  rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**能力**：空明幻体', '相关人物：乔梦玉'].join('\n'),
+  image: 'fresh-lin.png',
+} satisfies CharacterRecord;
+
+const qiao = {
+  ...lin,
+  id: 2,
+  name: '乔梦玉',
+  aliases: ['阵天宗宗主'],
+  affiliation: '阵天宗',
+  rawText: '乔梦玉 阵天宗',
+  image: '',
+} satisfies CharacterRecord;
+
+const han = {
+  ...lin,
+  id: 3,
+  name: '韩立',
+  aliases: [],
+  affiliation: '散修',
+  gender: '男',
+  rawText: '韩立 散修',
+  image: 'han-male.webp',
+  imageThumb: 'han-male-thumb.webp',
+  portraitVariants: {
+    female: {
+      image: 'han-female.webp',
+      imageThumb: 'han-female-thumb.webp',
+    },
+  },
+} satisfies CharacterRecord;
+
+describe('CharacterDetailContent', () => {
+  it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        showDesktopActions={false}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '收藏 林若悠' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '分享' })).not.toBeInTheDocument();
+  });
+
+  it('can render standalone-safe content without version or character link controls', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        showDesktopActions={false}
+        showVersionSelect={false}
+        linkCharacters={false}
+      />,
+    );
+
+    expect(screen.queryByRole('combobox', { name: '详情版本' })).not.toBeInTheDocument();
+    expect(screen.getByText('5.1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
+    expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
+  });
+
+  it('renders reusable character details with version, favorite, share, and links', async () => {
+    const user = userEvent.setup();
+    const onVersionChange = jest.fn();
+    const onNavigate = jest.fn();
+    const onToggleFavorite = jest.fn();
+
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={onToggleFavorite}
+        onVersionChange={onVersionChange}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
+    const favoriteButton = screen.getByRole('button', { name: '收藏 林若悠' });
+    expect(favoriteButton).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '分享' })).toBeInTheDocument();
+
+    await user.click(favoriteButton);
+    expect(onToggleFavorite).toHaveBeenCalledWith('林若悠');
+
+    const characterLink = screen.getByRole('link', { name: '乔梦玉' });
+    expect(characterLink).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
+
+    await user.click(characterLink);
+    expect(onNavigate).toHaveBeenCalledWith('乔梦玉');
+  });
+
+  it('resolves character aliases against lore titles through the shared popover', () => {
+    const onNavigate = jest.fn();
+    const onNavigateLoreLink = jest.fn();
+    const su = {
+      ...qiao,
+      id: 4,
+      name: '苏琉璃',
+      aliases: ['东极青木域'],
+      rawText: '苏琉璃 东极青木域',
+    } satisfies CharacterRecord;
+    const loreLink = {
+      terms: ['东极青木域'],
+      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+      target: {
+        kind: 'lore' as const,
+        version: 'v51' as const,
+        entry: {
+          id: 89,
+          category: '地点' as const,
+          title: '东极青木域',
+        },
+      },
+    };
+
+    render(
+      <CharacterDetailContent
+        character={{ ...lin, rawText: '相关：东极青木域' }}
+        version="v51"
+        navigationCharacters={[lin, su]}
+        favorite={false}
+        onNavigate={onNavigate}
+        onNavigateLoreLink={onNavigateLoreLink}
+        loreLinks={[loreLink]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: '东极青木域' });
+    expect(link).toHaveAttribute('href', loreLink.href);
+    expect(link).toHaveClass('c-lore-link');
+
+    fireEvent.click(link);
+
+    const popover = document.querySelector<HTMLElement>('dao-term-popover');
+    expect(popover).not.toBeNull();
+    expect(popover?.shadowRoot?.querySelector('[data-term-popover-title]')?.textContent).toBe('东极青木域');
+
+    Array.from(popover?.shadowRoot?.querySelectorAll<HTMLButtonElement>('[data-alternative-id]') ?? [])
+      .find((button) => button.textContent?.includes('苏琉璃'))
+      ?.click();
+    popover?.shadowRoot?.querySelector<HTMLButtonElement>('[data-open-record]')?.click();
+
+    expect(onNavigate).toHaveBeenCalledWith('苏琉璃');
+    expect(onNavigateLoreLink).not.toHaveBeenCalled();
+  });
+
+  it('renders a compact portrait switch for male characters with female variants', async () => {
+    const user = userEvent.setup();
+    const onPortraitVariantChange = jest.fn();
+
+    render(
+      <CharacterDetailContent
+        character={han}
+        version="v52"
+        navigationCharacters={[han]}
+        favorite={false}
+        activePortraitVariant="female"
+        sharePortraitVariant="female"
+        onPortraitVariantChange={onPortraitVariantChange}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
+    const portraitSwitch = screen.getByRole('switch', { name: '使用女版立绘' });
+    expect(portraitSwitch).toHaveTextContent('♂');
+    expect(portraitSwitch).toHaveTextContent('♀');
+    expect(portraitSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(portraitSwitch);
+
+    expect(onPortraitVariantChange).toHaveBeenCalledWith('male');
+  });
+
+  it('does not render portrait switch controls for unsupported characters', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v52"
+        navigationCharacters={[lin]}
+        favorite={false}
+      />,
+    );
+
+    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
+  });
+
+  it('renders shared fragment highlights and comments', async () => {
+    const user = userEvent.setup();
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v51',
+          rev: 2,
+          fragment: '身份：玉灵宫圣女',
+          message: '这段很关键',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
+
+    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+
+  it('ignores shared fragment context from another version of the same character', () => {
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin]}
+        favorite={false}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v49',
+          rev: 2,
+          fragment: '身份：玉灵宫圣女',
+          message: '这段很关键',
+        }}
+      />,
+    );
+
+    expect(document.querySelector('.c-shared-fragment-highlight')).toBeNull();
+    expect(screen.queryByRole('button', { name: '查看分享评论' })).not.toBeInTheDocument();
+  });
+
+  it('prefers the full shared fragment before suffix fallback when both are present', () => {
+    render(
+      <CharacterDetailContent
+        character={{
+          ...lin,
+          rawText: ['## 角色信息', '传闻：玉灵宫圣女曾误入秘境', '**身份**：玉灵宫圣女', '**能力**：空明幻体'].join('\n'),
+        }}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v51',
+          rev: 2,
+          fragment: '身份：玉灵宫圣女',
+          message: '这段很关键',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
+  });
+
+  it('falls back to highlighting legacy display-field suffixes while keeping share comments', async () => {
+    const user = userEvent.setup();
+    render(
+      <CharacterDetailContent
+        character={lin}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v51',
+          rev: 2,
+          fragment: '功法/能力：空明幻体',
+          message: 'A+B',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('空明幻体');
+
+    await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('A+B');
+  });
+
+  it('keeps a fallback highlight when later markdown blocks do not match', () => {
+    render(
+      <CharacterDetailContent
+        character={{
+          ...lin,
+          rawText: ['**能力**：空明幻体', '', '相关人物：乔梦玉'].join('\n'),
+        }}
+        version="v51"
+        navigationCharacters={[lin, qiao]}
+        favorite={false}
+        onToggleFavorite={jest.fn()}
+        onVersionChange={jest.fn()}
+        onNavigate={jest.fn()}
+        shareLanding={{
+          name: '林若悠',
+          version: 'v51',
+          rev: 2,
+          fragment: '功法/能力：空明幻体',
+          message: 'A+B',
+        }}
+      />,
+    );
+
+    const highlight = document.querySelector('.c-shared-fragment-highlight');
+    expect(highlight).not.toBeNull();
+    expect(highlight).toHaveTextContent('空明幻体');
+    expect(screen.getAllByRole('button', { name: '查看分享评论' })).toHaveLength(1);
+  });
+
+  it('keeps markdown and info primitives in focused shared modules', () => {
+    const detailSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/modal/character/CharacterDetailContent.tsx'), 'utf8');
+    const standaloneSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/character-detail/ui/StandaloneCharacterPage.tsx'), 'utf8');
+    const lorePagesSource = readFileSync(
+      resolve(process.cwd(), 'src/app/composition/lore/LorePages.tsx'),
+      'utf8',
+    );
+    const loreModalSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/modal/lore/LoreModalShell.tsx'), 'utf8');
+
+    expect(detailSource).toContain("from '@/modules/catalog/character/ui'");
+    expect(detailSource).toContain("from '@/modules/catalog/terms/ui'");
+    expect(standaloneSource).toContain("from '@/modules/catalog/character/ui'");
+    expect(standaloneSource).toContain("from '@/modules/catalog/terms/ui'");
+    expect(lorePagesSource).toContain("from '@/modules/catalog/terms/ui'");
+    expect(loreModalSource).toContain("from '@/modules/catalog/terms/ui'");
+    expect(detailSource).not.toContain('function remarkTermLinks');
+    expect(detailSource).not.toContain('function SharedFragmentHighlight');
+    expect(detailSource).not.toContain('export function MarkdownSection');
+    expect(detailSource).not.toContain('export function InfoGrid');
+  });
+});

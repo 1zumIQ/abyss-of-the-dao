@@ -1,18 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { getApplausePeriodEndMs, getBeijingPeriods } from '../src/applause/periods';
-
-type RegistryCharacter = {
-  characterId: number;
-  name: string;
-  status: 'active' | 'retired';
-};
-
-const registry = JSON.parse(readFileSync(
-  new URL('../data/applause-character-registry.json', import.meta.url),
-  'utf8',
-)) as { characters: RegistryCharacter[] };
-const ACTIVE_APPLAUSE_CHARACTERS = registry.characters.filter(({ status }) => status === 'active');
+import {
+  ACTIVE_APPLAUSE_CHARACTERS,
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+} from '@daoyuan/catalog/applause/domain';
 
 function quotaHeaders(remaining: number): Record<string, string> {
   const date = new Date().toUTCString();

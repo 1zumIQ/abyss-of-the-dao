@@ -1,0 +1,13 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "baseUrl": "../..",
+    "paths": {
+      "@/*": ["apps/wiki/src/*"]
+    },
+    "tsBuildInfoFile": "../../node_modules/.tmp/architecture-tsconfig.tsbuildinfo",
+    "types": ["node", "jest"]
+  },
+  "include": ["src", "tests"]
+}

@@ -1,286 +1,206 @@
 # 维护手册
 
-站点运行时的人物 / 设定 / 运势数据只来自 `src/gen/datasets`。维护新版本时，同时要处理以下几类文件和产物：
+本仓库是单 lockfile 的 pnpm monorepo，由 Turborepo 编排：
 
-- 原始输入：`data/《道渊》X.Y版本.json`
-- 图片 sidecar manifest：`data/image-assets.json`
-- 术语摘要输入：`data/term-summaries/<version>.json`
-- 站点运行时输出：`src/gen/datasets/<version>`
-- widget / script 本地镜像输出：`public/scripts/<channel>/latest`（构建产物，默认不提交）
+- `apps/wiki`：当前 DaoYuan Wiki 与默认 zone。
+- `apps/workshop`：`/workshop/**` 第二个 Next.js zone。
+- `apps/scripts`：`/scripts/**` 测试 zone、Widget runtime 与 CDN 发布工具。
+- `packages/catalog`：跨部署单元共享的 Catalog domain、routes 与 protocol。
+- `packages/catalog-data`：Catalog 输入、生成器、已提交生成物与 server loader。
+- `packages/ui`、`packages/config`：共享 UI primitives 与工程配置。
+- `tooling/*`：架构 baseline、模块边界与本地开发工具。
+
+Catalog 的关键路径：
+
+- 版本输入：`packages/catalog-data/data/catalog/versions/<version>/{source.json,term-summaries.json,cover.png}`。
+- Catalog 共享输入：`packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`。
+- 永久掌声人物身份：`packages/catalog/src/applause/domain/character-registry.json`。
+- 站点运行时生成物：`packages/catalog-data/generated/catalog/<version>`。
+- 派生公开 registry：`packages/catalog-data/generated/public/applause-character-registry.json`。
+- Scripts zone 本地资产：`apps/scripts/public/scripts/<channel>/latest`，属于忽略的构建产物。
+
+Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 package exports 消费数据，不得直接导入 `generated/`。
 
 ## 当前架构与规范
 
-- [项目结构与模块边界规范](./docs/architecture/project-structure.md)：已接受的目标架构、依赖规则、行为保持契约和分阶段迁移计划；当前处于待实施状态。
-- [DaoYuan Applause 第三方接入](./docs/daoyuan-applause.md)：脚本、组件属性、样式、事件和交互边界。
-- [DaoYuan Applause iframe Widget 规范](./docs/applause-iframe-widget-spec.md)：共享 iframe 的架构、安全和消息协议事实源。
-- [Gallery 发现与综合排序架构](./docs/gallery-ordering-architecture.md)：当前排序管线、稳定随机、热榜首行、SSR/虚拟化和排障入口。
-- [人物点赞与热度统计 V1 规格](./docs/applause-counter-spec.md)：applause 与 Gallery 热度能力的产品和跨栈事实源。
-- [人物点赞 V1 运维与本地验证](./docs/applause-counter-operations.md)：环境变量、Redis provider、WAF、Preview 和发布验证。
+- [Monorepo、Multi-Zone 与模块边界规范](./docs/architecture/project-structure.md)
+- [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
+- [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
+- [DaoYuan Applause 第三方接入](./docs/guides/daoyuan-applause.md)
+- [DaoYuan Applause iframe Widget 规范](./docs/architecture/applause-iframe-widget-spec.md)
+- [Gallery 发现与综合排序架构](./docs/architecture/gallery-ordering-architecture.md)
+- [人物点赞与热度统计 V1 规格](./docs/architecture/applause-counter-spec.md)
+- [人物点赞 V1 运维与本地验证](./docs/operations/applause-counter-operations.md)
 
-`docs/superpowers/specs` 下的 dated 文件是当时的设计决策记录；维护当前 Gallery 排序时应先阅读上面的当前态文档，不要直接照搬历史 Vite、`public/data.json` 或旧默认排序模型。
+## 本地开发
+
+```bash
+pnpm dev             # Wiki 3000 + Workshop 3001 + Scripts 3002
+pnpm dev:wiki        # 仅 Wiki
+pnpm dev:workshop    # 仅 Workshop，并启用该 zone
+pnpm dev:scripts     # 仅 Scripts，并启用该 zone
+```
+
+本地预览优先使用各 app 已链接 Vercel Project 的 `vercel dev`。启动前先检查 3000 端口；若已由本项目提供服务，直接复用。每个 zone 都返回 `X-Daoyuan-Zone` 以确认端口与 rewrite 所有权。
+
+Preview origins：
+
+```text
+Wiki       https://preview.example.com
+Workshop   https://preview.workshop.example.com
+Scripts    https://preview.scripts.example.com
+```
+
+Workshop 与 Scripts 默认关闭，只有对应 enable flag 严格等于 `true` 时才开放业务路径。Wiki 还要求配置有效的 zone origin 才注册 rewrite。
+
+三个 `.env.example` 都是本地模板；复制到对应 app 的 `.env.local`。仓库根 `.env.example` 只属于非部署 tooling，例如术语摘要生成，不应放置 Wiki/Workshop/Scripts 的运行时变量。
+
+Vercel 环境使用以下 origin 契约：
+
+| 配置用途 | Preview | Production |
+| :--- | :--- | :--- |
+| Wiki public/auth/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
+| Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
+| Wiki `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.example.com` | `https://workshop.daoyuan.mayuworld.com` |
+| Scripts app/canonical origin | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
+| Wiki/Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+
+Workshop 与 Scripts 自身部署时把各自 enable flag 设为 `true`；Wiki 只有需要接入对应 zone 时才同时启用 flag 并配置 upstream。所有 secret 只进入 Vercel Environment Variables 或未跟踪的 `.env.local`。
+
+## Build、配置与验证
+
+`pnpm build` 构建完整仓库，可在没有真实部署 secret 的源码环境完成，也不会连接 Redis、写 R2 或发布 CDN。
+
+真实 Wiki 部署前显式运行：
+
+```bash
+pnpm validate:runtime-env
+```
+
+该命令使用 Production build 的加载顺序，不读取 `.env.development.local`。本地 `vercel dev`/Next.js development 可以使用 `.env.development.local`；部署前校验应依赖 Vercel 注入的变量、当前进程变量、`.env.local` 或 `.env.production.local`。
+
+该命令校验以下运行时配置，只报告变量名和类别，不回显值：
+
+```text
+VERCEL_ENV=development | preview | production
+DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
+DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
+DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
+DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
+APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节>
+KV_REST_API_URL=<HTTPS Redis REST URL>
+KV_REST_API_TOKEN=<Redis REST token>
+```
+
+各项目还应按自己的 `.env.example` 配置 public/canonical origin、zone enable flag 与 upstream origin。真实 Redis provider 验证仍是独立、显式的发布前检查：
+
+```bash
+pnpm test:redis:provider
+```
+
+核心 gate：
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+pnpm validate:module-boundaries
+pnpm validate:catalog-versions
+pnpm validate:architecture-baselines
+pnpm peers check
+```
+
+架构 baseline 使用确定性的非密钥环境，并在临时目录重建 Wiki、Catalog 与 Widget 产物。只有明确审查过契约变化后才运行 `pnpm update:architecture-baselines`。
 
 ## Agent-Friendly Markdown 构建开关
 
 `DAOYUAN_ENABLE_AGENT_FRIENDLY` 是构建期环境变量，控制人物/词条 Markdown、内容协商和 agent discovery surface。
 
-- 只接受小写 `true` 或 `false`；未设置默认 `true`，其它值会在 `pnpm build` 的数据和 script 构建之前失败。
-- Preview 环境应显式设为 `false`，缩短日常部署；Production 应显式设为 `true`，保留已发布的 agent-friendly 能力。
-- 关闭时，`/md/...`、`/sitemap.md`、`/llms.txt` 都返回 `404`；即使详情 URL 带 `Accept: text/markdown` 也仍返回 HTML，详情 HTML 也不会声明 Markdown alternate。
-- 该变量不是密钥。部署值在 Vercel 环境变量中配置，不提交 `.env*` 文件。
-
-本地检查两种构建状态：
-
-```bash
-DAOYUAN_ENABLE_AGENT_FRIENDLY=false pnpm build
-DAOYUAN_ENABLE_AGENT_FRIENDLY=true pnpm build
-```
-
-下面的流程统一用 `5.3` / `v53` 举例。如果只是修补已有版本，把文中的 `v53` 换成目标版本，并跳过不需要新增 key 的步骤即可。
+- 只接受小写 `true` 或 `false`；未设置默认 `true`。
+- Preview 应显式设为 `false`，Production 应显式设为 `true`。
+- 关闭时，`/md/...`、`/sitemap.md`、`/llms.txt` 返回 `404`，详情 URL 不再协商 Markdown。
+- 该变量不是密钥。
 
 ## 新版本接入流程
 
-1. 放入原始数据文件。
+下面统一用 `5.3` / `v53` 举例。Registry 与发布 Policy 是两个生命周期：先注册可构建版本，确认发布时再修改 Policy。
 
-   ```bash
-   data/《道渊》5.3版本.json
+1. 建立版本输入目录。
+
+   ```text
+   packages/catalog-data/data/catalog/versions/v53/source.json
+   packages/catalog-data/data/catalog/versions/v53/term-summaries.json
+   packages/catalog-data/data/catalog/versions/v53/cover.png
    ```
 
-   原始 JSON 是事实来源，不要为了图片 CDN、缩略图、术语摘要或生成字段去改它。人物例外修正继续放在 `data/character-overrides.json`，并优先使用窄范围、按角色名的修正。
+   人物例外、提取规则和图片 sidecar 分别位于 `packages/catalog-data/data/catalog/character-overrides.json`、`extraction-settings.json` 与 `image-assets.json`。
 
-2. 注册版本 key。
+2. 在 `packages/catalog/src/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
 
-   更新 `src/config/versions.ts`：
+   Registry 固定按旧到新排列。每项显式声明 `key`、`label`、`sourceFile` 与 capabilities；不要在生成器中用版本号比较推断能力。此时不要修改 `CATALOG_VERSION_POLICY`。
 
-   - 在 `CONCRETE_VERSION_KEYS` 加入 `v53`。
-   - 在 `VERSION_SELECTOR_ORDER` 中放入展示顺序，通常新版本排第一。
-   - 在 `VERSION_LABELS` 加入 `v53: '5.3'`。
-   - 如果新版本要成为默认版本，更新 `LATEST_CONCRETE_VERSION`。
-   - 如果不打算立刻把它设为默认版本，就不要改 `LATEST_CONCRETE_VERSION`。这会直接影响根路由默认版本，以及 `/scripts/*/term-index/latest.json` 指向的默认数据版本。
-   - 不要随手改 `LEGACY_SHARE_VERSION_KEY`；它是旧分享 payload 缺版本时的兼容 fallback，只有产品明确决定迁移旧分享语义时才改。
+3. 生成 Catalog 数据并校验。
 
-3. 维护显式版本映射和固定对象形状。
+   ```bash
+   pnpm build:data
+   pnpm validate:catalog-versions
+   ```
 
-   更新 `scripts/build-data.ts`：
+   生成结果只落在 `packages/catalog-data/generated/catalog`。运行时代码统一通过 `@daoyuan/catalog-data/server` 装载；不要恢复 `public/data`、客户端 dataset loader 或 `/api/datasets` 兼容层。
 
-   - 在 `sourceJsonPaths` 加入 `v53: path.join(root, 'data/《道渊》5.3版本.json')`。
-   - 在 `imageMapsForVersion()` 加入 `v53` 分支，确保每个版本只消费自己的图片表。
-   - 如果新版本沿用 `v52+` 的女立绘能力，保持它排在 `v52` 之后，`supportsPortraitVariantsForVersion()` 会自动继续消费 `charPortraitsFemale`。
-
-   更新 `scripts/sync-r2-images.ts`：
-
-   - 在 `sourcePathForVersion()` 加入 `v53: '《道渊》5.3版本.json'`。
-
-   如果 TypeScript 或测试提示缺少 `v53`，优先 grep 固定版本对象形状并同步补齐，尤其注意：
-
-   - `src/domain/character.ts` 这类手写 `v49/v50/v51/v52` 键的类型。
-   - `scripts/*.test.ts` 里的版本枚举断言和 fixture。
-
-4. 先 dry-run R2 图片同步。
+4. 同步图片。
 
    ```bash
    pnpm sync:images:r2 --versions v53 --dry-run
-   ```
-
-   dry-run 会下载源图并生成 `portrait` / `thumb` / `og` 输出，但不会上传 R2，也不会写 `data/image-assets.json`。如果怀疑远端图片 URL 没变但内容变了，增加内容校验：
-
-   ```bash
    pnpm sync:images:r2 --versions v53 --dry-run --verify-content
-   ```
-
-5. 上传 R2 图片并更新 manifest。
-
-   dry-run 成功后再执行真实上传：
-
-   ```bash
    pnpm sync:images:r2 --versions v53
    ```
 
-   这一步会上传到 `daoyuan` R2 bucket，并写入 `data/image-assets.json`。公开 URL 使用 `https://cdn.daoyuan.mayuworld.com`。
+   dry-run 不上传也不写 manifest；真实同步会更新 `packages/catalog-data/data/catalog/image-assets.json`。需要强制重编码时增加 `--force`。
 
-   R2 key 格式固定为：
-
-   ```text
-   characters/images/{name}.{variant}.{hash}.{ext}
-   ```
-
-   例如：
-
-   ```text
-   characters/images/苏千媚.portrait.a13f9c.webp
-   characters/images/苏千媚.thumb.91b72d.webp
-   characters/images/苏千媚.og.4f21aa.jpg
-   ```
-
-   其中：
-
-   - `portrait` 是完整大图，使用无损 WebP，保留原始宽高，不降采样。
-   - `thumb` 是画廊卡片预览图，按当前卡片 2:3、居中 `cover` 规则预裁剪。
-   - `og` 是分享 / OG 使用的 JPEG 变体。
-
-   如果源 URL 没变但需要重编码或重新上传，使用：
+5. 生成并 review 术语摘要。
 
    ```bash
-   pnpm sync:images:r2 --versions v53 --force
+   pnpm generate:term-summaries --version v53 --no-llm
+   pnpm generate:term-summaries --version v53
    ```
 
-6. 生成数据集。
+   输出是 `packages/catalog-data/data/catalog/versions/v53/term-summaries.json`。人工确认的条目可标记 `locked: true`。
 
-   ```bash
-   pnpm build:data
-   ```
+6. 决定公开发布时，再修改 `packages/catalog/src/versioning/policy.ts`。
 
-   生成结果应只落在 `src/gen/datasets`。不要恢复 `public/data`，不要引入客户端 dataset loader 或 `/api/datasets` 兼容层。
+   - 将 `v53` 加入 `published`。
+   - 只有产品明确需要时才修改 `default`。
+   - 只有产品明确需要时才修改 `termIndexLatest`。
+   - `default` 与 `termIndexLatest` 相互独立，但都必须已注册且已发布。
 
-   `build:data` 会把 `data/image-assets.json` 中的 R2 结果写入角色数据：
-
-   - `character.image`：完整 `portrait` URL。
-   - `character.imageSize`：完整图宽高。
-   - `character.imageThumb`：画廊 `thumb` URL。
-   - `character.imageThumbSize`：缩略图宽高。
-   - `character.imageOg`：OG 图 URL。
-   - `character.imageOgSize`：OG 图宽高。
-
-   画廊卡片使用 `imageThumb ?? image`，详情页、modal、分享和 OG 继续使用完整 `image` / `imageOg`。
-
-7. 生成并维护术语摘要文件。
-
-   `pnpm build:script` 和 `pnpm build` 严格依赖 `data/term-summaries/<version>.json`。维护 `v53` 时，至少要准备：
-
-   ```bash
-   data/term-summaries/v53.json
-   ```
-
-   常见做法有两种：
-
-   - 本地基线快照：
-
-     ```bash
-     pnpm generate:term-summaries --version v53 --no-llm
-     ```
-
-     这会把当前 `buildTermIndex()` 的摘要快照写成 baseline 文件，适合初始化、人工 review 或临时本地联调。
-
-   - 正式可发布摘要：
-
-     ```bash
-     pnpm generate:term-summaries --version v53
-     ```
-
-     这需要 `.env` 里准备 `DAOYUAN_OPENAI_API_KEY`、`DAOYUAN_OPENAI_BASE_URL`、`DAOYUAN_OPENAI_MODEL`。生成器会优先复用其它版本中 `sourceHash` 未变化的摘要，只补真正新增或变化的记录。
-
-   维护要点：
-
-   - `data/term-summaries/v53.json` 是版本控制中的输入文件，不是临时缓存。
-   - 可以人工编辑；优秀条目可以标记为 `locked: true`。
-   - `--ignore-existing-summaries` 只在你明确要重跑而不复用旧摘要时使用。
-   - baseline 摘要默认不允许进入正式 `build:script` / 发布链路；`pnpm build:script --allow-baseline-term-summaries` 只用于临时本地验证，不是 release-safe 流程。
-
-8. 构建 script / widget 资产。
-
-   如果当前已经准备好了正式可发布摘要，运行：
+7. 构建 Widget/Scripts 资产。
 
    ```bash
    pnpm build:script
-   ```
-
-   如果当前只是 baseline 本地联调，还没有正式摘要，可以临时运行：
-
-   ```bash
    pnpm build:script --allow-baseline-term-summaries
    ```
 
-   这一步会生成：
+   `term-index/<version>.json` 只覆盖 `published`；`term-index/latest.json` 取 `termIndexLatest`。`apps/scripts/public/scripts/*/latest/` 不作为源码提交。
 
-   - `public/scripts/prod/latest/term-index/v53.json`
-   - `public/scripts/prod/latest/term-index/latest.json`（仅当 `v53` 已成为 `DEFAULT_VERSION_KEY` / 默认版本时会切到它）
-   - `public/scripts/prod/latest/daoyuan-term-widget*.js`
-   - `public/scripts/prod/latest/manifest.json`
-
-   注意：
-
-   - `public/scripts/*/latest/` 是构建产物，默认被 `.gitignore` 忽略，不要当成源码提交。
-   - `pnpm build` 已经包含 `pnpm build:data && pnpm build:script && next build`，所以如果 `build:script` 过不了，站点构建也会失败。
-
-   如果这次新版本还需要对外更新 Tavern widget / CDN 脚本，再执行远端发布：
-
-   ```bash
-   pnpm release:script:preview --app-origin https://<your-preview>.vercel.app
-   pnpm release:script:prod
-   ```
-
-   其中 preview 发布必须显式传 `--app-origin`，否则 term-index 中的 `href` / `embedHref` 会指向错误的站点 origin。
-
-9. 验证。
-
-   维护 `v53` 时，至少跑下面这些命令：
+8. 验证并发布。
 
    ```bash
    pnpm build:data
-   pnpm test --runInBand
+   pnpm validate:catalog-versions
    pnpm typecheck
    pnpm lint
-   ```
-
-   然后根据当前摘要状态补一条构建验证：
-
-   - 只有 baseline 摘要时，本地临时验证：
-
-     ```bash
-     pnpm build:script --allow-baseline-term-summaries
-     ```
-
-   - 正式可发布状态：
-
-     ```bash
-     pnpm build:script
-     ```
-
-   正式发布前建议再跑：
-
-   ```bash
+   pnpm test
    pnpm build:script
    pnpm build
    ```
 
-   重点检查：
+   对外更新 Widget/CDN 时先发布 preview channel，再发布 production channel：
 
-   - `pnpm build:data` 输出里，新版本的 `missing image` 和 `missing image size` 是否为 `none`。
-   - `pnpm build:script` 是否报 `missing term summary`、`stale term summary` 或 `baseline term summary rejected`。
-   - 没有 `public/data` 产物回流。
-   - 没有误把 `public/scripts/*/latest` 当源码加入提交。
+   ```bash
+   pnpm release:script:preview --app-origin https://preview.example.com
+   pnpm release:script:prod
+   ```
 
-10. 提交和部署。
-
-   维护 `v53` 时，通常需要提交：
-
-   - `data/《道渊》5.3版本.json`
-   - `data/image-assets.json`
-   - `data/term-summaries/v53.json`
-   - `src/config/versions.ts`
-   - `scripts/build-data.ts`
-   - `scripts/sync-r2-images.ts`
-   - 其它被新版本 key 触发的类型 / 测试更新
-   - `src/gen/datasets/**`
-
-   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production。日常新版本先推 `dev` 看 preview，确认后再合入或推向 `main` 发布生产。外部 widget script 如果也要同步上线，先做 preview channel，再做 prod channel。
-
-## 常用命令
-
-```bash
-pnpm sync:images:r2 --versions v53 --dry-run
-pnpm sync:images:r2 --versions v53 --dry-run --verify-content
-pnpm sync:images:r2 --versions v53
-pnpm sync:images:r2 --versions v53 --force
-pnpm build:data
-pnpm generate:term-summaries --version v53 --no-llm
-pnpm generate:term-summaries --version v53
-pnpm build:script
-pnpm build:script --allow-baseline-term-summaries
-pnpm release:script:preview --app-origin https://<your-preview>.vercel.app
-pnpm release:script:prod
-pnpm test --runInBand
-pnpm typecheck
-pnpm lint
-pnpm validate:agent-friendly
-pnpm build
-```
+   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production；只有生产发布时才推 `main`。
