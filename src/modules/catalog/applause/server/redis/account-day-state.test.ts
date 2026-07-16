@@ -1,0 +1,83 @@
+import {
+  APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+  accountDayStateSchema,
+  createAccountDayState,
+  legacyAccountDayStateSchema,
+  migrateAccountDayState,
+} from './account-day-state';
+
+describe('account-day persistence schema', () => {
+  const dayBucket = 20_280;
+
+  it('uses a named envelope instead of a positional array', () => {
+    expect(createAccountDayState(dayBucket)).toEqual({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket,
+        accountAppliedDelta: 0,
+        characterAppliedDeltas: {},
+      },
+    });
+  });
+
+  it('lazily migrates the legacy v1 tuple into the current envelope', () => {
+    expect(migrateAccountDayState([1, dayBucket, 50], dayBucket)).toEqual({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket,
+        accountAppliedDelta: 50,
+        characterAppliedDeltas: {},
+      },
+    });
+  });
+
+  it('documents the pre-upgrade reader boundary for the current envelope', () => {
+    expect(legacyAccountDayStateSchema.safeParse(createAccountDayState(dayBucket)).success)
+      .toBe(false);
+  });
+
+  it('keeps a valid current envelope unchanged', () => {
+    const state = {
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket,
+        accountAppliedDelta: 70,
+        characterAppliedDeltas: { '7': 40, '9': 30 },
+      },
+    } as const;
+    expect(migrateAccountDayState(state, dayBucket)).toEqual(state);
+  });
+
+  it('resets an expired representation before validating obsolete quota payloads', () => {
+    expect(migrateAccountDayState([1, dayBucket - 1, 'obsolete'], dayBucket))
+      .toEqual(createAccountDayState(dayBucket));
+    expect(migrateAccountDayState({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket: dayBucket - 1,
+        accountAppliedDelta: 'obsolete',
+        characterAppliedDeltas: 'obsolete',
+      },
+    }, dayBucket)).toEqual(createAccountDayState(dayBucket));
+  });
+
+  it('rejects future buckets, non-canonical ids, and inconsistent totals', () => {
+    expect(() => migrateAccountDayState([1, dayBucket + 1, 1], dayBucket)).toThrow();
+    expect(accountDayStateSchema.safeParse({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket,
+        accountAppliedDelta: 1,
+        characterAppliedDeltas: { '01': 1 },
+      },
+    }).success).toBe(false);
+    expect(accountDayStateSchema.safeParse({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket,
+        accountAppliedDelta: 1,
+        characterAppliedDeltas: { '1': 2 },
+      },
+    }).success).toBe(false);
+  });
+});

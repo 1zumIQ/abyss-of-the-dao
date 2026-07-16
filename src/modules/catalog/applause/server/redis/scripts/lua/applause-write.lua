@@ -14,8 +14,9 @@ local ACCOUNT_THRESHOLD = __APPLAUSE_DAILY_QUOTA_THRESHOLD__
 local ACCOUNT_MAX_APPLIED = __APPLAUSE_DAILY_QUOTA_MAX_APPLIED__
 local CHARACTER_THRESHOLD = __APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD__
 local CHARACTER_MAX_APPLIED = __APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED__
+local ACCOUNT_DAY_SCHEMA_VERSION = __APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION__
+local ACCOUNT_DAY_MAX_CHARACTER_ENTRIES = __APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES__
 local MAX_BATCH_DELTA = __APPLAUSE_MAX_BATCH_DELTA__
-local MAX_CHARACTER_ENTRIES = 1000
 local GLOBAL_WRITE_LIMIT = 2000
 local GLOBAL_DELTA_LIMIT = 100000
 local GLOBAL_BUCKET_FIELD = __APPLAUSE_GLOBAL_BUCKET_FIELD__
@@ -36,6 +37,8 @@ local function canonical_integer_text(value, minimum, maximum)
   end
   return parsed
 end
+
+-- @include account-day-state
 
 local function redis_time_ms()
   local time = redis.call("TIME")
@@ -68,127 +71,22 @@ local function valid_stored_integer(value)
     and value % 1 == 0
 end
 
-local function valid_stored_integer_between(value, minimum, maximum)
-  return type(value) == "number"
-    and value >= minimum
-    and value <= maximum
-    and value % 1 == 0
+local function set_character_applied_delta(account, character_id, applied_delta, character_count)
+  local characters = account.data.characterAppliedDeltas
+  if characters[character_id] == nil then
+    if character_count >= ACCOUNT_DAY_MAX_CHARACTER_ENTRIES then
+      return character_count, false
+    end
+    character_count = character_count + 1
+  end
+  characters[character_id] = applied_delta
+  return character_count, true
 end
 
-local function decode_account_state(raw, current_bucket)
-  if raw == false or raw == nil then
-    return { 1, current_bucket, 0 }, false
-  end
-  if type(raw) ~= "string" then
-    return nil, true
-  end
-  local decoded_ok, decoded = pcall(cjson.decode, raw)
-  if not decoded_ok or type(decoded) ~= "table" or #decoded ~= 3 then
-    return nil, true
-  end
-  if not valid_stored_integer_between(decoded[1], 1, 1)
-    or not valid_stored_integer_between(decoded[2], 0, MAX_SAFE) then
-    return nil, true
-  end
-  local stored_bucket = decoded[2]
-  if stored_bucket > current_bucket then
-    return nil, true
-  end
-  if stored_bucket < current_bucket then
-    return { 1, current_bucket, 0 }, false
-  end
-  if not valid_stored_integer_between(decoded[3], 0, ACCOUNT_MAX_APPLIED) then
-    return nil, true
-  end
-  return decoded, false
-end
-
-local function decode_character_state(raw, current_bucket)
-  if raw == false or raw == nil then
-    return { 1, current_bucket, {} }, false, 0
-  end
-  if type(raw) ~= "string" then
-    return nil, true, 0
-  end
-  local decoded_ok, decoded = pcall(cjson.decode, raw)
-  if not decoded_ok or type(decoded) ~= "table" or #decoded ~= 3 then
-    return nil, true, 0
-  end
-  if not valid_stored_integer_between(decoded[1], 1, 1)
-    or not valid_stored_integer_between(decoded[2], 0, MAX_SAFE) then
-    return nil, true, 0
-  end
-  local stored_bucket = decoded[2]
-  if stored_bucket > current_bucket then
-    return nil, true, 0
-  end
-  if stored_bucket < current_bucket then
-    return { 1, current_bucket, {} }, false, 0
-  end
-
-  local characters = decoded[3]
-  if type(characters) ~= "table"
-    or #characters % 2 ~= 0
-    or #characters > MAX_CHARACTER_ENTRIES * 2 then
-    return nil, true, 0
-  end
-  local previous_id = 0
-  local character_sum = 0
-  for index = 1, #characters, 2 do
-    local character_id = characters[index]
-    local applied_delta = characters[index + 1]
-    if not valid_stored_integer_between(character_id, 1, MAX_SAFE)
-      or character_id <= previous_id
-      or not valid_stored_integer_between(applied_delta, 1, CHARACTER_MAX_APPLIED) then
-      return nil, true, 0
-    end
-    previous_id = character_id
-    character_sum = character_sum + applied_delta
-  end
-  return decoded, false, character_sum
-end
-
-local function character_applied(characters, character_id)
-  for index = 1, #characters, 2 do
-    local stored_id = characters[index]
-    if stored_id == character_id then
-      return characters[index + 1]
-    end
-    if stored_id > character_id then
-      return 0
-    end
-  end
-  return 0
-end
-
-local function set_character_applied(characters, character_id, applied_delta)
-  for index = 1, #characters, 2 do
-    local stored_id = characters[index]
-    if stored_id == character_id then
-      characters[index + 1] = applied_delta
-      return true
-    end
-    if stored_id > character_id then
-      if #characters >= MAX_CHARACTER_ENTRIES * 2 then
-        return false
-      end
-      table.insert(characters, index, character_id)
-      table.insert(characters, index + 1, applied_delta)
-      return true
-    end
-  end
-  if #characters >= MAX_CHARACTER_ENTRIES * 2 then
-    return false
-  end
-  characters[#characters + 1] = character_id
-  characters[#characters + 1] = applied_delta
-  return true
-end
-
-local function quota_result(code, account, character_state, ids, now, reset_at)
-  local result = { code, account[3], now, reset_at }
-  for index = 1, #ids do
-    result[#result + 1] = character_applied(character_state[3], ids[index])
+local function quota_result(code, account, character_ids, now, reset_at)
+  local result = { code, account_applied_delta(account), now, reset_at }
+  for index = 1, #character_ids do
+    result[#result + 1] = character_applied_delta(account, character_ids[index])
   end
   return result
 end
@@ -401,7 +299,7 @@ local function global_writes(global)
   }
 end
 
-if #KEYS ~= 4 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
+if #KEYS ~= 3 or #ARGV < 10 or (#ARGV - 8) % 2 ~= 0 then
   return { FAILURE }
 end
 
@@ -429,6 +327,7 @@ if now == nil or source_write_limit == nil or source_delta_10s_limit == nil
 end
 
 local ids = {}
+local character_ids = {}
 local deltas = {}
 local seen_ids = {}
 local total_delta = 0
@@ -442,6 +341,7 @@ for pair_index = 1, pair_count do
   end
   seen_ids[id_text] = true
   ids[pair_index] = id
+  character_ids[pair_index] = id_text
   deltas[pair_index] = delta
   total_delta = total_delta + delta
   if total_delta > MAX_BATCH_DELTA then
@@ -455,27 +355,19 @@ local raw_account = redis.pcall("GET", KEYS[3])
 if type(raw_account) == "table" and raw_account.err ~= nil then
   return { FAILURE }
 end
-local account, account_invalid = decode_account_state(raw_account, day_bucket)
+local account, account_invalid, character_count = decode_account_day_state(
+  raw_account,
+  day_bucket
+)
 if account_invalid then
   return { FAILURE }
 end
-local raw_character_state = redis.pcall("GET", KEYS[4])
-if type(raw_character_state) == "table" and raw_character_state.err ~= nil then
-  return { FAILURE }
-end
-local character_state, character_state_invalid, character_sum = decode_character_state(
-  raw_character_state,
-  day_bucket
-)
-if character_state_invalid or character_sum > account[3] then
-  return { FAILURE }
-end
-if account[3] >= ACCOUNT_THRESHOLD then
-  return quota_result(QUOTA_DENIED, account, character_state, ids, now, account_reset_at)
+if account_applied_delta(account) >= ACCOUNT_THRESHOLD then
+  return quota_result(QUOTA_DENIED, account, character_ids, now, account_reset_at)
 end
 for pair_index = 1, pair_count do
-  if character_applied(character_state[3], ids[pair_index]) >= CHARACTER_THRESHOLD then
-    return quota_result(QUOTA_DENIED, account, character_state, ids, now, account_reset_at)
+  if character_applied_delta(account, character_ids[pair_index]) >= CHARACTER_THRESHOLD then
+    return quota_result(QUOTA_DENIED, account, character_ids, now, account_reset_at)
   end
 end
 
@@ -597,22 +489,31 @@ if not global_delta_allowed then
   return { GLOBAL_DENIED, retry_after_ms(global_delta_reset, now) }
 end
 
-local account_applied = account[3] + total_delta
+local account_applied = account_applied_delta(account) + total_delta
 if account_applied < 1 or account_applied > ACCOUNT_MAX_APPLIED then
   return { FAILURE }
 end
-account[3] = account_applied
+account.data.accountAppliedDelta = account_applied
 
 for pair_index = 1, pair_count do
-  local character_id = ids[pair_index]
-  local character_total = character_applied(character_state[3], character_id) + deltas[pair_index]
-  if character_total < 1 or character_total > CHARACTER_MAX_APPLIED
-    or not set_character_applied(character_state[3], character_id, character_total) then
+  local character_id = character_ids[pair_index]
+  local character_total = character_applied_delta(account, character_id) + deltas[pair_index]
+  if character_total < 1 or character_total > CHARACTER_MAX_APPLIED then
+    return { FAILURE }
+  end
+  local character_updated = false
+  character_count, character_updated = set_character_applied_delta(
+    account,
+    character_id,
+    character_total,
+    character_count
+  )
+  if not character_updated then
     return { FAILURE }
   end
 end
 
-local result = quota_result(APPLIED, account, character_state, ids, now, account_reset_at)
+local result = quota_result(APPLIED, account, character_ids, now, account_reset_at)
 local writes = global_writes(global)
 for pair_index = 1, pair_count do
   local delta = deltas[pair_index]
@@ -635,13 +536,6 @@ redis.call(
   "SET",
   KEYS[3],
   cjson.encode(account),
-  "PX",
-  account_reset_at - now + ACCOUNT_TTL_SAFETY_MS
-)
-redis.call(
-  "SET",
-  KEYS[4],
-  cjson.encode(character_state),
   "PX",
   account_reset_at - now + ACCOUNT_TTL_SAFETY_MS
 )

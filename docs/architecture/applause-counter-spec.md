@@ -145,7 +145,7 @@ type ApplauseErrorResponse = {
 - 要求有效 Discord 会话；未认证返回 `401`。
 - bare URL 不接受其他 query；可选 `characterId=<active numeric id>` 用于读取一个角色子额度，重复、空值、未知角色或额外参数返回 `400 INVALID_REQUEST`。
 - 不读取人物 counts，不消费来源、账户总额度或角色子额度。
-- 使用一次只读 Lua：始终执行 `TIME + GET account-day`，仅 scoped URL 额外 `GET account-character-day`。bare URL 只返回总额度，带 `characterId` 时同时返回该角色子额度；两种读取都不得创建、续期或修改 key。
+- 使用一次只读 Lua 执行 `TIME + GET account-day`。bare URL 只返回总额度，带 `characterId` 时从同一 envelope 返回该角色子额度；两种读取都不得创建、续期、迁移或修改 key。
 - 成功固定 `204`，没有 body 或 `Content-Type`。
 - 固定响应头：
 
@@ -209,27 +209,41 @@ _:rl:global:v1:deltas
 ```text
 applause:v2:{environment}:rl:source:{sourceIdentifier}
 applause:v2:{environment}:rl:account-day:v1:{accountIdentifier}
-applause:v2:{environment}:rl:account-character-day:v1:{accountIdentifier}
 ```
 
 - source key 保存 HMAC IP 的滑动窗口状态，不保存账户或人物。
-- account-day 继续使用旧 writer/reader 已支持的内部 schema `v1`，只保存北京时间 day bucket 与成功总增量。新 writer 不改写该 schema，因此部署回滚不会把活跃账户变成不可读状态。
-- account-character-day 使用独立内部 schema `v1`，保存同一 day bucket 与稀疏的 `characterId → 当日成功增量` 聚合。旧 writer 会忽略该 key，新 writer 在同一个 Lua 内与 account-day 原子更新。
-- 部署切换或回滚期间，旧 writer 产生的增量仍进入账户总额度，但不会进入角色稀疏聚合；重新切回新 writer 后角色子额度可能少计这部分旧写入。下一个北京时间零点两个 key 同时进入新自然日后恢复完整语义。
+- account-day 的当前 value 使用具名 envelope，而不是位置数组：
+
+```json
+{
+  "schemaVersion": 2,
+  "data": {
+    "dayBucket": 20650,
+    "accountAppliedDelta": 80,
+    "characterAppliedDeltas": {
+      "7": 30
+    }
+  }
+}
+```
+
+- `schemaVersion` 只负责选择迁移器；业务字段全部位于具名 `data` 中。角色 ID 使用规范十进制字符串 key，value 是当日成功增量。根对象、`data`、数值范围、角色条目数量与“角色总和不超过账户总量”由 Zod schema 定义并 fail closed。
+- 旧 value `[1, dayBucket, accountAppliedDelta]` 仅作为 legacy migration input。quota GET/HEAD 可只读解析它但绝不写回；首次成功 POST 在同一 Lua 原子提交中补入空的角色稀疏状态并写成当前 envelope，这就是 Lazy Migration。拒绝或失败请求不迁移。
+- TypeScript 的 Zod schema、迁移器和构造器是持久化模型的可测试定义；writer/quota 通过同一个 Lua partial 复用等价的 Redis 原子解码逻辑。未来升级必须新增具名 envelope 版本和显式迁移步骤，不得恢复位置数组、复制两份解码器或扩散新的额度 key。
 - 当前 writer 只会把总额度写到 `0..299`、角色子额度写到 `0..179`；严格解码仍接受旧 writer 已合法写入的总额度 `300..399`，但任何达到门槛的值都只能拒绝新批次，越过终态上界则 fail closed。
-- account-day 与 account-character-day TTL 都覆盖当前自然日并带短安全余量；旧日 key 即使暂未物理删除也逻辑为零。
+- account-day TTL 覆盖当前自然日并带短安全余量；旧日 value 即使暂未物理删除也逻辑为零。key 名中的 `account-day:v1` 是 key derivation namespace 版本，不等于 value 的 `schemaVersion`。
 - 旧 `rl:fingerprint-day:v1:*` key 不再读取或写入，按既有 TTL 自然过期；不迁移、不扫描、不主动删除。
 
 ### 4.3 原子写入顺序
 
 POST 只执行一次逻辑原子 Lua：
 
-1. Redis `TIME` 与独立的账户总额度/角色稀疏日状态严格解码，并验证角色聚合总和不超过账户总量。
+1. Redis `TIME` 与 account-day legacy/envelope 状态严格解码；旧 v1 在内存中规范化为当前 envelope，并验证角色聚合总和不超过账户总量。
 2. 账户总额度与批次内全部角色子额度入场判断；任一已达阈值立即整批拒绝。
 3. 来源请求/增量滑动窗口检查。
 4. counts 与全站 limiter 字段预检。
 5. 全站请求/增量熔断检查。
-6. 提交 source、account-day 总量、account-character-day 稀疏聚合与人物五项公开聚合计数。
+6. 提交 source、account-day 当前 envelope 与人物五项公开聚合计数；legacy v1 只在此成功提交点完成 Lazy Migration。
 7. 返回人物权威计数和同一裁决的账户/角色 quota 元数据。
 
 任一状态损坏、脚本异常或超时都零部分写入并 fail closed。不得在额度裁决与人物计数之间插入第二个 Redis 操作。
@@ -307,12 +321,13 @@ POST 只执行一次逻辑原子 Lua：
 - 不记录人物、delta、原始 IP、JA4、Discord ID、profile、account/source HMAC、Cookie、请求体或完整 URL/query。角色子额度只存在于当日 Redis 聚合、当前会话的已触达角色缓存及同源 quota hint，不进入日志或 Analytics。
 - 应用 `429` 只允许固定低比例无身份采样；`503` 使用固定错误分类和实例内去重，不包含原始 Error。
 - Vercel Firewall 和 Redis provider 仍按各自服务策略处理网络元数据；本功能不新增 Log Drain、Analytics、队列或事件副本。
-- 人物聚合 counts 是永久产品数据；source、account-day 与 account-character-day 都是有 TTL 的伪名化防滥用状态。
+- 人物聚合 counts 是永久产品数据；source 与 account-day 都是有 TTL 的伪名化防滥用状态。
 
 ## 11. 发布边界
 
 - 现有人物聚合计数、counts key、source limiter、榜单 cache key 与 standalone-global retirement sentinel 保持不变。
-- account-day Redis key namespace 与内部 schema `v1` 保持不变；角色子额度使用新的 account-character-day `v1` key。旧部署可继续读取/写入账户总额度并忽略新 key，旧指纹日 key 继续自然过期。
+- account-day Redis key namespace 保持不变，旧 v1 三元组由新代码在首次成功写入时按账户惰性升级；不需要扫描、批量重写或停机迁移。旧指纹日 key 继续自然过期。
+- 未升级的旧二进制只接受 `[1, dayBucket, total]`。它遇到当前 `schemaVersion: 2` envelope 时会严格解码失败，repository 抛出存储错误，quota GET/HEAD 与 POST 最终返回 `503`。因此一旦目标环境开始写入 v2，不得回滚到本次升级之前的二进制；应滚动前进或先用 WAF emergency-stop 停写。
 - 不迁移、重算或删除既有人物计数。
 - 只有运行本规格代码的新部署保证登录与账户额度。仍可访问且仍持有 Redis 凭证的旧 Deployment URL 可能继续匿名写入；这是明确接受的限制。
 - 本地实现不等于获得 Redis、WAF、Preview 或 Production 变更授权。远端变更继续遵循运维文档中的 dry-run、回读与独立发布授权。
@@ -326,7 +341,8 @@ POST 只执行一次逻辑原子 Lua：
 - 总额度 `0+100→100`、`190+20→210`、`199+100→299` 成功，随后批次 `429`；旧 writer 的 `300..399` 可读但拒绝新批，`400+` 状态为 `503`。
 - 角色子额度 `0+80→80`、`70+20→90`、`79+100→179` 成功，随后批次 `429`；`180+` 状态 fail closed。混合批次任一角色已达 `80` 时整批拒绝且零部分写入。
 - bare/scoped quota 都只读零写入；POST 人物 counts、source、账户总额度与全部角色子额度原子一致。
-- source/account-day/account-character-day WRONGTYPE、损坏 counts、脚本超时和 Redis 故障零部分写入。
+- legacy v1 quota 读取不迁移，首次成功 POST 写成具名 v2 envelope；已是 v2 的后续写入保持同一 schema。
+- source/account-day WRONGTYPE、未知 schema、损坏 envelope、损坏 counts、脚本超时和 Redis 故障零部分写入。
 - 原始 Discord ID 只参与服务端 HMAC，不出现在 key、响应或日志。
 
 ### 客户端

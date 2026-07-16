@@ -26,8 +26,10 @@ describe('write admission model (account natural day)', () => {
   });
 
   it('stays aligned with the production threshold and terminal bound', () => {
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if account[3] >= ACCOUNT_THRESHOLD');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('account[3] + total_delta');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain(
+      'if account_applied_delta(account) >= ACCOUNT_THRESHOLD',
+    );
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('account_applied_delta(account) + total_delta');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('ACCOUNT_MAX_APPLIED');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('local MAX_BATCH_DELTA = 100');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('if total_delta > MAX_BATCH_DELTA');
@@ -47,9 +49,9 @@ describe('write admission model (character natural day)', () => {
 
   it('checks every requested character before limiter and count mutations', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toContain(
-      'character_applied(character_state[3], ids[pair_index]) >= CHARACTER_THRESHOLD',
+      'character_applied_delta(account, character_ids[pair_index]) >= CHARACTER_THRESHOLD',
     );
-    expect(APPLAUSE_WRITE_SCRIPT.indexOf('if account[3] >= ACCOUNT_THRESHOLD'))
+    expect(APPLAUSE_WRITE_SCRIPT.indexOf('if account_applied_delta(account) >= ACCOUNT_THRESHOLD'))
       .toBeLessThan(APPLAUSE_WRITE_SCRIPT.indexOf('local raw_source'));
   });
 });

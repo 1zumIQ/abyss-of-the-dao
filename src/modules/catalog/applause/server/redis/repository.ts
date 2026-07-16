@@ -26,7 +26,7 @@ import type {
 } from '@/modules/catalog/applause/application';
 import {
   getApplauseCountFields,
-  getApplauseQuotaKeysFor,
+  getApplauseQuotaKeyFor,
   getApplauseWeekField,
   getApplauseWriteKeysFor,
   type ApplauseStorageKeyspace,
@@ -313,7 +313,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
   ): Promise<ApplauseQuotaSnapshot> {
     return this.execute(async () => {
       const result = await this.quotaExecutor.execute(
-        getApplauseQuotaKeysFor(this.keyspace, accountIdentifier),
+        [getApplauseQuotaKeyFor(this.keyspace, accountIdentifier)],
         characterId === undefined ? [] : [String(characterId)],
       );
       if (!Array.isArray(result)) throw new ApplauseStorageError();

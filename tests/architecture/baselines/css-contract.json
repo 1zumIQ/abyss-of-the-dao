@@ -3,7 +3,7 @@
     "entrypoints": [
       {
         "stylesheets": [
-          "c71120946e30cc1d3d63d1f54a179d04b91372892131c83a1beba4aef41edf50"
+          "93be7832de755a0ac652dd19e89771330d65f0eac0ca5a569c7d44b08c197df7"
         ]
       }
     ],
@@ -5127,6 +5127,17 @@
               {
                 "nodes": [
                   {
+                    "property": "data",
+                    "type": "declaration",
+                    "value": "v52"
+                  }
+                ],
+                "selector": ".\\[data\\:v52\\]",
+                "type": "rule"
+              },
+              {
+                "nodes": [
+                  {
                     "property": "dataset",
                     "type": "declaration",
                     "value": "v52"
@@ -5155,17 +5166,6 @@
                   }
                 ],
                 "selector": ".\\[publish\\:script\\]",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "release",
-                    "type": "declaration",
-                    "value": "script"
-                  }
-                ],
-                "selector": ".\\[release\\:script\\]",
                 "type": "rule"
               },
               {
@@ -17482,14 +17482,29 @@
           {
             "nodes": [
               {
-                "property": "--applause-quota-ring-color",
+                "property": "--applause-account-quota-color",
                 "type": "declaration",
-                "value": "#d6c39447"
+                "value": "#d2b565"
+              },
+              {
+                "property": "--applause-character-quota-color",
+                "type": "declaration",
+                "value": "#67b394"
+              },
+              {
+                "property": "block-size",
+                "type": "declaration",
+                "value": "2rem"
+              },
+              {
+                "property": "inline-size",
+                "type": "declaration",
+                "value": "2rem"
               },
               {
                 "property": "color",
                 "type": "declaration",
-                "value": "#f2ead885"
+                "value": "var(--applause-account-quota-color)"
               },
               {
                 "property": "font-variant-numeric",
@@ -17507,22 +17522,23 @@
                 "value": "center"
               },
               {
-                "property": "block-size",
-                "type": "declaration",
-                "value": "2rem"
-              },
-              {
-                "property": "inline-size",
-                "type": "declaration",
-                "value": "2rem"
-              },
-              {
                 "property": "display",
                 "type": "declaration",
                 "value": "inline-grid"
               }
             ],
             "selector": ".c-applause-quota-ring",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "color",
+                "type": "declaration",
+                "value": "var(--applause-character-quota-color)"
+              }
+            ],
+            "selector": ".c-applause-quota-ring[data-limiting-dimension=character]",
             "type": "rule"
           },
           {
@@ -17570,11 +17586,6 @@
                 "value": "none"
               },
               {
-                "property": "stroke-width",
-                "type": "declaration",
-                "value": "2.5px"
-              },
-              {
                 "property": "vector-effect",
                 "type": "declaration",
                 "value": "non-scaling-stroke"
@@ -17586,12 +17597,23 @@
           {
             "nodes": [
               {
-                "property": "stroke",
+                "property": "stroke-width",
                 "type": "declaration",
-                "value": "#e4d9b91f"
+                "value": "2.25px"
               }
             ],
-            "selector": ".c-applause-quota-ring__track",
+            "selector": ".c-applause-quota-ring__track--account,.c-applause-quota-ring__value--account",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "stroke-width",
+                "type": "declaration",
+                "value": "2px"
+              }
+            ],
+            "selector": ".c-applause-quota-ring__track--character,.c-applause-quota-ring__value--character",
             "type": "rule"
           },
           {
@@ -17599,8 +17621,61 @@
               {
                 "property": "stroke",
                 "type": "declaration",
-                "value": "var(--applause-quota-ring-color)"
-              },
+                "value": "var(--applause-account-quota-color)"
+              }
+            ],
+            "selector": ".c-applause-quota-ring__track--account",
+            "type": "rule"
+          },
+          {
+            "name": "supports",
+            "nodes": [
+              {
+                "nodes": [
+                  {
+                    "property": "stroke",
+                    "type": "declaration",
+                    "value": "color-mix(in srgb, var(--applause-account-quota-color) 16%, transparent)"
+                  }
+                ],
+                "selector": ".c-applause-quota-ring__track--account",
+                "type": "rule"
+              }
+            ],
+            "params": "(color:color-mix(in lab, red, red))",
+            "type": "at-rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "stroke",
+                "type": "declaration",
+                "value": "var(--applause-character-quota-color)"
+              }
+            ],
+            "selector": ".c-applause-quota-ring__track--character",
+            "type": "rule"
+          },
+          {
+            "name": "supports",
+            "nodes": [
+              {
+                "nodes": [
+                  {
+                    "property": "stroke",
+                    "type": "declaration",
+                    "value": "color-mix(in srgb, var(--applause-character-quota-color) 18%, transparent)"
+                  }
+                ],
+                "selector": ".c-applause-quota-ring__track--character",
+                "type": "rule"
+              }
+            ],
+            "params": "(color:color-mix(in lab, red, red))",
+            "type": "at-rule"
+          },
+          {
+            "nodes": [
               {
                 "property": "stroke-linecap",
                 "type": "declaration",
@@ -17612,17 +17687,44 @@
                 "value": "100"
               },
               {
-                "property": "stroke-dashoffset",
-                "type": "declaration",
-                "value": "var(--applause-quota-offset)"
-              },
-              {
                 "property": "transition",
                 "type": "declaration",
-                "value": "stroke-dashoffset .18s cubic-bezier(.16,1,.3,1),stroke .18s"
+                "value": "stroke-dashoffset .18s cubic-bezier(.16,1,.3,1),opacity .18s"
               }
             ],
             "selector": ".c-applause-quota-ring__value",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "stroke",
+                "type": "declaration",
+                "value": "var(--applause-account-quota-color)"
+              },
+              {
+                "property": "stroke-dashoffset",
+                "type": "declaration",
+                "value": "var(--applause-account-quota-offset)"
+              }
+            ],
+            "selector": ".c-applause-quota-ring__value--account",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "stroke",
+                "type": "declaration",
+                "value": "var(--applause-character-quota-color)"
+              },
+              {
+                "property": "stroke-dashoffset",
+                "type": "declaration",
+                "value": "var(--applause-character-quota-offset)"
+              }
+            ],
+            "selector": ".c-applause-quota-ring__value--character",
             "type": "rule"
           },
           {
@@ -17636,6 +17738,11 @@
                 "property": "letter-spacing",
                 "type": "declaration",
                 "value": "-.02em"
+              },
+              {
+                "property": "text-shadow",
+                "type": "declaration",
+                "value": "0 0 .25rem #080c09e6"
               },
               {
                 "property": "font-size",
@@ -17659,87 +17766,66 @@
           {
             "nodes": [
               {
+                "property": "opacity",
+                "type": "declaration",
+                "value": ".34"
+              },
+              {
                 "property": "stroke-dasharray",
                 "type": "declaration",
                 "value": "2.5 3.5"
               }
             ],
-            "selector": ".c-applause-quota-ring[data-state=unknown] .c-applause-quota-ring__track",
+            "selector": ".c-applause-quota-ring[data-account-state=unknown] .c-applause-quota-ring__value--account,.c-applause-quota-ring[data-character-state=unknown] .c-applause-quota-ring__value--character",
             "type": "rule"
           },
           {
             "nodes": [
               {
-                "property": "--applause-quota-ring-color",
+                "property": "opacity",
                 "type": "declaration",
-                "value": "#d6c39461"
-              },
-              {
-                "property": "color",
-                "type": "declaration",
-                "value": "#f2ead89e"
+                "value": ".58"
               }
             ],
-            "selector": ".c-applause-quota-ring[data-state=provisional]",
+            "selector": ".c-applause-quota-ring[data-account-state=provisional] .c-applause-quota-ring__value--account,.c-applause-quota-ring[data-character-state=provisional] .c-applause-quota-ring__value--character",
             "type": "rule"
           },
           {
             "nodes": [
               {
-                "property": "--applause-quota-ring-color",
+                "property": "opacity",
                 "type": "declaration",
-                "value": "#d2b565"
-              },
-              {
-                "property": "color",
-                "type": "declaration",
-                "value": "#ead9a9"
+                "value": "1"
               }
             ],
-            "selector": ".c-applause-quota-ring[data-state=authoritative]",
+            "selector": ".c-applause-quota-ring[data-account-state=authoritative] .c-applause-quota-ring__value--account,.c-applause-quota-ring[data-character-state=authoritative] .c-applause-quota-ring__value--character,.c-applause-quota-ring[data-account-state=exhausted] .c-applause-quota-ring__value--account,.c-applause-quota-ring[data-character-state=exhausted] .c-applause-quota-ring__value--character",
             "type": "rule"
           },
           {
             "nodes": [
               {
-                "property": "--applause-quota-ring-color",
+                "property": "opacity",
                 "type": "declaration",
-                "value": "#d2b56552"
+                "value": ".42"
               },
-              {
-                "property": "color",
-                "type": "declaration",
-                "value": "#ead9a994"
-              }
-            ],
-            "selector": ".c-applause-quota-ring[data-state=stale]",
-            "type": "rule"
-          },
-          {
-            "nodes": [
               {
                 "property": "stroke-dasharray",
                 "type": "declaration",
                 "value": "4 3"
               }
             ],
-            "selector": ".c-applause-quota-ring[data-state=stale] .c-applause-quota-ring__value",
+            "selector": ".c-applause-quota-ring[data-account-state=stale] .c-applause-quota-ring__value--account,.c-applause-quota-ring[data-character-state=stale] .c-applause-quota-ring__value--character",
             "type": "rule"
           },
           {
             "nodes": [
               {
-                "property": "--applause-quota-ring-color",
+                "property": "opacity",
                 "type": "declaration",
-                "value": "#ad625f"
-              },
-              {
-                "property": "color",
-                "type": "declaration",
-                "value": "#d88a84"
+                "value": ".72"
               }
             ],
-            "selector": ".c-applause-quota-ring[data-state=exhausted]",
+            "selector": ".c-applause-quota-ring[data-state=unknown],.c-applause-quota-ring[data-state=provisional],.c-applause-quota-ring[data-state=stale]",
             "type": "rule"
           },
           {
@@ -32304,6 +32390,11 @@
           {
             "nodes": [
               {
+                "property": "bottom",
+                "type": "declaration",
+                "value": "var(--catalog-sticky-panel-offset,0)"
+              },
+              {
                 "property": "z-index",
                 "type": "declaration",
                 "value": "var(--z-sticky)"
@@ -32357,11 +32448,6 @@
                 "property": "position",
                 "type": "declaration",
                 "value": "sticky"
-              },
-              {
-                "property": "bottom",
-                "type": "declaration",
-                "value": "0"
               },
               {
                 "property": "box-shadow",
@@ -34593,6 +34679,11 @@
           {
             "nodes": [
               {
+                "property": "--catalog-sticky-panel-offset",
+                "type": "declaration",
+                "value": ".75rem"
+              },
+              {
                 "property": "min-height",
                 "type": "declaration",
                 "value": "4rem"
@@ -35164,6 +35255,11 @@
               },
               {
                 "nodes": [
+                  {
+                    "property": "--catalog-sticky-panel-offset",
+                    "type": "declaration",
+                    "value": "max(.75rem, env(safe-area-inset-bottom))"
+                  },
                   {
                     "property": "padding",
                     "type": "declaration",
@@ -41087,13 +41183,13 @@
           }
         ],
         "counts": {
-          "declarations": 5710,
+          "declarations": 5718,
           "keyframes": 27,
           "layers": 5,
           "media": 44,
-          "rules": 1854
+          "rules": 1861
         },
-        "semanticSha256": "c71120946e30cc1d3d63d1f54a179d04b91372892131c83a1beba4aef41edf50"
+        "semanticSha256": "93be7832de755a0ac652dd19e89771330d65f0eac0ca5a569c7d44b08c197df7"
       }
     ]
   },

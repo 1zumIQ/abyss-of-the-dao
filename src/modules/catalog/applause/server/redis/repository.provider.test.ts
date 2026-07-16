@@ -23,6 +23,7 @@ import {
   type ApplauseStorageKeyspace,
 } from './storage-keys';
 import { ApplauseStorageError, RedisApplauseRepository } from './repository';
+import { createAccountDayState } from './account-day-state';
 import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
 import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
 
@@ -93,7 +94,6 @@ describeProvider('Upstash applause repository provider contract', () => {
       legacyGlobalLimitKey,
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
       ...sourceIdentifiers.map((source) => keyspace.accountDayLimit(source)),
-      ...sourceIdentifiers.map((source) => keyspace.accountCharacterDayLimit(source)),
     ];
     try {
       await redis.del(...keys);
@@ -200,7 +200,6 @@ describeProvider('Upstash applause repository provider contract', () => {
     expect(missing.redisNowMs).toBeGreaterThanOrEqual(before);
     expect(missing.redisNowMs).toBeLessThanOrEqual(after);
     expect(await redis.exists(accountKey)).toBe(0);
-    expect(await redis.exists(keyspace.accountCharacterDayLimit(identifier))).toBe(0);
 
     const day = await currentAccountDay();
     await redis.set(accountKey, [1, day.bucket, 27], { px: day.ttlMs });
@@ -216,12 +215,11 @@ describeProvider('Upstash applause repository provider contract', () => {
     expect(ttlAfter).toBeLessThanOrEqual(ttlBefore);
   });
 
-  it('preserves the rollback-compatible account total while creating sparse character state', async () => {
+  it('reads legacy v1 without writes and lazily migrates it after an admitted write', async () => {
     const store = repository();
     const identifier = sourceIdentifiers[27];
     const characterId = 9_000_027;
     const accountKey = keyspace.accountDayLimit(identifier);
-    const characterKey = keyspace.accountCharacterDayLimit(identifier);
     const day = await currentAccountDay();
     await redis.set(accountKey, [1, day.bucket, 50], { px: day.ttlMs });
 
@@ -244,10 +242,19 @@ describeProvider('Upstash applause repository provider contract', () => {
         characters: [{ characterId, appliedDelta: 30 }],
       }),
     }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 80]);
-    await expect(redis.get(characterKey)).resolves.toEqual([
-      1, day.bucket, [characterId, 30],
-    ]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      80,
+      { [characterId]: 30 },
+    ));
+    const migratedTtl = await redis.pttl(accountKey);
+    await expect(store.readQuota(identifier, characterId)).resolves.toEqual({
+      appliedDelta: 80,
+      characters: [{ characterId, appliedDelta: 30 }],
+      redisNowMs: expect.any(Number),
+      resetAtMs: day.resetAtMs,
+    });
+    expect(await redis.pttl(accountKey)).toBeLessThanOrEqual(migratedTtl);
   });
 
   it('admits 79 + 100 for one character, then rejects the next batch', async () => {
@@ -255,10 +262,10 @@ describeProvider('Upstash applause repository provider contract', () => {
     const identifier = sourceIdentifiers[28];
     const characterId = 9_000_028;
     const accountKey = keyspace.accountDayLimit(identifier);
-    const characterKey = keyspace.accountCharacterDayLimit(identifier);
     const day = await currentAccountDay();
-    await redis.set(accountKey, [1, day.bucket, 79], { px: day.ttlMs });
-    await redis.set(characterKey, [1, day.bucket, [characterId, 79]], { px: day.ttlMs });
+    await redis.set(accountKey, createAccountDayState(day.bucket, 79, {
+      [characterId]: 79,
+    }), { px: day.ttlMs });
 
     await expect(store.apply([{ characterId, delta: 100 }], periods, {
       sourceIdentifier: identifier,
@@ -271,10 +278,11 @@ describeProvider('Upstash applause repository provider contract', () => {
         characters: [{ characterId, appliedDelta: 179 }],
       }),
     }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 179]);
-    await expect(redis.get(characterKey)).resolves.toEqual([
-      1, day.bucket, [characterId, 179],
-    ]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      179,
+      { [characterId]: 179 },
+    ));
 
     await expect(store.apply([{ characterId, delta: 1 }], periods, {
       sourceIdentifier: identifier,
@@ -295,17 +303,11 @@ describeProvider('Upstash applause repository provider contract', () => {
     const exhaustedCharacterId = 9_000_029;
     const availableCharacterId = 9_000_030;
     const accountKey = keyspace.accountDayLimit(identifier);
-    const characterKey = keyspace.accountCharacterDayLimit(identifier);
     const sourceKey = keyspace.sourceLimit(identifier);
     const day = await currentAccountDay();
     await redis.set(
       accountKey,
-      [1, day.bucket, 80],
-      { px: day.ttlMs },
-    );
-    await redis.set(
-      characterKey,
-      [1, day.bucket, [exhaustedCharacterId, 80]],
+      createAccountDayState(day.bucket, 80, { [exhaustedCharacterId]: 80 }),
       { px: day.ttlMs },
     );
     const globalBefore = await redis.hmget<Record<string, unknown>>(
@@ -330,10 +332,11 @@ describeProvider('Upstash applause repository provider contract', () => {
         ],
       }),
     }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 80]);
-    await expect(redis.get(characterKey)).resolves.toEqual([
-      1, day.bucket, [exhaustedCharacterId, 80],
-    ]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      80,
+      { [exhaustedCharacterId]: 80 },
+    ));
     await expect(redis.get(sourceKey)).resolves.toBeNull();
     await expect(redis.hmget<Record<string, unknown>>(
       keyspace.counts,
@@ -365,10 +368,11 @@ describeProvider('Upstash applause repository provider contract', () => {
       kind: 'applied',
       quota: expect.objectContaining({ appliedDelta: 210, resetAtMs: day.resetAtMs }),
     }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 210]);
-    await expect(redis.get(keyspace.accountCharacterDayLimit(identifier))).resolves.toEqual([
-      1, day.bucket, [characterId, 20],
-    ]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      210,
+      { [characterId]: 20 },
+    ));
     const sourceBefore = await redis.get(keyspace.sourceLimit(identifier));
     const globalBefore = await redis.hmget<Record<string, unknown>>(
       keyspace.counts,
@@ -409,10 +413,11 @@ describeProvider('Upstash applause repository provider contract', () => {
       kind: 'applied',
       quota: expect.objectContaining({ appliedDelta: 299 }),
     }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 299]);
-    await expect(redis.get(keyspace.accountCharacterDayLimit(identifier))).resolves.toEqual([
-      1, day.bucket, [increments[0].characterId, 100],
-    ]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      299,
+      { [increments[0].characterId]: 100 },
+    ));
   });
 
   it('rejects an internal batch above the current 100-delta contract', async () => {
@@ -461,9 +466,11 @@ describeProvider('Upstash applause repository provider contract', () => {
       'applied',
       'quota-rate-limited',
     ]);
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 200]);
-    await expect(redis.get(keyspace.accountCharacterDayLimit(accountIdentifier)))
-      .resolves.toEqual([1, day.bucket, [characterId, 1]]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      200,
+      { [characterId]: 1 },
+    ));
     await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
       [characterId, { day: 1, week: 1, month: 1, year: 1, total: 1 }],
     ]));
@@ -492,13 +499,14 @@ describeProvider('Upstash applause repository provider contract', () => {
       kind: 'applied',
       quota: expect.objectContaining({ appliedDelta: 2 }),
     }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 2]);
-    await expect(redis.get(keyspace.accountCharacterDayLimit(identifier))).resolves.toEqual([
-      1, day.bucket, [characterId, 2],
-    ]);
+    await expect(redis.get(accountKey)).resolves.toEqual(createAccountDayState(
+      day.bucket,
+      2,
+      { [characterId]: 2 },
+    ));
   });
 
-  it('fails closed for corrupt or WRONGTYPE account, character, or source state', async () => {
+  it('fails closed for corrupt account envelopes or WRONGTYPE account/source state', async () => {
     const store = repository();
     const corruptIdentifier = sourceIdentifiers[18];
     const accountWrongType = sourceIdentifiers[19];
@@ -527,12 +535,14 @@ describeProvider('Upstash applause repository provider contract', () => {
       accountIdentifier: accountWrongType,
     })).rejects.toBeInstanceOf(ApplauseStorageError);
 
-    await redis.set(
-      keyspace.accountDayLimit(characterWrongType),
-      [1, day.bucket, 0],
-      { px: day.ttlMs },
-    );
-    await redis.hset(keyspace.accountCharacterDayLimit(characterWrongType), { wrong: 'type' });
+    await redis.set(keyspace.accountDayLimit(characterWrongType), {
+      schemaVersion: 2,
+      data: {
+        dayBucket: day.bucket,
+        accountAppliedDelta: 1,
+        characterAppliedDeltas: 'wrong-type',
+      },
+    }, { px: day.ttlMs });
     await expect(store.apply([{ characterId: characterIds[3], delta: 1 }], periods, {
       sourceIdentifier: characterWrongType,
       sourceUnknown: false,
@@ -996,7 +1006,6 @@ describeProvider('Upstash applause repository provider contract', () => {
       expect(evalsha).toHaveBeenCalledTimes(2);
       expect(evalCommand).toHaveBeenCalledTimes(1);
       expect(await redis.exists(keyspace.accountDayLimit(identifier))).toBe(0);
-      expect(await redis.exists(keyspace.accountCharacterDayLimit(identifier))).toBe(0);
     } finally {
       evalsha.mockRestore();
       evalCommand.mockRestore();
