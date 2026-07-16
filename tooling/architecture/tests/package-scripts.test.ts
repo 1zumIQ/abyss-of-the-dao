@@ -78,8 +78,27 @@ describe('monorepo package scripts', () => {
       'VERCEL_URL',
       'WORKSHOP_ZONE_ORIGIN',
     ];
+    const runtimeOnlyEnvironment = [
+      'APPLAUSE_ALLOWED_ORIGINS',
+      'APPLAUSE_IP_HMAC_SECRET',
+      'BLOB_STORE_ID',
+      'BLOB_WEBHOOK_PUBLIC_KEY',
+      'DAOYUAN_AUTH_ORIGIN',
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_DISCORD_CLIENT_ID',
+      'DAOYUAN_DISCORD_CLIENT_SECRET',
+      'KV_REST_API_READ_ONLY_TOKEN',
+      'KV_REST_API_TOKEN',
+      'KV_REST_API_URL',
+      'KV_URL',
+      'OG_FONT_CDN_BASE_URL',
+      'REDIS_URL',
+    ];
 
     expect(turboConfig.tasks?.build?.env).toEqual(expect.arrayContaining(requiredEnvironment));
+    expect(turboConfig.tasks?.build?.passThroughEnv).toEqual(
+      expect.arrayContaining(runtimeOnlyEnvironment),
+    );
     expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
       'NEXT_PUBLIC_CANONICAL_ORIGIN',
       'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',

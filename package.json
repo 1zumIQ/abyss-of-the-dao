@@ -53,6 +53,8 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "husky": "catalog:",
+    "node-addon-api": "catalog:",
+    "node-gyp": "catalog:",
     "sharp": "catalog:",
     "tsx": "catalog:",
     "turbo": "catalog:",
