@@ -4,6 +4,8 @@ import {
   type PublishedVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
+  DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
   createApplauseEmbedActionMessage,
   createApplauseEmbedErrorMessage,
   createApplauseEmbedReadyMessage,
@@ -13,10 +15,15 @@ import {
   createApplauseHostDismissMessage,
   createApplauseHostGestureMessage,
   createApplauseHostReleaseMessage,
+  decodeApplauseEmbedMessage,
+  decodeApplauseHostMessage,
+  encodeApplauseEmbedMessage,
+  encodeApplauseHostMessage,
   isApplauseEmbedMessage,
   isApplauseHostMessage,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedTarget,
+  type ApplauseHostMessage,
 } from './applause-embed-messages';
 
 const channelId = 'channel-1234567890';
@@ -29,16 +36,88 @@ const target: ApplauseEmbedTarget = {
   version: 'v52',
 };
 
-function isPublishedHostMessage(value: unknown): boolean {
-  return isApplauseHostMessage(
-    value,
-    (version) => PUBLISHED_VERSION_KEYS.includes(version as PublishedVersionKey),
-  );
+function isAllowedVersion(version: string): boolean {
+  return PUBLISHED_VERSION_KEYS.includes(version as PublishedVersionKey);
+}
+
+function decodeHost(value: unknown): ApplauseHostMessage | null {
+  return decodeApplauseHostMessage(value, isAllowedVersion);
+}
+
+function legacyMessage<T extends object>(message: T): T & {
+  version: typeof DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION;
+} {
+  return {
+    ...message,
+    version: DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
+  };
 }
 
 describe('applause embed messages', () => {
-  it('creates and validates the host command protocol', () => {
-    const start = createApplauseHostGestureMessage(
+  it('writes only current envelopes and normalizes all host command variants', () => {
+    const messages = [
+      createApplauseHostGestureMessage(
+        channelId,
+        ownerId,
+        revision,
+        anchor,
+        {
+          kind: 'pointer-start',
+          clientX: 50,
+          clientY: 60,
+          elapsedMs: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+        },
+        target,
+      ),
+      createApplauseHostGestureMessage(
+        channelId,
+        ownerId,
+        revision,
+        anchor,
+        { kind: 'pointer-move', clientX: 52, clientY: 61, pointerId: 1 },
+      ),
+      createApplauseHostAnchorMessage(channelId, ownerId, revision, anchor),
+      createApplauseHostDismissMessage(channelId, ownerId, revision),
+      createApplauseHostReleaseMessage(channelId, ownerId, revision),
+    ];
+
+    for (const message of messages) {
+      const encoded = encodeApplauseHostMessage(message);
+      expect(encoded).toEqual({
+        schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+        data: message,
+      });
+      expect(decodeHost(encoded)).toEqual(message);
+    }
+  });
+
+  it('writes only current envelopes and normalizes all iframe event variants', () => {
+    const messages = [
+      createApplauseEmbedReadyMessage(channelId),
+      createApplauseEmbedStateMessage(channelId, ownerId, revision, {
+        busy: false,
+        disabled: false,
+        holdState: 'idle',
+      }),
+      createApplauseEmbedActionMessage(channelId, ownerId, revision, 2, true),
+      createApplauseEmbedSurfaceMessage(channelId, ownerId, revision, 'feedback'),
+      createApplauseEmbedErrorMessage(channelId, ownerId, revision, '点赞失败'),
+    ];
+
+    for (const message of messages) {
+      const encoded = encodeApplauseEmbedMessage(message);
+      expect(encoded).toEqual({
+        schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+        data: message,
+      });
+      expect(decodeApplauseEmbedMessage(encoded)).toEqual(message);
+    }
+  });
+
+  it('reads legacy flat v2 messages and strips additive fields while normalizing', () => {
+    const hostMessage = createApplauseHostGestureMessage(
       channelId,
       ownerId,
       revision,
@@ -53,138 +132,87 @@ describe('applause embed messages', () => {
       },
       target,
     );
-    const move = createApplauseHostGestureMessage(
+    const embedMessage = createApplauseEmbedStateMessage(
       channelId,
       ownerId,
       revision,
-      anchor,
-      { kind: 'pointer-move', clientX: 52, clientY: 61, pointerId: 1 },
+      { busy: false, disabled: false, holdState: 'idle' },
     );
-    const anchorMessage = createApplauseHostAnchorMessage(
-      channelId,
-      ownerId,
-      revision,
-      anchor,
-    );
-    const dismiss = createApplauseHostDismissMessage(channelId, ownerId, revision);
-    const release = createApplauseHostReleaseMessage(channelId, ownerId, revision);
 
-    for (const message of [start, move, anchorMessage, dismiss, release]) {
-      expect(isPublishedHostMessage(message)).toBe(true);
-    }
-    expect(start.payload.target).toEqual(target);
-    expect(move.payload.target).toBeUndefined();
+    expect(decodeHost({
+      ...legacyMessage(hostMessage),
+      futureRootField: true,
+      payload: { ...hostMessage.payload, futurePayloadField: true },
+    })).toEqual(hostMessage);
+    expect(decodeApplauseEmbedMessage({
+      ...legacyMessage(embedMessage),
+      futureRootField: true,
+      payload: { ...embedMessage.payload, futurePayloadField: true },
+    })).toEqual(embedMessage);
+
+    const current = encodeApplauseEmbedMessage(embedMessage);
+    expect(decodeApplauseEmbedMessage({
+      ...current,
+      futureEnvelopeField: true,
+      data: { ...current.data, futureDataField: true },
+    })).toEqual(embedMessage);
   });
 
-  it('creates and validates the iframe event protocol', () => {
-    const ready = createApplauseEmbedReadyMessage(channelId);
-    const state = createApplauseEmbedStateMessage(channelId, ownerId, revision, {
+  it('rejects future envelopes, unknown sources, and malformed message invariants', () => {
+    const hostStart = createApplauseHostGestureMessage(
+      channelId,
+      ownerId,
+      revision,
+      anchor,
+      {
+        kind: 'pointer-start',
+        clientX: 1,
+        clientY: 1,
+        elapsedMs: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+      },
+      target,
+    );
+    const embedState = createApplauseEmbedStateMessage(channelId, ownerId, revision, {
       busy: false,
       disabled: false,
       holdState: 'idle',
     });
-    const action = createApplauseEmbedActionMessage(
-      channelId,
-      ownerId,
-      revision,
-      2,
-      true,
-    );
-    const surface = createApplauseEmbedSurfaceMessage(
-      channelId,
-      ownerId,
-      revision,
-      'feedback',
-    );
-    const error = createApplauseEmbedErrorMessage(
-      channelId,
-      ownerId,
-      revision,
-      '点赞失败',
-    );
 
-    for (const message of [ready, state, action, surface, error]) {
-      expect(isApplauseEmbedMessage(message)).toBe(true);
-    }
-    expect(state.payload).toEqual({ busy: false, disabled: false, holdState: 'idle' });
-    expect(action.payload).toEqual({ count: 2, continuous: true });
-    expect(surface.payload.surface).toBe('feedback');
-    expect(error.payload.code).toBe('action-error');
-  });
-
-  it('rejects spoofed, stale-shaped, and malformed messages', () => {
+    expect(decodeHost({
+      schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
+      data: hostStart,
+    })).toBeNull();
+    expect(decodeApplauseEmbedMessage({
+      schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
+      data: embedState,
+    })).toBeNull();
     expect(isApplauseEmbedMessage({
-      channelId,
+      ...legacyMessage(createApplauseEmbedReadyMessage(channelId)),
       source: 'evil',
-      type: 'ready',
-      version: 2,
     })).toBe(false);
-    expect(isPublishedHostMessage({
-      ...createApplauseHostGestureMessage(
-        channelId,
-        ownerId,
-        revision,
-        anchor,
-        {
-          kind: 'pointer-start',
-          clientX: 1,
-          clientY: 1,
-          elapsedMs: 0,
-          pointerId: 1,
-          pointerType: 'mouse',
-        },
-        target,
-      ),
-      extra: true,
-    })).toBe(false);
-    expect(isPublishedHostMessage(createApplauseHostGestureMessage(
-      channelId,
-      ownerId,
-      revision,
-      anchor,
-      { kind: 'pointer-end', pointerId: 1 },
-      target,
-    ))).toBe(false);
-    expect(isPublishedHostMessage({
-      ...createApplauseHostGestureMessage(
-        channelId,
-        ownerId,
-        revision,
-        anchor,
-        {
-          kind: 'pointer-start',
-          clientX: 1,
-          clientY: 1,
-          elapsedMs: 0,
-          pointerId: 1,
-          pointerType: 'mouse',
-        },
-        target,
-      ),
+    expect(isApplauseHostMessage({
+      ...legacyMessage(hostStart),
+      payload: {
+        ...hostStart.payload,
+        intent: { ...hostStart.payload.intent, elapsedMs: -1 },
+      },
+    }, isAllowedVersion)).toBe(false);
+    expect(isApplauseHostMessage({
+      ...legacyMessage(hostStart),
       payload: {
         anchor,
-        intent: {
-          kind: 'pointer-start',
-          clientX: 1,
-          clientY: 1,
-          elapsedMs: -1,
-          pointerId: 1,
-          pointerType: 'mouse',
-        },
+        intent: { kind: 'pointer-end', pointerId: 1 },
         target,
       },
-    })).toBe(false);
+    }, isAllowedVersion)).toBe(false);
     expect(isApplauseEmbedMessage({
-      ...createApplauseEmbedStateMessage(channelId, ownerId, revision, {
-        busy: false,
-        disabled: false,
-        holdState: 'idle',
-      }),
+      ...legacyMessage(embedState),
       payload: {
         busy: false,
-        count: -1,
         disabled: false,
-        holdState: 'idle',
+        holdState: 'unknown',
       },
     })).toBe(false);
   });

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./server": "./src/server/index.ts",
+    "./artifacts": "./src/artifacts.ts",
     "./build": "./src/build/build-data.ts",
     "./applause-registry": "./src/applause/applause-character-registry.ts",
     "./paths": "./src/paths.ts",
@@ -25,11 +26,13 @@
   },
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "cli-progress": "catalog:",
     "image-size": "catalog:",
     "picocolors": "catalog:",
     "server-only": "catalog:",
-    "sharp": "catalog:"
+    "sharp": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

@@ -18,7 +18,8 @@ import {
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
   createApplauseEmbedSurfaceMessage,
-  isApplauseHostMessage,
+  decodeApplauseHostMessage,
+  encodeApplauseEmbedMessage,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
@@ -76,7 +77,10 @@ export function ApplauseEmbedClient({
 
   const post = useCallback((message: ApplauseEmbedMessage) => {
     if (!channelId || window.parent === window) return;
-    window.parent.postMessage(message, parentOriginRef.current ?? '*');
+    window.parent.postMessage(
+      encodeApplauseEmbedMessage(message),
+      parentOriginRef.current ?? '*',
+    );
   }, [channelId]);
 
   const publishForActive = useCallback((
@@ -161,11 +165,9 @@ export function ApplauseEmbedClient({
   useEffect(() => {
     if (!channelId) return undefined;
     const onMessage = (event: MessageEvent) => {
-      if (
-        event.source !== window.parent
-        || !isApplauseHostMessage(event.data, isAllowedVersion)
-      ) return;
-      const message = event.data;
+      if (event.source !== window.parent) return;
+      const message = decodeApplauseHostMessage(event.data, isAllowedVersion);
+      if (!message) return;
       if (message.channelId !== channelId) return;
       if (parentOriginRef.current && event.origin !== parentOriginRef.current) return;
       parentOriginRef.current = event.origin;

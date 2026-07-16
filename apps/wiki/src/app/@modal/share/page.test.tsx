@@ -6,7 +6,12 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import ShareModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  encodeFavoriteListPreference,
+  encodeVersionPreference,
+  FAVORITES_STORAGE_KEY,
+  VERSION_STORAGE_KEY,
+} from '@/modules/catalog/preferences/domain';
 
 const replaceMock = jest.fn();
 const backMock = jest.fn();
@@ -61,8 +66,8 @@ function renderShareModal(node: React.ReactNode) {
 
 async function waitForPreferenceHydration() {
   await waitFor(() => {
-    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
-    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference([]));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(encodeVersionPreference('v51'));
   });
 }
 

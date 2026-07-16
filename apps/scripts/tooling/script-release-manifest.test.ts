@@ -1,0 +1,90 @@
+import {
+  LATEST_CACHE_CONTROL,
+  RELEASE_CACHE_CONTROL,
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  createScriptReleaseManifest,
+  decodeScriptReleaseManifest,
+  decodeScriptReleaseManifestJson,
+  encodeScriptReleaseManifest,
+} from './script-release-manifest';
+
+describe('script release manifest codec', () => {
+  const currentManifest = createScriptReleaseManifest({
+    channel: 'preview',
+    releaseId: '20260716153022-a1b2c3d',
+    gitSha: 'a1b2c3d4e5f6',
+    generatedAt: '2026-07-16T15:30:22.000Z',
+    assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
+    appOrigin: 'https://preview.daoyuan.mayuworld.com',
+  });
+
+  it('migrates flat v1 and normalizes timestamps, origins, and unknown fields', () => {
+    const decoded = decodeScriptReleaseManifest({
+      schemaVersion: 1,
+      ...currentManifest,
+      generatedAt: '2026-07-16T23:30:22+08:00',
+      assetOrigin: ' https://preview.scripts.daoyuan.mayuworld.com/ ',
+      appOrigin: ' https://preview.daoyuan.mayuworld.com/ ',
+      futureManifestField: true,
+      cache: {
+        latest: LATEST_CACHE_CONTROL,
+        release: RELEASE_CACHE_CONTROL,
+        futureCacheField: true,
+      },
+      files: {
+        ...currentManifest.files,
+        futureFilesField: true,
+      },
+    });
+
+    expect(decoded).toEqual({
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+      data: currentManifest,
+    });
+  });
+
+  it('encodes only v2 Envelope and strips additive current fields when decoding', () => {
+    const encoded = encodeScriptReleaseManifest(currentManifest);
+
+    expect(encoded).toEqual({
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+      data: currentManifest,
+    });
+    expect(decodeScriptReleaseManifest({
+      ...encoded,
+      futureEnvelopeField: true,
+      data: {
+        ...encoded.data,
+        futureDataField: true,
+        files: {
+          ...encoded.data.files,
+          futureFilesField: true,
+        },
+      },
+    })).toEqual(encoded);
+  });
+
+  it('rejects future versions, malformed JSON, incomplete pairs, and unsafe paths', () => {
+    expect(() => decodeScriptReleaseManifest({
+      schemaVersion: 3,
+      data: currentManifest,
+    })).toThrow('Failed to decode script release manifest (schemaVersion: 3).');
+    expect(() => decodeScriptReleaseManifestJson('{')).toThrow(
+      'Failed to decode script release manifest (schemaVersion: unreadable).',
+    );
+    expect(() => encodeScriptReleaseManifest({
+      ...currentManifest,
+      files: {
+        ...currentManifest.files,
+        applauseMin: undefined,
+      },
+    })).toThrow('must declare both applause files');
+    expect(() => encodeScriptReleaseManifest({
+      ...currentManifest,
+      files: {
+        ...currentManifest.files,
+        termIndexes: ['../manifest.json', 'term-index/v52.json'],
+      },
+    })).toThrow();
+  });
+});

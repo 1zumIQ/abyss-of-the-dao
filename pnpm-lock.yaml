@@ -242,6 +242,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       next:
         specifier: 'catalog:'
         version: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -318,6 +321,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -329,13 +335,13 @@ importers:
         version: 1.38.0
       '@vercel/analytics':
         specifier: 'catalog:'
-        version: 2.0.1(next@16.2.9(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
+        version: 2.0.1(next@16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
       '@vercel/functions':
         specifier: 'catalog:'
         version: 3.7.5(ws@8.21.0)
       '@vercel/speed-insights':
         specifier: 'catalog:'
-        version: 2.0.0(next@16.2.9(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
+        version: 2.0.0(next@16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -356,7 +362,7 @@ importers:
         version: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       nuqs:
         specifier: 'catalog:'
-        version: 2.8.9(next@16.2.9(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
+        version: 2.8.9(next@16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
       radix-ui:
         specifier: 'catalog:'
         version: 1.5.0(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -524,6 +530,9 @@ importers:
 
   packages/catalog:
     dependencies:
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
       react:
         specifier: 'catalog:'
         version: 19.2.7
@@ -591,6 +600,9 @@ importers:
       '@daoyuan/catalog':
         specifier: workspace:*
         version: link:../catalog
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
       cli-progress:
         specifier: 'catalog:'
         version: 3.12.0
@@ -606,6 +618,9 @@ importers:
       sharp:
         specifier: 'catalog:'
         version: 0.34.5
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -655,6 +670,34 @@ importers:
       undici:
         specifier: 'catalog:'
         version: 8.4.1
+
+  packages/schema:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@jest/globals':
+        specifier: 'catalog:'
+        version: 30.4.1
+      '@types/jest':
+        specifier: 'catalog:'
+        version: 30.0.0
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      jest:
+        specifier: 'catalog:'
+        version: 30.4.2(@types/node@22.19.20)
+      next:
+        specifier: 'catalog:'
+        version: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   packages/ui:
     dependencies:
@@ -9134,7 +9177,7 @@ snapshots:
     dependencies:
       uncrypto: 0.1.3
 
-  '@vercel/analytics@2.0.1(next@16.2.9(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)':
+  '@vercel/analytics@2.0.1(next@16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)':
     optionalDependencies:
       next: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react: 19.2.7
@@ -9463,7 +9506,7 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
-  '@vercel/speed-insights@2.0.0(next@16.2.9(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)':
+  '@vercel/speed-insights@2.0.0(next@16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)':
     optionalDependencies:
       next: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react: 19.2.7
@@ -11954,7 +11997,7 @@ snapshots:
     dependencies:
       path-key: 3.1.1
 
-  nuqs@2.8.9(next@16.2.9(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7):
+  nuqs@2.8.9(next@16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7):
     dependencies:
       '@standard-schema/spec': 1.0.0
       react: 19.2.7

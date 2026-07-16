@@ -12,7 +12,6 @@ import type { TermIndex } from '@daoyuan/catalog/terms/index';
 import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 
 const termIndex: TermIndex = {
-  schemaVersion: 2,
   sourceVersion: 'v52',
   generatedAt: '2026-07-06T00:00:00.000Z',
   canonicalOrigin: 'https://daoyuan.mayuworld.com',

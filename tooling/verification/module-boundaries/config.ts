@@ -522,7 +522,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       id: 'catalog.modal.embed.protocol',
       sourceRoot: 'src/modules/catalog/modal/embed/protocol',
       entryFile: 'src/modules/catalog/modal/embed/protocol/index.ts',
-      importPath: '@/modules/catalog/modal/embed/protocol',
+      importPath: '@daoyuan/catalog/embed/protocol',
       runtimeKind: 'browser-safe',
     },
     {
@@ -658,6 +658,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.preferences.domain', to: 'catalog.versioning' },
     { from: 'catalog.preferences.domain', to: 'catalog.character.domain' },
     { from: 'catalog.preferences.migration', to: 'catalog.versioning' },
+    { from: 'catalog.preferences.migration', to: 'catalog.preferences.domain' },
     { from: 'catalog.preferences.migration', to: 'platform.http' },
     { from: 'catalog.preferences.client', to: 'catalog.versioning' },
     { from: 'catalog.preferences.client', to: 'catalog.character.domain' },
@@ -820,12 +821,14 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'auth.discord-oauth.server', to: 'platform.http' },
     { from: 'auth.discord-oauth.server', to: 'platform.http.server' },
     { from: 'auth.discord-oauth.server', to: 'shared.lib' },
+    { from: 'auth.embed-session.server', to: 'auth.contracts' },
     { from: 'auth.embed-session.server', to: 'auth.session.server' },
     { from: 'auth.embed-session.server', to: 'platform.http' },
     { from: 'auth.embed-session.server', to: 'platform.http.server' },
     { from: 'auth.embed-session.server', to: 'platform.redis.server' },
     { from: 'auth.embed-session.server', to: 'shared.lib' },
     { from: 'auth.server', to: 'auth.config' },
+    { from: 'auth.server', to: 'auth.contracts' },
     { from: 'auth.server', to: 'auth.session.server' },
     { from: 'auth.server', to: 'auth.discord-oauth.server' },
     { from: 'auth.server.principal', to: 'auth.config' },
@@ -899,6 +902,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.terms.widget', to: 'catalog.terms.domain' },
     { from: 'catalog.terms.widget', to: 'catalog.terms.index' },
     { from: 'catalog.terms.widget', to: 'catalog.terms.popover' },
+    { from: 'catalog.terms.widget', to: 'catalog.modal.embed.protocol' },
     { from: 'catalog.terms.widget', to: 'platform.embedded' },
     { from: 'catalog.applause.domain', to: 'catalog.character.domain' },
     { from: 'catalog.applause.domain', to: 'data.catalog.applause' },
@@ -990,6 +994,10 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
 };
 
 const catalogPackageLocations: Readonly<Record<string, { sourceRoot: string; entryFile: string }>> = {
+  'catalog.modal.embed.protocol': {
+    sourceRoot: 'packages/catalog/src/embed/protocol',
+    entryFile: 'packages/catalog/src/embed/protocol/index.ts',
+  },
   'catalog.versioning': {
     sourceRoot: 'packages/catalog/src/versioning',
     entryFile: 'packages/catalog/src/versioning/index.ts',
@@ -1105,6 +1113,14 @@ const uiEntries: PublicEntryDefinition[] = [
   },
 ];
 
+const schemaEntries: PublicEntryDefinition[] = [{
+  id: 'schema.versioned-envelope',
+  sourceRoot: 'packages/schema/src/versioned-envelope.ts',
+  entryFile: 'packages/schema/src/versioned-envelope.ts',
+  importPath: '@daoyuan/schema/versioned-envelope',
+  runtimeKind: 'browser-safe',
+}];
+
 function wikiPath(value: string): string {
   return value.startsWith('src/') ? `apps/wiki/${value}` : value;
 }
@@ -1139,6 +1155,20 @@ migratedPublicEntries.push({
 });
 
 migratedPublicEntries.push(
+  {
+    id: 'catalog-data.artifacts',
+    sourceRoot: 'packages/catalog-data/src/artifacts.ts',
+    entryFile: 'packages/catalog-data/src/artifacts.ts',
+    importPath: '@daoyuan/catalog-data/artifacts',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'catalog-data.applause-registry',
+    sourceRoot: 'packages/catalog-data/src/applause/applause-character-registry.ts',
+    entryFile: 'packages/catalog-data/src/applause/applause-character-registry.ts',
+    importPath: '@daoyuan/catalog-data/applause-registry',
+    runtimeKind: 'browser-safe',
+  },
   {
     id: 'catalog-data.paths',
     sourceRoot: 'packages/catalog-data/src/paths.ts',
@@ -1194,6 +1224,7 @@ const knownIds = new Set([
   ...migratedPublicEntries.map(({ id }) => id),
   ...migratedPrivateAreas.map(({ id }) => id),
   ...uiEntries.map(({ id }) => id),
+  ...schemaEntries.map(({ id }) => id),
 ]);
 const uiAllowedEdges = [...migratedPublicEntries, ...uiEntries].flatMap(({ id: from }) => (
   uiEntries.map(({ id: to }) => ({ from, to }))
@@ -1205,6 +1236,15 @@ const termsUiAllowedEdges = [
   { from: 'catalog.terms.ui', to: 'shared.ui' },
 ];
 const catalogDataAllowedEdges = [
+  { from: 'catalog.data.server', to: 'catalog-data.artifacts' },
+  { from: 'catalog.fortune.ui', to: 'catalog-data.artifacts' },
+  { from: 'catalog-data.artifacts', to: 'catalog.versioning' },
+  { from: 'catalog-data.artifacts', to: 'catalog.character.domain' },
+  { from: 'catalog-data.artifacts', to: 'catalog.lore.domain' },
+  { from: 'catalog-data.applause-registry', to: 'catalog.applause.domain' },
+  { from: 'catalog-data.applause-registry', to: 'catalog.versioning' },
+  { from: 'catalog-data.applause-registry', to: 'catalog.character.domain' },
+  { from: 'catalog-data.term-summaries', to: 'catalog-data.artifacts' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.paths' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.term-summary-prompt' },
   { from: 'catalog-data.term-summaries', to: 'catalog.versioning' },
@@ -1212,6 +1252,11 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.term-summaries', to: 'catalog.lore.domain' },
   { from: 'catalog-data.term-summaries', to: 'catalog.terms.index' },
 ];
+const schemaAllowedEdges = [
+  ...migratedPublicEntries,
+  ...migratedPrivateAreas,
+  ...uiEntries,
+].map(({ id: from }) => ({ from, to: 'schema.versioned-envelope' }));
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: [
@@ -1226,6 +1271,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog/src',
     'packages/catalog-data/src',
     'packages/catalog-data/generated',
+    'packages/schema/src',
     'packages/ui/src',
     'packages/config/testing',
   ],
@@ -1238,10 +1284,11 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog/src',
     'packages/catalog-data/src/server',
     'packages/catalog-data/generated',
+    'packages/schema/src',
     'packages/ui/src',
   ],
   retiredSourceRoots: legacyModuleBoundaryConfig.retiredSourceRoots.map((root) => `apps/wiki/${root}`),
-  publicEntries: [...migratedPublicEntries, ...uiEntries],
+  publicEntries: [...migratedPublicEntries, ...schemaEntries, ...uiEntries],
   privateAreas: migratedPrivateAreas,
   testSupportEntries: migratedTestSupportEntries,
   allowedEntryEdges: [
@@ -1251,5 +1298,6 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...uiAllowedEdges,
     ...termsUiAllowedEdges,
     ...catalogDataAllowedEdges,
+    ...schemaAllowedEdges,
   ],
 };

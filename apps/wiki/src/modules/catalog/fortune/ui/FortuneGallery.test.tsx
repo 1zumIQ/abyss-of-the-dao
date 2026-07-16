@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { FortuneData, FortuneRecord } from '@daoyuan/catalog/fortune/domain';
+import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
+import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
 import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
 
-const mockSampleData: FortuneData = {
-  schemaVersion: 1,
+const mockSampleData: DatasetFortuneIndex = {
   sourceVersion: 'v52',
   generatedAt: '2026-07-03T00:00:00.000Z',
   stats: {

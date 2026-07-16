@@ -9,9 +9,11 @@ import type {
 
 export * from '@daoyuan/catalog/applause/domain';
 
-export const APPLAUSE_SCHEMA_VERSION = 1 as const;
+export const APPLAUSE_LEGACY_SCHEMA_VERSION = 1 as const;
+export const APPLAUSE_SCHEMA_VERSION = 2 as const;
 export const APPLAUSE_FEATURED_TOP_HEADER = 'X-Applause-Featured-Top';
-export const APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION = 1 as const;
+export const APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION = 1 as const;
+export const APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION = 2 as const;
 export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
 // A successful applause write must be observable through the complete
 // write -> Runtime Cache -> CDN -> active-client path within this budget.
@@ -22,6 +24,7 @@ export const APPLAUSE_FULL_CHAIN_FRESH_MS = 15_000;
 export const APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS = 4_000;
 export const APPLAUSE_ORIGIN_AGE_HEADER = 'X-Applause-Origin-Age';
 
+/** Normalized application DTO. Serialize only through the protocol encoders. */
 export type ApplauseWeeklyBaseResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
@@ -38,6 +41,8 @@ export type ApplauseWeeklyResponse = ApplauseWeeklyBaseResponse & {
   featuredTopByVersion: ApplauseFeaturedTopByVersion;
 };
 
+export type ApplauseWeeklyResponseData = Omit<ApplauseWeeklyResponse, 'schemaVersion'>;
+
 export type ApplauseWeeklySnapshot = ApplauseWeeklyResponse;
 
 export type ApplauseFeaturedTopHeader = {
@@ -46,11 +51,14 @@ export type ApplauseFeaturedTopHeader = {
   featuredTopByVersion: ApplauseFeaturedTopByVersion;
 };
 
+export type ApplauseFeaturedTopHeaderData = Omit<ApplauseFeaturedTopHeader, 'schemaVersion'>;
+
 export type ApplauseRankingCharacter = {
   characterId: number;
   counts: ApplauseCounts;
 };
 
+/** Normalized application DTO. Serialize only through the protocol encoders. */
 export type ApplauseRankingResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   asOf: string;
@@ -59,15 +67,21 @@ export type ApplauseRankingResponse = {
   characters: ApplauseRankingCharacter[];
 };
 
+export type ApplauseRankingResponseData = Omit<ApplauseRankingResponse, 'schemaVersion'>;
+
+/** Normalized application DTO. Serialize only through the protocol encoders. */
 export type ApplausePostRequest = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   increments: ApplauseIncrement[];
 };
 
+export type ApplausePostRequestData = Omit<ApplausePostRequest, 'schemaVersion'>;
+
 export type ApplauseAppliedCharacter = ApplauseIncrement & {
   counts: ApplauseCounts;
 };
 
+/** Normalized application DTO. Serialize only through the protocol encoders. */
 export type ApplausePostResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   appliedAt: string;
@@ -75,6 +89,8 @@ export type ApplausePostResponse = {
   periods: ApplausePeriods;
   applied: ApplauseAppliedCharacter[];
 };
+
+export type ApplausePostResponseData = Omit<ApplausePostResponse, 'schemaVersion'>;
 
 export const APPLAUSE_ERROR_CODES = [
   'INVALID_REQUEST',
@@ -89,6 +105,7 @@ export const APPLAUSE_ERROR_CODES = [
 
 export type ApplauseErrorCode = (typeof APPLAUSE_ERROR_CODES)[number];
 
+/** Normalized application DTO. Serialize only through the protocol encoders. */
 export type ApplauseErrorResponse = {
   schemaVersion: typeof APPLAUSE_SCHEMA_VERSION;
   error: {
@@ -97,3 +114,5 @@ export type ApplauseErrorResponse = {
     retryAfterSeconds?: number;
   };
 };
+
+export type ApplauseErrorResponseData = Omit<ApplauseErrorResponse, 'schemaVersion'>;

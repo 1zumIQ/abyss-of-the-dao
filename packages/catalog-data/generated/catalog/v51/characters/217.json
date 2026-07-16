@@ -1,38 +1,40 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v51",
-  "character": {
-    "id": 217,
-    "name": "齐天麟",
-    "aliases": [
-      "五德无双瑞体",
-      "麒麟圣子"
-    ],
-    "enabled": true,
-    "sourceComment": "详细人物:齐天麟",
-    "affiliation": "真灵血脉",
-    "affiliations": [
-      "真灵血脉"
-    ],
-    "gender": "男",
-    "world": "仙界",
-    "realm": "玄仙初期",
-    "realmTier": "玄仙境",
-    "rawText": "**姓名**：齐天麟\n**身份**：麒麟圣子\n**境界**：玄仙初期\n**种族**：真灵族（五德红麒麟血脉）\n**外貌**：身高176cm，面容清秀俊美，唇红齿白，眼眸如麋鹿清澈无辜，对视便移开目光，极易脸红；发丝间藏温润小号麒麟角。着纯白镶金边玉质锦袍，腰间佩刻“祥瑞”古玉。\n**能力**：五德无双瑞体，天道宠儿，逢凶化吉，被动吸收化解周遭戾气杀劫；五行镇天印，被逼急爆发五行本源，可镇压高出两个小境界的敌人。\n**性格**：腼腆、怕生，极度害羞内向，遇女修搭话想钻地缝。\n**事迹**：阴煞宗魔女看中其本源，设杀阵调戏，他羞愤脸红跺脚，无意识爆发瑞兽之力，震碎魔女与百里杀阵，红着眼眶哭着跑回禁地。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.portrait.84d538.webp",
-    "imageSize": {
-      "width": 1023,
-      "height": 1537
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.thumb.e38992.webp",
-    "imageThumbSize": {
-      "width": 512,
-      "height": 769
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.og.c35efa.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 769
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v51",
+    "character": {
+      "id": 217,
+      "name": "齐天麟",
+      "aliases": [
+        "五德无双瑞体",
+        "麒麟圣子"
+      ],
+      "enabled": true,
+      "sourceComment": "详细人物:齐天麟",
+      "affiliation": "真灵血脉",
+      "affiliations": [
+        "真灵血脉"
+      ],
+      "gender": "男",
+      "world": "仙界",
+      "realm": "玄仙初期",
+      "realmTier": "玄仙境",
+      "rawText": "**姓名**：齐天麟\n**身份**：麒麟圣子\n**境界**：玄仙初期\n**种族**：真灵族（五德红麒麟血脉）\n**外貌**：身高176cm，面容清秀俊美，唇红齿白，眼眸如麋鹿清澈无辜，对视便移开目光，极易脸红；发丝间藏温润小号麒麟角。着纯白镶金边玉质锦袍，腰间佩刻“祥瑞”古玉。\n**能力**：五德无双瑞体，天道宠儿，逢凶化吉，被动吸收化解周遭戾气杀劫；五行镇天印，被逼急爆发五行本源，可镇压高出两个小境界的敌人。\n**性格**：腼腆、怕生，极度害羞内向，遇女修搭话想钻地缝。\n**事迹**：阴煞宗魔女看中其本源，设杀阵调戏，他羞愤脸红跺脚，无意识爆发瑞兽之力，震碎魔女与百里杀阵，红着眼眶哭着跑回禁地。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.portrait.84d538.webp",
+      "imageSize": {
+        "width": 1023,
+        "height": 1537
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.og.c35efa.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 769
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E9%BD%90%E5%A4%A9%E9%BA%9F.thumb.e38992.webp",
+      "imageThumbSize": {
+        "width": 512,
+        "height": 769
+      }
     }
   }
 }

@@ -5,7 +5,10 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { CharacterData, CharacterRecord } from '@daoyuan/catalog/character/domain';
-import { PORTRAIT_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  PORTRAIT_STORAGE_KEY,
+  portraitStorageCodec,
+} from '@/modules/catalog/preferences/domain';
 import { GalleryClient } from './GalleryClient';
 import { GalleryClientProvider } from './gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
@@ -871,7 +874,9 @@ describe('GalleryClient', () => {
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
     expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'true');
-    expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toBe('female');
+    expect(portraitStorageCodec.decodeJson(
+      window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? '',
+    ).data).toBe('female');
     expect(window.location.search).not.toContain('portrait');
   });
 

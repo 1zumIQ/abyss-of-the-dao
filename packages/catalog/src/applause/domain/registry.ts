@@ -1,3 +1,5 @@
+import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
 import sourceRegistryJson from './character-registry.json';
 
 export type ApplauseCharacterStatus = 'active' | 'retired';
@@ -8,46 +10,57 @@ export type ApplauseCharacterIdentity = {
   status: ApplauseCharacterStatus;
 };
 
-type ApplauseCharacterRegistryFile = {
-  schemaVersion: 1;
-  characters: ApplauseCharacterIdentity[];
-};
-
-function loadRegistry(value: unknown): ApplauseCharacterRegistryFile {
-  if (!value || typeof value !== 'object') throw new Error('Invalid applause character registry');
-  const candidate = value as Partial<ApplauseCharacterRegistryFile>;
-  if (candidate.schemaVersion !== 1 || !Array.isArray(candidate.characters)) {
-    throw new Error('Invalid applause character registry');
-  }
-
+export const APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
+const characterIdentitySchema = z.object({
+  characterId: z.number().int().safe().positive(),
+  name: z.string().min(1),
+  status: z.enum(['active', 'retired']),
+});
+const registryDataSchema = z.object({
+  characters: z.array(characterIdentitySchema),
+}).superRefine(({ characters }, context) => {
   const ids = new Set<number>();
   const names = new Set<string>();
   let previousId = -1;
-  const characters = candidate.characters.map((entry) => {
+  for (const [index, entry] of characters.entries()) {
     if (
-      !entry
-      || typeof entry !== 'object'
-      || !Number.isSafeInteger(entry.characterId)
-      || entry.characterId <= 0
-      || typeof entry.name !== 'string'
-      || (entry.status !== 'active' && entry.status !== 'retired')
-      || entry.characterId <= previousId
+      entry.characterId <= previousId
       || ids.has(entry.characterId)
       || names.has(entry.name)
     ) {
-      throw new Error('Invalid applause character registry entry');
+      context.addIssue({
+        code: 'custom',
+        path: ['characters', index],
+        message: 'Registry identities must be sorted and unique',
+      });
     }
     previousId = entry.characterId;
     ids.add(entry.characterId);
     names.add(entry.name);
-    return Object.freeze({
-      characterId: entry.characterId,
-      name: entry.name,
-      status: entry.status,
-    });
-  });
+  }
+});
+const legacyRegistrySchema = z.object({
+  schemaVersion: z.literal(1),
+  characters: z.array(characterIdentitySchema),
+});
 
-  return { schemaVersion: 1, characters };
+export const applauseCharacterRegistryCodec = createVersionedEnvelopeCodec({
+  schemaVersion: APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
+  dataSchema: registryDataSchema,
+  persistedSchema: z.union([
+    legacyRegistrySchema,
+    createEnvelopeSchema(APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION, registryDataSchema),
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? { characters: persisted.characters }
+    : persisted.data,
+});
+
+function loadRegistry(value: unknown): { characters: readonly ApplauseCharacterIdentity[] } {
+  const decoded = applauseCharacterRegistryCodec.decode(value);
+  return {
+    characters: decoded.data.characters.map((entry) => Object.freeze(entry)),
+  };
 }
 
 export function projectPublishedActiveApplauseCharacters(

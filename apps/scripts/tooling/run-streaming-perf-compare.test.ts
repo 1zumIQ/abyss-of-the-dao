@@ -89,6 +89,12 @@ describe('run-streaming-perf-compare helpers', () => {
       expect(agg.tokenListenerTotalMs.mean).toBe(10);
       expect(agg.measuredPipelineTotalMs.mean).toBe(30);
       expect(agg.mutationsDuringStream.mean).toBe(1000);
+      expect(() => aggregateMetrics([
+        { ...sample, frames: { p95FrameMs: '9', jankOver32ms: 0 } },
+      ])).toThrow();
+      expect(() => aggregateMetrics([
+        { ...sample, frames: { p95FrameMs: 9, jankOver32ms: 0.5 } },
+      ])).toThrow();
     });
   });
 

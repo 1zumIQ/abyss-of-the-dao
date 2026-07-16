@@ -1,4 +1,5 @@
 import vm from 'node:vm';
+import { z } from 'zod';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import {
   FORTUNE_CATEGORIES,
@@ -7,24 +8,14 @@ import {
   type FortuneRecord,
   type FortuneSourcePool,
 } from '@daoyuan/catalog/fortune/domain';
+import { decodeSourceRegexScripts } from '../source/source-json';
 
-type RegexScript = {
-  scriptName?: unknown;
-  replaceString?: unknown;
-};
+const rawFortunePresetSchema = z.object({
+  name: z.string(),
+  desc: z.string(),
+});
 
-type VersionedSourceJson = {
-  data?: {
-    extensions?: {
-      regex_scripts?: RegexScript[];
-    };
-  };
-};
-
-type RawFortunePreset = {
-  name: string;
-  desc: string;
-};
+type RawFortunePreset = z.infer<typeof rawFortunePresetSchema>;
 
 const PRIMARY_CREATION_SCRIPT = '开局创造人物2';
 const FALLBACK_CREATION_SCRIPT = '开局创造角色';
@@ -78,11 +69,7 @@ export function buildFortuneData(source: unknown, generatedAt: Date, version: Co
 }
 
 function getCreationScript(source: unknown): string {
-  const scripts = (source as VersionedSourceJson).data?.extensions?.regex_scripts;
-  if (!Array.isArray(scripts)) {
-    throw new Error('Missing data.extensions.regex_scripts');
-  }
-
+  const scripts = decodeSourceRegexScripts(source);
   const script = scripts.find((item) => item.scriptName === PRIMARY_CREATION_SCRIPT)
     ?? scripts.find((item) => item.scriptName === FALLBACK_CREATION_SCRIPT);
   if (typeof script?.replaceString !== 'string') {
@@ -108,18 +95,14 @@ function extractPresetArray(script: string, sourcePool: FortuneSourcePool): RawF
 }
 
 function normalizePreset(value: unknown, label: string): RawFortunePreset {
-  if (!value || typeof value !== 'object') {
-    throw new Error(`${label} must be an object`);
-  }
-
-  const item = value as Partial<RawFortunePreset>;
-  if (typeof item.name !== 'string' || typeof item.desc !== 'string') {
+  const result = rawFortunePresetSchema.safeParse(value);
+  if (!result.success) {
     throw new Error(`${label} must contain string name and desc`);
   }
 
   return {
-    name: item.name.trim(),
-    desc: item.desc.trim(),
+    name: result.data.name.trim(),
+    desc: result.data.desc.trim(),
   };
 }
 

@@ -1,27 +1,65 @@
+import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import {
+  applauseCharacterRegistryCodec,
+  type ApplauseCharacterIdentity,
+} from '@daoyuan/catalog/applause/domain';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import type { CharacterData } from '@daoyuan/catalog/character/domain';
+import { z } from 'zod';
 
-export type ApplauseRegistryEntry = {
-  characterId: number;
-  name: string;
-  status: 'active' | 'retired';
-};
+export const PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
 
+export type ApplauseRegistryEntry = ApplauseCharacterIdentity;
 export type ApplauseRegistry = {
-  schemaVersion: 1;
   characters: ApplauseRegistryEntry[];
 };
 
-export type PublicApplauseCharacterRegistry = {
-  schemaVersion: 1;
-  characters: Record<string, number>;
-};
+const publicRegistryDataSchema = z.object({
+  characters: z.record(z.string().min(1), z.number().int().safe().positive()),
+}).superRefine(({ characters }, context) => {
+  const ids = new Set<number>();
+  for (const [name, characterId] of Object.entries(characters)) {
+    try {
+      validateApplauseCanonicalName(name);
+    } catch {
+      context.addIssue({
+        code: 'custom',
+        path: ['characters', name],
+        message: 'Invalid applause canonical name',
+      });
+    }
+    if (ids.has(characterId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['characters', name],
+        message: 'Public applause character ids must be unique',
+      });
+    }
+    ids.add(characterId);
+  }
+});
+const legacyPublicRegistrySchema = z.object({
+  schemaVersion: z.literal(1),
+  characters: publicRegistryDataSchema.shape.characters,
+});
+const currentPublicRegistrySchema = createEnvelopeSchema(
+  PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
+  publicRegistryDataSchema,
+);
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
+export const publicApplauseCharacterRegistryCodec = createVersionedEnvelopeCodec({
+  schemaVersion: PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
+  dataSchema: publicRegistryDataSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    legacyPublicRegistrySchema,
+    currentPublicRegistrySchema,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? { characters: persisted.characters }
+    : persisted.data,
+});
+
+export type PublicApplauseCharacterRegistry = z.infer<typeof publicRegistryDataSchema>;
 
 export function validateApplauseCanonicalName(name: string): void {
   if (!name || name.normalize('NFC') !== name) {
@@ -46,48 +84,9 @@ export function validateApplauseCanonicalName(name: string): void {
 }
 
 export function parseApplauseCharacterRegistry(value: unknown): ApplauseRegistry {
-  if (!isPlainObject(value) || value.schemaVersion !== 1 || !Array.isArray(value.characters)) {
-    throw new Error('Invalid applause character registry');
-  }
-  if (Object.keys(value).some((key) => key !== 'schemaVersion' && key !== 'characters')) {
-    throw new Error('Unknown applause character registry field');
-  }
-
-  const ids = new Set<number>();
-  const names = new Set<string>();
-  let previousId = -1;
-  const characters = value.characters.map((raw): ApplauseRegistryEntry => {
-    if (!isPlainObject(raw)) throw new Error('Invalid applause registry entry');
-    const keys = Object.keys(raw);
-    if (keys.length !== 3 || keys.some((key) => !['characterId', 'name', 'status'].includes(key))) {
-      throw new Error('Invalid applause registry entry fields');
-    }
-    const { characterId, name, status } = raw;
-    if (
-      !Number.isSafeInteger(characterId)
-      || (characterId as number) <= 0
-      || typeof name !== 'string'
-      || (status !== 'active' && status !== 'retired')
-    ) {
-      throw new Error('Invalid applause registry entry value');
-    }
-    validateApplauseCanonicalName(name);
-    if (ids.has(characterId as number)) {
-      throw new Error(`Duplicate applause registry characterId: ${characterId}`);
-    }
-    if (names.has(name)) {
-      throw new Error(`Duplicate applause registry name: ${JSON.stringify(name)}`);
-    }
-    if ((characterId as number) <= previousId) {
-      throw new Error('Applause registry must remain sorted by ascending characterId');
-    }
-    previousId = characterId as number;
-    ids.add(characterId as number);
-    names.add(name);
-    return { characterId: characterId as number, name, status };
-  });
-
-  return { schemaVersion: 1, characters };
+  const registry = applauseCharacterRegistryCodec.decode(value).data;
+  for (const entry of registry.characters) validateApplauseCanonicalName(entry.name);
+  return { characters: registry.characters };
 }
 
 export function buildPublicApplauseCharacterRegistry(
@@ -99,6 +98,7 @@ export function buildPublicApplauseCharacterRegistry(
   const activeEntries: Array<[string, number]> = [];
 
   for (const entry of registry.characters) {
+    validateApplauseCanonicalName(entry.name);
     if (ids.has(entry.characterId)) {
       throw new Error(`Duplicate applause registry characterId: ${entry.characterId}`);
     }
@@ -113,10 +113,7 @@ export function buildPublicApplauseCharacterRegistry(
     }
   }
 
-  return {
-    schemaVersion: 1,
-    characters: Object.fromEntries(activeEntries),
-  };
+  return { characters: Object.fromEntries(activeEntries) };
 }
 
 export function validateApplauseCharacterRegistry(

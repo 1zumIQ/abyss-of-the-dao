@@ -1,42 +1,44 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v49",
-  "character": {
-    "id": 38,
-    "name": "凌月",
-    "aliases": [
-      "尸魔宗圣女",
-      "继承人",
-      "玄阴炼尸诀",
-      "太上玄冰凝身诀",
-      "先天尸魅之体",
-      "本命天尸"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情：凌月",
-    "affiliation": "尸魔宗",
-    "affiliations": [
-      "尸魔宗"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "化神期大圆满",
-    "realmTier": "化神期",
-    "rawText": "## 角色信息\n  **名称:** 凌月\n  **职位:** 尸魔宗圣女 / 继承人\n  **境界:** 化神期大圆满\n性格：冷漠无情，但如果有道侣后，会对自己的道侣产生病娇性格\n外貌描述：身形纤秾合度，身高一米六八，身姿清逸如月下寒竹。一头银发如流霜泻落，衬得肤若凝脂，白胜初雪，不染半分尘色。容颜清冷绝俗，眉目疏淡如画，一双赤红眼眸似寒玉凝焰，澄澈却又带着生人勿近的疏离。身着素白法袍，衣缘暗绣玄色云纹，素净中藏着凛冽气场，静立之处便如冰雪凝成的仙人，美得孤高，美得不可方物。\n  ## 功法/能力\n  **主修功法:** 《玄阴炼尸诀》 (根本大法)\n  **伪装功法:** 《太上玄冰凝身诀》\n  **特殊体质:** 先天尸魅之体 (能完美驾驭《玄阴炼尸诀》而无副作用)\n  **底牌:** 炼有一具神秘的“本命天尸”，从未在外人面前展露。\n  **其他:** 阵法造诣极高，其居所“锁心居”本身就是一座恐怖大阵。\n  ## 宗门地位\n  **地位:** 地位超然，仅在两位长老之下，是宗主亲定的唯一继承人。\n  **特权:** 拥有独立的居所“锁心居”，并有权调动直属于圣女的秘密力量“影卫”。\n  **处境:** 引来了以阴罗大长老为首的保守派势力的嫉妒与敌视。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.portrait.2f512a.webp",
-    "imageSize": {
-      "width": 1023,
-      "height": 1537
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.thumb.a70865.webp",
-    "imageThumbSize": {
-      "width": 512,
-      "height": 769
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.og.daf179.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 769
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v49",
+    "character": {
+      "id": 38,
+      "name": "凌月",
+      "aliases": [
+        "尸魔宗圣女",
+        "继承人",
+        "玄阴炼尸诀",
+        "太上玄冰凝身诀",
+        "先天尸魅之体",
+        "本命天尸"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：凌月",
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神期大圆满",
+      "realmTier": "化神期",
+      "rawText": "## 角色信息\n  **名称:** 凌月\n  **职位:** 尸魔宗圣女 / 继承人\n  **境界:** 化神期大圆满\n性格：冷漠无情，但如果有道侣后，会对自己的道侣产生病娇性格\n外貌描述：身形纤秾合度，身高一米六八，身姿清逸如月下寒竹。一头银发如流霜泻落，衬得肤若凝脂，白胜初雪，不染半分尘色。容颜清冷绝俗，眉目疏淡如画，一双赤红眼眸似寒玉凝焰，澄澈却又带着生人勿近的疏离。身着素白法袍，衣缘暗绣玄色云纹，素净中藏着凛冽气场，静立之处便如冰雪凝成的仙人，美得孤高，美得不可方物。\n  ## 功法/能力\n  **主修功法:** 《玄阴炼尸诀》 (根本大法)\n  **伪装功法:** 《太上玄冰凝身诀》\n  **特殊体质:** 先天尸魅之体 (能完美驾驭《玄阴炼尸诀》而无副作用)\n  **底牌:** 炼有一具神秘的“本命天尸”，从未在外人面前展露。\n  **其他:** 阵法造诣极高，其居所“锁心居”本身就是一座恐怖大阵。\n  ## 宗门地位\n  **地位:** 地位超然，仅在两位长老之下，是宗主亲定的唯一继承人。\n  **特权:** 拥有独立的居所“锁心居”，并有权调动直属于圣女的秘密力量“影卫”。\n  **处境:** 引来了以阴罗大长老为首的保守派势力的嫉妒与敌视。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.portrait.2f512a.webp",
+      "imageSize": {
+        "width": 1023,
+        "height": 1537
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.og.daf179.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 769
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%87%8C%E6%9C%88.thumb.a70865.webp",
+      "imageThumbSize": {
+        "width": 512,
+        "height": 769
+      }
     }
   }
 }

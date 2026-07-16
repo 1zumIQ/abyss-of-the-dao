@@ -1,7 +1,8 @@
 'use client';
 
 import { useFortunePage } from './FortunePageProvider';
-import type { FortuneCategorySummary, FortuneData } from '@daoyuan/catalog/fortune/domain';
+import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
+import type { FortuneCategorySummary } from '@daoyuan/catalog/fortune/domain';
 import { CatalogSearchField } from '@/shared/ui';
 
 function FortuneDirectorySkeleton() {
@@ -58,7 +59,7 @@ export function FortuneDirectoryList({
   selectedCategory,
   onSelect,
 }: {
-  data: FortuneData;
+  data: DatasetFortuneIndex;
   selectedCategory: FortuneCategorySummary['id'] | 'all';
   onSelect: (value: FortuneCategorySummary['id'] | 'all') => void;
 }) {

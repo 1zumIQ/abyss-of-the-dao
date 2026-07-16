@@ -5,6 +5,8 @@ import {
   APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
+  applausePostRequestCodec,
+  applausePostResponseCodec,
 } from '@daoyuan/catalog/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -82,6 +84,10 @@ function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Respo
     status,
     headers: { 'Content-Type': 'application/json', ...headers },
   });
+}
+
+function decodePostedIncrements(body: BodyInit | null | undefined) {
+  return applausePostRequestCodec.decode(JSON.parse(String(body)) as unknown).data.increments;
 }
 
 class MemorySessionStorage {
@@ -197,8 +203,7 @@ function postResponse(
     increments[0]?.characterId,
     characterRemaining,
   );
-  return jsonResponse({
-    schemaVersion: 1,
+  return jsonResponse(applausePostResponseCodec.encode({
     appliedAt,
     timezone: 'Asia/Shanghai',
     periods: getBeijingPeriods(new Date(appliedAt)),
@@ -206,7 +211,7 @@ function postResponse(
       ...increment,
       counts: { day: week, week, month: week, year: week, total: week },
     })),
-  }, 200, {
+  }), 200, {
     Date: quota.headers.get('Date')!,
     RateLimit: quota.headers.get('RateLimit')!,
   });
@@ -292,28 +297,27 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
   env.fetchMock.mockImplementation(async (input, init) => {
     if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
     if ((init?.method ?? 'GET') === 'POST') {
-      const request = JSON.parse(String(init?.body)) as { increments: Array<{ characterId: number; delta: number }> };
+      const increments = decodePostedIncrements(init?.body);
       const appliedAt = new Date(env.wall).toISOString();
       const periods = getBeijingPeriods(new Date(appliedAt));
       const quota = quotaResponse(
         env.wall,
         200,
-        request.increments[0]?.characterId,
+        increments[0]?.characterId,
         80,
       );
-      return jsonResponse({
-        schemaVersion: 1,
+      return jsonResponse(applausePostResponseCodec.encode({
         appliedAt,
         timezone: 'Asia/Shanghai',
         periods,
-        applied: request.increments.map((increment) => {
+        applied: increments.map((increment) => {
           week += increment.delta;
           return {
             ...increment,
             counts: { day: week, week, month: week, year: week, total: 1_000 + week },
           };
         }),
-      }, 200, {
+      }), 200, {
         Date: quota.headers.get('Date')!,
         RateLimit: quota.headers.get('RateLimit')!,
       });
@@ -382,8 +386,9 @@ describe('ApplauseStore', () => {
     expect(postCalls()).toHaveLength(0);
     await env.advance(1);
     expect(postCalls()).toHaveLength(1);
-    expect(JSON.parse(String(postCalls()[0][1]?.body))).toMatchObject({
-      increments: [{ characterId: character.characterId, delta: 3 }],
+    expect(JSON.parse(String(postCalls()[0][1]?.body))).toEqual({
+      schemaVersion: 2,
+      data: { increments: [{ characterId: character.characterId, delta: 3 }] },
     });
   });
 
@@ -400,12 +405,10 @@ describe('ApplauseStore', () => {
 
     const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts).toHaveLength(1);
-    expect(JSON.parse(String(posts[0][1]?.body))).toMatchObject({
-      increments: [
-        { characterId: first.characterId, delta: 1 },
-        { characterId: second.characterId, delta: 1 },
-      ],
-    });
+    expect(decodePostedIncrements(posts[0][1]?.body)).toEqual([
+      { characterId: first.characterId, delta: 1 },
+      { characterId: second.characterId, delta: 1 },
+    ]);
   });
 
   it('holds long-press optimism behind quota, trims it, and flushes only the retained amount', async () => {
@@ -417,10 +420,7 @@ describe('ApplauseStore', () => {
         return new Promise<Response>((resolve) => { resolveQuota = resolve; });
       }
       if (init?.method === 'POST') {
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
-        return postResponse(env.wall, request.increments, 150, 50, 0);
+        return postResponse(env.wall, decodePostedIncrements(init.body), 150, 50, 0);
       }
       return jsonResponse(weeklyBody());
     });
@@ -447,9 +447,9 @@ describe('ApplauseStore', () => {
     await env.flush();
 
     const post = env.fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
-      increments: [{ characterId: character.characterId, delta: 50 }],
-    });
+    expect(decodePostedIncrements(post?.[1]?.body)).toEqual([
+      { characterId: character.characterId, delta: 50 },
+    ]);
   });
 
   it('flushes a complete long press as one single-character batch of 80', async () => {
@@ -467,7 +467,7 @@ describe('ApplauseStore', () => {
 
     const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts).toHaveLength(1);
-    expect(posts.map(([, init]) => JSON.parse(String(init?.body)).increments[0].delta))
+    expect(posts.map(([, init]) => decodePostedIncrements(init?.body)[0].delta))
       .toEqual([80]);
   });
 
@@ -476,12 +476,10 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let applied = 0;
     env.fetchMock.mockImplementation(async (_input, init) => {
-      const request = JSON.parse(String(init?.body)) as {
-        increments: Array<{ characterId: number; delta: number }>;
-      };
-      const total = request.increments.reduce((sum, increment) => sum + increment.delta, 0);
+      const increments = decodePostedIncrements(init?.body);
+      const total = increments.reduce((sum, increment) => sum + increment.delta, 0);
       applied += total;
-      return postResponse(env.wall, request.increments, 120, applied, 0);
+      return postResponse(env.wall, increments, 120, applied, 0);
     });
     const store = authenticatedStore(env.value);
     const session = store.beginLongPress(character.characterId, true);
@@ -493,7 +491,7 @@ describe('ApplauseStore', () => {
     await env.flush();
 
     const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(posts.map(([, init]) => JSON.parse(String(init?.body)).increments[0].delta))
+    expect(posts.map(([, init]) => decodePostedIncrements(init?.body)[0].delta))
       .toEqual([80]);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 80,
@@ -505,15 +503,13 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockImplementation(async (_input, init) => {
-      const request = JSON.parse(String(init?.body)) as {
-        increments: Array<{ characterId: number; delta: number }>;
-      };
+      const increments = decodePostedIncrements(init?.body);
       return jsonResponse({
         schemaVersion: 1,
         appliedAt: new Date(env.wall).toISOString(),
         timezone: 'Asia/Shanghai',
         periods: getBeijingPeriods(new Date(env.wall)),
-        applied: request.increments.map((increment) => ({
+        applied: increments.map((increment) => ({
           ...increment,
           counts: { day: 80, week: 80, month: 80, year: 80, total: 80 },
         })),
@@ -530,7 +526,7 @@ describe('ApplauseStore', () => {
 
     const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts).toHaveLength(1);
-    expect(JSON.parse(String(posts[0][1]?.body)).increments[0].delta).toBe(80);
+    expect(decodePostedIncrements(posts[0][1]?.body)[0].delta).toBe(80);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 80,
       optimisticDelta: 0,
@@ -559,13 +555,13 @@ describe('ApplauseStore', () => {
     await env.advance(3000);
     expect(postCalls()).toHaveLength(1);
 
-    const request = JSON.parse(String(postCalls()[0][1]?.body)) as { increments: Array<{ characterId: number; delta: number }> };
+    const increments = decodePostedIncrements(postCalls()[0][1]?.body);
     resolvePost?.(jsonResponse({
       schemaVersion: 1,
       appliedAt: new Date(env.wall).toISOString(),
       timezone: 'Asia/Shanghai',
       periods: getBeijingPeriods(new Date(env.wall)),
-      applied: request.increments.map((increment) => ({
+      applied: increments.map((increment) => ({
         ...increment,
         counts: { day: 15, week: 15, month: 15, year: 15, total: 15 },
       })),
@@ -583,13 +579,13 @@ describe('ApplauseStore', () => {
       if (init?.method !== 'POST') return jsonResponse(weeklyBody());
       postAttempts += 1;
       if (postAttempts === 1) throw new TypeError('network failed');
-      const request = JSON.parse(String(init.body)) as { increments: Array<{ characterId: number; delta: number }> };
+      const increments = decodePostedIncrements(init.body);
       return jsonResponse({
         schemaVersion: 1,
         appliedAt: new Date(env.wall).toISOString(),
         timezone: 'Asia/Shanghai',
         periods: getBeijingPeriods(new Date(env.wall)),
-        applied: request.increments.map((increment) => ({
+        applied: increments.map((increment) => ({
           ...increment,
           counts: { day: 11, week: 11, month: 11, year: 11, total: 11 },
         })),
@@ -806,13 +802,13 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method !== 'POST') return new Response('rate', { status: 429 });
-      const request = JSON.parse(String(init.body)) as { increments: Array<{ characterId: number; delta: number }> };
+      const increments = decodePostedIncrements(init.body);
       return jsonResponse({
         schemaVersion: 1,
         appliedAt: new Date(env.wall).toISOString(),
         timezone: 'Asia/Shanghai',
         periods: getBeijingPeriods(new Date(env.wall)),
-        applied: request.increments.map((increment) => ({
+        applied: increments.map((increment) => ({
           ...increment,
           counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
         })),
@@ -1744,10 +1740,7 @@ describe('ApplauseStore daily quota', () => {
         );
       }
       if (init?.method === 'POST') {
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
-        return postResponse(env.wall, request.increments, 0, 1, 79);
+        return postResponse(env.wall, decodePostedIncrements(init.body), 0, 1, 79);
       }
       return jsonResponse(weeklyBody());
     });
@@ -1827,13 +1820,11 @@ describe('ApplauseStore daily quota', () => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
       if (init?.method === 'POST') {
         postCount += 1;
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
+        const increments = decodePostedIncrements(init.body);
         if (postCount === 1) {
           return new Promise<Response>((resolve) => { resolveFirstPost = resolve; });
         }
-        return postResponse(env.wall, request.increments, 119, 1, 74);
+        return postResponse(env.wall, increments, 119, 1, 74);
       }
       return jsonResponse(weeklyBody());
     });
@@ -1877,9 +1868,9 @@ describe('ApplauseStore daily quota', () => {
     await env.advance(1_000);
     const posts = env.fetchMock.mock.calls.filter(([, requestInit]) => requestInit?.method === 'POST');
     expect(posts).toHaveLength(2);
-    expect(JSON.parse(String(posts[1][1]?.body))).toMatchObject({
-      increments: [{ characterId: available.characterId, delta: 1 }],
-    });
+    expect(decodePostedIncrements(posts[1][1]?.body)).toEqual([
+      { characterId: available.characterId, delta: 1 },
+    ]);
   });
 
   it('notifies only the clicked character and the independent quota slice', () => {
@@ -1909,11 +1900,9 @@ describe('ApplauseStore daily quota', () => {
     env.fetchMock.mockImplementation(async (input, init) => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 173);
       if (init?.method === 'POST') {
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
-        week += request.increments.reduce((sum, increment) => sum + increment.delta, 0);
-        return postResponse(env.wall, request.increments, 170, week);
+        const increments = decodePostedIncrements(init.body);
+        week += increments.reduce((sum, increment) => sum + increment.delta, 0);
+        return postResponse(env.wall, increments, 170, week);
       }
       return jsonResponse(weeklyBody());
     });
@@ -1967,16 +1956,14 @@ describe('ApplauseStore daily quota', () => {
     env.fetchMock.mockImplementation(async (input, init) => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 173);
       if (init?.method === 'POST') {
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
+        const increments = decodePostedIncrements(init.body);
         const appliedAt = new Date(env.wall).toISOString();
         return jsonResponse({
           schemaVersion: 1,
           appliedAt,
           timezone: 'Asia/Shanghai',
           periods: getBeijingPeriods(new Date(appliedAt)),
-          applied: request.increments.map((increment) => ({
+          applied: increments.map((increment) => ({
             ...increment,
             counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
           })),
@@ -2000,8 +1987,8 @@ describe('ApplauseStore daily quota', () => {
       hasLocalAuthority: true,
     });
     const persisted = JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!);
-    expect(persisted.request.hasLocalAuthority).toBe(false);
-    expect(persisted).not.toHaveProperty('localSnapshot');
+    expect(persisted.data.request.hasLocalAuthority).toBe(false);
+    expect(persisted.data).not.toHaveProperty('localSnapshot');
 
     const refreshedEnv = new FakeClientEnvironment();
     refreshedEnv.value.sessionStorage = storage;
@@ -2024,11 +2011,9 @@ describe('ApplauseStore daily quota', () => {
     env.fetchMock.mockImplementation(async (input, init) => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 50);
       if (init?.method === 'POST') {
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
+        const increments = decodePostedIncrements(init.body);
         postCount += 1;
-        return postResponse(env.wall, request.increments, 200 - postCount, postCount);
+        return postResponse(env.wall, increments, 200 - postCount, postCount);
       }
       return jsonResponse(weeklyBody());
     });
@@ -2088,8 +2073,8 @@ describe('ApplauseStore daily quota', () => {
         hasLocalAuthority: true,
       });
       const persisted = JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!);
-      expect(persisted.request.hasLocalAuthority).toBe(false);
-      expect(persisted).not.toHaveProperty('localSnapshot');
+      expect(persisted.data.request.hasLocalAuthority).toBe(false);
+      expect(persisted.data).not.toHaveProperty('localSnapshot');
     },
   );
 
@@ -2126,8 +2111,8 @@ describe('ApplauseStore daily quota', () => {
         inFlight: 1,
       });
       const persisted = JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!);
-      expect(persisted.request.hasLocalAuthority).toBe(false);
-      expect(persisted).not.toHaveProperty('localSnapshot');
+      expect(persisted.data.request.hasLocalAuthority).toBe(false);
+      expect(persisted.data).not.toHaveProperty('localSnapshot');
     } finally {
       cleanup();
     }
@@ -2160,8 +2145,11 @@ describe('ApplauseStore daily quota', () => {
       writeDisabled: false,
     });
     expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
-      request: { dayId: '2026-07-10', hasLocalAuthority: true },
-      localSnapshot: { dayId: '2026-07-10', remaining: 0 },
+      schemaVersion: 4,
+      data: {
+        request: { dayId: '2026-07-10', hasLocalAuthority: true },
+        localSnapshot: { dayId: '2026-07-10', remaining: 0 },
+      },
     });
   });
 
@@ -2198,10 +2186,7 @@ describe('ApplauseStore daily quota', () => {
     env.fetchMock.mockImplementation(async (input, init) => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 10);
       if (init?.method === 'POST') {
-        const request = JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        };
-        return postResponse(env.wall, request.increments, 0, 20);
+        return postResponse(env.wall, decodePostedIncrements(init.body), 0, 20);
       }
       return jsonResponse(weeklyBody());
     });
@@ -2221,9 +2206,9 @@ describe('ApplauseStore daily quota', () => {
 
     await env.advance(1_000);
     const post = env.fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
-      increments: [{ characterId: character.characterId, delta: 20 }],
-    });
+    expect(decodePostedIncrements(post?.[1]?.body)).toEqual([
+      { characterId: character.characterId, delta: 20 },
+    ]);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 20,
       optimisticDelta: 0,
@@ -2244,9 +2229,7 @@ describe('ApplauseStore daily quota', () => {
         return new Promise<Response>((resolve) => { resolveQuota = resolve; });
       }
       if (init?.method === 'POST') {
-        posted = (JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        }).increments;
+        posted = decodePostedIncrements(init.body);
         return new Promise<Response>((resolve) => { resolvePost = resolve; });
       }
       return jsonResponse(weeklyBody());
@@ -2488,9 +2471,7 @@ describe('ApplauseStore daily quota', () => {
         );
       }
       if (init?.method === 'POST') {
-        posted = (JSON.parse(String(init.body)) as {
-          increments: Array<{ characterId: number; delta: number }>;
-        }).increments;
+        posted = decodePostedIncrements(init.body);
         return new Promise<Response>((resolve) => { resolvePost = resolve; });
       }
       return jsonResponse(weeklyBody());
@@ -2518,8 +2499,10 @@ describe('ApplauseStore daily quota', () => {
       remaining: 190,
     });
     expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
-      sessionKey: 'second_auth_session_key_5678',
-      localSnapshot: { remaining: 190 },
+      data: {
+        sessionKey: 'second_auth_session_key_5678',
+        localSnapshot: { remaining: 190 },
+      },
     });
   });
 
@@ -2555,7 +2538,7 @@ describe('ApplauseStore daily quota', () => {
         remaining: 180,
       });
       expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
-        sessionKey: 'second_auth_session_key_5678',
+        data: { sessionKey: 'second_auth_session_key_5678' },
       });
       expect(store.applaud(character.characterId)).toBe(true);
     } finally {
@@ -2591,8 +2574,10 @@ describe('ApplauseStore daily quota', () => {
       remaining: 175,
     });
     expect(JSON.parse(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)!)).toMatchObject({
-      sessionKey: 'second_auth_session_key_5678',
-      localSnapshot: { remaining: 175 },
+      data: {
+        sessionKey: 'second_auth_session_key_5678',
+        localSnapshot: { remaining: 175 },
+      },
     });
   });
 

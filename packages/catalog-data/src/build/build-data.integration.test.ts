@@ -15,11 +15,31 @@ import {
   PUBLISHED_VERSION_KEYS,
   REGISTERED_VERSION_KEYS,
 } from '@daoyuan/catalog/versioning';
-import { AFFILIATIONS } from '@daoyuan/catalog/character/domain';
-import type { DatasetIndex } from '@daoyuan/catalog-data/server';
+import {
+  AFFILIATIONS,
+} from '@daoyuan/catalog/character/domain';
+import { applauseCharacterRegistryCodec } from '@daoyuan/catalog/applause/domain';
+import {
+  CATALOG_CHANGELOG_SCHEMA_VERSION,
+  DATASET_CHARACTER_SCHEMA_VERSION,
+  DATASET_FORTUNE_INDEX_SCHEMA_VERSION,
+  DATASET_INDEX_SCHEMA_VERSION,
+  DATASET_LORE_FILE_SCHEMA_VERSION,
+  DATASET_LORE_INDEX_SCHEMA_VERSION,
+  catalogChangelogCodec,
+  datasetCharacterCodec,
+  datasetFortuneIndexCodec,
+  datasetIndexCodec,
+  datasetLoreFileCodec,
+  datasetLoreIndexCodec,
+  type DatasetIndex,
+} from '@daoyuan/catalog-data/artifacts';
+import {
+  PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
+  publicApplauseCharacterRegistryCodec,
+} from '@daoyuan/catalog-data/applause-registry';
 import { monorepoRoot } from '@daoyuan/catalog-data/paths';
-
-const DATASET_INDEX_SCHEMA_VERSION = 2;
+import { decodeSourceRegexScripts } from '../source/source-json';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/catalog/versions/v49/source.json');
@@ -29,26 +49,13 @@ const source52JsonPath = path.join(root, 'data/catalog/versions/v52/source.json'
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
 
-type RegexScript = {
-  scriptName?: unknown;
-  replaceString?: unknown;
-};
-
-type VersionedSourceJson = {
-  data?: {
-    extensions?: {
-      regex_scripts?: RegexScript[];
-    };
-  };
-};
+function readUnknownJson(filePath: string): unknown {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
+}
 
 function getMvuStatusReplaceString(source: unknown): string {
-  const scripts = (source as VersionedSourceJson).data?.extensions?.regex_scripts;
-  if (!Array.isArray(scripts)) {
-    throw new Error('Missing data.extensions.regex_scripts');
-  }
-
-  const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
+  const script = decodeSourceRegexScripts(source)
+    .find((item) => item.scriptName === 'MVU状态栏');
   if (typeof script?.replaceString !== 'string') {
     throw new Error('Missing MVU状态栏 replaceString');
   }
@@ -265,31 +272,18 @@ describe('real data build', () => {
 
       const publicDataPath = path.join(testOutputRoot, 'public/data');
       const publicRegistryPath = path.join(testOutputRoot, 'generated/public/applause-character-registry.json');
-      const publicRegistry = JSON.parse(fs.readFileSync(publicRegistryPath, 'utf8')) as {
-        schemaVersion: number;
-        characters: Record<string, number>;
-      };
-      const datasetIndex = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, 'generated/catalog/v52/index.json'), 'utf8'),
-      ) as DatasetIndex;
-      const linCharacterFile = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, 'generated/catalog/v52/characters/2.json'), 'utf8'),
-      ) as {
-        schemaVersion: number;
-        sourceVersion: string;
-        character: {
-          id: number;
-          name: string;
-          aliases: string[];
-          realmTier: string;
-          image: string;
-          imageOg?: string;
-          imageThumb?: string;
-          imageSize?: { width: number; height: number };
-          imageOgSize?: { width: number; height: number };
-          imageThumbSize?: { width: number; height: number };
-        };
-      };
+      const publicRegistryEnvelope = publicApplauseCharacterRegistryCodec.currentSchema.parse(
+        readUnknownJson(publicRegistryPath),
+      );
+      const publicRegistry = publicRegistryEnvelope.data;
+      const datasetIndexEnvelope = datasetIndexCodec.currentSchema.parse(readUnknownJson(
+        path.join(testOutputRoot, 'generated/catalog/v52/index.json'),
+      ));
+      const datasetIndex = datasetIndexEnvelope.data;
+      const linCharacterEnvelope = datasetCharacterCodec.currentSchema.parse(readUnknownJson(
+        path.join(testOutputRoot, 'generated/catalog/v52/characters/2.json'),
+      ));
+      const linCharacterFile = linCharacterEnvelope.data;
       const manifest = fs.readFileSync(path.join(testOutputRoot, 'generated/catalog/manifest.ts'), 'utf8');
       const indexManifest = fs.readFileSync(
         path.join(testOutputRoot, 'generated/catalog/index-manifest.ts'),
@@ -300,12 +294,13 @@ describe('real data build', () => {
       expect(output).toContain(
         `[applause-registry] wrote ${path.relative(monorepoRoot, publicRegistryPath)}`,
       );
-      const sourceRegistry = JSON.parse(fs.readFileSync(
+      const sourceRegistry = applauseCharacterRegistryCodec.decode(readUnknownJson(
         path.join(monorepoRoot, 'packages/catalog/src/applause/domain/character-registry.json'),
-        'utf8',
-      )) as { characters: Array<{ characterId: number; name: string; status: string }> };
+      )).data;
+      expect(publicRegistryEnvelope.schemaVersion).toBe(
+        PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
+      );
       expect(publicRegistry).toEqual({
-        schemaVersion: 1,
         characters: Object.fromEntries(
           sourceRegistry.characters
             .filter((entry) => entry.status === 'active')
@@ -313,12 +308,12 @@ describe('real data build', () => {
         ),
       });
       expect(publicRegistry.characters.林若悠).toBe(2);
-      expect(datasetIndex.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
+      expect(datasetIndexEnvelope.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
       expect(datasetIndex.sourceVersion).toBe('v52');
       expect(datasetIndex.stats.characterCount).toBe(datasetIndex.characters.length);
       expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
+      expect(linCharacterEnvelope.schemaVersion).toBe(DATASET_CHARACTER_SCHEMA_VERSION);
       expect(linCharacterFile).toMatchObject({
-        schemaVersion: 1,
         sourceVersion: 'v52',
         character: {
           name: '林若悠',
@@ -356,16 +351,19 @@ describe('real data build', () => {
       expect(manifest).toContain(`${linEntry?.id}: () => import('./v52/characters/${linEntry?.id}.json')`);
       expect(manifest).not.toContain('datasetIndexLoaders');
       expect(manifest).not.toContain('export type DatasetIndex =');
+      expect(manifest).not.toContain('jsonDefault<T>');
+      expect(manifest).not.toContain('as T');
 
-      const indexes = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [
-        version,
-        JSON.parse(fs.readFileSync(
-          path.join(testOutputRoot, `generated/catalog/${version}/index.json`),
-          'utf8',
-        )) as DatasetIndex,
-      ])) as Record<(typeof REGISTERED_VERSION_KEYS)[number], DatasetIndex>;
+      const indexes = new Map<(typeof REGISTERED_VERSION_KEYS)[number], DatasetIndex>(
+        REGISTERED_VERSION_KEYS.map((version) => [
+          version,
+          datasetIndexCodec.currentSchema.parse(readUnknownJson(
+            path.join(testOutputRoot, `generated/catalog/${version}/index.json`),
+          )).data,
+        ]),
+      );
       const fingerprintTuples = PUBLISHED_VERSION_KEYS.flatMap((version) => (
-        [...indexes[version].characters]
+        [...(indexes.get(version)?.characters ?? [])]
           .sort((left, right) => left.id - right.id)
           .map(({ id, name, realmTier }) => [version, id, name, realmTier])
       ));
@@ -380,18 +378,14 @@ describe('real data build', () => {
         expect(indexManifest).toContain(`${version}: () => import('./${version}/index.json')`);
       }
 
-      const loreIndex = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, 'generated/catalog/v52/lore/index.json'), 'utf8'),
-      ) as {
-        schemaVersion: number;
-        sourceVersion: string;
-        stats: { loreCount: number; byCategory: Record<string, number> };
-        entries: Array<{ id: number; category: string; title: string; keys: string[]; searchText: string }>;
-      };
+      const loreIndexEnvelope = datasetLoreIndexCodec.currentSchema.parse(readUnknownJson(
+        path.join(testOutputRoot, 'generated/catalog/v52/lore/index.json'),
+      ));
+      const loreIndex = loreIndexEnvelope.data;
       expect(output).toContain(
         `[lore:v52] wrote ${path.relative(monorepoRoot, path.join(testOutputRoot, 'generated/catalog/v52/lore/index.json'))}`,
       );
-      expect(loreIndex.schemaVersion).toBe(1);
+      expect(loreIndexEnvelope.schemaVersion).toBe(DATASET_LORE_INDEX_SCHEMA_VERSION);
       expect(loreIndex.sourceVersion).toBe('v52');
       expect(loreIndex.stats.loreCount).toBe(loreIndex.entries.length);
       expect(loreIndex.stats.loreCount).toBeGreaterThan(0);
@@ -413,21 +407,31 @@ describe('real data build', () => {
       expect(loreIndex.entries.find((item) => item.title === '[mvu_update]')).toBeUndefined();
       expect(loreIndex.entries.find((item) => item.title === '变量列表')).toBeUndefined();
 
-      const loreFile = JSON.parse(
-        fs.readFileSync(path.join(testOutputRoot, `generated/catalog/v52/lore/${realmEntry?.id}.json`), 'utf8'),
-      ) as {
-        schemaVersion: number;
-        sourceVersion: string;
-        entry: { id: number; category: string; title: string; rawText: string };
-      };
+      const loreFileEnvelope = datasetLoreFileCodec.currentSchema.parse(readUnknownJson(
+        path.join(testOutputRoot, `generated/catalog/v52/lore/${realmEntry?.id}.json`),
+      ));
+      const loreFile = loreFileEnvelope.data;
+      expect(loreFileEnvelope.schemaVersion).toBe(DATASET_LORE_FILE_SCHEMA_VERSION);
       expect(loreFile).toMatchObject({
-        schemaVersion: 1,
         sourceVersion: 'v52',
         entry: { id: realmEntry?.id, category: '境界体系', title: '境界' },
       });
       expect(loreFile.entry.rawText.length).toBeGreaterThan(0);
       expect(manifest).toContain("v52: () => import('./v52/lore/index.json')");
       expect(manifest).toContain(`${realmEntry?.id}: () => import('./v52/lore/${realmEntry?.id}.json')`);
+
+      const fortuneEnvelope = datasetFortuneIndexCodec.currentSchema.parse(readUnknownJson(
+        path.join(testOutputRoot, 'generated/catalog/v52/fortunes/index.json'),
+      ));
+      expect(fortuneEnvelope.schemaVersion).toBe(DATASET_FORTUNE_INDEX_SCHEMA_VERSION);
+      expect(fortuneEnvelope.data.sourceVersion).toBe('v52');
+      expect(fortuneEnvelope.data.stats.fortuneCount).toBe(fortuneEnvelope.data.fortunes.length);
+
+      const changelogEnvelope = catalogChangelogCodec.currentSchema.parse(readUnknownJson(
+        path.join(testOutputRoot, 'generated/catalog/changelog.json'),
+      ));
+      expect(changelogEnvelope.schemaVersion).toBe(CATALOG_CHANGELOG_SCHEMA_VERSION);
+      expect(changelogEnvelope.data.entries).toHaveLength(REGISTERED_VERSION_KEYS.length);
     } finally {
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }

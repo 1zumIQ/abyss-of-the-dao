@@ -5,6 +5,7 @@ import {
   APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
+  APPLAUSE_SCHEMA_VERSION,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/catalog/applause/protocol';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
@@ -136,33 +137,33 @@ describe('applause API handlers', () => {
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('0');
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
-    expect(Object.keys(body)).toEqual([
-      'schemaVersion', 'asOf', 'timezone', 'periods', 'characters', 'featuredTopByVersion',
-    ]);
-    expect(body.asOf).toBe(NOW.toISOString());
-    expect(body.timezone).toBe('Asia/Shanghai');
-    expect(body.periods).toEqual({ week: '2026-W28' });
-    expect(body.characters[0]).toEqual(expect.objectContaining({ week: 5 }));
-    expect(body.characters[0]).not.toHaveProperty('name');
-    expect(body.characters[0]).not.toHaveProperty('total');
-    expect(body.characters[0]).not.toHaveProperty('rank');
-    expect(body.characters[0]).not.toHaveProperty('badgeTier');
-    expect(body.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
+    expect(Object.keys(body)).toEqual(['schemaVersion', 'data']);
+    expect(body.schemaVersion).toBe(APPLAUSE_SCHEMA_VERSION);
+    expect(body.data.asOf).toBe(NOW.toISOString());
+    expect(body.data.timezone).toBe('Asia/Shanghai');
+    expect(body.data.periods).toEqual({ week: '2026-W28' });
+    expect(body.data.characters[0]).toEqual(expect.objectContaining({ week: 5 }));
+    expect(body.data.characters[0]).not.toHaveProperty('name');
+    expect(body.data.characters[0]).not.toHaveProperty('total');
+    expect(body.data.characters[0]).not.toHaveProperty('rank');
+    expect(body.data.characters[0]).not.toHaveProperty('badgeTier');
+    expect(body.data.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
     const featuredTopHeader = JSON.parse(
       response.headers.get(APPLAUSE_FEATURED_TOP_HEADER) ?? 'null',
     );
     expect(Buffer.byteLength(response.headers.get(APPLAUSE_FEATURED_TOP_HEADER) ?? '', 'ascii'))
       .toBeLessThan(4_096);
     expect(featuredTopHeader).toMatchObject({
-      schemaVersion: 1,
-      asOf: NOW.toISOString(),
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: { asOf: NOW.toISOString() },
     });
-    expect(featuredTopHeader.featuredTopByVersion.v52).toEqual(expect.objectContaining({
+    expect(featuredTopHeader.data.featuredTopByVersion.v52).toEqual(expect.objectContaining({
       state: 'ready', source: 'current', weekId: '2026-W28',
     }));
-    expect(featuredTopHeader.featuredTopByVersion).toEqual(body.featuredTopByVersion);
-    expect(body.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
-      [...body.characters.map((item: { characterId: number }) => item.characterId)].sort((a, b) => a - b),
+    expect(featuredTopHeader.data.featuredTopByVersion).toEqual(body.data.featuredTopByVersion);
+    expect(body.data.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
+      [...body.data.characters.map((item: { characterId: number }) => item.characterId)]
+        .sort((a, b) => a - b),
     );
   });
 
@@ -170,7 +171,7 @@ describe('applause API handlers', () => {
     const cachedAt = new Date(NOW.getTime() - 4_000);
     const periods = { week: '2026-W28' } as const;
     const readWeekly = jest.fn(async () => ({
-      schemaVersion: 1 as const,
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
       asOf: cachedAt.toISOString(),
       timezone: 'Asia/Shanghai' as const,
       periods,
@@ -187,7 +188,7 @@ describe('applause API handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('4');
     expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=7');
-    expect((await response.json()).asOf).toBe(cachedAt.toISOString());
+    expect((await response.json()).data.asOf).toBe(cachedAt.toISOString());
   });
 
   it('disables CDN storage when only delivery headroom remains', async () => {
@@ -195,7 +196,7 @@ describe('applause API handlers', () => {
       NOW.getTime() - (APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS + 500),
     );
     const readWeekly = async () => ({
-      schemaVersion: 1 as const,
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
       asOf: cachedAt.toISOString(),
       timezone: 'Asia/Shanghai' as const,
       periods: { week: '2026-W28' },
@@ -225,18 +226,19 @@ describe('applause API handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
     const body = await response.json();
-    expect(body.asOf).toBe(NOW.toISOString());
-    expect(body.periods).toEqual({
+    expect(body.schemaVersion).toBe(APPLAUSE_SCHEMA_VERSION);
+    expect(body.data.asOf).toBe(NOW.toISOString());
+    expect(body.data.periods).toEqual({
       day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026',
     });
-    expect(body.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
-    expect(body.characters[0]).toEqual({
+    expect(body.data.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
+    expect(body.data.characters[0]).toEqual({
       characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
       counts: { day: 1, week: 2, month: 3, year: 4, total: 5 },
     });
-    expect(body.characters[0]).not.toHaveProperty('name');
-    expect(body.characters[0]).not.toHaveProperty('rank');
-    expect(body.characters[0]).not.toHaveProperty('badgeTier');
+    expect(body.data.characters[0]).not.toHaveProperty('name');
+    expect(body.data.characters[0]).not.toHaveProperty('rank');
+    expect(body.data.characters[0]).not.toHaveProperty('badgeTier');
     expect(readRankings).toHaveBeenCalledWith(
       ACTIVE_APPLAUSE_CHARACTERS.map((character) => character.characterId),
       { day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026' },
@@ -361,8 +363,8 @@ describe('applause API handlers', () => {
     for (const response of [quota, post]) {
       expect(response.status).toBe(401);
       await expect(response.json()).resolves.toEqual({
-        schemaVersion: 1,
-        error: { code: 'UNAUTHORIZED', message: '请先使用 Discord 登录' },
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        data: { error: { code: 'UNAUTHORIZED', message: '请先使用 Discord 登录' } },
       });
       expect(response.headers.get('RateLimit')).toBeNull();
     }
@@ -391,8 +393,8 @@ describe('applause API handlers', () => {
     for (const response of [missing, foreign, crossSite]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
-        schemaVersion: 1,
-        error: { code: 'FORBIDDEN', message: '请求来源不受支持' },
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        data: { error: { code: 'FORBIDDEN', message: '请求来源不受支持' } },
       });
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
@@ -418,8 +420,9 @@ describe('applause API handlers', () => {
     expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
     expect(response.headers.get('RateLimit')).toBe('"applause-day";r=173;t=14400');
     const body = await response.json();
-    expect(body.appliedAt).toBe(NOW.toISOString());
-    expect(body.applied.map((item: { characterId: number }) => item.characterId)).toEqual([
+    expect(body.schemaVersion).toBe(APPLAUSE_SCHEMA_VERSION);
+    expect(body.data.appliedAt).toBe(NOW.toISOString());
+    expect(body.data.applied.map((item: { characterId: number }) => item.characterId)).toEqual([
       second.characterId,
       first.characterId,
     ]);
@@ -476,7 +479,9 @@ describe('applause API handlers', () => {
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('172800');
     await expect(response.json()).resolves.toEqual(expect.objectContaining({
-      error: expect.objectContaining({ retryAfterSeconds: 172_800 }),
+      data: expect.objectContaining({
+        error: expect.objectContaining({ retryAfterSeconds: 172_800 }),
+      }),
     }));
   });
 
@@ -526,11 +531,13 @@ describe('applause API handlers', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('10');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      error: {
-        code: 'SERVICE_UNAVAILABLE',
-        message: '服务暂时不可用',
-        retryAfterSeconds: 10,
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: '服务暂时不可用',
+          retryAfterSeconds: 10,
+        },
       },
     });
     expect(logs).toEqual([
@@ -555,11 +562,13 @@ describe('applause API handlers', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      error: {
-        code: 'SERVICE_UNAVAILABLE',
-        message: '服务暂时不可用',
-        retryAfterSeconds: 60,
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: '服务暂时不可用',
+          retryAfterSeconds: 60,
+        },
       },
     });
     expect(logs).toEqual([
@@ -576,8 +585,14 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({
-      schemaVersion: 1,
-      error: { code: 'SERVICE_UNAVAILABLE', message: '服务暂时不可用', retryAfterSeconds: 60 },
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: '服务暂时不可用',
+          retryAfterSeconds: 60,
+        },
+      },
     });
     expect(JSON.stringify(logs)).not.toContain('secret URL');
     expect(logs[0]).toEqual(expect.objectContaining({ environment: 'invalid', stage: 'config' }));

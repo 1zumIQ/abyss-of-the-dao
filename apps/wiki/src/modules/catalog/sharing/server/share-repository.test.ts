@@ -7,6 +7,7 @@ import {
   createRedisShareStore,
   createShareId,
   parseStoredSharePayload,
+  SHARE_SCHEMA_VERSION,
 } from './share-repository';
 import type { RedisStringStore } from '@/platform/redis/server';
 
@@ -23,7 +24,6 @@ describe('Redis share repository', () => {
       setIfAbsentWithExpiry,
     });
     const payload = {
-      schemaVersion: 1 as const,
       name: '林若悠',
       version: 'v51' as const,
       createdAt: '2026-06-08T00:00:00.000Z',
@@ -31,14 +31,13 @@ describe('Redis share repository', () => {
 
     await expect(store.create('abc123xyz', payload, 2_592_000)).resolves.toBe(true);
     await expect(store.get('abc123xyz')).resolves.toEqual({
-      schemaVersion: 1,
       name: '林若悠',
       createdAt: '2026-06-08T00:00:00.000Z',
     });
 
     expect(setIfAbsentWithExpiry).toHaveBeenCalledWith(
       'share:abc123xyz',
-      payload,
+      { schemaVersion: SHARE_SCHEMA_VERSION, data: payload },
       { seconds: 2_592_000 },
     );
     expect(get).toHaveBeenCalledWith('share:abc123xyz');
@@ -71,7 +70,6 @@ describe('stored share payload parsing', () => {
     });
 
     expect(payload).toEqual({
-      schemaVersion: 1,
       name: '林若悠',
       version: 'v51',
       rev: 2,
@@ -92,11 +90,26 @@ describe('stored share payload parsing', () => {
         createdAt: '2026-06-08T00:00:00.000Z',
       }),
     ).toEqual({
-      schemaVersion: 1,
       name: '韩立',
       version: 'v52',
       createdAt: '2026-06-08T00:00:00.000Z',
     });
+  });
+
+  it('reads current envelopes, strips additive fields, and rejects future versions', () => {
+    expect(parseStoredSharePayload({
+      schemaVersion: SHARE_SCHEMA_VERSION,
+      futureRoot: true,
+      data: {
+        name: '林若悠',
+        createdAt: '2026-06-08T00:00:00.000Z',
+        futureData: true,
+      },
+    })).toEqual({ name: '林若悠', createdAt: '2026-06-08T00:00:00.000Z' });
+    expect(parseStoredSharePayload({
+      schemaVersion: SHARE_SCHEMA_VERSION + 1,
+      data: { name: '林若悠', createdAt: '2026-06-08T00:00:00.000Z' },
+    })).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
@@ -31,14 +32,11 @@ export const legacyAccountDayStateSchema = z.tuple([
   accountAppliedDeltaSchema,
 ]);
 
-export const accountDayStateSchema = z.object({
-  schemaVersion: z.literal(APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION),
-  data: z.object({
-    dayBucket: safeNonNegativeIntegerSchema,
-    accountAppliedDelta: accountAppliedDeltaSchema,
-    characterAppliedDeltas: z.record(characterIdSchema, characterAppliedDeltaSchema),
-  }).strict(),
-}).strict().superRefine(({ data }, context) => {
+const accountDayStateDataSchema = z.object({
+  dayBucket: safeNonNegativeIntegerSchema,
+  accountAppliedDelta: accountAppliedDeltaSchema,
+  characterAppliedDeltas: z.record(characterIdSchema, characterAppliedDeltaSchema),
+}).superRefine((data, context) => {
   const characterAppliedDeltas = Object.values(data.characterAppliedDeltas);
   if (characterAppliedDeltas.length > APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES) {
     context.addIssue({
@@ -57,10 +55,26 @@ export const accountDayStateSchema = z.object({
   }
 });
 
-const persistedAccountDayStateSchema = z.union([
-  legacyAccountDayStateSchema,
-  accountDayStateSchema,
-]);
+const accountDayStateCodec = createVersionedEnvelopeCodec({
+  schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+  dataSchema: accountDayStateDataSchema,
+  persistedSchema: z.union([
+    legacyAccountDayStateSchema,
+    z.object({
+      schemaVersion: z.literal(APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION),
+      data: accountDayStateDataSchema,
+    }),
+  ]),
+  migrate: (persisted) => Array.isArray(persisted)
+    ? {
+        dayBucket: persisted[1],
+        accountAppliedDelta: persisted[2],
+        characterAppliedDeltas: {},
+      }
+    : persisted.data,
+});
+
+export const accountDayStateSchema = accountDayStateCodec.currentSchema;
 
 const persistedAccountDayStateHeaderSchema = z.union([
   z.tuple([z.literal(1), safeNonNegativeIntegerSchema, z.unknown()]),
@@ -77,13 +91,10 @@ export function createAccountDayState(
   accountAppliedDelta = 0,
   characterAppliedDeltas: Readonly<Record<string, number>> = {},
 ): AccountDayState {
-  return accountDayStateSchema.parse({
-    schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
-    data: {
-      dayBucket,
-      accountAppliedDelta,
-      characterAppliedDeltas,
-    },
+  return accountDayStateCodec.encode({
+    dayBucket,
+    accountAppliedDelta,
+    characterAppliedDeltas,
   });
 }
 
@@ -104,7 +115,5 @@ export function migrateAccountDayState(
   z.number().max(currentDayBucket).parse(storedDayBucket);
   if (storedDayBucket < currentDayBucket) return createAccountDayState(currentDayBucket);
 
-  const persisted = persistedAccountDayStateSchema.parse(value);
-  if (!Array.isArray(persisted)) return persisted;
-  return createAccountDayState(currentDayBucket, persisted[2]);
+  return accountDayStateCodec.decode(value);
 }

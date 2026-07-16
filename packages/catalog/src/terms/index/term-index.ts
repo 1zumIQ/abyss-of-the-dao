@@ -4,32 +4,7 @@ import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { markdownPlainTextSummary } from './markdown-summary';
-
-export type TermKind = 'character' | 'lore';
-
-export type TermIndex = {
-  schemaVersion: 2;
-  sourceVersion: ConcreteVersionKey;
-  generatedAt: string;
-  canonicalOrigin: string;
-  assetOrigin: string;
-  appOrigin: string;
-  records: TermRecord[];
-};
-
-export type TermRecord = {
-  id: string;
-  kind: TermKind;
-  title: string;
-  terms: string[];
-  summary: string;
-  href: string;
-  embedHref: string;
-  imageThumb?: string;
-  imageThumbSize?: { width: number; height: number };
-  category?: string;
-  priority?: number;
-};
+import type { TermIndex, TermRecord } from './term-index-codec';
 
 export type BuildTermIndexInput = {
   version: ConcreteVersionKey;
@@ -56,7 +31,6 @@ export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
     .map((entry) => buildLoreTermRecord(input.version, appOrigin, entry, input.summariesById));
 
   return {
-    schemaVersion: 2,
     sourceVersion: input.version,
     generatedAt: input.generatedAt,
     canonicalOrigin,

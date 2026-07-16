@@ -1,4 +1,5 @@
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
+import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 
 const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
@@ -13,25 +14,42 @@ function post(body: BodyInit | null, headers: HeadersInit = { 'Content-Type': 'a
 }
 
 describe('parseApplausePostRequest', () => {
-  it('accepts strict UTF-8 JSON and preserves request order', async () => {
+  it('accepts the current envelope and preserves request order', async () => {
     const secondId = ACTIVE_APPLAUSE_CHARACTERS[1].characterId;
     const parsed = await parseApplausePostRequest(post(JSON.stringify({
-      schemaVersion: 1,
-      increments: [
-        { characterId: secondId, delta: 2 },
-        { characterId, delta: 3 },
-      ],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        increments: [
+          { characterId: secondId, delta: 2 },
+          { characterId, delta: 3 },
+        ],
+      },
     }), { 'Content-Type': 'Application/JSON; Charset="UTF-8"' }));
     expect(parsed).toEqual({
       ok: true,
       value: {
-        schemaVersion: 1,
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
         increments: [
           { characterId: secondId, delta: 2 },
           { characterId, delta: 3 },
         ],
       },
       totalDelta: 5,
+    });
+  });
+
+  it('accepts legacy flat v1 and strips additive unknown fields while normalizing', async () => {
+    await expect(parseApplausePostRequest(post(JSON.stringify({
+      schemaVersion: 1,
+      increments: [{ characterId, delta: 1, futureIncrementField: true }],
+      futureRootField: true,
+    })))).resolves.toEqual({
+      ok: true,
+      value: {
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        increments: [{ characterId, delta: 1 }],
+      },
+      totalDelta: 1,
     });
   });
 
@@ -98,6 +116,10 @@ describe('parseApplausePostRequest', () => {
         { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 1 },
       ],
     })))).toMatchObject({ ok: false, status: 413 });
+    expect(await parseApplausePostRequest(post(JSON.stringify({
+      schemaVersion: 3,
+      data: { increments: [{ characterId, delta: 1 }] },
+    })))).toMatchObject({ ok: false, status: 400 });
   });
 });
 

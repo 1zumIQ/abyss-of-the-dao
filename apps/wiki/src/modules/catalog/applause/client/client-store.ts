@@ -8,7 +8,7 @@ import {
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_PERIOD_KEYS,
-  APPLAUSE_SCHEMA_VERSION,
+  encodeApplausePostRequest,
   type ApplauseCounts,
   type ApplauseFeaturedTopByVersion,
   type ApplauseIncrement,
@@ -29,10 +29,11 @@ import {
 import { rankApplauseCounts, rankApplauseDimension } from '@daoyuan/catalog/applause/domain';
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
-  APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
   APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS,
   APPLAUSE_QUOTA_STORAGE_KEY,
   characterQuotaAuthorityToValue,
+  encodeApplauseQuotaBroadcastMessage,
+  encodeApplauseQuotaSessionRecord,
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
   parseApplauseQuotaAuthorities,
@@ -41,7 +42,6 @@ import {
   type ApplauseCharacterQuotaAuthority,
   type ApplauseQuotaAuthority,
   type ApplauseQuotaAuthorities,
-  type ApplauseQuotaBroadcastMessage,
   type ApplauseQuotaSessionRecord,
   type ApplauseQuotaSnapshot,
 } from './quota';
@@ -476,9 +476,14 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private restoreQuotaSession(): void {
     let raw: string | null = null;
+    let readLegacy = false;
     try {
       raw = this.quotaStorage?.getItem(APPLAUSE_QUOTA_STORAGE_KEY) ?? null;
       for (const legacyKey of APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS) {
+        if (!raw) {
+          raw = this.quotaStorage?.getItem(legacyKey) ?? null;
+          readLegacy = Boolean(raw);
+        }
         this.quotaStorage?.removeItem(legacyKey);
       }
     } catch {
@@ -489,6 +494,16 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!record) {
       this.removeQuotaSession();
       return;
+    }
+    if (readLegacy) {
+      try {
+        this.quotaStorage?.setItem(
+          APPLAUSE_QUOTA_STORAGE_KEY,
+          encodeApplauseQuotaSessionRecord(record),
+        );
+      } catch {
+        // Lazy migration is best-effort; the normalized in-memory value is authoritative.
+      }
     }
     this.restoredQuotaSession = record;
   }
@@ -532,7 +547,6 @@ export class ApplauseStore implements ApplauseStorePort {
       ? quotaAuthorityToValue(this.localQuota)
       : undefined;
     const record: ApplauseQuotaSessionRecord = {
-      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
       sessionKey: this.authSessionKey,
       request: {
         ...this.quotaRequest,
@@ -557,7 +571,10 @@ export class ApplauseStore implements ApplauseStorePort {
     };
     this.quotaRequest = { ...record.request };
     try {
-      this.quotaStorage?.setItem(APPLAUSE_QUOTA_STORAGE_KEY, JSON.stringify(record));
+      this.quotaStorage?.setItem(
+        APPLAUSE_QUOTA_STORAGE_KEY,
+        encodeApplauseQuotaSessionRecord(record),
+      );
     } catch {
       // Keep the in-memory marker when storage is unavailable.
     }
@@ -1247,10 +1264,9 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private broadcastLocalQuota(): void {
     if (!this.localQuota) return;
-    const message: ApplauseQuotaBroadcastMessage = {
-      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-      ...quotaAuthorityToValue(this.localQuota),
-    };
+    const message = encodeApplauseQuotaBroadcastMessage(
+      quotaAuthorityToValue(this.localQuota),
+    );
     try {
       this.quotaChannel?.postMessage(message);
     } catch {
@@ -1261,10 +1277,9 @@ export class ApplauseStore implements ApplauseStorePort {
   private broadcastLocalCharacterQuota(characterId: number): void {
     const authority = this.localCharacterQuotas.get(characterId);
     if (!authority) return;
-    const message: ApplauseQuotaBroadcastMessage = {
-      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-      ...characterQuotaAuthorityToValue(authority),
-    };
+    const message = encodeApplauseQuotaBroadcastMessage(
+      characterQuotaAuthorityToValue(authority),
+    );
     try {
       this.quotaChannel?.postMessage(message);
     } catch {
@@ -2607,7 +2622,7 @@ export class ApplauseStore implements ApplauseStorePort {
       const init: RequestInit = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ schemaVersion: APPLAUSE_SCHEMA_VERSION, increments: batch.increments }),
+        body: JSON.stringify(encodeApplausePostRequest({ increments: batch.increments })),
         ...(keepalive ? { keepalive: true } : {}),
       };
       const response = keepalive

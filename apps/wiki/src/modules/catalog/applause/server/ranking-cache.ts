@@ -9,6 +9,8 @@ import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_PERIOD_KEYS,
   APPLAUSE_SCHEMA_VERSION,
+  encodeApplauseRankingResponse,
+  encodeApplauseWeeklyResponse,
   type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
@@ -172,7 +174,10 @@ export function createVercelRuntimeRankingCache(options: {
     const cacheableRemainingMs = remainingMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
     if (cacheableRemainingMs <= 0) return;
     try {
-      await resolveRuntimeCache().set(key, snapshot, {
+      const encoded = isFullSnapshot(snapshot)
+        ? encodeApplauseRankingResponse(snapshot)
+        : encodeApplauseWeeklyResponse(snapshot);
+      await resolveRuntimeCache().set(key, encoded, {
         name,
         tags,
         ttl: Math.ceil(cacheableRemainingMs / 1_000),

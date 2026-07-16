@@ -1,15 +1,42 @@
 import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
-import { EncryptJWT, jwtDecrypt } from 'jose';
 import {
-  isAuthRequestId,
-  isAuthSurface,
-  isAuthWindowMode,
-  type AuthSurface,
-  type AuthWindowMode,
-} from '@/modules/auth/contracts';
+  createEnvelopeSchema,
+  createUnversionedLegacySchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { EncryptJWT, jwtDecrypt } from 'jose';
+import { z } from 'zod';
+import type { AuthSurface, AuthWindowMode } from '@/modules/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
+
+export const OAUTH_STATE_SCHEMA_VERSION = 2 as const;
+export const OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state';
+export const LEGACY_OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state:v1';
+
+const oauthStateValueSchema = z.object({
+  state: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u),
+  verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/u),
+  surface: z.enum(['settings', 'prompt', 'embed']),
+  mode: z.enum(['popup', 'redirect']),
+  returnTo: z.string(),
+  requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u).optional(),
+});
+const oauthStateEnvelopeSchema = createEnvelopeSchema(
+  OAUTH_STATE_SCHEMA_VERSION,
+  oauthStateValueSchema,
+);
+const persistedOAuthStateSchema = z.union([
+  oauthStateEnvelopeSchema,
+  createUnversionedLegacySchema(oauthStateValueSchema),
+]);
+const oauthStateCodec = createVersionedEnvelopeCodec({
+  schemaVersion: OAUTH_STATE_SCHEMA_VERSION,
+  dataSchema: oauthStateValueSchema,
+  persistedSchema: persistedOAuthStateSchema,
+  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
+});
 
 export type OAuthState = {
   state: string;
@@ -50,10 +77,10 @@ export async function createOAuthState(
   const issuedAt = Math.floor(now.getTime() / 1000);
   const value: OAuthState = { state, ...input };
   const encryptionKey = new Uint8Array(config.sessionSecret);
-  const token = await new EncryptJWT(value)
+  const token = await new EncryptJWT(oauthStateCodec.encode(value))
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
     .setIssuer(`daoyuan:${config.environment}`)
-    .setAudience('daoyuan-discord-oauth-state:v1')
+    .setAudience(OAUTH_STATE_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(issuedAt + 10 * 60)
     .encrypt(encryptionKey);
@@ -67,39 +94,19 @@ export async function decryptOAuthState(
 ): Promise<OAuthState> {
   const { payload, protectedHeader } = await jwtDecrypt(token, new Uint8Array(config.sessionSecret), {
     issuer: `daoyuan:${config.environment}`,
-    audience: 'daoyuan-discord-oauth-state:v1',
+    audience: [OAUTH_STATE_AUDIENCE, LEGACY_OAUTH_STATE_AUDIENCE],
     currentDate: now,
     clockTolerance: 1,
   });
   if (protectedHeader.typ !== 'daoyuan-oauth-state+jwe') throw new Error('Invalid OAuth state');
-  const state = payload.state;
-  const verifier = payload.verifier;
-  const surface = payload.surface;
-  const mode = payload.mode;
-  const returnTo = payload.returnTo;
-  const requestId = payload.requestId;
-  if (
-    typeof state !== 'string'
-    || !/^[A-Za-z0-9_-]{32,64}$/u.test(state)
-    || typeof verifier !== 'string'
-    || !/^[A-Za-z0-9_-]{43,128}$/u.test(verifier)
-    || !isAuthSurface(surface)
-    || !isAuthWindowMode(mode)
-    || typeof returnTo !== 'string'
-    || normalizeAuthReturnTo(returnTo, config.authOrigin) !== returnTo
-    || (requestId !== undefined && !isAuthRequestId(requestId))
-  ) throw new Error('Invalid OAuth state');
-  return {
-    state,
-    verifier,
-    surface,
-    mode,
-    returnTo,
-    ...(requestId !== undefined ? { requestId } : {}),
-  };
+  const state = oauthStateCodec.decode(payload).data;
+  if (normalizeAuthReturnTo(state.returnTo, config.authOrigin) !== state.returnTo) {
+    throw new Error('Invalid OAuth state');
+  }
+  return state;
 }
 
 export function oauthStateCookieName(config: DiscordOAuthRuntimeConfig, state: string): string {
-  if (!/^[A-Za-z0-9_-]{32,64}$/u.test(state)) throw new Error('Invalid OAuth state');
+  if (!oauthStateValueSchema.shape.state.safeParse(state).success) throw new Error('Invalid OAuth state');
   return `${config.oauthCookiePrefix}${state.slice(0, 16)}`;
 }

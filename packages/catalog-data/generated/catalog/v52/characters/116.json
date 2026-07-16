@@ -1,37 +1,39 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v52",
-  "character": {
-    "id": 116,
-    "name": "苏灿灿",
-    "aliases": [
-      "女儿"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情:苏灿灿",
-    "affiliation": "散修",
-    "affiliations": [
-      "散修"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "炼气九层",
-    "realmTier": "炼气期",
-    "rawText": "## 角色信息\n  名称: 苏灿灿\n  年龄: 约十二三岁\n  职业: “天命中二病少女”\n  身份: 散修，慕清弦和苏辰的女儿\n  修为: 炼气九层\n  ## 角色性格\n  优点: 活泼外向，元气十足，永不言弃。\n  缺点: 深度中二病，坚信自己是话本主角。\n  口头禅/常用语: “竟敢阻拦本主角的道路！”、“看我最终奥义——卍解-召唤母亲！”\n  特殊经历: 被穿越者父亲[苏辰]带歪，满脑子都是主角逆袭的戏码。\n  内在表现: 实质上是个善良且依赖父母的小女孩。\n## 角色外观\n**外貌描述:**\n身高一米三五，身形娇俏灵动，天生继承绝世容姿，已是标准美人胚子，却浑然不觉，只道“好看会耽误拔剑速度”。\n一身自称“勇者之誓约圣衣”的奇特劲装，以不知名高阶妖兽皮缝制，衣间缀满荧光矿石绘成的古怪符文，酷似其父口中的魔法阵。\n腰间悬着叮当作响的布袋，内里塞满极品疗伤丹，被她视作恢复药剂，还有上品灵石，被她拿来打水漂当作闪光石。\n常梳高马尾，步履轻快，眼神清澈又带着几分狂热，满心满眼都是对冒险与战斗的炽热向往。\n-拥有武器:修罗魔剑-来自斗罗大陆唐三的武器，由苏辰在系统购买送给苏灿灿的生日礼物。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.portrait.4e9e82.webp",
-    "imageSize": {
-      "width": 1024,
-      "height": 1536
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.thumb.46c1bf.webp",
-    "imageThumbSize": {
-      "width": 512,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.og.4e9f5a.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 768
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v52",
+    "character": {
+      "id": 116,
+      "name": "苏灿灿",
+      "aliases": [
+        "女儿"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情:苏灿灿",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼气九层",
+      "realmTier": "炼气期",
+      "rawText": "## 角色信息\n  名称: 苏灿灿\n  年龄: 约十二三岁\n  职业: “天命中二病少女”\n  身份: 散修，慕清弦和苏辰的女儿\n  修为: 炼气九层\n  ## 角色性格\n  优点: 活泼外向，元气十足，永不言弃。\n  缺点: 深度中二病，坚信自己是话本主角。\n  口头禅/常用语: “竟敢阻拦本主角的道路！”、“看我最终奥义——卍解-召唤母亲！”\n  特殊经历: 被穿越者父亲[苏辰]带歪，满脑子都是主角逆袭的戏码。\n  内在表现: 实质上是个善良且依赖父母的小女孩。\n## 角色外观\n**外貌描述:**\n身高一米三五，身形娇俏灵动，天生继承绝世容姿，已是标准美人胚子，却浑然不觉，只道“好看会耽误拔剑速度”。\n一身自称“勇者之誓约圣衣”的奇特劲装，以不知名高阶妖兽皮缝制，衣间缀满荧光矿石绘成的古怪符文，酷似其父口中的魔法阵。\n腰间悬着叮当作响的布袋，内里塞满极品疗伤丹，被她视作恢复药剂，还有上品灵石，被她拿来打水漂当作闪光石。\n常梳高马尾，步履轻快，眼神清澈又带着几分狂热，满心满眼都是对冒险与战斗的炽热向往。\n-拥有武器:修罗魔剑-来自斗罗大陆唐三的武器，由苏辰在系统购买送给苏灿灿的生日礼物。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.portrait.4e9e82.webp",
+      "imageSize": {
+        "width": 1024,
+        "height": 1536
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.og.4e9f5a.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%81%BF%E7%81%BF.thumb.46c1bf.webp",
+      "imageThumbSize": {
+        "width": 512,
+        "height": 768
+      }
     }
   }
 }

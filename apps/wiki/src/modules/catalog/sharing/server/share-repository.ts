@@ -1,5 +1,10 @@
 import 'server-only';
 
+import { z } from 'zod';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog/character/domain';
 import {
   normalizeShareFragment,
@@ -15,9 +20,9 @@ import {
 } from '@/platform/redis/server';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
+export const SHARE_SCHEMA_VERSION = 2 as const;
 
 export type SharePayload = {
-  schemaVersion: 1;
   name: string;
   version?: VersionKey;
   rev?: ShareRev;
@@ -36,13 +41,78 @@ export type ShareReader = Pick<ShareStore, 'get'>;
 
 type ShareRedisStore = Pick<RedisStringStore, 'get' | 'setIfAbsentWithExpiry'>;
 
+const shareDataSchema = z.object({
+  name: z.unknown(),
+  version: z.unknown().optional(),
+  rev: z.unknown().optional(),
+  portrait: z.unknown().optional(),
+  message: z.unknown().optional(),
+  fragment: z.unknown().optional(),
+  createdAt: z.unknown(),
+}).transform((raw, context): SharePayload => {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt.trim() : '';
+  const createdAtMs = Date.parse(createdAt);
+  const version = normalizeVersionKey(raw.version);
+  const rev = normalizeShareRev(raw.rev);
+  if (!name) {
+    context.addIssue({ code: 'custom', path: ['name'], message: 'Share name is required' });
+  }
+  if (!Number.isFinite(createdAtMs) || new Date(createdAtMs).toISOString() !== createdAt) {
+    context.addIssue({ code: 'custom', path: ['createdAt'], message: 'Share timestamp must be canonical ISO' });
+  }
+  if (raw.version !== undefined && !version) {
+    context.addIssue({ code: 'custom', path: ['version'], message: 'Share version is invalid' });
+  }
+  if (raw.rev !== undefined && !rev) {
+    context.addIssue({ code: 'custom', path: ['rev'], message: 'Share revision is invalid' });
+  }
+  const portrait = normalizePortraitVariant(raw.portrait);
+  const message = normalizeShareMessage(raw.message);
+  const fragment = normalizeShareFragment(raw.fragment);
+  return {
+    name,
+    ...(version ? { version } : {}),
+    ...(rev ? { rev } : {}),
+    ...(portrait ? { portrait } : {}),
+    ...(message ? { message } : {}),
+    ...(fragment ? { fragment } : {}),
+    createdAt,
+  };
+});
+
+const currentShareEnvelopeSchema = createEnvelopeSchema(SHARE_SCHEMA_VERSION, shareDataSchema);
+const legacyShareEnvelopeSchema = z.object({
+  schemaVersion: z.literal(1),
+}).loose().transform((legacy, context) => {
+  const parsed = shareDataSchema.safeParse(legacy);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+    }
+    return z.NEVER;
+  }
+  return { schemaVersion: 1 as const, data: parsed.data };
+});
+
+export const sharePayloadCodec = createVersionedEnvelopeCodec({
+  schemaVersion: SHARE_SCHEMA_VERSION,
+  dataSchema: shareDataSchema,
+  persistedSchema: z.union([legacyShareEnvelopeSchema, currentShareEnvelopeSchema]),
+  migrate: (persisted) => persisted.data,
+});
+
 export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
   return {
     create(id, payload, ttlSeconds) {
-      return redis.setIfAbsentWithExpiry(shareKey(id), payload, { seconds: ttlSeconds });
+      return redis.setIfAbsentWithExpiry(
+        shareKey(id),
+        sharePayloadCodec.encode(payload),
+        { seconds: ttlSeconds },
+      );
     },
     async get(id) {
-      return parseStoredSharePayload(await redis.get<unknown>(shareKey(id)));
+      return parseStoredSharePayload(await redis.get(shareKey(id)));
     },
   };
 }
@@ -74,50 +144,8 @@ export function readStoredSharePayload(
 }
 
 export function parseStoredSharePayload(value: unknown): SharePayload | null {
-  if (!value || typeof value !== 'object') return null;
-  const payload = value as Partial<SharePayload>;
-  if (payload.schemaVersion !== 1) return null;
-
-  const name = typeof payload.name === 'string' ? payload.name.trim() : '';
-  if (!name) return null;
-
-  const createdAt = typeof payload.createdAt === 'string' ? payload.createdAt.trim() : '';
-  if (!createdAt) return null;
-
-  const parsed: SharePayload = {
-    schemaVersion: 1,
-    name,
-    createdAt,
-  };
-
-  if (payload.version !== undefined) {
-    const version = normalizeVersionKey(payload.version);
-    if (!version) return null;
-    parsed.version = version;
-  }
-
-  if (payload.rev !== undefined) {
-    const rev = normalizeShareRev(payload.rev);
-    if (!rev) return null;
-    parsed.rev = rev;
-  }
-
-  if (payload.portrait !== undefined) {
-    const portrait = normalizePortraitVariant(payload.portrait);
-    if (portrait) parsed.portrait = portrait;
-  }
-
-  if (payload.message !== undefined) {
-    const message = normalizeShareMessage(payload.message);
-    if (message) parsed.message = message;
-  }
-
-  if (payload.fragment !== undefined) {
-    const fragment = normalizeShareFragment(payload.fragment);
-    if (fragment) parsed.fragment = fragment;
-  }
-
-  return parsed;
+  const parsed = sharePayloadCodec.safeDecode(value);
+  return parsed.success ? parsed.data.data : null;
 }
 
 export function createShareId(): string {

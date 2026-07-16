@@ -3,7 +3,12 @@ import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  encodeFavoriteListPreference,
+  encodeVersionPreference,
+  FAVORITES_STORAGE_KEY,
+  VERSION_STORAGE_KEY,
+} from '@/modules/catalog/preferences/domain';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -28,8 +33,8 @@ const entry: LoreRecord = {
 
 async function waitForPreferenceHydration() {
   await waitFor(() => {
-    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
-    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference([]));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(encodeVersionPreference('v51'));
   });
 }
 

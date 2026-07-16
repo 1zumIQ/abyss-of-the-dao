@@ -11,6 +11,13 @@ import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
 import { useModalRouteSession } from './useModalRouteSession';
+import {
+  isModalNavigationPendingStale,
+  MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+  readModalCloseToPath,
+  readModalNavigationPendingPath,
+  readModalNavigationState,
+} from './modal-history';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -20,6 +27,25 @@ const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
 const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
+
+function readStoredScalar(key: string): string | null {
+  const raw = window.sessionStorage.getItem(key);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      typeof parsed === 'object'
+      && parsed !== null
+      && 'data' in parsed
+      && (typeof parsed.data === 'string' || typeof parsed.data === 'number')
+    ) {
+      return String(parsed.data);
+    }
+  } catch {
+    // Legacy scalar fixture.
+  }
+  return raw;
+}
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
@@ -41,7 +67,11 @@ function readModalNavigationSessionPath() {
   const stored = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
   if (!stored) return null;
   try {
-    const parsed = JSON.parse(stored) as { currentPath?: unknown };
+    const parsed = JSON.parse(stored) as {
+      currentPath?: unknown;
+      data?: { currentPath?: unknown };
+    };
+    if (typeof parsed.data?.currentPath === 'string') return parsed.data.currentPath;
     return typeof parsed.currentPath === 'string' ? parsed.currentPath : stored;
   } catch {
     return stored;
@@ -51,8 +81,11 @@ function readModalNavigationSessionPath() {
 function setModalNavigationSession(depth: number, currentPath: string) {
   window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
   window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
-    currentPath,
-    pathStack: depth > 0 ? [currentLinPath(), currentPath] : [currentPath],
+    schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+    data: {
+      currentPath,
+      pathStack: depth > 0 ? [currentLinPath(), currentPath] : [currentPath],
+    },
   }));
 }
 
@@ -205,15 +238,131 @@ describe('useModalRouteSession', () => {
     prefetchMock.mockClear();
   });
 
+  it('lazily normalizes raw-string and unversioned flat sessions into the current envelope', () => {
+    setLegacyModalNavigationSession(1, currentQiaoPath());
+
+    expect(readModalNavigationState()).toEqual({
+      depth: 1,
+      session: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentQiaoPath()],
+      },
+    });
+    expect(JSON.parse(
+      window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY) ?? 'null',
+    )).toEqual({
+      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+      data: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentQiaoPath()],
+      },
+    });
+
+    window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
+      currentPath: currentQiaoPath(),
+      pathStack: [currentLinPath(), 42, currentQiaoPath()],
+      futureLegacyField: true,
+    }));
+    expect(readModalNavigationState().session).toEqual({
+      currentPath: currentQiaoPath(),
+      pathStack: [currentLinPath(), currentQiaoPath()],
+    });
+    expect(JSON.parse(
+      window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY) ?? 'null',
+    )).toEqual({
+      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+      data: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentLinPath(), currentQiaoPath()],
+      },
+    });
+
+    window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 1,
+      currentPath: currentQiaoPath(),
+      pathStack: [currentLinPath(), currentQiaoPath()],
+    }));
+    expect(readModalNavigationState().session).toEqual({
+      currentPath: currentQiaoPath(),
+      pathStack: [currentLinPath(), currentQiaoPath()],
+    });
+    expect(JSON.parse(
+      window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY) ?? 'null',
+    )).toEqual({
+      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+      data: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentLinPath(), currentQiaoPath()],
+      },
+    });
+  });
+
+  it('strips current additive fields and rejects future session versions', () => {
+    window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, '1');
+    window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
+      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+      data: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentLinPath(), currentQiaoPath()],
+        futureDataField: true,
+      },
+      futureEnvelopeField: true,
+    }));
+    expect(readModalNavigationState()).toEqual({
+      depth: 1,
+      session: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentLinPath(), currentQiaoPath()],
+      },
+    });
+
+    window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 3,
+      currentPath: currentQiaoPath(),
+      data: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentLinPath(), currentQiaoPath()],
+      },
+    }));
+    expect(readModalNavigationState()).toEqual({ depth: 1, session: null });
+  });
+
+  it('fails soft on malformed scalar depth, pending timestamp, and route paths', () => {
+    window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, '1-trailing');
+    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, 'not-a-route');
+    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, '123-trailing');
+    window.sessionStorage.setItem('daoyuan_modal_close_to_path', 'https://example.test');
+
+    expect(readModalNavigationState().depth).toBe(0);
+    expect(readModalNavigationPendingPath()).toBeNull();
+    expect(isModalNavigationPendingStale()).toBe(true);
+    expect(readModalCloseToPath()).toBeUndefined();
+  });
+
   it('accepts fresh pending linked navigation on canonical remount', async () => {
     const firstRender = renderSessionProbe();
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
 
     expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(JSON.parse(
+      window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY) ?? 'null',
+    )).toEqual({ schemaVersion: 1, data: 1 });
+    expect(JSON.parse(
+      window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY) ?? 'null',
+    )).toEqual({
+      schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+      data: {
+        currentPath: currentQiaoPath(),
+        pathStack: [currentLinPath(), currentQiaoPath()],
+      },
+    });
     expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+    expect(JSON.parse(
+      window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY) ?? 'null',
+    )).toEqual({ schemaVersion: 1, data: currentQiaoPath() });
 
     firstRender.unmount();
     window.history.replaceState({}, '', currentQiaoPath());
@@ -221,8 +370,8 @@ describe('useModalRouteSession', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('depth')).toHaveTextContent('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
     });
   });
 
@@ -238,7 +387,7 @@ describe('useModalRouteSession', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('depth')).toHaveTextContent('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     });
   });
 
@@ -258,15 +407,15 @@ describe('useModalRouteSession', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('depth')).toHaveTextContent('1');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'linked back' }));
 
     expect(backMock).toHaveBeenCalledTimes(1);
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
+    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
     expect(readModalNavigationSessionPath()).toBe(currentLinPath());
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
+    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
   });
 
   it('clears stale pending navigation state', async () => {
@@ -278,9 +427,9 @@ describe('useModalRouteSession', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('depth')).toHaveTextContent('0');
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
       expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     });
   });
 
@@ -292,8 +441,8 @@ describe('useModalRouteSession', () => {
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
+    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
+    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
   });
 
   it('detours share-entry linked navigation through the stored close path', () => {
@@ -326,7 +475,7 @@ describe('useModalRouteSession', () => {
 
       expect(goSpy).toHaveBeenCalledWith(-2);
       expect(backMock).not.toHaveBeenCalled();
-      expect(window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+      expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
     } finally {
       goSpy.mockRestore();
       restoreHistoryLength();
@@ -456,7 +605,7 @@ describe('useModalRouteSession', () => {
     fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
+    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
   });

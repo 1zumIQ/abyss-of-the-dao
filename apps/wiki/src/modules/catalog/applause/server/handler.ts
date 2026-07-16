@@ -5,11 +5,17 @@ import {
   APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_SCHEMA_VERSION,
+  encodeApplauseFeaturedTopHeader,
+  encodeApplausePostResponse,
+  encodeApplauseRankingResponse,
+  encodeApplauseWeeklyResponse,
   type ApplauseErrorCode,
   type ApplauseFeaturedTopHeader,
   type ApplauseRankingResponse,
   type ApplauseWeeklyResponse,
   type ApplauseWeeklySnapshot,
+  type EncodedApplauseRankingResponse,
+  type EncodedApplauseWeeklyResponse,
 } from '@daoyuan/catalog/applause/protocol';
 import { parseCanonicalIsoTimestamp } from '@daoyuan/catalog/applause/protocol';
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
@@ -71,7 +77,7 @@ type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklySnapshot;
 
 function rankingSnapshotResponse(
   snapshot: ApplauseRankingSnapshot,
-  body: ApplauseRankingResponse | ApplauseWeeklyResponse,
+  body: EncodedApplauseRankingResponse | EncodedApplauseWeeklyResponse,
   responseAt: Date,
   head: boolean,
   environment: ApplauseEnvironment,
@@ -104,9 +110,6 @@ function weeklySnapshotResponse(
     timezone: snapshot.timezone,
     periods: snapshot.periods,
     characters: snapshot.characters,
-    // Rolling compatibility: production clients currently require this body
-    // field. The versioned header lets the dual-read client ship first; body
-    // removal must happen in a later deployment after that client has aged in.
     featuredTopByVersion: snapshot.featuredTopByVersion,
   };
   const featuredTopHeader: ApplauseFeaturedTopHeader = {
@@ -114,9 +117,18 @@ function weeklySnapshotResponse(
     asOf: snapshot.asOf,
     featuredTopByVersion: snapshot.featuredTopByVersion,
   };
-  return rankingSnapshotResponse(snapshot, body, responseAt, head, environment, {
-    [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify(featuredTopHeader),
-  });
+  return rankingSnapshotResponse(
+    snapshot,
+    encodeApplauseWeeklyResponse(body),
+    responseAt,
+    head,
+    environment,
+    {
+      [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify(
+        encodeApplauseFeaturedTopHeader(featuredTopHeader),
+      ),
+    },
+  );
 }
 
 function retryAfterSeconds(retryAfterMs: number): number {
@@ -286,7 +298,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       }
       return rankingSnapshotResponse(
         snapshot,
-        snapshot,
+        encodeApplauseRankingResponse(snapshot),
         deps.now(),
         head,
         services.config.environment,
@@ -378,13 +390,16 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
           quota: result.quota,
         });
       }
-      return applausePostSuccessResponse({
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        appliedAt: appliedAt.toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods,
-        applied: result.applied,
-      }, result.quota);
+      return applausePostSuccessResponse(
+        encodeApplausePostResponse({
+          schemaVersion: APPLAUSE_SCHEMA_VERSION,
+          appliedAt: appliedAt.toISOString(),
+          timezone: 'Asia/Shanghai',
+          periods,
+          applied: result.applied,
+        }),
+        result.quota,
+      );
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
     }
