@@ -29,6 +29,10 @@ import type { WidgetArtifactBuild } from '../../scripts/verification/architectur
 describe('architecture baseline runtime hardening', () => {
   let temporaryRoots: string[] = [];
 
+  const isolatedGitEnvironment = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+  ) as NodeJS.ProcessEnv;
+
   afterEach(() => {
     for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true });
     temporaryRoots = [];
@@ -123,12 +127,15 @@ describe('architecture baseline runtime hardening', () => {
 
   it('snapshots the existing nonignored public tree and overlays temporary outputs', () => {
     const projectRoot = temporaryRoot('architecture-public-worktree-');
-    execFileSync('git', ['init', '-q'], { cwd: projectRoot });
+    execFileSync('git', ['init', '-q'], { cwd: projectRoot, env: isolatedGitEnvironment });
     fs.mkdirSync(path.join(projectRoot, 'public'), { recursive: true });
     fs.writeFileSync(path.join(projectRoot, '.gitignore'), 'public/ignored.js\n');
     fs.writeFileSync(path.join(projectRoot, 'public', 'tracked.webp'), 'tracked');
     fs.writeFileSync(path.join(projectRoot, 'public', 'deleted.txt'), 'deleted');
-    execFileSync('git', ['add', 'public/tracked.webp', 'public/deleted.txt'], { cwd: projectRoot });
+    execFileSync('git', ['add', 'public/tracked.webp', 'public/deleted.txt'], {
+      cwd: projectRoot,
+      env: isolatedGitEnvironment,
+    });
     fs.rmSync(path.join(projectRoot, 'public', 'deleted.txt'));
     fs.writeFileSync(path.join(projectRoot, 'public', 'intended.txt'), 'untracked');
     fs.writeFileSync(path.join(projectRoot, 'public', 'ignored.js'), 'ignored');
