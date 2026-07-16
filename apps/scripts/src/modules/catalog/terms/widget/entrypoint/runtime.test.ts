@@ -4,6 +4,13 @@ import {
   type ScanRules,
 } from '../highlighting/scan-rules';
 import type { TermIndex, TermRecord } from '@daoyuan/catalog/terms/index';
+import {
+  createEmbedCloseRequestMessage,
+  createEmbedFocusRequestMessage,
+  encodeDaoyuanEmbedMessage,
+} from '@daoyuan/catalog/embed/protocol';
+
+type LegacyTermIndexV2 = TermIndex & { schemaVersion: 2 };
 
 type TestWidgetApi = typeof window.DaoYuanTermWidget & {
   autoInstall(options?: Record<string, unknown>): Promise<{
@@ -13,7 +20,7 @@ type TestWidgetApi = typeof window.DaoYuanTermWidget & {
   } | undefined>;
 };
 
-const termIndex: TermIndex = {
+const termIndex: LegacyTermIndexV2 = {
   schemaVersion: 2,
   sourceVersion: 'v52',
   generatedAt: '2026-07-06T00:00:00.000Z',
@@ -36,7 +43,7 @@ const termIndex: TermIndex = {
   ],
 };
 
-function termIndexWithRecord(overrides: Partial<TermRecord>): TermIndex {
+function termIndexWithRecord(overrides: Partial<TermRecord>): LegacyTermIndexV2 {
   return {
     ...termIndex,
     records: [
@@ -48,7 +55,7 @@ function termIndexWithRecord(overrides: Partial<TermRecord>): TermIndex {
   };
 }
 
-function termIndexWithRecords(records: TermRecord[]): TermIndex {
+function termIndexWithRecords(records: TermRecord[]): LegacyTermIndexV2 {
   return {
     ...termIndex,
     records,
@@ -236,6 +243,24 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(instance.id).toMatch(/^dao-widget-/);
     expect(fetch).toHaveBeenCalledWith('https://daoyuan.mayuworld.com/scripts/prod/latest/term-index/v52.json');
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('rejects unknown future term index schemas before mutating the host DOM', async () => {
+    global.fetch = jest.fn(async () => new Response(JSON.stringify({
+      schemaVersion: 4,
+      data: termIndex,
+    }), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    await expect(window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    })).rejects.toThrow('Failed to decode DaoYuan term index (schemaVersion: 4).');
+
+    expect(document.querySelector('dao-term')).toBeNull();
   });
 
   it('self-heals missing registry/kind attrs on kept terms during refresh', async () => {
@@ -1408,14 +1433,14 @@ describe('DaoYuanTermWidget browser API', () => {
       }));
 
       expect(iframeWindow.postMessage).toHaveBeenCalledWith(
-        { source: 'daoyuan-embed', version: 1, type: 'focus-request' },
+        encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
         'https://daoyuan.mayuworld.com',
       );
 
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
       expect(iframeWindow.postMessage).toHaveBeenCalledWith(
-        { source: 'daoyuan-embed', version: 1, type: 'close-request' },
+        encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()),
         'https://daoyuan.mayuworld.com',
       );
       expect(document.querySelector('dao-modal-frame')).toBeNull();

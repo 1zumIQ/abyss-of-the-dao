@@ -1,4 +1,8 @@
-import { AUTH_PENDING_REDIRECT_STORAGE_KEY, AUTH_SESSION_STORAGE_RESULT_KEY } from '@/modules/auth/contracts';
+import {
+  AUTH_BROWSER_SCHEMA_VERSION,
+  AUTH_RESULT_CHANNEL_NAME,
+  AUTH_SESSION_STORAGE_RESULT_KEY,
+} from '@/modules/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { createOAuthCallbackResponse, createOAuthRecoveryResponse } from './callback-response';
 
@@ -16,7 +20,7 @@ const CONFIG: DiscordOAuthRuntimeConfig = {
 };
 
 describe('OAuth callback recovery response', () => {
-  it('returns an HTML recovery page that can notify a popup or restore a redirect', async () => {
+  it('returns an HTML recovery page that can notify a popup or return safely home', async () => {
     const response = createOAuthRecoveryResponse(CONFIG);
     const html = await response.text();
 
@@ -25,7 +29,9 @@ describe('OAuth callback recovery response', () => {
     expect(html).toContain('认证状态已失效，正在返回原页面。');
     expect(html).toContain('window.opener.postMessage');
     expect(html).toContain(AUTH_SESSION_STORAGE_RESULT_KEY);
-    expect(html).toContain(AUTH_PENDING_REDIRECT_STORAGE_KEY);
+    expect(html).toContain("new URL('/', targetOrigin)");
+    expect(html).not.toContain('JSON.parse');
+    expect(html).toContain(`"schemaVersion":${AUTH_BROWSER_SCHEMA_VERSION}`);
     expect(html).not.toContain('INVALID_OAUTH_RESPONSE');
   });
 
@@ -41,7 +47,8 @@ describe('OAuth callback recovery response', () => {
     const html = await response.text();
 
     expect(html).toContain('new BroadcastChannel');
-    expect(html).toContain('daoyuan:auth-result-channel:v1');
+    expect(html).toContain(AUTH_RESULT_CHANNEL_NAME);
+    expect(html).toContain(`"schemaVersion":${AUTH_BROWSER_SCHEMA_VERSION}`);
     expect(html).toContain('b'.repeat(32));
     expect(html).toContain('setTimeout(() => channel.close(), 150)');
     expect(html).toContain('const closeForSessionFallback = true');

@@ -17,6 +17,7 @@ export {
 } from '@/modules/auth/config';
 export {
   AUTH_NO_STORE_HEADERS,
+  authError,
   authJson,
   authServiceUnavailable,
 } from './response';

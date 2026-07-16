@@ -1,6 +1,7 @@
 {
-  "schemaVersion": 1,
-  "characters": [
+  "schemaVersion": 2,
+  "data": {
+    "characters": [
     {
       "characterId": 2,
       "name": "林若悠",
@@ -831,6 +832,6 @@
       "name": "顾清清",
       "status": "active"
     }
-  ]
+    ]
+  }
 }
-

@@ -2,9 +2,10 @@ import 'server-only';
 
 import {
   AUTH_RESULT_CHANNEL_NAME,
-  AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
+  encodeAuthResultChannelMessage,
+  encodeAuthResultMessage,
   type AuthResultMessage,
 } from '@/modules/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
@@ -26,8 +27,8 @@ type CallbackView = {
 };
 
 type PopupScriptOptions = {
-  requestId?: string;
   closeForSessionFallback: boolean;
+  resultChannelMessage?: ReturnType<typeof encodeAuthResultChannelMessage>;
 };
 
 function safeJson(value: unknown): string {
@@ -38,13 +39,12 @@ function safeJson(value: unknown): string {
 }
 
 function popupScript(
-  message: AuthResultMessage,
+  message: ReturnType<typeof encodeAuthResultMessage>,
   targetOrigin: string,
   options: PopupScriptOptions,
 ): string {
-  const { requestId, closeForSessionFallback } = options;
-  const channelName = requestId ? safeJson(AUTH_RESULT_CHANNEL_NAME) : 'null';
-  const requestIdValue = requestId ? safeJson(requestId) : 'null';
+  const { closeForSessionFallback, resultChannelMessage } = options;
+  const channelName = resultChannelMessage ? safeJson(AUTH_RESULT_CHANNEL_NAME) : 'null';
   return `
     const message = ${safeJson(message)};
     const closeForSessionFallback = ${closeForSessionFallback ? 'true' : 'false'};
@@ -55,15 +55,10 @@ function popupScript(
         delivered = true;
       }
     } catch {}
-    if (!delivered && ${requestId ? 'true' : 'false'}) {
+    if (!delivered && ${resultChannelMessage ? 'true' : 'false'}) {
       try {
         const channel = new BroadcastChannel(${channelName});
-        channel.postMessage({
-          schemaVersion: 1,
-          type: 'auth-result',
-          requestId: ${requestIdValue},
-          message,
-        });
+        channel.postMessage(${resultChannelMessage ? safeJson(resultChannelMessage) : 'null'});
         window.setTimeout(() => channel.close(), 150);
         delivered = true;
       } catch {}
@@ -78,7 +73,10 @@ function popupScript(
   `;
 }
 
-function redirectScript(message: AuthResultMessage, returnTo: string): string {
+function redirectScript(
+  message: ReturnType<typeof encodeAuthResultMessage>,
+  returnTo: string,
+): string {
   return `
     try {
       window.sessionStorage.setItem(
@@ -90,7 +88,10 @@ function redirectScript(message: AuthResultMessage, returnTo: string): string {
   `;
 }
 
-function recoveryScript(message: AuthResultMessage, targetOrigin: string): string {
+function recoveryScript(
+  message: ReturnType<typeof encodeAuthResultMessage>,
+  targetOrigin: string,
+): string {
   return `
     const message = ${safeJson(message)};
     const targetOrigin = ${safeJson(targetOrigin)};
@@ -98,24 +99,13 @@ function recoveryScript(message: AuthResultMessage, targetOrigin: string): strin
       window.opener.postMessage(message, targetOrigin);
       window.close();
     } else {
-      let returnTo = '/';
       try {
         window.sessionStorage.setItem(
           ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
           JSON.stringify(message),
         );
-        const rawPending = window.sessionStorage.getItem(
-          ${safeJson(AUTH_PENDING_REDIRECT_STORAGE_KEY)},
-        );
-        const pending = rawPending ? JSON.parse(rawPending) : null;
-        if (pending && typeof pending.returnTo === 'string') {
-          const target = new URL(pending.returnTo, targetOrigin);
-          if (target.origin === targetOrigin && pending.returnTo.startsWith('/')) {
-            returnTo = target.pathname + target.search + target.hash;
-          }
-        }
       } catch {}
-      window.location.replace(new URL(returnTo, targetOrigin).toString());
+      window.location.replace(new URL('/', targetOrigin).toString());
     }
     document.documentElement.dataset.complete = 'true';
   `;
@@ -163,16 +153,19 @@ export function createOAuthCallbackResponse(
     surface: state.surface,
     ...result,
   };
+  const encodedMessage = encodeAuthResultMessage(message);
   const title = result.ok ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '连接失败';
   const description = state.mode === 'popup'
     ? (state.surface === 'embed' ? '登录已完成，页面会自动关闭。' : '窗口会自动关闭，你也可以返回原页面。')
     : '正在返回原页面。';
   const script = state.mode === 'popup'
-    ? popupScript(message, config.authOrigin, {
-      requestId: state.requestId,
+    ? popupScript(encodedMessage, config.authOrigin, {
       closeForSessionFallback: state.surface === 'embed',
+      ...(state.requestId ? {
+        resultChannelMessage: encodeAuthResultChannelMessage(state.requestId, message),
+      } : {}),
     })
-    : redirectScript(message, state.returnTo);
+    : redirectScript(encodedMessage, state.returnTo);
   return renderCallbackPage({ title, description, succeeded: result.ok }, script);
 }
 
@@ -186,5 +179,5 @@ export function createOAuthRecoveryResponse(config: DiscordOAuthRuntimeConfig): 
     title: '连接失败',
     description: '认证状态已失效，正在返回原页面。',
     succeeded: false,
-  }, recoveryScript(message, config.authOrigin));
+  }, recoveryScript(encodeAuthResultMessage(message), config.authOrigin));
 }

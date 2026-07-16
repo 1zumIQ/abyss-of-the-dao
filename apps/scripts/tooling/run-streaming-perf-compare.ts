@@ -18,6 +18,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser } from '@playwright/test';
+import { z } from 'zod';
 
 const scriptsAppRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const projectRoot = path.resolve(scriptsAppRoot, '../..');
@@ -26,6 +27,110 @@ const buildsRoot = path.join(scratchRoot, 'builds');
 const serveRoot = path.join(scratchRoot, 'serve');
 const resultsJsonPath = path.join(scratchRoot, 'results.json');
 const reportMdPath = path.join(scratchRoot, 'REPORT.md');
+
+const buildMetaSchema = z.object({
+  resolvedSha: z.string().optional(),
+  ref: z.string().optional(),
+  dirty: z.boolean().optional(),
+});
+
+const nonNegativeMetricSchema = z.number().finite().nonnegative();
+const nonNegativeIntegerMetricSchema = z.number().int().safe().nonnegative();
+const aggregateMetricSchema = z.object({
+  stream: z.object({ durationMs: nonNegativeMetricSchema }),
+  widgetWork: z.object({
+    tokenListenerTotalMs: nonNegativeMetricSchema,
+    postWriteCommitTotalMs: nonNegativeMetricSchema,
+    framePacingTotalMs: nonNegativeMetricSchema,
+    measuredPipelineTotalMs: nonNegativeMetricSchema,
+  }),
+  longTasks: z.object({
+    totalDurationMs: nonNegativeMetricSchema,
+    count: nonNegativeIntegerMetricSchema,
+  }),
+  frames: z.object({
+    p95FrameMs: nonNegativeMetricSchema,
+    jankOver32ms: nonNegativeIntegerMetricSchema,
+  }),
+  hostWrite: z.object({ totalMs: nonNegativeMetricSchema }),
+  mutations: z.object({
+    duringStream: nonNegativeIntegerMetricSchema,
+    daoTermAddsDuringStream: nonNegativeIntegerMetricSchema,
+    daoTermRemovalsDuringStream: nonNegativeIntegerMetricSchema,
+  }),
+  highlights: z.object({
+    finalTermCount: nonNegativeIntegerMetricSchema,
+    streamTermCount: nonNegativeIntegerMetricSchema,
+  }),
+});
+
+const streamingPerfMetricSchema = z.object({
+  label: z.string(),
+  widgetUrl: z.string(),
+  config: z.object({
+    historyCount: nonNegativeIntegerMetricSchema,
+    chunkSize: nonNegativeIntegerMetricSchema,
+    intervalMs: nonNegativeMetricSchema,
+    streamTargetChars: nonNegativeIntegerMetricSchema,
+    streamTextLength: nonNegativeIntegerMetricSchema,
+    fadeIn: z.boolean(),
+    settleMs: nonNegativeMetricSchema,
+  }),
+  stream: z.object({
+    durationMs: nonNegativeMetricSchema,
+    tokenEvents: nonNegativeIntegerMetricSchema,
+    chunkCount: nonNegativeIntegerMetricSchema,
+    chars: nonNegativeIntegerMetricSchema,
+  }),
+  widgetWork: z.object({
+    tokenListenerTotalMs: nonNegativeMetricSchema,
+    tokenListenerAvgMs: nonNegativeMetricSchema,
+    postWriteCommitTotalMs: nonNegativeMetricSchema,
+    postWriteCommitAvgMs: nonNegativeMetricSchema,
+    framePacingTotalMs: nonNegativeMetricSchema,
+    measuredPipelineTotalMs: nonNegativeMetricSchema,
+  }),
+  longTasks: z.object({
+    supported: z.boolean(),
+    count: nonNegativeIntegerMetricSchema,
+    totalDurationMs: nonNegativeMetricSchema,
+    maxDurationMs: nonNegativeMetricSchema,
+  }),
+  frames: z.object({
+    samples: nonNegativeIntegerMetricSchema,
+    avgFrameMs: nonNegativeMetricSchema,
+    p50FrameMs: nonNegativeMetricSchema,
+    p95FrameMs: nonNegativeMetricSchema,
+    maxFrameMs: nonNegativeMetricSchema,
+    jankOver32ms: nonNegativeIntegerMetricSchema,
+    jankOver50ms: nonNegativeIntegerMetricSchema,
+  }),
+  mutations: z.object({
+    total: nonNegativeIntegerMetricSchema,
+    historicalInstall: nonNegativeIntegerMetricSchema,
+    duringStream: nonNegativeIntegerMetricSchema,
+    postStream: nonNegativeIntegerMetricSchema,
+    daoTermAddsDuringStream: nonNegativeIntegerMetricSchema,
+    daoTermRemovalsDuringStream: nonNegativeIntegerMetricSchema,
+  }),
+  hostWrite: z.object({
+    samples: nonNegativeIntegerMetricSchema,
+    totalMs: nonNegativeMetricSchema,
+    averageMs: nonNegativeMetricSchema,
+  }),
+  highlights: z.object({
+    historicalTermCount: nonNegativeIntegerMetricSchema,
+    streamTermCount: nonNegativeIntegerMetricSchema,
+    finalTermCount: nonNegativeIntegerMetricSchema,
+  }),
+});
+
+type StreamingPerfMetric = z.infer<typeof streamingPerfMetricSchema>;
+
+const streamingPerfEvaluationSchema = z.object({
+  metrics: streamingPerfMetricSchema.nullable(),
+  error: z.string().nullable(),
+});
 
 export type Variant = {
   id: string;
@@ -306,27 +411,28 @@ export function stats(values: number[]): Stat {
 }
 
 export function aggregateMetrics(runs: unknown[]): AggregateMetrics {
-  const pick = (selector: (m: Record<string, unknown>) => number): number[] => (
-    runs.map((run) => selector(run as Record<string, unknown>))
+  const decoded = z.array(aggregateMetricSchema).parse(runs);
+  const pick = (selector: (metric: z.infer<typeof aggregateMetricSchema>) => number): number[] => (
+    decoded.map(selector)
   );
 
   return {
-    runs: runs.length,
-    streamDurationMs: stats(pick((m) => Number((m.stream as { durationMs: number }).durationMs))),
-    tokenListenerTotalMs: stats(pick((m) => Number((m.widgetWork as { tokenListenerTotalMs: number }).tokenListenerTotalMs))),
-    postWriteCommitTotalMs: stats(pick((m) => Number((m.widgetWork as { postWriteCommitTotalMs: number }).postWriteCommitTotalMs))),
-    framePacingTotalMs: stats(pick((m) => Number((m.widgetWork as { framePacingTotalMs: number }).framePacingTotalMs))),
-    measuredPipelineTotalMs: stats(pick((m) => Number((m.widgetWork as { measuredPipelineTotalMs: number }).measuredPipelineTotalMs))),
-    longTaskTotalMs: stats(pick((m) => Number((m.longTasks as { totalDurationMs: number }).totalDurationMs))),
-    longTaskCount: stats(pick((m) => Number((m.longTasks as { count: number }).count))),
-    frameP95Ms: stats(pick((m) => Number((m.frames as { p95FrameMs: number }).p95FrameMs))),
-    frameJankOver32: stats(pick((m) => Number((m.frames as { jankOver32ms: number }).jankOver32ms))),
-    hostDomWriteTotalMs: stats(pick((m) => Number((m.hostWrite as { totalMs: number }).totalMs))),
-    mutationsDuringStream: stats(pick((m) => Number((m.mutations as { duringStream: number }).duringStream))),
-    daoTermAddsDuringStream: stats(pick((m) => Number((m.mutations as { daoTermAddsDuringStream: number }).daoTermAddsDuringStream))),
-    daoTermRemovalsDuringStream: stats(pick((m) => Number((m.mutations as { daoTermRemovalsDuringStream: number }).daoTermRemovalsDuringStream))),
-    finalTermCount: stats(pick((m) => Number((m.highlights as { finalTermCount: number }).finalTermCount))),
-    streamTermCount: stats(pick((m) => Number((m.highlights as { streamTermCount: number }).streamTermCount))),
+    runs: decoded.length,
+    streamDurationMs: stats(pick((metric) => metric.stream.durationMs)),
+    tokenListenerTotalMs: stats(pick((metric) => metric.widgetWork.tokenListenerTotalMs)),
+    postWriteCommitTotalMs: stats(pick((metric) => metric.widgetWork.postWriteCommitTotalMs)),
+    framePacingTotalMs: stats(pick((metric) => metric.widgetWork.framePacingTotalMs)),
+    measuredPipelineTotalMs: stats(pick((metric) => metric.widgetWork.measuredPipelineTotalMs)),
+    longTaskTotalMs: stats(pick((metric) => metric.longTasks.totalDurationMs)),
+    longTaskCount: stats(pick((metric) => metric.longTasks.count)),
+    frameP95Ms: stats(pick((metric) => metric.frames.p95FrameMs)),
+    frameJankOver32: stats(pick((metric) => metric.frames.jankOver32ms)),
+    hostDomWriteTotalMs: stats(pick((metric) => metric.hostWrite.totalMs)),
+    mutationsDuringStream: stats(pick((metric) => metric.mutations.duringStream)),
+    daoTermAddsDuringStream: stats(pick((metric) => metric.mutations.daoTermAddsDuringStream)),
+    daoTermRemovalsDuringStream: stats(pick((metric) => metric.mutations.daoTermRemovalsDuringStream)),
+    finalTermCount: stats(pick((metric) => metric.highlights.finalTermCount)),
+    streamTermCount: stats(pick((metric) => metric.highlights.streamTermCount)),
   };
 }
 
@@ -875,13 +981,13 @@ async function benchmarkVariant(options: {
   const outDir = path.join(buildsRoot, variant.id);
   const metaPath = path.join(outDir, 'build-meta.json');
   const meta = fs.existsSync(metaPath)
-    ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { resolvedSha?: string; ref?: string; dirty?: boolean }
+    ? buildMetaSchema.parse(JSON.parse(fs.readFileSync(metaPath, 'utf8')) as unknown)
     : {};
   const resolvedSha = meta.resolvedSha
     ?? runCapture('git', ['-C', projectRoot, 'rev-parse', variant.ref]).trim();
 
   const widgetUrl = `/builds/${variant.id}/daoyuan-term-widget.min.js`;
-  const runMetrics: unknown[] = [];
+  const runMetrics: StreamingPerfMetric[] = [];
   const runErrors: string[] = [];
 
   for (let i = 0; i < runs; i += 1) {
@@ -910,7 +1016,7 @@ async function benchmarkVariant(options: {
         return Boolean(api?.done);
       }, { timeout: 180_000 });
 
-      const payload = await page.evaluate(() => {
+      const payload = streamingPerfEvaluationSchema.parse(await page.evaluate(() => {
         const api = (window as unknown as {
           __daoyuanStreamingPerf__?: { metrics?: unknown; error?: string | null };
         }).__daoyuanStreamingPerf__;
@@ -918,25 +1024,16 @@ async function benchmarkVariant(options: {
           metrics: api?.metrics ?? null,
           error: api?.error ?? null,
         };
-      });
+      }));
 
       if (payload.error) {
         throw new Error(payload.error);
       }
-      if (!payload.metrics || typeof payload.metrics !== 'object') {
+      if (!payload.metrics) {
         throw new Error('empty metrics object');
       }
       runMetrics.push(payload.metrics);
-      const metrics = payload.metrics as {
-        stream?: { durationMs?: number };
-        widgetWork?: { tokenListenerTotalMs?: number; measuredPipelineTotalMs?: number };
-        highlights?: { finalTermCount?: number };
-        mutations?: {
-          duringStream?: number;
-          historicalInstall?: number;
-          total?: number;
-        };
-      };
+      const metrics = payload.metrics;
       console.log(
         `  run ${i + 1}/${runs}: tokenListener=${metrics.widgetWork?.tokenListenerTotalMs}ms pipeline=${metrics.widgetWork?.measuredPipelineTotalMs}ms mutStream=${metrics.mutations?.duringStream} mutHist=${metrics.mutations?.historicalInstall} terms=${metrics.highlights?.finalTermCount}`,
       );

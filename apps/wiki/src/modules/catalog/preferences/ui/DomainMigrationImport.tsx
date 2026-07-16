@@ -6,7 +6,7 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
+  MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, encodeMigrationTimestampMarker, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
 import { Button } from '@daoyuan/ui/button';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 
@@ -32,7 +32,10 @@ function clearHash() {
 
 function writeImportMarker() {
   try {
-    window.localStorage.setItem(MIGRATION_IMPORTED_STORAGE_KEY, new Date().toISOString());
+    window.localStorage.setItem(
+      MIGRATION_IMPORTED_STORAGE_KEY,
+      encodeMigrationTimestampMarker(new Date().toISOString()),
+    );
   } catch {
     // Best effort only. The marker must not fail an otherwise successful import.
   }

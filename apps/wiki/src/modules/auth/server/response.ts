@@ -1,17 +1,35 @@
 import 'server-only';
+import {
+  AUTH_BROWSER_SCHEMA_VERSION,
+  authHttpResponseSchema,
+  encodeAuthErrorResponse,
+  type AuthErrorCode,
+  type AuthErrorResponse,
+  type AuthSessionResponse,
+} from '@/modules/auth/contracts';
+import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
 
 export const AUTH_NO_STORE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'Cache-Control': 'private, no-store',
   'Vercel-CDN-Cache-Control': 'no-store',
 });
 
-export function authJson(body: unknown, status = 200): Response {
-  return Response.json(body, {
+type AuthJsonBody = SchemaEnvelope<
+  typeof AUTH_BROWSER_SCHEMA_VERSION,
+  AuthSessionResponse | AuthErrorResponse
+>;
+
+export function authJson(body: AuthJsonBody, status = 200): Response {
+  return Response.json(authHttpResponseSchema.parse(body), {
     status,
     headers: AUTH_NO_STORE_HEADERS,
   });
 }
 
+export function authError(error: AuthErrorCode, status: number): Response {
+  return authJson(encodeAuthErrorResponse(error), status);
+}
+
 export function authServiceUnavailable(): Response {
-  return authJson({ error: 'AUTH_UNAVAILABLE' }, 503);
+  return authError('AUTH_UNAVAILABLE', 503);
 }

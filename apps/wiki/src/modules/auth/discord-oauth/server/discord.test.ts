@@ -35,6 +35,7 @@ describe('Discord OAuth client', () => {
           access_token: 'access_token_value_long_enough',
           token_type: 'Bearer',
           scope: 'identify guilds',
+          expires_in: 604800,
         });
       }
       if (url.endsWith('/api/users/@me')) {
@@ -43,6 +44,7 @@ describe('Discord OAuth client', () => {
           username: 'dao_user',
           global_name: '道友',
           avatar: null,
+          public_flags: 0,
         });
       }
       throw new Error(`Unexpected URL ${url}`);
@@ -58,5 +60,29 @@ describe('Discord OAuth client', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain('/guilds');
+  });
+
+  it.each([
+    [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify guilds' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'guilds' }, null],
+    [
+      {
+        access_token: 'access_token_value_long_enough',
+        token_type: 'Bearer',
+        scope: 'identify guilds',
+      },
+      { id: 'not-a-snowflake', username: 'dao_user', global_name: null, avatar: null },
+    ],
+  ])('rejects malformed third-party JSON %#', async (tokenBody, userBody) => {
+    const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(async (input) => {
+      if (String(input).endsWith('/api/oauth2/token')) return Response.json(tokenBody);
+      if (String(input).endsWith('/api/users/@me') && userBody) return Response.json(userBody);
+      throw new Error(`Unexpected URL ${String(input)}`);
+    });
+
+    await expect(exchangeDiscordCode(config, {
+      code: 'authorization_code',
+      verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
+    }, fetchMock as typeof fetch)).rejects.toThrow('Discord response failed');
   });
 });

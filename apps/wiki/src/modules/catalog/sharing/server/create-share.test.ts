@@ -33,7 +33,6 @@ describe('createShareLink', () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(create).toHaveBeenLastCalledWith('created00001', {
-      schemaVersion: 1,
       name: '林若悠',
       version: 'v49',
       rev: 2,

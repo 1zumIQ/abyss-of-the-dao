@@ -1,13 +1,15 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v50",
-  "entry": {
-    "id": 93,
-    "category": "其它底层机制",
-    "title": "-内容控制开关-玄天界 (二选一)",
-    "keys": [],
-    "enabled": true,
-    "sourceComment": "-内容控制开关-玄天界 (二选一)",
-    "rawText": "<%- await getwi(null, '玄天界介绍') -%>\n<%- await getwi(null, '玄天界主要势力与组织') -%>\n<%- await getwi(null, '玄天界关键人物') -%>\n<%- await getwi(null, '玄天界核心规则') -%>\n<%- await getwi(null, '玄天界周期性秘境') -%>\n<%- await getwi(null, '玄天界前期保护机制') -%>\n<%- await getwi(null, '玄天界宗门生成') -%>\n<%- await getwi(null, '玄天界城市生成') -%>\n<%- await getwi(null, '玄天界宗门体系') -%>\n<%- await getwi(null, '玄天界灵石体系') -%>"
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v50",
+    "entry": {
+      "id": 93,
+      "category": "其它底层机制",
+      "title": "-内容控制开关-玄天界 (二选一)",
+      "keys": [],
+      "enabled": true,
+      "sourceComment": "-内容控制开关-玄天界 (二选一)",
+      "rawText": "<%- await getwi(null, '玄天界介绍') -%>\n<%- await getwi(null, '玄天界主要势力与组织') -%>\n<%- await getwi(null, '玄天界关键人物') -%>\n<%- await getwi(null, '玄天界核心规则') -%>\n<%- await getwi(null, '玄天界周期性秘境') -%>\n<%- await getwi(null, '玄天界前期保护机制') -%>\n<%- await getwi(null, '玄天界宗门生成') -%>\n<%- await getwi(null, '玄天界城市生成') -%>\n<%- await getwi(null, '玄天界宗门体系') -%>\n<%- await getwi(null, '玄天界灵石体系') -%>"
+    }
   }
 }

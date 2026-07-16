@@ -6,7 +6,9 @@ import {
   createApplauseHostDismissMessage,
   createApplauseHostGestureMessage,
   createApplauseHostReleaseMessage,
-  isApplauseEmbedMessage,
+  decodeApplauseEmbedMessage,
+  encodeApplauseHostMessage,
+  hasApplauseEmbedMessageSource,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
@@ -317,14 +319,13 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       event.origin !== this.appOrigin
       || event.source !== this.frame?.contentWindow
     ) return;
-    if (!isApplauseEmbedMessage(event.data)) {
-      const record = event.data as { source?: unknown } | null;
-      if (record?.source === 'daoyuan-applause-embed') {
+    const message = decodeApplauseEmbedMessage(event.data);
+    if (!message) {
+      if (hasApplauseEmbedMessageSource(event.data)) {
         this.failRuntime('protocol-error', '点赞窗口消息协议不兼容。', true);
       }
       return;
     }
-    const message = event.data;
     if (message.channelId !== this.channelId) return;
     if (message.type === 'ready') {
       if (this.state === 'ready') return;
@@ -427,7 +428,10 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   }
 
   private post(message: ApplauseHostMessage): void {
-    this.frame?.contentWindow?.postMessage(message, this.appOrigin);
+    this.frame?.contentWindow?.postMessage(
+      encodeApplauseHostMessage(message),
+      this.appOrigin,
+    );
   }
 
   private readonly publishAnchor = () => {

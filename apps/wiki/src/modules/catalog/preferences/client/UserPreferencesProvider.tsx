@@ -19,6 +19,12 @@ import {
   sanitizeStoredVersion,
   writeDefaultPortraitCookie,
   writeDefaultVersionCookie,
+  encodeFavoriteListPreference,
+  encodeVersionPreference,
+  favoriteListStorageCodec,
+  portraitStorageCodec,
+  type PreferenceStorageCodec,
+  versionStorageCodec,
 } from '@/modules/catalog/preferences/domain';
 import { useLocalStorageState } from './useLocalStorage';
 
@@ -70,6 +76,15 @@ function restoreLocalStorageValue(key: string, value: string | null): void {
   }
 }
 
+function normalizeStoredPreference<Data>(
+  raw: string | null,
+  codec: PreferenceStorageCodec<Data>,
+): string | null {
+  if (raw === null) return null;
+  const decoded = codec.safeDecodeJson(raw);
+  return decoded.success ? codec.encodeJson(decoded.data.data) : null;
+}
+
 function restoreDefaultVersionCookie(value: string | undefined): void {
   if (typeof document === 'undefined') return;
   if (value) {
@@ -95,9 +110,21 @@ export function UserPreferencesProvider({
   children: ReactNode;
   initialVersion: VersionKey;
 }) {
-  const [storedFavoriteList, setStoredFavoriteList, isFavoriteListHydrated] = useLocalStorageState<unknown>(FAVORITES_STORAGE_KEY, []);
-  const [storedVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState<unknown>(VERSION_STORAGE_KEY, initialVersion);
-  const [storedPortrait, setStoredPortrait, isPortraitHydrated] = useLocalStorageState<unknown>(PORTRAIT_STORAGE_KEY, 'male');
+  const [storedFavoriteList, setStoredFavoriteList, isFavoriteListHydrated] = useLocalStorageState(
+    FAVORITES_STORAGE_KEY,
+    [],
+    favoriteListStorageCodec,
+  );
+  const [storedVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState(
+    VERSION_STORAGE_KEY,
+    initialVersion,
+    versionStorageCodec,
+  );
+  const [storedPortrait, setStoredPortrait, isPortraitHydrated] = useLocalStorageState(
+    PORTRAIT_STORAGE_KEY,
+    'male' as const,
+    portraitStorageCodec,
+  );
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
@@ -135,10 +162,19 @@ export function UserPreferencesProvider({
     }
 
     const nextFavoriteList = mergeImportedFavoriteLists(preferences.favorites, favoriteList);
-    const nextFavoriteListRaw = JSON.stringify(nextFavoriteList);
-    const previousFavoriteListRaw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
-    const previousVersionRaw = window.localStorage.getItem(VERSION_STORAGE_KEY);
-    const previousPortraitRaw = window.localStorage.getItem(PORTRAIT_STORAGE_KEY);
+    const nextFavoriteListRaw = encodeFavoriteListPreference(nextFavoriteList);
+    const previousFavoriteListRaw = normalizeStoredPreference(
+      window.localStorage.getItem(FAVORITES_STORAGE_KEY),
+      favoriteListStorageCodec,
+    );
+    const previousVersionRaw = normalizeStoredPreference(
+      window.localStorage.getItem(VERSION_STORAGE_KEY),
+      versionStorageCodec,
+    );
+    const previousPortraitRaw = normalizeStoredPreference(
+      window.localStorage.getItem(PORTRAIT_STORAGE_KEY),
+      portraitStorageCodec,
+    );
     const previousDefaultVersionCookie = readCookieValue(DEFAULT_VERSION_COOKIE_NAME);
     const previousDefaultPortraitCookie = readCookieValue(DEFAULT_PORTRAIT_COOKIE_NAME);
 
@@ -149,7 +185,7 @@ export function UserPreferencesProvider({
       }
 
       if (preferences.defaultVersion) {
-        const nextVersionRaw = JSON.stringify(preferences.defaultVersion);
+        const nextVersionRaw = encodeVersionPreference(preferences.defaultVersion);
         window.localStorage.setItem(VERSION_STORAGE_KEY, nextVersionRaw);
         if (window.localStorage.getItem(VERSION_STORAGE_KEY) !== nextVersionRaw) {
           throw new Error('Version persistence verification failed.');

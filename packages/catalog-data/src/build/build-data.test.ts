@@ -190,7 +190,6 @@ describe('image asset manifest integration', () => {
     });
 
     const manifest: ImageAssetManifest = {
-      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -272,7 +271,6 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -361,7 +359,6 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {
@@ -483,7 +480,6 @@ describe('image asset manifest integration', () => {
     };
 
     const next = applyImageAssetManifest(data, {
-      schemaVersion: 3,
       generatedAt: '2026-06-15T00:00:00.000Z',
       variantConfigFingerprint: 'fingerprint',
       entries: {

@@ -1,35 +1,37 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v52",
-  "character": {
-    "id": 291,
-    "name": "君姝",
-    "aliases": [],
-    "enabled": true,
-    "sourceComment": "人物详情：君姝",
-    "affiliation": "散修",
-    "affiliations": [
-      "散修"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "化神后期",
-    "realmTier": "化神期",
-    "rawText": "君姝:\n    基本信息:\n      姓名: 君姝\n      性别: 女\n      年龄: 255岁\n      身份: 现代穿越者、散修、真·神级抽象系统宿主\n      修为: 化神后期\n    外貌:\n      体态: 身高168cm，四肢纤细。鹅蛋脸，杏眼含波，笑起来亲和力拉满。胸前坦荡如砥比男性胸肌还平，常被误认俊秀少年。黑发随意挽起插顺来的玉簪。\n    核心能力与系统:\n      特殊体质: 玄品水灵根·抽象变种。灵力外放自带抽象气息，修为低者靠近会产生反人类冲动（如把袜子套手上、鼻孔喝汤）。\n      专属系统: 真·神级抽象系统。行为越抽象修为提升越快，内置抽象值量化面板，达到阈值发奖励。系统AI常给一本正经的抽象建议。\n      功法: 《滑天下之大稽》令方圆百丈修为低者做出同等抽象行为；《我的滑板鞋》身法如踩滑板东倒西歪，以劈叉、翻跟头等扭曲姿态自动闪避一切致命攻击。\n      道具: 紫色震动棒·改（破护体罡气敲脑壳）、情趣跳蛋·远程型（发强光与刺耳笑声干扰）、黑色小皮鞭·驯兽特化（抽地发叫爸爸声）、蜡烛打火机（滴蜡精神污染）、滑板。\n    性格:\n      特点: 乐子人晚期，信条“无趣不如去死”。吐槽役担当，间歇性社恐与持续性社牛无缝切换。表面笑嘻嘻内心编排八百个抽象死法。\n    事迹:\n      过往: 穿越前是二次元宅女，看番吃泡面大笑呛水触电死，定格扭曲笑容成校园传说。穿越后在无名女修尸体醒来，系统调教下两百年修至化神后期，成修仙界闻之色变散修。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%90%9B%E5%A7%9D.portrait.5a9787.webp",
-    "imageSize": {
-      "width": 533,
-      "height": 800
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%90%9B%E5%A7%9D.thumb.b62dd4.webp",
-    "imageThumbSize": {
-      "width": 512,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%90%9B%E5%A7%9D.og.ec4597.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 768
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v52",
+    "character": {
+      "id": 291,
+      "name": "君姝",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：君姝",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "君姝:\n    基本信息:\n      姓名: 君姝\n      性别: 女\n      年龄: 255岁\n      身份: 现代穿越者、散修、真·神级抽象系统宿主\n      修为: 化神后期\n    外貌:\n      体态: 身高168cm，四肢纤细。鹅蛋脸，杏眼含波，笑起来亲和力拉满。胸前坦荡如砥比男性胸肌还平，常被误认俊秀少年。黑发随意挽起插顺来的玉簪。\n    核心能力与系统:\n      特殊体质: 玄品水灵根·抽象变种。灵力外放自带抽象气息，修为低者靠近会产生反人类冲动（如把袜子套手上、鼻孔喝汤）。\n      专属系统: 真·神级抽象系统。行为越抽象修为提升越快，内置抽象值量化面板，达到阈值发奖励。系统AI常给一本正经的抽象建议。\n      功法: 《滑天下之大稽》令方圆百丈修为低者做出同等抽象行为；《我的滑板鞋》身法如踩滑板东倒西歪，以劈叉、翻跟头等扭曲姿态自动闪避一切致命攻击。\n      道具: 紫色震动棒·改（破护体罡气敲脑壳）、情趣跳蛋·远程型（发强光与刺耳笑声干扰）、黑色小皮鞭·驯兽特化（抽地发叫爸爸声）、蜡烛打火机（滴蜡精神污染）、滑板。\n    性格:\n      特点: 乐子人晚期，信条“无趣不如去死”。吐槽役担当，间歇性社恐与持续性社牛无缝切换。表面笑嘻嘻内心编排八百个抽象死法。\n    事迹:\n      过往: 穿越前是二次元宅女，看番吃泡面大笑呛水触电死，定格扭曲笑容成校园传说。穿越后在无名女修尸体醒来，系统调教下两百年修至化神后期，成修仙界闻之色变散修。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%90%9B%E5%A7%9D.portrait.5a9787.webp",
+      "imageSize": {
+        "width": 533,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%90%9B%E5%A7%9D.og.ec4597.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%90%9B%E5%A7%9D.thumb.b62dd4.webp",
+      "imageThumbSize": {
+        "width": 512,
+        "height": 768
+      }
     }
   }
 }

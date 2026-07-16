@@ -10,6 +10,7 @@
     "./lore/domain": "./src/lore/domain/index.ts",
     "./lore/routes": "./src/lore/routes/index.ts",
     "./fortune/domain": "./src/fortune/domain/index.ts",
+    "./embed/protocol": "./src/embed/protocol/index.ts",
     "./search": "./src/search/index.ts",
     "./terms/domain": "./src/terms/domain/index.ts",
     "./terms/index": "./src/terms/index/index.ts",
@@ -25,6 +26,7 @@
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
   },
   "dependencies": {
+    "@daoyuan/schema": "workspace:*",
     "react": "catalog:",
     "react-markdown": "catalog:",
     "remark-breaks": "catalog:",

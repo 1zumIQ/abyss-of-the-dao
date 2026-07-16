@@ -5,17 +5,28 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import pc from 'picocolors';
+import { z } from 'zod';
+import {
+  decodeTermIndexJson,
+  encodeTermIndex,
+  type TermIndex,
+  type TermRecord,
+} from '@daoyuan/catalog/terms/index';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
+  getScriptOutputPaths,
+} from './build-script-assets';
+import { loadScriptsToolingEnv } from './load-env';
+import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
   createScriptReleaseManifest,
-  getScriptOutputPaths,
+  decodeScriptReleaseManifestJson,
+  serializeScriptReleaseManifest,
   type ScriptChannel,
   type ScriptReleaseManifest,
-} from './build-script-assets';
-import { loadScriptsToolingEnv } from './load-env';
+} from './script-release-manifest';
 
 export { LATEST_CACHE_CONTROL, RELEASE_CACHE_CONTROL };
 
@@ -61,19 +72,6 @@ type LocalPackageFile = {
   relativePath: string;
   bytes: Buffer;
   contentType: ScriptUpload['contentType'];
-};
-
-type TermIndexFile = {
-  assetOrigin?: string;
-  appOrigin?: string;
-  records?: Array<TermIndexRecord>;
-  [key: string]: unknown;
-};
-
-type TermIndexRecord = {
-  href?: string;
-  embedHref?: string;
-  [key: string]: unknown;
 };
 
 export function parsePublishScriptArgs(argv: string[]): PublishScriptArgs {
@@ -205,9 +203,10 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     channel,
     releaseId,
     gitSha,
-    generatedAt: sourceManifest.generatedAt ?? (options.now?.() ?? new Date()).toISOString(),
+    generatedAt: sourceManifest.generatedAt,
     assetOrigin,
     appOrigin,
+    includeApplause: sourceManifest.files.applause !== undefined,
   });
   const filesWithManifest = replaceManifestFile(
     rewriteTermIndexFiles(files, { assetOrigin, appOrigin }),
@@ -275,11 +274,20 @@ async function promoteRelease({
     throw new Error(`Release manifest not found: ${manifestKey}`);
   }
 
-  const manifest = JSON.parse((await downloadObject(manifestKey)).toString('utf8')) as Partial<ScriptReleaseManifest>;
+  const manifestSource = await downloadObject(manifestKey);
+  const manifest = decodeScriptReleaseManifestJson(manifestSource.toString('utf8')).data;
+  if (manifest.channel !== channel || manifest.releaseId !== releaseId) {
+    throw new Error(
+      `Release manifest identity mismatch: expected ${channel}/${releaseId}, received ${manifest.channel}/${manifest.releaseId}`,
+    );
+  }
   const relativePaths = manifestFilePaths(manifest);
   for (const relativePath of relativePaths) {
     const sourceKey = `${releasePrefix}/${relativePath}`;
-    const bytes = await downloadObject(sourceKey);
+    const sourceBytes = relativePath === 'manifest.json'
+      ? manifestSource
+      : await downloadObject(sourceKey);
+    const bytes = normalizePromotedFile(relativePath, sourceBytes, manifest);
     const upload: ScriptUpload = {
       key: latestObjectKey(channel, relativePath),
       bytes,
@@ -406,11 +414,11 @@ function readLocalManifest(packageRoot: string): ScriptReleaseManifest {
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Script package manifest not found: ${manifestPath}`);
   }
-  return JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ScriptReleaseManifest;
+  return decodeScriptReleaseManifestJson(fs.readFileSync(manifestPath, 'utf8')).data;
 }
 
 function replaceManifestFile(files: LocalPackageFile[], manifest: ScriptReleaseManifest): LocalPackageFile[] {
-  const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
+  const manifestBytes = Buffer.from(serializeScriptReleaseManifest(manifest));
   return files.map((file) => (
     file.relativePath === 'manifest.json'
       ? { ...file, bytes: manifestBytes }
@@ -442,6 +450,20 @@ function isTermIndexFile(relativePath: string): boolean {
   return relativePath.startsWith('term-index/') && relativePath.endsWith('.json');
 }
 
+function normalizePromotedFile(
+  relativePath: string,
+  sourceBytes: Buffer,
+  manifest: ScriptReleaseManifest,
+): Buffer {
+  if (relativePath === 'manifest.json') {
+    return Buffer.from(serializeScriptReleaseManifest(manifest));
+  }
+  if (isTermIndexFile(relativePath)) {
+    return Buffer.from(normalizeTermIndexJson(sourceBytes.toString('utf8')));
+  }
+  return sourceBytes;
+}
+
 function rewriteTermIndexJson(
   source: string,
   {
@@ -452,21 +474,26 @@ function rewriteTermIndexJson(
     appOrigin: string;
   },
 ): string {
-  const termIndex = JSON.parse(source) as TermIndexFile;
-  const rewritten: TermIndexFile = {
+  const termIndex = decodeTermIndexJson(source).data;
+  const rewritten: TermIndex = {
     ...termIndex,
     assetOrigin,
     appOrigin,
+    records: termIndex.records.map((record) => rewriteTermIndexRecord(record, appOrigin)),
   };
 
-  if (Array.isArray(termIndex.records)) {
-    rewritten.records = termIndex.records.map((record) => rewriteTermIndexRecord(record, appOrigin));
-  }
-
-  return `${JSON.stringify(rewritten, null, 2)}\n`;
+  return serializeTermIndex(rewritten);
 }
 
-function rewriteTermIndexRecord(record: TermIndexRecord, appOrigin: string): TermIndexRecord {
+function normalizeTermIndexJson(source: string): string {
+  return serializeTermIndex(decodeTermIndexJson(source).data);
+}
+
+function serializeTermIndex(index: TermIndex): string {
+  return `${JSON.stringify(encodeTermIndex(index), null, 2)}\n`;
+}
+
+function rewriteTermIndexRecord(record: TermRecord, appOrigin: string): TermRecord {
   return {
     ...record,
     href: rebaseSameSiteUrl(record.href, appOrigin),
@@ -474,11 +501,7 @@ function rewriteTermIndexRecord(record: TermIndexRecord, appOrigin: string): Ter
   };
 }
 
-function rebaseSameSiteUrl(value: string | undefined, appOrigin: string): string | undefined {
-  if (!value) {
-    return value;
-  }
-
+function rebaseSameSiteUrl(value: string, appOrigin: string): string {
   try {
     const url = new URL(value);
     const nextOrigin = new URL(appOrigin).origin;
@@ -488,16 +511,11 @@ function rebaseSameSiteUrl(value: string | undefined, appOrigin: string): string
   }
 }
 
-function manifestFilePaths(manifest: Partial<ScriptReleaseManifest>): string[] {
+function manifestFilePaths(manifest: ScriptReleaseManifest): string[] {
   const files = manifest.files;
-  if (!files) {
-    throw new Error('Script release manifest is missing files');
-  }
-  const hasApplause = files.applause !== undefined || files.applauseMin !== undefined;
-  if (hasApplause && (!files.applause || !files.applauseMin)) {
-    throw new Error('Script release manifest must declare both applause files');
-  }
-  const applauseFiles = hasApplause ? [files.applause!, files.applauseMin!] : [];
+  const applauseFiles = files.applause && files.applauseMin
+    ? [files.applause, files.applauseMin]
+    : [];
   return [
     files.loader,
     files.loaderMin,
@@ -614,7 +632,10 @@ async function defaultPurgeLatestPrefix(channel: ScriptChannel, zoneId: string |
 
 async function wranglerAuthToken(): Promise<string> {
   const { stdout } = await execFileAsync('pnpm', ['exec', 'wrangler', 'auth', 'token', '--json'], { cwd: root });
-  const parsed = JSON.parse(stdout) as { token?: string; value?: string };
+  const parsed = z.object({
+    token: z.string().min(1).optional(),
+    value: z.string().min(1).optional(),
+  }).parse(JSON.parse(stdout) as unknown);
   const token = parsed.token ?? parsed.value;
   if (!token) {
     throw new Error('Unable to read Wrangler auth token');

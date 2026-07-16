@@ -1,12 +1,18 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import {
-  createApplauseHostGestureMessage, type ApplauseEmbedMessage, } from '@daoyuan/catalog/applause/protocol';
+  createApplauseHostGestureMessage,
+  decodeApplauseEmbedMessage,
+  encodeApplauseHostMessage,
+  type ApplauseEmbedMessage,
+  type ApplauseHostMessage,
+} from '@daoyuan/catalog/applause/protocol';
 import {
   ApplauseProvider, ApplauseStore, } from '@/modules/catalog/applause/client';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { ToastProvider } from '@/shared/ui';
+import { encodeAuthSessionResponse } from '@/modules/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 jest.mock('next/navigation', () => ({
@@ -19,7 +25,7 @@ const OWNER_ID = 'fixture-owner-1234';
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 function authenticatedSessionResponse(): Response {
-  return Response.json({
+  return Response.json(encodeAuthSessionResponse({
     authenticated: true,
     profile: {
       username: 'fixture',
@@ -28,7 +34,7 @@ function authenticatedSessionResponse(): Response {
     },
     sessionKey: 'fixture_session_key_1234',
     expiresAt: '2026-08-12T08:00:00.000Z',
-  });
+  }));
 }
 
 function quotaResponse(): Response {
@@ -50,12 +56,19 @@ function installParent(postMessage: jest.Mock): MessageEventSource {
   return parent;
 }
 
-function dispatchHostMessage(data: unknown, source: MessageEventSource): void {
+function dispatchHostMessage(data: ApplauseHostMessage, source: MessageEventSource): void {
   window.dispatchEvent(new MessageEvent('message', {
-    data,
+    data: encodeApplauseHostMessage(data),
     origin: 'https://fixture.example',
     source,
   }));
+}
+
+function postedEmbedMessages(postMessage: jest.Mock): ApplauseEmbedMessage[] {
+  return postMessage.mock.calls.flatMap(([value]) => {
+    const decoded = decodeApplauseEmbedMessage(value);
+    return decoded ? [decoded] : [];
+  });
 }
 
 describe('ApplauseEmbedClient', () => {
@@ -102,9 +115,8 @@ describe('ApplauseEmbedClient', () => {
     );
 
     await waitFor(() => {
-      expect(postMessage.mock.calls.some(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'ready'
-      ))).toBe(true);
+      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready'))
+        .toBe(true);
     });
     postMessage.mockClear();
 
@@ -138,19 +150,17 @@ describe('ApplauseEmbedClient', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toBeInTheDocument();
-      expect(postMessage.mock.calls.some(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'surface'
-        && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'feedback'
+      expect(postedEmbedMessages(postMessage).some((message) => (
+        message.type === 'surface' && message.payload.surface === 'feedback'
       ))).toBe(true);
     });
-    expect(postMessage.mock.calls.filter(([message]) => (
-      (message as ApplauseEmbedMessage).type === 'action'
-    ))).toHaveLength(1);
-    expect(postMessage.mock.calls.filter(([message]) => (
-      (message as ApplauseEmbedMessage).type === 'surface'
-    )).map(([message]) => (
-      (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface
-    ))).toEqual(['feedback']);
+    expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action'))
+      .toHaveLength(1);
+    expect(postedEmbedMessages(postMessage)
+      .filter((message): message is Extract<ApplauseEmbedMessage, { type: 'surface' }> => (
+        message.type === 'surface'
+      ))
+      .map((message) => message.payload.surface)).toEqual(['feedback']);
 
     postMessage.mockClear();
     const continuationTrigger = document.querySelector(
@@ -177,15 +187,13 @@ describe('ApplauseEmbedClient', () => {
     });
 
     await waitFor(() => {
-      expect(postMessage.mock.calls.filter(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'action'
-      ))).toHaveLength(1);
+      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action'))
+        .toHaveLength(1);
     });
     expect(document.querySelector('[data-applause-count-popover-open="true"]'))
       .toBeInTheDocument();
-    expect(postMessage.mock.calls.some(([message]) => (
-      (message as ApplauseEmbedMessage).type === 'surface'
-      && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+    expect(postedEmbedMessages(postMessage).some((message) => (
+      message.type === 'surface' && message.payload.surface === 'closed'
     ))).toBe(false);
 
     postMessage.mockClear();
@@ -201,9 +209,8 @@ describe('ApplauseEmbedClient', () => {
       await new Promise((resolve) => setTimeout(resolve, 450));
     });
     await waitFor(() => {
-      expect(postMessage.mock.calls.some(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'action'
-        && (message as Extract<ApplauseEmbedMessage, { type: 'action' }>).payload.continuous
+      expect(postedEmbedMessages(postMessage).some((message) => (
+        message.type === 'action' && message.payload.continuous
       ))).toBe(true);
     });
     fireEvent.pointerUp(continuationTrigger as Element, {
@@ -216,9 +223,8 @@ describe('ApplauseEmbedClient', () => {
     });
     expect(document.querySelector('[data-applause-count-popover-open="true"]'))
       .toBeInTheDocument();
-    expect(postMessage.mock.calls.some(([message]) => (
-      (message as ApplauseEmbedMessage).type === 'surface'
-      && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+    expect(postedEmbedMessages(postMessage).some((message) => (
+      message.type === 'surface' && message.payload.surface === 'closed'
     ))).toBe(false);
 
     postMessage.mockClear();
@@ -228,18 +234,16 @@ describe('ApplauseEmbedClient', () => {
     fireEvent.click(backdrop as Element);
     expect(document.querySelector('[data-applause-count-popover-open="true"]'))
       .toBeInTheDocument();
-    expect(postMessage.mock.calls.some(([message]) => (
-      (message as ApplauseEmbedMessage).type === 'surface'
-      && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+    expect(postedEmbedMessages(postMessage).some((message) => (
+      message.type === 'surface' && message.payload.surface === 'closed'
     ))).toBe(false);
 
     fireEvent.pointerDown(backdrop as Element, { button: 0, pointerId: 2 });
     await waitFor(() => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .not.toBeInTheDocument();
-      expect(postMessage.mock.calls.some(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'surface'
-        && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+      expect(postedEmbedMessages(postMessage).some((message) => (
+        message.type === 'surface' && message.payload.surface === 'closed'
       ))).toBe(true);
     });
   });
@@ -273,9 +277,8 @@ describe('ApplauseEmbedClient', () => {
     );
 
     await waitFor(() => {
-      expect(postMessage.mock.calls.some(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'ready'
-      ))).toBe(true);
+      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready'))
+        .toBe(true);
     });
     postMessage.mockClear();
 
@@ -305,9 +308,8 @@ describe('ApplauseEmbedClient', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
-      expect(postMessage.mock.calls.some(([message]) => (
-        (message as ApplauseEmbedMessage).type === 'surface'
-        && (message as Extract<ApplauseEmbedMessage, { type: 'surface' }>).payload.surface === 'closed'
+      expect(postedEmbedMessages(postMessage).some((message) => (
+        message.type === 'surface' && message.payload.surface === 'closed'
       ))).toBe(true);
     });
   });

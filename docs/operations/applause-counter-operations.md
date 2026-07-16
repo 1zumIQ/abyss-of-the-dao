@@ -64,7 +64,7 @@ curl -i 'http://127.0.0.1:3000/api/v1/characters/applause/quota?characterId=1'
 curl -i http://127.0.0.1:3000/api/v1/characters/applause \
   -H 'Content-Type: application/json' \
   -H 'Origin: http://127.0.0.1:3000' \
-  -d '{"schemaVersion":1,"increments":[{"characterId":1,"delta":1}]}'
+  -d '{"schemaVersion":2,"data":{"increments":[{"characterId":1,"delta":1}]}}'
 ```
 
 预期：
@@ -111,10 +111,10 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<
 
 ### 4.3 点赞
 
-- POST exact `200` 携带账户总 policy，并为请求中的每个角色携带最新角色 policy。
+- POST 成功 `200` 携带账户总 policy，并为请求中的每个角色携带最新角色 policy。
 - 总额度或角色子额度 `429` 同时携带 `Retry-After` 与可判定阻断维度的 `RateLimit`，所有 reset 指向同一零点。
 - 来源短期 `429`、`401`、`403`、`503` 与 WAF 响应不保证 `RateLimit`。
-- POST JSON 保持 `schemaVersion: 1`，请求总增量硬上限为 `100`；人物五项聚合计数保持现有契约。
+- POST JSON 使用 `{"schemaVersion":2,"data":{...}}` Envelope，请求总增量硬上限为 `100`；人物五项聚合计数保持现有契约。服务端在迁移窗口内仍读取 legacy flat v1，但所有新请求、响应和 Runtime Cache value 只写 v2。
 - 普通短按按 `1s` idle、最多 `3s` 跨角色合批。连续长按和 quota fallback 固定单角色，并在 `min(账户剩余, 角色剩余)`、释放、取消、自动停止或页面生命周期边界立即刷批；scoped quota 失败最多放行一个 `80` 批次。
 - 会话过期后的下一次 POST 为 `401`；客户端回滚未确认状态、显示“登录已过期”且不重试。
 

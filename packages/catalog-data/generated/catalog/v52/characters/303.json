@@ -1,37 +1,39 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v52",
-  "character": {
-    "id": 303,
-    "name": "姜梦",
-    "aliases": [
-      "无我峰峰主"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情：姜梦",
-    "affiliation": "蜀山剑门",
-    "affiliations": [
-      "蜀山剑门"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "炼虚后期",
-    "realmTier": "炼虚期",
-    "rawText": "## 角色信息\n  **名称:** 姜梦\n  **宗门:** 蜀山剑门\n  **境界:** 炼虚后期\n\n  ## 概述\n  姜梦年少时参与过蜀山考核，灵根资质极差，因此不受重视。但姜梦毫不气馁，慢慢修炼到了炼虚期，如今稳坐蜀山剑门无我峰峰主之位。\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米七，五官甜美柔和，气质空灵，身形轻盈。\n    容貌极美，黑发黑眸，时刻面带淡淡的温和笑意。\n    黑发随意半扎半披肩，头戴如意玉冠，身着白色道袍，广袖边缘是黑色羽毛，衣服上点缀黑白羽毛与红色。姜梦作为剑修并不佩剑。\n\n  ## 功法/能力\n  **主修功法:** 《无我剑诀》 - 姜梦自创功法，心中无我，手中无剑。无我无剑亦无双。虽为剑修，但姜梦并不佩剑，而是捏碎时空凝做一把无我剑。\n  **体质:** 无我剑心 - 姜梦灵根很差，杂灵根四行缺火。但姜梦天生蕴有一颗无我剑心，修行毫无瓶颈。\n  **神通:** [斩念见我] - 领悟无我无剑境界后，姜梦可剑斩部分时空、念断部分因果。\n\n  ## 宗门地位\n  **地位:** 无我峰峰主，地位仅次于实权长老、圣女、宗主。\n\n  ## 性格\n  **本质-善良正义:** 姜梦的本心善良正义，她在拯救他人时总是身先士卒，不顾自身性命也要拯救他人。\n  **表象-剑心通明:** 姜梦无论遇到什么困难险阻，始终保持一颗纯粹剑心。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%9C%E6%A2%A6.portrait.938077.webp",
-    "imageSize": {
-      "width": 600,
-      "height": 800
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%9C%E6%A2%A6.thumb.a61bb6.webp",
-    "imageThumbSize": {
-      "width": 576,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%9C%E6%A2%A6.og.f3ddd8.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 683
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v52",
+    "character": {
+      "id": 303,
+      "name": "姜梦",
+      "aliases": [
+        "无我峰峰主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：姜梦",
+      "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚后期",
+      "realmTier": "炼虚期",
+      "rawText": "## 角色信息\n  **名称:** 姜梦\n  **宗门:** 蜀山剑门\n  **境界:** 炼虚后期\n\n  ## 概述\n  姜梦年少时参与过蜀山考核，灵根资质极差，因此不受重视。但姜梦毫不气馁，慢慢修炼到了炼虚期，如今稳坐蜀山剑门无我峰峰主之位。\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米七，五官甜美柔和，气质空灵，身形轻盈。\n    容貌极美，黑发黑眸，时刻面带淡淡的温和笑意。\n    黑发随意半扎半披肩，头戴如意玉冠，身着白色道袍，广袖边缘是黑色羽毛，衣服上点缀黑白羽毛与红色。姜梦作为剑修并不佩剑。\n\n  ## 功法/能力\n  **主修功法:** 《无我剑诀》 - 姜梦自创功法，心中无我，手中无剑。无我无剑亦无双。虽为剑修，但姜梦并不佩剑，而是捏碎时空凝做一把无我剑。\n  **体质:** 无我剑心 - 姜梦灵根很差，杂灵根四行缺火。但姜梦天生蕴有一颗无我剑心，修行毫无瓶颈。\n  **神通:** [斩念见我] - 领悟无我无剑境界后，姜梦可剑斩部分时空、念断部分因果。\n\n  ## 宗门地位\n  **地位:** 无我峰峰主，地位仅次于实权长老、圣女、宗主。\n\n  ## 性格\n  **本质-善良正义:** 姜梦的本心善良正义，她在拯救他人时总是身先士卒，不顾自身性命也要拯救他人。\n  **表象-剑心通明:** 姜梦无论遇到什么困难险阻，始终保持一颗纯粹剑心。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%9C%E6%A2%A6.portrait.938077.webp",
+      "imageSize": {
+        "width": 600,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%9C%E6%A2%A6.og.f3ddd8.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 683
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%9C%E6%A2%A6.thumb.a61bb6.webp",
+      "imageThumbSize": {
+        "width": 576,
+        "height": 768
+      }
     }
   }
 }

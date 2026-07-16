@@ -29,6 +29,7 @@
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",

@@ -5,14 +5,14 @@
   "schemaVersion": 1,
   "scripts": [
     {
-      "byteLength": 5223,
+      "byteLength": 6038,
       "logicalKey": "applause:quota",
-      "sha256": "3001c2c3a231b81caa93fae595c6404823db9a1491c9eb8437823db410028ef5"
+      "sha256": "0ab9d0f72ab9142951a4a084614b19d9e021f4af1d213720fdaf9ec61bb854df"
     },
     {
-      "byteLength": 20730,
+      "byteLength": 26361,
       "logicalKey": "applause:write",
-      "sha256": "217e8076450484fb0f2756e1157af25fe3fed23eaa7691aaa11c99cba99b2fde"
+      "sha256": "80056df1b60f04ed3f6a7339fedc774087d63c12bdc8d31f6f7d980eff66c20c"
     },
     {
       "byteLength": 12205,

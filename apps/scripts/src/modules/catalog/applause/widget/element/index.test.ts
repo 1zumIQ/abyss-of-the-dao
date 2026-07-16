@@ -3,7 +3,11 @@ import {
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
   createApplauseEmbedSurfaceMessage,
+  decodeApplauseHostMessage,
+  encodeApplauseEmbedMessage,
+  type ApplauseEmbedMessage,
   type ApplauseHostGestureMessage,
+  type ApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
 import {
   configureDaoyuanApplauseVersionPolicy,
@@ -128,10 +132,9 @@ describe('daoyuan applause V2 web component', () => {
       pointerType: 'touch',
     }));
 
-    const intents = postMessage.mock.calls
-      .map(([message]) => message as { payload?: { intent?: unknown }; type?: unknown })
+    const intents = postedHostMessages(postMessage)
       .filter((message) => message.type === 'gesture')
-      .map((message) => message.payload?.intent);
+      .map((message) => message.payload.intent);
     expect(intents).toEqual([
       expect.objectContaining({ kind: 'pointer-start', pointerId: 11 }),
       { kind: 'pointer-end', pointerId: 11 },
@@ -155,9 +158,9 @@ describe('daoyuan applause V2 web component', () => {
       pointerType: 'touch',
     }));
 
-    expect(postMessage.mock.calls.map(([message]) => message as { payload?: { intent?: unknown } })
+    expect(postedHostMessages(postMessage)
       .some((message) => (
-        (message.payload?.intent as { kind?: unknown } | undefined)?.kind === 'pointer-start'
+        message.type === 'gesture' && message.payload.intent.kind === 'pointer-start'
       ))).toBe(true);
   });
 
@@ -234,7 +237,7 @@ describe('daoyuan applause V2 web component', () => {
     dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
 
     element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
-    const gesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    const gesture = lastPostedHostGesture(postMessage);
     expect(gesture.type).toBe('gesture');
     expect(gesture.payload.target).toEqual({
       characterId: 2,
@@ -272,7 +275,7 @@ describe('daoyuan applause V2 web component', () => {
     const postMessage = installFrameWindow(iframe).postMessage;
     dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
     element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
-    const gesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    const gesture = lastPostedHostGesture(postMessage);
 
     element.setAttribute('character-id', '3');
     dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
@@ -284,9 +287,8 @@ describe('daoyuan applause V2 web component', () => {
 
     expect(element.dataset.holdState).toBe('idle');
     expect(element.hasAttribute('data-busy')).toBe(false);
-    expect(postMessage.mock.calls.some(([message]) => (
-      (message as { type?: unknown }).type === 'dismiss'
-    ))).toBe(true);
+    expect(postedHostMessages(postMessage).some((message) => message.type === 'dismiss'))
+      .toBe(true);
   });
 
   it('rejects a delayed auth close after a new applause interaction starts', () => {
@@ -300,7 +302,7 @@ describe('daoyuan applause V2 web component', () => {
     if (!surface) throw new Error('Expected native applause surface.');
 
     surface.dispatchEvent(pointerEvent('pointerdown'));
-    const authGesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    const authGesture = lastPostedHostGesture(postMessage);
     dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
       channelId,
       authGesture.ownerId,
@@ -313,13 +315,12 @@ describe('daoyuan applause V2 web component', () => {
       authGesture.revision,
       'closed',
     ));
-    expect(postMessage.mock.calls.some(([message]) => (
-      (message as { type?: unknown; revision?: unknown }).type === 'release'
-      && (message as { revision?: unknown }).revision === authGesture.revision
+    expect(postedHostMessages(postMessage).some((message) => (
+      message.type === 'release' && message.revision === authGesture.revision
     ))).toBe(true);
 
     surface.dispatchEvent(pointerEvent('pointerdown'));
-    const applauseGesture = postMessage.mock.calls.at(-1)?.[0] as ApplauseHostGestureMessage;
+    const applauseGesture = lastPostedHostGesture(postMessage);
     expect(applauseGesture.revision).toBeGreaterThan(authGesture.revision);
 
     dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
@@ -446,12 +447,27 @@ function getChannelId(iframe: HTMLIFrameElement): string {
   return channelId;
 }
 
-function dispatchFrameMessage(iframe: HTMLIFrameElement, data: unknown): void {
+function dispatchFrameMessage(iframe: HTMLIFrameElement, data: ApplauseEmbedMessage): void {
   window.dispatchEvent(new MessageEvent('message', {
-    data,
+    data: encodeApplauseEmbedMessage(data),
     origin: new URL(iframe.src).origin,
     source: iframe.contentWindow,
   }));
+}
+
+function postedHostMessages(postMessage: jest.Mock): ApplauseHostMessage[] {
+  return postMessage.mock.calls.flatMap(([value]) => {
+    const decoded = decodeApplauseHostMessage(value, () => true);
+    return decoded ? [decoded] : [];
+  });
+}
+
+function lastPostedHostGesture(postMessage: jest.Mock): ApplauseHostGestureMessage {
+  const message = decodeApplauseHostMessage(postMessage.mock.calls.at(-1)?.[0], () => true);
+  if (!message || message.type !== 'gesture') {
+    throw new Error('Expected a posted applause host gesture.');
+  }
+  return message;
 }
 
 function installFrameWindow(iframe: HTMLIFrameElement): { postMessage: jest.Mock } {

@@ -9,6 +9,7 @@ import {
   loadLoreIndex,
   requireConcreteVersion,
 } from './index';
+import { datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
 
 describe('dataset lookup', () => {
   afterEach(() => {
@@ -34,23 +35,27 @@ describe('dataset lookup', () => {
     expect(() => requireConcreteVersion('latest')).toThrow('Invalid version');
   });
 
-  it('strictly validates the generated v2 dataset index contract', async () => {
+  it('decodes legacy and current dataset indexes to the normalized data contract', async () => {
     const index = await loadDatasetIndex('v52');
-    expect(index.schemaVersion).toBe(DATASET_INDEX_SCHEMA_VERSION);
-    expect(isDatasetIndex(index, 'v52')).toBe(true);
+    expect(DATASET_INDEX_SCHEMA_VERSION).toBe(3);
+    expect(isDatasetIndex(datasetIndexCodec.encode(index), 'v52')).toBe(true);
+    expect(isDatasetIndex({ schemaVersion: 2, ...index }, 'v52')).toBe(true);
 
-    expect(isDatasetIndex({ ...index, schemaVersion: 1 }, 'v52')).toBe(false);
-    expect(isDatasetIndex({ ...index, sourceVersion: 'v51' }, 'v52')).toBe(false);
-    expect(isDatasetIndex({ ...index, unexpected: true }, 'v52')).toBe(false);
+    expect(isDatasetIndex({ schemaVersion: 4, data: index }, 'v52')).toBe(false);
+    expect(isDatasetIndex({ schemaVersion: 2, ...index, sourceVersion: 'v51' }, 'v52')).toBe(false);
+    expect(isDatasetIndex({ schemaVersion: 2, ...index, unexpected: true }, 'v52')).toBe(true);
     expect(isDatasetIndex({
+      schemaVersion: 2,
       ...index,
       stats: { ...index.stats, characterCount: index.stats.characterCount + 1 },
     }, 'v52')).toBe(false);
     expect(isDatasetIndex({
+      schemaVersion: 2,
       ...index,
       characters: [...index.characters].reverse(),
     }, 'v52')).toBe(false);
     expect(isDatasetIndex({
+      schemaVersion: 2,
       ...index,
       characters: index.characters.map((entry, indexPosition) => (
         indexPosition === 0 ? { ...entry, realmTier: 'invalid' } : entry

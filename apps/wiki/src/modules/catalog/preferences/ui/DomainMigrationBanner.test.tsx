@@ -54,7 +54,10 @@ describe('DomainMigrationBanner', () => {
     await user.click(screen.getByRole('button', { name: '稍后' }));
 
     expect(screen.queryByLabelText('旧域名迁移提示')).not.toBeInTheDocument();
-    expect(window.sessionStorage.getItem(MIGRATION_DISMISS_SESSION_KEY)).toBe('1');
+    expect(JSON.parse(window.sessionStorage.getItem(MIGRATION_DISMISS_SESSION_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: true,
+    });
   });
 
   it('exports favorites to a canonical hash import URL', async () => {
@@ -83,7 +86,10 @@ describe('DomainMigrationBanner', () => {
         returnTo: '/v49/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       },
     });
-    expect(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY)).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: expect.any(String),
+    });
   });
 
   it('copies the same migration payload used by hash import', async () => {
@@ -161,6 +167,10 @@ describe('DomainMigrationBanner', () => {
 
     expect(await screen.findByRole('button', { name: /前往新站/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /重新迁移收藏/ })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: '2026-07-02T00:00:00.000Z',
+    });
 
     await user.click(screen.getByRole('button', { name: /前往新站/ }));
 

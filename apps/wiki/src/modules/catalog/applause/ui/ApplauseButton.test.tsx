@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-store';
-import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/catalog/applause/protocol';
+import {
+  APPLAUSE_FULL_CHAIN_FRESH_MS,
+  applausePostRequestCodec,
+  applausePostResponseCodec,
+} from '@daoyuan/catalog/applause/protocol';
 import { formatFullApplauseCount } from '../client/display';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -64,27 +68,26 @@ function applausePostResponse(
   accountRemaining: number,
   characterRemaining = 80,
 ): Response {
-  const request = JSON.parse(String(init?.body)) as {
-    increments: Array<{ characterId: number; delta: number }>;
-  };
-  const week = request.increments.reduce((sum, increment) => sum + increment.delta, 0);
-  return new Response(JSON.stringify({
-    schemaVersion: 1,
+  const increments = applausePostRequestCodec.decode(
+    JSON.parse(String(init?.body)) as unknown,
+  ).data.increments;
+  const week = increments.reduce((sum, increment) => sum + increment.delta, 0);
+  return new Response(JSON.stringify(applausePostResponseCodec.encode({
     appliedAt: '2026-07-10T12:00:00.000Z',
     timezone: 'Asia/Shanghai',
     periods: getBeijingPeriods(new Date('2026-07-10T12:00:00.000Z')),
-    applied: request.increments.map((increment) => ({
+    applied: increments.map((increment) => ({
       ...increment,
       counts: { day: week, week, month: week, year: week, total: week },
     })),
-  }), {
+  })), {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
       Date: 'Fri, 10 Jul 2026 12:00:00 GMT',
       RateLimit: [
         `"applause-day";r=${accountRemaining};t=14400`,
-        ...request.increments.map(({ characterId }) => (
+        ...increments.map(({ characterId }) => (
           `"applause-character-day";id=${characterId};r=${characterRemaining};t=14400`
         )),
       ].join(', '),
@@ -519,9 +522,9 @@ describe('ApplauseButton', () => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+50');
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
-      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
-        increments: [{ characterId: 2, delta: 50 }],
-      });
+      expect(applausePostRequestCodec.decode(
+        JSON.parse(String(post?.[1]?.body)) as unknown,
+      ).data.increments).toEqual([{ characterId: 2, delta: 50 }]);
     } finally {
       jest.useRealTimers();
     }

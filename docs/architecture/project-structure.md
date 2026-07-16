@@ -57,6 +57,7 @@ packages/
 ├── catalog/
 ├── catalog-data/
 ├── config/
+├── schema/
 └── ui/
 
 tooling/
@@ -182,7 +183,17 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ## 6. Packages
 
-### 6.1 `@daoyuan/config`
+### 6.1 `@daoyuan/schema`
+
+提供所有交付单元共享的纯 JSON Envelope 与版本化 codec：
+
+```text
+@daoyuan/schema/versioned-envelope
+```
+
+该 package 只依赖 Zod，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
+
+### 6.2 `@daoyuan/config`
 
 公开入口：
 
@@ -197,7 +208,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 不提供 Next runtime、zone rewrite、Vercel 或 app env schema。
 
-### 6.2 `@daoyuan/ui`
+### 6.3 `@daoyuan/ui`
 
 拥有：
 
@@ -215,7 +226,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。
 
-### 6.3 `@daoyuan/catalog`
+### 6.4 `@daoyuan/catalog`
 
 初始共享范围：
 
@@ -238,7 +249,7 @@ applause/protocol
 
 公开入口必须显式注册；不提供 `@daoyuan/catalog` 根入口。Domain/contracts/protocol 不读取 env，不导入 React、Next、Node 或 server-only 文件。
 
-### 6.4 `@daoyuan/catalog-data`
+### 6.5 `@daoyuan/catalog-data`
 
 拥有：
 

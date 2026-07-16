@@ -119,7 +119,7 @@
           "term-index/v52.json"
         ]
       },
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "sourceVersion": "v52"
     },
     "supportedChannels": [
@@ -130,36 +130,36 @@
       {
         "file": "term-index/latest.json",
         "recordCount": 280,
-        "schemaVersion": 2,
-        "sha256": "33fa4717e1b4a8d9136bd4c2af5ebd95d0128eef89a9e455ac7b13c4c5b75d9a",
+        "schemaVersion": 3,
+        "sha256": "e40bce7fcd842ec3c5271d8bbafa1d4a86b624d5e52b769ce7f3084d3d17f90c",
         "sourceVersion": "v52"
       },
       {
         "file": "term-index/v49.json",
         "recordCount": 248,
-        "schemaVersion": 2,
-        "sha256": "6488a47700550dcaf026ff04e66c1c643bb4fdf8c74cbdbc08f42fcfe7f4f696",
+        "schemaVersion": 3,
+        "sha256": "63ee71ae2146fa69ee73ee26452b36288b071348daa62ae2d622cb71b0af250d",
         "sourceVersion": "v49"
       },
       {
         "file": "term-index/v50.json",
         "recordCount": 261,
-        "schemaVersion": 2,
-        "sha256": "b3c0a263e24ab41aafaedfd2b129a44c20ed4a63b3cf31cf69b5e1052079fb85",
+        "schemaVersion": 3,
+        "sha256": "edae3bf24ddb97ed988a1726ef4d2048115223ae6a0140562a02366fd6441cb2",
         "sourceVersion": "v50"
       },
       {
         "file": "term-index/v51.json",
         "recordCount": 261,
-        "schemaVersion": 2,
-        "sha256": "dbc3ea9d68962e13332627b64163ef26a501ad475a64d3c09a47bbe65c281ecc",
+        "schemaVersion": 3,
+        "sha256": "e378ed86384af2123640154e9073ee49b4fe54ea246a50f632c2558e5914f028",
         "sourceVersion": "v51"
       },
       {
         "file": "term-index/v52.json",
         "recordCount": 280,
-        "schemaVersion": 2,
-        "sha256": "33fa4717e1b4a8d9136bd4c2af5ebd95d0128eef89a9e455ac7b13c4c5b75d9a",
+        "schemaVersion": 3,
+        "sha256": "e40bce7fcd842ec3c5271d8bbafa1d4a86b624d5e52b769ce7f3084d3d17f90c",
         "sourceVersion": "v52"
       }
     ]
@@ -1348,7 +1348,7 @@
       },
       {
         "embed": false,
-        "host": false,
+        "host": true,
         "id": "host-dismiss-extra-key"
       },
       {
@@ -1437,7 +1437,7 @@
         "id": "embed-ready"
       },
       {
-        "embed": false,
+        "embed": true,
         "host": false,
         "id": "embed-ready-extra-key"
       },
@@ -1500,9 +1500,9 @@
         "parentToIframe": false
       },
       {
-        "accepted": false,
+        "accepted": true,
         "id": "iframe-ready-extra-key",
-        "iframeToParent": false,
+        "iframeToParent": true,
         "parentToIframe": false
       },
       {
@@ -1524,9 +1524,9 @@
         "parentToIframe": false
       },
       {
-        "accepted": false,
+        "accepted": true,
         "id": "iframe-share-invalid-extra-payload-key",
-        "iframeToParent": false,
+        "iframeToParent": true,
         "parentToIframe": false
       },
       {
@@ -1565,285 +1565,256 @@
     {
       "id": "modal-embed",
       "iframeToParentSchema": {
-        "kind": "union",
-        "types": [
+        "kind": "object",
+        "members": [
           {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
+            "kind": "property",
+            "name": "data",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "union",
+              "types": [
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
                       "kind": "object",
                       "members": [
                         {
                           "kind": "property",
-                          "name": "message",
+                          "name": "payload",
                           "optional": false,
                           "readonly": false,
                           "type": {
-                            "kind": "keyword",
-                            "name": "string"
+                            "kind": "object",
+                            "members": [
+                              {
+                                "kind": "property",
+                                "name": "message",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "string"
+                                }
+                              },
+                              {
+                                "kind": "property",
+                                "name": "path",
+                                "optional": true,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "string"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "source",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "daoyuan-embed"
                           }
                         },
                         {
                           "kind": "property",
-                          "name": "path",
+                          "name": "type",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "error"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "payload",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "object",
+                            "members": [
+                              {
+                                "kind": "property",
+                                "name": "path",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "string"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "source",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "daoyuan-embed"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "type",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "route-change"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "payload",
                           "optional": true,
                           "readonly": false,
                           "type": {
-                            "kind": "keyword",
-                            "name": "string"
+                            "kind": "object",
+                            "members": [
+                              {
+                                "kind": "property",
+                                "name": "path",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "string"
+                                }
+                              }
+                            ]
                           }
                         }
                       ]
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "source",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "daoyuan-embed"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "type",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "error"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "version",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": 1
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
+                    },
+                    {
                       "kind": "object",
                       "members": [
                         {
                           "kind": "property",
-                          "name": "path",
+                          "name": "source",
                           "optional": false,
                           "readonly": false,
                           "type": {
-                            "kind": "keyword",
-                            "name": "string"
+                            "kind": "literal",
+                            "value": "daoyuan-embed"
                           }
-                        }
-                      ]
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "source",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "daoyuan-embed"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "type",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "route-change"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "version",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": 1
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": true,
-                    "readonly": false,
-                    "type": {
-                      "kind": "object",
-                      "members": [
+                        },
                         {
                           "kind": "property",
-                          "name": "path",
+                          "name": "type",
                           "optional": false,
                           "readonly": false,
                           "type": {
-                            "kind": "keyword",
-                            "name": "string"
+                            "kind": "literal",
+                            "value": "share"
                           }
                         }
                       ]
                     }
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "source",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "daoyuan-embed"
+                  ]
+                },
+                {
+                  "kind": "object",
+                  "members": [
+                    {
+                      "kind": "property",
+                      "name": "source",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "daoyuan-embed"
+                      }
+                    },
+                    {
+                      "kind": "property",
+                      "name": "type",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "close"
+                      }
                     }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "type",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "share"
+                  ]
+                },
+                {
+                  "kind": "object",
+                  "members": [
+                    {
+                      "kind": "property",
+                      "name": "source",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "daoyuan-embed"
+                      }
+                    },
+                    {
+                      "kind": "property",
+                      "name": "type",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "ready"
+                      }
                     }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "version",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": 1
-                    }
-                  }
-                ]
-              }
-            ]
+                  ]
+                }
+              ]
+            }
           },
           {
-            "kind": "object",
-            "members": [
-              {
-                "kind": "property",
-                "name": "source",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "daoyuan-embed"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "type",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "close"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "version",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": 1
-                }
-              }
-            ]
-          },
-          {
-            "kind": "object",
-            "members": [
-              {
-                "kind": "property",
-                "name": "source",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "daoyuan-embed"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "type",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "ready"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "version",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": 1
-                }
-              }
-            ]
+            "kind": "property",
+            "name": "schemaVersion",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "literal",
+              "value": 2
+            }
           }
         ]
       },
@@ -1855,77 +1826,78 @@
         "share"
       ],
       "parentToIframeSchema": {
-        "kind": "union",
-        "types": [
+        "kind": "object",
+        "members": [
           {
-            "kind": "object",
-            "members": [
-              {
-                "kind": "property",
-                "name": "source",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "daoyuan-embed"
+            "kind": "property",
+            "name": "data",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "union",
+              "types": [
+                {
+                  "kind": "object",
+                  "members": [
+                    {
+                      "kind": "property",
+                      "name": "source",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "daoyuan-embed"
+                      }
+                    },
+                    {
+                      "kind": "property",
+                      "name": "type",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "close-request"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": "object",
+                  "members": [
+                    {
+                      "kind": "property",
+                      "name": "source",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "daoyuan-embed"
+                      }
+                    },
+                    {
+                      "kind": "property",
+                      "name": "type",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "focus-request"
+                      }
+                    }
+                  ]
                 }
-              },
-              {
-                "kind": "property",
-                "name": "type",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "close-request"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "version",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": 1
-                }
-              }
-            ]
+              ]
+            }
           },
           {
-            "kind": "object",
-            "members": [
-              {
-                "kind": "property",
-                "name": "source",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "daoyuan-embed"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "type",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "focus-request"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "version",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": 1
-                }
-              }
-            ]
+            "kind": "property",
+            "name": "schemaVersion",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "literal",
+              "value": 2
+            }
           }
         ]
       },
@@ -1934,550 +1906,521 @@
         "focus-request"
       ],
       "source": "daoyuan-embed",
-      "version": 1
+      "version": 2
     },
     {
       "embedSchema": {
-        "kind": "union",
-        "types": [
+        "kind": "object",
+        "members": [
           {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "intersection",
-                "types": [
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "channelId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "source",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "daoyuan-applause-embed"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "type",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "action"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "version",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": 2
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "ownerId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "revision",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "number"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "object",
-                      "members": [
+            "kind": "property",
+            "name": "data",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "union",
+              "types": [
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "intersection",
+                      "types": [
                         {
-                          "kind": "property",
-                          "name": "continuous",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "boolean"
-                          }
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "channelId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "source",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "daoyuan-applause-embed"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "type",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "action"
+                              }
+                            }
+                          ]
                         },
                         {
-                          "kind": "property",
-                          "name": "count",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "number"
-                          }
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "ownerId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "revision",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "number"
+                              }
+                            }
+                          ]
                         }
                       ]
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "intersection",
-                "types": [
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "channelId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "source",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "daoyuan-applause-embed"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "type",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "error"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "version",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": 2
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "ownerId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "revision",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "number"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
+                    },
+                    {
                       "kind": "object",
                       "members": [
                         {
                           "kind": "property",
-                          "name": "code",
+                          "name": "payload",
                           "optional": false,
                           "readonly": false,
                           "type": {
-                            "kind": "keyword",
-                            "name": "string"
-                          }
-                        },
-                        {
-                          "kind": "property",
-                          "name": "message",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "string"
-                          }
-                        }
-                      ]
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "intersection",
-                "types": [
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "channelId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "source",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "daoyuan-applause-embed"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "type",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "state"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "version",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": 2
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "ownerId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "revision",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "number"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "object",
-                      "members": [
-                        {
-                          "kind": "property",
-                          "name": "busy",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "boolean"
-                          }
-                        },
-                        {
-                          "kind": "property",
-                          "name": "disabled",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "boolean"
-                          }
-                        },
-                        {
-                          "kind": "property",
-                          "name": "holdState",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "union",
-                            "types": [
+                            "kind": "object",
+                            "members": [
                               {
-                                "kind": "literal",
-                                "value": "active"
+                                "kind": "property",
+                                "name": "continuous",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "boolean"
+                                }
                               },
                               {
-                                "kind": "literal",
-                                "value": "arming"
-                              },
-                              {
-                                "kind": "literal",
-                                "value": "complete"
-                              },
-                              {
-                                "kind": "literal",
-                                "value": "idle"
+                                "kind": "property",
+                                "name": "count",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "number"
+                                }
                               }
                             ]
                           }
                         }
                       ]
                     }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "intersection",
-                "types": [
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "channelId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "intersection",
+                      "types": [
+                        {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "channelId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "source",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "daoyuan-applause-embed"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "type",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "error"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "ownerId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "revision",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "number"
+                              }
+                            }
+                          ]
                         }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "source",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "daoyuan-applause-embed"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "type",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "surface"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "version",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": 2
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "ownerId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "revision",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "number"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
+                      ]
+                    },
+                    {
                       "kind": "object",
                       "members": [
                         {
                           "kind": "property",
-                          "name": "surface",
+                          "name": "payload",
                           "optional": false,
                           "readonly": false,
                           "type": {
-                            "kind": "union",
-                            "types": [
+                            "kind": "object",
+                            "members": [
                               {
-                                "kind": "literal",
-                                "value": "auth"
+                                "kind": "property",
+                                "name": "code",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "string"
+                                }
                               },
                               {
-                                "kind": "literal",
-                                "value": "closed"
-                              },
-                              {
-                                "kind": "literal",
-                                "value": "feedback"
+                                "kind": "property",
+                                "name": "message",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "string"
+                                }
                               }
                             ]
                           }
                         }
                       ]
                     }
-                  }
-                ]
-              }
-            ]
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "intersection",
+                      "types": [
+                        {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "channelId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "source",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "daoyuan-applause-embed"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "type",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "state"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "ownerId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "revision",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "number"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "payload",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "object",
+                            "members": [
+                              {
+                                "kind": "property",
+                                "name": "busy",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "boolean"
+                                }
+                              },
+                              {
+                                "kind": "property",
+                                "name": "disabled",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "keyword",
+                                  "name": "boolean"
+                                }
+                              },
+                              {
+                                "kind": "property",
+                                "name": "holdState",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "union",
+                                  "types": [
+                                    {
+                                      "kind": "literal",
+                                      "value": "active"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "arming"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "complete"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "idle"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "intersection",
+                      "types": [
+                        {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "channelId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "source",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "daoyuan-applause-embed"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "type",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "surface"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "ownerId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "revision",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "number"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "payload",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "object",
+                            "members": [
+                              {
+                                "kind": "property",
+                                "name": "surface",
+                                "optional": false,
+                                "readonly": false,
+                                "type": {
+                                  "kind": "union",
+                                  "types": [
+                                    {
+                                      "kind": "literal",
+                                      "value": "auth"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "closed"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "feedback"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "object",
+                  "members": [
+                    {
+                      "kind": "property",
+                      "name": "channelId",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "keyword",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "kind": "property",
+                      "name": "source",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "daoyuan-applause-embed"
+                      }
+                    },
+                    {
+                      "kind": "property",
+                      "name": "type",
+                      "optional": false,
+                      "readonly": false,
+                      "type": {
+                        "kind": "literal",
+                        "value": "ready"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
           },
           {
-            "kind": "object",
-            "members": [
-              {
-                "kind": "property",
-                "name": "channelId",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "keyword",
-                  "name": "string"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "source",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "daoyuan-applause-embed"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "type",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": "ready"
-                }
-              },
-              {
-                "kind": "property",
-                "name": "version",
-                "optional": false,
-                "readonly": false,
-                "type": {
-                  "kind": "literal",
-                  "value": 2
-                }
-              }
-            ]
+            "kind": "property",
+            "name": "schemaVersion",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "literal",
+              "value": 3
+            }
           }
         ]
       },
@@ -2490,236 +2433,90 @@
         "surface"
       ],
       "hostSchema": {
-        "kind": "union",
-        "types": [
+        "kind": "object",
+        "members": [
           {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "intersection",
-                "types": [
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "channelId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "source",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "daoyuan-applause-host"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "type",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "anchor"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "version",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": 2
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "ownerId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "revision",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "number"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "object",
-                      "members": [
+            "kind": "property",
+            "name": "data",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "union",
+              "types": [
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "intersection",
+                      "types": [
                         {
-                          "kind": "property",
-                          "name": "height",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "number"
-                          }
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "channelId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "source",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "daoyuan-applause-host"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "type",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "anchor"
+                              }
+                            }
+                          ]
                         },
                         {
-                          "kind": "property",
-                          "name": "left",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "number"
-                          }
-                        },
-                        {
-                          "kind": "property",
-                          "name": "top",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "number"
-                          }
-                        },
-                        {
-                          "kind": "property",
-                          "name": "width",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "keyword",
-                            "name": "number"
-                          }
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "ownerId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "revision",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "number"
+                              }
+                            }
+                          ]
                         }
                       ]
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "intersection",
-                "types": [
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "channelId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "source",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "daoyuan-applause-host"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "type",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": "gesture"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "version",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "literal",
-                          "value": 2
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "object",
-                    "members": [
-                      {
-                        "kind": "property",
-                        "name": "ownerId",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "string"
-                        }
-                      },
-                      {
-                        "kind": "property",
-                        "name": "revision",
-                        "optional": false,
-                        "readonly": false,
-                        "type": {
-                          "kind": "keyword",
-                          "name": "number"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "payload",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
+                    },
+                    {
                       "kind": "object",
                       "members": [
                         {
                           "kind": "property",
-                          "name": "anchor",
+                          "name": "payload",
                           "optional": false,
                           "readonly": false,
                           "type": {
@@ -2767,293 +2564,430 @@
                               }
                             ]
                           }
-                        },
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "intersection",
+                      "types": [
                         {
-                          "kind": "property",
-                          "name": "intent",
-                          "optional": false,
-                          "readonly": false,
-                          "type": {
-                            "kind": "union",
-                            "types": [
-                              {
-                                "kind": "object",
-                                "members": [
-                                  {
-                                    "kind": "property",
-                                    "name": "clientX",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "clientY",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "elapsedMs",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "kind",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "literal",
-                                      "value": "pointer-start"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "pointerId",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "pointerType",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "string"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "object",
-                                "members": [
-                                  {
-                                    "kind": "property",
-                                    "name": "clientX",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "clientY",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "kind",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "literal",
-                                      "value": "pointer-move"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "pointerId",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "object",
-                                "members": [
-                                  {
-                                    "kind": "property",
-                                    "name": "elapsedMs",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "key",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "union",
-                                      "types": [
-                                        {
-                                          "kind": "literal",
-                                          "value": " "
-                                        },
-                                        {
-                                          "kind": "literal",
-                                          "value": "Enter"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "kind",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "literal",
-                                      "value": "key-start"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "object",
-                                "members": [
-                                  {
-                                    "kind": "property",
-                                    "name": "key",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "union",
-                                      "types": [
-                                        {
-                                          "kind": "literal",
-                                          "value": " "
-                                        },
-                                        {
-                                          "kind": "literal",
-                                          "value": "Enter"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "kind",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "literal",
-                                      "value": "key-end"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "object",
-                                "members": [
-                                  {
-                                    "kind": "property",
-                                    "name": "kind",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "literal",
-                                      "value": "pointer-cancel"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "pointerId",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "object",
-                                "members": [
-                                  {
-                                    "kind": "property",
-                                    "name": "kind",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "literal",
-                                      "value": "pointer-end"
-                                    }
-                                  },
-                                  {
-                                    "kind": "property",
-                                    "name": "pointerId",
-                                    "optional": false,
-                                    "readonly": false,
-                                    "type": {
-                                      "kind": "keyword",
-                                      "name": "number"
-                                    }
-                                  }
-                                ]
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "channelId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
                               }
-                            ]
-                          }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "source",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "daoyuan-applause-host"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "type",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "literal",
+                                "value": "gesture"
+                              }
+                            }
+                          ]
                         },
                         {
+                          "kind": "object",
+                          "members": [
+                            {
+                              "kind": "property",
+                              "name": "ownerId",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "string"
+                              }
+                            },
+                            {
+                              "kind": "property",
+                              "name": "revision",
+                              "optional": false,
+                              "readonly": false,
+                              "type": {
+                                "kind": "keyword",
+                                "name": "number"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
                           "kind": "property",
-                          "name": "target",
-                          "optional": true,
+                          "name": "payload",
+                          "optional": false,
                           "readonly": false,
                           "type": {
                             "kind": "object",
                             "members": [
                               {
                                 "kind": "property",
-                                "name": "characterId",
+                                "name": "anchor",
                                 "optional": false,
                                 "readonly": false,
                                 "type": {
-                                  "kind": "keyword",
-                                  "name": "number"
+                                  "kind": "object",
+                                  "members": [
+                                    {
+                                      "kind": "property",
+                                      "name": "height",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "keyword",
+                                        "name": "number"
+                                      }
+                                    },
+                                    {
+                                      "kind": "property",
+                                      "name": "left",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "keyword",
+                                        "name": "number"
+                                      }
+                                    },
+                                    {
+                                      "kind": "property",
+                                      "name": "top",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "keyword",
+                                        "name": "number"
+                                      }
+                                    },
+                                    {
+                                      "kind": "property",
+                                      "name": "width",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "keyword",
+                                        "name": "number"
+                                      }
+                                    }
+                                  ]
                                 }
                               },
                               {
                                 "kind": "property",
-                                "name": "label",
+                                "name": "intent",
                                 "optional": false,
                                 "readonly": false,
                                 "type": {
-                                  "kind": "keyword",
-                                  "name": "string"
+                                  "kind": "union",
+                                  "types": [
+                                    {
+                                      "kind": "object",
+                                      "members": [
+                                        {
+                                          "kind": "property",
+                                          "name": "clientX",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "clientY",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "elapsedMs",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "kind",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "literal",
+                                            "value": "pointer-start"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "pointerId",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "pointerType",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "string"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "object",
+                                      "members": [
+                                        {
+                                          "kind": "property",
+                                          "name": "clientX",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "clientY",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "kind",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "literal",
+                                            "value": "pointer-move"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "pointerId",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "object",
+                                      "members": [
+                                        {
+                                          "kind": "property",
+                                          "name": "elapsedMs",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "key",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "union",
+                                            "types": [
+                                              {
+                                                "kind": "literal",
+                                                "value": " "
+                                              },
+                                              {
+                                                "kind": "literal",
+                                                "value": "Enter"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "kind",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "literal",
+                                            "value": "key-start"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "object",
+                                      "members": [
+                                        {
+                                          "kind": "property",
+                                          "name": "key",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "union",
+                                            "types": [
+                                              {
+                                                "kind": "literal",
+                                                "value": " "
+                                              },
+                                              {
+                                                "kind": "literal",
+                                                "value": "Enter"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "kind",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "literal",
+                                            "value": "key-end"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "object",
+                                      "members": [
+                                        {
+                                          "kind": "property",
+                                          "name": "kind",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "literal",
+                                            "value": "pointer-cancel"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "pointerId",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "object",
+                                      "members": [
+                                        {
+                                          "kind": "property",
+                                          "name": "kind",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "literal",
+                                            "value": "pointer-end"
+                                          }
+                                        },
+                                        {
+                                          "kind": "property",
+                                          "name": "pointerId",
+                                          "optional": false,
+                                          "readonly": false,
+                                          "type": {
+                                            "kind": "keyword",
+                                            "name": "number"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
                                 }
                               },
                               {
                                 "kind": "property",
-                                "name": "version",
-                                "optional": false,
+                                "name": "target",
+                                "optional": true,
                                 "readonly": false,
                                 "type": {
-                                  "kind": "reference",
-                                  "name": "VersionKey",
-                                  "typeArguments": []
+                                  "kind": "object",
+                                  "members": [
+                                    {
+                                      "kind": "property",
+                                      "name": "characterId",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "keyword",
+                                        "name": "number"
+                                      }
+                                    },
+                                    {
+                                      "kind": "property",
+                                      "name": "label",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "keyword",
+                                        "name": "string"
+                                      }
+                                    },
+                                    {
+                                      "kind": "property",
+                                      "name": "version",
+                                      "optional": false,
+                                      "readonly": false,
+                                      "type": {
+                                        "kind": "reference",
+                                        "name": "VersionKey",
+                                        "typeArguments": []
+                                      }
+                                    }
+                                  ]
                                 }
                               }
                             ]
@@ -3061,160 +2995,150 @@
                         }
                       ]
                     }
-                  }
-                ]
-              }
-            ]
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "channelId",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "keyword",
+                            "name": "string"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "source",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "daoyuan-applause-host"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "type",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "dismiss"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "ownerId",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "keyword",
+                            "name": "string"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "revision",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "keyword",
+                            "name": "number"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "intersection",
+                  "types": [
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "channelId",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "keyword",
+                            "name": "string"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "source",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "daoyuan-applause-host"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "type",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "literal",
+                            "value": "release"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "object",
+                      "members": [
+                        {
+                          "kind": "property",
+                          "name": "ownerId",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "keyword",
+                            "name": "string"
+                          }
+                        },
+                        {
+                          "kind": "property",
+                          "name": "revision",
+                          "optional": false,
+                          "readonly": false,
+                          "type": {
+                            "kind": "keyword",
+                            "name": "number"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
           },
           {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "channelId",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "keyword",
-                      "name": "string"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "source",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "daoyuan-applause-host"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "type",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "dismiss"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "version",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": 2
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "ownerId",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "keyword",
-                      "name": "string"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "revision",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "keyword",
-                      "name": "number"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "kind": "intersection",
-            "types": [
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "channelId",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "keyword",
-                      "name": "string"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "source",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "daoyuan-applause-host"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "type",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": "release"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "version",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "literal",
-                      "value": 2
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "object",
-                "members": [
-                  {
-                    "kind": "property",
-                    "name": "ownerId",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "keyword",
-                      "name": "string"
-                    }
-                  },
-                  {
-                    "kind": "property",
-                    "name": "revision",
-                    "optional": false,
-                    "readonly": false,
-                    "type": {
-                      "kind": "keyword",
-                      "name": "number"
-                    }
-                  }
-                ]
-              }
-            ]
+            "kind": "property",
+            "name": "schemaVersion",
+            "optional": false,
+            "readonly": false,
+            "type": {
+              "kind": "literal",
+              "value": 3
+            }
           }
         ]
       },
@@ -3226,7 +3150,7 @@
         "release"
       ],
       "id": "applause-embed",
-      "version": 2
+      "version": 3
     }
   ],
   "schemaVersion": 1,

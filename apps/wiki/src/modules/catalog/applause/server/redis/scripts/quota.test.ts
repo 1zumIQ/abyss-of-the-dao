@@ -9,8 +9,9 @@ describe('applause quota Lua contract', () => {
     expect(APPLAUSE_QUOTA_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);
     expect(APPLAUSE_QUOTA_SCRIPT).toContain(`local OK = ${APPLAUSE_QUOTA_READ_OK}`);
     expect(APPLAUSE_QUOTA_SCRIPT).toContain(`local FAILURE = ${APPLAUSE_QUOTA_READ_FAILURE}`);
-    expect(APPLAUSE_QUOTA_SCRIPT).toContain('if #KEYS ~= 1 or #ARGV > 1');
-    expect(APPLAUSE_QUOTA_SCRIPT).toContain('local requested_character_id = nil');
+    expect(APPLAUSE_QUOTA_SCRIPT).toContain('if #KEYS ~= 1 or #ARGV ~= 1');
+    expect(APPLAUSE_QUOTA_SCRIPT).toContain('local requested_character_id = command.data.characterId');
+    expect(APPLAUSE_QUOTA_SCRIPT).toContain('schemaVersion = SCRIPT_SCHEMA_VERSION');
     expect(APPLAUSE_QUOTA_SCRIPT).toContain(
       'character_applied_delta(account, requested_character_id)',
     );

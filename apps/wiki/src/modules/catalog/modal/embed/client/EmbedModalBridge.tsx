@@ -5,9 +5,10 @@ import {
   createEmbedCloseMessage,
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
-  isParentToIframeEmbedMessage,
+  decodeParentToIframeEmbedMessage,
+  encodeDaoyuanEmbedMessage,
   type IframeToParentEmbedMessage,
-} from '@/modules/catalog/modal/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol';
 
 type EmbedModalBridgeProps = {
   canonicalPath: string;
@@ -39,11 +40,10 @@ export function EmbedModalBridge({
         return;
       }
 
-      if (!isParentToIframeEmbedMessage(event.data)) {
-        return;
-      }
+      const message = decodeParentToIframeEmbedMessage(event.data);
+      if (!message) return;
 
-      if (event.data.type === 'close-request') {
+      if (message.type === 'close-request') {
         postEmbedClose();
         return;
       }
@@ -67,5 +67,5 @@ export function postEmbedClose(): void {
 }
 
 function postToParent(message: IframeToParentEmbedMessage): void {
-  window.parent.postMessage(message, '*');
+  window.parent.postMessage(encodeDaoyuanEmbedMessage(message), '*');
 }

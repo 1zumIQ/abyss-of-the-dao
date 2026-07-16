@@ -12,7 +12,12 @@ import type {
   CharacterData,
   CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  encodeFavoriteListPreference,
+  encodeVersionPreference,
+  FAVORITES_STORAGE_KEY,
+  VERSION_STORAGE_KEY,
+} from '@/modules/catalog/preferences/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import {
   consumeShareModalPendingTarget,
@@ -511,7 +516,9 @@ describe('Gallery application integration', () => {
     await user.click(within(linCard).getByRole('button', { name: '收藏 林若悠' }));
 
     await waitFor(() => {
-      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify(['林若悠']));
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
+        encodeFavoriteListPreference(['林若悠']),
+      );
     });
 
     await user.click(screen.getByRole('button', { name: '收藏' }));
@@ -546,7 +553,7 @@ describe('Gallery application integration', () => {
     expect(replaceMock).toHaveBeenCalledWith('/v49');
     expect(pushMock).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v49'));
+      expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(encodeVersionPreference('v49'));
     });
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v49\.json$/));
   });
@@ -560,8 +567,10 @@ describe('Gallery application integration', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
     await waitFor(() => {
-      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
-      expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
+        encodeFavoriteListPreference([]),
+      );
+      expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(encodeVersionPreference('v51'));
     });
   });
 

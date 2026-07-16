@@ -1,5 +1,7 @@
 import {
   APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  encodeApplauseQuotaBroadcastMessage,
+  encodeApplauseQuotaSessionRecord,
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
   parseApplauseQuotaAuthorities,
@@ -86,7 +88,6 @@ describe('applause quota header contract', () => {
 
 describe('applause quota persistence contract', () => {
   const record = {
-    schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
     sessionKey: 'test_auth_session_key_1234',
     request: {
       dayId: '2026-07-10',
@@ -104,41 +105,53 @@ describe('applause quota persistence contract', () => {
 
   it('restores only an internally consistent unexpired local authority', () => {
     expect(parseApplauseQuotaSessionRecord(
-      JSON.stringify(record),
+      encodeApplauseQuotaSessionRecord(record),
       Date.parse('2026-07-10T12:00:00.000Z'),
     )).toEqual(record);
-    expect(parseApplauseQuotaSessionRecord(JSON.stringify(record), RESET_AT)).toBeNull();
+    expect(parseApplauseQuotaSessionRecord(encodeApplauseQuotaSessionRecord(record), RESET_AT)).toBeNull();
+
+    expect(parseApplauseQuotaSessionRecord(JSON.stringify({
+      schemaVersion: 3,
+      ...record,
+      futureLegacyField: true,
+    }), Date.parse('2026-07-10T12:00:00.000Z'))).toEqual(record);
   });
 
   it('rejects authority flags without a snapshot and snapshots without authority', () => {
     expect(parseApplauseQuotaSessionRecord(JSON.stringify({
-      ...record,
-      localSnapshot: undefined,
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      data: { ...record, localSnapshot: undefined },
     }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
     expect(parseApplauseQuotaSessionRecord(JSON.stringify({
-      ...record,
-      request: { ...record.request, hasLocalAuthority: false },
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      data: { ...record, request: { ...record.request, hasLocalAuthority: false } },
     }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
   });
 
-  it('keeps broadcast payloads quota-only and strictly versioned', () => {
-    const broadcast = {
-      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  it('uses extensible broadcast envelopes and normalizes legacy v3 payloads', () => {
+    const broadcast = encodeApplauseQuotaBroadcastMessage(record.localSnapshot);
+    expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(record.localSnapshot);
+    expect(parseApplauseQuotaBroadcastMessage({
+      ...broadcast,
+      futureRoot: true,
+      data: { ...broadcast.data, futureData: true },
+    })).toEqual(record.localSnapshot);
+    expect(parseApplauseQuotaBroadcastMessage({
+      schemaVersion: 3,
       ...record.localSnapshot,
-    };
-    expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(broadcast);
-    expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, characterId: 62 })).toBeNull();
+    })).toEqual(record.localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 1 })).toBeNull();
 
-    const characterBroadcast = {
-      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+    const characterValue = {
       policy: 'applause-character-day',
       characterId: 2,
       dayId: '2026-07-10',
       remaining: 42,
       resetAtEpochMs: RESET_AT,
     };
-    expect(parseApplauseQuotaBroadcastMessage(characterBroadcast)).toEqual(characterBroadcast);
+    expect(parseApplauseQuotaBroadcastMessage(
+      encodeApplauseQuotaBroadcastMessage(characterValue),
+    )).toEqual(characterValue);
   });
 
   it('computes the local marker window at Beijing midnight', () => {

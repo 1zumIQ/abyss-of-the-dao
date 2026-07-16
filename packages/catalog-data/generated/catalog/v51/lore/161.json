@@ -1,15 +1,17 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v51",
-  "entry": {
-    "id": 161,
-    "category": "功法神通",
-    "title": "血遁术",
-    "keys": [
-      "血遁术"
-    ],
-    "enabled": true,
-    "sourceComment": "详细:血遁术",
-    "rawText": "血遁术 · 宋文专属设定\n \n- 类型：逃命遁法、位移秘术\n- 品级：玄天界天阶遁术\n- 特性：\n \n1. 燃烧精血瞬间爆发极速，短距离内近乎瞬移\n2. 可瞬间脱离战场、避开绝杀招式\n3. 轨迹飘忽，难以锁定、拦截、追踪\n4. 无需准备，心念一动即可发动"
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v51",
+    "entry": {
+      "id": 161,
+      "category": "功法神通",
+      "title": "血遁术",
+      "keys": [
+        "血遁术"
+      ],
+      "enabled": true,
+      "sourceComment": "详细:血遁术",
+      "rawText": "血遁术 · 宋文专属设定\n \n- 类型：逃命遁法、位移秘术\n- 品级：玄天界天阶遁术\n- 特性：\n \n1. 燃烧精血瞬间爆发极速，短距离内近乎瞬移\n2. 可瞬间脱离战场、避开绝杀招式\n3. 轨迹飘忽，难以锁定、拦截、追踪\n4. 无需准备，心念一动即可发动"
+    }
   }
 }

@@ -4,11 +4,17 @@ import {
   versionPath,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+import { versionStorageCodec } from '@/modules/catalog/preferences/domain';
 import { normalizeOrigin, parseOriginList } from '@/platform/http';
 
 export { normalizeOrigin, parseOriginList } from '@/platform/http';
 
-export const MIGRATION_SCHEMA_VERSION = 1;
+export const MIGRATION_SCHEMA_VERSION = 2;
 export const MIGRATION_DISMISS_SESSION_KEY = 'daoyuan_domain_migration_dismissed';
 export const MIGRATION_STARTED_STORAGE_KEY = 'daoyuan_domain_migration_started_at';
 export const MIGRATION_IMPORTED_STORAGE_KEY = 'daoyuan_domain_migration_imported_at';
@@ -19,7 +25,6 @@ export const MIGRATION_MAX_FAVORITES = 50;
 export const MIGRATION_MAX_FAVORITE_NAME_LENGTH = 80;
 
 export type MigrationPayload = {
-  schemaVersion: typeof MIGRATION_SCHEMA_VERSION;
   favorites: string[];
   defaultVersion?: VersionKey;
   returnTo: string;
@@ -34,8 +39,6 @@ export type MigrationResult<T> = {
   error: string;
 };
 
-type RawMigrationPayload = Record<string, unknown>;
-
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const DEFAULT_RETURN_TO = versionPath(DEFAULT_VERSION_KEY);
 
@@ -45,10 +48,6 @@ function ok<T>(value: T): MigrationResult<T> {
 
 function fail<T = never>(error: string): MigrationResult<T> {
   return { ok: false, error };
-}
-
-function isRecord(value: unknown): value is RawMigrationPayload {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function getTextEncoder(): TextEncoder {
@@ -186,6 +185,43 @@ export function mergeImportedFavoriteLists(importedFavorites: string[], existing
   return uniqueStrings([...importedFavorites, ...existingFavorites]);
 }
 
+const migrationFavoritesSchema = z.array(
+  z.string().min(1).max(MIGRATION_MAX_FAVORITE_NAME_LENGTH),
+).max(MIGRATION_MAX_FAVORITES).transform(uniqueStrings);
+
+const migrationDefaultVersionSchema = z.preprocess(
+  (value) => normalizeVersionKey(value),
+  z.custom<VersionKey>((value) => normalizeVersionKey(value) === value).optional(),
+);
+
+const migrationPayloadDataSchema = z.object({
+  favorites: migrationFavoritesSchema,
+  defaultVersion: migrationDefaultVersionSchema,
+  returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
+  exportedAt: z.string(),
+});
+
+const migrationPayloadV1Schema = z.object({
+  schemaVersion: z.literal(1),
+  favorites: migrationFavoritesSchema,
+  defaultVersion: migrationDefaultVersionSchema,
+  returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
+  exportedAt: z.string(),
+}).transform(({ schemaVersion: _schemaVersion, ...data }) => ({
+  schemaVersion: 1 as const,
+  data,
+}));
+
+const migrationPayloadCodec = createVersionedEnvelopeCodec({
+  schemaVersion: MIGRATION_SCHEMA_VERSION,
+  dataSchema: migrationPayloadDataSchema,
+  persistedSchema: z.union([
+    migrationPayloadV1Schema,
+    createEnvelopeSchema(MIGRATION_SCHEMA_VERSION, migrationPayloadDataSchema),
+  ]),
+  migrate: (persisted) => persisted.data,
+});
+
 export function createMigrationPayload(input: {
   favorites: unknown;
   defaultVersion?: unknown;
@@ -197,7 +233,6 @@ export function createMigrationPayload(input: {
 
   const defaultVersion = normalizeVersionKey(input.defaultVersion);
   const payload: MigrationPayload = {
-    schemaVersion: MIGRATION_SCHEMA_VERSION,
     favorites: favorites.value,
     returnTo: sanitizeReturnToPath(input.returnTo),
     exportedAt: input.exportedAt ?? new Date().toISOString(),
@@ -214,7 +249,12 @@ export function createMigrationPayload(input: {
 }
 
 export function encodeMigrationPayload(payload: MigrationPayload): MigrationResult<string> {
-  const json = JSON.stringify(payload);
+  let json: string;
+  try {
+    json = migrationPayloadCodec.encodeJson(payload);
+  } catch {
+    return fail('迁移数据内容无效。');
+  }
   const bytes = getTextEncoder().encode(json);
 
   if (bytes.length > MIGRATION_MAX_JSON_BYTES) {
@@ -256,34 +296,17 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
     return fail('迁移码内容无效。');
   }
 
-  if (!isRecord(parsed)) {
-    return fail('迁移码内容无效。');
-  }
-
-  if (parsed.schemaVersion !== MIGRATION_SCHEMA_VERSION) {
+  const version = z.object({ schemaVersion: z.number() }).safeParse(parsed);
+  if (
+    version.success
+    && version.data.schemaVersion !== 1
+    && version.data.schemaVersion !== MIGRATION_SCHEMA_VERSION
+  ) {
     return fail('迁移码版本不受支持。');
   }
 
-  const favorites = validateMigrationFavorites(parsed.favorites);
-  if (!favorites.ok) return favorites;
-
-  if (typeof parsed.exportedAt !== 'string') {
-    return fail('迁移码内容无效。');
-  }
-
-  const defaultVersion = normalizeVersionKey(parsed.defaultVersion);
-  const payload: MigrationPayload = {
-    schemaVersion: MIGRATION_SCHEMA_VERSION,
-    favorites: favorites.value,
-    returnTo: sanitizeReturnToPath(parsed.returnTo),
-    exportedAt: parsed.exportedAt,
-  };
-
-  if (defaultVersion) {
-    payload.defaultVersion = defaultVersion;
-  }
-
-  return ok(payload);
+  const decoded = migrationPayloadCodec.safeDecode(parsed);
+  return decoded.success ? ok(decoded.data.data) : fail('迁移码内容无效。');
 }
 
 export function buildMigrationCode(input: {
@@ -314,11 +337,6 @@ export function buildMigrationImportUrl(canonicalOrigin: string, code: string): 
 
 export function hasMeaningfulStoredDefaultVersion(rawStoredVersion: string | null, currentDefault: VersionKey = DEFAULT_VERSION_KEY): boolean {
   if (!rawStoredVersion) return false;
-
-  try {
-    const storedVersion = normalizeVersionKey(JSON.parse(rawStoredVersion));
-    return Boolean(storedVersion && storedVersion !== currentDefault);
-  } catch {
-    return false;
-  }
+  const decoded = versionStorageCodec.safeDecodeJson(rawStoredVersion);
+  return decoded.success && decoded.data.data !== currentDefault;
 }

@@ -9,7 +9,6 @@ import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/catalog/terms/index';
 
 const termIndex: TermIndex = {
-  schemaVersion: 2,
   sourceVersion: 'v52',
   generatedAt: '2026-07-06T00:00:00.000Z',
   canonicalOrigin: 'https://daoyuan.mayuworld.com',

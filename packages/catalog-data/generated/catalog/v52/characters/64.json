@@ -1,40 +1,42 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v52",
-  "character": {
-    "id": 64,
-    "name": "林欣",
-    "aliases": [
-      "林欣长老",
-      "合欢宗长老",
-      "天山童姥",
-      "残杀无数年轻男修"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情：林欣",
-    "affiliation": "合欢宗",
-    "affiliations": [
-      "合欢宗"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "合体中期",
-    "realmTier": "合体期",
-    "rawText": "## 角色信息\n  **名称:** 林欣\n  **职位:** 合欢宗长老\n  **境界:** 合体中期\n\n  ## 角色外观\n  **外貌描述:**\n   身高一米四一，身形娇小玲珑，一袭粉裙娇俏可爱，是懵懂与甜软的极致模样。\n有着十三四岁的纯真容颜，天真烂漫，人畜无害，声音甜糯软萌。\n外表乖巧无害，笑意清甜纯粹，这般娇憨模样，却是她迷惑猎物最精妙的伪装。\n\n  ## 功法/能力\n  **主修功法:** 《长春不老功》 - 通过采补男修的元阳来维持自己年轻容貌和修为的邪法。\n  **其他:** 极擅长利用自己的外表博取同情和信任。\n\n  ## 宗门地位/事迹\n  **地位:** 合欢宗内专门负责为宗门物色和培养低阶“炉鼎”的长老之一。\n  **事迹:**\n    - 实际年龄已超过三万岁，是名副其实的“天山童姥”，死在她手上的年轻男修不计其数。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.portrait.967115.webp",
-    "imageSize": {
-      "width": 1199,
-      "height": 1312
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.thumb.276a86.webp",
-    "imageThumbSize": {
-      "width": 702,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.og.4a1b2f.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 560
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v52",
+    "character": {
+      "id": 64,
+      "name": "林欣",
+      "aliases": [
+        "林欣长老",
+        "合欢宗长老",
+        "天山童姥",
+        "残杀无数年轻男修"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：林欣",
+      "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体中期",
+      "realmTier": "合体期",
+      "rawText": "## 角色信息\n  **名称:** 林欣\n  **职位:** 合欢宗长老\n  **境界:** 合体中期\n\n  ## 角色外观\n  **外貌描述:**\n   身高一米四一，身形娇小玲珑，一袭粉裙娇俏可爱，是懵懂与甜软的极致模样。\n有着十三四岁的纯真容颜，天真烂漫，人畜无害，声音甜糯软萌。\n外表乖巧无害，笑意清甜纯粹，这般娇憨模样，却是她迷惑猎物最精妙的伪装。\n\n  ## 功法/能力\n  **主修功法:** 《长春不老功》 - 通过采补男修的元阳来维持自己年轻容貌和修为的邪法。\n  **其他:** 极擅长利用自己的外表博取同情和信任。\n\n  ## 宗门地位/事迹\n  **地位:** 合欢宗内专门负责为宗门物色和培养低阶“炉鼎”的长老之一。\n  **事迹:**\n    - 实际年龄已超过三万岁，是名副其实的“天山童姥”，死在她手上的年轻男修不计其数。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.portrait.967115.webp",
+      "imageSize": {
+        "width": 1199,
+        "height": 1312
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.og.4a1b2f.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 560
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9E%97%E6%AC%A3.thumb.276a86.webp",
+      "imageThumbSize": {
+        "width": 702,
+        "height": 768
+      }
     }
   }
 }

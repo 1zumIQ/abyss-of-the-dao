@@ -1,4 +1,13 @@
 import { cleanModalRoutePath } from '@/modules/catalog/modal/routes';
+import {
+  internalRoutePathSchema,
+  internalRoutePathStorageCodec,
+} from '@/modules/catalog/modal/contracts';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
 
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
@@ -6,6 +15,91 @@ const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pend
 const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
 const MODAL_CLOSE_TO_PATH_STORAGE_KEY = 'daoyuan_modal_close_to_path';
 const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
+
+export const MODAL_NAVIGATION_SESSION_SCHEMA_VERSION = 2 as const;
+export const MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION = 1 as const;
+
+const nextRoutePathSchema = z.custom<import('next').Route>(
+  (value) => internalRoutePathSchema.safeParse(value).success,
+);
+const nonNegativeSafeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const storedNonNegativeSafeIntegerSchema = z.string()
+  .regex(/^(?:0|[1-9]\d*)$/u)
+  .transform(Number)
+  .pipe(nonNegativeSafeIntegerSchema);
+const legacyNonNegativeSafeIntegerStorageSchema = storedNonNegativeSafeIntegerSchema
+  .transform((data) => ({ schemaVersion: 0 as const, data }));
+const legacyJsonNonNegativeSafeIntegerStorageSchema = nonNegativeSafeIntegerSchema
+  .transform((data) => ({ schemaVersion: 0 as const, data }));
+const nonNegativeSafeIntegerStorageCodec = createVersionedEnvelopeCodec({
+  schemaVersion: MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION,
+  dataSchema: nonNegativeSafeIntegerSchema,
+  persistedSchema: z.union([
+    legacyNonNegativeSafeIntegerStorageSchema,
+    legacyJsonNonNegativeSafeIntegerStorageSchema,
+    createEnvelopeSchema(MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION, nonNegativeSafeIntegerSchema),
+  ]),
+  migrate: (persisted) => persisted.data,
+});
+
+const modalNavigationSessionDataSchema = z.object({
+  currentPath: internalRoutePathSchema,
+  pathStack: z.array(internalRoutePathSchema).min(1),
+});
+
+const legacyPathStackSchema = z.unknown().transform((value) => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = internalRoutePathSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+});
+
+const legacyModalNavigationSessionFields = {
+  currentPath: internalRoutePathSchema,
+  pathStack: legacyPathStackSchema.optional().default([]),
+};
+
+const legacyV1ModalNavigationSessionSchema = z.object({
+  schemaVersion: z.literal(1),
+  ...legacyModalNavigationSessionFields,
+});
+
+const unversionedModalNavigationSessionSchema = z.object({
+  schemaVersion: z.never().optional(),
+  data: z.never().optional(),
+  ...legacyModalNavigationSessionFields,
+});
+
+const currentModalNavigationSessionSchema = createEnvelopeSchema(
+  MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+  modalNavigationSessionDataSchema,
+);
+
+const modalNavigationSessionCodec = createVersionedEnvelopeCodec({
+  schemaVersion: MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
+  dataSchema: modalNavigationSessionDataSchema,
+  persistedSchema: z.union([
+    currentModalNavigationSessionSchema,
+    legacyV1ModalNavigationSessionSchema,
+    unversionedModalNavigationSessionSchema,
+    internalRoutePathSchema,
+  ]),
+  migrate: (persisted) => {
+    if (typeof persisted === 'string') {
+      return { currentPath: persisted, pathStack: [persisted] };
+    }
+    if (persisted.schemaVersion === MODAL_NAVIGATION_SESSION_SCHEMA_VERSION) {
+      return persisted.data;
+    }
+    return {
+      currentPath: persisted.currentPath,
+      pathStack: persisted.pathStack.length > 0
+        ? persisted.pathStack
+        : [persisted.currentPath],
+    };
+  },
+});
 
 export const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
 
@@ -37,28 +131,17 @@ export function modalRoutePathSetHas(paths: ReadonlySet<string>, path: string | 
   return Boolean(cleanPath && paths.has(cleanPath));
 }
 
-function parseModalNavigationSession(value: string | null): ModalNavigationSession | null {
+function parseModalNavigationSession(value: string | null): {
+  session: ModalNavigationSession;
+  needsMigration: boolean;
+} | null {
   if (!value) return null;
 
-  try {
-    const parsed = JSON.parse(value) as { currentPath?: unknown; pathStack?: unknown };
-    if (typeof parsed.currentPath === 'string') {
-      const parsedStack = Array.isArray(parsed.pathStack)
-        ? parsed.pathStack.filter((item): item is string => typeof item === 'string')
-        : [];
-      const pathStack = parsedStack.length > 0 ? parsedStack : [parsed.currentPath];
-      return {
-        currentPath: parsed.currentPath,
-        pathStack,
-      };
-    }
-  } catch {
-    // Older session entries stored the current path as a plain string.
-  }
-
+  const decoded = modalNavigationSessionCodec.safeDecodeJsonOrLegacyScalar(value);
+  if (!decoded.success) return null;
   return {
-    currentPath: value,
-    pathStack: [value],
+    session: decoded.data.data,
+    needsMigration: value !== modalNavigationSessionCodec.encodeJson(decoded.data.data),
   };
 }
 
@@ -68,9 +151,29 @@ export function readModalNavigationState(): { depth: number; session: ModalNavig
   try {
     const storedDepth = window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
     const storedSession = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
+    const parsedDepth = storedDepth
+      ? nonNegativeSafeIntegerStorageCodec.safeDecodeJsonOrLegacyScalar(storedDepth)
+      : null;
+    if (storedDepth && parsedDepth?.success) {
+      const normalizedDepth = nonNegativeSafeIntegerStorageCodec.encodeJson(parsedDepth.data.data);
+      if (storedDepth !== normalizedDepth) {
+        window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, normalizedDepth);
+      }
+    }
+    const parsedSession = parseModalNavigationSession(storedSession);
+    if (parsedSession?.needsMigration) {
+      try {
+        window.sessionStorage.setItem(
+          MODAL_NAVIGATION_SESSION_STORAGE_KEY,
+          modalNavigationSessionCodec.encodeJson(parsedSession.session),
+        );
+      } catch {
+        // The normalized in-memory session remains usable when lazy persistence fails.
+      }
+    }
     return {
-      depth: normalizeModalNavigationDepth(Number.parseInt(storedDepth ?? '', 10)),
-      session: parseModalNavigationSession(storedSession),
+      depth: parsedDepth?.success ? normalizeModalNavigationDepth(parsedDepth.data.data) : 0,
+      session: parsedSession?.session ?? null,
     };
   } catch {
     return { depth: 0, session: null };
@@ -81,7 +184,15 @@ export function readModalNavigationPendingPath(): string | null {
   if (typeof window === 'undefined') return null;
 
   try {
-    return window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = internalRoutePathStorageCodec.safeDecodeJsonOrLegacyScalar(raw);
+    if (!parsed.success) return null;
+    const normalizedPath = internalRoutePathStorageCodec.encodeJson(parsed.data.data);
+    if (raw !== normalizedPath) {
+      window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, normalizedPath);
+    }
+    return parsed.data.data;
   } catch {
     return null;
   }
@@ -93,8 +204,13 @@ function readModalNavigationPendingAt(): number | null {
   try {
     const value = window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
     if (!value) return null;
-    const timestamp = Number.parseInt(value, 10);
-    return Number.isFinite(timestamp) ? timestamp : null;
+    const timestamp = nonNegativeSafeIntegerStorageCodec.safeDecodeJsonOrLegacyScalar(value);
+    if (!timestamp.success) return null;
+    const normalizedTimestamp = nonNegativeSafeIntegerStorageCodec.encodeJson(timestamp.data.data);
+    if (value !== normalizedTimestamp) {
+      window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, normalizedTimestamp);
+    }
+    return timestamp.data.data;
   } catch {
     return null;
   }
@@ -110,8 +226,20 @@ function writeModalNavigationPendingPath(pendingPath: string) {
   if (typeof window === 'undefined') return;
 
   try {
-    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, pendingPath);
-    window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, String(Date.now()));
+    const parsedPath = internalRoutePathSchema.safeParse(pendingPath);
+    const parsedTimestamp = nonNegativeSafeIntegerSchema.safeParse(Date.now());
+    if (!parsedPath.success || !parsedTimestamp.success) {
+      clearModalNavigationPendingPath();
+      return;
+    }
+    window.sessionStorage.setItem(
+      MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY,
+      internalRoutePathStorageCodec.encodeJson(parsedPath.data),
+    );
+    window.sessionStorage.setItem(
+      MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY,
+      nonNegativeSafeIntegerStorageCodec.encodeJson(parsedTimestamp.data),
+    );
   } catch {
     // Session storage can be unavailable in private or constrained browser contexts.
   }
@@ -147,8 +275,19 @@ export function writeModalNavigationState(depth: number, session?: ModalNavigati
   try {
     const normalizedDepth = normalizeModalNavigationDepth(depth);
     if (session && (normalizedDepth > 0 || typeof pendingPath === 'string')) {
-      window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(normalizedDepth));
-      window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify(session));
+      const parsedDepth = nonNegativeSafeIntegerSchema.safeParse(normalizedDepth);
+      if (!parsedDepth.success) {
+        clearModalNavigationState();
+        return;
+      }
+      window.sessionStorage.setItem(
+        MODAL_NAVIGATION_DEPTH_STORAGE_KEY,
+        nonNegativeSafeIntegerStorageCodec.encodeJson(parsedDepth.data),
+      );
+      window.sessionStorage.setItem(
+        MODAL_NAVIGATION_SESSION_STORAGE_KEY,
+        modalNavigationSessionCodec.encodeJson(session),
+      );
       if (typeof pendingPath === 'string') {
         writeModalNavigationPendingPath(pendingPath);
       } else {
@@ -166,8 +305,15 @@ export function readModalCloseToPath(): import('next').Route | undefined {
   if (typeof window === 'undefined') return undefined;
 
   try {
-    const value = window.sessionStorage.getItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
-    return value?.startsWith('/') ? (value as import('next').Route) : undefined;
+    const raw = window.sessionStorage.getItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
+    if (raw === null) return undefined;
+    const value = internalRoutePathStorageCodec.safeDecodeJsonOrLegacyScalar(raw);
+    if (!value.success) return undefined;
+    const normalizedPath = internalRoutePathStorageCodec.encodeJson(value.data.data);
+    if (raw !== normalizedPath) {
+      window.sessionStorage.setItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY, normalizedPath);
+    }
+    return value.data.data as import('next').Route;
   } catch {
     return undefined;
   }
@@ -177,7 +323,12 @@ export function writeModalCloseToPath(path: import('next').Route | undefined) {
   if (typeof window === 'undefined' || !path) return;
 
   try {
-    window.sessionStorage.setItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY, path);
+    const parsedPath = nextRoutePathSchema.safeParse(path);
+    if (!parsedPath.success) return;
+    window.sessionStorage.setItem(
+      MODAL_CLOSE_TO_PATH_STORAGE_KEY,
+      internalRoutePathStorageCodec.encodeJson(parsedPath.data),
+    );
   } catch {
     // Session storage can be unavailable in private or constrained browser contexts.
   }

@@ -3,11 +3,72 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  TERM_INDEX_SCHEMA_VERSION,
+  decodeTermIndexJson,
+} from '@daoyuan/catalog/terms/index';
+import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
   parsePublishScriptArgs,
   publishScriptAssets,
 } from './publish-script-assets';
+import {
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  decodeScriptReleaseManifestJson,
+} from './script-release-manifest';
+
+function legacyScriptReleaseManifestV1(
+  channel: 'prod' | 'preview' = 'prod',
+  releaseId = 'local',
+) {
+  return {
+    schemaVersion: 1 as const,
+    channel,
+    releaseId,
+    gitSha: releaseId === 'local' ? 'local' : 'a1b2c3d4',
+    sourceVersion: 'v52' as const,
+    generatedAt: '2026-07-07T00:00:00.000Z',
+    assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+    appOrigin: channel === 'prod'
+      ? 'https://daoyuan.mayuworld.com'
+      : 'https://daoyuan-git-dev.example.vercel.app',
+    cache: {
+      latest: LATEST_CACHE_CONTROL,
+      release: RELEASE_CACHE_CONTROL,
+    },
+    files: {
+      loader: 'daoyuan-term-widget.js' as const,
+      loaderMin: 'daoyuan-term-widget.min.js' as const,
+      runtime: 'daoyuan-term-widget.runtime.js' as const,
+      runtimeMin: 'daoyuan-term-widget.runtime.min.js' as const,
+      termIndexLatest: 'term-index/latest.json' as const,
+      termIndexes: ['term-index/v52.json'],
+    },
+  };
+}
+
+function legacyTermIndexV2() {
+  return {
+    schemaVersion: 2 as const,
+    sourceVersion: 'v52' as const,
+    generatedAt: '2026-07-07T00:00:00.000Z',
+    canonicalOrigin: 'https://daoyuan.mayuworld.com',
+    assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+    appOrigin: 'https://daoyuan.mayuworld.com',
+    records: [],
+  };
+}
+
+function legacyTermIndexV1() {
+  const v2 = legacyTermIndexV2();
+  return {
+    schemaVersion: 1 as const,
+    sourceVersion: v2.sourceVersion,
+    generatedAt: v2.generatedAt,
+    canonicalOrigin: v2.canonicalOrigin,
+    records: v2.records,
+  };
+}
 
 function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-publish-'));
@@ -18,32 +79,9 @@ function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
     'daoyuan-term-widget.min.js': 'loader min',
     'daoyuan-term-widget.runtime.js': 'runtime',
     'daoyuan-term-widget.runtime.min.js': 'runtime min',
-    'term-index/latest.json': '{"schemaVersion":2,"sourceVersion":"v52","records":[]}',
-    'term-index/v52.json': '{"schemaVersion":2,"sourceVersion":"v52","records":[]}',
-    'manifest.json': JSON.stringify({
-      schemaVersion: 1,
-      channel,
-      releaseId: 'local',
-      gitSha: 'local',
-      sourceVersion: 'v52',
-      generatedAt: '2026-07-07T00:00:00.000Z',
-      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-      appOrigin: channel === 'prod'
-        ? 'https://daoyuan.mayuworld.com'
-        : 'https://daoyuan-git-dev.example.vercel.app',
-      cache: {
-        latest: LATEST_CACHE_CONTROL,
-        release: RELEASE_CACHE_CONTROL,
-      },
-      files: {
-        loader: 'daoyuan-term-widget.js',
-        loaderMin: 'daoyuan-term-widget.min.js',
-        runtime: 'daoyuan-term-widget.runtime.js',
-        runtimeMin: 'daoyuan-term-widget.runtime.min.js',
-        termIndexLatest: 'term-index/latest.json',
-        termIndexes: ['term-index/v52.json'],
-      },
-    }),
+    'term-index/latest.json': JSON.stringify(legacyTermIndexV2()),
+    'term-index/v52.json': JSON.stringify(legacyTermIndexV2()),
+    'manifest.json': JSON.stringify(legacyScriptReleaseManifestV1(channel)),
   })) {
     fs.mkdirSync(path.dirname(path.join(packageRoot, relativePath)), { recursive: true });
     fs.writeFileSync(path.join(packageRoot, relativePath), contents);
@@ -175,7 +213,43 @@ describe('publishScriptAssets', () => {
     expect(uploads.find((upload) => upload.key.includes('/latest/'))?.cacheControl).toBe(LATEST_CACHE_CONTROL);
     expect(uploads.find((upload) => upload.key.endsWith('.js'))?.contentType).toBe('application/javascript; charset=utf-8');
     expect(uploads.find((upload) => upload.key.endsWith('.json'))?.contentType).toBe('application/json; charset=utf-8');
+    const uploadedManifestSource = uploads.find((upload) => (
+      upload.key === 'scripts/prod/latest/manifest.json'
+    ))?.bytes ?? 'null';
+    expect(JSON.parse(uploadedManifestSource)).toMatchObject({
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+      data: {
+        channel: 'prod',
+        releaseId: '20260707153022-a1b2c3d',
+      },
+    });
+    expect(decodeScriptReleaseManifestJson(uploadedManifestSource).data.gitSha).toBe('a1b2c3d4');
     expect(purge).toHaveBeenCalledWith('prod');
+  });
+
+  it('rejects an unknown local manifest version before uploading any object', async () => {
+    const outputRoot = makePackageRoot();
+    const uploadObject = jest.fn(async () => undefined);
+    fs.writeFileSync(
+      path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'manifest.json'),
+      JSON.stringify({ schemaVersion: 99, data: {} }),
+    );
+
+    try {
+      await expect(publishScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        purge: false,
+        getGitStatus: async () => '',
+        uploadObject,
+      })).rejects.toThrow();
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+
+    expect(uploadObject).not.toHaveBeenCalled();
   });
 
   it('updates only the preview channel and can skip purge', async () => {
@@ -233,12 +307,16 @@ describe('publishScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
     }
 
-    const latestIndex = JSON.parse(uploads.get('scripts/prod/latest/term-index/latest.json') ?? 'null') as {
-      assetOrigin?: string;
-      appOrigin?: string;
-      records?: Array<{ href?: string; embedHref?: string }>;
-    };
+    const latestIndexSource = uploads.get('scripts/prod/latest/term-index/latest.json') ?? 'null';
+    const latestIndex = decodeTermIndexJson(latestIndexSource).data;
 
+    expect(JSON.parse(latestIndexSource)).toMatchObject({
+      schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+      data: {
+        assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+        appOrigin: 'https://daoyuan.mayuworld.com',
+      },
+    });
     expect(latestIndex.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
     expect(latestIndex.appOrigin).toBe('https://daoyuan.mayuworld.com');
     expect(latestIndex.records).toEqual([
@@ -330,22 +408,15 @@ describe('publishScriptAssets', () => {
 
   it('promotes an immutable release to latest without reading the local package', async () => {
     const remoteObjects = new Map<string, Buffer>([
-      ['scripts/prod/releases/20260707153022-a1b2c3d/manifest.json', Buffer.from(JSON.stringify({
-        files: {
-          loader: 'daoyuan-term-widget.js',
-          loaderMin: 'daoyuan-term-widget.min.js',
-          runtime: 'daoyuan-term-widget.runtime.js',
-          runtimeMin: 'daoyuan-term-widget.runtime.min.js',
-          termIndexLatest: 'term-index/latest.json',
-          termIndexes: ['term-index/v52.json'],
-        },
-      }))],
+      ['scripts/prod/releases/20260707153022-a1b2c3d/manifest.json', Buffer.from(JSON.stringify(
+        legacyScriptReleaseManifestV1('prod', '20260707153022-a1b2c3d'),
+      ))],
       ['scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.js', Buffer.from('loader')],
       ['scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js', Buffer.from('loader min')],
       ['scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.runtime.js', Buffer.from('runtime')],
       ['scripts/prod/releases/20260707153022-a1b2c3d/daoyuan-term-widget.runtime.min.js', Buffer.from('runtime min')],
-      ['scripts/prod/releases/20260707153022-a1b2c3d/term-index/latest.json', Buffer.from('{}')],
-      ['scripts/prod/releases/20260707153022-a1b2c3d/term-index/v52.json', Buffer.from('{}')],
+      ['scripts/prod/releases/20260707153022-a1b2c3d/term-index/latest.json', Buffer.from(JSON.stringify(legacyTermIndexV1()))],
+      ['scripts/prod/releases/20260707153022-a1b2c3d/term-index/v52.json', Buffer.from(JSON.stringify(legacyTermIndexV1()))],
     ]);
     const uploads: Array<{ key: string; bytes: string; cacheControl: string }> = [];
     const purge = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
@@ -375,6 +446,23 @@ describe('publishScriptAssets', () => {
       'scripts/prod/latest/term-index/v52.json',
     ]));
     expect(uploads.every((upload) => upload.cacheControl === LATEST_CACHE_CONTROL)).toBe(true);
+    const promotedManifest = uploads.find((upload) => upload.key.endsWith('/manifest.json'))?.bytes ?? 'null';
+    expect(JSON.parse(promotedManifest)).toMatchObject({
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+      data: {
+        channel: 'prod',
+        releaseId: '20260707153022-a1b2c3d',
+      },
+    });
+    const promotedTermIndex = uploads.find((upload) => upload.key.endsWith('/term-index/v52.json'))?.bytes ?? 'null';
+    expect(JSON.parse(promotedTermIndex)).toMatchObject({
+      schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+      data: {
+        assetOrigin: 'https://daoyuan.mayuworld.com',
+        appOrigin: 'https://daoyuan.mayuworld.com',
+      },
+    });
+    expect(decodeTermIndexJson(promotedTermIndex).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
     expect(purge).toHaveBeenCalledWith('prod');
   });
 });

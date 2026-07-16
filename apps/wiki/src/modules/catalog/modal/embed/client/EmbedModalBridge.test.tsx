@@ -5,7 +5,8 @@ import {
   createEmbedFocusRequestMessage,
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
-} from '@/modules/catalog/modal/embed/protocol';
+  encodeDaoyuanEmbedMessage,
+} from '@daoyuan/catalog/embed/protocol';
 import { EmbedModalBridge } from './index';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
@@ -41,10 +42,16 @@ describe('EmbedModalBridge', () => {
       </EmbedModalBridge>,
     );
 
-    expect(postMessage).toHaveBeenNthCalledWith(1, createEmbedReadyMessage(), '*');
+    expect(postMessage).toHaveBeenNthCalledWith(
+      1,
+      encodeDaoyuanEmbedMessage(createEmbedReadyMessage()),
+      '*',
+    );
     expect(postMessage).toHaveBeenNthCalledWith(
       2,
-      createEmbedRouteChangeMessage('/v52/characters/%E6%9E%97%E9%9B%AA'),
+      encodeDaoyuanEmbedMessage(
+        createEmbedRouteChangeMessage('/v52/characters/%E6%9E%97%E9%9B%AA'),
+      ),
       '*',
     );
 
@@ -56,7 +63,9 @@ describe('EmbedModalBridge', () => {
 
     expect(postMessage).toHaveBeenCalledTimes(3);
     expect(postMessage).toHaveBeenLastCalledWith(
-      createEmbedRouteChangeMessage('/v52/lore/%E5%A2%83%E7%95%8C/1-%E5%A2%83%E7%95%8C'),
+      encodeDaoyuanEmbedMessage(
+        createEmbedRouteChangeMessage('/v52/lore/%E5%A2%83%E7%95%8C/1-%E5%A2%83%E7%95%8C'),
+      ),
       '*',
     );
   });
@@ -72,18 +81,31 @@ describe('EmbedModalBridge', () => {
     );
     postMessage.mockClear();
 
-    dispatchEmbedMessage(createEmbedCloseRequestMessage());
-    dispatchEmbedMessage(createEmbedCloseRequestMessage(), nonParentMessageSource);
+    dispatchEmbedMessage(encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()));
+    dispatchEmbedMessage(
+      encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()),
+      nonParentMessageSource,
+    );
     dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'close-request', version: 2 }, window.parent);
+    dispatchEmbedMessage({
+      schemaVersion: 3,
+      data: createEmbedCloseRequestMessage(),
+    }, window.parent);
     dispatchEmbedMessage(
       { source: 'daoyuan-embed', type: 'close-request', version: 1, payload: { html: '<b />' } },
       window.parent,
     );
     dispatchEmbedMessage({ source: 'evil', type: 'close-request', version: 1 }, window.parent);
-    dispatchEmbedMessage(createEmbedCloseRequestMessage(), window.parent);
+    dispatchEmbedMessage(
+      encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()),
+      window.parent,
+    );
 
-    expect(postMessage).toHaveBeenCalledTimes(1);
-    expect(postMessage).toHaveBeenCalledWith(createEmbedCloseMessage(), '*');
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenCalledWith(
+      encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
+      '*',
+    );
   });
 
   it('focuses the modal dialog only for validated focus requests from the parent window', () => {
@@ -98,12 +120,19 @@ describe('EmbedModalBridge', () => {
     const dialog = getByRole('dialog');
     const focusSpy = jest.spyOn(dialog, 'focus');
 
-    dispatchEmbedMessage(createEmbedFocusRequestMessage());
-    dispatchEmbedMessage(createEmbedFocusRequestMessage(), nonParentMessageSource);
+    dispatchEmbedMessage(encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()));
+    dispatchEmbedMessage(
+      encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
+      nonParentMessageSource,
+    );
     dispatchEmbedMessage({ source: 'daoyuan-embed', type: 'focus-request', version: 1, payload: { extra: true } }, window.parent);
-    expect(focusSpy).not.toHaveBeenCalled();
+    expect(focusSpy).toHaveBeenCalledTimes(1);
 
-    dispatchEmbedMessage(createEmbedFocusRequestMessage(), window.parent);
+    dispatchEmbedMessage(
+      encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
+      window.parent,
+    );
+    expect(focusSpy).toHaveBeenCalledTimes(2);
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
   });
 
@@ -119,7 +148,10 @@ describe('EmbedModalBridge', () => {
     postMessage.mockClear();
 
     unmount();
-    dispatchEmbedMessage(createEmbedCloseRequestMessage(), window.parent);
+    dispatchEmbedMessage(
+      encodeDaoyuanEmbedMessage(createEmbedCloseRequestMessage()),
+      window.parent,
+    );
 
     expect(postMessage).not.toHaveBeenCalled();
   });

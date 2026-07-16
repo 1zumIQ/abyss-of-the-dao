@@ -6,7 +6,12 @@ import {
   MIGRATION_IMPORTED_STORAGE_KEY,
   buildMigrationCode,
 } from '@/modules/catalog/preferences/migration';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  FAVORITES_STORAGE_KEY,
+  VERSION_STORAGE_KEY,
+  favoriteListStorageCodec,
+  versionStorageCodec,
+} from '@/modules/catalog/preferences/domain';
 
 const replaceMock = jest.fn();
 
@@ -27,6 +32,16 @@ function renderImporter() {
       <DomainMigrationImport />
     </UserPreferencesProvider>,
   );
+}
+
+function readStoredFavorites(): string[] {
+  const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+  return raw ? favoriteListStorageCodec.decodeJson(raw).data : [];
+}
+
+function readStoredVersion(): string | null {
+  const raw = window.localStorage.getItem(VERSION_STORAGE_KEY);
+  return raw ? versionStorageCodec.decodeJson(raw).data : null;
 }
 
 describe('DomainMigrationImport', () => {
@@ -62,10 +77,13 @@ describe('DomainMigrationImport', () => {
     expect(successBanner).toHaveTextContent('已迁移 2 个收藏');
     expect(screen.getByLabelText('自动跳转倒计时')).toHaveTextContent('10 秒后进入');
     expect(window.location.hash).toBe('');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['韩立', '乔梦玉']);
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v52');
+    expect(readStoredFavorites()).toEqual(['韩立', '乔梦玉']);
+    expect(readStoredVersion()).toBe('v52');
     expect(document.cookie).toContain('default-version=v52');
-    expect(window.localStorage.getItem(MIGRATION_IMPORTED_STORAGE_KEY)).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem(MIGRATION_IMPORTED_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: expect.any(String),
+    });
 
     act(() => {
       jest.advanceTimersByTime(1000);
@@ -108,8 +126,8 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('迁移码格式无效');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['乔梦玉']);
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v49');
+    expect(readStoredFavorites()).toEqual(['乔梦玉']);
+    expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -129,7 +147,7 @@ describe('DomainMigrationImport', () => {
     const successBanner = await screen.findByLabelText('迁移成功提示');
     expect(successBanner).toHaveClass('c-domain-migration-banner');
     expect(successBanner).toHaveTextContent('已迁移 1 个收藏');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['韩立']);
+    expect(readStoredFavorites()).toEqual(['韩立']);
   });
 
   it('shows a persistence error and does not navigate when required writes fail', async () => {
@@ -153,8 +171,8 @@ describe('DomainMigrationImport', () => {
     await user.click(screen.getByRole('button', { name: '导入迁移码' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('浏览器没有保存迁移数据');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['乔梦玉']);
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v49');
+    expect(readStoredFavorites()).toEqual(['乔梦玉']);
+    expect(readStoredVersion()).toBe('v49');
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -176,6 +194,6 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByLabelText('迁移成功提示')).toHaveTextContent('已迁移 1 个收藏');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['韩立']);
+    expect(readStoredFavorites()).toEqual(['韩立']);
   });
 });

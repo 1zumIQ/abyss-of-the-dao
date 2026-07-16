@@ -1,42 +1,44 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v49",
-  "character": {
-    "id": 65,
-    "name": "慧空",
-    "aliases": [
-      "大雷音寺之主",
-      "西漠佛国领袖",
-      "天下佛修最高信仰",
-      "坐镇大雷音寺",
-      "镇压上古大魔",
-      "魔高一尺佛高一丈"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情：慧空",
-    "affiliation": "大雷音寺",
-    "affiliations": [
-      "大雷音寺"
-    ],
-    "gender": "男",
-    "world": "玄天界",
-    "realm": "大乘后期",
-    "realmTier": "大乘期",
-    "rawText": "## 角色信息\n  **名称:** 慧空\n  **职位:** 大雷音寺之主\n  **境界:** 大乘后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位宝相庄严的老僧，身披金色袈裟，眉心一点金印。\n    - 面容慈悲，但双目开合间有金光流转，威严自生，令人不敢直视。\n\n  ## 功法/能力\n  **神通:** [丈六金身] - 佛门至高护法神通，施展时可化身万丈金身佛陀，万法不侵，力可降魔。\n  **伪仙器:** [紫金钵盂] - 佛门传承之宝，可镇压世间一切妖魔。\n\n  ## 宗门地位/事迹\n  **地位:** 西漠佛国公认的领袖，天下佛修的最高信仰。\n  **事迹:**\n    - 常年坐镇大雷音寺，以自身佛法镇压着寺下封印的无数上古大魔。\n    - 曾言：“魔高一尺，佛高一丈。贫僧在此，魔便永无出头之日。”",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.portrait.071783.webp",
-    "imageSize": {
-      "width": 1024,
-      "height": 1536
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.thumb.6f124e.webp",
-    "imageThumbSize": {
-      "width": 512,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.og.0075c2.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 768
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v49",
+    "character": {
+      "id": 65,
+      "name": "慧空",
+      "aliases": [
+        "大雷音寺之主",
+        "西漠佛国领袖",
+        "天下佛修最高信仰",
+        "坐镇大雷音寺",
+        "镇压上古大魔",
+        "魔高一尺佛高一丈"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：慧空",
+      "affiliation": "大雷音寺",
+      "affiliations": [
+        "大雷音寺"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "## 角色信息\n  **名称:** 慧空\n  **职位:** 大雷音寺之主\n  **境界:** 大乘后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位宝相庄严的老僧，身披金色袈裟，眉心一点金印。\n    - 面容慈悲，但双目开合间有金光流转，威严自生，令人不敢直视。\n\n  ## 功法/能力\n  **神通:** [丈六金身] - 佛门至高护法神通，施展时可化身万丈金身佛陀，万法不侵，力可降魔。\n  **伪仙器:** [紫金钵盂] - 佛门传承之宝，可镇压世间一切妖魔。\n\n  ## 宗门地位/事迹\n  **地位:** 西漠佛国公认的领袖，天下佛修的最高信仰。\n  **事迹:**\n    - 常年坐镇大雷音寺，以自身佛法镇压着寺下封印的无数上古大魔。\n    - 曾言：“魔高一尺，佛高一丈。贫僧在此，魔便永无出头之日。”",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.portrait.071783.webp",
+      "imageSize": {
+        "width": 1024,
+        "height": 1536
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.og.0075c2.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%A7%E7%A9%BA.thumb.6f124e.webp",
+      "imageThumbSize": {
+        "width": 512,
+        "height": 768
+      }
     }
   }
 }
