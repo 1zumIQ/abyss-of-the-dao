@@ -1,7 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, type ComponentProps } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type ComponentProps,
+  type FocusEvent,
+  type MouseEvent,
+  type TouchEvent,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import {
   prefetchFullModalRoute,
@@ -71,19 +79,19 @@ export function ChangelogCharacterLink({
       as={canonicalHref}
       prefetch={false}
       scroll={scroll}
-      onFocus={(event) => {
+      onFocus={(event: FocusEvent<HTMLAnchorElement>) => {
         prefetchRoute();
         onFocus?.(event);
       }}
-      onMouseEnter={(event) => {
+      onMouseEnter={(event: MouseEvent<HTMLAnchorElement>) => {
         prefetchRoute();
         onMouseEnter?.(event);
       }}
-      onTouchStart={(event) => {
+      onTouchStart={(event: TouchEvent<HTMLAnchorElement>) => {
         prefetchRoute();
         onTouchStart?.(event);
       }}
-      onClick={(event) => {
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 

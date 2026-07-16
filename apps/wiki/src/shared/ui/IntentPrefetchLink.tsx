@@ -1,7 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useState, type ComponentPropsWithoutRef } from 'react';
+import {
+  useCallback,
+  useState,
+  type ComponentPropsWithoutRef,
+  type FocusEvent,
+  type MouseEvent,
+  type TouchEvent,
+} from 'react';
 
 type IntentPrefetchLinkProps = Omit<ComponentPropsWithoutRef<typeof Link>, 'prefetch'>;
 
@@ -18,15 +25,15 @@ export function IntentPrefetchLink({
     <Link
       {...props}
       prefetch={shouldPrefetch ? null : false}
-      onFocus={(event) => {
+      onFocus={(event: FocusEvent<HTMLAnchorElement>) => {
         enablePrefetch();
         onFocus?.(event);
       }}
-      onMouseEnter={(event) => {
+      onMouseEnter={(event: MouseEvent<HTMLAnchorElement>) => {
         enablePrefetch();
         onMouseEnter?.(event);
       }}
-      onTouchStart={(event) => {
+      onTouchStart={(event: TouchEvent<HTMLAnchorElement>) => {
         enablePrefetch();
         onTouchStart?.(event);
       }}

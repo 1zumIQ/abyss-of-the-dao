@@ -256,6 +256,18 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('ignores hidden files and empty directories left by a source migration', () => {
+    usingProject({
+      'src/app/page.ts': 'export const page = true;\n',
+      'src/.DS_Store': 'local metadata\n',
+      'src/legacy/.DS_Store': 'local metadata\n',
+    }, (projectRoot) => {
+      fs.mkdirSync(path.join(projectRoot, 'src/empty/nested'), { recursive: true });
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues).toEqual([]);
+    });
+  });
+
   it('allows app-local composition and public entries but rejects app imports of unowned targets', () => {
     const appConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
