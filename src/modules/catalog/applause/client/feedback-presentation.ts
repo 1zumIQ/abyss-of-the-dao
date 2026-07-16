@@ -15,6 +15,14 @@ export type ApplauseFeedbackPresentation = {
     limit: number;
     remaining: number;
     state: ApplauseQuotaState;
+    character?: {
+      characterId: number;
+      limit: number;
+      remaining: number;
+      state: ApplauseQuotaState;
+    };
+    effectiveRemaining: number;
+    limitingDimension: 'account' | 'character';
   };
   revision: number;
 };

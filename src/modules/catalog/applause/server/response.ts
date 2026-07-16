@@ -1,6 +1,9 @@
 import 'server-only';
 
 import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_CHARACTER_QUOTA_POLICY,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
@@ -22,6 +25,10 @@ export type ApplauseSuccessCachePolicy = {
 };
 
 export type ApplauseQuotaResponseMetadata = {
+  characters: Array<{
+    characterId: number;
+    remaining: number;
+  }>;
   date: string;
   rateLimit: string;
   remaining: number;
@@ -46,13 +53,41 @@ export function getApplauseQuotaResponseMetadata(
     throw new Error('Invalid applause quota response metadata');
   }
   const remaining = Math.max(0, APPLAUSE_DAILY_QUOTA_THRESHOLD - appliedDelta);
+  const seenCharacterIds = new Set<number>();
+  const characters = snapshot.characters.map(({ characterId, appliedDelta: characterApplied }) => {
+    if (
+      !Number.isSafeInteger(characterId)
+      || characterId <= 0
+      || seenCharacterIds.has(characterId)
+      || !Number.isSafeInteger(characterApplied)
+      || characterApplied < 0
+      || characterApplied > APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED
+    ) {
+      throw new Error('Invalid applause character quota response metadata');
+    }
+    seenCharacterIds.add(characterId);
+    return {
+      characterId,
+      remaining: Math.max(
+        0,
+        APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD - characterApplied,
+      ),
+    };
+  });
   const resetAfterSeconds = Math.min(
     APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
     Math.max(1, Math.ceil(resetAfterMs / 1000)),
   );
   return {
+    characters,
     date: new Date(redisNowMs).toUTCString(),
-    rateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${resetAfterSeconds}`,
+    rateLimit: [
+      '"' + APPLAUSE_QUOTA_POLICY + '";r=' + remaining + ';t=' + resetAfterSeconds,
+      ...characters.map(({ characterId, remaining: characterRemaining }) => (
+        '"' + APPLAUSE_CHARACTER_QUOTA_POLICY + '";id=' + characterId
+          + ';r=' + characterRemaining + ';t=' + resetAfterSeconds
+      )),
+    ].join(', '),
     remaining,
     resetAfterSeconds,
   };

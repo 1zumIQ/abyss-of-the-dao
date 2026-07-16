@@ -51,7 +51,7 @@ describeProvider('Upstash applause repository provider contract', () => {
     'corrupt-limiter-source',
     'peer-later-deny-source',
     'soft-210-source',
-    'soft-399-source',
+    'batch-too-large-source',
     'quota-read-source',
     'account-corrupt-source',
     'account-wrongtype-source',
@@ -62,6 +62,10 @@ describeProvider('Upstash applause repository provider contract', () => {
     'concurrent-threshold-source-b',
     'concurrent-threshold-account',
     'soft-299-source',
+    'character-migration-source',
+    'character-soft-source',
+    'character-mixed-source',
+    'character-wrongtype-source',
   ];
   let redis: Redis;
   let keyspace: ApplauseStorageKeyspace;
@@ -89,6 +93,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       legacyGlobalLimitKey,
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
       ...sourceIdentifiers.map((source) => keyspace.accountDayLimit(source)),
+      ...sourceIdentifiers.map((source) => keyspace.accountCharacterDayLimit(source)),
     ];
     try {
       await redis.del(...keys);
@@ -188,24 +193,159 @@ describeProvider('Upstash applause repository provider contract', () => {
     const after = await redisTimeMs();
     expect(missing).toEqual({
       appliedDelta: 0,
+      characters: [],
       redisNowMs: expect.any(Number),
       resetAtMs: expect.any(Number),
     });
     expect(missing.redisNowMs).toBeGreaterThanOrEqual(before);
     expect(missing.redisNowMs).toBeLessThanOrEqual(after);
     expect(await redis.exists(accountKey)).toBe(0);
+    expect(await redis.exists(keyspace.accountCharacterDayLimit(identifier))).toBe(0);
 
     const day = await currentAccountDay();
     await redis.set(accountKey, [1, day.bucket, 27], { px: day.ttlMs });
     const ttlBefore = await redis.pttl(accountKey);
     await expect(store.readQuota(identifier)).resolves.toEqual({
       appliedDelta: 27,
+      characters: [],
       redisNowMs: expect.any(Number),
       resetAtMs: day.resetAtMs,
     });
     const ttlAfter = await redis.pttl(accountKey);
     expect(ttlAfter).toBeGreaterThan(0);
     expect(ttlAfter).toBeLessThanOrEqual(ttlBefore);
+  });
+
+  it('preserves the rollback-compatible account total while creating sparse character state', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[27];
+    const characterId = 9_000_027;
+    const accountKey = keyspace.accountDayLimit(identifier);
+    const characterKey = keyspace.accountCharacterDayLimit(identifier);
+    const day = await currentAccountDay();
+    await redis.set(accountKey, [1, day.bucket, 50], { px: day.ttlMs });
+
+    await expect(store.readQuota(identifier, characterId)).resolves.toEqual({
+      appliedDelta: 50,
+      characters: [{ characterId, appliedDelta: 0 }],
+      redisNowMs: expect.any(Number),
+      resetAtMs: day.resetAtMs,
+    });
+    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 50]);
+
+    await expect(store.apply([{ characterId, delta: 30 }], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      accountIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'applied',
+      quota: expect.objectContaining({
+        appliedDelta: 80,
+        characters: [{ characterId, appliedDelta: 30 }],
+      }),
+    }));
+    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 80]);
+    await expect(redis.get(characterKey)).resolves.toEqual([
+      1, day.bucket, [characterId, 30],
+    ]);
+  });
+
+  it('admits 79 + 100 for one character, then rejects the next batch', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[28];
+    const characterId = 9_000_028;
+    const accountKey = keyspace.accountDayLimit(identifier);
+    const characterKey = keyspace.accountCharacterDayLimit(identifier);
+    const day = await currentAccountDay();
+    await redis.set(accountKey, [1, day.bucket, 79], { px: day.ttlMs });
+    await redis.set(characterKey, [1, day.bucket, [characterId, 79]], { px: day.ttlMs });
+
+    await expect(store.apply([{ characterId, delta: 100 }], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      accountIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'applied',
+      quota: expect.objectContaining({
+        appliedDelta: 179,
+        characters: [{ characterId, appliedDelta: 179 }],
+      }),
+    }));
+    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 179]);
+    await expect(redis.get(characterKey)).resolves.toEqual([
+      1, day.bucket, [characterId, 179],
+    ]);
+
+    await expect(store.apply([{ characterId, delta: 1 }], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      accountIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'quota-rate-limited',
+      quota: expect.objectContaining({
+        appliedDelta: 179,
+        characters: [{ characterId, appliedDelta: 179 }],
+      }),
+    }));
+  });
+
+  it('rejects a mixed batch before any limiter or count mutation when one character is exhausted', async () => {
+    const store = repository();
+    const identifier = sourceIdentifiers[29];
+    const exhaustedCharacterId = 9_000_029;
+    const availableCharacterId = 9_000_030;
+    const accountKey = keyspace.accountDayLimit(identifier);
+    const characterKey = keyspace.accountCharacterDayLimit(identifier);
+    const sourceKey = keyspace.sourceLimit(identifier);
+    const day = await currentAccountDay();
+    await redis.set(
+      accountKey,
+      [1, day.bucket, 80],
+      { px: day.ttlMs },
+    );
+    await redis.set(
+      characterKey,
+      [1, day.bucket, [exhaustedCharacterId, 80]],
+      { px: day.ttlMs },
+    );
+    const globalBefore = await redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    );
+
+    await expect(store.apply([
+      { characterId: exhaustedCharacterId, delta: 1 },
+      { characterId: availableCharacterId, delta: 5 },
+    ], periods, {
+      sourceIdentifier: identifier,
+      sourceUnknown: false,
+      accountIdentifier: identifier,
+    })).resolves.toEqual(expect.objectContaining({
+      kind: 'quota-rate-limited',
+      quota: expect.objectContaining({
+        appliedDelta: 80,
+        characters: [
+          { characterId: exhaustedCharacterId, appliedDelta: 80 },
+          { characterId: availableCharacterId, appliedDelta: 0 },
+        ],
+      }),
+    }));
+    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 80]);
+    await expect(redis.get(characterKey)).resolves.toEqual([
+      1, day.bucket, [exhaustedCharacterId, 80],
+    ]);
+    await expect(redis.get(sourceKey)).resolves.toBeNull();
+    await expect(redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    )).resolves.toEqual(globalBefore);
+    await expect(store.readRankings([
+      exhaustedCharacterId,
+      availableCharacterId,
+    ], periods)).resolves.toEqual(new Map([
+      [exhaustedCharacterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+      [availableCharacterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
+    ]));
   });
 
   it('admits a whole 190 + 20 batch, then rejects the next batch without writes', async () => {
@@ -226,6 +366,9 @@ describeProvider('Upstash applause repository provider contract', () => {
       quota: expect.objectContaining({ appliedDelta: 210, resetAtMs: day.resetAtMs }),
     }));
     await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 210]);
+    await expect(redis.get(keyspace.accountCharacterDayLimit(identifier))).resolves.toEqual([
+      1, day.bucket, [characterId, 20],
+    ]);
     const sourceBefore = await redis.get(keyspace.sourceLimit(identifier));
     const globalBefore = await redis.hmget<Record<string, unknown>>(
       keyspace.counts,
@@ -237,7 +380,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       sourceUnknown: false,
       accountIdentifier: identifier,
     })).resolves.toEqual(expect.objectContaining({
-      kind: 'account-rate-limited',
+      kind: 'quota-rate-limited',
       quota: expect.objectContaining({ appliedDelta: 210, resetAtMs: day.resetAtMs }),
     }));
     await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
@@ -267,9 +410,12 @@ describeProvider('Upstash applause repository provider contract', () => {
       quota: expect.objectContaining({ appliedDelta: 299 }),
     }));
     await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 299]);
+    await expect(redis.get(keyspace.accountCharacterDayLimit(identifier))).resolves.toEqual([
+      1, day.bucket, [increments[0].characterId, 100],
+    ]);
   });
 
-  it('keeps accepting the legacy writer terminal state of 199 + 200 = 399', async () => {
+  it('rejects an internal batch above the current 100-delta contract', async () => {
     const store = repository();
     const identifier = sourceIdentifiers[16];
     const accountKey = keyspace.accountDayLimit(identifier);
@@ -284,11 +430,8 @@ describeProvider('Upstash applause repository provider contract', () => {
       sourceIdentifier: identifier,
       sourceUnknown: false,
       accountIdentifier: identifier,
-    })).resolves.toEqual(expect.objectContaining({
-      kind: 'applied',
-      quota: expect.objectContaining({ appliedDelta: 399 }),
-    }));
-    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 399]);
+    })).rejects.toBeInstanceOf(ApplauseStorageError);
+    await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 199]);
     const pttl = await redis.pttl(accountKey);
     expect(pttl).toBeGreaterThan(0);
     expect(pttl).toBeLessThanOrEqual(day.ttlMs);
@@ -315,10 +458,12 @@ describeProvider('Upstash applause repository provider contract', () => {
       }),
     ]);
     expect(results.map(({ kind }) => kind).sort()).toEqual([
-      'account-rate-limited',
       'applied',
+      'quota-rate-limited',
     ]);
     await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 200]);
+    await expect(redis.get(keyspace.accountCharacterDayLimit(accountIdentifier)))
+      .resolves.toEqual([1, day.bucket, [characterId, 1]]);
     await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
       [characterId, { day: 1, week: 1, month: 1, year: 1, total: 1 }],
     ]));
@@ -348,14 +493,18 @@ describeProvider('Upstash applause repository provider contract', () => {
       quota: expect.objectContaining({ appliedDelta: 2 }),
     }));
     await expect(redis.get(accountKey)).resolves.toEqual([1, day.bucket, 2]);
+    await expect(redis.get(keyspace.accountCharacterDayLimit(identifier))).resolves.toEqual([
+      1, day.bucket, [characterId, 2],
+    ]);
   });
 
-  it('fails closed for corrupt or WRONGTYPE account/source state before count writes', async () => {
+  it('fails closed for corrupt or WRONGTYPE account, character, or source state', async () => {
     const store = repository();
     const corruptIdentifier = sourceIdentifiers[18];
     const accountWrongType = sourceIdentifiers[19];
     const sourceWrongType = sourceIdentifiers[20];
-    const characterIds = [9_000_018, 9_000_019, 9_000_020];
+    const characterWrongType = sourceIdentifiers[30];
+    const characterIds = [9_000_018, 9_000_019, 9_000_020, 9_000_031];
     const day = await currentAccountDay();
 
     await redis.set(
@@ -376,6 +525,18 @@ describeProvider('Upstash applause repository provider contract', () => {
       sourceIdentifier: accountWrongType,
       sourceUnknown: false,
       accountIdentifier: accountWrongType,
+    })).rejects.toBeInstanceOf(ApplauseStorageError);
+
+    await redis.set(
+      keyspace.accountDayLimit(characterWrongType),
+      [1, day.bucket, 0],
+      { px: day.ttlMs },
+    );
+    await redis.hset(keyspace.accountCharacterDayLimit(characterWrongType), { wrong: 'type' });
+    await expect(store.apply([{ characterId: characterIds[3], delta: 1 }], periods, {
+      sourceIdentifier: characterWrongType,
+      sourceUnknown: false,
+      accountIdentifier: characterWrongType,
     })).rejects.toBeInstanceOf(ApplauseStorageError);
 
     const sourceKey = keyspace.sourceLimit(sourceWrongType);
@@ -835,6 +996,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       expect(evalsha).toHaveBeenCalledTimes(2);
       expect(evalCommand).toHaveBeenCalledTimes(1);
       expect(await redis.exists(keyspace.accountDayLimit(identifier))).toBe(0);
+      expect(await redis.exists(keyspace.accountCharacterDayLimit(identifier))).toBe(0);
     } finally {
       evalsha.mockRestore();
       evalCommand.mockRestore();
@@ -845,6 +1007,8 @@ describeProvider('Upstash applause repository provider contract', () => {
     const sourceIdentifier = sourceIdentifiers[5];
     const sourceKey = keyspace.sourceLimit(sourceIdentifier);
     const window24h = 86_400_000;
+    const increment = 100;
+    const sourceLimit = 5_000;
     const [seconds, microseconds] = await redis.time();
     const beforeMs = seconds * 1_000 + Math.floor(microseconds / 1_000);
     const bucket10s = Math.floor(beforeMs / 10_000);
@@ -864,9 +1028,9 @@ describeProvider('Upstash applause repository provider contract', () => {
       .createScript(APPLAUSE_WRITE_SCRIPT).execute(
       getApplauseWriteKeysFor(keyspace, sourceIdentifier, sourceIdentifier),
       [
-        '12', '200', '1000', '5000',
+        '12', '200', '1000', String(sourceLimit),
         periods.day, periods.week, periods.month, periods.year,
-        '9000005', '100', '9000006', '100',
+        '9000005', String(increment),
       ],
     );
     const [afterSeconds, afterMicroseconds] = await redis.time();
@@ -876,7 +1040,8 @@ describeProvider('Upstash applause repository provider contract', () => {
     if (!Array.isArray(result) || typeof result[1] !== 'number') {
       throw new Error('Expected source rate limit');
     }
-    const expectedRetryAt = (bucket24h + 1) * window24h + 3_456_000;
+    const expectedRetryOffset = Math.ceil((increment / sourceLimit) * window24h);
+    const expectedRetryAt = (bucket24h + 1) * window24h + expectedRetryOffset;
     const scriptNow = expectedRetryAt - result[1];
     expect(scriptNow).toBeGreaterThanOrEqual(beforeMs);
     expect(scriptNow).toBeLessThanOrEqual(afterMs);

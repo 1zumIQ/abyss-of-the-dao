@@ -9,6 +9,7 @@ import type {
   ApplauseWeeklyRankingSnapshot,
 } from './client-store-contract';
 import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
 } from '@/modules/catalog/applause/domain';
 import type { ApplauseQuotaSnapshot } from './quota';
@@ -32,6 +33,8 @@ const IDLE_QUOTA_SNAPSHOT: ApplauseQuotaSnapshot = Object.freeze({
   state: 'unknown',
   limit: APPLAUSE_DAILY_QUOTA_THRESHOLD,
   remaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  effectiveRemaining: APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  limitingDimension: 'account',
   pending: 0,
   inFlight: 0,
   hasLocalAuthority: false,
@@ -41,6 +44,7 @@ const UNAVAILABLE_QUOTA = Promise.resolve<ApplauseQuotaPrefetchResult>({ state: 
 
 export class InertApplauseStore implements ApplauseStorePort {
   private readonly characterSnapshots = new Map<number, ApplauseCharacterSnapshot>();
+  private readonly quotaSnapshots = new Map<number, ApplauseQuotaSnapshot>();
 
   getMonoNow = (): number => (
     typeof performance === 'undefined' ? Date.now() : performance.now()
@@ -67,6 +71,7 @@ export class InertApplauseStore implements ApplauseStorePort {
         characterId,
         optimisticDelta: 0,
         readState: 'idle',
+        quotaExhausted: false,
         writeDisabled: false,
         writeDisabledUntilMono: 0,
         periods: Object.freeze({}),
@@ -78,7 +83,28 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   getGlobalSnapshot = (): ApplauseGlobalSnapshot => IDLE_GLOBAL_SNAPSHOT;
 
-  getQuotaSnapshot = (): ApplauseQuotaSnapshot => IDLE_QUOTA_SNAPSHOT;
+  getQuotaSnapshot = (characterId?: number): ApplauseQuotaSnapshot => {
+    if (characterId === undefined) return IDLE_QUOTA_SNAPSHOT;
+    let snapshot = this.quotaSnapshots.get(characterId);
+    if (!snapshot) {
+      snapshot = Object.freeze({
+        ...IDLE_QUOTA_SNAPSHOT,
+        character: Object.freeze({
+          characterId,
+          state: 'unknown',
+          limit: APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+          remaining: APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+          pending: 0,
+          inFlight: 0,
+          hasLocalAuthority: false,
+        }),
+        effectiveRemaining: APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+        limitingDimension: 'character',
+      });
+      this.quotaSnapshots.set(characterId, snapshot);
+    }
+    return snapshot;
+  };
 
   registerWeeklyConsumer = (): (() => void) => NOOP;
 
@@ -96,7 +122,7 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   bindAuthSession = (): void => undefined;
 
-  prefetchQuota = (): Promise<ApplauseQuotaPrefetchResult> => UNAVAILABLE_QUOTA;
+  prefetchQuota = (_characterId?: number): Promise<ApplauseQuotaPrefetchResult> => UNAVAILABLE_QUOTA;
 
   applaud = (): boolean => false;
 

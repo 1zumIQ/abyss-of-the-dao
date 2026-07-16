@@ -1,31 +1,32 @@
 # 人物点赞与热度统计规格
 
-状态：2026-07-13 Discord 账户额度与长按连续点赞合并规格。认证、Cookie、OAuth2、Storage Access API 与嵌入授权以 [`docs/architecture/discord-auth-spec.md`](./discord-auth-spec.md) 为准。
+状态：2026-07-16 Discord 账户总额度、角色子额度与长按连续点赞合并规格。认证、Cookie、OAuth2、Storage Access API 与嵌入授权以 [`docs/architecture/discord-auth-spec.md`](./discord-auth-spec.md) 为准。
 
 ## 1. 产品目标
 
 - 人物卡片、站内人物 Modal、独立人物页和人物 embed 均可重复点赞。
 - 已登录用户可短按增加 `1`，也可长按连续增加；两者共享同一永久计数、账户额度与服务端写入契约。
 - 未登录用户可以浏览所有公开计数、周榜和完整榜单；点赞写入和额度读取必须使用有效 Discord 会话。
-- 每个 Discord 账户在每个部署环境拥有独立的北京时间自然日点赞入场额度。
-- 只保存每个人物的聚合计数和临时限流状态，不保存账户到人物的点赞历史。
-- 保持现有低延迟乐观交互；普通短按最多 `3s` 合批，连续长按按单批 `100` 顺序刷批；公开榜单缓存与分层防滥用设计不变。
+- 每个 Discord 账户在每个部署环境拥有独立的北京时间自然日总额度，并为每个角色拥有独立的当日子额度。
+- 只保存每个人物的公开聚合计数，以及到北京时间零点失效的账户总量/角色子额度聚合状态；不保存单次点赞事件、时间戳或长期个人点赞历史。
+- 保持现有低延迟乐观交互；普通短按最多 `3s` 跨角色合批，连续长按与 quota 降级批次固定为单角色；公开榜单缓存与分层防滥用设计不变。
 
 本文中的“点赞”和代码中的 `applause` 指同一计数能力。
 
-## 2. 账户自然日额度
+## 2. 账户与角色自然日额度
 
 ### 2.1 入场语义
 
-- 触发阈值固定为 `200`，时区固定为 `Asia/Shanghai`。
-- 同一账户对全站全部人物共享一个自然日用量，不按人物、浏览器或标签页拆分。
-- 每个 POST 批次在服务端执行时，如果已有成功增量 `< 200`，整个合法批次入场；如果已有成功增量 `>= 200`，整个批次拒绝。
-- 不切割已经入场的批次。因此 `190 + 20 → 210` 与 `199 + 100 → 299` 合法；达到或越过阈值后的下一批才拒绝。
-- 当前 writer 单批总增量最多 `100`，所以新写入的自然日合法最大终态为 `299`。滚动期间旧 writer 已合法持久化的 `300..399` 继续可读并只走额度耗尽拒绝；`400` 或更大的持久值视为损坏并 fail closed。
-- 只有人物聚合计数与账户日状态在同一个 Lua 原子写入中成功时才消费额度。无效请求、未知人物、来源/全站拒绝、账户日拒绝或存储失败都不消费。
+- 总额度触发阈值固定为 `200`，单角色子额度触发阈值固定为 `80`，时区统一为 `Asia/Shanghai`。
+- 同一账户对全站全部人物共享总额度；角色子额度按 `账户 × characterId × 北京自然日` 独立累计，不按浏览器或标签页拆分。
+- 每个 POST 批次在服务端执行时，只有账户已有成功总增量 `< 200`，且批次内每个角色已有成功增量都 `< 80`，整个合法批次才入场。
+- 任一额度在批次执行前已达到门槛时，整个 POST 拒绝。混合角色批次不做部分成功，客户端回滚整批。
+- 不切割已经入场的批次。因此总额度 `190 + 20 → 210`、`199 + 100 → 299` 合法；角色子额度 `70 + 20 → 90`、`79 + 100 → 179` 也合法。达到或越过对应门槛后的下一批才拒绝。
+- 当前 writer 单批总增量和单角色增量最多 `100`，所以总额度合法最大终态为 `299`，单角色子额度合法最大终态为 `179`。滚动期间旧 writer 已合法持久化的总额度 `300..399` 继续可读并只走额度耗尽拒绝；总额度 `400+` 或角色额度 `180+` 视为损坏并 fail closed。
+- 只有人物聚合计数、账户总额度与批次内全部角色子额度在同一个 Lua 原子写入中成功时才消费。无效请求、未知人物、来源/全站拒绝、任一额度拒绝或存储失败都不消费。
 - 北京时间零点立即进入新逻辑 bucket。时间、reset 与 TTL 全部来自同一次 Redis `TIME`，不使用 Function 墙钟。
 
-这是降低请求成本并允许客户端合批的软入场门槛，不是把一次成功批次裁剪到 `200` 的硬配额。UI 不解释该内部批次细节。
+两种额度都是降低请求成本并允许客户端合批的软入场门槛，不是把一次成功批次裁剪到 `200` 或 `80` 的硬配额。UI 不解释批次穿透细节，只展示可操作的剩余量。
 
 ### 2.2 账户 identifier
 
@@ -38,14 +39,15 @@
 ### 2.3 点赞输入与连续手势
 
 - 离散 click、touch 或键盘激活永久增加 `1`；没有取消、减一或“已点赞”状态。
-- 所有现有点赞入口支持 primary mouse/touch/pen 以及 `Space / Enter` 长按。按住 `400ms` 时立即生成第 `1` 次，之后按单调时钟每 `40ms` 生成一次，即 `25 次/秒`，单个手势最多生成 `200`。
+- 所有现有点赞入口支持 primary mouse/touch/pen 以及 `Space / Enter` 长按。按住 `400ms` 时立即生成第 `1` 次，之后按单调时钟每 `40ms` 生成一次，即 `25 次/秒`。
+- 单个手势上限为 `min(账户今日剩余, 当前角色今日剩余)`，因此全新自然日对单个角色最多本地生成 `80`；已有用量会继续缩小该值。
 - `399ms` 内释放仍是一次短按。识别前移动、滚动、离开按钮或取消手势时不增加；系统 key repeat、尾随 click、pointer capture 漂移、blur、hidden 与 pagehide 不得重复或后台补增量。
 - 只有有效 Discord 会话可以开始短按或长按写入。首次用户激活必须先保留 Storage Access 所需的瞬时激活并完成懒会话检查；未登录时丢弃原手势并打开轻量登录 Dialog，发现既有 embed 登录时原激活最多继续一次。
-- pointer/key down 时预取当前账户 quota。quota pending 时可以本地乐观滚动，但首批不上网；预取失败只放行一个最多 `100` 的批次，并等待该 POST 的权威 `RateLimit` 决定是否继续。
+- pointer/key down 时按需预取当前账户总 quota 与当前角色 quota。quota pending 时可以本地乐观滚动，但首批不上网；预取失败只放行一个单角色、最多 `80` 的批次，并等待该 POST 的权威 `RateLimit`，缺少角色额度元数据时不释放后续增量。
 
 ## 3. API
 
-API 前缀固定为 `/api/v1`。所有 Route Handler 使用 Node.js runtime、动态执行，并拒绝未声明的 query 参数。
+API 前缀固定为 `/api/v1`。所有 Route Handler 使用 Node.js runtime、动态执行，并拒绝未声明的 query 参数；quota 路由只额外接受一个可选的 `characterId`。
 
 ### 3.0 公开人物登记表
 
@@ -133,7 +135,7 @@ type ApplauseErrorResponse = {
 - `405 METHOD_NOT_ALLOWED`：方法不支持。
 - `413 PAYLOAD_TOO_LARGE`：有界读取超限。
 - `415 UNSUPPORTED_MEDIA_TYPE`：不是 JSON。
-- `429 RATE_LIMITED`：HMAC IP 来源滑动限制，或账户日已达到入场阈值。
+- `429 RATE_LIMITED`：HMAC IP 来源滑动限制，或账户总额度/任一角色子额度已达到入场阈值。
 - `503 SERVICE_UNAVAILABLE`：配置、Redis、损坏状态、全站熔断或内部安全失败。
 
 服务端和客户端都不自动重试 POST。
@@ -141,8 +143,9 @@ type ApplauseErrorResponse = {
 ### 3.2 `GET|HEAD /api/v1/characters/applause/quota`
 
 - 要求有效 Discord 会话；未认证返回 `401`。
-- 不接受 query，不读取人物 counts，不消费来源或账户额度。
-- 使用一次只读 Lua `TIME + GET account-day`，不得创建、续期或修改任何 key。
+- bare URL 不接受其他 query；可选 `characterId=<active numeric id>` 用于读取一个角色子额度，重复、空值、未知角色或额外参数返回 `400 INVALID_REQUEST`。
+- 不读取人物 counts，不消费来源、账户总额度或角色子额度。
+- 使用一次只读 Lua：始终执行 `TIME + GET account-day`，仅 scoped URL 额外 `GET account-character-day`。bare URL 只返回总额度，带 `characterId` 时同时返回该角色子额度；两种读取都不得创建、续期或修改 key。
 - 成功固定 `204`，没有 body 或 `Content-Type`。
 - 固定响应头：
 
@@ -153,7 +156,15 @@ Vercel-CDN-Cache-Control: no-store
 RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 ```
 
-`r = max(0, 200 - appliedDelta)`，单位是还可用于批次入场的成功点赞增量提示，不是通用请求数或当前批次的硬上限。合法整批可以从 `< 200` 越过 `r`；当前 writer 最高到 `299`，旧 writer 的 `300..399` 只做滚动兼容读取。`t` 指向下一个北京时间零点。服务端不发送 `RateLimit-Policy`、`pk`、identifier 或 quota JSON。
+带 `characterId` 时：
+
+```text
+RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<characterId>;r=<0..80>;t=<1..86400>
+```
+
+`r` 是还可用于批次入场的成功点赞增量提示，不是通用请求数或当前批次的硬上限。合法整批可以越过 `r`：总额度当前 writer 最高到 `299`，角色子额度最高到 `179`。两种 `t` 都指向同一个北京时间零点。服务端不发送 `RateLimit-Policy`、`pk`、identifier 或 quota JSON。
+
+POST exact `200` 返回账户总额度 item，并为请求中的每个角色返回一个带 `id` 的角色子额度 item。额度 `429` 同样返回可用于判断实际阻断维度的 quota items；来源短期 `429` 不承诺 `RateLimit`。
 
 ### 3.3 公开榜单
 
@@ -198,25 +209,28 @@ _:rl:global:v1:deltas
 ```text
 applause:v2:{environment}:rl:source:{sourceIdentifier}
 applause:v2:{environment}:rl:account-day:v1:{accountIdentifier}
+applause:v2:{environment}:rl:account-character-day:v1:{accountIdentifier}
 ```
 
 - source key 保存 HMAC IP 的滑动窗口状态，不保存账户或人物。
-- account-day key 保存 schema version、北京时间 day bucket 和成功总增量，不保存原始 Discord ID、profile、人物或请求。
-- 当前 writer 只会把 account-day 写到 `0..299`；严格解码仍接受旧 writer 已合法写入的 `300..399`，但任何 `>=200` 值都只能拒绝新批次，`400+` fail closed。
-- account-day TTL 覆盖当前自然日并带短安全余量；旧日 key 即使暂未物理删除也逻辑为零。
+- account-day 继续使用旧 writer/reader 已支持的内部 schema `v1`，只保存北京时间 day bucket 与成功总增量。新 writer 不改写该 schema，因此部署回滚不会把活跃账户变成不可读状态。
+- account-character-day 使用独立内部 schema `v1`，保存同一 day bucket 与稀疏的 `characterId → 当日成功增量` 聚合。旧 writer 会忽略该 key，新 writer 在同一个 Lua 内与 account-day 原子更新。
+- 部署切换或回滚期间，旧 writer 产生的增量仍进入账户总额度，但不会进入角色稀疏聚合；重新切回新 writer 后角色子额度可能少计这部分旧写入。下一个北京时间零点两个 key 同时进入新自然日后恢复完整语义。
+- 当前 writer 只会把总额度写到 `0..299`、角色子额度写到 `0..179`；严格解码仍接受旧 writer 已合法写入的总额度 `300..399`，但任何达到门槛的值都只能拒绝新批次，越过终态上界则 fail closed。
+- account-day 与 account-character-day TTL 都覆盖当前自然日并带短安全余量；旧日 key 即使暂未物理删除也逻辑为零。
 - 旧 `rl:fingerprint-day:v1:*` key 不再读取或写入，按既有 TTL 自然过期；不迁移、不扫描、不主动删除。
 
 ### 4.3 原子写入顺序
 
 POST 只执行一次逻辑原子 Lua：
 
-1. Redis `TIME` 与账户日状态严格解码。
-2. 账户日入场判断；已达阈值立即拒绝。
+1. Redis `TIME` 与独立的账户总额度/角色稀疏日状态严格解码，并验证角色聚合总和不超过账户总量。
+2. 账户总额度与批次内全部角色子额度入场判断；任一已达阈值立即整批拒绝。
 3. 来源请求/增量滑动窗口检查。
 4. counts 与全站 limiter 字段预检。
 5. 全站请求/增量熔断检查。
-6. 提交 source、account-day 与人物五项聚合计数。
-7. 返回人物权威计数和同一裁决的 quota 元数据。
+6. 提交 source、account-day 总量、account-character-day 稀疏聚合与人物五项公开聚合计数。
+7. 返回人物权威计数和同一裁决的账户/角色 quota 元数据。
 
 任一状态损坏、脚本异常或超时都零部分写入并 fail closed。不得在额度裁决与人物计数之间插入第二个 Redis 操作。
 
@@ -227,24 +241,24 @@ POST 只执行一次逻辑原子 Lua：
 - 全站请求与增量 limiter 保留为成本熔断器，明确超限返回 `503`。
 - Redis 操作统一使用 `2s` deadline，故障时实例熔断 `30s` 并只允许恢复探针。
 - 每批 POST warm 路径只有一个外部 `EVALSHA` REST request；只有明确 `NOSCRIPT` 才增加一次 `EVAL`。
-- 普通短按按 `1s` idle、最多 `3s` maximum 合批；长按暂停 maximum timer，在每满 `100`、手势停止、自动完成或页面生命周期边界立即刷批。全局始终最多一个在途 POST，完整 `200` 手势通常形成两个顺序批次。
-- quota warm 路径只有一个只读脚本 request；Settings 与点赞共享同一 page session 去重结果，不轮询。
-- 账户日拒绝、来源拒绝和全站拒绝使用用途分离的有界实例缓存；每类最多 `2048` 项。账户拒绝缓存只保存 HMAC identifier 与非识别性 quota/reset 时间锚点，到北京时间零点失效。
+- 普通短按按 `1s` idle、最多 `3s` maximum 跨角色合批；长按与 quota fallback 始终为单角色，手势停止、自动完成、达到有效剩余量或页面生命周期边界时立即刷批。全局始终最多一个在途 POST。
+- bare quota 与按角色 quota 都只有一个只读脚本 request；Settings 复用总额度 authority，人物交互按 `账户 × characterId × page session × day` 去重，不轮询。
+- 来源拒绝和全站拒绝继续使用用途分离的有界实例缓存。总额度或角色子额度拒绝不做实例级短路缓存：每次都由 Lua 返回本批请求涉及的完整额度快照，确保 `RateLimit` 同时包含账户项与全部请求角色项，且不会因其他角色后续写入而返回过时子额度。
 
 ## 6. `RateLimit` 与客户端额度
 
-- policy identifier 固定为 `"applause-day"`，语法保持现有 IETF draft-11 解析契约。
-- `RateLimit` 只出现在 quota `204`、POST exact `200` 和账户日 `429`。
+- 总额度 policy identifier 固定为 `"applause-day"`，角色子额度 policy identifier 固定为 `"applause-character-day"`，语法保持现有 IETF draft-11 解析契约。
+- `RateLimit` 只出现在 quota `204`、POST exact `200` 和额度 `429`。
 - 来源短期 `429`、其他错误、公开榜单与 WAF 响应不承诺该头。
-- 账户日 `429` 同时返回 `Retry-After`，它和 `RateLimit t` 指向同一个北京时间零点。
-- 客户端只展示 label“赞数”和剩余数字，辅助说明“每天 0 点（北京时间）刷新”；不展示账户 identifier、已用人物或软入场解释。
+- 额度 `429` 同时返回 `Retry-After`，它和所有 `RateLimit t` 指向同一个北京时间零点。
+- Settings 只展示账户总额度。人物反馈使用双层同心圆：金色外圆表示账户总额度，玉绿色内圆表示当前角色子额度；中央数字显示两者最小值，并使用实际约束圆环的颜色，相等时内圆优先。
 
 额度客户端状态必须绑定认证会话的随机 `sessionKey`：
 
-- `sessionStorage` schema 版本升级，记录中包含 `sessionKey`、day/reset marker 与可选本地权威快照。
+- `sessionStorage` schema 版本升级，记录中包含 `sessionKey`、day/reset marker、可选账户总额度 authority，以及只针对已触达角色的稀疏 authority。
 - 新登录、退出或账户切换时，不匹配的额度快照、pending、inFlight 与长按会话立即清除。
-- 首次已认证的 primary pointer down、首次非 repeat `Space / Enter` keydown 或程序化 click 兜底时才 GET；同一 page session 同一账户同一自然日最多一次。取消按压不撤销 marker，刷新可复用合法 marker。
-- quota-only BroadcastChannel 不包含 sessionKey、Discord ID、人物、点击、pending、IP、JA4 或 HMAC；认证变化广播只触发重新拉取 session。
+- 首次已认证的 primary pointer down、首次非 repeat `Space / Enter` keydown 或程序化 click 兜底时才按需 GET。总额度同一 page session 同一账户同一自然日最多一次；角色子额度同一角色最多一次。取消按压不撤销 marker，刷新可复用合法 marker。
+- quota-only BroadcastChannel 不包含 sessionKey、Discord ID、点击事件、pending、IP、JA4 或 HMAC；允许同步已触达角色的 `characterId`、剩余量与 reset，不广播完整角色清单。认证变化广播只触发重新拉取 session。
 - 广播额度只是内存 hint，不能让一个尚未验证本地会话/额度的标签页硬禁用首击。
 - reset 后同步清理额度状态，人物聚合计数不重置。
 
@@ -252,16 +266,18 @@ POST 只执行一次逻辑原子 Lua：
 
 1. 用户 pointer/key down 或 click 激活点赞；Auth Provider 先懒检查会话，按钮标记 busy，未认证时计数不变。
 2. 未登录则打开轻量登录 Dialog 并丢弃原手势；embed 可在同一次用户激活内请求 Storage Access，发现既有登录时绑定会话并最多继续一次短按。
-3. 已登录的 pointer/key down 同时建立按压意图并预取 quota；`399ms` 内释放提交一个短按，`400ms` 起进入连续状态。
+3. 已登录的 pointer/key down 同时建立按压意图并按需预取账户总 quota 与当前角色 quota；`399ms` 内释放提交一个短按，`400ms` 起进入连续状态。
 4. 短按立即写入 pending。长按按单调时钟生成本地 held 增量，quota pending 时不释放首批到网络。
-5. quota 返回权威剩余量时只缩小本手势上限；预取失败只释放一个最多 `100` 的 fallback 批次。广播 hint 不能扩大或替代当前账户的本地权威。
-6. 普通短按按 `1s` idle、最多 `3s` 合批；长按每满 `100` 或停止时把 held 移入 pending 并立即请求 drain。
-7. 全局最多一个在途 POST；后续长按批次必须等待前一批 exact `200` 和权威 `RateLimit` 后才能释放。
-8. exact `200` 用服务端人物计数和 `RateLimit` 校准；长按全部批次 settle 后才启动反馈 Popover 的 `1.5s` 自动关闭。
+5. quota 返回权威剩余量时，把本手势上限缩小到 `min(账户剩余, 当前角色剩余)`；预取失败只释放一个单角色、最多 `80` 的 fallback 批次。广播 hint 不能扩大或替代当前账户的本地权威。
+6. 普通短按按 `1s` idle、最多 `3s` 跨角色合批；长按 held 只属于当前角色，在停止、达到有效剩余量或页面生命周期边界时立即请求 drain。
+7. 全局最多一个在途 POST；fallback 后必须等待前一批 exact `200` 和包含角色 policy 的权威 `RateLimit`，缺少角色 authority 时不释放后续增量。
+8. exact `200` 用服务端人物计数和双维度 `RateLimit` 校准；正常点赞在全部批次 settle 后启动反馈 Popover 的 `1.5s` 自动关闭。
 9. 普通失败回滚该批次；`401` 还清空后续 pending、held 与长按会话，解绑额度并打开“登录已过期”轻量 Dialog。
 10. 不自动重试、不保证不确定网络失败的补偿写入。
 
-最终成功 POST 返回 `r=0` 时，该批成功保留，但响应期间新增且尚未发送的 pending 必须丢弃。quota GET 在首批 POST 发出前返回权威 `r=0` 时取消未发送增量并禁用到 reset。
+任一维度最终返回 `r=0` 时，该批成功保留，但对应范围内尚未发送的 pending 必须丢弃：总额度为零清理全部角色，角色子额度为零只清理该角色。quota GET 在首批 POST 发出前返回权威 `r=0` 时同样取消对应未发送增量。
+
+总额度或角色子额度归零后，按钮仍可聚焦并打开只读反馈，但不生成增量、不启动长按。该额度查看模式不自动关闭，由外部点击、`Escape`、角色切换或页面上下文变化关闭；真正的服务故障/短期限流仍可使用原生 `disabled`。
 
 ## 8. 排行榜缓存
 
@@ -288,15 +304,15 @@ POST 只执行一次逻辑原子 Lua：
 ## 10. 日志与隐私
 
 - 不记录成功榜单读取、quota、点赞、登录或退出。
-- 不记录人物、delta、原始 IP、JA4、Discord ID、profile、account/source HMAC、Cookie、请求体或完整 URL/query。
+- 不记录人物、delta、原始 IP、JA4、Discord ID、profile、account/source HMAC、Cookie、请求体或完整 URL/query。角色子额度只存在于当日 Redis 聚合、当前会话的已触达角色缓存及同源 quota hint，不进入日志或 Analytics。
 - 应用 `429` 只允许固定低比例无身份采样；`503` 使用固定错误分类和实例内去重，不包含原始 Error。
 - Vercel Firewall 和 Redis provider 仍按各自服务策略处理网络元数据；本功能不新增 Log Drain、Analytics、队列或事件副本。
-- 人物聚合 counts 是永久产品数据；source 与 account-day 是有 TTL 的伪名化防滥用状态。
+- 人物聚合 counts 是永久产品数据；source、account-day 与 account-character-day 都是有 TTL 的伪名化防滥用状态。
 
 ## 11. 发布边界
 
 - 现有人物聚合计数、counts key、source limiter、榜单 cache key 与 standalone-global retirement sentinel 保持不变。
-- 切换后所有 Discord 账户从新的 account-day namespace 获得新额度；旧指纹日 key 自然过期。
+- account-day Redis key namespace 与内部 schema `v1` 保持不变；角色子额度使用新的 account-character-day `v1` key。旧部署可继续读取/写入账户总额度并忽略新 key，旧指纹日 key 继续自然过期。
 - 不迁移、重算或删除既有人物计数。
 - 只有运行本规格代码的新部署保证登录与账户额度。仍可访问且仍持有 Redis 凭证的旧 Deployment URL 可能继续匿名写入；这是明确接受的限制。
 - 本地实现不等于获得 Redis、WAF、Preview 或 Production 变更授权。远端变更继续遵循运维文档中的 dry-run、回读与独立发布授权。
@@ -307,9 +323,10 @@ POST 只执行一次逻辑原子 Lua：
 
 - 未登录/过期 session 的 quota GET/HEAD 与 POST 为 `401`，不访问额度/写入 Redis；公开榜单仍为 `200`。
 - 同一账户跨浏览器 context 共享服务端额度，不同账户和不同环境隔离。
-- `0+100→100`、`190+20→210`、`199+100→299` 成功，随后批次 `429`；旧 writer 的 `300..399` 可读但拒绝新批，`400+` 状态为 `503`。
-- quota 只读零写入；POST 人物 counts、source 与 account-day 原子一致。
-- source/account-day WRONGTYPE、损坏 counts、脚本超时和 Redis 故障零部分写入。
+- 总额度 `0+100→100`、`190+20→210`、`199+100→299` 成功，随后批次 `429`；旧 writer 的 `300..399` 可读但拒绝新批，`400+` 状态为 `503`。
+- 角色子额度 `0+80→80`、`70+20→90`、`79+100→179` 成功，随后批次 `429`；`180+` 状态 fail closed。混合批次任一角色已达 `80` 时整批拒绝且零部分写入。
+- bare/scoped quota 都只读零写入；POST 人物 counts、source、账户总额度与全部角色子额度原子一致。
+- source/account-day/account-character-day WRONGTYPE、损坏 counts、脚本超时和 Redis 故障零部分写入。
 - 原始 Discord ID 只参与服务端 HMAC，不出现在 key、响应或日志。
 
 ### 客户端
@@ -318,18 +335,20 @@ POST 只执行一次逻辑原子 Lua：
 - 未登录的原点击不重放；Storage Access 发现既有登录时原点击只执行一次。
 - `401` 回滚、清 pending、显示“登录已过期”、无重试。
 - account/sessionKey 切换不能继承旧账户 exhausted 或 remaining 状态。
-- Settings、短按与长按共享额度请求；同账户同 page session 不重复 quota GET。
-- `399ms` 短按为 `+1`，`400ms` 立即进入连续状态，之后固定 `25 次/秒` 且最多 `200`；primary pointer、`Space / Enter`、取消、尾随 click、timer 漂移和页面生命周期边界均不重复。
-- quota pending、权威 `r=50`、预取失败 fallback、两个顺序 `100` 批次、首批失败/缺头、账户切换和 POST `401` 都必须停止或裁剪长按且不发送未获授权的后半批。
+- Settings 共享账户总额度请求；每个已触达角色在同账户同 page session 只发一次 scoped quota GET。
+- `399ms` 短按为 `+1`，`400ms` 立即进入连续状态，之后固定 `25 次/秒`，并在 `min(账户剩余, 角色剩余)` 处停止；primary pointer、`Space / Enter`、取消、尾随 click、timer 漂移和页面生命周期边界均不重复。
+- quota pending、账户或角色 authority 缩小、预取失败单个 `80` fallback、首批失败/缺角色头、账户切换和 POST `401` 都必须停止或裁剪长按且不发送未获授权的后续批次。
+- 账户总额度或角色子额度为零时仍可打开双环额度查看模式，但不产生增量；外部点击、`Escape` 或上下文变化可关闭，模式本身不自动关闭。
+- 双环外金内玉，中央显示两者最小值并跟随约束圆环颜色，相等时角色内圆优先；屏幕阅读器同时获得两种剩余量。
 - reset、刷新、BFCache、复制标签页、BroadcastChannel 不会跨账户泄漏或错误禁用。
 - Gallery、站内 Modal、独立人物页和人物 embed 行为一致；Lore embed 无点赞。
 - weekly 挂载读取后同周复用且没有按年龄定时请求；热度排序强刷、可见表面跨周单次刷新、隐藏跨周延迟刷新均不放大为轮询。
 - 人物 embed 预热 iframe 只因首次挂载读取一次 weekly；真正打开时不因激活消息重复读取。
 - full 在每次打开热度统计时读取一次、保持打开时不轮询；成功 full 会更新 weekly 排名但不会丢失同周 featured Top。
-- 多标签页独立读取且不广播人物/榜单数据；本功能不建立 SSE 或 WebSocket 连接。
+- 多标签页不广播人物公开计数或榜单数据；quota channel 只同步账户总额度和已触达角色的 `characterId`/remaining/reset。本功能不建立 SSE 或 WebSocket 连接。
 
 ### 回归
 
-- 周榜、完整榜单、featured Top、服务端 15 秒传播预算、按需客户端读取、普通短按合批、长按单批 `100`、反馈圆环和响应 schema 保持兼容。
+- 周榜、完整榜单、featured Top、服务端 15 秒传播预算、按需客户端读取、普通短按合批和 POST body schema 保持兼容；反馈圆环升级为双同心圆，长按/fallback 收敛为单角色最多 `80`。
 - 桌面和移动端布局、键盘焦点、Dialog 关闭、忙碌/禁用状态与 reduced motion 均可用。
 - 官方 widget 的 iframe sandbox、Storage Access、popup 和精确 postMessage 校验通过真实 SillyTavern fixture 验证。

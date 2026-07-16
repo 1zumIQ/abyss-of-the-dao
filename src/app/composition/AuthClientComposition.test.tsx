@@ -90,6 +90,8 @@ class QuotaProbeStore extends InertApplauseStore {
     pending: 0,
     inFlight: 0,
     hasLocalAuthority: false,
+    effectiveRemaining: 200,
+    limitingDimension: 'account',
   };
 
   private readonly quotaListeners = new Set<() => void>();

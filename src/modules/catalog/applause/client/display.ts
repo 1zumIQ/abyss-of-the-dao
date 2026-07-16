@@ -66,11 +66,22 @@ export function formatApplauseAnnouncement(
   } else {
     message = '点赞数正在读取';
   }
-  if (quota?.state === 'exhausted') return `${message}，今日额度已用尽`;
-  if (quota?.state === 'authoritative') {
-    return `${message}，今日剩余 ${formatFullApplauseCount(quota.remaining)} 次`;
+  if (!quota) return message;
+
+  const quotaMessages: string[] = [];
+  if (quota.state === 'exhausted') {
+    quotaMessages.push('账户今日额度已用尽');
+  } else if (quota.state === 'authoritative') {
+    quotaMessages.push(`账户今日剩余 ${formatFullApplauseCount(quota.remaining)} 次`);
   }
-  return message;
+  if (quota.character?.state === 'exhausted') {
+    quotaMessages.push('当前角色今日额度已用尽');
+  } else if (quota.character?.state === 'authoritative') {
+    quotaMessages.push(
+      `当前角色今日剩余 ${formatFullApplauseCount(quota.character.remaining)} 次`,
+    );
+  }
+  return quotaMessages.length > 0 ? `${message}，${quotaMessages.join('，')}` : message;
 }
 
 export function applauseDisplayEquals(left: ApplauseDisplayValue, right: ApplauseDisplayValue): boolean {

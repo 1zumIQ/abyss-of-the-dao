@@ -1,4 +1,5 @@
 import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_FEATURED_TOP_HEADER,
@@ -29,13 +30,17 @@ import { rankApplauseCounts, rankApplauseDimension } from '@/modules/catalog/app
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
   APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS,
   APPLAUSE_QUOTA_STORAGE_KEY,
+  characterQuotaAuthorityToValue,
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
-  parseApplauseQuotaHeaders,
+  parseApplauseQuotaAuthorities,
   parseApplauseQuotaSessionRecord,
   quotaAuthorityToValue,
+  type ApplauseCharacterQuotaAuthority,
   type ApplauseQuotaAuthority,
+  type ApplauseQuotaAuthorities,
   type ApplauseQuotaBroadcastMessage,
   type ApplauseQuotaSessionRecord,
   type ApplauseQuotaSnapshot,
@@ -131,6 +136,11 @@ type LongPressSessionState = ApplauseLongPressSession & {
   committed: number;
   quotaGate: 'pending' | 'fallback' | 'released';
   ended: boolean;
+};
+
+type SingleCharacterBatch = {
+  characterId: number;
+  delta: number;
 };
 
 type QuotaRequestMarker = ApplauseQuotaSessionRecord['request'];
@@ -342,6 +352,7 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly characterSnapshotCache = new Map<number, ApplauseCharacterSnapshot>();
   private globalSnapshotCache?: ApplauseGlobalSnapshot;
   private quotaSnapshotCache?: ApplauseQuotaSnapshot;
+  private readonly characterQuotaSnapshotCache = new Map<number, ApplauseQuotaSnapshot>();
   private weeklyRankingSnapshot: ApplauseWeeklyRankingSnapshot = {
     state: 'idle',
     refreshing: false,
@@ -362,6 +373,7 @@ export class ApplauseStore implements ApplauseStorePort {
   private firstPendingMono?: number;
   private lastClickMono?: number;
   private cursorAfterId?: number;
+  private singleCharacterBatch?: SingleCharacterBatch;
   private longPressSequence = 0;
   private activeLongPressId?: number;
   private readonly longPressSessions = new Map<number, LongPressSessionState>();
@@ -385,6 +397,10 @@ export class ApplauseStore implements ApplauseStorePort {
   private localQuota?: ApplauseQuotaAuthority;
   private localQuotaFresh = false;
   private broadcastQuota?: ApplauseQuotaAuthority;
+  private readonly characterQuotaRequests = new Map<number, QuotaRequestMarker>();
+  private readonly localCharacterQuotas = new Map<number, ApplauseCharacterQuotaAuthority>();
+  private readonly freshCharacterQuotaIds = new Set<number>();
+  private readonly broadcastCharacterQuotas = new Map<number, ApplauseCharacterQuotaAuthority>();
   private activeQuotaDayId?: string;
   private quotaResetAtEpochMs?: number;
   private quotaResetDeadlineMono?: number;
@@ -393,6 +409,10 @@ export class ApplauseStore implements ApplauseStorePort {
   private quotaInFlight = 0;
   private hasReceivedLocalQuota = false;
   private quotaRequestPromise?: Promise<ApplauseQuotaPrefetchResult>;
+  private readonly characterQuotaRequestPromises = new Map<
+    number,
+    Promise<ApplauseQuotaPrefetchResult>
+  >();
   private quotaChannel?: ApplauseBroadcastChannel;
   private readonly quotaStorage?: ApplauseSessionStorage;
   private authSessionKey?: string;
@@ -433,7 +453,9 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private canWriteCharacter(characterId: number): boolean {
-    return this.hasWriteSessionForCharacter(characterId) && !this.isWriteDisabled();
+    return this.hasWriteSessionForCharacter(characterId)
+      && !this.isWriteDisabled()
+      && !this.characterQuotaIsExhausted(characterId);
   }
 
   private projectedCharacterCount(characterId: number): number {
@@ -456,6 +478,9 @@ export class ApplauseStore implements ApplauseStorePort {
     let raw: string | null = null;
     try {
       raw = this.quotaStorage?.getItem(APPLAUSE_QUOTA_STORAGE_KEY) ?? null;
+      for (const legacyKey of APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS) {
+        this.quotaStorage?.removeItem(legacyKey);
+      }
     } catch {
       return;
     }
@@ -474,14 +499,25 @@ export class ApplauseStore implements ApplauseStorePort {
     this.quotaRequest = { ...record.request };
     this.quotaResetAtEpochMs = record.request.resetAtEpochMs;
     this.quotaResetDeadlineMono = resetDeadlineMono;
+    const restoredServerDayId = record.localSnapshot?.dayId
+      ?? record.characters.find((character) => character.localSnapshot)?.localSnapshot?.dayId;
+    if (restoredServerDayId) this.activeQuotaDayId = restoredServerDayId;
     if (record.localSnapshot) {
-      this.activeQuotaDayId = record.localSnapshot.dayId;
       this.localQuota = {
         ...record.localSnapshot,
         resetDeadlineMono,
       };
       this.localQuotaFresh = true;
       this.hasReceivedLocalQuota = true;
+    }
+    for (const character of record.characters) {
+      this.characterQuotaRequests.set(character.characterId, { ...character.request });
+      if (!character.localSnapshot) continue;
+      this.localCharacterQuotas.set(character.characterId, {
+        ...character.localSnapshot,
+        resetDeadlineMono,
+      });
+      this.freshCharacterQuotaIds.add(character.characterId);
     }
   }
 
@@ -503,6 +539,21 @@ export class ApplauseStore implements ApplauseStorePort {
         hasLocalAuthority: Boolean(localSnapshot),
       },
       ...(localSnapshot ? { localSnapshot } : {}),
+      characters: Array.from(this.characterQuotaRequests, ([characterId, request]) => {
+        const authority = this.localCharacterQuotas.get(characterId);
+        const localCharacterSnapshot = authority
+          && this.freshCharacterQuotaIds.has(characterId)
+          ? characterQuotaAuthorityToValue(authority)
+          : undefined;
+        return {
+          characterId,
+          request: {
+            ...request,
+            hasLocalAuthority: Boolean(localCharacterSnapshot),
+          },
+          ...(localCharacterSnapshot ? { localSnapshot: localCharacterSnapshot } : {}),
+        };
+      }).sort((left, right) => left.characterId - right.characterId),
     };
     this.quotaRequest = { ...record.request };
     try {
@@ -516,9 +567,14 @@ export class ApplauseStore implements ApplauseStorePort {
     this.clearQuotaResetTimer();
     this.quotaRequest = undefined;
     this.quotaRequestPromise = undefined;
+    this.characterQuotaRequests.clear();
+    this.characterQuotaRequestPromises.clear();
     this.localQuota = undefined;
     this.localQuotaFresh = false;
     this.broadcastQuota = undefined;
+    this.localCharacterQuotas.clear();
+    this.freshCharacterQuotaIds.clear();
+    this.broadcastCharacterQuotas.clear();
     this.activeQuotaDayId = undefined;
     this.quotaResetAtEpochMs = undefined;
     this.quotaResetDeadlineMono = undefined;
@@ -526,8 +582,10 @@ export class ApplauseStore implements ApplauseStorePort {
     this.hasReceivedLocalQuota = false;
     this.quotaPending = 0;
     this.quotaInFlight = 0;
+    this.singleCharacterBatch = undefined;
     this.removeQuotaSession();
     this.quotaSnapshotCache = undefined;
+    this.characterQuotaSnapshotCache.clear();
     this.globalSnapshotCache = undefined;
     this.characterSnapshotCache.clear();
   }
@@ -589,8 +647,27 @@ export class ApplauseStore implements ApplauseStorePort {
     );
   }
 
+  private characterQuotaIsExhausted(characterId: number): boolean {
+    const quota = this.localCharacterQuotas.get(characterId);
+    return Boolean(
+      quota
+      && quota.dayId === this.activeQuotaDayId
+      && quota.remaining === 0
+      && (this.quotaResetDeadlineMono ?? 0) > this.env.monoNow(),
+    );
+  }
+
+  private anyQuotaIsExhausted(): boolean {
+    if (this.quotaIsExhausted()) return true;
+    for (const characterId of this.localCharacterQuotas.keys()) {
+      if (this.characterQuotaIsExhausted(characterId)) return true;
+    }
+    return false;
+  }
+
   private notifyQuota(): void {
     this.quotaSnapshotCache = undefined;
+    this.characterQuotaSnapshotCache.clear();
     this.quotaListeners.forEach((listener) => listener());
   }
 
@@ -618,9 +695,14 @@ export class ApplauseStore implements ApplauseStorePort {
     const deadline = this.quotaResetDeadlineMono;
     if (deadline === undefined || deadline > this.env.monoNow()) return false;
     const availabilityChanged = Boolean(
-      this.localQuota
-      && this.localQuota.dayId === this.activeQuotaDayId
-      && this.localQuota.remaining === 0,
+      (
+        this.localQuota
+        && this.localQuota.dayId === this.activeQuotaDayId
+        && this.localQuota.remaining === 0
+      )
+      || Array.from(this.localCharacterQuotas.values()).some(
+        (quota) => quota.dayId === this.activeQuotaDayId && quota.remaining === 0,
+      ),
     );
     if (
       this.activeQuotaDayId
@@ -636,7 +718,10 @@ export class ApplauseStore implements ApplauseStorePort {
     return true;
   }
 
-  private prepareQuotaDay(authority: ApplauseQuotaAuthority): 'rejected' | 'same' | 'advanced' {
+  private prepareQuotaDay(authority: Pick<
+    ApplauseQuotaAuthority,
+    'dayId' | 'resetAtEpochMs' | 'resetDeadlineMono'
+  >): 'rejected' | 'same' | 'advanced' {
     if (
       this.expiredQuotaThroughDayId
       && authority.dayId <= this.expiredQuotaThroughDayId
@@ -658,11 +743,16 @@ export class ApplauseStore implements ApplauseStorePort {
     if (hadActiveServerDay) {
       this.quotaRequest = undefined;
       this.quotaRequestPromise = undefined;
+      this.characterQuotaRequests.clear();
+      this.characterQuotaRequestPromises.clear();
       this.removeQuotaSession();
     }
     this.localQuota = undefined;
     this.localQuotaFresh = false;
     this.broadcastQuota = undefined;
+    this.localCharacterQuotas.clear();
+    this.freshCharacterQuotaIds.clear();
+    this.broadcastCharacterQuotas.clear();
     this.hasReceivedLocalQuota = false;
     // A client-clock request marker is not a server day. The first valid local
     // response adopts its day without losing clicks that were already queued
@@ -678,7 +768,7 @@ export class ApplauseStore implements ApplauseStorePort {
     return 'advanced';
   }
 
-  private quotaValueSnapshot(): ApplauseQuotaSnapshot {
+  private accountQuotaValueSnapshot(): ApplauseQuotaSnapshot {
     const local = this.localQuota?.dayId === this.activeQuotaDayId
       ? this.localQuota
       : undefined;
@@ -709,6 +799,58 @@ export class ApplauseStore implements ApplauseStorePort {
         ? undefined
         : this.quotaResetAtEpochMs,
       hasLocalAuthority: Boolean(local),
+      effectiveRemaining: remaining,
+      limitingDimension: 'account',
+    });
+  }
+
+  private quotaValueSnapshot(characterId: number): ApplauseQuotaSnapshot {
+    const account = this.accountQuotaValueSnapshot();
+    const local = this.localCharacterQuotas.get(characterId)?.dayId === this.activeQuotaDayId
+      ? this.localCharacterQuotas.get(characterId)
+      : undefined;
+    const hint = this.broadcastCharacterQuotas.get(characterId)?.dayId === this.activeQuotaDayId
+      ? this.broadcastCharacterQuotas.get(characterId)
+      : undefined;
+    const hasQuotaValue = Boolean(local || hint);
+    const baseRemaining = local?.remaining
+      ?? hint?.remaining
+      ?? APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
+    const entry = this.entry(characterId);
+    const pending = entry.pending + this.heldLongPressForCharacter(characterId);
+    const inFlight = entry.inFlight;
+    const remaining = hasQuotaValue
+      ? Math.max(0, baseRemaining - pending - inFlight)
+      : APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
+    const state = local?.remaining === 0
+      ? 'exhausted'
+      : local
+        ? this.freshCharacterQuotaIds.has(characterId) ? 'authoritative' : 'stale'
+        : hint
+          ? 'provisional'
+          : 'unknown';
+    const character = Object.freeze({
+      characterId,
+      state,
+      limit: APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+      remaining,
+      ...(local ? { baseRemaining: local.remaining } : {}),
+      pending,
+      inFlight,
+      dayId: this.activeQuotaDayId,
+      resetAtEpochMs: this.activeQuotaDayId === undefined
+        ? undefined
+        : this.quotaResetAtEpochMs,
+      hasLocalAuthority: Boolean(local),
+    });
+    const limitingDimension = character.remaining <= account.remaining
+      ? 'character'
+      : 'account';
+    return Object.freeze({
+      ...account,
+      character,
+      effectiveRemaining: Math.min(account.remaining, character.remaining),
+      limitingDimension,
     });
   }
 
@@ -749,10 +891,17 @@ export class ApplauseStore implements ApplauseStorePort {
 
   getRankingSnapshot = (): ApplauseRankingSnapshot => this.rankingSnapshot;
 
-  getQuotaSnapshot = (): ApplauseQuotaSnapshot => {
+  getQuotaSnapshot = (characterId?: number): ApplauseQuotaSnapshot => {
     this.expireQuotaIfNeeded(false);
-    this.quotaSnapshotCache ??= this.quotaValueSnapshot();
-    return this.quotaSnapshotCache;
+    if (characterId === undefined) {
+      this.quotaSnapshotCache ??= this.accountQuotaValueSnapshot();
+      return this.quotaSnapshotCache;
+    }
+    const cached = this.characterQuotaSnapshotCache.get(characterId);
+    if (cached) return cached;
+    const snapshot = this.quotaValueSnapshot(characterId);
+    this.characterQuotaSnapshotCache.set(characterId, snapshot);
+    return snapshot;
   };
 
   getCharacterSnapshot = (characterId: number): ApplauseCharacterSnapshot => {
@@ -772,11 +921,9 @@ export class ApplauseStore implements ApplauseStorePort {
       optimisticDelta,
       displayWeek: addSafely(buttonWeek?.value, optimisticDelta),
       readState: entry.readState,
-      writeDisabled: this.isWriteDisabled(),
-      writeDisabledUntilMono: Math.max(
-        this.writeDisabledUntilMono,
-        this.quotaIsExhausted() ? this.quotaResetDeadlineMono ?? 0 : 0,
-      ),
+      quotaExhausted: this.quotaIsExhausted() || this.characterQuotaIsExhausted(characterId),
+      writeDisabled: this.isTransportWriteDisabled(),
+      writeDisabledUntilMono: this.writeDisabledUntilMono,
       statsTotal: entry.statsTotal ? { ...entry.statsTotal } : undefined,
       periods: Object.fromEntries(Object.entries(entry.periods).map(([period, value]) => [
         period,
@@ -791,11 +938,8 @@ export class ApplauseStore implements ApplauseStorePort {
     this.expireQuotaIfNeeded(false);
     if (this.globalSnapshotCache) return this.globalSnapshotCache;
     this.globalSnapshotCache = {
-      writeDisabled: this.isWriteDisabled(),
-      writeDisabledUntilMono: Math.max(
-        this.writeDisabledUntilMono,
-        this.quotaIsExhausted() ? this.quotaResetDeadlineMono ?? 0 : 0,
-      ),
+      writeDisabled: this.isTransportWriteDisabled(),
+      writeDisabledUntilMono: this.writeDisabledUntilMono,
       readDisabled: this.isReadDisabled(),
       readDisabledUntilMono: this.readDisabledUntilMono,
       notice: this.notice,
@@ -829,7 +973,11 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private isWriteDisabled(): boolean {
     this.expireQuotaIfNeeded(false);
-    return this.env.monoNow() < this.writeDisabledUntilMono || this.quotaIsExhausted();
+    return this.isTransportWriteDisabled() || this.quotaIsExhausted();
+  }
+
+  private isTransportWriteDisabled(): boolean {
+    return this.env.monoNow() < this.writeDisabledUntilMono;
   }
 
   private isReadDisabled(): boolean {
@@ -896,6 +1044,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.quotaInFlight = 0;
     this.longPressSessions.clear();
     this.activeLongPressId = undefined;
+    this.singleCharacterBatch = undefined;
     this.immediateDrainRequested = false;
     for (const [characterId, entry] of this.entries) {
       if (entry.pending === 0 && entry.inFlight === 0) continue;
@@ -1109,9 +1258,26 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
-  private acceptLocalQuota(authority: ApplauseQuotaAuthority): boolean {
+  private broadcastLocalCharacterQuota(characterId: number): void {
+    const authority = this.localCharacterQuotas.get(characterId);
+    if (!authority) return;
+    const message: ApplauseQuotaBroadcastMessage = {
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      ...characterQuotaAuthorityToValue(authority),
+    };
+    try {
+      this.quotaChannel?.postMessage(message);
+    } catch {
+      // Cross-tab quota hints are optional and never affect write authority.
+    }
+  }
+
+  private acceptLocalQuota(
+    authority: ApplauseQuotaAuthority,
+    reconcileLongPress = true,
+  ): boolean {
     this.expireQuotaIfNeeded(false);
-    const wasExhausted = this.quotaIsExhausted();
+    const wasAccountQuotaExhausted = this.quotaIsExhausted();
     const dayResult = this.prepareQuotaDay(authority);
     if (dayResult === 'rejected') return false;
 
@@ -1157,9 +1323,9 @@ export class ApplauseStore implements ApplauseStorePort {
     this.persistQuotaSession();
     this.scheduleQuotaReset();
     this.broadcastLocalQuota();
-    this.reconcileLongPressQuota(authority.remaining);
+    if (reconcileLongPress) this.reconcileLongPressQuota();
     this.notifyQuota();
-    if (wasExhausted !== this.quotaIsExhausted()) this.notifyGlobal();
+    if (wasAccountQuotaExhausted !== this.quotaIsExhausted()) this.notifyGlobal();
     return true;
   }
 
@@ -1174,14 +1340,116 @@ export class ApplauseStore implements ApplauseStorePort {
     if (changed) this.notifyQuota();
   }
 
+  private acceptLocalCharacterQuota(
+    authority: ApplauseCharacterQuotaAuthority,
+    reconcileLongPress = true,
+  ): boolean {
+    this.expireQuotaIfNeeded(false);
+    const wasExhausted = this.characterQuotaIsExhausted(authority.characterId);
+    const dayResult = this.prepareQuotaDay(authority);
+    if (dayResult === 'rejected') return false;
+    const current = this.localCharacterQuotas.get(authority.characterId);
+    if (!current) {
+      this.localCharacterQuotas.set(authority.characterId, { ...authority });
+      this.broadcastCharacterQuotas.delete(authority.characterId);
+    } else {
+      const hasNewerServerAuthority = authority.authorityAtEpochMs !== undefined
+        && (
+          current.authorityAtEpochMs === undefined
+          || authority.authorityAtEpochMs > current.authorityAtEpochMs
+        );
+      this.localCharacterQuotas.set(authority.characterId, hasNewerServerAuthority
+        ? { ...authority }
+        : {
+            ...current,
+            remaining: Math.min(current.remaining, authority.remaining),
+            resetAtEpochMs: Math.min(current.resetAtEpochMs, authority.resetAtEpochMs),
+            resetDeadlineMono: Math.min(
+              current.resetDeadlineMono,
+              authority.resetDeadlineMono,
+            ),
+          });
+    }
+    this.freshCharacterQuotaIds.add(authority.characterId);
+    this.quotaResetAtEpochMs = Math.min(
+      this.quotaResetAtEpochMs ?? authority.resetAtEpochMs,
+      authority.resetAtEpochMs,
+    );
+    this.quotaResetDeadlineMono = Math.min(
+      this.quotaResetDeadlineMono ?? authority.resetDeadlineMono,
+      authority.resetDeadlineMono,
+    );
+    this.characterQuotaRequests.set(authority.characterId, {
+      dayId: authority.dayId,
+      resetAtEpochMs: this.quotaResetAtEpochMs,
+      hasLocalAuthority: true,
+    });
+    this.persistQuotaSession();
+    this.scheduleQuotaReset();
+    this.broadcastLocalCharacterQuota(authority.characterId);
+    if (reconcileLongPress) this.reconcileLongPressQuota();
+    this.notifyQuota();
+    if (wasExhausted !== this.characterQuotaIsExhausted(authority.characterId)) {
+      this.notifyCharacter(authority.characterId);
+    }
+    return true;
+  }
+
+  private markCharacterQuotaStale(characterId: number): void {
+    if (!this.localCharacterQuotas.has(characterId)) return;
+    const changed = this.freshCharacterQuotaIds.delete(characterId);
+    this.persistQuotaSession();
+    if (changed) this.notifyQuota();
+  }
+
+  private acceptLocalAuthorities(authorities: ApplauseQuotaAuthorities): {
+    account: boolean;
+    characters: Set<number>;
+  } {
+    const account = this.acceptLocalQuota(authorities.account, false);
+    const characters = new Set<number>();
+    if (!account) return { account: false, characters };
+    for (const authority of authorities.characters) {
+      if (this.acceptLocalCharacterQuota(authority, false)) {
+        characters.add(authority.characterId);
+      }
+    }
+    this.reconcileLongPressQuota();
+    return { account: true, characters };
+  }
+
   private acceptQuotaBroadcast(event: MessageEvent): void {
     const message = parseApplauseQuotaBroadcastMessage(event.data);
     if (!message) return;
     const wallNow = this.env.wallNow();
     if (!Number.isFinite(wallNow) || message.resetAtEpochMs <= wallNow) return;
+    const resetDeadlineMono = this.env.monoNow() + (message.resetAtEpochMs - wallNow);
+    if ('characterId' in message) {
+      const authority: ApplauseCharacterQuotaAuthority = {
+        ...message,
+        resetDeadlineMono,
+      };
+      this.expireQuotaIfNeeded(false);
+      const wasAnyQuotaExhausted = this.anyQuotaIsExhausted();
+      const dayResult = this.prepareQuotaDay(authority);
+      if (dayResult === 'rejected') return;
+      const current = this.broadcastCharacterQuotas.get(authority.characterId);
+      this.broadcastCharacterQuotas.set(authority.characterId, current
+        ? {
+            ...current,
+            remaining: Math.min(current.remaining, authority.remaining),
+            resetAtEpochMs: Math.min(current.resetAtEpochMs, authority.resetAtEpochMs),
+            resetDeadlineMono: Math.min(current.resetDeadlineMono, authority.resetDeadlineMono),
+          }
+        : authority);
+      this.scheduleQuotaReset();
+      this.notifyQuota();
+      if (wasAnyQuotaExhausted !== this.anyQuotaIsExhausted()) this.notifyGlobal();
+      return;
+    }
     const authority: ApplauseQuotaAuthority = {
       ...message,
-      resetDeadlineMono: this.env.monoNow() + (message.resetAtEpochMs - wallNow),
+      resetDeadlineMono,
     };
     this.expireQuotaIfNeeded(false);
     const wasExhausted = this.quotaIsExhausted();
@@ -1208,22 +1476,46 @@ export class ApplauseStore implements ApplauseStorePort {
     if (wasExhausted !== this.quotaIsExhausted()) this.notifyGlobal();
   }
 
-  prefetchQuota = (): Promise<ApplauseQuotaPrefetchResult> => {
+  prefetchQuota = (characterId?: number): Promise<ApplauseQuotaPrefetchResult> => {
     this.expireQuotaIfNeeded(false);
     if (!this.authSessionKey) return Promise.resolve({ state: 'unavailable' });
+    if (characterId !== undefined && !getActiveApplauseCharacterById(characterId)) {
+      return Promise.resolve({ state: 'unavailable' });
+    }
     const localQuota = this.localQuota;
-    if (
+    const accountAvailable = Boolean(
       localQuota
       && this.localQuotaFresh
       && localQuota.dayId === this.activeQuotaDayId
-    ) {
+    );
+    const characterQuota = characterId === undefined
+      ? undefined
+      : this.localCharacterQuotas.get(characterId);
+    const characterAvailable = characterId === undefined || Boolean(
+      characterQuota
+      && this.freshCharacterQuotaIds.has(characterId)
+      && characterQuota.dayId === this.activeQuotaDayId
+    );
+    if (accountAvailable && characterAvailable && localQuota) {
+      const snapshot = this.getQuotaSnapshot(characterId);
+      const characterRemaining = snapshot.character?.remaining;
       return Promise.resolve({
         state: 'available',
-        remaining: localQuota.remaining,
+        remaining: snapshot.effectiveRemaining,
+        accountRemaining: snapshot.remaining,
+        ...(characterRemaining === undefined ? {} : { characterRemaining }),
       });
     }
-    if (this.quotaRequestPromise) return this.quotaRequestPromise;
-    if (this.quotaRequest) return Promise.resolve({ state: 'unavailable' });
+    if (characterId === undefined) {
+      if (this.quotaRequestPromise) return this.quotaRequestPromise;
+      if (this.quotaRequest) return Promise.resolve({ state: 'unavailable' });
+    } else {
+      const pendingRequest = this.characterQuotaRequestPromises.get(characterId);
+      if (pendingRequest) return pendingRequest;
+      if (this.characterQuotaRequests.has(characterId)) {
+        return Promise.resolve({ state: 'unavailable' });
+      }
+    }
     const clientDay = getClientBeijingDayWindow(this.env.wallNow());
     if (!clientDay) return Promise.resolve({ state: 'unavailable' });
 
@@ -1241,42 +1533,97 @@ export class ApplauseStore implements ApplauseStorePort {
     }
     // The client-clock fallback exists only to dedupe this page session's GET.
     // It must never create or advance the server-derived active day gate.
-    this.quotaRequest = { dayId, resetAtEpochMs, hasLocalAuthority: false };
+    this.quotaRequest ??= { dayId, resetAtEpochMs, hasLocalAuthority: false };
+    if (characterId !== undefined) {
+      this.characterQuotaRequests.set(characterId, {
+        dayId,
+        resetAtEpochMs,
+        hasLocalAuthority: false,
+      });
+    }
     this.quotaResetAtEpochMs = resetAtEpochMs;
     this.quotaResetDeadlineMono = resetDeadlineMono;
     this.persistQuotaSession();
     this.scheduleQuotaReset();
 
     const sessionKey = this.authSessionKey;
-    const request = this.fetchQuota(sessionKey).finally(() => {
-      if (this.quotaRequestPromise === request) this.quotaRequestPromise = undefined;
+    const request = this.fetchQuota(sessionKey, characterId).finally(() => {
+      if (characterId === undefined) {
+        if (this.quotaRequestPromise === request) this.quotaRequestPromise = undefined;
+      } else if (this.characterQuotaRequestPromises.get(characterId) === request) {
+        this.characterQuotaRequestPromises.delete(characterId);
+      }
     });
-    this.quotaRequestPromise = request;
+    if (characterId === undefined) this.quotaRequestPromise = request;
+    else this.characterQuotaRequestPromises.set(characterId, request);
     return request;
   };
 
-  private async fetchQuota(sessionKey: string): Promise<ApplauseQuotaPrefetchResult> {
+  private async fetchQuota(
+    sessionKey: string,
+    characterId?: number,
+  ): Promise<ApplauseQuotaPrefetchResult> {
     try {
-      const response = await this.activeFetch('/api/v1/characters/applause/quota');
+      const path = characterId === undefined
+        ? '/api/v1/characters/applause/quota'
+        : `/api/v1/characters/applause/quota?characterId=${characterId}`;
+      const response = await this.activeFetch(path);
       if (this.authSessionKey !== sessionKey) return { state: 'unavailable' };
       if (response.status === 401) {
         this.handleUnauthorized();
         return { state: 'unavailable' };
       }
-      const authority = response.status === 204 && response.headers.get('Content-Type') === null
-        ? parseApplauseQuotaHeaders(response.headers, this.env.monoNow())
+      const authorities = response.status === 204 && response.headers.get('Content-Type') === null
+        ? parseApplauseQuotaAuthorities(response.headers, this.env.monoNow())
         : null;
-      if (!authority || !this.acceptLocalQuota(authority)) {
+      if (!authorities) {
+        if (characterId === undefined) this.markQuotaStale();
+        else this.markCharacterQuotaStale(characterId);
+        return { state: 'unavailable' };
+      }
+      let characterAuthority: ApplauseCharacterQuotaAuthority | undefined;
+      if (characterId !== undefined) {
+        characterAuthority = authorities.characters.length === 1
+          && authorities.characters[0]?.characterId === characterId
+          ? authorities.characters[0]
+          : undefined;
+        if (!characterAuthority) {
+          this.acceptLocalQuota(authorities.account, false);
+          this.markCharacterQuotaStale(characterId);
+          return { state: 'unavailable' };
+        }
+      } else if (authorities.characters.length > 0) {
         this.markQuotaStale();
         return { state: 'unavailable' };
       }
-      if (authority.remaining === 0) {
+      const accepted = this.acceptLocalAuthorities(authorities);
+      if (
+        !accepted.account
+        || (characterId !== undefined && !accepted.characters.has(characterId))
+      ) {
+        if (characterId === undefined) this.markQuotaStale();
+        else this.markCharacterQuotaStale(characterId);
+        return { state: 'unavailable' };
+      }
+      if (authorities.account.remaining === 0) {
         this.discardPending();
         this.emitNotice('今日点赞额度已用尽，明日再来');
+      } else if (characterAuthority?.remaining === 0) {
+        this.discardPending(characterId);
+        this.emitNotice('该角色今日点赞额度已用尽，明日再来');
       }
-      return { state: 'available', remaining: authority.remaining };
+      const snapshot = this.getQuotaSnapshot(characterId);
+      return {
+        state: 'available',
+        remaining: snapshot.effectiveRemaining,
+        accountRemaining: snapshot.remaining,
+        ...(snapshot.character ? { characterRemaining: snapshot.character.remaining } : {}),
+      };
     } catch {
-      if (this.authSessionKey === sessionKey) this.markQuotaStale();
+      if (this.authSessionKey === sessionKey) {
+        if (characterId === undefined) this.markQuotaStale();
+        else this.markCharacterQuotaStale(characterId);
+      }
       return { state: 'unavailable' };
     }
   }
@@ -1805,7 +2152,7 @@ export class ApplauseStore implements ApplauseStorePort {
       this.emitNotice('点赞失败');
       return false;
     }
-    void this.prefetchQuota();
+    void this.prefetchQuota(characterId);
     entry.pending += 1;
     this.quotaPending += 1;
     entry.revision += 1;
@@ -1841,13 +2188,15 @@ export class ApplauseStore implements ApplauseStorePort {
   ): ApplauseLongPressSession | null => {
     if (!this.canWriteCharacter(characterId)) return null;
     if (this.activeLongPressId !== undefined) this.endLongPress(this.activeLongPressId);
-    const quota = this.getQuotaSnapshot();
+    const quota = this.getQuotaSnapshot(characterId);
     this.longPressSequence += 1;
     const session: LongPressSessionState = {
       id: this.longPressSequence,
       characterId,
       generated: 0,
-      limit: quota.hasLocalAuthority ? quota.remaining : APPLAUSE_DAILY_QUOTA_THRESHOLD,
+      limit: quota.character?.hasLocalAuthority || quota.hasLocalAuthority
+        ? quota.effectiveRemaining
+        : APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
       held: 0,
       committed: 0,
       quotaGate: quotaPending ? 'pending' : 'released',
@@ -1911,24 +2260,29 @@ export class ApplauseStore implements ApplauseStorePort {
     if (this.networkWriteOutstanding) return;
     for (const [sessionId, session] of this.longPressSessions) {
       if (session.quotaGate === 'pending') continue;
-      if (session.quotaGate === 'fallback' && session.committed >= APPLAUSE_MAX_BATCH_DELTA) {
-        continue;
+      if (session.quotaGate === 'fallback') {
+        if (session.committed > 0) continue;
+        if (!session.ended && session.generated < session.limit) continue;
       }
       const moved = this.releaseLongPressHeld(session, session.ended);
       if (session.ended && session.held === 0) this.longPressSessions.delete(sessionId);
       if (moved <= 0) continue;
+      this.singleCharacterBatch = {
+        characterId: session.characterId,
+        delta: moved,
+      };
       this.clearSchedulerTimers();
       void this.drain();
       return;
     }
   }
 
-  private reconcileLongPressQuota(baseRemaining: number): void {
+  private reconcileLongPressQuota(): void {
     const sessionIds = Array.from(this.longPressSessions.keys());
     for (const sessionId of sessionIds) {
       const session = this.longPressSessions.get(sessionId);
       if (!session) continue;
-      this.shrinkLongPressLimit(sessionId, baseRemaining);
+      this.shrinkLongPressLimit(sessionId);
       if (session.quotaGate !== 'released') session.quotaGate = 'released';
     }
     this.advanceLongPressSessions();
@@ -1945,7 +2299,12 @@ export class ApplauseStore implements ApplauseStorePort {
       || this.activeLongPressId !== sessionId
       || !this.hasWriteSessionForCharacter(session.characterId)
     ) return null;
-    if (!Number.isSafeInteger(count) || count <= 0 || this.isWriteDisabled()) {
+    if (
+      !Number.isSafeInteger(count)
+      || count <= 0
+      || this.isWriteDisabled()
+      || this.characterQuotaIsExhausted(session.characterId)
+    ) {
       return this.longPressUpdate(session);
     }
     const entry = this.entry(session.characterId);
@@ -1969,27 +2328,42 @@ export class ApplauseStore implements ApplauseStorePort {
 
   shrinkLongPressLimit = (
     sessionId: number,
-    baseRemaining: number,
   ): ApplauseLongPressUpdate | null => {
     const session = this.longPressSessions.get(sessionId);
-    if (
-      !session
-      || !Number.isSafeInteger(baseRemaining)
-      || baseRemaining < 0
-      || baseRemaining > APPLAUSE_DAILY_QUOTA_THRESHOLD
-    ) return session ? this.longPressUpdate(session) : null;
+    if (!session) return null;
 
-    const otherOutstanding = Math.max(
+    const localQuota = this.localQuota;
+    const accountBaseRemaining = localQuota && localQuota.dayId === this.activeQuotaDayId
+      ? localQuota.remaining
+      : APPLAUSE_DAILY_QUOTA_THRESHOLD;
+    const localCharacterQuota = this.localCharacterQuotas.get(session.characterId);
+    const characterBaseRemaining = localCharacterQuota
+      && localCharacterQuota.dayId === this.activeQuotaDayId
+      ? localCharacterQuota.remaining
+      : APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
+    const otherAccountOutstanding = Math.max(
       0,
       this.quotaPending
         + this.quotaInFlight
         - session.held
         - session.committed,
     );
-    const executableRemaining = Math.max(0, baseRemaining - otherOutstanding);
+    const entry = this.entry(session.characterId);
+    const otherCharacterOutstanding = Math.max(
+      0,
+      entry.pending
+        + entry.inFlight
+        + this.heldLongPressForCharacter(session.characterId)
+        - session.held
+        - session.committed,
+    );
+    const executableRemaining = Math.min(
+      Math.max(0, accountBaseRemaining - otherAccountOutstanding),
+      Math.max(0, characterBaseRemaining - otherCharacterOutstanding),
+    );
     const nextLimit = Math.min(
       session.limit,
-      APPLAUSE_DAILY_QUOTA_THRESHOLD,
+      APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
       session.committed + executableRemaining,
     );
     const excess = Math.max(0, session.generated - nextLimit);
@@ -2091,6 +2465,35 @@ export class ApplauseStore implements ApplauseStorePort {
   private sealBatch(): PendingBatch | null {
     const sessionKey = this.authSessionKey;
     if (!sessionKey) return null;
+    const singleCharacterBatch = this.singleCharacterBatch;
+    if (singleCharacterBatch) {
+      const entry = this.entry(singleCharacterBatch.characterId);
+      const delta = Math.min(
+        entry.pending,
+        singleCharacterBatch.delta,
+        MAX_CHARACTER_DELTA,
+        APPLAUSE_MAX_BATCH_DELTA,
+      );
+      if (delta <= 0) {
+        this.singleCharacterBatch = undefined;
+        return null;
+      }
+      entry.pending -= delta;
+      entry.inFlight += delta;
+      this.quotaPending = Math.max(0, this.quotaPending - delta);
+      this.quotaInFlight += delta;
+      this.singleCharacterBatch = singleCharacterBatch.delta === delta
+        ? undefined
+        : { ...singleCharacterBatch, delta: singleCharacterBatch.delta - delta };
+      this.notifyCharacter(singleCharacterBatch.characterId);
+      this.notifyQuota();
+      this.cursorAfterId = singleCharacterBatch.characterId;
+      return {
+        increments: [{ characterId: singleCharacterBatch.characterId, delta }],
+        generation: this.networkGeneration,
+        sessionKey,
+      };
+    }
     const pendingIds = this.pendingEntries().map(([characterId]) => characterId).sort((a, b) => a - b);
     if (pendingIds.length === 0) return null;
     let startIndex = 0;
@@ -2214,12 +2617,15 @@ export class ApplauseStore implements ApplauseStorePort {
       // its response was lost. The old quota can no longer remain authoritative.
       if (response.status >= 500 && batch.sessionKey === this.authSessionKey) {
         this.markQuotaStale();
+        for (const { characterId } of batch.increments) {
+          this.markCharacterQuotaStale(characterId);
+        }
       }
       if (response.status === 200) {
         // Successful writes are authoritative even if a concurrent GET 503/403
         // advanced networkGeneration and cleared optimistic state. Applying the
         // POST body restores server-confirmed counts instead of snapping back.
-        const quota = parseApplauseQuotaHeaders(response.headers, this.env.monoNow());
+        const authorities = parseApplauseQuotaAuthorities(response.headers, this.env.monoNow());
         const parsed = parseApplausePostResponse(await safeJson(response), batch.increments);
         if (parsed) this.applyPostSuccess(batch, parsed);
         else if (batch.generation === this.networkGeneration) {
@@ -2231,14 +2637,37 @@ export class ApplauseStore implements ApplauseStorePort {
         // still improve them. Quota and held work belong to the account that
         // issued the request and must never cross an auth-session boundary.
         if (batch.sessionKey !== this.authSessionKey) return;
-        if (quota) {
-          if (this.acceptLocalQuota(quota) && this.quotaIsExhausted()) {
+        if (authorities) {
+          const accepted = this.acceptLocalAuthorities(authorities);
+          const missingCharacterAuthority = batch.increments.some(
+            ({ characterId }) => !accepted.characters.has(characterId),
+          );
+          if (accepted.account && this.quotaIsExhausted()) {
             // The successful batch is already committed. Only later pending
             // work is withdrawn when the authoritative soft gate reaches zero.
             this.discardPending();
+            this.emitNotice('今日点赞额度已用尽，明日再来');
+          } else {
+            for (const { characterId } of batch.increments) {
+              if (!this.characterQuotaIsExhausted(characterId)) continue;
+              this.discardPending(characterId);
+              this.emitNotice('该角色今日点赞额度已用尽，明日再来');
+            }
+          }
+          if (missingCharacterAuthority) {
+            for (const { characterId } of batch.increments) {
+              if (!accepted.characters.has(characterId)) this.markCharacterQuotaStale(characterId);
+            }
+            this.discardLongPressHeld((session) => (
+              session.quotaGate !== 'released'
+              && !accepted.characters.has(session.characterId)
+            ));
           }
         } else {
           this.markQuotaStale();
+          for (const { characterId } of batch.increments) {
+            this.markCharacterQuotaStale(characterId);
+          }
           this.discardLongPressHeld((session) => session.quotaGate !== 'released');
         }
         return;
@@ -2249,27 +2678,29 @@ export class ApplauseStore implements ApplauseStorePort {
       }
       if (batch.generation !== this.networkGeneration) return;
       if (response.status === 429) {
-        const quota = parseApplauseQuotaHeaders(response.headers, this.env.monoNow());
-        if (quota?.remaining === 0) {
-          if (!this.acceptLocalQuota(quota)) {
+        const authorities = parseApplauseQuotaAuthorities(response.headers, this.env.monoNow());
+        if (authorities) {
+          const accepted = this.acceptLocalAuthorities(authorities);
+          if (!accepted.account) {
             this.removeInFlight(batch);
             return;
           }
-          const quotaResetSeconds = Math.min(
-            APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
-            Math.max(1, Math.ceil(
-              (quota.resetDeadlineMono - this.env.monoNow()) / 1000,
-            )),
-          );
-          this.setWriteCooldown(retryAfterSeconds(
-            response,
-            quotaResetSeconds,
-            this.env.wallNow(),
-            APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
-          ));
-          this.clearAllOptimistic(false);
-          this.emitNotice('今日点赞额度已用尽，明日再来');
-          return;
+          if (this.quotaIsExhausted()) {
+            this.clearAllOptimistic(false);
+            this.emitNotice('今日点赞额度已用尽，明日再来');
+            return;
+          }
+          const exhaustedCharacterIds = batch.increments
+            .map(({ characterId }) => characterId)
+            .filter((characterId) => this.characterQuotaIsExhausted(characterId));
+          if (exhaustedCharacterIds.length > 0) {
+            this.removeInFlight(batch);
+            for (const characterId of exhaustedCharacterIds) {
+              this.discardPending(characterId);
+              this.emitNotice('该角色今日点赞额度已用尽，明日再来');
+            }
+            return;
+          }
         }
         this.clearAllOptimistic(false);
         this.setWriteCooldown(retryAfterSeconds(
@@ -2288,6 +2719,11 @@ export class ApplauseStore implements ApplauseStorePort {
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.
       if (batch.sessionKey === this.authSessionKey) this.markQuotaStale();
+      if (batch.sessionKey === this.authSessionKey) {
+        for (const { characterId } of batch.increments) {
+          this.markCharacterQuotaStale(characterId);
+        }
+      }
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
@@ -2307,27 +2743,39 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
-  private discardPending(): void {
+  private discardPending(characterId?: number): void {
     let discarded = 0;
-    for (const [characterId, entry] of this.entries) {
+    for (const [entryCharacterId, entry] of this.entries) {
+      if (characterId !== undefined && entryCharacterId !== characterId) continue;
       if (entry.pending === 0) continue;
       discarded += entry.pending;
       entry.pending = 0;
       this.applyCandidateIfReady(entry);
-      this.notifyCharacter(characterId);
+      this.notifyCharacter(entryCharacterId);
     }
-    for (const session of this.longPressSessions.values()) {
-      if (session.held === 0) continue;
-      discarded += session.held;
-      session.generated -= session.held;
-      session.held = 0;
-      this.notifyCharacter(session.characterId);
+    for (const [sessionId, session] of this.longPressSessions) {
+      if (characterId !== undefined && session.characterId !== characterId) continue;
+      if (session.held > 0) {
+        discarded += session.held;
+        session.generated -= session.held;
+        session.held = 0;
+        this.notifyCharacter(session.characterId);
+      }
+      this.longPressSessions.delete(sessionId);
+      if (this.activeLongPressId === sessionId) this.activeLongPressId = undefined;
     }
-    this.longPressSessions.clear();
-    this.activeLongPressId = undefined;
-    this.immediateDrainRequested = false;
-    this.firstPendingMono = undefined;
-    this.lastClickMono = undefined;
+    if (characterId === undefined) {
+      this.longPressSessions.clear();
+      this.activeLongPressId = undefined;
+      this.singleCharacterBatch = undefined;
+    } else if (this.singleCharacterBatch?.characterId === characterId) {
+      this.singleCharacterBatch = undefined;
+    }
+    if (this.pendingEntries().length === 0) {
+      this.immediateDrainRequested = false;
+      this.firstPendingMono = undefined;
+      this.lastClickMono = undefined;
+    }
     if (discarded > 0) {
       this.quotaPending = Math.max(0, this.quotaPending - discarded);
       this.notifyQuota();

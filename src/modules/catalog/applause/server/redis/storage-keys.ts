@@ -9,6 +9,7 @@ export type ApplauseStorageKeyspace = {
   counts: string;
   sourceLimit(sourceIdentifier: string): string;
   accountDayLimit(accountIdentifier: string): string;
+  accountCharacterDayLimit(accountIdentifier: string): string;
 };
 
 export function createApplauseStorageKeyspace(
@@ -21,6 +22,9 @@ export function createApplauseStorageKeyspace(
     sourceLimit: (sourceIdentifier: string) => `${namespace}:rl:source:${sourceIdentifier}`,
     accountDayLimit: (accountIdentifier: string) => (
       `${namespace}:rl:account-day:v1:${accountIdentifier}`
+    ),
+    accountCharacterDayLimit: (accountIdentifier: string) => (
+      `${namespace}:rl:account-character-day:v1:${accountIdentifier}`
     ),
   });
 }
@@ -54,7 +58,7 @@ export function getApplauseWriteKeys(
   environment: ApplauseEnvironment,
   sourceIdentifier: string,
   accountIdentifier: string,
-): [string, string, string] {
+): [string, string, string, string] {
   return getApplauseWriteKeysFor(
     createApplauseStorageKeyspace(environment),
     sourceIdentifier,
@@ -66,17 +70,21 @@ export function getApplauseWriteKeysFor(
   keyspace: ApplauseStorageKeyspace,
   sourceIdentifier: string,
   accountIdentifier: string,
-): [string, string, string] {
+): [string, string, string, string] {
   return [
     keyspace.counts,
     keyspace.sourceLimit(sourceIdentifier),
     keyspace.accountDayLimit(accountIdentifier),
+    keyspace.accountCharacterDayLimit(accountIdentifier),
   ];
 }
 
-export function getApplauseQuotaKeyFor(
+export function getApplauseQuotaKeysFor(
   keyspace: ApplauseStorageKeyspace,
   accountIdentifier: string,
-): string {
-  return keyspace.accountDayLimit(accountIdentifier);
+): [string, string] {
+  return [
+    keyspace.accountDayLimit(accountIdentifier),
+    keyspace.accountCharacterDayLimit(accountIdentifier),
+  ];
 }

@@ -20,7 +20,7 @@ import {
   getApplauseRankingSnapshotFreshUntilMs,
 } from './ranking-cache';
 import { evaluateApplauseWriteBrowserAttestation } from './browser-attestation';
-import { parseApplausePostRequest } from './request';
+import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 import {
   applauseErrorResponse,
   applausePostSuccessResponse,
@@ -298,7 +298,8 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
 
   async function quotaGet(request: Request, head = false): Promise<Response> {
     const route = 'quota' as const;
-    if (hasQueryParameters(request)) {
+    const parsedRequest = parseApplauseQuotaRequest(request);
+    if (!parsedRequest.ok) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
     }
     const resolved = getServices(deps, route, request.method, head);
@@ -307,7 +308,10 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const account = await requireAccount(services, route, request, head);
     if (!account.ok) return account.response;
     try {
-      const quota = await services.repository.readQuota(account.identifier);
+      const quota = await services.repository.readQuota(
+        account.identifier,
+        parsedRequest.characterId,
+      );
       return applauseQuotaResponse(quota);
     } catch {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
@@ -364,7 +368,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
           retryAfterSeconds: seconds,
         });
       }
-      if (result.kind === 'account-rate-limited') {
+      if (result.kind === 'quota-rate-limited') {
         const { resetAfterSeconds } = getApplauseQuotaResponseMetadata(result.quota);
         report(deps, services, route, request.method, 'write-limit', 'RATE_LIMITED');
         return applauseErrorResponse({

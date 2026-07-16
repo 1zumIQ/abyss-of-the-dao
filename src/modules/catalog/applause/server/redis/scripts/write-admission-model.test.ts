@@ -5,6 +5,7 @@ import {
   consumeSliding,
   currentValueAt,
   decideAccountDayAdmission,
+  decideCharacterDayAdmission,
   makeSourceState,
   precheckCharacterCountFields,
   prepareSliding,
@@ -28,6 +29,28 @@ describe('write admission model (account natural day)', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toContain('if account[3] >= ACCOUNT_THRESHOLD');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('account[3] + total_delta');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('ACCOUNT_MAX_APPLIED');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('local MAX_BATCH_DELTA = 100');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if total_delta > MAX_BATCH_DELTA');
+  });
+});
+
+describe('write admission model (character natural day)', () => {
+  it.each([
+    [70, 20, { kind: 'applied', appliedDelta: 90 }],
+    [79, 100, { kind: 'applied', appliedDelta: 179 }],
+    [80, 1, { kind: 'denied', appliedDelta: 80 }],
+    [179, 1, { kind: 'denied', appliedDelta: 179 }],
+    [180, 1, { kind: 'invalid' }],
+  ] as const)('decides %i + %i with whole-batch soft admission', (used, batch, expected) => {
+    expect(decideCharacterDayAdmission(used, batch)).toEqual(expected);
+  });
+
+  it('checks every requested character before limiter and count mutations', () => {
+    expect(APPLAUSE_WRITE_SCRIPT).toContain(
+      'character_applied(character_state[3], ids[pair_index]) >= CHARACTER_THRESHOLD',
+    );
+    expect(APPLAUSE_WRITE_SCRIPT.indexOf('if account[3] >= ACCOUNT_THRESHOLD'))
+      .toBeLessThan(APPLAUSE_WRITE_SCRIPT.indexOf('local raw_source'));
   });
 });
 

@@ -197,11 +197,13 @@ describe('RedisApplauseRepository', () => {
 
     await expect(store.readQuota('account-hmac')).resolves.toEqual({
       appliedDelta: 27,
+      characters: [],
       redisNowMs: nowMs,
       resetAtMs,
     });
     expect(quotaExecute).toHaveBeenCalledWith([
       'applause:v2:preview:rl:account-day:v1:account-hmac',
+      'applause:v2:preview:rl:account-character-day:v1:account-hmac',
     ], []);
     expect(hmget).not.toHaveBeenCalled();
   });
@@ -209,6 +211,7 @@ describe('RedisApplauseRepository', () => {
   it('uses one atomic script execution for write admission and the complete count batch', async () => {
     const execute = jest.fn(async () => [
       1, 3, nowMs, resetAtMs,
+      2, 1,
       1, 2, 3, 4, 5,
       11, 12, 13, 14, 15,
     ]);
@@ -224,7 +227,15 @@ describe('RedisApplauseRepository', () => {
         { characterId: 7, delta: 2, counts: { day: 1, week: 2, month: 3, year: 4, total: 5 } },
         { characterId: 3, delta: 1, counts: { day: 11, week: 12, month: 13, year: 14, total: 15 } },
       ],
-      quota: { appliedDelta: 3, redisNowMs: nowMs, resetAtMs },
+      quota: {
+        appliedDelta: 3,
+        characters: [
+          { characterId: 7, appliedDelta: 2 },
+          { characterId: 3, appliedDelta: 1 },
+        ],
+        redisNowMs: nowMs,
+        resetAtMs,
+      },
     });
     expect(execute).toHaveBeenCalledWith(
       getApplauseWriteKeys('production', 'source-hmac', 'account-hmac'),
@@ -237,11 +248,12 @@ describe('RedisApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('uses three purpose-separated write keys and a non-colliding global limiter namespace', () => {
+  it('uses rollback-compatible account and character quota keys in one atomic write', () => {
     expect(getApplauseWriteKeys('production', 'source-hmac', 'account-hmac')).toEqual([
       'applause:v2:production:counts',
       'applause:v2:production:rl:source:source-hmac',
       'applause:v2:production:rl:account-day:v1:account-hmac',
+      'applause:v2:production:rl:account-character-day:v1:account-hmac',
     ]);
     expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
       '_:rl:global:v1:bucket',
@@ -253,7 +265,7 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('uses stricter source thresholds for the shared unknown bucket', async () => {
-    const execute = jest.fn(async () => [1, 1, nowMs, resetAtMs, 1, 2, 3, 4, 5]);
+    const execute = jest.fn(async () => [1, 1, nowMs, resetAtMs, 1, 1, 2, 3, 4, 5]);
     const store = repository({} as never, 'preview', () => 0, execute);
 
     await store.apply([{ characterId: 62, delta: 1 }], periods, {
@@ -299,28 +311,38 @@ describe('RedisApplauseRepository', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('advances cached account denial metadata with monotonic time and no Redis call', async () => {
+  it('returns complete requested character quota on every quota denial', async () => {
     let nowMono = 100;
-    const execute = jest.fn(async () => [3, 210, nowMs, resetAtMs]);
+    const execute = jest.fn(async () => [3, 210, nowMs, resetAtMs, 80]);
     const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
     await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'account-rate-limited',
-      quota: { appliedDelta: 210, redisNowMs: nowMs, resetAtMs },
+      kind: 'quota-rate-limited',
+      quota: {
+        appliedDelta: 210,
+        characters: [{ characterId: 62, appliedDelta: 80 }],
+        redisNowMs: nowMs,
+        resetAtMs,
+      },
     });
     nowMono = 2_100;
     await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'account-rate-limited',
-      quota: { appliedDelta: 210, redisNowMs: nowMs + 2_000, resetAtMs },
+      kind: 'quota-rate-limited',
+      quota: {
+        appliedDelta: 210,
+        characters: [{ characterId: 62, appliedDelta: 80 }],
+        redisNowMs: nowMs,
+        resetAtMs,
+      },
     });
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it.each([
-    ['a account denial below the admission threshold', [3, 199, nowMs, resetAtMs]],
+    ['a quota denial below both admission thresholds', [3, 199, nowMs, resetAtMs, 79]],
     ['a successful batch whose quota total is smaller than the batch', [
-      1, 0, nowMs, resetAtMs, 1, 1, 1, 1, 1,
+      1, 0, nowMs, resetAtMs, 1, 1, 1, 1, 1, 1,
     ]],
   ])('fails closed for %s', async (_caseName, result) => {
     const store = repository(
@@ -432,8 +454,9 @@ describe('RedisApplauseRepository', () => {
     expect(APPLAUSE_WRITE_SCRIPT).toMatch(/^#!lua flags=allow-key-locking/u);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('9007199254740991');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("TIME")');
-    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 3');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('if #KEYS ~= 4');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[3])');
+    expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[4])');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.pcall("GET", KEYS[2])');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HMGET", KEYS[1], unpack(fields))');
     expect(APPLAUSE_WRITE_SCRIPT).toContain('redis.call("HSET", KEYS[1], unpack(writes))');
@@ -444,7 +467,7 @@ describe('RedisApplauseRepository', () => {
       APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HSET"'),
     );
     expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return result')).toBe(true);
-    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(2);
+    expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(3);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HMGET"/gu)).toHaveLength(1);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(2);
     expect(APPLAUSE_WRITE_SCRIPT).toContain('KEYS[3]');

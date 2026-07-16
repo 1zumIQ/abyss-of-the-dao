@@ -60,6 +60,7 @@ curl -I http://127.0.0.1:3000/api/v1/characters/applause/rankings
 curl -i http://127.0.0.1:3000/api/auth/session
 curl -i http://127.0.0.1:3000/api/v1/characters/applause/quota
 curl -I http://127.0.0.1:3000/api/v1/characters/applause/quota
+curl -i 'http://127.0.0.1:3000/api/v1/characters/applause/quota?characterId=1'
 curl -i http://127.0.0.1:3000/api/v1/characters/applause \
   -H 'Content-Type: application/json' \
   -H 'Origin: http://127.0.0.1:3000' \
@@ -94,20 +95,27 @@ Cache-Control: private, no-store
 RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 ```
 
+- `?characterId=<active id>` 的 scoped quota 同时返回：
+
+```text
+RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<characterId>;r=<0..80>;t=<1..86400>
+```
+
 - 部署后平台会剥离 `Vercel-CDN-Cache-Control`，浏览器不应期待看到它。
 - quota 不应命中 CDN 或 Runtime Cache。
 - `Date + t` 与下一个北京时间零点误差最多 `1s`。
-- GET 与 HEAD 都不得创建或续期 account-day key。
-- `r` 表示当前 Discord 账户到每日 `200` 次软入场门槛的剩余成功增量，不是请求次数或硬上限；成功越额后为 `0`。
+- GET 与 HEAD 都不得创建或续期 account-day/account-character-day key。
+- bare `r` 表示当前 Discord 账户到每日 `200` 次总软入场门槛的剩余成功增量；角色 item 的 `r` 表示到当前角色每日 `80` 次软入场门槛的剩余成功增量。两者都不是请求次数或硬上限，成功越额后为 `0`。
+- scoped quota 只允许一个有效 `characterId`；重复、空值、未知角色或其他 query 为 `400`。
 - 不发送会错误表达硬配额的 `RateLimit-Policy`，也不发送账户 identifier。
 
 ### 4.3 点赞
 
-- POST exact `200` 携带同一 policy 的最新 `RateLimit`。
-- account-day `429` 同时携带 `Retry-After` 与 `RateLimit`，两者指向同一零点。
+- POST exact `200` 携带账户总 policy，并为请求中的每个角色携带最新角色 policy。
+- 总额度或角色子额度 `429` 同时携带 `Retry-After` 与可判定阻断维度的 `RateLimit`，所有 reset 指向同一零点。
 - 来源短期 `429`、`401`、`403`、`503` 与 WAF 响应不保证 `RateLimit`。
 - POST JSON 保持 `schemaVersion: 1`，请求总增量硬上限为 `100`；人物五项聚合计数保持现有契约。
-- 普通短按按 `1s` idle、最多 `3s` 合批。连续长按暂停 maximum timer，单批最多 `100`，在满批、释放、取消、自动停止或页面生命周期边界立即刷批；完整 `200` 手势通常形成两个顺序 POST。
+- 普通短按按 `1s` idle、最多 `3s` 跨角色合批。连续长按和 quota fallback 固定单角色，并在 `min(账户剩余, 角色剩余)`、释放、取消、自动停止或页面生命周期边界立即刷批；scoped quota 失败最多放行一个 `80` 批次。
 - 会话过期后的下一次 POST 为 `401`；客户端回滚未确认状态、显示“登录已过期”且不重试。
 
 ## 5. 浏览器验收
@@ -127,13 +135,15 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 ### 5.2 点赞
 
 1. 未登录第一次点击时按钮 busy，人物计数不增加；会话检查完成后出现轻量 Dialog。
-2. 已登录时，primary pointer down 或首次非 repeat `Space / Enter` keydown 预取 quota；`399ms` 内释放只增加 `1`，`400ms` 进入连续点赞并立即生成第 `1` 次，之后固定 `25 次/秒`，最多 `200`。
+2. 已登录时，primary pointer down 或首次非 repeat `Space / Enter` keydown 按需预取账户总 quota 与当前角色 quota；`399ms` 内释放只增加 `1`，`400ms` 进入连续点赞并立即生成第 `1` 次，之后固定 `25 次/秒`，最多生成 `min(账户剩余, 角色剩余)`，全新自然日单角色最多 `80`。
 3. 识别前移动、滚动或离开按钮不增加；系统 key repeat、尾随 click、pointer capture 漂移、blur、hidden 与 pagehide 不得造成重复或后台补增量。
-4. 权威剩余额度为 `50` 时手势最多生成 `50`；quota pending 时首批不上网，quota 失败只放行一个最多 `100` 的批次，并等待 POST `RateLimit` 决定后续。
-5. 同一 page session 打开设置、短按、长按和多个人物表面，quota GET 只出现一次。
+4. 账户或角色权威剩余额度为 `50` 时手势最多生成 `50`；quota pending 时首批不上网，scoped quota 失败只放行一个单角色、最多 `80` 的批次，并等待 POST 双 policy `RateLimit` 决定后续。
+5. 同一 page session 打开设置、短按和长按时，总额度 GET 继续复用；每个已触达角色的 scoped quota GET 最多一次。
 6. 切换 Discord 账户后，旧账户的额度快照、pending、长按会话与 exhausted 状态不继承。
 7. 模拟 POST `401`，确认当前批及后续长按状态回滚、无重试且出现“登录已过期”。
-8. 到北京时间 reset 后额度恢复，人物聚合计数不重置。
+8. 总额度或角色子额度归零后，按钮仍可打开双环额度查看模式，但不生成增量或启动长按；该模式由外部点击或 `Escape` 关闭，不自动关闭。
+9. 双环外圆金色表示总额度、内圆玉绿色表示角色额度；中央显示两者最小值并跟随约束圆环颜色，相等时内圆优先。
+10. 到北京时间 reset 后两种额度恢复，人物聚合计数不重置。
 
 ### 5.3 榜单按需读取
 
@@ -175,10 +185,12 @@ pnpm test:applause:redis
 
 provider 测试必须使用随机精确前缀，并在结束时只清理本次创建的 key。至少验证：
 
-- account-day quota 只读零写入。
-- `190+20→210`、当前 writer 的 `199+100→299`、旧 writer 已持久化 `300..399` 的兼容读取与随后拒绝。
-- account-day/source WRONGTYPE 零部分写入并 fail closed。
-- 人物 counts、source 和 account-day 同一 Lua 原子提交。
+- bare quota 只读 account-day，scoped quota 额外只读 account-character-day；两者都零写入。
+- 总额度 `190+20→210`、当前 writer 的 `199+100→299`、旧 writer 已持久化 `300..399` 的兼容读取与随后拒绝。
+- 角色子额度 `70+20→90`、`79+100→179`、达到 `80` 后拒绝、混合批次任一角色耗尽时整批零部分写入。
+- account-day 保持旧版兼容的内部 schema `v1`；角色稀疏状态写入独立 account-character-day `v1` key，旧 writer/reader 可忽略该 key。
+- account-day/account-character-day/source WRONGTYPE 零部分写入并 fail closed。
+- 人物 counts、source、账户总额度和全部角色子额度同一 Lua 原子提交。
 - 两个脚本各自 `NOSCRIPT → EVAL` 冷路径与 warm `EVALSHA`。
 - Redis `TIME` 驱动的北京时间 bucket、TTL 和 reset。
 - standby standalone-global retirement sentinel 仍使对应冻结 writer fail closed。
@@ -194,6 +206,7 @@ provider 测试必须使用随机精确前缀，并在结束时只清理本次�
 applause:v2:development:counts
 applause:v2:development:rl:source:*
 applause:v2:development:rl:account-day:v1:*
+applause:v2:development:rl:account-character-day:v1:*
 daoyuan:auth:development:embed-grant:v1:*
 ```
 
@@ -206,7 +219,7 @@ daoyuan:auth:development:embed-grant:v1:*
 3. 人工确认列表，只对精确 key 执行 `UNLINK` 或 `DEL`。
 4. 禁止删除宽泛的 `applause:*` 或 `daoyuan:auth:*`。
 
-删除 account-day key 会重置对应 HMAC 账户的当日额度，只允许在可丢弃的 Development 数据中执行。Preview 与 Production 额度重置需要单独审批。人物 counts 无事件明细，不能从聚合值推导或撤回某个账户的历史点赞。
+额度重置必须把同一 HMAC 账户的 account-day 与 account-character-day 精确 key 作为一对同时删除；禁止只删除其中一个，否则会产生总量/角色状态不一致并触发 fail closed。该操作只允许在可丢弃的 Development 数据中执行，Preview 与 Production 需要单独审批。人物 counts 无事件明细，不能从公开聚合值推导或撤回某个账户的历史点赞。
 
 既有 `applause:v2:{environment}:rl:global` retirement sentinel 是长期兼容栅栏，不属于清理数据。只要任何旧 deployment 仍有对应 Redis 写权限，就禁止删除或改写。
 
@@ -263,7 +276,9 @@ pnpm sync:applause:waf --apply
 ## 11. 回滚与已接受限制
 
 - 回滚应用不会回滚已经成功写入的人物聚合计数。
-- 旧浏览器指纹日 key 自然过期；新账户日 key 与旧 key 不迁移或互相读取。
+- account-day 保持旧版 `v1` 三元组，旧 reader/writer 在回滚后仍可继续读取和更新账户总额度；account-character-day 会被旧版本安全忽略。
+- 旧 writer 期间产生的点赞不会进入角色稀疏 key，因此回到新 writer 后角色子额度可能少计回滚窗口内的写入；账户总额度仍保持权威，下一个北京时间零点恢复完整双额度语义。
+- 旧浏览器指纹日 key 自然过期，不与账户额度 key 迁移或互相读取。
 - 回滚到匿名旧部署会重新开放匿名写入。仍可访问且持有 Redis 凭证的历史 Vercel Deployment URL 同样可绕过当前认证；本版本明确不新增 Deployment Protection 或旧部署清理。
 - 如果必须紧急停止写入，优先启用目标环境既有 WAF emergency-stop，再确认在途请求排空；不要用删除 Redis key 代替停止流量。
 - Discord 或 Storage Access 故障不影响公开页面和榜单。认证/点赞写入 fail closed，客户端不自动重试。

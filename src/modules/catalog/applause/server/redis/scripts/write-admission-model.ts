@@ -27,6 +27,8 @@
  */
 
 import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_MAX_BATCH_DELTA,
@@ -38,6 +40,8 @@ export type AccountDayDecision =
   | { kind: 'invalid' }
   | { kind: 'denied'; appliedDelta: number }
   | { kind: 'applied'; appliedDelta: number };
+
+export type CharacterDayDecision = AccountDayDecision;
 
 /** Pure oracle for the Lua soft batch-admission threshold. */
 export function decideAccountDayAdmission(
@@ -57,6 +61,28 @@ export function decideAccountDayAdmission(
   }
   const updated = appliedDelta + batchDelta;
   return updated <= APPLAUSE_DAILY_QUOTA_MAX_APPLIED
+    ? { kind: 'applied', appliedDelta: updated }
+    : { kind: 'invalid' };
+}
+
+/** Pure oracle for the Lua per-character soft batch-admission threshold. */
+export function decideCharacterDayAdmission(
+  appliedDelta: number,
+  batchDelta: number,
+): CharacterDayDecision {
+  if (
+    !Number.isSafeInteger(appliedDelta)
+    || appliedDelta < 0
+    || appliedDelta > APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED
+    || !Number.isSafeInteger(batchDelta)
+    || batchDelta < 1
+    || batchDelta > APPLAUSE_MAX_BATCH_DELTA
+  ) return { kind: 'invalid' };
+  if (appliedDelta >= APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD) {
+    return { kind: 'denied', appliedDelta };
+  }
+  const updated = appliedDelta + batchDelta;
+  return updated <= APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED
     ? { kind: 'applied', appliedDelta: updated }
     : { kind: 'invalid' };
 }

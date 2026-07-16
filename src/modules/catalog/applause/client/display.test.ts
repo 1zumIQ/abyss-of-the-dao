@@ -54,6 +54,34 @@ describe('getApplauseDisplayValue', () => {
     expect(settled.kind).toBe('confirmed');
   });
 
+  it('announces account and current-character quota independently', () => {
+    const display = getApplauseDisplayValue({
+      displayWeek: 20,
+      optimisticDelta: 0,
+      readState: 'ready',
+    });
+
+    expect(formatApplauseAnnouncement(display, {
+      state: 'authoritative',
+      limit: 200,
+      remaining: 120,
+      pending: 0,
+      inFlight: 0,
+      hasLocalAuthority: true,
+      character: {
+        characterId: 2,
+        state: 'exhausted',
+        limit: 80,
+        remaining: 0,
+        pending: 0,
+        inFlight: 0,
+        hasLocalAuthority: true,
+      },
+      effectiveRemaining: 0,
+      limitingDimension: 'character',
+    })).toBe('本周共 20 次点赞，账户今日剩余 120 次，当前角色今日额度已用尽');
+  });
+
   it('surfaces failed and loading placeholders without a week total', () => {
     expect(getApplauseDisplayValue({
       displayWeek: undefined,

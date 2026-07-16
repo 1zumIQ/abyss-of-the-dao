@@ -21,6 +21,7 @@ const WRITE_URL = 'https://example.test/api/v1/characters/applause';
 const WRITE_ORIGIN = 'https://example.test';
 const QUOTA = {
   appliedDelta: 27,
+  characters: [],
   redisNowMs: NOW.getTime(),
   resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
 };
@@ -294,7 +295,7 @@ describe('applause API handlers', () => {
       await expect(item.text()).resolves.toBe('');
     }
     expect(readQuota).toHaveBeenCalledTimes(2);
-    expect(readQuota).toHaveBeenCalledWith('account');
+    expect(readQuota).toHaveBeenCalledWith('account', undefined);
     expect(authenticateAccount).toHaveBeenCalledTimes(2);
     expect(authenticateAccount).toHaveBeenNthCalledWith(1, expect.any(Request));
     expect(authenticateAccount).toHaveBeenNthCalledWith(2, expect.any(Request));
@@ -306,6 +307,29 @@ describe('applause API handlers', () => {
     const response = await handlers.quotaGet(new Request(`${QUOTA_URL}?x=1`));
     expect(response.status).toBe(400);
     expect(getRuntimeServices).not.toHaveBeenCalled();
+  });
+
+  it('returns account and selected-character quota for a scoped request', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const scopedQuota = {
+      ...QUOTA,
+      characters: [{ characterId: character.characterId, appliedDelta: 38 }],
+    };
+    const readQuota = jest.fn(async () => scopedQuota);
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ repository: { readQuota } }),
+    });
+
+    const response = await handlers.quotaGet(new Request(
+      `${QUOTA_URL}?characterId=${character.characterId}`,
+    ));
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('RateLimit')).toBe(
+      `"applause-day";r=173;t=14400, `
+      + `"applause-character-day";id=${character.characterId};r=42;t=14400`,
+    );
+    expect(readQuota).toHaveBeenCalledWith('account', character.characterId);
   });
 
   it('rejects an invalid POST after authentication but before a Redis write', async () => {
@@ -456,13 +480,17 @@ describe('applause API handlers', () => {
     }));
   });
 
-  it('returns the authoritative daily quota on account rejection only', async () => {
-    const exhausted = { ...QUOTA, appliedDelta: 210 };
+  it('returns account and requested-character quota on quota rejection', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const exhausted = {
+      ...QUOTA,
+      appliedDelta: 210,
+      characters: [{ characterId: character.characterId, appliedDelta: 80 }],
+    };
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
         repository: {
-          apply: async () => ({ kind: 'account-rate-limited', quota: exhausted }),
+          apply: async () => ({ kind: 'quota-rate-limited', quota: exhausted }),
         },
       }),
       now: () => NOW,
@@ -474,7 +502,10 @@ describe('applause API handlers', () => {
 
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('14400');
-    expect(response.headers.get('RateLimit')).toBe('"applause-day";r=0;t=14400');
+    expect(response.headers.get('RateLimit')).toBe(
+      `"applause-day";r=0;t=14400, `
+      + `"applause-character-day";id=${character.characterId};r=0;t=14400`,
+    );
     expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
   });
 
