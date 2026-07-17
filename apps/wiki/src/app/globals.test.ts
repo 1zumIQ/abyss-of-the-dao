@@ -72,8 +72,8 @@ describe('styles', () => {
   });
 
   it('keeps the settings modal on solid project surfaces without glass effects', () => {
-    const overlayRule = readRule('.c-auth-dialog__overlay');
-    const contentRule = readRule('.c-auth-dialog__content');
+    const overlayRule = readRule('.c-dialog__overlay');
+    const contentRule = readRule('.c-dialog__content');
     const buttonRule = readRule('.c-auth-button');
 
     expect(overlayRule).toContain('background: var(--modal-backdrop);');
@@ -90,7 +90,7 @@ describe('styles', () => {
     )?.[1] ?? '';
 
     expect(applauseEmbedRule).toContain('--modal-backdrop: transparent;');
-    expect(readRule('.c-auth-dialog__overlay')).toContain('background: var(--modal-backdrop);');
+    expect(readRule('.c-dialog__overlay')).toContain('background: var(--modal-backdrop);');
   });
 
   it('keeps the desktop filter wide enough for three realm columns', () => {

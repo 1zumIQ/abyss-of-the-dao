@@ -2,7 +2,10 @@
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": [
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml"
+    "pnpm-workspace.yaml",
+    "eslint.config.mjs",
+    "tsconfig.json",
+    "packages/config/**"
   ],
   "globalEnv": [
     "CI",

@@ -1604,6 +1604,59 @@ describe('CharacterModalShell', () => {
     expect(document.body.style.top).toBe('1rem');
   });
 
+  it('traps Tab inside missing-character modals', async () => {
+    const outside = document.createElement('button');
+    outside.type = 'button';
+    outside.textContent = 'Outside';
+    document.body.appendChild(outside);
+
+    try {
+      renderMissingShell();
+      await waitForPreferenceHydration('v49');
+
+      const dialog = screen.getByRole('dialog', { name: '璃宫花火' });
+      const focusScope = document.querySelector<HTMLElement>('.l-modal-wrapper');
+      if (!focusScope) throw new Error('Expected modal focus scope');
+      const focusable = getFocusableElements(focusScope).filter((element) => element !== dialog);
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first || !last) throw new Error('Expected focusable controls in missing-character modal');
+
+      outside.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(first).toHaveFocus();
+
+      outside.focus();
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(last).toHaveFocus();
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it('restores opener focus after a missing-character modal unmounts', async () => {
+    const opener = document.createElement('button');
+    opener.type = 'button';
+    opener.textContent = 'Open modal';
+    document.body.appendChild(opener);
+    opener.focus();
+
+    try {
+      const { unmount } = renderMissingShell();
+      await waitForPreferenceHydration('v49');
+
+      expect(screen.getByRole('button', { name: '关闭详情' })).toHaveFocus();
+
+      unmount();
+
+      await waitFor(() => {
+        expect(opener).toHaveFocus();
+      });
+    } finally {
+      opener.remove();
+    }
+  });
+
   it('preserves linked modal depth and back affordance for missing-character modals', async () => {
     const user = userEvent.setup();
     const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});

@@ -726,6 +726,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.modal.client', to: 'catalog.sharing.ui' },
     { from: 'catalog.modal.client', to: 'catalog.modal.contracts' },
     { from: 'catalog.modal.client', to: 'catalog.modal.routes' },
+    { from: 'catalog.modal.client', to: 'catalog.terms.popover' },
     { from: 'catalog.modal.loading', to: 'catalog.modal.client' },
     { from: 'catalog.modal.loading', to: 'catalog.modal.contracts' },
     { from: 'catalog.modal.loading', to: 'shared.ui' },
@@ -1113,6 +1114,13 @@ const uiEntries: PublicEntryDefinition[] = [
     sourceRoot: 'packages/ui/src/styles/tokens.css',
     entryFile: 'packages/ui/src/styles/tokens.css',
     importPath: '@daoyuan/ui/tokens.css',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'ui.dialog-styles',
+    sourceRoot: 'packages/ui/src/styles/dialog.css',
+    entryFile: 'packages/ui/src/styles/dialog.css',
+    importPath: '@daoyuan/ui/dialog.css',
     runtimeKind: 'browser-safe',
   },
 ];

@@ -217,7 +217,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `cn()`。
 - semantic tokens。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 
@@ -225,7 +225,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `html`、`body`、页面背景、站点 Header 或应用布局。
 - Next router、App Router、环境变量或数据加载。
 
-共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。
+共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 wiki 的 `c-auth-dialog__content--prompt`）。
 
 ### 6.4 `@daoyuan/catalog`
 
@@ -326,6 +326,9 @@ Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文�
 @import "../shared/styles/tailwind.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/catalog/terms/popover/markdown.css";
+/* …模块样式… */
+@import "@daoyuan/ui/dialog.css";
+@import "../modules/auth/ui/auth.css";
 ```
 
 Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/catalog/src`，并排除生成的架构 baseline。Workshop 当前保持最小 zone CSS；开始消费共享组件时必须同时加入对应 workspace source。各 app 独立维护页面级 tokens、`html`/`body` 与布局样式。
