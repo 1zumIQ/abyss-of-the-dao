@@ -113,7 +113,7 @@ jest.mock('../ui/VirtualizedCharacterGrid', () => ({
     onColumnCountChange,
     getRouteTarget,
     onOpen,
-    onPrefetch,
+    onIntentPrefetch,
   }: {
     characters: GalleryCharacter[];
     portraitVariant?: 'male' | 'female';
@@ -122,7 +122,7 @@ jest.mock('../ui/VirtualizedCharacterGrid', () => ({
     onColumnCountChange?: (columns: number) => void;
     getRouteTarget?: (character: GalleryCharacter) => { href: string; displayPath?: string };
     onOpen: (character: GalleryCharacter) => void;
-    onPrefetch?: (character: GalleryCharacter, trigger: 'viewport' | 'intent') => void;
+    onIntentPrefetch?: (character: GalleryCharacter) => void;
   }) => (
     <ul
       data-testid="character-grid"
@@ -150,15 +150,8 @@ jest.mock('../ui/VirtualizedCharacterGrid', () => ({
           </button>
           <button
             type="button"
-            data-testid={`prefetch-viewport-${character.name}`}
-            onClick={() => onPrefetch?.(character, 'viewport')}
-          >
-            viewport prefetch {character.name}
-          </button>
-          <button
-            type="button"
             data-testid={`prefetch-intent-${character.name}`}
-            onClick={() => onPrefetch?.(character, 'intent')}
+            onClick={() => onIntentPrefetch?.(character)}
           >
             intent prefetch {character.name}
           </button>
@@ -353,6 +346,7 @@ describe('GalleryClient', () => {
     pushMock.mockClear();
     prefetchMock.mockClear();
     resetPrefetchedRoutes();
+    document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -702,18 +696,18 @@ describe('GalleryClient', () => {
     expect(window.location.search).not.toContain('portrait');
   });
 
-  it('prefetches gallery cards lightly on visibility and upgrades to full on intent', async () => {
+  it('preloads the gallery thumbnail on intent without manually prefetching the route', async () => {
     const user = userEvent.setup();
 
     renderGallery();
 
-    await user.click(screen.getByTestId('prefetch-viewport-韩立'));
     await user.click(screen.getByTestId('prefetch-intent-韩立'));
 
-    const href = '/modal/v51/characters/%E9%9F%A9%E7%AB%8B';
-    expect(prefetchMock).toHaveBeenCalledTimes(2);
-    expect(prefetchMock).toHaveBeenNthCalledWith(1, href, { onInvalidate: expect.any(Function) });
-    expect(prefetchMock).toHaveBeenNthCalledWith(2, href, { kind: 'full', onInvalidate: expect.any(Function) });
+    expect(prefetchMock).not.toHaveBeenCalled();
+    expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toHaveAttribute(
+      'href',
+      'han-male-thumb.webp',
+    );
   });
 
   it('prefetches the exact gallery modal href before opening from a filtered background', async () => {

@@ -301,7 +301,7 @@ describe('Gallery application integration', () => {
     expect(screen.getByRole('dialog', { name: '正在打开 乔梦玉 详情' })).toBeInTheDocument();
   });
 
-  it('prefetches card modal routes and reuses visible thumbnails without duplicate image preload', async () => {
+  it('delegates card route prefetching to the intent link and reuses visible thumbnails', async () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
@@ -312,10 +312,7 @@ describe('Gallery application integration', () => {
 
     fireEvent.mouseEnter(openLink);
 
-    expect(prefetchMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      { kind: 'full', onInvalidate: expect.any(Function) },
-    );
+    expect(prefetchMock).not.toHaveBeenCalled();
     expect(getPreloadedImageHref('fresh-lin.thumb.png')).toBeNull();
     expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
   });

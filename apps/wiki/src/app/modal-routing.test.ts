@@ -11,7 +11,7 @@ describe('modal route navigation', () => {
 
     expect(characterCardSource).toContain('onOpen');
     expect(characterCardSource).toContain('routeTarget');
-    expect(characterCardSource).toContain('<Link');
+    expect(characterCardSource).toContain('<IntentPrefetchLink');
     expect(characterCardSource).toContain('event.preventDefault();');
     expect(galleryClientSource).toContain('useGalleryModalOpening');
     expect(galleryModalOpeningSource).toContain('characterPath(');
