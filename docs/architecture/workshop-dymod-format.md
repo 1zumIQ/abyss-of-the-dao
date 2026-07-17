@@ -144,7 +144,7 @@ MOD-{{name}}-{{regex}}
 
 作者不能为正式 release 填写任意第三方图片 URL，也不能覆盖服务端生成字段。
 
-原始图片通过受限客户端令牌直传 private quarantine，不能被草稿直接引用。Workshop 使用 `sharp` 规范化为 private 静态 WebP 并删除原始对象，作者草稿与待审 submission 只引用该规范字节。管理员批准后，发布构建器重新验证冻结对象，将完全相同的字节写入 public Vercel Blob 的内容寻址路径，再生成 manifest Blob 记录；正式 `.dymod` 不得包含 private pathname 或临时访问地址。
+原始图片通过受限客户端令牌直传 private quarantine，不能被草稿直接引用。Workshop 使用 `sharp` 规范化为 private 静态 WebP 并删除原始对象，作者草稿与待审 submission 只引用该规范字节。管理员批准后，发布构建器重新验证冻结对象，将完全相同的字节写入 `public/packages/{packageId}/releases/{version}/assets/{sha256}.webp`，并把归档写入同一 release 前缀的 `artifact.dymod`；正式 `.dymod` 不得包含 private pathname 或临时访问地址。
 
 图片流水线使用 owning workspace 显式依赖的 `sharp`，不手写图片格式、EXIF 或编解码逻辑。上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；完整解码后拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入，先用 `.autoOrient()` 应用 EXIF 方向，再以最长边 4096、禁止放大规范化为静态 WebP。规范结果不得超过 8 MiB。禁止调用 `keepMetadata()`、`withMetadata()` 或其它元数据保留 API。`blobId` 与全部正式元数据以规范 WebP 的最终字节为准，原始上传文件不公开。
 
@@ -529,7 +529,7 @@ Zod 负责局部结构，发布构建器在签名前对完整归档执行一次�
 - `entries` 的对象 key 必须与其 `path` 文件名中的 `entryId` 一致；目标文件必须通过对应 Worldbook、Regex 或 Character Schema，不能按路径类型错误解析。
 - `defaultEnabled` 必须从内容文件派生；`worldbookOrder` 必须是所有 Worldbook/Character key 的无重复全排列，`regexOrder` 必须是所有 Regex key 的无重复全排列。
 - `files` 必须是除 `manifest.json` 外所有归档路径的无重复、字典序清单；只允许 entry JSON、可选 `README.md` 和 `assets/*.css`。路径先按 POSIX 相对路径规范化，再拒绝绝对路径、空段、`.`、`..`、反斜杠、控制字符和符号链接。
-- 每个 `blobId` 必须等于 `sha256:${sha256}`；Blob URL 必须属于当前发布环境配置的 Workshop public Blob origin 与内容寻址 pathname。`blobs` 的 ID、SHA-256 和 URL 分别唯一。
+- 每个 `blobId` 必须等于 `sha256:${sha256}`；Blob URL 必须属于当前发布环境配置的 Workshop public Blob origin，且 pathname 严格匹配当前 release 的 `public/packages/{packageId}/releases/{version}/assets/{sha256}.webp`。`blobs` 的 ID、SHA-256 和 URL 分别唯一。
 - Character 与 CSS 中引用的每个 Blob 必须存在于 `blobs`；`blobs` 中每个对象也必须至少被同一 release 的 Character 或 CSS 引用，禁止把未使用资源塞入签名清单。
 - dependency/conflict 范围由 `semver` 解析，拒绝引用 prerelease 的 comparator；完整图由确定性回溯 resolver 与 `@dagrejs/graphlib` 验证冲突、循环、加载顺序和到 `daoyuan.core` 的可达性。
 - 所有条目 JSON 和 `manifest.json` 都用 RFC 8785 JCS UTF-8 字节写入；README/CSS 在冻结 submission 前统一为 NFC 与 LF。文件哈希只针对这些最终字节计算。
@@ -589,7 +589,7 @@ type EntryOrdering = {
 3. 规范化 JSON、Unicode、换行、文件顺序和 ZIP metadata。
 4. 生成 manifest `payload.files` 哈希表，并计算 artifact SHA-256。
 5. 使用 Workshop Ed25519 私钥签署规范化后的 manifest `payload`，把结果写入同一文件的 `signature`。
-6. 写入不可变 PackageRelease artifact，并更新发布记录。
+6. 把不可变 PackageRelease artifact 写入 `public/packages/{packageId}/releases/{version}/artifact.dymod`，并更新发布记录。
 
 正式归档拒绝绝对路径、`..`、重复路径、符号链接、非法文件类型和超限解压大小。签名证明 release 由 DaoYuan Workshop 发布，不代表作者持有平台私钥，也不用于作者鉴权。
 
@@ -615,7 +615,7 @@ CSS 网络引用规则：
 - 禁止 `@import`。
 - `url(...)` 只能引用当前 release manifest 已声明的 Workshop 图片 Blob。
 - 禁止任意第三方 `http/https`、`data:`、`javascript:` 和归档内相对资源路径。
-- 作者在编辑器中选择已上传图片，由服务端写入最终内容寻址 Blob URL。
+- 作者在编辑器中选择已上传图片，由服务端写入当前 package/release 前缀下的最终哈希 Blob URL。
 - 服务端必须使用 CSS parser 校验语法和 URL，不使用正则扫描代替解析。
 
 ## 10. Schema 演进
@@ -639,7 +639,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 
 ## 12. 待决问题
 
-1. 自动校验规则与人工审核清单。
+当前没有阻塞 V1 `.dymod` 格式的待决项。完整发布校验系统属于后续阶段；V1 只实现冻结 submission 和构建安全、可签名 artifact 不可省略的格式与领域检查。
 
 ## 13. 决策记录
 
@@ -881,7 +881,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - Workshop 作者上传图片、正式图片和 `.dymod` artifact 使用 Vercel Blob。
 - Workshop Vercel Blob 与现有角色卡图片、Scripts artifact 的 R2/CDN 显式发布管线相互独立；Workshop 运行时不得写入或复用现有 R2 release bucket。
-- 正式图片与 `.dymod` 使用内容寻址或不可覆盖的唯一 pathname，发布后不得原地覆盖。
+- 正式图片写入 `public/packages/{packageId}/releases/{version}/assets/{sha256}.webp`，`.dymod` 写入同一前缀的 `artifact.dymod`；发布后不得原地覆盖。
 - Neon 保存 Blob pathname、URL、哈希、大小、媒体元数据与引用关系，Vercel Blob 只拥有二进制对象。
 
 ### DYM31：草稿 Blob 私有，审核通过后发布公开副本
@@ -889,7 +889,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - 原始图片先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象在 24 小时后回收。
 - 草稿与冻结 submission 只引用规范化后的 private WebP，没有匿名公开 URL；作者与管理员通过 Workshop 鉴权接口预览。
-- 审核批准后，发布构建器读取并重新验证冻结对象，把相同字节写入 public Vercel Blob 的内容寻址 pathname，不再次转码。
+- 审核批准后，发布构建器读取并重新验证冻结对象，把相同字节写入当前 `packageId/version` 前缀的哈希 pathname，不再次转码。
 - manifest `payload.blobs` 只保存正式 public URL；private pathname、临时访问地址或上传令牌不得进入 `.dymod`。
 - 零引用 private 规范对象连续 7 天后进入两阶段孤儿资源回收；仍被 draft/submission 引用的对象不属于孤儿，已发布 public Blob 永不受草稿回收影响。
 
@@ -915,7 +915,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - 每个 package 任一时刻最多存在一个未完成的可变 draft 或 submission。
 - draft 提交并冻结后，作者不能创建或编辑下一版本；当前 submission 发布或驳回后才能开始下一份草稿。
-- Neon 使用覆盖 draft、submitted、validating、awaiting_review 与 approved/publishing 等未完成状态的部分唯一约束，阻止并发请求创建第二条工作流。
+- Neon 使用覆盖 draft、submitted、awaiting_review 与 approved/publishing 等 V1 未完成状态的部分唯一约束，阻止并发请求创建第二条工作流；`validating` 作为未来完整校验系统的状态插入点预留。
 - V1 不处理多个待审版本的审核顺序、rebase 或过期 diff 基线。
 
 ### DYM35：moderator 与 admin 可以自审 MOD
@@ -955,6 +955,23 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 原始客户端上传每张最多 10 MiB、4000 万像素、单边 8192；只接受 JPEG、PNG 与静态 WebP，并先进入不可引用的 private quarantine。
 - Workshop 在进入草稿前用 `sharp` 规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP；成功后立即删除原始对象，失败或未完成 quarantine 最多保留 24 小时。
 - 单个 release 最多 100 个图片引用；按不同 `blobId` 去重后的规范图片总量最多 100 MiB。每个 profile 的 quarantine 与可变 draft 私有对象配额为 256 MiB。
-- submission 冻结、审核预览与正式发布使用同一规范字节；批准时只重新验证并复制到 public 内容寻址 pathname，不再次编码。
+- submission 冻结、审核预览与正式发布使用同一规范字节；批准时只重新验证并复制到当前 `packageId/version` 前缀的哈希 pathname，不再次编码。
 - private 规范对象最后一个 draft/submission 引用移除 7 天后才算可回收孤儿；仍被任何草稿或审核快照引用的对象不清理。
-- Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public 已发布对象永久保留并按内容哈希去重。
+- Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public 已发布对象永久保留，只在同一 release 内按内容哈希去重，不跨 release 复用物理对象。
+
+### DYM40：正式 Blob 按 package/release 分区
+
+- 状态：已确认
+- 正式对象统一位于 `public/packages/{packageId}/releases/{version}/`；图片位于 `assets/{sha256}.webp`，归档固定为 `artifact.dymod`。
+- `packageId` 与 `version` 只能来自服务端验证后的 PackageRelease identity，不能使用展示名或作者输入的任意路径；package ID 不允许 `/`，正式版本固定为 `x.y.z`。
+- 同一 release 的相同图片哈希只保存一次；不同 release 即使内容相同也分别保存对象，保证目录能够完整表达该 release 的实际存储用量和归属。
+- 前缀遍历只用于运维核对和定位；配额、用量与引用关系仍以 Neon 为事实源，不能依赖 Blob 列表完成授权、计费或垃圾回收判断。
+
+### DYM41：完整发布校验系统在 V1 只预留接入点
+
+- 状态：已确认
+- V1 不实现可扩展规则集、异步校验任务、逐规则报告后台或 Regex 内容校验，只执行冻结 submission 与构建有效签名 artifact 不可省略的基础检查。
+- V1 工作流保留 `validating` 状态插入点，但实际由 `submitted` 直接进入 `awaiting_review`，不创建没有消费者的校验运行记录。
+- 未来校验器固定读取不可变 `submissionId + snapshotHash + rulesetVersion`，只输出版本化报告，不得修改 submission。
+- 报告项必须能以稳定规则 ID 和 package、文件、`entryId` 或 JSON Pointer 精确指出问题；严重级别为 `error | warning | info`。
+- 具体规则、阻断策略和人工审核清单在完整系统实现时另行设计，不构成 V1 `.dymod` 格式的发布阻塞项。

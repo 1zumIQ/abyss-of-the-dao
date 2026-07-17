@@ -19045,7 +19045,7 @@
               {
                 "property": "inset",
                 "type": "declaration",
-                "value": "-.1875rem"
+                "value": "0"
               },
               {
                 "property": "-webkit-mask",
