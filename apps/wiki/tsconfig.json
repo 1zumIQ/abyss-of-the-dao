@@ -2,7 +2,6 @@
   "extends": "@daoyuan/config/tsconfig/next.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.tsbuildinfo",
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
       "@daoyuan/ui": ["../../packages/ui/src/components"],
