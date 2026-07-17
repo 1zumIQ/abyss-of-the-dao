@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url';
 import sharp, { type JpegOptions, type ResizeOptions, type Sharp, type WebpOptions } from 'sharp';
 import cliProgress from 'cli-progress';
 import pc from 'picocolors';
+import { z } from 'zod';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+  type SchemaEnvelope,
+} from '@daoyuan/schema/versioned-envelope';
 import {
   PUBLISHED_VERSION_KEYS,
   REGISTERED_VERSION_KEYS,
@@ -29,6 +35,7 @@ import {
   catalogDataPath,
   monorepoRoot,
 } from '@daoyuan/catalog-data/paths';
+import { decodeSourceRegexScripts } from '../source/source-json';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,6 +44,8 @@ const DEFAULT_CDN_BASE_URL = 'https://cdn.daoyuan.mayuworld.com';
 const CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const DEFAULT_THUMB_SIZE = { width: 512, height: 768 };
 const DEFAULT_OG_WIDTH = 512;
+const EPOCH_TIMESTAMP = new Date(0).toISOString();
+export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 4 as const;
 const VARIANT_CONFIG = {
   portrait: {
     format: 'webp',
@@ -62,7 +71,8 @@ const VARIANT_CONFIG = {
   },
 } as const;
 
-export type ImageAssetVariant = 'portrait' | 'thumb' | 'og';
+export const imageAssetVariantSchema = z.enum(['portrait', 'thumb', 'og']);
+export type ImageAssetVariant = z.infer<typeof imageAssetVariantSchema>;
 
 export interface SourceImageEntry {
   version: ConcreteVersionKey;
@@ -71,40 +81,141 @@ export interface SourceImageEntry {
   sourceUrl: string;
 }
 
-export interface ImageAssetVariantRecord {
-  key: string;
-  url: string;
-  hash: string;
-  outputHash?: string;
-  width: number;
-  height: number;
-  bytes: number;
-}
+const trimmedNonEmptyStringSchema = z.string()
+  .transform((value) => value.trim())
+  .pipe(z.string().min(1));
 
-export interface ImageAssetUsage {
-  version: ConcreteVersionKey;
-  name: string;
-  portraitVariant: PortraitVariant;
-}
+const generatedAtSchema = z.string()
+  .refine((value) => Number.isFinite(Date.parse(value)), 'Expected a valid timestamp')
+  .transform((value) => new Date(value).toISOString());
 
-export interface ImageAssetManifestEntry {
-  sourceUrl: string;
-  sourceHash: string;
-  variantConfigFingerprint: string;
-  ogVariantConfigFingerprint?: string;
-  usages: ImageAssetUsage[];
-  variants: Partial<Record<ImageAssetVariant, ImageAssetVariantRecord>> & {
-    portrait: ImageAssetVariantRecord;
-    thumb: ImageAssetVariantRecord;
-  };
-}
+const concreteVersionSchema = z.custom<ConcreteVersionKey>(
+  (value) => REGISTERED_VERSION_KEYS.includes(value as ConcreteVersionKey),
+  'Expected a registered catalog version',
+);
 
-export interface ImageAssetManifest {
-  schemaVersion: 3;
-  generatedAt: string;
-  variantConfigFingerprint: string;
-  entries: Record<string, ImageAssetManifestEntry>;
-}
+const portraitVariantSchema = z.preprocess(
+  normalizePortraitVariant,
+  z.enum(['male', 'female']),
+);
+
+export const imageAssetVariantRecordSchema = z.object({
+  key: trimmedNonEmptyStringSchema,
+  url: trimmedNonEmptyStringSchema,
+  hash: trimmedNonEmptyStringSchema,
+  outputHash: trimmedNonEmptyStringSchema.optional(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  bytes: z.number().int().nonnegative(),
+});
+
+export const imageAssetUsageSchema = z.object({
+  version: concreteVersionSchema,
+  name: trimmedNonEmptyStringSchema,
+  portraitVariant: portraitVariantSchema,
+});
+
+const imageAssetVariantsSchema = z.object({
+  portrait: imageAssetVariantRecordSchema,
+  thumb: imageAssetVariantRecordSchema,
+  og: imageAssetVariantRecordSchema.optional(),
+});
+
+export const imageAssetManifestEntrySchema = z.object({
+  sourceUrl: trimmedNonEmptyStringSchema,
+  sourceHash: z.string().transform((value) => value.trim()),
+  variantConfigFingerprint: trimmedNonEmptyStringSchema,
+  ogVariantConfigFingerprint: trimmedNonEmptyStringSchema.optional(),
+  usages: z.array(imageAssetUsageSchema)
+    .transform((usages) => mergeUsages([], usages)),
+  variants: imageAssetVariantsSchema,
+});
+
+const imageAssetManifestDataFields = {
+  generatedAt: generatedAtSchema,
+  variantConfigFingerprint: trimmedNonEmptyStringSchema,
+  entries: z.record(z.string(), imageAssetManifestEntrySchema),
+} as const;
+
+export const imageAssetManifestDataSchema = z.object(imageAssetManifestDataFields)
+  .superRefine(validateImageAssetManifestEntries);
+
+const legacyImageAssetUsageSchema = z.object({
+  version: z.unknown().optional(),
+  name: z.unknown().optional(),
+  portraitVariant: z.unknown().optional(),
+});
+
+const imageAssetManifestV1Schema = z.object({
+  schemaVersion: z.literal(1),
+  generatedAt: z.string().optional(),
+  variantConfigFingerprint: z.string().optional(),
+  entries: z.record(z.string(), z.object({
+    version: concreteVersionSchema,
+    name: trimmedNonEmptyStringSchema,
+    sourceUrl: trimmedNonEmptyStringSchema,
+    sourceHash: z.string(),
+    variantConfigFingerprint: trimmedNonEmptyStringSchema,
+    variants: imageAssetVariantsSchema,
+  })).optional(),
+});
+
+const imageAssetManifestV2EntrySchema = z.object({
+  sourceUrl: z.string().optional(),
+  sourceHash: z.string().optional(),
+  variantConfigFingerprint: z.string().optional(),
+  ogVariantConfigFingerprint: z.string().optional(),
+  usages: z.array(legacyImageAssetUsageSchema).optional(),
+  variants: imageAssetVariantsSchema.optional(),
+});
+
+const imageAssetManifestV2Schema = z.object({
+  schemaVersion: z.literal(2),
+  generatedAt: z.string().optional(),
+  variantConfigFingerprint: z.string().optional(),
+  entries: z.record(z.string(), imageAssetManifestV2EntrySchema).optional(),
+});
+
+const imageAssetManifestV3Schema = z.object({
+  schemaVersion: z.literal(3),
+  ...imageAssetManifestDataFields,
+}).superRefine(validateImageAssetManifestEntries);
+
+const imageAssetManifestV4Schema = createEnvelopeSchema(
+  IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
+  imageAssetManifestDataSchema,
+);
+
+const persistedImageAssetManifestSchema = z.discriminatedUnion('schemaVersion', [
+  imageAssetManifestV1Schema,
+  imageAssetManifestV2Schema,
+  imageAssetManifestV3Schema,
+  imageAssetManifestV4Schema,
+]);
+
+export type ImageAssetVariantRecord = z.infer<typeof imageAssetVariantRecordSchema>;
+export type ImageAssetUsage = z.infer<typeof imageAssetUsageSchema>;
+export type ImageAssetManifestEntry = z.infer<typeof imageAssetManifestEntrySchema>;
+export type ImageAssetManifest = z.infer<typeof imageAssetManifestDataSchema>;
+export type ImageAssetManifestEnvelope = SchemaEnvelope<
+  typeof IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
+  ImageAssetManifest
+>;
+
+type ImageAssetManifestV1 = z.infer<typeof imageAssetManifestV1Schema>;
+type ImageAssetManifestV2 = z.infer<typeof imageAssetManifestV2Schema>;
+type PersistedImageAssetManifest = z.infer<typeof persistedImageAssetManifestSchema>;
+
+export const imageAssetManifestCodec = createVersionedEnvelopeCodec<
+  typeof IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
+  ImageAssetManifest,
+  PersistedImageAssetManifest
+>({
+  schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
+  dataSchema: imageAssetManifestDataSchema,
+  persistedSchema: persistedImageAssetManifestSchema,
+  migrate: migrateImageAssetManifest,
+});
 
 export interface ImageAssetUpload {
   key: string;
@@ -155,17 +266,6 @@ export interface SyncImageAssetsOptions {
   silent?: boolean;
 }
 
-type RawSourceJson = {
-  data?: {
-    extensions?: {
-      regex_scripts?: Array<{
-        scriptName?: unknown;
-        replaceString?: unknown;
-      }>;
-    };
-  };
-};
-
 function hashBuffer(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -200,12 +300,11 @@ function createOgVariantConfigFingerprint(): string {
 }
 
 export function createImageAssetManifest(now: Date = new Date(0)): ImageAssetManifest {
-  return {
-    schemaVersion: 3,
+  return imageAssetManifestDataSchema.parse({
     generatedAt: now.toISOString(),
     variantConfigFingerprint: createVariantConfigFingerprint(),
     entries: {},
-  };
+  });
 }
 
 export function buildImageAssetKey({
@@ -552,7 +651,6 @@ export async function syncImageAssets({
   const variantConfigFingerprint = createVariantConfigFingerprint();
   const ogVariantConfigFingerprint = createOgVariantConfigFingerprint();
   const nextManifest: ImageAssetManifest = {
-    schemaVersion: 3,
     generatedAt: now().toISOString(),
     variantConfigFingerprint,
     entries: { ...manifest.entries },
@@ -819,7 +917,7 @@ function sourcePathForVersion(version: ConcreteVersionKey): string {
 }
 
 function readJson(pathname: string): unknown {
-  return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
+  return JSON.parse(fs.readFileSync(pathname, 'utf8'));
 }
 
 function readOptionalVersionedCharacterOverlay(pathname = catalogDataPath('data', 'catalog', 'character-overrides.json')) {
@@ -828,12 +926,9 @@ function readOptionalVersionedCharacterOverlay(pathname = catalogDataPath('data'
 }
 
 function getMvuStatusScript(source: unknown): string {
-  const scripts = (source as RawSourceJson).data?.extensions?.regex_scripts;
-  if (!Array.isArray(scripts)) {
-    throw new Error('Missing data.extensions.regex_scripts');
-  }
-
-  const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
+  const script = decodeSourceRegexScripts(source).find(
+    (item) => item.scriptName === 'MVU状态栏',
+  );
   if (typeof script?.replaceString !== 'string') {
     throw new Error('Missing enabled MVU状态栏 replaceString');
   }
@@ -893,115 +988,91 @@ function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolea
   return getCatalogVersionCapabilities(version).portraitVariants;
 }
 
-interface ImageAssetManifestV1 {
-  generatedAt?: string;
-  variantConfigFingerprint?: string;
-  entries?: Record<string, {
-    version: ConcreteVersionKey;
-    name: string;
-    sourceUrl: string;
-    sourceHash: string;
-    variantConfigFingerprint: string;
-    variants: Record<ImageAssetVariant, ImageAssetVariantRecord>;
-  }>;
-}
-
-interface ImageAssetManifestV2 {
-  schemaVersion?: 2;
-  generatedAt?: string;
-  variantConfigFingerprint?: string;
-  entries?: Record<string, {
-    sourceUrl?: string;
-    sourceHash?: string;
-    variantConfigFingerprint?: string;
-    ogVariantConfigFingerprint?: string;
-    usages?: Array<Partial<ImageAssetUsage>>;
-    variants?: ImageAssetManifestEntry['variants'];
-  }>;
-}
-
-export function normalizeImageAssetUsage(value: Partial<ImageAssetUsage>): ImageAssetUsage | undefined {
-  if (!REGISTERED_VERSION_KEYS.includes(value.version as ConcreteVersionKey)) return undefined;
-  const name = typeof value.name === 'string' ? value.name.trim() : '';
-  if (!name) return undefined;
-  return {
-    version: value.version as ConcreteVersionKey,
-    name,
+export function normalizeImageAssetUsage(value: {
+  version?: unknown;
+  name?: unknown;
+  portraitVariant?: unknown;
+}): ImageAssetUsage | undefined {
+  const parsed = imageAssetUsageSchema.safeParse({
+    version: value.version,
+    name: value.name,
     portraitVariant: normalizePortraitVariant(value.portraitVariant) ?? 'male',
-  };
+  });
+  return parsed.success ? parsed.data : undefined;
 }
 
-export function migrateManifestV1ToV3(v1: ImageAssetManifestV1): ImageAssetManifest {
-  const v3: ImageAssetManifest = {
-    schemaVersion: 3,
-    generatedAt: v1.generatedAt || new Date().toISOString(),
-    variantConfigFingerprint: v1.variantConfigFingerprint || createVariantConfigFingerprint(),
-    entries: {},
-  };
+export function migrateManifestV1ToV4(v1: ImageAssetManifestV1): ImageAssetManifest {
+  const entries: ImageAssetManifest['entries'] = {};
 
-  if (v1.entries && typeof v1.entries === 'object') {
-    for (const entry of Object.values(v1.entries)) {
-      if (!entry || typeof entry !== 'object') continue;
-      const sourceUrl = entry.sourceUrl;
-      if (!sourceUrl) continue;
+  for (const entry of Object.values(v1.entries ?? {})) {
+    const usage = normalizeImageAssetUsage({
+      version: entry.version,
+      name: entry.name,
+      portraitVariant: 'male',
+    });
+    if (!usage) continue;
 
-      const usage = normalizeImageAssetUsage({ version: entry.version, name: entry.name });
-      if (!usage) continue;
-      const existing = v3.entries[sourceUrl];
-      if (existing) {
-        existing.usages = mergeUsages(existing.usages, [usage]);
-      } else {
-        v3.entries[sourceUrl] = {
-          sourceUrl,
-          sourceHash: entry.sourceHash,
-          variantConfigFingerprint: entry.variantConfigFingerprint,
-          usages: [usage],
-          variants: entry.variants,
-        };
-      }
+    const existing = entries[entry.sourceUrl];
+    if (existing) {
+      existing.usages = mergeUsages(existing.usages, [usage]);
+    } else {
+      entries[entry.sourceUrl] = {
+        sourceUrl: entry.sourceUrl,
+        sourceHash: entry.sourceHash,
+        variantConfigFingerprint: entry.variantConfigFingerprint,
+        usages: [usage],
+        variants: entry.variants,
+      };
     }
   }
 
-  return v3;
-}
-
-export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManifest {
-  return migrateManifestV1ToV3(v1);
-}
-
-function normalizeManifestV2OrV3(manifest: ImageAssetManifestV2): ImageAssetManifest {
-  const entriesObj = manifest.entries && typeof manifest.entries === 'object' ? manifest.entries : {};
-  const entries: ImageAssetManifest['entries'] = {};
-
-  for (const [entryKey, entry] of Object.entries(entriesObj)) {
-    if (!entry || typeof entry !== 'object' || !entry.variants?.portrait || !entry.variants?.thumb) continue;
-    const sourceUrl = typeof entry.sourceUrl === 'string' && entry.sourceUrl.trim() ? entry.sourceUrl.trim() : entryKey;
-    const usages = Array.isArray(entry.usages)
-      ? entry.usages.map(normalizeImageAssetUsage).filter((usage): usage is ImageAssetUsage => Boolean(usage))
-      : [];
-
-    entries[sourceUrl] = {
-      sourceUrl,
-      sourceHash: typeof entry.sourceHash === 'string' ? entry.sourceHash : '',
-      variantConfigFingerprint: typeof entry.variantConfigFingerprint === 'string'
-        ? entry.variantConfigFingerprint
-        : (manifest.variantConfigFingerprint || createVariantConfigFingerprint()),
-      ...(typeof entry.ogVariantConfigFingerprint === 'string'
-        ? { ogVariantConfigFingerprint: entry.ogVariantConfigFingerprint }
-        : {}),
-      usages: sortUsages(usages),
-      variants: entry.variants,
-    };
-  }
-
-  return {
-    schemaVersion: 3,
-    generatedAt: typeof manifest.generatedAt === 'string' ? manifest.generatedAt : new Date(0).toISOString(),
-    variantConfigFingerprint: typeof manifest.variantConfigFingerprint === 'string'
-      ? manifest.variantConfigFingerprint
-      : createVariantConfigFingerprint(),
+  return imageAssetManifestDataSchema.parse({
+    generatedAt: normalizeLegacyTimestamp(v1.generatedAt),
+    variantConfigFingerprint: normalizeLegacyFingerprint(v1.variantConfigFingerprint),
     entries,
-  };
+  });
+}
+
+/** Compatibility alias for callers of the former migration helper. */
+export function migrateManifestV1ToV3(v1: ImageAssetManifestV1): ImageAssetManifest {
+  return migrateManifestV1ToV4(v1);
+}
+
+/** Compatibility alias for callers of the former migration helper. */
+export function migrateManifestV1ToV2(v1: ImageAssetManifestV1): ImageAssetManifest {
+  return migrateManifestV1ToV4(v1);
+}
+
+export function decodeImageAssetManifest(value: unknown): ImageAssetManifestEnvelope {
+  try {
+    return imageAssetManifestCodec.decode(value);
+  } catch (error) {
+    throw new Error(
+      `Failed to decode image asset manifest (schemaVersion: ${schemaVersionLabel(value)}).`,
+      { cause: error },
+    );
+  }
+}
+
+export function decodeImageAssetManifestJson(source: string): ImageAssetManifestEnvelope {
+  let persisted: unknown;
+  try {
+    persisted = JSON.parse(source);
+  } catch (error) {
+    throw new Error(
+      'Failed to decode image asset manifest (schemaVersion: unreadable).',
+      { cause: error },
+    );
+  }
+  return decodeImageAssetManifest(persisted);
+}
+
+export function encodeImageAssetManifest(manifest: ImageAssetManifest): ImageAssetManifestEnvelope {
+  return imageAssetManifestCodec.encode(sortManifest(manifest));
+}
+
+export function serializeImageAssetManifest(manifest: ImageAssetManifest): string {
+  return `${JSON.stringify(encodeImageAssetManifest(manifest), null, 2)}\n`;
 }
 
 export function readImageAssetManifest(pathname = catalogDataPath('data', 'catalog', 'image-assets.json')): ImageAssetManifest {
@@ -1009,17 +1080,95 @@ export function readImageAssetManifest(pathname = catalogDataPath('data', 'catal
     return createImageAssetManifest();
   }
 
-  const manifest = readJson(pathname) as { schemaVersion?: number; generatedAt?: string; variantConfigFingerprint?: string; entries?: unknown };
-  if (manifest.schemaVersion === 1) {
-    return migrateManifestV1ToV3(manifest as ImageAssetManifestV1);
-  }
-
-  return normalizeManifestV2OrV3(manifest as ImageAssetManifestV2);
+  return decodeImageAssetManifest(readJson(pathname)).data;
 }
 
 export function writeImageAssetManifest(manifest: ImageAssetManifest, pathname = catalogDataPath('data', 'catalog', 'image-assets.json')): void {
   fs.mkdirSync(path.dirname(pathname), { recursive: true });
-  fs.writeFileSync(pathname, `${JSON.stringify(sortManifest(manifest), null, 2)}\n`, 'utf8');
+  fs.writeFileSync(pathname, serializeImageAssetManifest(manifest), 'utf8');
+}
+
+function migrateImageAssetManifest(persisted: PersistedImageAssetManifest): ImageAssetManifest {
+  if (persisted.schemaVersion === 1) {
+    return migrateManifestV1ToV4(persisted);
+  }
+  if (persisted.schemaVersion === 2) {
+    return normalizeManifestV2(persisted);
+  }
+  if (persisted.schemaVersion === 3) {
+    return {
+      generatedAt: persisted.generatedAt,
+      variantConfigFingerprint: persisted.variantConfigFingerprint,
+      entries: persisted.entries,
+    };
+  }
+  return persisted.data;
+}
+
+function normalizeManifestV2(manifest: ImageAssetManifestV2): ImageAssetManifest {
+  const entries: ImageAssetManifest['entries'] = {};
+  const manifestFingerprint = normalizeLegacyFingerprint(manifest.variantConfigFingerprint);
+
+  for (const [entryKey, entry] of Object.entries(manifest.entries ?? {})) {
+    if (!entry.variants?.portrait || !entry.variants.thumb) continue;
+    const sourceUrl = entry.sourceUrl?.trim() || entryKey.trim();
+    if (!sourceUrl) continue;
+    const usages = (entry.usages ?? [])
+      .map(normalizeImageAssetUsage)
+      .filter((usage): usage is ImageAssetUsage => usage !== undefined);
+    const entryFingerprint = entry.variantConfigFingerprint?.trim() || manifestFingerprint;
+    const ogFingerprint = entry.ogVariantConfigFingerprint?.trim();
+
+    entries[sourceUrl] = {
+      sourceUrl,
+      sourceHash: entry.sourceHash?.trim() ?? '',
+      variantConfigFingerprint: entryFingerprint,
+      ...(ogFingerprint ? { ogVariantConfigFingerprint: ogFingerprint } : {}),
+      usages,
+      variants: entry.variants,
+    };
+  }
+
+  return imageAssetManifestDataSchema.parse({
+    generatedAt: normalizeLegacyTimestamp(manifest.generatedAt),
+    variantConfigFingerprint: manifestFingerprint,
+    entries,
+  });
+}
+
+function normalizeLegacyTimestamp(value: string | undefined): string {
+  return value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toISOString()
+    : EPOCH_TIMESTAMP;
+}
+
+function normalizeLegacyFingerprint(value: string | undefined): string {
+  return value?.trim() || createVariantConfigFingerprint();
+}
+
+function validateImageAssetManifestEntries(
+  manifest: { entries: Record<string, ImageAssetManifestEntry> },
+  context: z.RefinementCtx,
+): void {
+  for (const [entryKey, entry] of Object.entries(manifest.entries)) {
+    if (entryKey !== entry.sourceUrl) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entries', entryKey, 'sourceUrl'],
+        message: 'Image asset manifest entry key must equal sourceUrl',
+      });
+    }
+  }
+}
+
+function schemaVersionLabel(value: unknown): string {
+  if (!value || typeof value !== 'object' || !('schemaVersion' in value)) {
+    return 'missing';
+  }
+  const schemaVersion = value.schemaVersion;
+  return typeof schemaVersion === 'number' || typeof schemaVersion === 'string'
+    ? String(schemaVersion)
+    : 'invalid';
 }
 
 export function printHelp(): void {

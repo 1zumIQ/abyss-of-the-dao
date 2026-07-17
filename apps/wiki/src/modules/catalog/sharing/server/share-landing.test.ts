@@ -20,7 +20,6 @@ describe('share landing resolution', () => {
   it('resolves stored short links to canonical modal data without exposing stored text in OG params', async () => {
     const store = createMemoryStore({
       frag123xyz: {
-        schemaVersion: 1,
         name: '玉灵宫圣女',
         version: 'v49',
         rev: 2,
@@ -73,7 +72,6 @@ describe('share landing resolution', () => {
   it('uses the legacy concrete version for stored payloads without a version', async () => {
     const store = createMemoryStore({
       legacy123: {
-        schemaVersion: 1,
         name: '林若悠',
         createdAt: '2026-06-10T00:00:00.000Z',
       },

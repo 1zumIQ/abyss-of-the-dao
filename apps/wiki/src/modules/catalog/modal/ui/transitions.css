@@ -40,3 +40,10 @@
   position: relative;
   z-index: var(--z-modal-fg);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Inline swipe/reset transitions are author-normal, so !important wins here. */
+  .c-character-modal {
+    transition: none !important;
+  }
+}

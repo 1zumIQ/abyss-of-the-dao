@@ -1,9 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  encodeFavoriteListPreference,
+  encodeVersionPreference,
+  FAVORITES_STORAGE_KEY,
+  VERSION_STORAGE_KEY,
+} from '@/modules/catalog/preferences/domain';
 
 const backMock = jest.fn();
 const replaceMock = jest.fn();
@@ -28,8 +33,8 @@ const entry: LoreRecord = {
 
 async function waitForPreferenceHydration() {
   await waitFor(() => {
-    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(JSON.stringify([]));
-    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(JSON.stringify('v51'));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference([]));
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(encodeVersionPreference('v51'));
   });
 }
 
@@ -104,5 +109,63 @@ describe('LoreModalShell Escape hardening', () => {
     expect(screen.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
 
     openPopover.remove();
+  });
+});
+
+describe('LoreModalShell backdrop dismissal', () => {
+  beforeEach(() => {
+    backMock.mockClear();
+    replaceMock.mockClear();
+    pushMock.mockClear();
+    prefetchMock.mockClear();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F');
+  });
+
+  function getBackdrop() {
+    const backdrop = document.querySelector('.l-modal-backdrop');
+    expect(backdrop).not.toBeNull();
+    return backdrop as Element;
+  }
+
+  it('closes when the press starts and ends on the backdrop itself', async () => {
+    renderLoreShell();
+    await waitForPreferenceHydration();
+
+    const backdrop = getBackdrop();
+    fireEvent.pointerDown(backdrop);
+    fireEvent.pointerUp(backdrop);
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    fireEvent.click(backdrop);
+
+    expect(backMock.mock.calls.length + replaceMock.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it('ignores a press that starts on the backdrop but ends inside the dialog', async () => {
+    renderLoreShell();
+    await waitForPreferenceHydration();
+
+    fireEvent.pointerDown(getBackdrop());
+    const dialog = screen.getByRole('dialog', { name: '东极青木域' });
+    fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores a press that starts inside the dialog and ends on the backdrop', async () => {
+    renderLoreShell();
+    await waitForPreferenceHydration();
+
+    fireEvent.pointerDown(screen.getByRole('dialog', { name: '东极青木域' }));
+    const backdrop = getBackdrop();
+    fireEvent.pointerUp(backdrop);
+    fireEvent.click(backdrop);
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

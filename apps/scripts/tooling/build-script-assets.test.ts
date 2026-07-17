@@ -3,11 +3,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
+import {
+  TERM_INDEX_SCHEMA_VERSION,
+  decodeTermIndexJson,
+} from '@daoyuan/catalog/terms/index';
 import { buildScriptAssets, getScriptOutputPaths } from './build-script-assets';
+import {
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  decodeScriptReleaseManifestJson,
+} from './script-release-manifest';
 import {
   type TermSummaryFile,
   generateTermSummaries,
+  readTermSummaryFile,
   termSummaryOutputPath,
+  writeTermSummaryFile,
 } from '@daoyuan/catalog-data/term-summaries';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 
@@ -16,12 +26,9 @@ const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
 function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
   for (const version of concreteVersions) {
-    const source = JSON.parse(
-      fs.readFileSync(
-        path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json'),
-        'utf8',
-      ),
-    ) as TermSummaryFile;
+    const source = readTermSummaryFile(
+      path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json'),
+    );
     const strictFile: TermSummaryFile = {
       ...source,
       records: Object.fromEntries(Object.entries(source.records).map(([id, record]) => [
@@ -36,8 +43,7 @@ function makeStrictSummaryRoot(): string {
       ])),
     };
     const outputPath = termSummaryOutputPath(summaryRoot, version);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    fs.writeFileSync(outputPath, `${JSON.stringify(strictFile, null, 2)}\n`);
+    writeTermSummaryFile(outputPath, strictFile);
   }
   return summaryRoot;
 }
@@ -47,7 +53,7 @@ describe('buildScriptAssets', () => {
     unstubAllEnvs();
   });
 
-  it('writes the channel latest package with schema v2 term indexes and release manifest', async () => {
+  it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
 
@@ -69,14 +75,15 @@ describe('buildScriptAssets', () => {
         expect(fs.existsSync(path.join(paths.termIndexDir, `${version}.json`))).toBe(true);
       }
 
-      const latest = JSON.parse(fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8')) as {
-        schemaVersion?: number;
-        sourceVersion?: string;
-        assetOrigin?: string;
-        appOrigin?: string;
-        records?: Array<{ kind?: string; summary?: string }>;
-      };
-      expect(latest.schemaVersion).toBe(2);
+      const latestSource = fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8');
+      const persistedLatest: unknown = JSON.parse(latestSource);
+      const latestEnvelope = decodeTermIndexJson(latestSource);
+      const latest = latestEnvelope.data;
+      expect(persistedLatest).toMatchObject({
+        schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+        data: { sourceVersion: 'v52' },
+      });
+      expect(latestEnvelope.schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
       expect(latest.sourceVersion).toBe('v52');
       expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
       expect(latest.appOrigin).toBe('https://daoyuan-preview.example.com');
@@ -86,15 +93,18 @@ describe('buildScriptAssets', () => {
       expect(latest.records?.find((record) => record.kind === 'lore')?.summary)
         .toBe('道渊公开设定词条');
 
-      const manifest = JSON.parse(fs.readFileSync(paths.manifest, 'utf8')) as {
-        schemaVersion?: number;
-        channel?: string;
-        releaseId?: string;
-        gitSha?: string;
-        files?: Record<string, unknown>;
-      };
+      const manifestSource = fs.readFileSync(paths.manifest, 'utf8');
+      const persistedManifest: unknown = JSON.parse(manifestSource);
+      const manifest = decodeScriptReleaseManifestJson(manifestSource).data;
+      expect(persistedManifest).toMatchObject({
+        schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+        data: {
+          channel: 'preview',
+          releaseId: '20260707153022-a1b2c3d',
+          gitSha: 'a1b2c3d4',
+        },
+      });
       expect(manifest).toMatchObject({
-        schemaVersion: 1,
         channel: 'preview',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
@@ -190,10 +200,9 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'prod');
-      const latest = JSON.parse(fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8')) as {
-        assetOrigin?: string;
-        appOrigin?: string;
-      };
+      const latest = decodeTermIndexJson(
+        fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
+      ).data;
       expect(latest.assetOrigin).toBe('https://scripts.daoyuan.mayuworld.com');
       expect(latest.appOrigin).toBe('https://daoyuan.mayuworld.com');
     } finally {
@@ -219,11 +228,9 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'prod');
-      const latest = JSON.parse(fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8')) as {
-        assetOrigin?: string;
-        appOrigin?: string;
-        records?: Array<{ href?: string }>;
-      };
+      const latest = decodeTermIndexJson(
+        fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
+      ).data;
       expect(latest.assetOrigin).toBe('http://127.0.0.1:3002');
       expect(latest.appOrigin).toBe('http://127.0.0.1:3000');
       expect(latest.records?.[0]?.href).toMatch(/^http:\/\/127\.0\.0\.1:3000\//u);
@@ -250,11 +257,9 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'prod');
-      const latest = JSON.parse(fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8')) as {
-        assetOrigin?: string;
-        appOrigin?: string;
-        records?: Array<{ href?: string }>;
-      };
+      const latest = decodeTermIndexJson(
+        fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
+      ).data;
       expect(latest.assetOrigin).toBe('https://preview.scripts.daoyuan.mayuworld.com');
       expect(latest.appOrigin).toBe('https://preview.daoyuan.mayuworld.com');
       expect(latest.records?.[0]?.href).toMatch(/^https:\/\/preview\.daoyuan\.mayuworld\.com\//u);
@@ -289,10 +294,10 @@ describe('buildScriptAssets', () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
     const summaryPath = termSummaryOutputPath(summaryRoot, 'v52');
-    const summaryFile = JSON.parse(fs.readFileSync(summaryPath, 'utf8')) as TermSummaryFile;
+    const summaryFile = readTermSummaryFile(summaryPath);
     const firstRecordId = Object.keys(summaryFile.records)[0];
-    summaryFile.records[firstRecordId].sourceHash = 'sha256:stale';
-    fs.writeFileSync(summaryPath, `${JSON.stringify(summaryFile, null, 2)}\n`);
+    summaryFile.records[firstRecordId].sourceHash = `sha256:${'0'.repeat(64)}`;
+    writeTermSummaryFile(summaryPath, summaryFile);
 
     try {
       await expect(buildScriptAssets({

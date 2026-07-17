@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEmbedCloseMessage } from '@/modules/catalog/modal/embed/protocol';
+import {
+  createEmbedCloseMessage,
+  encodeDaoyuanEmbedMessage,
+} from '@daoyuan/catalog/embed/protocol';
 import {
   EmbedCloseSurface,
 } from './index';
@@ -26,7 +29,10 @@ describe('embed modal surfaces', () => {
     render(<EmbedCloseSurface title="未找到嵌入内容" description="宿主页面仍可继续浏览。" />);
     await user.click(screen.getByRole('button', { name: '关闭嵌入窗口' }));
 
-    expect(postMessage).toHaveBeenCalledWith(createEmbedCloseMessage(), '*');
+    expect(postMessage).toHaveBeenCalledWith(
+      encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
+      '*',
+    );
   });
 
   it('renders the external wiki link contract', () => {

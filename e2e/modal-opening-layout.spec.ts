@@ -108,7 +108,7 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
   await page.setViewportSize({ width: 414, height: 896 });
 
   let delayedModalRoute = false;
-  await page.route('**/v51/modal/v51/characters/**', async (route) => {
+  await page.route('**/modal/v51/characters/**', async (route) => {
     if (!delayedModalRoute) {
       delayedModalRoute = true;
       await new Promise((resolve) => setTimeout(resolve, 700));

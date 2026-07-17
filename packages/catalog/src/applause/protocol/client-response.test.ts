@@ -5,7 +5,11 @@ import {
   type ApplauseCharacterIdentity,
 } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import { APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION } from './contracts';
+import {
+  APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
+  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
+  APPLAUSE_SCHEMA_VERSION,
+} from './contracts';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
@@ -67,7 +71,7 @@ describe('applause client response validation', () => {
     expect(isApplauseResponseIdentityAllowed(undefined, undefined)).toBe(true);
   });
 
-  it('accepts a strict full ranking response and retains future characters', () => {
+  it('accepts a legacy flat full ranking response and retains future characters', () => {
     const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
       characterId: character.characterId,
       counts,
@@ -79,6 +83,36 @@ describe('applause client response validation', () => {
       periods,
       characters: [...characters, { characterId: 999_999, counts }],
     })?.characters).toEqual([...characters, { characterId: 999_999, counts }]);
+  });
+
+  it('decodes the current ranking envelope and strips additive unknown fields', () => {
+    const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+      characterId: character.characterId,
+      counts: { ...counts, futureCount: 99 },
+      futureCharacterField: true,
+    }));
+    const parsed = parseApplauseRankingResponse({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        asOf: '2026-07-10T12:00:00.000Z',
+        timezone: 'Asia/Shanghai',
+        periods: { ...periods, futurePeriod: 'future' },
+        characters,
+        futureDataField: true,
+      },
+      futureEnvelopeField: true,
+    });
+
+    expect(parsed).toEqual({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      asOf: '2026-07-10T12:00:00.000Z',
+      timezone: 'Asia/Shanghai',
+      periods,
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+        characterId: character.characterId,
+        counts,
+      })),
+    });
   });
 
   it.each([
@@ -100,7 +134,7 @@ describe('applause client response validation', () => {
     })).toBeNull();
   });
 
-  it('accepts the legacy weekly body and reads featured metadata from its versioned header', () => {
+  it('accepts a legacy weekly body with current or legacy versioned headers', () => {
     const asOf = '2026-07-10T12:00:00.000Z';
     const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
       characterId: character.characterId,
@@ -116,13 +150,22 @@ describe('applause client response validation', () => {
     };
     const header = JSON.stringify({
       schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
-      asOf,
-      featuredTopByVersion: featuredTopByVersion(),
+      data: {
+        asOf,
+        featuredTopByVersion: featuredTopByVersion(),
+      },
     });
 
     const parsed = parsePublishedWeeklyResponse(body, header);
     expect(parsed?.characters).toEqual([...characters, future]);
     expect(parsed?.featuredTopByVersion.v52).toMatchObject({
+      state: 'ready', source: 'current', weekId: '2026-W28',
+    });
+    expect(parsePublishedWeeklyResponse(body, JSON.stringify({
+      schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
+      asOf,
+      featuredTopByVersion: featuredTopByVersion(),
+    }))?.featuredTopByVersion.v52).toMatchObject({
       state: 'ready', source: 'current', weekId: '2026-W28',
     });
   });
@@ -182,7 +225,7 @@ describe('applause client response validation', () => {
       expect.objectContaining({ source: 'previous', weekId: '2026-W27' }),
     );
     expect(parsePublishedWeeklyResponse(response, JSON.stringify({
-      schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
+      schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
       asOf,
       featuredTopByVersion: null,
     }))?.featuredTopByVersion.v52).toEqual(
@@ -238,5 +281,15 @@ describe('applause client response validation', () => {
       ...response,
       applied: [...response.applied].reverse(),
     }, expected)).toBeNull();
+
+    expect(parseApplausePostResponse({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        appliedAt: response.appliedAt,
+        timezone: response.timezone,
+        periods: response.periods,
+        applied: response.applied,
+      },
+    }, expected)).not.toBeNull();
   });
 });

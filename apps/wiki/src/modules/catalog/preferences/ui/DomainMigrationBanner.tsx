@@ -4,7 +4,7 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
-  MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, isConfiguredLegacyOrigin, normalizeOrigin, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
+  MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker, isConfiguredLegacyOrigin, normalizeOrigin, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
 import { Button } from '@daoyuan/ui/button';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 
@@ -37,7 +37,16 @@ function getWindowReturnPath(): string {
 
 function getMigrationStarted(): boolean {
   try {
-    return Boolean(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY));
+    const raw = window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY);
+    if (raw === null) return false;
+    const startedAt = decodeMigrationTimestampMarker(raw);
+    if (startedAt === undefined) {
+      window.localStorage.removeItem(MIGRATION_STARTED_STORAGE_KEY);
+      return false;
+    }
+    const normalized = encodeMigrationTimestampMarker(startedAt);
+    if (raw !== normalized) window.localStorage.setItem(MIGRATION_STARTED_STORAGE_KEY, normalized);
+    return true;
   } catch {
     return false;
   }
@@ -45,7 +54,10 @@ function getMigrationStarted(): boolean {
 
 function markMigrationStarted(): void {
   try {
-    window.localStorage.setItem(MIGRATION_STARTED_STORAGE_KEY, new Date().toISOString());
+    window.localStorage.setItem(
+      MIGRATION_STARTED_STORAGE_KEY,
+      encodeMigrationTimestampMarker(new Date().toISOString()),
+    );
   } catch {
     // The marker is advisory. Failed writes should not block migration export.
   }
@@ -53,7 +65,7 @@ function markMigrationStarted(): void {
 
 function writeSessionDismissed(): void {
   try {
-    window.sessionStorage.setItem(MIGRATION_DISMISS_SESSION_KEY, '1');
+    window.sessionStorage.setItem(MIGRATION_DISMISS_SESSION_KEY, encodeMigrationDismissedMarker());
   } catch {
     // A failed dismissal write only means the banner may show again.
   }
@@ -61,7 +73,16 @@ function writeSessionDismissed(): void {
 
 function readSessionDismissed(): boolean {
   try {
-    return window.sessionStorage.getItem(MIGRATION_DISMISS_SESSION_KEY) === '1';
+    const raw = window.sessionStorage.getItem(MIGRATION_DISMISS_SESSION_KEY);
+    if (raw === null) return false;
+    const dismissed = decodeMigrationDismissedMarker(raw);
+    if (dismissed === undefined) {
+      window.sessionStorage.removeItem(MIGRATION_DISMISS_SESSION_KEY);
+      return false;
+    }
+    const normalized = encodeMigrationDismissedMarker();
+    if (raw !== normalized) window.sessionStorage.setItem(MIGRATION_DISMISS_SESSION_KEY, normalized);
+    return dismissed;
   } catch {
     return false;
   }
@@ -261,7 +282,14 @@ export function DomainMigrationBannerContent({
             </Button>
           ) : null}
           {hasMigratableData ? (
-            <Button type="button" variant="ghost" size="sm" onClick={copyMigrationCode}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void copyMigrationCode();
+              }}
+            >
               <Copy aria-hidden data-icon="inline-start" />
               复制迁移码
             </Button>

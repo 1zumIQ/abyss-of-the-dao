@@ -1,14 +1,11 @@
 /* eslint-disable @next/next/no-img-element -- Data-driven portraits need native load failure handling. */
-import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import Link from 'next/link';
+import { memo, useState, type MouseEvent } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import {
-  characterCardSummary,
   characterImageFor,
   characterPortraitAssetFor,
   displayRealmLabel,
   hasFemalePortraitVariant,
-  type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
@@ -16,15 +13,16 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui';
 import { CharacterGenderSymbol } from '@/modules/catalog/character/ui';
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
-import type { CharacterPrefetchTrigger } from '@/modules/catalog/gallery/contracts';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
+import { IntentPrefetchLink } from '@/shared/ui';
 
 interface CharacterCardProps {
-  character: CharacterRecord;
+  character: GalleryCharacter;
   version: VersionKey;
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: CharacterRecord) => void;
-  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
+  onOpen: (character: GalleryCharacter) => void;
+  onIntentPrefetch?: (character: GalleryCharacter) => void;
   routeTarget?: {
     href: import('next').Route;
     displayPath?: import('next').Route;
@@ -34,9 +32,7 @@ interface CharacterCardProps {
   imageLoading?: 'eager' | 'lazy';
 }
 
-function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onPrefetch, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
-  const openLinkRef = useRef<HTMLAnchorElement>(null);
-  const prefetchedTriggerRef = useRef<CharacterPrefetchTrigger | null>(null);
+function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onIntentPrefetch, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
   const portraitAsset = characterPortraitAssetFor(character, portraitVariant);
   const imageCandidates = [
     portraitAsset.imageThumb,
@@ -47,54 +43,23 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
     .filter((candidate): candidate is string => Boolean(candidate))
     .filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
   const affiliation = character.affiliation || '宗门/势力未载';
-  const summary = characterCardSummary(character);
+  const summary = character.cardSummary;
   const imageSetKey = `${character.id}:${imageCandidates.join('|')}`;
   const [imageFailureState, setImageFailureState] = useState({ imageSetKey, failedCount: 0 });
   const failedCount = imageFailureState.imageSetKey === imageSetKey ? imageFailureState.failedCount : 0;
   const image = !deferImage ? imageCandidates[failedCount] : undefined;
-  const canonicalHref = characterPath(version, character.name);
+  const canonicalHref = characterPath(version, character.name) as import('next').Route;
   const href = routeTarget?.href ?? canonicalHref;
   const displayHref = routeTarget?.displayPath ?? canonicalHref;
-  const prefetchKey = `${imageSetKey}:${href}`;
-  const prefetchRoute = useCallback((trigger: CharacterPrefetchTrigger) => {
-    if (!onPrefetch) return;
-    const prefetchedTrigger = prefetchedTriggerRef.current;
-    if (prefetchedTrigger === 'intent' || (prefetchedTrigger === 'viewport' && trigger === 'viewport')) return;
-    prefetchedTriggerRef.current = trigger;
-    onPrefetch(character, trigger);
-  }, [character, onPrefetch]);
-
-  useEffect(() => {
-    prefetchedTriggerRef.current = null;
-  }, [prefetchKey]);
-
-  useEffect(() => {
-    const link = openLinkRef.current;
-    if (!link || !onPrefetch || typeof IntersectionObserver === 'undefined') return undefined;
-
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        prefetchRoute('viewport');
-        observer.disconnect();
-      }
-    }, { rootMargin: '25% 0px' });
-
-    observer.observe(link);
-    return () => observer.disconnect();
-  }, [onPrefetch, prefetchRoute]);
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
-      <Link
-        ref={openLinkRef}
+      <IntentPrefetchLink
         href={href}
         as={displayHref}
-        prefetch={false}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
-        onMouseEnter={() => prefetchRoute('intent')}
-        onFocus={() => prefetchRoute('intent')}
-        onTouchStart={() => prefetchRoute('intent')}
+        onIntentPrefetch={() => onIntentPrefetch?.(character)}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
@@ -122,7 +87,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
             <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>
         </div>
-      </Link>
+      </IntentPrefetchLink>
       <CharacterCardApplausePill character={character} />
       <FavoriteButton
         characterName={character.name}

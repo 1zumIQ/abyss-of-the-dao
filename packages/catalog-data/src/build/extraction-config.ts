@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { z } from 'zod';
 import {
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey,
@@ -226,7 +227,7 @@ function deepMergeRecords(
   return merged;
 }
 
-export function resolveExtractionConfig(
+function resolveExtractionConfigUnchecked(
   raw: unknown,
   version: ConcreteVersionKey,
   label = 'extraction-settings.json',
@@ -263,6 +264,29 @@ export function resolveExtractionConfig(
     : all;
 
   return compileBucket(merged as RawExtractionBucket, label);
+}
+
+export function resolveExtractionConfig(
+  raw: unknown,
+  version: ConcreteVersionKey,
+  label = 'extraction-settings.json',
+): CompiledExtractionConfig {
+  let parseError: unknown;
+  const parsed = z.unknown().transform((value, context) => {
+    try {
+      return resolveExtractionConfigUnchecked(value, version, label);
+    } catch (error) {
+      parseError = error;
+      context.addIssue({
+        code: 'custom',
+        message: error instanceof Error ? error.message : `${label} is invalid`,
+      });
+      return z.NEVER;
+    }
+  }).safeParse(raw);
+  if (parsed.success) return parsed.data;
+  if (parseError instanceof Error) throw parseError;
+  throw parsed.error;
 }
 
 export function loadExtractionConfig(

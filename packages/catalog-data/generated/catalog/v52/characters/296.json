@@ -1,35 +1,37 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v52",
-  "character": {
-    "id": 296,
-    "name": "苏慕渊",
-    "aliases": [],
-    "enabled": true,
-    "sourceComment": "人物详情：苏慕渊",
-    "affiliation": "散修",
-    "affiliations": [
-      "散修"
-    ],
-    "gender": "男",
-    "world": "玄天界",
-    "realm": "筑基中期",
-    "realmTier": "筑基期",
-    "rawText": "苏慕渊:\n    基本信息:\n      姓名: 苏慕渊\n      身份: 散修/苏清漪之子\n      境界: 筑基中期\n    外貌:\n      体态: 身高175cm，身形偏瘦单薄。相貌平平扔人堆找不出，眼睛偶尔闪过隐忍压抑。\n      特征: 常穿磨损但洗净的灰蓝色长袍。平时低眉顺眼老实木讷，唯在母亲面前露出防备依赖。\n    核心能力:\n      主修: 《长青诀》，木属性基础功法，善自保持久战。粗通基础符箓绘制贴补家用。\n    事迹与性格:\n      事迹: 随母亲流落修仙界，习惯底层残酷苟且。曾被欺凌从不抱怨默默承受只求留母亲身边。\n      阴暗面: 对母亲苏清漪有病态依恋与难以启齿暗恋。因自卑恐惧深埋心底，表面乖巧孝顺，暗地偷偷收集母亲用过的贴身旧物自慰。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%85%95%E6%B8%8A.portrait.910f4c.webp",
-    "imageSize": {
-      "width": 640,
-      "height": 800
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%85%95%E6%B8%8A.thumb.d1b273.webp",
-    "imageThumbSize": {
-      "width": 614,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%85%95%E6%B8%8A.og.4d2f0c.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 640
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v52",
+    "character": {
+      "id": 296,
+      "name": "苏慕渊",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：苏慕渊",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "筑基中期",
+      "realmTier": "筑基期",
+      "rawText": "苏慕渊:\n    基本信息:\n      姓名: 苏慕渊\n      身份: 散修/苏清漪之子\n      境界: 筑基中期\n    外貌:\n      体态: 身高175cm，身形偏瘦单薄。相貌平平扔人堆找不出，眼睛偶尔闪过隐忍压抑。\n      特征: 常穿磨损但洗净的灰蓝色长袍。平时低眉顺眼老实木讷，唯在母亲面前露出防备依赖。\n    核心能力:\n      主修: 《长青诀》，木属性基础功法，善自保持久战。粗通基础符箓绘制贴补家用。\n    事迹与性格:\n      事迹: 随母亲流落修仙界，习惯底层残酷苟且。曾被欺凌从不抱怨默默承受只求留母亲身边。\n      阴暗面: 对母亲苏清漪有病态依恋与难以启齿暗恋。因自卑恐惧深埋心底，表面乖巧孝顺，暗地偷偷收集母亲用过的贴身旧物自慰。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%85%95%E6%B8%8A.portrait.910f4c.webp",
+      "imageSize": {
+        "width": 640,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%85%95%E6%B8%8A.og.4d2f0c.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 640
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%85%95%E6%B8%8A.thumb.d1b273.webp",
+      "imageThumbSize": {
+        "width": 614,
+        "height": 768
+      }
     }
   }
 }

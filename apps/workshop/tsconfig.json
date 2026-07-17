@@ -4,11 +4,7 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/workshop-tsconfig.tsbuildinfo",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@daoyuan/ui": ["../../packages/ui/src/components"],
-      "@daoyuan/ui/cn": ["../../packages/ui/src/lib/cn.ts"],
-      "@daoyuan/ui/tokens.css": ["../../packages/ui/src/styles/tokens.css"],
-      "@daoyuan/ui/*": ["../../packages/ui/src/components/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

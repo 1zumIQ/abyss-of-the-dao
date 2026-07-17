@@ -1,3 +1,5 @@
+import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CHARACTER_QUOTA_POLICY,
@@ -11,10 +13,13 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
 
-export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 3 as const;
-export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota:v3';
-export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota:v3';
-export const APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS = ['daoyuan:applause-quota:v2'] as const;
+export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 4 as const;
+export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota';
+export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota';
+export const APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS = [
+  'daoyuan:applause-quota:v3',
+  'daoyuan:applause-quota:v2',
+] as const;
 
 export type ApplauseQuotaState =
   | 'unknown'
@@ -54,10 +59,9 @@ export type ApplauseQuotaAuthorities = {
   characters: ApplauseCharacterQuotaAuthority[];
 };
 
-export type ApplauseQuotaBroadcastMessage = (
+export type ApplauseQuotaBroadcastMessage =
   | ApplauseQuotaValue
-  | ApplauseCharacterQuotaValue
-) & { schemaVersion: typeof APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION };
+  | ApplauseCharacterQuotaValue;
 
 export type ApplauseQuotaRequestRecord = {
   dayId: string;
@@ -66,7 +70,6 @@ export type ApplauseQuotaRequestRecord = {
 };
 
 export type ApplauseQuotaSessionRecord = {
-  schemaVersion: typeof APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION;
   sessionKey: string;
   request: ApplauseQuotaRequestRecord;
   localSnapshot?: ApplauseQuotaValue;
@@ -98,17 +101,6 @@ export type ApplauseQuotaSnapshot = ApplauseQuotaDimensionSnapshot & {
   effectiveRemaining: number;
   limitingDimension: 'account' | 'character';
 };
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  const actual = Object.keys(value);
-  return actual.length === keys.length && actual.every((key) => keys.includes(key));
-}
 
 function isDayId(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -372,71 +364,149 @@ export function getClientBeijingDayWindow(wallNowMs: number): {
   return resetAtEpochMs === null ? null : { dayId, resetAtEpochMs };
 }
 
-function parseQuotaValue(value: unknown): ApplauseQuotaValue | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, [
-    'policy', 'dayId', 'remaining', 'resetAtEpochMs',
-  ])) return null;
-  if (
-    value.policy !== APPLAUSE_QUOTA_POLICY
-    || !isDayId(value.dayId)
-    || !isAccountRemaining(value.remaining)
-    || typeof value.resetAtEpochMs !== 'number'
-    || !Number.isSafeInteger(value.resetAtEpochMs)
-  ) return null;
-  const expectedReset = getApplausePeriodEndMs('day', value.dayId);
-  if (expectedReset !== value.resetAtEpochMs) return null;
-  return {
-    policy: APPLAUSE_QUOTA_POLICY,
-    dayId: value.dayId,
-    remaining: value.remaining,
-    resetAtEpochMs: value.resetAtEpochMs,
-  };
+const dayIdSchema = z.string().refine(isDayId, 'Invalid Beijing day id');
+const resetAtEpochMsSchema = z.number().int().safe().positive();
+const quotaValueSchema = z.object({
+  policy: z.literal(APPLAUSE_QUOTA_POLICY),
+  dayId: dayIdSchema,
+  remaining: z.number().int().min(0).max(APPLAUSE_DAILY_QUOTA_THRESHOLD),
+  resetAtEpochMs: resetAtEpochMsSchema,
+}).superRefine(({ dayId, resetAtEpochMs }, context) => {
+  if (getApplausePeriodEndMs('day', dayId) !== resetAtEpochMs) {
+    context.addIssue({ code: 'custom', path: ['resetAtEpochMs'], message: 'Invalid reset boundary' });
+  }
+});
+const characterQuotaValueSchema = z.object({
+  policy: z.literal(APPLAUSE_CHARACTER_QUOTA_POLICY),
+  characterId: z.number().int().safe().positive().refine(
+    (characterId) => Boolean(getActiveApplauseCharacterById(characterId)),
+    'Unknown character id',
+  ),
+  dayId: dayIdSchema,
+  remaining: z.number().int().min(0).max(APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD),
+  resetAtEpochMs: resetAtEpochMsSchema,
+}).superRefine(({ dayId, resetAtEpochMs }, context) => {
+  if (getApplausePeriodEndMs('day', dayId) !== resetAtEpochMs) {
+    context.addIssue({ code: 'custom', path: ['resetAtEpochMs'], message: 'Invalid reset boundary' });
+  }
+});
+const quotaRequestRecordSchema = z.object({
+  dayId: dayIdSchema,
+  resetAtEpochMs: resetAtEpochMsSchema,
+  hasLocalAuthority: z.boolean(),
+}).superRefine(({ dayId, resetAtEpochMs }, context) => {
+  if (getApplausePeriodEndMs('day', dayId) !== resetAtEpochMs) {
+    context.addIssue({ code: 'custom', path: ['resetAtEpochMs'], message: 'Invalid reset boundary' });
+  }
+});
+const quotaSessionCharacterSchema = z.object({
+  characterId: z.number().int().safe().positive().refine(
+    (characterId) => Boolean(getActiveApplauseCharacterById(characterId)),
+    'Unknown character id',
+  ),
+  request: quotaRequestRecordSchema,
+  localSnapshot: characterQuotaValueSchema.optional(),
+});
+const quotaSessionFields = {
+  sessionKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u),
+  request: quotaRequestRecordSchema,
+  localSnapshot: quotaValueSchema.optional(),
+  characters: z.array(quotaSessionCharacterSchema).max(1000),
+};
+const quotaSessionDataSchema = z.object(quotaSessionFields).superRefine((record, context) => {
+  if (record.request.hasLocalAuthority !== Boolean(record.localSnapshot)) {
+    context.addIssue({ code: 'custom', path: ['request'], message: 'Authority marker mismatch' });
+  }
+  if (record.localSnapshot && (
+    record.localSnapshot.dayId !== record.request.dayId
+    || record.localSnapshot.resetAtEpochMs !== record.request.resetAtEpochMs
+  )) {
+    context.addIssue({ code: 'custom', path: ['localSnapshot'], message: 'Snapshot window mismatch' });
+  }
+  const seen = new Set<number>();
+  for (const [index, character] of record.characters.entries()) {
+    if (seen.has(character.characterId)) {
+      context.addIssue({ code: 'custom', path: ['characters', index, 'characterId'], message: 'Duplicate character' });
+    }
+    seen.add(character.characterId);
+    if (
+      character.request.dayId !== record.request.dayId
+      || character.request.resetAtEpochMs !== record.request.resetAtEpochMs
+      || character.request.hasLocalAuthority !== Boolean(character.localSnapshot)
+      || (character.localSnapshot && (
+        character.localSnapshot.characterId !== character.characterId
+        || character.localSnapshot.dayId !== record.request.dayId
+        || character.localSnapshot.resetAtEpochMs !== record.request.resetAtEpochMs
+      ))
+    ) {
+      context.addIssue({ code: 'custom', path: ['characters', index], message: 'Character snapshot mismatch' });
+    }
+  }
+});
+
+function migrateLegacySession(
+  value: z.input<typeof quotaSessionDataSchema>,
+  context: z.RefinementCtx,
+): { schemaVersion: 2 | 3; data: ApplauseQuotaSessionRecord } | typeof z.NEVER {
+  const parsed = quotaSessionDataSchema.safeParse(value);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+    return z.NEVER;
+  }
+  return { schemaVersion: 3, data: parsed.data };
 }
 
-function parseCharacterQuotaValue(value: unknown): ApplauseCharacterQuotaValue | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, [
-    'policy', 'characterId', 'dayId', 'remaining', 'resetAtEpochMs',
-  ])) return null;
-  if (
-    value.policy !== APPLAUSE_CHARACTER_QUOTA_POLICY
-    || !Number.isSafeInteger(value.characterId)
-    || !getActiveApplauseCharacterById(value.characterId as number)
-    || !isDayId(value.dayId)
-    || !isCharacterRemaining(value.remaining)
-    || typeof value.resetAtEpochMs !== 'number'
-    || !Number.isSafeInteger(value.resetAtEpochMs)
-  ) return null;
-  const expectedReset = getApplausePeriodEndMs('day', value.dayId);
-  if (expectedReset !== value.resetAtEpochMs) return null;
-  return {
-    policy: APPLAUSE_CHARACTER_QUOTA_POLICY,
-    characterId: value.characterId as number,
-    dayId: value.dayId,
-    remaining: value.remaining,
-    resetAtEpochMs: value.resetAtEpochMs,
-  };
-}
+const legacyQuotaSessionV2Schema = z.object({
+  schemaVersion: z.literal(2),
+  ...quotaSessionFields,
+  characters: z.undefined().optional(),
+}).transform((value, context) => migrateLegacySession({ ...value, characters: [] }, context));
+const legacyQuotaSessionV3Schema = z.object({
+  schemaVersion: z.literal(3),
+  ...quotaSessionFields,
+}).transform((value, context) => migrateLegacySession(value, context));
+const currentQuotaSessionSchema = createEnvelopeSchema(
+  APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  quotaSessionDataSchema,
+);
+const quotaSessionCodec = createVersionedEnvelopeCodec({
+  schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  dataSchema: quotaSessionDataSchema,
+  persistedSchema: z.union([
+    legacyQuotaSessionV2Schema,
+    legacyQuotaSessionV3Schema,
+    currentQuotaSessionSchema,
+  ]),
+  migrate: (persisted) => persisted.data,
+});
 
-function parseQuotaRequestRecord(
-  value: unknown,
-  wallNowMs: number,
-): ApplauseQuotaRequestRecord | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, [
-    'dayId', 'resetAtEpochMs', 'hasLocalAuthority',
-  ])) return null;
-  if (
-    !isDayId(value.dayId)
-    || typeof value.resetAtEpochMs !== 'number'
-    || !Number.isSafeInteger(value.resetAtEpochMs)
-    || value.resetAtEpochMs <= wallNowMs
-    || value.resetAtEpochMs !== getApplausePeriodEndMs('day', value.dayId)
-    || typeof value.hasLocalAuthority !== 'boolean'
-  ) return null;
-  return {
-    dayId: value.dayId,
-    resetAtEpochMs: value.resetAtEpochMs,
-    hasLocalAuthority: value.hasLocalAuthority,
-  };
+const quotaBroadcastDataSchema = z.discriminatedUnion('policy', [
+  quotaValueSchema,
+  characterQuotaValueSchema,
+]);
+const legacyQuotaBroadcastSchema = z.object({
+  schemaVersion: z.union([z.literal(2), z.literal(3)]),
+}).loose().transform((value, context) => {
+  const parsed = quotaBroadcastDataSchema.safeParse(value);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+    return z.NEVER;
+  }
+  return { schemaVersion: value.schemaVersion, data: parsed.data };
+});
+const currentQuotaBroadcastSchema = createEnvelopeSchema(
+  APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  quotaBroadcastDataSchema,
+);
+const quotaBroadcastCodec = createVersionedEnvelopeCodec({
+  schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+  dataSchema: quotaBroadcastDataSchema,
+  persistedSchema: z.union([legacyQuotaBroadcastSchema, currentQuotaBroadcastSchema]),
+  migrate: (persisted) => persisted.data,
+});
+
+export function encodeApplauseQuotaSessionRecord(record: ApplauseQuotaSessionRecord): string {
+  return quotaSessionCodec.encodeJson(record);
 }
 
 export function parseApplauseQuotaSessionRecord(
@@ -444,112 +514,22 @@ export function parseApplauseQuotaSessionRecord(
   wallNowMs: number,
 ): ApplauseQuotaSessionRecord | null {
   if (!raw || !Number.isFinite(wallNowMs)) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!isPlainObject(value)) return null;
-  const allowedKeys = value.localSnapshot === undefined
-    ? ['schemaVersion', 'sessionKey', 'request', 'characters']
-    : ['schemaVersion', 'sessionKey', 'request', 'localSnapshot', 'characters'];
-  if (!hasExactKeys(value, allowedKeys) || value.schemaVersion !== APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION) {
-    return null;
-  }
-  if (typeof value.sessionKey !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/u.test(value.sessionKey)) {
-    return null;
-  }
-  const request = parseQuotaRequestRecord(value.request, wallNowMs);
-  if (!request || !Array.isArray(value.characters)) return null;
+  const parsed = quotaSessionCodec.safeDecodeJson(raw);
+  if (!parsed.success || parsed.data.data.request.resetAtEpochMs <= wallNowMs) return null;
+  return parsed.data.data;
+}
 
-  const localSnapshot = value.localSnapshot === undefined
-    ? undefined
-    : parseQuotaValue(value.localSnapshot);
-  if (
-    request.hasLocalAuthority !== Boolean(localSnapshot)
-    || (localSnapshot && (
-      localSnapshot.dayId !== request.dayId
-      || localSnapshot.resetAtEpochMs !== request.resetAtEpochMs
-    ))
-  ) return null;
-  if (value.characters.length > 1000) return null;
-  const characters: ApplauseQuotaSessionRecord['characters'] = [];
-  const seenCharacterIds = new Set<number>();
-  for (const rawCharacter of value.characters) {
-    if (!isPlainObject(rawCharacter)) return null;
-    const characterKeys = rawCharacter.localSnapshot === undefined
-      ? ['characterId', 'request']
-      : ['characterId', 'request', 'localSnapshot'];
-    if (
-      !hasExactKeys(rawCharacter, characterKeys)
-      || !Number.isSafeInteger(rawCharacter.characterId)
-      || !getActiveApplauseCharacterById(rawCharacter.characterId as number)
-      || seenCharacterIds.has(rawCharacter.characterId as number)
-    ) return null;
-    const characterRequest = parseQuotaRequestRecord(rawCharacter.request, wallNowMs);
-    const characterSnapshot = rawCharacter.localSnapshot === undefined
-      ? undefined
-      : parseCharacterQuotaValue(rawCharacter.localSnapshot);
-    if (
-      !characterRequest
-      || characterRequest.dayId !== request.dayId
-      || characterRequest.resetAtEpochMs !== request.resetAtEpochMs
-      || characterRequest.hasLocalAuthority !== Boolean(characterSnapshot)
-      || (characterSnapshot && (
-        characterSnapshot.characterId !== rawCharacter.characterId
-        || characterSnapshot.dayId !== request.dayId
-        || characterSnapshot.resetAtEpochMs !== request.resetAtEpochMs
-      ))
-    ) return null;
-    seenCharacterIds.add(rawCharacter.characterId as number);
-    characters.push({
-      characterId: rawCharacter.characterId as number,
-      request: characterRequest,
-      ...(characterSnapshot ? { localSnapshot: characterSnapshot } : {}),
-    });
-  }
-  return {
-    schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-    sessionKey: value.sessionKey,
-    request: {
-      dayId: request.dayId,
-      resetAtEpochMs: request.resetAtEpochMs,
-      hasLocalAuthority: request.hasLocalAuthority,
-    },
-    ...(localSnapshot ? { localSnapshot } : {}),
-    characters,
-  };
+export function encodeApplauseQuotaBroadcastMessage(
+  value: ApplauseQuotaBroadcastMessage,
+): z.infer<typeof currentQuotaBroadcastSchema> {
+  return quotaBroadcastCodec.encode(value);
 }
 
 export function parseApplauseQuotaBroadcastMessage(
   value: unknown,
 ): ApplauseQuotaBroadcastMessage | null {
-  if (!isPlainObject(value) || value.schemaVersion !== APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION) {
-    return null;
-  }
-  const parsed = value.policy === APPLAUSE_QUOTA_POLICY
-    ? parseQuotaValue({
-        policy: value.policy,
-        dayId: value.dayId,
-        remaining: value.remaining,
-        resetAtEpochMs: value.resetAtEpochMs,
-      })
-    : parseCharacterQuotaValue({
-        policy: value.policy,
-        characterId: value.characterId,
-        dayId: value.dayId,
-        remaining: value.remaining,
-        resetAtEpochMs: value.resetAtEpochMs,
-      });
-  const expectedKeys = value.policy === APPLAUSE_QUOTA_POLICY
-    ? ['schemaVersion', 'policy', 'dayId', 'remaining', 'resetAtEpochMs']
-    : ['schemaVersion', 'policy', 'characterId', 'dayId', 'remaining', 'resetAtEpochMs'];
-  if (!hasExactKeys(value, expectedKeys)) return null;
-  return parsed ? {
-    schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-    ...parsed,
-  } : null;
+  const parsed = quotaBroadcastCodec.safeDecode(value);
+  return parsed.success ? parsed.data.data : null;
 }
 
 export function quotaAuthorityToValue(authority: ApplauseQuotaAuthority): ApplauseQuotaValue {

@@ -9,7 +9,7 @@
     "build": "pnpm sync:catalog-public && next build",
     "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public",
     "preview": "next start --hostname 127.0.0.1 --port 3000",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src tooling next.config.mjs --max-warnings=0",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
@@ -29,6 +29,7 @@
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",
@@ -49,6 +50,7 @@
     "remark-breaks": "catalog:",
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",
+    "server-only": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
@@ -74,13 +76,14 @@
     "@types/react-dom": "catalog:",
     "@typescript-eslint/eslint-plugin": "catalog:",
     "@typescript-eslint/parser": "catalog:",
+    "@vercel/blob": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "jest": "catalog:",
     "jest-environment-jsdom": "catalog:",
     "postcss": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:"
-    ,"vercel": "catalog:"
+    "typescript-eslint": "catalog:",
+    "vercel": "catalog:"
   }
 }

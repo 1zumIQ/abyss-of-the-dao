@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
+import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import {
+  LEGACY_OAUTH_STATE_AUDIENCE,
+  OAUTH_STATE_AUDIENCE,
+  OAUTH_STATE_SCHEMA_VERSION,
   createOAuthState,
   createPkcePair,
   decryptOAuthState,
@@ -37,12 +41,64 @@ describe('OAuth state and PKCE', () => {
     }, config, NOW);
     expect(created.token).not.toContain(pkce.verifier);
     expect(oauthStateCookieName(config, created.value.state)).toMatch(/^daoyuan-oauth-development-/u);
+    const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
+      issuer: 'daoyuan:development',
+      audience: OAUTH_STATE_AUDIENCE,
+      currentDate: NOW,
+    });
+    expect(payload).toMatchObject({
+      aud: OAUTH_STATE_AUDIENCE,
+      schemaVersion: OAUTH_STATE_SCHEMA_VERSION,
+      data: created.value,
+    });
+    expect(payload).not.toHaveProperty('state');
     await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
     await expect(decryptOAuthState(
       created.token,
       config,
       new Date(NOW.getTime() + 11 * 60 * 1000),
     )).rejects.toThrow();
+  });
+
+  it('reads a legacy flat state under the legacy audience', async () => {
+    const issuedAt = Math.floor(NOW.getTime() / 1000);
+    const legacy = {
+      state: 's'.repeat(32),
+      verifier: 'v'.repeat(48),
+      surface: 'settings' as const,
+      mode: 'redirect' as const,
+      returnTo: '/v52?tab=settings',
+    };
+    const token = await new EncryptJWT(legacy)
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
+      .setIssuer('daoyuan:development')
+      .setAudience(LEGACY_OAUTH_STATE_AUDIENCE)
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + 10 * 60)
+      .encrypt(new Uint8Array(config.sessionSecret));
+
+    await expect(decryptOAuthState(token, config, NOW)).resolves.toEqual(legacy);
+  });
+
+  it('rejects unknown future state instead of downgrading its legacy-looking fields', async () => {
+    const issuedAt = Math.floor(NOW.getTime() / 1000);
+    const token = await new EncryptJWT({
+      schemaVersion: 99,
+      data: {},
+      state: 's'.repeat(32),
+      verifier: 'v'.repeat(48),
+      surface: 'settings',
+      mode: 'redirect',
+      returnTo: '/v52',
+    })
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
+      .setIssuer('daoyuan:development')
+      .setAudience(OAUTH_STATE_AUDIENCE)
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + 10 * 60)
+      .encrypt(new Uint8Array(config.sessionSecret));
+
+    await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
   });
 
   it.each([

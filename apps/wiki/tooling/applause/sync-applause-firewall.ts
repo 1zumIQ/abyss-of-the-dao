@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { z } from 'zod';
 import {
   APPLAUSE_FIREWALL_RULES,
   APPLAUSE_FIREWALL_RULE_NAMES,
@@ -19,6 +20,43 @@ export type FirewallOverview = {
   draft: FirewallConfig | null;
 };
 
+const firewallConditionSchema = z.object({
+  type: z.string(),
+  op: z.string(),
+  value: z.union([z.string(), z.array(z.string())]).optional(),
+  key: z.string().optional(),
+  neg: z.boolean().optional(),
+}).loose();
+
+const firewallRuleSchema = z.object({
+  id: z.string().optional(),
+  name: z.string(),
+  description: z.string().optional(),
+  active: z.boolean(),
+  conditionGroup: z.array(z.object({
+    conditions: z.array(firewallConditionSchema),
+  }).loose()),
+  action: z.object({
+    mitigate: z.object({
+      action: z.string(),
+      rateLimit: z.object({
+        algo: z.string(),
+        window: z.number(),
+        limit: z.number(),
+        keys: z.array(z.string()),
+        action: z.string(),
+      }).loose().nullable().optional(),
+    }).loose(),
+  }).loose(),
+}).loose();
+
+// Firewall sync must preserve third-party fields it does not own, so these
+// schemas validate known invariants while deliberately retaining extensions.
+const firewallOverviewSchema: z.ZodType<FirewallOverview> = z.object({
+  active: z.object({ rules: z.array(firewallRuleSchema) }).loose(),
+  draft: z.object({ rules: z.array(firewallRuleSchema) }).loose().nullable(),
+});
+
 export type FirewallSyncDependencies = {
   readOverview(): FirewallOverview;
   addRule(rule: FirewallRule): void;
@@ -28,13 +66,13 @@ export type FirewallSyncDependencies = {
   log(message: string): void;
 };
 
-function vercelJson<T>(args: string[]): T {
+function readVercelJson(args: string[]): unknown {
   const output = execFileSync('pnpm', ['exec', 'vercel', ...args], {
     cwd: process.cwd(),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  return JSON.parse(output) as T;
+  return JSON.parse(output) as unknown;
 }
 
 function vercel(args: string[]): void {
@@ -45,16 +83,9 @@ function vercel(args: string[]): void {
 }
 
 function readOverview(): FirewallOverview {
-  const overview = vercelJson<Partial<FirewallOverview>>(['firewall', 'overview', '--json']);
-  if (
-    !overview.active
-    || !Array.isArray(overview.active.rules)
-    || (overview.draft !== null
-      && (!overview.draft || !Array.isArray(overview.draft.rules)))
-  ) {
-    throw new Error('Vercel returned an invalid Firewall overview');
-  }
-  return overview as FirewallOverview;
+  return firewallOverviewSchema.parse(
+    readVercelJson(['firewall', 'overview', '--json']),
+  );
 }
 
 const defaultDependencies: FirewallSyncDependencies = {

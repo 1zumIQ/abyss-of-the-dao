@@ -20,8 +20,10 @@ import type {
   CharacterRecord,
   PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
-import { APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
-import type { DatasetIndex } from '@daoyuan/catalog-data/server';
+import {
+  APPLAUSE_CHARACTERS,
+  applauseCharacterRegistryCodec,
+} from '@daoyuan/catalog/applause/domain';
 import type { FortuneData } from '@daoyuan/catalog/fortune/domain';
 import type { LoreData } from '@daoyuan/catalog/lore/domain';
 import { buildSearchText } from '@daoyuan/catalog/search';
@@ -48,15 +50,28 @@ import {
 } from '../images/sync-r2-images';
 import {
   buildPublicApplauseCharacterRegistry,
+  publicApplauseCharacterRegistryCodec,
   validateApplauseCharacterRegistry,
-} from '../applause/applause-character-registry';
+} from '@daoyuan/catalog-data/applause-registry';
+import {
+  catalogChangelogCodec,
+  datasetCharacterCodec,
+  datasetFortuneIndexCodec,
+  datasetIndexCodec,
+  datasetLoreFileCodec,
+  datasetLoreIndexCodec,
+  type CatalogChangelogArtifactEntry,
+  type CatalogChangelogSettingChange,
+  type CatalogChangelogUpdatedItem,
+  type DatasetIndex,
+} from '@daoyuan/catalog-data/artifacts';
+import { decodeSourceRegexScripts } from '../source/source-json';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const monorepoRoot = path.resolve(packageRoot, '../..');
 const outputRoot = process.env.DATASET_OUTPUT_ROOT
   ? path.resolve(process.env.DATASET_OUTPUT_ROOT)
   : packageRoot;
-const DATASET_INDEX_SCHEMA_VERSION = 2 as const;
 const manualOverlayPath = path.join(packageRoot, 'data/catalog/character-overrides.json');
 const imageAssetManifestPath = path.join(packageRoot, 'data/catalog/image-assets.json');
 const extractionSettingPath = path.join(packageRoot, 'data/catalog/extraction-settings.json');
@@ -150,25 +165,8 @@ function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }
 
-type RegexScript = {
-  scriptName?: unknown;
-  replaceString?: unknown;
-};
-
-type VersionedSourceJson = {
-  data?: {
-    extensions?: {
-      regex_scripts?: RegexScript[];
-    };
-  };
-};
-
 function getMvuStatusScript(source: unknown): string {
-  const scripts = (source as VersionedSourceJson).data?.extensions?.regex_scripts;
-  if (!Array.isArray(scripts)) {
-    throw new Error('Missing data.extensions.regex_scripts');
-  }
-
+  const scripts = decodeSourceRegexScripts(source);
   const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
   if (typeof script?.replaceString !== 'string') {
     throw new Error('Missing enabled MVU状态栏 replaceString');
@@ -544,7 +542,6 @@ function applyManifestAssetToDefaultPortrait(
 
 function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
   const index = {
-    schemaVersion: DATASET_INDEX_SCHEMA_VERSION,
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
@@ -555,20 +552,18 @@ function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof build
       realmTier,
     })),
   } satisfies DatasetIndex;
-  writeJsonFile(getDatasetIndexOutputPathForVersion(version), index);
+  writeJsonFile(getDatasetIndexOutputPathForVersion(version), datasetIndexCodec.encode(index));
 
   for (const character of data.characters) {
-    writeJsonFile(getDatasetCharacterOutputPathForVersion(version, character.id), {
-      schemaVersion: 1,
+    writeJsonFile(getDatasetCharacterOutputPathForVersion(version, character.id), datasetCharacterCodec.encode({
       sourceVersion: version,
       character,
-    });
+    }));
   }
 }
 
 function writeLoreDataset(version: ConcreteVersionKey, data: LoreData) {
-  writeJsonFile(getDatasetLoreIndexOutputPathForVersion(version), {
-    schemaVersion: 1,
+  writeJsonFile(getDatasetLoreIndexOutputPathForVersion(version), datasetLoreIndexCodec.encode({
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
@@ -579,19 +574,24 @@ function writeLoreDataset(version: ConcreteVersionKey, data: LoreData) {
       keys,
       searchText: buildSearchText([category, title, ...keys, rawText]),
     })),
-  });
+  }));
 
   for (const entry of data.entries) {
-    writeJsonFile(getDatasetLoreOutputPathForVersion(version, entry.id), {
-      schemaVersion: 1,
+    writeJsonFile(getDatasetLoreOutputPathForVersion(version, entry.id), datasetLoreFileCodec.encode({
       sourceVersion: version,
       entry,
-    });
+    }));
   }
 }
 
 function writeFortuneDataset(version: ConcreteVersionKey, data: FortuneData) {
-  writeJsonFile(getDatasetFortuneOutputPathForVersion(version), data);
+  writeJsonFile(getDatasetFortuneOutputPathForVersion(version), datasetFortuneIndexCodec.encode({
+    sourceVersion: version,
+    generatedAt: data.generatedAt,
+    stats: data.stats,
+    categories: data.categories,
+    fortunes: data.fortunes,
+  }));
 }
 
 type FeaturedTopFingerprintCharacter = Pick<CharacterRecord, 'id' | 'name' | 'realmTier'>;
@@ -651,49 +651,21 @@ function writeDatasetManifest(
   const lines = [
     '// This file is generated by packages/catalog-data/src/build/build-data.ts. Do not edit manually.',
     "import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';",
-    "import type { CharacterRecord } from '@daoyuan/catalog/character/domain';",
-    "import type { FortuneData } from '@daoyuan/catalog/fortune/domain';",
-    "import type { LoreCategory, LoreData, LoreRecord } from '@daoyuan/catalog/lore/domain';",
     '',
-    'export type DatasetCharacterFile = {',
-    '  schemaVersion: 1;',
-    '  sourceVersion: ConcreteVersionKey;',
-    '  character: CharacterRecord;',
-    '};',
+    'type DatasetArtifactLoader = () => Promise<unknown>;',
     '',
-    'export type DatasetLoreIndex = {',
-    '  schemaVersion: 1;',
-    '  sourceVersion: ConcreteVersionKey;',
-    '  generatedAt: string;',
-    "  stats: LoreData['stats'];",
-    '  entries: Array<{ id: number; category: LoreCategory; title: string; keys: string[]; searchText: string }>;',
-    '};',
-    '',
-    'export type DatasetLoreFile = {',
-    '  schemaVersion: 1;',
-    '  sourceVersion: ConcreteVersionKey;',
-    '  entry: LoreRecord;',
-    '};',
-    '',
-    'export type DatasetFortuneIndex = FortuneData;',
-    '',
-    'type DatasetCharacterLoader = () => Promise<DatasetCharacterFile>;',
-    'type DatasetLoreIndexLoader = () => Promise<DatasetLoreIndex>;',
-    'type DatasetLoreLoader = () => Promise<DatasetLoreFile>;',
-    'type DatasetFortuneIndexLoader = () => Promise<DatasetFortuneIndex>;',
-    '',
-    'function jsonDefault<T>(module: { default: unknown }): T {',
-    '  return module.default as T;',
+    'function jsonDefault(module: { default: unknown }): unknown {',
+    '  return module.default;',
     '}',
     '',
-    'export const datasetCharacterLoaders: Record<ConcreteVersionKey, Record<number, DatasetCharacterLoader>> = {',
+    'export const datasetCharacterLoaders: Record<ConcreteVersionKey, Record<number, DatasetArtifactLoader>> = {',
   ];
 
   for (const version of REGISTERED_VERSION_KEYS) {
     lines.push(`  ${version}: {`);
     for (const character of datasets[version].characters) {
       lines.push(
-        `    ${character.id}: () => import('./${version}/characters/${character.id}.json').then(jsonDefault<DatasetCharacterFile>),`,
+        `    ${character.id}: () => import('./${version}/characters/${character.id}.json').then(jsonDefault),`,
       );
     }
     lines.push('  },');
@@ -702,20 +674,20 @@ function writeDatasetManifest(
   lines.push(
     '};',
     '',
-    'export const datasetLoreIndexLoaders: Record<ConcreteVersionKey, DatasetLoreIndexLoader> = {',
+    'export const datasetLoreIndexLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
     ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => import('./${version}/lore/index.json').then(jsonDefault<DatasetLoreIndex>),`,
+      (version) => `  ${version}: () => import('./${version}/lore/index.json').then(jsonDefault),`,
     ),
     '};',
     '',
-    'export const datasetLoreLoaders: Record<ConcreteVersionKey, Record<number, DatasetLoreLoader>> = {',
+    'export const datasetLoreLoaders: Record<ConcreteVersionKey, Record<number, DatasetArtifactLoader>> = {',
   );
 
   for (const version of REGISTERED_VERSION_KEYS) {
     lines.push(`  ${version}: {`);
     for (const entry of loreDatasets[version].entries) {
       lines.push(
-        `    ${entry.id}: () => import('./${version}/lore/${entry.id}.json').then(jsonDefault<DatasetLoreFile>),`,
+        `    ${entry.id}: () => import('./${version}/lore/${entry.id}.json').then(jsonDefault),`,
       );
     }
     lines.push('  },');
@@ -724,9 +696,9 @@ function writeDatasetManifest(
   lines.push(
     '};',
     '',
-    'export const datasetFortuneIndexLoaders: Record<ConcreteVersionKey, DatasetFortuneIndexLoader> = {',
+    'export const datasetFortuneIndexLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
     ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => import('./${version}/fortunes/index.json').then(jsonDefault<DatasetFortuneIndex>),`,
+      (version) => `  ${version}: () => import('./${version}/fortunes/index.json').then(jsonDefault),`,
     ),
     '};',
     '',
@@ -777,54 +749,8 @@ function logFortuneSummary(version: ConcreteVersionKey, data: FortuneData) {
   console.log(`[fortunes:${version}] wrote ${path.relative(monorepoRoot, getDatasetFortuneOutputPathForVersion(version))}`);
 }
 
-interface ChangelogAddedItem {
-  name: string;
-  gender: string;
-  realm: string;
-  realmTier: string;
-  affiliation: string;
-  imageThumb: string;
-  imageThumbSize?: CharacterImageSize;
-}
-
-interface ChangelogRemovedItem {
-  name: string;
-}
-
-interface ChangelogSettingChange {
-  field: string;
-  oldValue: string;
-  newValue: string;
-}
-
-interface ChangelogUpdatedItem {
-  name: string;
-  image?: {
-    oldThumb: string;
-    oldThumbSize?: CharacterImageSize;
-    newThumb: string;
-    newThumbSize?: CharacterImageSize;
-  };
-  settings: ChangelogSettingChange[];
-  textUpdatedFields: string[];
-  gender: string;
-  realm: string;
-  realmTier: string;
-  affiliation: string;
-  imageThumb: string;
-  imageThumbSize?: CharacterImageSize;
-}
-
-interface ChangelogVersionEntry {
-  version: ConcreteVersionKey;
-  label: string;
-  added: ChangelogAddedItem[];
-  removed: ChangelogRemovedItem[];
-  updated: ChangelogUpdatedItem[];
-}
-
-export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterData>): ChangelogVersionEntry[] {
-  const changelog: ChangelogVersionEntry[] = [];
+export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterData>): CatalogChangelogArtifactEntry[] {
+  const changelog: CatalogChangelogArtifactEntry[] = [];
 
   for (let i = 0; i < REGISTERED_VERSION_KEYS.length; i++) {
     const version = REGISTERED_VERSION_KEYS[i];
@@ -875,14 +801,14 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
         name: c.name,
       }));
 
-    const updated: ChangelogUpdatedItem[] = [];
+    const updated: CatalogChangelogUpdatedItem[] = [];
 
     for (const c of currentChars) {
       const prevChar = prevMap.get(c.name);
       if (!prevChar) continue;
 
       const hasImageChange = prevChar.image !== c.image && c.image !== '';
-      const settings: ChangelogSettingChange[] = [];
+      const settings: CatalogChangelogSettingChange[] = [];
       if (prevChar.realm !== c.realm) {
         settings.push({ field: '境界', oldValue: prevChar.realm, newValue: c.realm });
       }
@@ -939,7 +865,11 @@ function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
 
   const outputPath = path.join(outputRoot, 'generated', 'catalog', 'changelog.json');
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, JSON.stringify(changelog, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(
+    outputPath,
+    `${JSON.stringify(catalogChangelogCodec.encode({ entries: changelog }), null, 2)}\n`,
+    'utf8',
+  );
   console.log(`[changelog] wrote ${path.relative(monorepoRoot, outputPath)}`);
 }
 
@@ -997,17 +927,19 @@ async function main() {
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
   }
 
-  const applauseCharacterRegistry = validateApplauseCharacterRegistry({
-    schemaVersion: 1,
-    characters: APPLAUSE_CHARACTERS,
-  }, datasets);
+  const applauseCharacterRegistry = validateApplauseCharacterRegistry(
+    applauseCharacterRegistryCodec.encode({ characters: [...APPLAUSE_CHARACTERS] }),
+    datasets,
+  );
   const publishedApplauseCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
     datasets[version].characters.map(({ id }) => id)
   )));
   const applauseCharacterRegistryOutputPath = getApplauseCharacterRegistryOutputPath();
   writeJsonFile(
     applauseCharacterRegistryOutputPath,
-    buildPublicApplauseCharacterRegistry(applauseCharacterRegistry, publishedApplauseCharacterIds),
+    publicApplauseCharacterRegistryCodec.encode(
+      buildPublicApplauseCharacterRegistry(applauseCharacterRegistry, publishedApplauseCharacterIds),
+    ),
   );
   console.log(`[applause-registry] wrote ${path.relative(monorepoRoot, applauseCharacterRegistryOutputPath)}`);
   removePublicDataArtifacts();

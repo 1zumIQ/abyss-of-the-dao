@@ -6,6 +6,7 @@ import {
   parseUtf8Json,
   readBoundedRequestBody,
 } from '@/platform/http';
+import { decodeEmbedBootstrapRequest } from '@/modules/auth/contracts';
 
 const MAX_EMBED_BOOTSTRAP_BODY_BYTES = 1024;
 
@@ -41,13 +42,6 @@ export async function parseEmbedBootstrapRequest(request: Request): Promise<Embe
   } catch {
     return { ok: false };
   }
-  if (
-    typeof value !== 'object'
-    || value === null
-    || Array.isArray(value)
-    || Object.keys(value).length !== 1
-    || !Object.hasOwn(value, 'grant')
-    || typeof (value as { grant?: unknown }).grant !== 'string'
-  ) return { ok: false };
-  return { ok: true, grant: (value as { grant: string }).grant };
+  const decoded = decodeEmbedBootstrapRequest(value);
+  return decoded ? { ok: true, grant: decoded.grant } : { ok: false };
 }

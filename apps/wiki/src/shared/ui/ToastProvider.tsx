@@ -116,8 +116,8 @@ function ToastViewport({ toasts }: { toasts: ToastRecord[] }) {
           key={toast.id}
           className="c-toast"
           data-tone={toast.tone}
-          role="status"
-          aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
+          role={toast.tone === 'error' ? 'alert' : 'status'}
+          aria-live={toast.tone === 'error' ? undefined : 'polite'}
           aria-atomic="true"
         >
           {toast.message}

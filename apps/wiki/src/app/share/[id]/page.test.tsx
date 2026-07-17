@@ -146,7 +146,7 @@ describe('/share/[id] page', () => {
     }));
 
     expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
-    expect(await screen.findByRole('status')).toHaveTextContent('分享链接已过期');
+    expect(await screen.findByRole('alert')).toHaveTextContent('分享链接已过期');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

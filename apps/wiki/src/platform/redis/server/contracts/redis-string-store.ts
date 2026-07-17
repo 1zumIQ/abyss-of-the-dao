@@ -6,11 +6,11 @@ export type RedisExpiry =
 
 /** Provider-neutral atomic string commands used by business repositories. */
 export interface RedisStringStore {
-  get<T = unknown>(key: string): Promise<T | null>;
-  setIfAbsentWithExpiry<T>(
+  get(key: string): Promise<unknown | null>;
+  setIfAbsentWithExpiry(
     key: string,
-    value: T,
+    value: unknown,
     expiry: RedisExpiry,
   ): Promise<boolean>;
-  getAndDelete<T = unknown>(key: string): Promise<T | null>;
+  getAndDelete(key: string): Promise<unknown | null>;
 }

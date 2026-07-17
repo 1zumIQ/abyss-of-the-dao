@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PreferenceStorageCodec } from '@/modules/catalog/preferences/domain';
 
-export function useLocalStorageState<T>(key: string, initialValue: T): [T, (nextValue: T) => void, boolean] {
+export function useLocalStorageState<T>(
+  key: string,
+  initialValue: T,
+  codec: PreferenceStorageCodec<T>,
+): [T, (nextValue: T) => void, boolean] {
   const initialValueRef = useRef(initialValue);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [value, setValue] = useState<T>(initialValue);
@@ -17,7 +22,8 @@ export function useLocalStorageState<T>(key: string, initialValue: T): [T, (next
 
       try {
         const raw = window.localStorage.getItem(key);
-        setValue(raw ? (JSON.parse(raw) as T) : initialValueRef.current);
+        const parsed = raw ? codec.safeDecodeJson(raw) : null;
+        setValue(parsed?.success ? parsed.data.data : initialValueRef.current);
       } catch {
         setValue(initialValueRef.current);
       } finally {
@@ -28,17 +34,17 @@ export function useLocalStorageState<T>(key: string, initialValue: T): [T, (next
     return () => {
       cancelled = true;
     };
-  }, [key]);
+  }, [codec, key]);
 
   useEffect(() => {
     if (hydratedKey !== key) return;
 
     try {
-      window.localStorage.setItem(key, JSON.stringify(value));
+      window.localStorage.setItem(key, codec.encodeJson(value));
     } catch {
       // Ignore quota or privacy-mode failures; UI state can remain in memory.
     }
-  }, [hydratedKey, key, value]);
+  }, [codec, hydratedKey, key, value]);
 
   return [value, setValue, hydratedKey === key];
 }

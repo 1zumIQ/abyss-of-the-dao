@@ -10,6 +10,10 @@ export {
 export {
   buildModalRoutePushPath,
   cleanModalRoutePath,
+  decodeInternalRoutePath,
+  INTERNAL_ROUTE_PATH_STORAGE_SCHEMA_VERSION,
+  internalRoutePathSchema,
+  internalRoutePathStorageCodec,
   parseModalRoutePath,
   resolveModalRoute,
   type ModalRoutePathParts,

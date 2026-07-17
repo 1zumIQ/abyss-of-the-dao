@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/(gallery)/loading';
@@ -37,6 +37,7 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__media')).not.toBeNull();
     expect(container.querySelector('.c-character-modal__content')).not.toBeNull();
     expect(container.querySelector('.c-character-modal__summary')).not.toBeNull();
+    expect(container.querySelector('.c-loading-skeleton--gender')).toHaveClass('c-character-gender-symbol');
     expect(container.querySelector('.c-info-grid')).not.toBeNull();
     expect(container.querySelector('.c-info-grid > .c-info-grid__alias')).not.toBeNull();
     expect(container.querySelector('.c-info-grid > .c-info-grid__gender')).not.toBeNull();
@@ -69,6 +70,31 @@ describe('route loading states', () => {
       'src',
       'https://cdn.example.com/lin.thumb.webp',
     );
+  });
+
+  it('cancels an optimistic modal only after a complete backdrop press', () => {
+    const onCancel = jest.fn();
+    const { container } = render(<CharacterModalLoadingState onCancel={onCancel} />);
+    const backdrop = container.querySelector('.l-modal-backdrop');
+    const dialog = screen.getByRole('dialog', { name: '人物详情' });
+
+    expect(backdrop).not.toBeNull();
+    fireEvent.pointerDown(backdrop as Element);
+    fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(backdrop as Element);
+    fireEvent.pointerCancel(backdrop as Element);
+    fireEvent.pointerUp(backdrop as Element);
+    fireEvent.click(backdrop as Element);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(backdrop as Element);
+    fireEvent.pointerUp(backdrop as Element);
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.click(backdrop as Element);
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('renders the gallery loading state with the same page shell as the home gallery', () => {

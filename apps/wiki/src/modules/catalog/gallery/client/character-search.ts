@@ -1,27 +1,12 @@
-import { characterAffiliations, type CharacterRecord } from '@daoyuan/catalog/character/domain';
-import { buildSearchText, normalizeSearchQuery, searchMatchPriority } from '@daoyuan/catalog/search';
+import { characterAffiliations } from '@daoyuan/catalog/character/domain';
+import { normalizeSearchQuery, searchMatchPriority } from '@daoyuan/catalog/search';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
-const characterSearchTextCache = new WeakMap<CharacterRecord, string>();
-
-export function characterSearchText(character: CharacterRecord): string {
-  const cached = characterSearchTextCache.get(character);
-  if (cached !== undefined) return cached;
-
-  const searchText = buildSearchText([
-    character.name,
-    ...character.aliases,
-    character.affiliation,
-    ...characterAffiliations(character),
-    character.realm,
-    character.realmTier,
-    character.rawText,
-  ]);
-
-  characterSearchTextCache.set(character, searchText);
-  return searchText;
+export function characterSearchText(character: GalleryCharacter): string {
+  return character.searchText;
 }
 
-export function characterSearchRelevance(character: CharacterRecord, query: string): number {
+export function characterSearchRelevance(character: GalleryCharacter, query: string): number {
   const normalizedQuery = normalizeSearchQuery(query);
 
   return searchMatchPriority(normalizedQuery, {

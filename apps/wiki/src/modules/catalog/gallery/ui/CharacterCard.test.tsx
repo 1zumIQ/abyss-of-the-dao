@@ -1,23 +1,47 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { CharacterCard } from './CharacterCard';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
+
+jest.mock('next/link', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      as,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      as?: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement('a', {
+      href: as ?? href,
+      'data-prefetch': String(prefetch),
+      ...props,
+    }, children),
+  };
+});
 
 const character = {
   id: 1,
   name: '林若悠',
   aliases: ['玉灵宫圣女'],
-  enabled: true,
-  sourceComment: '林若悠',
   affiliation: '玉灵宫',
   affiliations: ['玉灵宫'],
   gender: '女',
   world: '玄天界',
   realm: '元婴期',
   realmTier: '元婴期',
-  rawText: '林若悠',
   image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/林若悠.portrait.abcdef.webp',
   imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/林若悠.thumb.123456.webp',
-} satisfies CharacterRecord;
+  cardSummary: '玉灵宫圣女',
+  searchText: '林若悠 玉灵宫圣女 玉灵宫 元婴期',
+} satisfies GalleryCharacter;
 
 describe('CharacterCard', () => {
   const originalIntersectionObserver = window.IntersectionObserver;
@@ -101,7 +125,7 @@ describe('CharacterCard', () => {
           image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.portrait.fedcba.webp',
         },
       },
-    } satisfies CharacterRecord;
+    } satisfies GalleryCharacter;
 
     render(
       <CharacterCard
@@ -133,7 +157,7 @@ describe('CharacterCard', () => {
           imageThumb: 'han-female-thumb.webp',
         },
       },
-    } satisfies CharacterRecord;
+    } satisfies GalleryCharacter;
 
     render(
       <CharacterCard
@@ -184,25 +208,8 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.image);
   });
 
-  it('prefetches lightly on visibility then upgrades on intent without switching portraits', () => {
-    let observedElement: Element | undefined;
-    let observerCallback: IntersectionObserverCallback | undefined;
-    const observeMock = jest.fn((element: Element) => {
-      observedElement = element;
-    });
-    const disconnectMock = jest.fn();
-    window.IntersectionObserver = jest.fn((callback) => {
-      observerCallback = callback;
-      return {
-        observe: observeMock,
-        disconnect: disconnectMock,
-        unobserve: jest.fn(),
-        takeRecords: jest.fn(() => []),
-        root: null,
-        rootMargin: '0px',
-        thresholds: [],
-      };
-    });
+  it('prefetches only after intent without observing the viewport or switching portraits', () => {
+    window.IntersectionObserver = jest.fn();
     const prefetchMock = jest.fn();
 
     render(
@@ -212,25 +219,22 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={jest.fn()}
         onOpen={jest.fn()}
-        onPrefetch={prefetchMock}
+        onIntentPrefetch={prefetchMock}
       />,
     );
 
     const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
-    expect(window.IntersectionObserver).toHaveBeenCalled();
-    expect(observeMock).toHaveBeenCalledWith(link);
+    expect(window.IntersectionObserver).not.toHaveBeenCalled();
+    expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
 
-    act(() => {
-      observerCallback?.([{ isIntersecting: true, target: observedElement } as IntersectionObserverEntry], {} as IntersectionObserver);
-    });
     fireEvent.mouseEnter(link);
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
-    expect(prefetchMock).toHaveBeenCalledTimes(2);
-    expect(prefetchMock).toHaveBeenNthCalledWith(1, character, 'viewport');
-    expect(prefetchMock).toHaveBeenNthCalledWith(2, character, 'intent');
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+    expect(prefetchMock).toHaveBeenCalledTimes(1);
+    expect(prefetchMock).toHaveBeenCalledWith(character);
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
   });
 
@@ -243,7 +247,7 @@ describe('CharacterCard', () => {
         onToggleFavorite={jest.fn()}
         onOpen={jest.fn()}
         routeTarget={{
-          href: '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
           displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
         }}
       />,
@@ -253,5 +257,47 @@ describe('CharacterCard', () => {
       'href',
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
+  });
+
+  it('waits for fresh intent when a reused card receives a new route target', () => {
+    const prefetchMock = jest.fn();
+    const props = {
+      character,
+      version: 'v51' as const,
+      favorite: false,
+      onToggleFavorite: jest.fn(),
+      onOpen: jest.fn(),
+      onIntentPrefetch: prefetchMock,
+    };
+    const { rerender } = render(
+      <CharacterCard
+        {...props}
+        routeTarget={{
+          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+          displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+        }}
+      />,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('link', { name: '查看 林若悠 详情' }));
+    expect(screen.getByRole('link', { name: '查看 林若悠 详情' })).toHaveAttribute('data-prefetch', 'null');
+
+    rerender(
+      <CharacterCard
+        {...props}
+        routeTarget={{
+          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+          displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+        }}
+      />,
+    );
+
+    const updatedLink = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    expect(updatedLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(updatedLink);
+
+    expect(updatedLink).toHaveAttribute('data-prefetch', 'null');
+    expect(prefetchMock).toHaveBeenCalledTimes(2);
   });
 });

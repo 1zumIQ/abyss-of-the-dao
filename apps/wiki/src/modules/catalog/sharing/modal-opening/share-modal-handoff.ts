@@ -1,3 +1,8 @@
+import {
+  decodeInternalRoutePath,
+  internalRoutePathStorageCodec,
+} from '@/modules/catalog/modal/contracts';
+
 const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
 
 export function isShareEntryPath(pathname: string): boolean {
@@ -6,7 +11,15 @@ export function isShareEntryPath(pathname: string): boolean {
 
 export function writeShareModalPendingTarget(path: string) {
   if (typeof window === 'undefined') return;
-  window.sessionStorage.setItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY, path);
+  const target = decodeInternalRoutePath(path);
+  if (target) {
+    window.sessionStorage.setItem(
+      SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
+      internalRoutePathStorageCodec.encodeJson(target),
+    );
+  } else {
+    window.sessionStorage.removeItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY);
+  }
 }
 
 export function queueShareModalPendingTarget(path: string) {
@@ -17,5 +30,7 @@ export function consumeShareModalPendingTarget(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   const target = window.sessionStorage.getItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY);
   window.sessionStorage.removeItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY);
-  return target && target.startsWith('/') ? target : undefined;
+  if (target === null) return undefined;
+  const decoded = internalRoutePathStorageCodec.safeDecodeJsonOrLegacyScalar(target);
+  return decoded.success ? decoded.data.data : undefined;
 }

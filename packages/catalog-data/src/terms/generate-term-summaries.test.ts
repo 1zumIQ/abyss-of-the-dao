@@ -5,16 +5,30 @@ import path from 'node:path';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import type { ConcreteVersionKey as VersionKey } from '@daoyuan/catalog/versioning';
+import {
+  datasetCharacterCodec,
+  datasetIndexCodec,
+  datasetLoreFileCodec,
+  datasetLoreIndexCodec,
+  type DatasetLoreIndex,
+} from '@daoyuan/catalog-data/artifacts';
 import { TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
 import {
+  decodeOpenAiCompatibleSummaryResponse,
+  decodeTermSummaryFile,
+  decodeTermSummaryFileJson,
   diagnoseTermSummary,
+  encodeTermSummaryFile,
   formatTermSummaryProgressLine,
   generateTermSummaries,
   loadDaoyuanToolingEnv,
   openAiCompatibleLlmClient,
   parseGenerateTermSummaryArgs,
+  readTermSummaryFile,
+  TERM_SUMMARY_SCHEMA_VERSION,
   termSummaryOutputPath,
   termSummarySourceHash,
+  writeTermSummaryFile,
   type TermSummaryFile,
   type TermSummaryLlmClient,
 } from './generate-term-summaries';
@@ -120,32 +134,102 @@ function writeDataset(
   loreEntries: LoreRecord[] = [baseLore],
 ): void {
   const datasetRoot = path.join(root, 'generated', 'catalog', version);
+  const generatedAt = '2026-07-05T05:11:44.000Z';
   fs.mkdirSync(path.join(datasetRoot, 'characters'), { recursive: true });
   fs.mkdirSync(path.join(datasetRoot, 'lore'), { recursive: true });
-  fs.writeFileSync(path.join(datasetRoot, 'index.json'), `${JSON.stringify({
-    schemaVersion: 1,
+  fs.writeFileSync(path.join(datasetRoot, 'index.json'), `${JSON.stringify(datasetIndexCodec.encode({
     sourceVersion: version,
-    generatedAt: '2026-07-05T05:11:44.000Z',
-    stats: {},
-    characters: characters.map((character) => ({ id: character.id, name: character.name, aliases: character.aliases })),
-  }, null, 2)}\n`);
+    generatedAt,
+    stats: {
+      sourceEntries: characters.length,
+      characterCount: characters.length,
+      imageCount: characters.filter((character) => Boolean(character.image)).length,
+      excludedEntries: 0,
+      namelessCount: 0,
+      missingGenderCount: 0,
+      missingRealmCount: 0,
+      missingImageCount: characters.filter((character) => !character.image).length,
+    },
+    characters: characters.map((character) => ({
+      id: character.id,
+      name: character.name,
+      aliases: character.aliases,
+      realmTier: character.realmTier,
+    })),
+  }), null, 2)}\n`);
   for (const character of characters) {
-    fs.writeFileSync(path.join(datasetRoot, 'characters', `${character.id}.json`), `${JSON.stringify({ character }, null, 2)}\n`);
+    fs.writeFileSync(
+      path.join(datasetRoot, 'characters', `${character.id}.json`),
+      `${JSON.stringify(datasetCharacterCodec.encode({ sourceVersion: version, character }), null, 2)}\n`,
+    );
   }
-  fs.writeFileSync(path.join(datasetRoot, 'lore', 'index.json'), `${JSON.stringify({
-    schemaVersion: 1,
+  const byCategory: DatasetLoreIndex['stats']['byCategory'] = {
+    境界体系: 0,
+    宗门体系: 0,
+    经济体系: 0,
+    数值体系: 0,
+    炼丹炼器: 0,
+    种族: 0,
+    势力: 0,
+    妖族势力: 0,
+    地点: 0,
+    秘境: 0,
+    物品: 0,
+    灵宠: 0,
+    功法神通: 0,
+    世界规则: 0,
+    叙事机制: 0,
+    其它底层机制: 0,
+  };
+  for (const entry of loreEntries) byCategory[entry.category] += 1;
+  fs.writeFileSync(path.join(datasetRoot, 'lore', 'index.json'), `${JSON.stringify(datasetLoreIndexCodec.encode({
     sourceVersion: version,
-    generatedAt: '2026-07-05T05:11:44.000Z',
-    stats: {},
-    entries: loreEntries.map((entry) => ({ id: entry.id, title: entry.title })),
-  }, null, 2)}\n`);
+    generatedAt,
+    stats: {
+      sourceEntries: loreEntries.length,
+      loreCount: loreEntries.length,
+      byCategory,
+    },
+    entries: loreEntries.map((entry) => ({
+      id: entry.id,
+      category: entry.category,
+      title: entry.title,
+      keys: entry.keys,
+      searchText: [entry.category, entry.title, ...entry.keys, entry.rawText].join(' '),
+    })),
+  }), null, 2)}\n`);
   for (const entry of loreEntries) {
-    fs.writeFileSync(path.join(datasetRoot, 'lore', `${entry.id}.json`), `${JSON.stringify({ entry }, null, 2)}\n`);
+    fs.writeFileSync(
+      path.join(datasetRoot, 'lore', `${entry.id}.json`),
+      `${JSON.stringify(datasetLoreFileCodec.encode({ sourceVersion: version, entry }), null, 2)}\n`,
+    );
   }
 }
 
 function readSummaryFile(root: string, version: VersionKey): TermSummaryFile {
-  return JSON.parse(fs.readFileSync(termSummaryOutputPath(root, version), 'utf8')) as TermSummaryFile;
+  return readTermSummaryFile(termSummaryOutputPath(root, version));
+}
+
+function sampleTermSummaryFile(): TermSummaryFile {
+  return {
+    version: 'v52',
+    promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+    maxSummaryChars: 36,
+    generatedAt: '2026-07-07T00:00:00.000Z',
+    records: {
+      'character:苏灿灿': {
+        kind: 'character',
+        title: '苏灿灿',
+        summary: '天命中二病少女',
+        sourceHash: 'sha256:3ce6fc5b502a45cf90e7407025e0c623dfb7115d45c36f25c04359010a5f91d4',
+        promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+        model: 'mock-model',
+        generatedBy: 'llm',
+        updatedAt: '2026-07-07T00:00:00.000Z',
+        qualityIssues: [],
+      },
+    },
+  };
 }
 
 describe('parseGenerateTermSummaryArgs', () => {
@@ -207,6 +291,74 @@ describe('term summary source hashes', () => {
   });
 });
 
+describe('term summary file codec', () => {
+  it('migrates legacy v1 files, normalizes values, and strips unknown fields', () => {
+    const current = sampleTermSummaryFile();
+    const decoded = decodeTermSummaryFile({
+      schemaVersion: 1,
+      ...current,
+      generatedAt: '2026-07-07T08:00:00+08:00',
+      futureFileField: true,
+      records: {
+        'character:苏灿灿': {
+          ...current.records['character:苏灿灿'],
+          title: ' 苏灿灿 ',
+          summary: ' 天命中二病少女 ',
+          updatedAt: '2026-07-07T08:00:00+08:00',
+          qualityIssues: ['vague_wiki_summary', 'vague_wiki_summary'],
+          futureRecordField: true,
+        },
+      },
+    });
+
+    expect(decoded).toEqual({
+      schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
+      data: {
+        ...current,
+        generatedAt: '2026-07-07T00:00:00.000Z',
+        records: {
+          'character:苏灿灿': {
+            ...current.records['character:苏灿灿'],
+            qualityIssues: ['vague_wiki_summary'],
+          },
+        },
+      },
+    });
+  });
+
+  it('writes and decodes only the current Envelope shape', () => {
+    const current = sampleTermSummaryFile();
+    const encoded = encodeTermSummaryFile(current);
+
+    expect(encoded).toEqual({
+      schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
+      data: current,
+    });
+    expect(decodeTermSummaryFile({
+      ...encoded,
+      futureEnvelopeField: true,
+      data: { ...encoded.data, futureDataField: true },
+    })).toEqual(encoded);
+  });
+
+  it('rejects future versions, invalid record ids, and malformed JSON', () => {
+    const current = sampleTermSummaryFile();
+
+    expect(() => decodeTermSummaryFile({
+      schemaVersion: TERM_SUMMARY_SCHEMA_VERSION + 1,
+      data: current,
+    })).toThrow(`Failed to decode term summary file (schemaVersion: ${TERM_SUMMARY_SCHEMA_VERSION + 1}).`);
+    expect(() => decodeTermSummaryFile({
+      schemaVersion: 1,
+      ...current,
+      records: { 'lore:invalid': current.records['character:苏灿灿'] },
+    })).toThrow('Failed to decode term summary file (schemaVersion: 1).');
+    expect(() => decodeTermSummaryFileJson('{')).toThrow(
+      'Failed to decode term summary file (schemaVersion: unreadable).',
+    );
+  });
+});
+
 describe('diagnoseTermSummary', () => {
   it('flags long, templated, spoiler-like, vague, and title-expanded summaries', () => {
     expect(diagnoseTermSummary('境界体系用于描述修为层次，包含炼气筑基金丹元婴化神炼虚合体大乘渡劫等完整细则。', '境界')).toContain('over_max_chars');
@@ -237,9 +389,14 @@ describe('generateTermSummaries', () => {
         now: () => fixtureNow,
       });
 
+      expect(JSON.parse(
+        fs.readFileSync(termSummaryOutputPath(outputRoot, 'v52'), 'utf8'),
+      )).toMatchObject({
+        schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
+        data: { version: 'v52' },
+      });
       const file = readSummaryFile(outputRoot, 'v52');
       expect(file).toMatchObject({
-        schemaVersion: 1,
         version: 'v52',
         promptVersion: TERM_SUMMARY_PROMPT_VERSION,
         maxSummaryChars: 36,
@@ -422,7 +579,7 @@ describe('generateTermSummaries', () => {
       summary: '天命中二病少女',
       qualityIssues: [],
     };
-    fs.writeFileSync(termSummaryOutputPath(outputRoot, 'v52'), `${JSON.stringify(file, null, 2)}\n`);
+    writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), file);
     const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '散修少女，自称天命所归。',
       model: 'mock-model',
@@ -474,7 +631,7 @@ describe('generateTermSummaries', () => {
       summary: '人工锁定旧摘要',
       qualityIssues: [],
     };
-    fs.writeFileSync(termSummaryOutputPath(outputRoot, 'v52'), `${JSON.stringify(file, null, 2)}\n`);
+    writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), file);
     const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '散修少女，自称天命所归。',
       model: 'mock-model',
@@ -526,7 +683,7 @@ describe('generateTermSummaries', () => {
       updatedAt: fixtureNow.toISOString(),
       qualityIssues: [],
     };
-    fs.writeFileSync(termSummaryOutputPath(outputRoot, 'v52'), `${JSON.stringify(v52File, null, 2)}\n`);
+    writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), v52File);
 
     const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '不应触发',
@@ -633,6 +790,34 @@ describe('generateTermSummaries', () => {
 });
 
 describe('openAiCompatibleLlmClient', () => {
+  it('decodes the provider boundary with Zod and strips additive fields', () => {
+    expect(decodeOpenAiCompatibleSummaryResponse({
+      id: 'chatcmpl-future',
+      model: ' mock-model ',
+      choices: [{
+        finish_reason: 'stop',
+        message: {
+          role: 'assistant',
+          content: '{"summary":"天命中二病少女","futureContentField":true}',
+        },
+      }],
+    }, 'fallback-model')).toEqual({
+      summary: '天命中二病少女',
+      model: 'mock-model',
+    });
+  });
+
+  it('rejects malformed provider envelopes and structured content', () => {
+    expect(() => decodeOpenAiCompatibleSummaryResponse({ choices: [] }, 'fallback-model'))
+      .toThrow('OpenAI-compatible summary response did not match the expected schema');
+    expect(() => decodeOpenAiCompatibleSummaryResponse({
+      choices: [{ message: { content: '{' } }],
+    }, 'fallback-model')).toThrow('OpenAI-compatible summary response content was not valid JSON');
+    expect(() => decodeOpenAiCompatibleSummaryResponse({
+      choices: [{ message: { content: '{"summary":42}' } }],
+    }, 'fallback-model')).toThrow('OpenAI-compatible summary response did not include a string summary');
+  });
+
   it('constructs a Chat Completions request with DAOYUAN env names', async () => {
     const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
       ok: true,

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
 import {
   AUTH_NO_STORE_HEADERS,
-  authJson,
+  authError,
   authServiceUnavailable,
   clearEmbedSessionCookie,
   readAuthSessionRuntimeConfig,
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 export function DELETE(request: Request) {
   if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
-    return authJson({ error: 'FORBIDDEN' }, 403);
+    return authError('FORBIDDEN', 403);
   }
   try {
     const config = readAuthSessionRuntimeConfig();

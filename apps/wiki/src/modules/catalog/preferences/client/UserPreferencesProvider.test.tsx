@@ -82,17 +82,26 @@ describe('UserPreferencesProvider', () => {
 
     await user.click(screen.getByRole('button', { name: 'toggle favorite' }));
     await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['乔梦玉']);
+      expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: ['乔梦玉'],
+      });
     });
 
     await user.click(screen.getByRole('button', { name: 'set version' }));
     await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v49');
+      expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: 'v49',
+      });
     });
 
     await user.click(screen.getByRole('button', { name: 'set portrait' }));
     await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toBe('female');
+      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: 'female',
+      });
     });
   });
 
@@ -107,7 +116,10 @@ describe('UserPreferencesProvider', () => {
 
     await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉'));
     await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['林若悠', '乔梦玉']);
+      expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: ['林若悠', '乔梦玉'],
+      });
     });
   });
 
@@ -122,7 +134,10 @@ describe('UserPreferencesProvider', () => {
 
     await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent('v50'));
     await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v50');
+      expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: 'v50',
+      });
     });
   });
 
@@ -137,7 +152,10 @@ describe('UserPreferencesProvider', () => {
 
     await waitFor(() => expect(screen.getByTestId('portrait')).toHaveTextContent('male'));
     await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toBe('male');
+      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: 'male',
+      });
     });
   });
 
@@ -196,8 +214,14 @@ describe('UserPreferencesProvider', () => {
     expect(screen.getByTestId('import-result')).toHaveTextContent('ok');
     await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('韩立,林若悠,乔梦玉'));
     expect(screen.getByTestId('version')).toHaveTextContent('v52');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['韩立', '林若悠', '乔梦玉']);
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v52');
+    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: ['韩立', '林若悠', '乔梦玉'],
+    });
+    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: 'v52',
+    });
     expect(document.cookie).toContain('default-version=v52');
   });
 
@@ -222,8 +246,14 @@ describe('UserPreferencesProvider', () => {
     expect(screen.getByTestId('import-result')).toHaveTextContent('浏览器没有保存迁移数据');
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v49');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]')).toEqual(['乔梦玉']);
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toBe('v49');
+    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: ['乔梦玉'],
+    });
+    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      data: 'v49',
+    });
 
     setItemSpy.mockRestore();
   });

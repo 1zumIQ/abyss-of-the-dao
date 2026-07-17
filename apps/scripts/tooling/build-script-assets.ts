@@ -8,28 +8,51 @@ import {
 } from '@daoyuan/catalog/versioning';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { buildTermIndex, type TermRecord } from '@daoyuan/catalog/terms/index';
+import {
+  buildTermIndex,
+  encodeTermIndex,
+  type TermRecord,
+} from '@daoyuan/catalog/terms/index';
 import {
   MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_GENERATED_BY_BASELINE,
   TERM_SUMMARY_GENERATED_BY_LLM,
   TERM_SUMMARY_GENERATED_BY_MANUAL,
-  TERM_SUMMARY_SCHEMA_VERSION,
   diagnoseTermSummary,
+  readTermSummaryFile,
   termSummaryOutputPath,
   termSummarySourceHash,
   type SourceRecord,
   type TermSummaryFile,
   type TermSummaryGeneratedBy,
 } from '@daoyuan/catalog-data/term-summaries';
+import {
+  datasetCharacterCodec,
+  datasetIndexCodec,
+  datasetLoreFileCodec,
+  datasetLoreIndexCodec,
+} from '@daoyuan/catalog-data/artifacts';
 import { TERM_SUMMARY_PROMPT_VERSION } from '@daoyuan/catalog-data/term-summary-prompt';
+import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { loadScriptsToolingEnv } from './load-env';
+import {
+  createScriptReleaseManifest,
+  serializeScriptReleaseManifest,
+  type ScriptChannel,
+  type ScriptReleaseManifest,
+} from './script-release-manifest';
+
+export {
+  LATEST_CACHE_CONTROL,
+  RELEASE_CACHE_CONTROL,
+  SCRIPT_CHANNELS,
+  createScriptReleaseManifest,
+  type ScriptChannel,
+  type ScriptReleaseManifest,
+} from './script-release-manifest';
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-export const SCRIPT_CHANNELS = ['prod', 'preview'] as const;
-export type ScriptChannel = (typeof SCRIPT_CHANNELS)[number];
 
 export const DEFAULT_SCRIPT_ASSET_ORIGIN = 'http://127.0.0.1:3002';
 export const DEFAULT_SCRIPT_APP_ORIGIN = 'http://127.0.0.1:3000';
@@ -38,52 +61,6 @@ export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN = 'https://preview.daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN = 'https://preview.scripts.daoyuan.mayuworld.com';
-export const LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
-export const RELEASE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
-
-type DatasetIndex = {
-  generatedAt: string;
-  characters: Array<{ id: number }>;
-};
-
-type LoreIndex = {
-  generatedAt: string;
-  entries: Array<{ id: number }>;
-};
-
-type CharacterFile = {
-  character: CharacterRecord;
-};
-
-type LoreFile = {
-  entry: LoreRecord;
-};
-
-export type ScriptReleaseManifest = {
-  schemaVersion: 1;
-  channel: ScriptChannel;
-  releaseId: string;
-  gitSha: string;
-  sourceVersion: VersionKey;
-  generatedAt: string;
-  assetOrigin: string;
-  appOrigin: string;
-  cache: {
-    latest: typeof LATEST_CACHE_CONTROL;
-    release: typeof RELEASE_CACHE_CONTROL;
-  };
-  files: {
-    loader: 'daoyuan-term-widget.js';
-    loaderMin: 'daoyuan-term-widget.min.js';
-    runtime: 'daoyuan-term-widget.runtime.js';
-    runtimeMin: 'daoyuan-term-widget.runtime.min.js';
-    applause?: 'daoyuan-applause.js';
-    applauseMin?: 'daoyuan-applause.min.js';
-    termIndexLatest: 'term-index/latest.json';
-    termIndexes: string[];
-  };
-};
-
 export type BuildScriptAssetsOptions = {
   outputRoot?: string;
   datasetRoot?: string;
@@ -183,7 +160,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     });
     termIndexes.push({
       version,
-      serializedIndex: `${JSON.stringify(index, null, 2)}\n`,
+      serializedIndex: `${JSON.stringify(encodeTermIndex(index), null, 2)}\n`,
     });
   }
 
@@ -221,7 +198,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     assetOrigin,
     appOrigin,
   });
-  fs.writeFileSync(paths.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.writeFileSync(paths.manifest, serializeScriptReleaseManifest(manifest));
   return manifest;
 }
 
@@ -243,50 +220,17 @@ async function buildWidgetBundle(
   });
 }
 
-export function createScriptReleaseManifest({
-  channel,
-  releaseId,
-  gitSha,
-  generatedAt,
-  assetOrigin,
-  appOrigin,
-}: {
-  channel: ScriptChannel;
-  releaseId: string;
-  gitSha: string;
-  generatedAt: string;
-  assetOrigin: string;
-  appOrigin: string;
-}): ScriptReleaseManifest {
-  return {
-    schemaVersion: 1,
-    channel,
-    releaseId,
-    gitSha,
-    sourceVersion: TERM_INDEX_LATEST_VERSION_KEY,
-    generatedAt,
-    assetOrigin,
-    appOrigin,
-    cache: {
-      latest: LATEST_CACHE_CONTROL,
-      release: RELEASE_CACHE_CONTROL,
-    },
-    files: {
-      loader: 'daoyuan-term-widget.js',
-      loaderMin: 'daoyuan-term-widget.min.js',
-      runtime: 'daoyuan-term-widget.runtime.js',
-      runtimeMin: 'daoyuan-term-widget.runtime.min.js',
-      applause: 'daoyuan-applause.js',
-      applauseMin: 'daoyuan-applause.min.js',
-      termIndexLatest: 'term-index/latest.json',
-      termIndexes: PUBLISHED_VERSION_KEYS.map((version) => `term-index/${version}.json`),
-    },
-  };
-}
-
 function readGeneratedAt(version: VersionKey, datasetRoot: string): string {
-  const characterIndex = readJson<DatasetIndex>(datasetPath(datasetRoot, version, 'index.json'));
-  const loreIndex = readJson<LoreIndex>(datasetPath(datasetRoot, version, 'lore', 'index.json'));
+  const characterIndex = readVersionedArtifact(
+    datasetPath(datasetRoot, version, 'index.json'),
+    version,
+    datasetIndexCodec,
+  );
+  const loreIndex = readVersionedArtifact(
+    datasetPath(datasetRoot, version, 'lore', 'index.json'),
+    version,
+    datasetLoreIndexCodec,
+  );
   return new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString();
 }
 
@@ -307,7 +251,7 @@ function readStrictTermSummaries({
   if (!fs.existsSync(pathname)) {
     throw new Error(`missing term summary file: ${version} ${pathname}`);
   }
-  const file = readJson<TermSummaryFile>(pathname);
+  const file = readTermSummaryFile(pathname);
   validateTermSummaryFileHeader(file, version);
 
   const expectedIds = new Set(records.map((record) => record.id));
@@ -359,9 +303,6 @@ function readStrictTermSummaries({
 }
 
 function validateTermSummaryFileHeader(file: TermSummaryFile, version: VersionKey): void {
-  if (file.schemaVersion !== TERM_SUMMARY_SCHEMA_VERSION) {
-    throw new Error(`invalid term summary schema: ${version}`);
-  }
   if (file.version !== version) {
     throw new Error(`invalid term summary version: expected ${version}, received ${file.version}`);
   }
@@ -370,9 +311,6 @@ function validateTermSummaryFileHeader(file: TermSummaryFile, version: VersionKe
   }
   if (file.maxSummaryChars !== MAX_TERM_SUMMARY_CHARS) {
     throw new Error(`invalid term summary max chars: ${version}`);
-  }
-  if (!file.records || typeof file.records !== 'object') {
-    throw new Error(`invalid term summary records: ${version}`);
   }
 }
 
@@ -401,16 +339,32 @@ function isTermSummaryGeneratedBy(value: string): value is TermSummaryGeneratedB
 }
 
 function readCharacters(version: VersionKey, datasetRoot: string): CharacterRecord[] {
-  const index = readJson<DatasetIndex>(datasetPath(datasetRoot, version, 'index.json'));
+  const index = readVersionedArtifact(
+    datasetPath(datasetRoot, version, 'index.json'),
+    version,
+    datasetIndexCodec,
+  );
   return index.characters.map((entry) => (
-    readJson<CharacterFile>(datasetPath(datasetRoot, version, 'characters', `${entry.id}.json`)).character
+    readVersionedArtifact(
+      datasetPath(datasetRoot, version, 'characters', `${entry.id}.json`),
+      version,
+      datasetCharacterCodec,
+    ).character
   ));
 }
 
 function readLoreEntries(version: VersionKey, datasetRoot: string): LoreRecord[] {
-  const index = readJson<LoreIndex>(datasetPath(datasetRoot, version, 'lore', 'index.json'));
+  const index = readVersionedArtifact(
+    datasetPath(datasetRoot, version, 'lore', 'index.json'),
+    version,
+    datasetLoreIndexCodec,
+  );
   return index.entries.map((entry) => (
-    readJson<LoreFile>(datasetPath(datasetRoot, version, 'lore', `${entry.id}.json`)).entry
+    readVersionedArtifact(
+      datasetPath(datasetRoot, version, 'lore', `${entry.id}.json`),
+      version,
+      datasetLoreFileCodec,
+    ).entry
   ));
 }
 
@@ -418,8 +372,23 @@ function datasetPath(datasetRoot: string, version: VersionKey, ...segments: stri
   return path.join(datasetRoot, 'generated', 'catalog', version, ...segments);
 }
 
-function readJson<T>(pathname: string): T {
-  return JSON.parse(fs.readFileSync(pathname, 'utf8')) as T;
+function readVersionedArtifact<Data extends { sourceVersion: VersionKey }>(
+  pathname: string,
+  expectedVersion: VersionKey,
+  codec: VersionedEnvelopeDecoder<Data>,
+): Data {
+  let decoded: { data: Data };
+  try {
+    decoded = codec.decode(JSON.parse(fs.readFileSync(pathname, 'utf8')));
+  } catch (error) {
+    throw new Error(`Failed to decode catalog artifact: ${pathname}`, { cause: error });
+  }
+  if (decoded.data.sourceVersion !== expectedVersion) {
+    throw new Error(
+      `Catalog artifact version mismatch: expected ${expectedVersion}, received ${decoded.data.sourceVersion} (${pathname})`,
+    );
+  }
+  return decoded.data;
 }
 
 function normalizeOrigin(origin: string): string {

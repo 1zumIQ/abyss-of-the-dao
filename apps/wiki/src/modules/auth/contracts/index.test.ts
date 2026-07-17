@@ -1,12 +1,99 @@
 import {
+  AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
-  isAuthResultChannelMessage,
+  LEGACY_AUTH_POPUP_MESSAGE_TYPE,
+  authHttpResponseSchema,
+  decodeAuthResultChannelMessage,
+  decodeAuthResultMessage,
+  decodeAuthErrorResponse,
+  decodeAuthSessionBroadcast,
+  decodeAuthSessionResponse,
+  decodeEmbedBootstrapRequest,
+  decodePendingAuthRedirect,
+  encodeAuthResultChannelMessage,
+  encodeAuthResultMessage,
+  encodeAuthErrorResponse,
+  encodeAuthSessionBroadcast,
+  encodeAuthSessionResponse,
+  encodeEmbedBootstrapRequest,
+  encodePendingAuthRedirect,
   isAuthResultMessage,
-  isAuthSessionResponse,
   resolveAuthResultMessage,
+  type AuthResultMessage,
 } from './index';
 
 describe('auth result messages', () => {
+  it('encodes the current envelope and resolves its normalized data', () => {
+    const encoded = encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: true,
+      surface: 'embed',
+      grant: 'grant',
+    });
+
+    expect(encoded).toEqual({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+        grant: 'grant',
+      },
+    });
+    expect(resolveAuthResultMessage(encoded, 'embed')).toEqual(encoded.data);
+  });
+
+  it('normalizes the legacy popup type and flat result-channel contract', () => {
+    const legacyMessage = {
+      type: LEGACY_AUTH_POPUP_MESSAGE_TYPE,
+      ok: false as const,
+      error: 'failed' as const,
+    };
+    expect(decodeAuthResultMessage(legacyMessage)).toEqual({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: false,
+      error: 'failed',
+    });
+    expect(decodeAuthResultChannelMessage({
+      schemaVersion: 1,
+      type: 'auth-result',
+      requestId: 'a'.repeat(32),
+      message: legacyMessage,
+    })).toEqual({
+      type: 'auth-result',
+      requestId: 'a'.repeat(32),
+      message: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: false,
+        error: 'failed',
+      },
+    });
+  });
+
+  it('encodes and decodes the current result-channel envelope', () => {
+    const message: AuthResultMessage = {
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: true,
+      surface: 'embed',
+      grant: 'grant',
+    };
+    const encoded = encodeAuthResultChannelMessage('a'.repeat(32), message);
+
+    expect(encoded.schemaVersion).toBe(AUTH_BROWSER_SCHEMA_VERSION);
+    expect(decodeAuthResultChannelMessage(encoded)).toEqual(encoded.data);
+    expect(decodeAuthResultChannelMessage({ ...encoded, schemaVersion: 99 })).toBeNull();
+  });
+
+  it('does not downgrade a future result envelope through the bare legacy decoder', () => {
+    expect(decodeAuthResultMessage({
+      schemaVersion: 99,
+      data: {},
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: false,
+      error: 'failed',
+    })).toBeNull();
+  });
+
   it('resolves a generic callback failure against the pending auth surface', () => {
     expect(resolveAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
@@ -35,56 +122,108 @@ describe('auth result messages', () => {
       ok: true,
     })).toBe(false);
   });
-
-  it('validates a one-time result channel envelope by request id', () => {
-    expect(isAuthResultChannelMessage({
-      schemaVersion: 1,
-      type: 'auth-result',
-      requestId: 'a'.repeat(32),
-      message: {
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        ok: true,
-        surface: 'embed',
-        grant: 'grant',
-      },
-    })).toBe(true);
-    expect(isAuthResultChannelMessage({
-      schemaVersion: 1,
-      type: 'auth-result',
-      requestId: 'wrong request id',
-      message: {
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        ok: true,
-        surface: 'embed',
-        grant: 'grant',
-      },
-    })).toBe(false);
-  });
 });
 
 describe('browser-safe auth session responses', () => {
   const authenticated = {
-    authenticated: true,
+    authenticated: true as const,
     profile: {
       username: 'dao',
       displayName: '道渊',
-      avatarUrl: '/api/auth/discord/avatar',
+      avatarUrl: '/api/auth/discord/avatar' as const,
     },
     sessionKey: 'a'.repeat(24),
     expiresAt: '2026-08-14T00:00:00.000Z',
-  } as const;
+  };
 
-  it('accepts the exact public session DTO', () => {
-    expect(isAuthSessionResponse({ authenticated: false })).toBe(true);
-    expect(isAuthSessionResponse(authenticated)).toBe(true);
+  it('encodes a current envelope and decodes legacy bare data', () => {
+    const encoded = encodeAuthSessionResponse(authenticated);
+
+    expect(encoded).toEqual({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: authenticated,
+    });
+    expect(decodeAuthSessionResponse(encoded)).toEqual(authenticated);
+    expect(decodeAuthSessionResponse({ authenticated: false })).toEqual({ authenticated: false });
   });
 
-  it.each([
-    { ...authenticated, subject: '1234567890' },
-    { ...authenticated, discordUserId: '1234567890' },
-    { ...authenticated, token: 'encrypted-session' },
-    { ...authenticated, profile: { ...authenticated.profile, id: '1234567890' } },
-  ])('rejects server identity or token fields %#', (value) => {
-    expect(isAuthSessionResponse(value)).toBe(false);
+  it('strips unknown identity fields at decode and encode boundaries', () => {
+    const unsafeSession = {
+      ...authenticated,
+      discordUserId: '1234567890',
+      token: 'encrypted-session',
+      profile: { ...authenticated.profile, id: '1234567890' },
+    };
+
+    expect(decodeAuthSessionResponse(unsafeSession)).toEqual(authenticated);
+    expect(encodeAuthSessionResponse(unsafeSession)).toEqual({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: authenticated,
+    });
+  });
+
+  it('rejects malformed and unknown-future envelopes', () => {
+    expect(decodeAuthSessionResponse({
+      schemaVersion: 99,
+      data: { authenticated: false },
+      authenticated: false,
+    })).toBeNull();
+    expect(decodeAuthSessionResponse({ authenticated: true })).toBeNull();
+  });
+});
+
+describe('auth HTTP error envelopes', () => {
+  it('encodes only the current envelope and rejects flat or future errors', () => {
+    const encoded = encodeAuthErrorResponse('INVALID_REQUEST');
+
+    expect(encoded).toEqual({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { error: 'INVALID_REQUEST' },
+    });
+    expect(decodeAuthErrorResponse(encoded)).toEqual({ error: 'INVALID_REQUEST' });
+    expect(decodeAuthErrorResponse({ error: 'INVALID_REQUEST' })).toBeNull();
+    expect(decodeAuthErrorResponse({ ...encoded, schemaVersion: 99 })).toBeNull();
+    expect(authHttpResponseSchema.safeParse(encoded).success).toBe(true);
+    expect(authHttpResponseSchema.safeParse({ error: 'INVALID_REQUEST' }).success).toBe(false);
+  });
+});
+
+describe('other browser auth envelopes', () => {
+  it('normalizes redirect storage from current and legacy shapes', () => {
+    const pending = { surface: 'prompt' as const, returnTo: '/v52?tab=profile' };
+    const encoded = encodePendingAuthRedirect(pending);
+
+    expect(decodePendingAuthRedirect(encoded)).toEqual(pending);
+    expect(decodePendingAuthRedirect(pending)).toEqual(pending);
+    expect(decodePendingAuthRedirect({
+      ...encoded,
+      schemaVersion: 99,
+      surface: pending.surface,
+      returnTo: pending.returnTo,
+    })).toBeNull();
+  });
+
+  it('normalizes current and legacy session broadcasts', () => {
+    const encoded = encodeAuthSessionBroadcast();
+
+    expect(decodeAuthSessionBroadcast(encoded)).toEqual({ type: 'session-changed' });
+    expect(decodeAuthSessionBroadcast({ schemaVersion: 1, type: 'session-changed' })).toEqual({
+      type: 'session-changed',
+    });
+    expect(decodeAuthSessionBroadcast({ schemaVersion: 99, type: 'session-changed' })).toBeNull();
+  });
+
+  it('normalizes current and legacy embed bootstrap requests', () => {
+    const encoded = encodeEmbedBootstrapRequest({ grant: 'opaque_grant' });
+
+    expect(decodeEmbedBootstrapRequest(encoded)).toEqual({ grant: 'opaque_grant' });
+    expect(decodeEmbedBootstrapRequest({ grant: 'opaque_grant', extra: true })).toEqual({
+      grant: 'opaque_grant',
+    });
+    expect(decodeEmbedBootstrapRequest({
+      ...encoded,
+      schemaVersion: 99,
+      grant: 'legacy-looking-grant',
+    })).toBeNull();
   });
 });

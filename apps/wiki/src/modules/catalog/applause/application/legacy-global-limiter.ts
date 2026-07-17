@@ -11,7 +11,7 @@ const APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_ERROR =
 
 export interface ApplauseLegacyGlobalLimiterRetirementRepository {
   set(key: string, value: string): Promise<unknown>;
-  get<T>(key: string): Promise<T | null>;
+  get(key: string): Promise<unknown | null>;
   pttl(key: string): Promise<number>;
 }
 
@@ -50,12 +50,12 @@ export async function retireApplauseLegacyGlobalLimiter(
     // Intentionally omit expiry options: Redis SET removes any existing TTL.
     await repository.set(key, APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL);
     const [value, pttl] = await Promise.all([
-      repository.get<string>(key),
+      repository.get(key),
       repository.pttl(key),
     ]);
 
     if (
-      value !== APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL
+      !z.literal(APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL).safeParse(value).success
       || pttl !== -1
     ) {
       throw new ApplauseLegacyGlobalLimiterRetirementError();
@@ -71,3 +71,4 @@ export async function retireApplauseLegacyGlobalLimiter(
     throw new ApplauseLegacyGlobalLimiterRetirementError(error);
   }
 }
+import { z } from 'zod';

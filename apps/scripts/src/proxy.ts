@@ -29,10 +29,10 @@ export function proxy(request: NextRequest) {
     });
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return NextResponse.json(
-      { error: 'method_not_allowed' },
-      { status: 405, headers: SCRIPT_ZONE_METHOD_RESPONSE_HEADERS },
-    );
+    return new NextResponse(null, {
+      status: 405,
+      headers: SCRIPT_ZONE_METHOD_RESPONSE_HEADERS,
+    });
   }
 
   return NextResponse.next({ headers: SCRIPT_ZONE_RESPONSE_HEADERS });

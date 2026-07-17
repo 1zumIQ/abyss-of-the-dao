@@ -146,6 +146,7 @@ scripts      → catalog + catalog-data
 @daoyuan/catalog/lore/domain
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
+@daoyuan/catalog/embed/protocol
 @daoyuan/catalog/search
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index
@@ -162,6 +163,7 @@ Domain、routes 与 protocol 不依赖 React、Next、Node 或 UI。UI 只能依
 
 ```text
 @daoyuan/catalog-data/server
+@daoyuan/catalog-data/artifacts
 @daoyuan/catalog-data/build
 @daoyuan/catalog-data/applause-registry
 @daoyuan/catalog-data/paths

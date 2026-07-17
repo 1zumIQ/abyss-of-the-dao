@@ -209,7 +209,11 @@ async function installStreamingWidgetFixture(
       Reflect.deleteProperty(window, 'Highlight');
     }
     await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
-    await window.DaoYuanTermWidget.install({
+    const termWidget = (window as Window & {
+      DaoYuanTermWidget?: { install(options: Record<string, unknown>): Promise<void> };
+    }).DaoYuanTermWidget;
+    if (!termWidget) throw new Error('Missing DaoYuanTermWidget runtime');
+    await termWidget.install({
       root: document.body,
       version: 'v52',
       origin: window.location.origin,
@@ -801,7 +805,7 @@ test('Tavern widget installs into the parent page from a JS-Slash-Runner-like if
 
   await expect(page.locator('#assistant dao-term')).toHaveCount(0);
 
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     const iframe = document.createElement('iframe');
     iframe.hidden = true;
     document.body.append(iframe);

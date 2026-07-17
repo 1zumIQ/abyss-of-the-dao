@@ -137,7 +137,7 @@
   --character-card-rank-badge-size: 1.375rem;
   position: absolute;
   right: var(--character-card-applause-inline-end);
-  bottom: calc(8.5rem + 0.4375rem);
+  bottom: calc(var(--character-card-body-height, 8.5rem) + 0.4375rem);
   z-index: 3;
   display: flex;
   align-items: center;
@@ -437,7 +437,6 @@
 .c-applause-quota-ring__track,
 .c-applause-quota-ring__value {
   fill: none;
-  vector-effect: non-scaling-stroke;
 }
 
 .c-applause-quota-ring__track--account,

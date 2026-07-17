@@ -3,24 +3,16 @@
 import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, X } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef } from 'react';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
-import {
-  deferModalCleanup,
-  lockModalPageScrollWithReplayGuard,
-  type DeferredModalCleanup,
-} from '@/modules/catalog/modal/client';
+import { ModalBackdrop, useModalFocusContainment, useModalRouteSession } from '@/modules/catalog/modal/client';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
-import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
-import { shouldDeferModalEscapeToOverlay } from '@daoyuan/catalog/terms/popover';
-
-const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 type LoreModalShellProps = {
   version: VersionKey;
@@ -30,20 +22,6 @@ type LoreModalShellProps = {
   surface: ModalSurfaceName;
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
-
-function focusWithoutPageScroll(element: HTMLElement | null) {
-  if (!element) return;
-
-  try {
-    element.focus({ preventScroll: true });
-  } catch {
-    element.focus();
-  }
-}
-
-function isHiddenFromModalFocus(element: HTMLElement): boolean {
-  return Boolean(element.closest('[aria-hidden="true"], [inert]'));
-}
 
 function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
   return (
@@ -92,8 +70,6 @@ export function LoreModalShell({
   const focusScopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const priorFocusRef = useRef<HTMLElement | null>(null);
-  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
@@ -128,66 +104,19 @@ export function LoreModalShell({
     prefetchLinkedModalRoute(link.href);
   }, [canonicalPath, prefetchLinkedModalRoute]);
 
-  useEffect(() => {
-    if (isOpeningCancelled) return undefined;
-
-    priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
-
-    focusWithoutPageScroll(closeButtonRef.current);
-
-    function focusableElements() {
-      return Array.from(focusScopeRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
-        .filter((element) => (
-          element.tabIndex >= 0
-          && element !== dialogRef.current
-          && !isHiddenFromModalFocus(element)
-        ));
-    }
-
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        if (shouldDeferModalEscapeToOverlay(event)) return;
-        event.preventDefault();
-        closeModal();
-        return;
-      }
-
-      if (event.key !== 'Tab') return;
-
-      const focusable = focusableElements();
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (!first || !last) return;
-
-      const activeElement = document.activeElement;
-      if (!focusScopeRef.current?.contains(activeElement)) {
-        event.preventDefault();
-        if (event.shiftKey) last.focus();
-        else first.focus();
-      } else if (event.shiftKey && activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      const priorFocus = priorFocusRef.current;
-      deferModalCleanup(cleanupRef, restorePageScroll, () => focusWithoutPageScroll(priorFocus));
-    };
-  }, [closeModal, isOpeningCancelled]);
+  useModalFocusContainment({
+    scopeRef: focusScopeRef,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+    enabled: !isOpeningCancelled,
+    onEscape: closeModal,
+  });
 
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
-      <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalBackdrop onDismiss={closeModal}>
+      <div ref={focusScopeRef} className="l-modal-wrapper">
         <section
           ref={dialogRef}
           className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal is-idle"
@@ -251,6 +180,6 @@ export function LoreModalShell({
           </div>
         </section>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

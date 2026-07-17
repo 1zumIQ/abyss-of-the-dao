@@ -1,4 +1,12 @@
-import { buildTermIndex, type TermRecord } from '@daoyuan/catalog/terms/index';
+import {
+  TERM_INDEX_SCHEMA_VERSION,
+  buildTermIndex,
+  decodeTermIndex,
+  decodeTermIndexJson,
+  encodeTermIndex,
+  type TermIndex,
+  type TermRecord,
+} from '@daoyuan/catalog/terms/index';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 
@@ -48,7 +56,7 @@ describe('buildTermIndex', () => {
       loreEntries: [],
     });
 
-    expect(index.schemaVersion).toBe(2);
+    expect(encodeTermIndex(index).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
     expect(index.sourceVersion).toBe('v52');
     expect(index.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
     expect(index.appOrigin).toBe('https://preview.daoyuan.example.com');
@@ -124,5 +132,97 @@ describe('buildTermIndex', () => {
       .toBe('广寒宫圣女，剑道天才。');
     expect(index.records.find((record) => record.id === 'lore:境界体系:10')?.summary)
       .toBe('修士修为阶位体系。');
+  });
+});
+
+describe('term index codec', () => {
+  const currentIndex: TermIndex = {
+    sourceVersion: 'v52',
+    generatedAt: '2026-07-06T00:00:00.000Z',
+    canonicalOrigin: 'https://daoyuan.mayuworld.com',
+    assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+    appOrigin: 'https://preview.daoyuan.example.com',
+    records: [],
+  };
+
+  it('migrates v1 by deriving asset and app origins from canonicalOrigin', () => {
+    const decoded = decodeTermIndex({
+      schemaVersion: 1,
+      sourceVersion: 'v52',
+      generatedAt: '2026-07-06T00:00:00Z',
+      canonicalOrigin: 'https://daoyuan.mayuworld.com/',
+      records: [],
+    });
+
+    expect(decoded).toEqual({
+      schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+      data: {
+        ...currentIndex,
+        assetOrigin: 'https://daoyuan.mayuworld.com',
+        appOrigin: 'https://daoyuan.mayuworld.com',
+      },
+    });
+  });
+
+  it('migrates v2 and normalizes timestamps, origins, terms, and additive fields', () => {
+    const decoded = decodeTermIndex({
+      schemaVersion: 2,
+      ...currentIndex,
+      generatedAt: '2026-07-06T08:00:00+08:00',
+      appOrigin: 'https://preview.daoyuan.example.com/',
+      futureTopLevelField: true,
+      records: [{
+        id: ' character:林雪 ',
+        kind: 'character',
+        title: ' 林雪 ',
+        terms: [' 林雪 ', '林雪'],
+        summary: ' 广寒宫圣女 ',
+        href: ' https://daoyuan.mayuworld.com/v52/characters/linxue ',
+        embedHref: ' https://daoyuan.mayuworld.com/embed/v52/characters/linxue ',
+        futureRecordField: true,
+      }],
+    });
+
+    expect(decoded.data).toEqual({
+      ...currentIndex,
+      records: [{
+        id: 'character:林雪',
+        kind: 'character',
+        title: '林雪',
+        terms: ['林雪'],
+        summary: '广寒宫圣女',
+        href: 'https://daoyuan.mayuworld.com/v52/characters/linxue',
+        embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/linxue',
+      }],
+    });
+  });
+
+  it('round-trips only the current v3 envelope through the encoder', () => {
+    const encoded = encodeTermIndex(currentIndex);
+
+    expect(encoded).toEqual({
+      schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+      data: currentIndex,
+    });
+    expect(decodeTermIndexJson(JSON.stringify(encoded))).toEqual(encoded);
+    expect(decodeTermIndex({
+      ...encoded,
+      futureEnvelopeField: true,
+      data: { ...encoded.data, futureDataField: true },
+    })).toEqual(encoded);
+  });
+
+  it('rejects malformed and unknown future schema versions', () => {
+    expect(() => decodeTermIndex({ schemaVersion: 4, data: currentIndex })).toThrow();
+    expect(() => decodeTermIndex({
+      schemaVersion: 2,
+      ...currentIndex,
+      sourceVersion: 'v999',
+    })).toThrow();
+    expect(() => decodeTermIndex({
+      schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+      data: { ...currentIndex, generatedAt: 'not-a-date' },
+    })).toThrow();
+    expect(() => decodeTermIndexJson('{')).toThrow();
   });
 });

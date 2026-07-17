@@ -8,7 +8,7 @@ import {
 } from '@/modules/auth/contracts';
 import {
   AUTH_NO_STORE_HEADERS,
-  authJson,
+  authError,
   authServiceUnavailable,
   createDiscordAuthorizeUrl,
   createOAuthState,
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     const config = readDiscordOAuthRuntimeConfig();
     const params = request.nextUrl.searchParams;
     if ([...params.keys()].some((key) => !['mode', 'surface', 'returnTo', 'requestId'].includes(key))) {
-      return authJson({ error: 'INVALID_REQUEST' }, 400);
+      return authError('INVALID_REQUEST', 400);
     }
     const surface = parseSurface(params.get('surface'));
     const mode = parseMode(params.get('mode'));
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
       || (requestIdValue !== null && !requestId)
       || (surface === 'embed' && (mode !== 'popup' || !requestId))
     ) {
-      return authJson({ error: 'INVALID_REQUEST' }, 400);
+      return authError('INVALID_REQUEST', 400);
     }
     const pkce = createPkcePair();
     const oauth = await createOAuthState({

@@ -3,6 +3,7 @@ import 'server-only';
 import {
   APPLAUSE_MAX_BATCH_DELTA,
   APPLAUSE_SCHEMA_VERSION,
+  applausePostRequestCodec,
   type ApplauseErrorCode,
   type ApplausePostRequest,
 } from '@daoyuan/catalog/applause/protocol';
@@ -37,17 +38,6 @@ function failure(
   code: RequestFailure['code'],
 ): RequestFailure {
   return { ok: false, status, code };
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function hasExactKeys(value: Record<string, unknown>, expected: readonly string[]): boolean {
-  const keys = Object.keys(value);
-  return keys.length === expected.length && keys.every((key) => expected.includes(key));
 }
 
 function isSupportedContentType(value: string | null): boolean {
@@ -99,22 +89,18 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
     return failure(400, 'INVALID_REQUEST');
   }
 
-  if (!isPlainObject(parsed) || !hasExactKeys(parsed, ['schemaVersion', 'increments'])) {
-    return failure(400, 'INVALID_REQUEST');
+  const decoded = applausePostRequestCodec.safeDecode(parsed);
+  if (!decoded.success) return failure(400, 'INVALID_REQUEST');
+  const { increments: decodedIncrements } = decoded.data.data;
+  if (decodedIncrements.length === 0) return failure(400, 'INVALID_REQUEST');
+  if (decodedIncrements.length > MAX_CHARACTERS_PER_BATCH) {
+    return failure(413, 'PAYLOAD_TOO_LARGE');
   }
-  if (parsed.schemaVersion !== APPLAUSE_SCHEMA_VERSION || !Array.isArray(parsed.increments)) {
-    return failure(400, 'INVALID_REQUEST');
-  }
-  if (parsed.increments.length === 0) return failure(400, 'INVALID_REQUEST');
-  if (parsed.increments.length > MAX_CHARACTERS_PER_BATCH) return failure(413, 'PAYLOAD_TOO_LARGE');
 
   const ids = new Set<number>();
   let totalDelta = 0;
   const increments = [] as ApplausePostRequest['increments'];
-  for (const item of parsed.increments) {
-    if (!isPlainObject(item) || !hasExactKeys(item, ['characterId', 'delta'])) {
-      return failure(400, 'INVALID_REQUEST');
-    }
+  for (const item of decodedIncrements) {
     const { characterId, delta } = item;
     if (
       !Number.isSafeInteger(characterId)

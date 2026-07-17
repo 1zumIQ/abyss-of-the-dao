@@ -47,7 +47,7 @@
 
 ## 3. API
 
-API 前缀固定为 `/api/v1`。所有 Route Handler 使用 Node.js runtime、动态执行，并拒绝未声明的 query 参数；quota 路由只额外接受一个可选的 `characterId`。
+API 前缀固定为 `/api/v1`。所有 Route Handler 使用 Node.js runtime、动态执行，并拒绝未声明的 query 参数；quota 路由只额外接受一个可选的 `characterId`。所有结构化 JSON 边界遵循 [`schema-evolution.md`](./schema-evolution.md)：版本联合只存在于 decoder，应用层消费归一化 DTO，encoder 只写当前 Envelope。
 
 ### 3.0 公开人物登记表
 
@@ -64,45 +64,50 @@ API 前缀固定为 `/api/v1`。所有 Route Handler 使用 Node.js runtime、�
 - 浏览器同源来源证明通过。
 - `Content-Type: application/json`。
 - 请求体不超过 `4 KiB`。
-- exact schema：
+- 当前 wire schema 使用版本化 Envelope：
 
 ```ts
 type ApplausePostRequest = {
-  schemaVersion: 1;
-  increments: Array<{
-    characterId: number;
-    delta: number;
-  }>;
+  schemaVersion: 2;
+  data: {
+    increments: Array<{
+      characterId: number;
+      delta: number;
+    }>;
+  };
 };
 ```
 
 - `increments` 为 `1..50` 项，人物 ID 唯一且必须属于活跃登记表。
-- 单人物 `delta` 为 `1..100` 的安全整数，整批总量为 `1..100`。请求与响应继续使用 `schemaVersion: 1`。
+- 单人物 `delta` 为 `1..100` 的安全整数，整批总量为 `1..100`。
+- decoder 使用 Zod 版本联合读取 legacy flat v1 与当前 Envelope v2，归一化后再执行人物、顺序和总量语义校验；未知附加字段被剥离，未知版本 fail closed。客户端与服务端 encoder 只产生 v2。
 
-成功 exact `200`：
+成功 `200`：
 
 ```ts
 type ApplausePostResponse = {
-  schemaVersion: 1;
-  appliedAt: string;
-  timezone: "Asia/Shanghai";
-  periods: {
-    day: string;
-    week: string;
-    month: string;
-    year: string;
-  };
-  applied: Array<{
-    characterId: number;
-    delta: number;
-    counts: {
-      day: number;
-      week: number;
-      month: number;
-      year: number;
-      total: number;
+  schemaVersion: 2;
+  data: {
+    appliedAt: string;
+    timezone: "Asia/Shanghai";
+    periods: {
+      day: string;
+      week: string;
+      month: string;
+      year: string;
     };
-  }>;
+    applied: Array<{
+      characterId: number;
+      delta: number;
+      counts: {
+        day: number;
+        week: number;
+        month: number;
+        year: number;
+        total: number;
+      };
+    }>;
+  };
 };
 ```
 
@@ -110,19 +115,21 @@ type ApplausePostResponse = {
 
 ```ts
 type ApplauseErrorResponse = {
-  schemaVersion: 1;
-  error: {
-    code:
-      | "INVALID_REQUEST"
-      | "METHOD_NOT_ALLOWED"
-      | "UNAUTHORIZED"
-      | "FORBIDDEN"
-      | "PAYLOAD_TOO_LARGE"
-      | "UNSUPPORTED_MEDIA_TYPE"
-      | "RATE_LIMITED"
-      | "SERVICE_UNAVAILABLE";
-    message: string;
-    retryAfterSeconds?: number;
+  schemaVersion: 2;
+  data: {
+    error: {
+      code:
+        | "INVALID_REQUEST"
+        | "METHOD_NOT_ALLOWED"
+        | "UNAUTHORIZED"
+        | "FORBIDDEN"
+        | "PAYLOAD_TOO_LARGE"
+        | "UNSUPPORTED_MEDIA_TYPE"
+        | "RATE_LIMITED"
+        | "SERVICE_UNAVAILABLE";
+      message: string;
+      retryAfterSeconds?: number;
+    };
   };
 };
 ```
@@ -164,7 +171,7 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<
 
 `r` 是还可用于批次入场的成功点赞增量提示，不是通用请求数或当前批次的硬上限。合法整批可以越过 `r`：总额度当前 writer 最高到 `299`，角色子额度最高到 `179`。两种 `t` 都指向同一个北京时间零点。服务端不发送 `RateLimit-Policy`、`pk`、identifier 或 quota JSON。
 
-POST exact `200` 返回账户总额度 item，并为请求中的每个角色返回一个带 `id` 的角色子额度 item。额度 `429` 同样返回可用于判断实际阻断维度的 quota items；来源短期 `429` 不承诺 `RateLimit`。
+POST 成功 `200` 返回账户总额度 item，并为请求中的每个角色返回一个带 `id` 的角色子额度 item。额度 `429` 同样返回可用于判断实际阻断维度的 quota items；来源短期 `429` 不承诺 `RateLimit`。
 
 ### 3.3 公开榜单
 
@@ -173,6 +180,7 @@ POST exact `200` 返回账户总额度 item，并为请求中的每个角色返�
 - 两者保持匿名公开，不读取 Discord 会话或账户额度。
 - GET 成功 `200`，HEAD 与 GET 使用同一校验、缓存和限流语义但无 body。
 - 榜单返回永久 `characterId`，不返回账号、来源、点赞事件或 identifier。
+- weekly、full 与 `X-Applause-Featured-Top` JSON header 均写为 `{ schemaVersion: 2, data: ... }`。读取同时接受 legacy flat v1 与当前 v2，并归一化为同一个应用 DTO。
 
 ## 4. Redis 数据模型
 
@@ -262,7 +270,7 @@ POST 只执行一次逻辑原子 Lua：
 ## 6. `RateLimit` 与客户端额度
 
 - 总额度 policy identifier 固定为 `"applause-day"`，角色子额度 policy identifier 固定为 `"applause-character-day"`，语法保持现有 IETF draft-11 解析契约。
-- `RateLimit` 只出现在 quota `204`、POST exact `200` 和额度 `429`。
+- `RateLimit` 只出现在 quota `204`、POST 成功 `200` 和额度 `429`。
 - 来源短期 `429`、其他错误、公开榜单与 WAF 响应不承诺该头。
 - 额度 `429` 同时返回 `Retry-After`，它和所有 `RateLimit t` 指向同一个北京时间零点。
 - Settings 只展示账户总额度。人物反馈使用双层同心圆：金色外圆表示账户总额度，玉绿色内圆表示当前角色子额度；中央数字显示两者最小值，并使用实际约束圆环的颜色，相等时内圆优先。
@@ -296,6 +304,7 @@ POST 只执行一次逻辑原子 Lua：
 ## 8. 排行榜缓存
 
 - weekly 和 full 使用独立 Runtime Cache `v2` key 与 singleflight，不互相投影。
+- Runtime Cache value 复用 HTTP 榜单 codec：读 legacy flat v1 或 Envelope v2，写只写 Envelope v2，不允许用 TypeScript cast 绕过外部 `unknown` 解码。
 - 公共 key 包含环境、schema、活跃登记表指纹和 period；weekly 额外包含 Gallery 排序数据集指纹。
 - Runtime Cache 与 CDN 共用从原始 `asOf` 开始的 `15s` 服务端传播预算，其中最多 `11s` 共享缓存，最后 `4s` 留给 cache miss 与前台请求。该预算不是客户端轮询周期，也不是同周页面快照的年龄 TTL。
 - 客户端不使用 SSE、WebSocket 或定时 revalidate。weekly 只在当前 page session 数据缺失、自然周变化、页面刷新后的新 store，或用户显式启用热度排序时请求；读取失败不自动重试。

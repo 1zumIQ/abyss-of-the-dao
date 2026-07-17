@@ -1,25 +1,29 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
 export const DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE = 'daoyuan-applause-host';
 export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE = 'daoyuan-applause-embed';
-export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION = 2;
+export const DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION = 2 as const;
+export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION = 3 as const;
+
+export type ApplauseVersionPolicy = (version: string) => boolean;
 
 export type ApplauseEmbedHoldState = 'idle' | 'arming' | 'active' | 'complete';
 export type ApplauseEmbedSurface = 'closed' | 'feedback' | 'auth';
-
 export type ApplauseEmbedTarget = {
   characterId: number;
   label: string;
   version: string;
 };
-
-export type ApplauseVersionPolicy = (version: string) => boolean;
-
 export type ApplauseEmbedAnchor = {
   height: number;
   left: number;
   top: number;
   width: number;
 };
-
 export type ApplauseEmbedGestureIntent =
   | {
       kind: 'pointer-start';
@@ -39,7 +43,6 @@ export type ApplauseEmbedGestureIntent =
   | { kind: 'pointer-cancel'; pointerId: number }
   | { kind: 'key-start'; key: 'Enter' | ' '; elapsedMs: number }
   | { kind: 'key-end'; key: 'Enter' | ' ' };
-
 export type ApplauseEmbedState = {
   busy: boolean;
   disabled: boolean;
@@ -50,12 +53,17 @@ type MessageEnvelope<TSource extends string, TType extends string> = {
   channelId: string;
   source: TSource;
   type: TType;
-  version: typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION;
 };
-
-type OwnerEnvelope<TSource extends string, TType extends string> = MessageEnvelope<TSource, TType> & {
+type OwnerEnvelope<TSource extends string, TType extends string> = MessageEnvelope<
+  TSource,
+  TType
+> & {
   ownerId: string;
   revision: number;
+};
+type SchemaMessageEnvelope<Message> = {
+  schemaVersion: typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION;
+  data: Message;
 };
 
 export type ApplauseHostGestureMessage = OwnerEnvelope<
@@ -68,24 +76,18 @@ export type ApplauseHostGestureMessage = OwnerEnvelope<
     target?: ApplauseEmbedTarget;
   };
 };
-
 export type ApplauseHostAnchorMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
   'anchor'
-> & {
-  payload: ApplauseEmbedAnchor;
-};
-
+> & { payload: ApplauseEmbedAnchor };
 export type ApplauseHostDismissMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
   'dismiss'
 >;
-
 export type ApplauseHostReleaseMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
   'release'
 >;
-
 export type ApplauseHostMessage =
   | ApplauseHostGestureMessage
   | ApplauseHostAnchorMessage
@@ -96,49 +98,225 @@ export type ApplauseEmbedReadyMessage = MessageEnvelope<
   typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   'ready'
 >;
-
 export type ApplauseEmbedStateMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   'state'
-> & {
-  payload: ApplauseEmbedState;
-};
-
+> & { payload: ApplauseEmbedState };
 export type ApplauseEmbedActionMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   'action'
-> & {
-  payload: {
-    continuous: boolean;
-    count: number;
-  };
-};
-
+> & { payload: { continuous: boolean; count: number } };
 export type ApplauseEmbedSurfaceMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   'surface'
-> & {
-  payload: {
-    surface: ApplauseEmbedSurface;
-  };
-};
-
+> & { payload: { surface: ApplauseEmbedSurface } };
 export type ApplauseEmbedErrorMessage = OwnerEnvelope<
   typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   'error'
-> & {
-  payload: {
-    code: string;
-    message: string;
-  };
-};
-
+> & { payload: { code: string; message: string } };
 export type ApplauseEmbedMessage =
   | ApplauseEmbedReadyMessage
   | ApplauseEmbedStateMessage
   | ApplauseEmbedActionMessage
   | ApplauseEmbedSurfaceMessage
   | ApplauseEmbedErrorMessage;
+export type ApplauseHostMessageEnvelope = SchemaMessageEnvelope<ApplauseHostMessage>;
+export type ApplauseEmbedMessageEnvelope = SchemaMessageEnvelope<ApplauseEmbedMessage>;
+
+const channelIdSchema = z.string().regex(/^[a-z0-9_-]{16,128}$/iu);
+const ownerIdSchema = z.string().regex(/^[a-z0-9_-]{8,128}$/iu);
+const revisionSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const pointerIdSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const finiteNumberSchema = z.number().finite();
+const nonNegativeFiniteNumberSchema = finiteNumberSchema.min(0);
+const activationKeySchema = z.union([z.literal('Enter'), z.literal(' ')]);
+
+const applauseEmbedTargetSchema = z.object({
+  characterId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  label: z.string().min(1).max(256),
+  version: z.string().min(1),
+});
+
+const applauseEmbedAnchorSchema = z.object({
+  height: nonNegativeFiniteNumberSchema,
+  left: finiteNumberSchema,
+  top: finiteNumberSchema,
+  width: nonNegativeFiniteNumberSchema,
+});
+
+const applauseEmbedGestureIntentSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('pointer-start'),
+    clientX: finiteNumberSchema,
+    clientY: finiteNumberSchema,
+    elapsedMs: nonNegativeFiniteNumberSchema,
+    pointerId: pointerIdSchema,
+    pointerType: z.string().max(32),
+  }),
+  z.object({
+    kind: z.literal('pointer-move'),
+    clientX: finiteNumberSchema,
+    clientY: finiteNumberSchema,
+    pointerId: pointerIdSchema,
+  }),
+  z.object({ kind: z.literal('pointer-end'), pointerId: pointerIdSchema }),
+  z.object({ kind: z.literal('pointer-cancel'), pointerId: pointerIdSchema }),
+  z.object({
+    kind: z.literal('key-start'),
+    key: activationKeySchema,
+    elapsedMs: nonNegativeFiniteNumberSchema,
+  }),
+  z.object({ kind: z.literal('key-end'), key: activationKeySchema }),
+]);
+
+const applauseEmbedStateSchema = z.object({
+  busy: z.boolean(),
+  disabled: z.boolean(),
+  holdState: z.enum(['idle', 'arming', 'active', 'complete']),
+});
+
+const hostGesturePayloadSchema = z.object({
+  anchor: applauseEmbedAnchorSchema,
+  intent: applauseEmbedGestureIntentSchema,
+  target: applauseEmbedTargetSchema.optional(),
+}).superRefine((payload, context) => {
+  const requiresTarget = payload.intent.kind === 'pointer-start'
+    || payload.intent.kind === 'key-start';
+  if (requiresTarget && !payload.target) {
+    context.addIssue({
+      code: 'custom',
+      path: ['target'],
+      message: 'A gesture start requires a target',
+    });
+  }
+  if (!requiresTarget && payload.target) {
+    context.addIssue({
+      code: 'custom',
+      path: ['target'],
+      message: 'Only a gesture start can select a target',
+    });
+  }
+});
+
+const hostOwnerFields = {
+  channelId: channelIdSchema,
+  ownerId: ownerIdSchema,
+  revision: revisionSchema,
+  source: z.literal(DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE),
+};
+
+const embedOwnerFields = {
+  channelId: channelIdSchema,
+  ownerId: ownerIdSchema,
+  revision: revisionSchema,
+  source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE),
+};
+
+const applauseHostMessageDataSchema = z.discriminatedUnion('type', [
+  z.object({
+    ...hostOwnerFields,
+    type: z.literal('gesture'),
+    payload: hostGesturePayloadSchema,
+  }),
+  z.object({
+    ...hostOwnerFields,
+    type: z.literal('anchor'),
+    payload: applauseEmbedAnchorSchema,
+  }),
+  z.object({ ...hostOwnerFields, type: z.literal('dismiss') }),
+  z.object({ ...hostOwnerFields, type: z.literal('release') }),
+]);
+
+const applauseEmbedMessageDataSchema = z.discriminatedUnion('type', [
+  z.object({
+    channelId: channelIdSchema,
+    source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE),
+    type: z.literal('ready'),
+  }),
+  z.object({
+    ...embedOwnerFields,
+    type: z.literal('state'),
+    payload: applauseEmbedStateSchema,
+  }),
+  z.object({
+    ...embedOwnerFields,
+    type: z.literal('action'),
+    payload: z.object({
+      continuous: z.boolean(),
+      count: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    }),
+  }),
+  z.object({
+    ...embedOwnerFields,
+    type: z.literal('surface'),
+    payload: z.object({
+      surface: z.enum(['closed', 'feedback', 'auth']),
+    }),
+  }),
+  z.object({
+    ...embedOwnerFields,
+    type: z.literal('error'),
+    payload: z.object({
+      code: z.string().min(1).max(128),
+      message: z.string().min(1).max(1024),
+    }),
+  }),
+]);
+
+function createLegacyMessageSchema<Message>(messageSchema: z.ZodType<Message>) {
+  return z.unknown().transform((value, context): {
+    legacyVersion: typeof DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION;
+    data: Message;
+  } | typeof z.NEVER => {
+    const version = z.object({
+      version: z.literal(DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION),
+    }).safeParse(value);
+    const message = messageSchema.safeParse(value);
+    if (!version.success || !message.success) {
+      const issues = [
+        ...(version.success ? [] : version.error.issues),
+        ...(message.success ? [] : message.error.issues),
+      ];
+      for (const issue of issues) {
+        context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+      }
+      return z.NEVER;
+    }
+    return {
+      legacyVersion: DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
+      data: message.data,
+    };
+  });
+}
+
+const currentHostMessageEnvelopeSchema = createEnvelopeSchema(
+  DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+  applauseHostMessageDataSchema,
+);
+const currentEmbedMessageEnvelopeSchema = createEnvelopeSchema(
+  DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+  applauseEmbedMessageDataSchema,
+);
+
+const applauseHostMessageCodec = createVersionedEnvelopeCodec({
+  schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+  dataSchema: applauseHostMessageDataSchema,
+  persistedSchema: z.union([
+    currentHostMessageEnvelopeSchema,
+    createLegacyMessageSchema(applauseHostMessageDataSchema),
+  ]),
+  migrate: (persisted) => persisted.data,
+});
+
+const applauseEmbedMessageCodec = createVersionedEnvelopeCodec({
+  schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+  dataSchema: applauseEmbedMessageDataSchema,
+  persistedSchema: z.union([
+    currentEmbedMessageEnvelopeSchema,
+    createLegacyMessageSchema(applauseEmbedMessageDataSchema),
+  ]),
+  migrate: (persisted) => persisted.data,
+});
 
 export function createApplauseHostGestureMessage(
   channelId: string,
@@ -148,20 +326,18 @@ export function createApplauseHostGestureMessage(
   intent: ApplauseEmbedGestureIntent,
   target?: ApplauseEmbedTarget,
 ): ApplauseHostGestureMessage {
-  return {
-    ...createOwnerEnvelope(
-      DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-      'gesture',
-      channelId,
-      ownerId,
-      revision,
-    ),
+  return applauseHostMessageDataSchema.parse({
+    channelId,
+    ownerId,
+    revision,
+    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
+    type: 'gesture',
     payload: {
       anchor,
       intent,
       ...(target ? { target } : {}),
     },
-  };
+  }) as ApplauseHostGestureMessage;
 }
 
 export function createApplauseHostAnchorMessage(
@@ -170,16 +346,14 @@ export function createApplauseHostAnchorMessage(
   revision: number,
   anchor: ApplauseEmbedAnchor,
 ): ApplauseHostAnchorMessage {
-  return {
-    ...createOwnerEnvelope(
-      DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-      'anchor',
-      channelId,
-      ownerId,
-      revision,
-    ),
+  return applauseHostMessageDataSchema.parse({
+    channelId,
+    ownerId,
+    revision,
+    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
+    type: 'anchor',
     payload: anchor,
-  };
+  }) as ApplauseHostAnchorMessage;
 }
 
 export function createApplauseHostDismissMessage(
@@ -187,13 +361,13 @@ export function createApplauseHostDismissMessage(
   ownerId: string,
   revision: number,
 ): ApplauseHostDismissMessage {
-  return createOwnerEnvelope(
-    DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-    'dismiss',
+  return applauseHostMessageDataSchema.parse({
     channelId,
     ownerId,
     revision,
-  );
+    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
+    type: 'dismiss',
+  }) as ApplauseHostDismissMessage;
 }
 
 export function createApplauseHostReleaseMessage(
@@ -201,19 +375,23 @@ export function createApplauseHostReleaseMessage(
   ownerId: string,
   revision: number,
 ): ApplauseHostReleaseMessage {
-  return createOwnerEnvelope(
-    DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-    'release',
+  return applauseHostMessageDataSchema.parse({
     channelId,
     ownerId,
     revision,
-  );
+    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
+    type: 'release',
+  }) as ApplauseHostReleaseMessage;
 }
 
 export function createApplauseEmbedReadyMessage(
   channelId: string,
 ): ApplauseEmbedReadyMessage {
-  return createEnvelope(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE, 'ready', channelId);
+  return applauseEmbedMessageDataSchema.parse({
+    channelId,
+    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+    type: 'ready',
+  }) as ApplauseEmbedReadyMessage;
 }
 
 export function createApplauseEmbedStateMessage(
@@ -222,16 +400,14 @@ export function createApplauseEmbedStateMessage(
   revision: number,
   state: ApplauseEmbedState,
 ): ApplauseEmbedStateMessage {
-  return {
-    ...createOwnerEnvelope(
-      DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-      'state',
-      channelId,
-      ownerId,
-      revision,
-    ),
+  return applauseEmbedMessageDataSchema.parse({
+    channelId,
+    ownerId,
+    revision,
+    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+    type: 'state',
     payload: state,
-  };
+  }) as ApplauseEmbedStateMessage;
 }
 
 export function createApplauseEmbedActionMessage(
@@ -241,16 +417,14 @@ export function createApplauseEmbedActionMessage(
   count: number,
   continuous: boolean,
 ): ApplauseEmbedActionMessage {
-  return {
-    ...createOwnerEnvelope(
-      DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-      'action',
-      channelId,
-      ownerId,
-      revision,
-    ),
+  return applauseEmbedMessageDataSchema.parse({
+    channelId,
+    ownerId,
+    revision,
+    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+    type: 'action',
     payload: { count, continuous },
-  };
+  }) as ApplauseEmbedActionMessage;
 }
 
 export function createApplauseEmbedSurfaceMessage(
@@ -259,16 +433,14 @@ export function createApplauseEmbedSurfaceMessage(
   revision: number,
   surface: ApplauseEmbedSurface,
 ): ApplauseEmbedSurfaceMessage {
-  return {
-    ...createOwnerEnvelope(
-      DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-      'surface',
-      channelId,
-      ownerId,
-      revision,
-    ),
+  return applauseEmbedMessageDataSchema.parse({
+    channelId,
+    ownerId,
+    revision,
+    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+    type: 'surface',
     payload: { surface },
-  };
+  }) as ApplauseEmbedSurfaceMessage;
 }
 
 export function createApplauseEmbedErrorMessage(
@@ -278,247 +450,64 @@ export function createApplauseEmbedErrorMessage(
   message: string,
   code = 'action-error',
 ): ApplauseEmbedErrorMessage {
-  return {
-    ...createOwnerEnvelope(
-      DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-      'error',
-      channelId,
-      ownerId,
-      revision,
-    ),
+  return applauseEmbedMessageDataSchema.parse({
+    channelId,
+    ownerId,
+    revision,
+    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+    type: 'error',
     payload: { code, message },
-  };
+  }) as ApplauseEmbedErrorMessage;
+}
+
+export function encodeApplauseHostMessage(
+  message: ApplauseHostMessage,
+): ApplauseHostMessageEnvelope {
+  return applauseHostMessageCodec.encode(message);
+}
+
+export function encodeApplauseEmbedMessage(
+  message: ApplauseEmbedMessage,
+): ApplauseEmbedMessageEnvelope {
+  return applauseEmbedMessageCodec.encode(message);
+}
+
+export function decodeApplauseHostMessage(
+  value: unknown,
+  isAllowedVersion: ApplauseVersionPolicy,
+): ApplauseHostMessage | null {
+  const decoded = applauseHostMessageCodec.safeDecode(value);
+  if (!decoded.success) return null;
+  const message = decoded.data.data;
+  if (
+    message.type === 'gesture'
+    && message.payload.target
+    && !isAllowedVersion(message.payload.target.version)
+  ) return null;
+  return message;
+}
+
+export function decodeApplauseEmbedMessage(value: unknown): ApplauseEmbedMessage | null {
+  const decoded = applauseEmbedMessageCodec.safeDecode(value);
+  return decoded.success ? decoded.data.data : null;
 }
 
 export function isApplauseHostMessage(
   value: unknown,
   isAllowedVersion: ApplauseVersionPolicy,
-): value is ApplauseHostMessage {
-  if (!isOwnerEnvelope(value, DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE)) return false;
-  if (value.type === 'dismiss' || value.type === 'release') {
-    return hasOnlyKeys(value, OWNER_ENVELOPE_KEYS);
-  }
-  if (value.type === 'anchor') {
-    return hasOnlyKeys(value, [...OWNER_ENVELOPE_KEYS, 'payload'])
-      && isAnchor(value.payload);
-  }
-  if (value.type !== 'gesture') return false;
-  if (!hasOnlyKeys(value, [...OWNER_ENVELOPE_KEYS, 'payload'])) return false;
-  return isGesturePayload(value.payload, isAllowedVersion);
+): boolean {
+  return decodeApplauseHostMessage(value, isAllowedVersion) !== null;
 }
 
-export function isApplauseEmbedMessage(value: unknown): value is ApplauseEmbedMessage {
-  if (!isRecord(value)) return false;
-  if (
-    value.source !== DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE
-    || value.version !== DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION
-    || !isChannelId(value.channelId)
-    || typeof value.type !== 'string'
-  ) return false;
-
-  if (value.type === 'ready') return hasOnlyKeys(value, ENVELOPE_KEYS);
-  if (!isOwnerEnvelope(value, DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE)) return false;
-  if (!hasOnlyKeys(value, [...OWNER_ENVELOPE_KEYS, 'payload'])) return false;
-
-  switch (value.type) {
-    case 'state':
-      return isStatePayload(value.payload);
-    case 'action':
-      return isActionPayload(value.payload);
-    case 'surface':
-      return isSurfacePayload(value.payload);
-    case 'error':
-      return isErrorPayload(value.payload);
-    default:
-      return false;
-  }
+export function isApplauseEmbedMessage(value: unknown): boolean {
+  return decodeApplauseEmbedMessage(value) !== null;
 }
 
-const ENVELOPE_KEYS = ['channelId', 'source', 'type', 'version'];
-const OWNER_ENVELOPE_KEYS = [...ENVELOPE_KEYS, 'ownerId', 'revision'];
-
-function createEnvelope<TSource extends string, TType extends string>(
-  source: TSource,
-  type: TType,
-  channelId: string,
-): MessageEnvelope<TSource, TType> {
-  return {
-    channelId,
-    source,
-    type,
-    version: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
-  };
-}
-
-function createOwnerEnvelope<TSource extends string, TType extends string>(
-  source: TSource,
-  type: TType,
-  channelId: string,
-  ownerId: string,
-  revision: number,
-): OwnerEnvelope<TSource, TType> {
-  return {
-    ...createEnvelope(source, type, channelId),
-    ownerId,
-    revision,
-  };
-}
-
-function isOwnerEnvelope(value: unknown, source: string): value is Record<string, unknown> & {
-  channelId: string;
-  ownerId: string;
-  revision: number;
-  source: string;
-  type: string;
-  version: number;
-} {
-  return isRecord(value)
-    && value.source === source
-    && value.version === DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION
-    && isChannelId(value.channelId)
-    && isOwnerId(value.ownerId)
-    && isRevision(value.revision)
-    && typeof value.type === 'string';
-}
-
-function isGesturePayload(
-  value: unknown,
-  isAllowedVersion: ApplauseVersionPolicy,
-): value is ApplauseHostGestureMessage['payload'] {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['anchor', 'intent', 'target'])) return false;
-  if (!isAnchor(value.anchor) || !isGestureIntent(value.intent)) return false;
-  const requiresTarget = value.intent.kind === 'pointer-start' || value.intent.kind === 'key-start';
-  if (requiresTarget) return isTarget(value.target, isAllowedVersion);
-  return value.target === undefined;
-}
-
-function isGestureIntent(value: unknown): value is ApplauseEmbedGestureIntent {
-  if (!isRecord(value) || typeof value.kind !== 'string') return false;
-  switch (value.kind) {
-    case 'pointer-start':
-      return hasOnlyKeys(value, [
-        'kind',
-        'clientX',
-        'clientY',
-        'elapsedMs',
-        'pointerId',
-        'pointerType',
-      ])
-        && isFiniteNumber(value.clientX)
-        && isFiniteNumber(value.clientY)
-        && isNonNegativeFiniteNumber(value.elapsedMs)
-        && isPointerId(value.pointerId)
-        && typeof value.pointerType === 'string'
-        && value.pointerType.length <= 32;
-    case 'pointer-move':
-      return hasOnlyKeys(value, ['kind', 'clientX', 'clientY', 'pointerId'])
-        && isFiniteNumber(value.clientX)
-        && isFiniteNumber(value.clientY)
-        && isPointerId(value.pointerId);
-    case 'pointer-end':
-    case 'pointer-cancel':
-      return hasOnlyKeys(value, ['kind', 'pointerId']) && isPointerId(value.pointerId);
-    case 'key-start':
-      return hasOnlyKeys(value, ['kind', 'key', 'elapsedMs'])
-        && isActivationKey(value.key)
-        && isNonNegativeFiniteNumber(value.elapsedMs);
-    case 'key-end':
-      return hasOnlyKeys(value, ['kind', 'key']) && isActivationKey(value.key);
-    default:
-      return false;
-  }
-}
-
-function isTarget(
-  value: unknown,
-  isAllowedVersion: ApplauseVersionPolicy,
-): value is ApplauseEmbedTarget {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['characterId', 'label', 'version'])) return false;
-  return Number.isSafeInteger(value.characterId)
-    && Number(value.characterId) > 0
-    && typeof value.label === 'string'
-    && value.label.length > 0
-    && value.label.length <= 256
-    && typeof value.version === 'string'
-    && isAllowedVersion(value.version);
-}
-
-function isAnchor(value: unknown): value is ApplauseEmbedAnchor {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['height', 'left', 'top', 'width'])
-    && isNonNegativeFiniteNumber(value.height)
-    && isFiniteNumber(value.left)
-    && isFiniteNumber(value.top)
-    && isNonNegativeFiniteNumber(value.width);
-}
-
-function isStatePayload(value: unknown): value is ApplauseEmbedState {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['busy', 'disabled', 'holdState'])
-    && typeof value.busy === 'boolean'
-    && typeof value.disabled === 'boolean'
-    && ['idle', 'arming', 'active', 'complete'].includes(String(value.holdState));
-}
-
-function isActionPayload(value: unknown): value is ApplauseEmbedActionMessage['payload'] {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['continuous', 'count'])
-    && Number.isSafeInteger(value.count)
-    && Number(value.count) > 0
-    && typeof value.continuous === 'boolean';
-}
-
-function isSurfacePayload(value: unknown): value is ApplauseEmbedSurfaceMessage['payload'] {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['surface'])
-    && ['closed', 'feedback', 'auth'].includes(String(value.surface));
-}
-
-function isErrorPayload(value: unknown): value is ApplauseEmbedErrorMessage['payload'] {
-  return isRecord(value)
-    && hasOnlyKeys(value, ['code', 'message'])
-    && typeof value.code === 'string'
-    && value.code.length > 0
-    && value.code.length <= 128
-    && typeof value.message === 'string'
-    && value.message.length > 0
-    && value.message.length <= 1024;
-}
-
-function isActivationKey(value: unknown): value is 'Enter' | ' ' {
-  return value === 'Enter' || value === ' ';
-}
-
-function isChannelId(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-z0-9_-]{16,128}$/i.test(value);
-}
-
-function isOwnerId(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-z0-9_-]{8,128}$/i.test(value);
-}
-
-function isRevision(value: unknown): value is number {
-  return Number.isSafeInteger(value) && Number(value) >= 0;
-}
-
-function isPointerId(value: unknown): value is number {
-  return Number.isSafeInteger(value) && Number(value) >= 0;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-function isNonNegativeFiniteNumber(value: unknown): value is number {
-  return isFiniteNumber(value) && value >= 0;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
-  const allowedSet = new Set(allowed);
-  return Object.keys(value).every((key) => allowedSet.has(key))
-    && allowed.every((key) => key in value || key === 'target');
+export function hasApplauseEmbedMessageSource(value: unknown): boolean {
+  return z.union([
+    z.object({ source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE) }),
+    z.object({
+      data: z.object({ source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE) }),
+    }),
+  ]).safeParse(value).success;
 }

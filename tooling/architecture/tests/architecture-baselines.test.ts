@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ScriptReleaseManifest } from '../../../apps/scripts/tooling/build-script-assets';
+import { encodeScriptReleaseManifest } from '../../../apps/scripts/tooling/script-release-manifest';
 import { cssSemanticContract, discoverGlobalCssEntry } from '../src/css-contract';
 import {
   generatedCatalogLogicalKey,
@@ -178,7 +179,7 @@ describe('architecture baseline verification', () => {
       expect.objectContaining({
         id: 'modal-embed',
         source: 'daoyuan-embed',
-        version: 1,
+        version: 2,
         iframeToParentTypes: ['close', 'error', 'ready', 'route-change', 'share'],
         parentToIframeTypes: ['close-request', 'focus-request'],
       }),
@@ -186,7 +187,7 @@ describe('architecture baseline verification', () => {
         id: 'applause-embed',
         hostSource: 'daoyuan-applause-host',
         embedSource: 'daoyuan-applause-embed',
-        version: 2,
+        version: 3,
         hostTypes: ['anchor', 'dismiss', 'gesture', 'release'],
         embedTypes: ['action', 'error', 'ready', 'state', 'surface'],
       }),
@@ -195,7 +196,7 @@ describe('architecture baseline verification', () => {
     expect(stableJson(baseline.protocols)).toContain('"name": "ownerId"');
     expect(stableJson(baseline.protocols)).toContain('"name": "count"');
     expect(baseline.bundles.manifest).toEqual(expect.objectContaining({
-      schemaVersion: 1,
+      schemaVersion: 2,
       channel: 'prod',
       sourceVersion: 'v52',
       cache: expect.objectContaining({
@@ -306,7 +307,6 @@ function writeRouteManifests(buildRoot: string): string[] {
 
 function fakeWidgetBuild(outputRoot: string, channelRoot: string): WidgetArtifactBuild {
   const manifest: ScriptReleaseManifest = {
-    schemaVersion: 1,
     channel: 'prod',
     releaseId: 'fixture',
     gitSha: 'fixture',
@@ -393,19 +393,30 @@ function writeFakeWidgetArtifacts(build: WidgetArtifactBuild): void {
 
   const termIndexRoot = path.join(build.channelRoot, 'term-index');
   fs.mkdirSync(termIndexRoot, { recursive: true });
-  const termIndex = {
-    schemaVersion: 2,
+  const termIndexData = {
     sourceVersion: 'v52',
     generatedAt: '2000-01-01T00:00:00.000Z',
     canonicalOrigin: 'https://canonical.invalid',
     assetOrigin: 'https://assets.invalid',
     appOrigin: 'https://app.invalid',
-    records: [{ id: 'character:fixture', kind: 'character', title: 'Fixture', terms: ['Fixture'] }],
+    records: [{
+      id: 'character:fixture',
+      kind: 'character',
+      title: 'Fixture',
+      terms: ['Fixture'],
+      summary: 'Fixture summary',
+      href: 'https://app.invalid/v52/characters/fixture',
+      embedHref: 'https://app.invalid/embed/v52/characters/fixture',
+    }],
   };
+  const termIndex = { schemaVersion: 3, data: termIndexData };
   fs.writeFileSync(path.join(build.channelRoot, files.termIndexLatest), JSON.stringify(termIndex));
   fs.writeFileSync(path.join(build.channelRoot, files.termIndexes[0]!), JSON.stringify({
     ...termIndex,
-    generatedAt: '2099-01-01T00:00:00.000Z',
+    data: { ...termIndex.data, generatedAt: '2099-01-01T00:00:00.000Z' },
   }));
-  fs.writeFileSync(path.join(build.channelRoot, 'manifest.json'), JSON.stringify(build.manifest));
+  fs.writeFileSync(
+    path.join(build.channelRoot, 'manifest.json'),
+    JSON.stringify(encodeScriptReleaseManifest(build.manifest)),
+  );
 }
