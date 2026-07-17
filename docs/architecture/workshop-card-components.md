@@ -202,6 +202,8 @@ DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 
 
 最终 JSON Schema 必须从具体、可组合的 Zod schema 产生或与其保持同源：
 
+- `.dymod` V1 的完整 Worldbook、Regex 与 Character 正文 Schema 由 [`workshop-dymod-format.md`](./workshop-dymod-format.md#62-v1-条目正文-schema) 唯一维护，本文件不复制字段清单。
+- `CardManifest` 的内置源读取器是另一条边界：它显式处理 DaoYuan legacy `source.json`，不能把 Catalog 的宽松字段投影或 `.dymod` 的当前严格发布 Schema 当作自己的 decoder。
 - 分别定义 `worldbookEntrySchema`、`characterEntrySchema`、`regexEntrySchema`、`cardComponentSchema` 与 `workshopPackageSchema`。
 - `characterEntrySchema` 组合完整 `worldbookEntrySchema` 与角色补充字段，不使用难以收窄的任意键对象。
 - 所有持久化 envelope 显式携带整数 `schemaVersion`。
