@@ -136,6 +136,9 @@ describe('LoreModalShell backdrop dismissal', () => {
     const backdrop = getBackdrop();
     fireEvent.pointerDown(backdrop);
     fireEvent.pointerUp(backdrop);
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    fireEvent.click(backdrop);
 
     expect(backMock.mock.calls.length + replaceMock.mock.calls.length).toBeGreaterThan(0);
   });
@@ -145,7 +148,9 @@ describe('LoreModalShell backdrop dismissal', () => {
     await waitForPreferenceHydration();
 
     fireEvent.pointerDown(getBackdrop());
-    fireEvent.pointerUp(screen.getByRole('dialog', { name: '东极青木域' }));
+    const dialog = screen.getByRole('dialog', { name: '东极青木域' });
+    fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
 
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
@@ -156,7 +161,9 @@ describe('LoreModalShell backdrop dismissal', () => {
     await waitForPreferenceHydration();
 
     fireEvent.pointerDown(screen.getByRole('dialog', { name: '东极青木域' }));
-    fireEvent.pointerUp(getBackdrop());
+    const backdrop = getBackdrop();
+    fireEvent.pointerUp(backdrop);
+    fireEvent.click(backdrop);
 
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
