@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
-import type { FortuneData } from '@daoyuan/catalog/fortune/domain';
+import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
 
 const notFoundMock = jest.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -13,7 +13,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 describe('fortune route page', () => {
-  let initialData: FortuneData;
+  let initialData: DatasetFortuneIndex;
 
   beforeAll(async () => {
     initialData = await getFortuneData('v52');

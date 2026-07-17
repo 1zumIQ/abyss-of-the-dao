@@ -194,7 +194,8 @@ function normalizeDisplayedMessage(value: unknown): Element | undefined {
 
   const maybeGet = (value as { get?: unknown }).get;
   if (typeof maybeGet === 'function') {
-    const element = maybeGet.call(value, 0);
+    const getElement = maybeGet as (index: number) => unknown;
+    const element = Reflect.apply(getElement, value, [0]);
     return element instanceof Element ? element : undefined;
   }
 

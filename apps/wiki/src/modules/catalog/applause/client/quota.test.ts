@@ -7,6 +7,9 @@ import {
   parseApplauseQuotaAuthorities,
   parseApplauseQuotaHeaders,
   parseApplauseQuotaSessionRecord,
+  type ApplauseCharacterQuotaValue,
+  type ApplauseQuotaSessionRecord,
+  type ApplauseQuotaValue,
 } from './quota';
 
 const DATE = 'Fri, 10 Jul 2026 12:00:00 GMT';
@@ -87,19 +90,20 @@ describe('applause quota header contract', () => {
 });
 
 describe('applause quota persistence contract', () => {
-  const record = {
+  const localSnapshot: ApplauseQuotaValue = {
+    policy: 'applause-day',
+    dayId: '2026-07-10',
+    remaining: 17,
+    resetAtEpochMs: RESET_AT,
+  };
+  const record: ApplauseQuotaSessionRecord = {
     sessionKey: 'test_auth_session_key_1234',
     request: {
       dayId: '2026-07-10',
       resetAtEpochMs: RESET_AT,
       hasLocalAuthority: true,
     },
-    localSnapshot: {
-      policy: 'applause-day',
-      dayId: '2026-07-10',
-      remaining: 17,
-      resetAtEpochMs: RESET_AT,
-    },
+    localSnapshot,
     characters: [],
   };
 
@@ -129,20 +133,20 @@ describe('applause quota persistence contract', () => {
   });
 
   it('uses extensible broadcast envelopes and normalizes legacy v3 payloads', () => {
-    const broadcast = encodeApplauseQuotaBroadcastMessage(record.localSnapshot);
-    expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(record.localSnapshot);
+    const broadcast = encodeApplauseQuotaBroadcastMessage(localSnapshot);
+    expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage({
       ...broadcast,
       futureRoot: true,
       data: { ...broadcast.data, futureData: true },
-    })).toEqual(record.localSnapshot);
+    })).toEqual(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage({
       schemaVersion: 3,
       ...record.localSnapshot,
-    })).toEqual(record.localSnapshot);
+    })).toEqual(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 1 })).toBeNull();
 
-    const characterValue = {
+    const characterValue: ApplauseCharacterQuotaValue = {
       policy: 'applause-character-day',
       characterId: 2,
       dayId: '2026-07-10',

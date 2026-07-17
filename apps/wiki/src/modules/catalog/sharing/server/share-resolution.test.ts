@@ -66,7 +66,6 @@ describe('share route resolution', () => {
 
   it('builds short share landing payloads from stored payloads matching the detail route', async () => {
     const store = fakeStore({
-      schemaVersion: 1,
       name: '林若悠',
       version: 'v49',
       rev: 2,
@@ -94,7 +93,6 @@ describe('share route resolution', () => {
 
   it('uses the legacy concrete version for stored short share payloads without a version', async () => {
     const store = fakeStore({
-      schemaVersion: 1,
       name: '林若悠',
       rev: 2,
       message: '这段很关键',
@@ -122,7 +120,6 @@ describe('share route resolution', () => {
       routeVersion: 'v49',
       searchParams: { share: 'frag123xyz' },
       store: fakeStore({
-        schemaVersion: 1,
         name: '林若悠',
         version: 'v49',
         rev: 2,
@@ -138,7 +135,6 @@ describe('share route resolution', () => {
       routeVersion: 'v51',
       searchParams: { share: 'frag123xyz' },
       store: fakeStore({
-        schemaVersion: 1,
         name: '林若悠',
         version: 'v49',
         rev: 2,

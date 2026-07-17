@@ -5,12 +5,13 @@
     "types": ["node", "jest", "@testing-library/jest-dom"]
   },
   "include": [
+    "next-env.d.ts",
     "jest.setup.ts",
-    "src",
-    "tooling",
-    "../../e2e",
-    "../../playwright.config.ts",
-    "../scripts/playwright.streaming-perf.config.ts"
+    "src/**/*.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "tooling/**/*.test.ts",
+    "tooling/**/*.test.tsx"
   ],
   "exclude": []
 }

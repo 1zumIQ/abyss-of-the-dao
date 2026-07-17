@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -13,6 +14,21 @@ import './globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
 export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
+
+const notoSans = Noto_Sans_SC({
+  display: 'swap',
+  fallback: ['PingFang SC', 'Microsoft YaHei', 'system-ui', 'sans-serif'],
+  preload: false,
+  variable: '--font-sans',
+  weight: 'variable',
+});
+const notoSerif = Noto_Serif_SC({
+  display: 'swap',
+  fallback: ['Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', 'serif'],
+  preload: false,
+  variable: '--font-serif',
+  weight: 'variable',
+});
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBaseUrl(),
@@ -37,13 +53,11 @@ export default function RootLayout({
   modal?: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN" data-scroll-behavior="smooth">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet" />
-      </head>
+    <html
+      lang="zh-CN"
+      className={`${notoSans.variable} ${notoSerif.variable}`}
+      data-scroll-behavior="smooth"
+    >
       <body>
         <ToastProvider>
           <NuqsAdapter>

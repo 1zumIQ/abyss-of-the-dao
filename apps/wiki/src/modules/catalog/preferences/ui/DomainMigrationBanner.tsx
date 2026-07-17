@@ -282,7 +282,14 @@ export function DomainMigrationBannerContent({
             </Button>
           ) : null}
           {hasMigratableData ? (
-            <Button type="button" variant="ghost" size="sm" onClick={copyMigrationCode}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void copyMigrationCode();
+              }}
+            >
               <Copy aria-hidden data-icon="inline-start" />
               复制迁移码
             </Button>

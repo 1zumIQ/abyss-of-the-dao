@@ -18,6 +18,12 @@ const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8
 const catalogDataPackageJson = JSON.parse(
   readFileSync(resolve(root, 'packages/catalog-data/package.json'), 'utf8'),
 ) as PackageJson;
+const catalogPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/catalog/package.json'), 'utf8'),
+) as PackageJson;
+const schemaPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/schema/package.json'), 'utf8'),
+) as PackageJson;
 const wikiPackageJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/package.json'), 'utf8'),
 ) as PackageJson;
@@ -115,15 +121,32 @@ describe('monorepo package scripts', () => {
     }
   });
 
-  it('caches generated Scripts assets and always reruns the whole-repo boundary gate', () => {
+  it('caches generated Scripts assets and keeps commit checks aligned with every boundary gate', () => {
     expect(turboConfig.tasks?.build?.outputs).toContain('public/scripts/*/latest/**');
     expect(turboConfig.tasks?.['build:script']?.outputs).toContain(
       'public/scripts/*/latest/**',
     );
     expect(turboConfig.tasks?.['validate:module-boundaries']?.cache).toBe(false);
     expect(packageJson.scripts?.['check:affected']).toBe(
-      'turbo run typecheck lint test --affected && pnpm validate:module-boundaries',
+      'pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries',
     );
+    expect(packageJson.scripts?.['check:root']).toBe('pnpm typecheck:root && pnpm lint:root');
+    expect(readFileSync(resolve(root, '.husky/pre-commit'), 'utf8').trim()).toBe(
+      'pnpm check:affected',
+    );
+  });
+
+  it('typechecks tests separately when production configs exclude them', () => {
+    for (const workspacePackage of [
+      wikiPackageJson,
+      catalogPackageJson,
+      catalogDataPackageJson,
+      schemaPackageJson,
+    ]) {
+      expect(workspacePackage.scripts?.typecheck).toBe(
+        'tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit',
+      );
+    }
   });
 
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
