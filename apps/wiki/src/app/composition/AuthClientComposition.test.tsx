@@ -217,11 +217,13 @@ describe('AuthProvider', () => {
     });
   });
 
-  it('opens the Gallery settings container lazily and shows the frozen disclosure', async () => {
+  it('keeps anonymous page loads passive until settings request the session', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     renderProvider();
+    expect(fetchMock).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
 
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();

@@ -14,9 +14,25 @@ const nextFiles = [
   "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
   "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
 ];
+const typeCheckedFiles = [
+  "apps/*/src/**/*.{ts,tsx,mts,cts}",
+  "apps/*/tooling/**/*.{ts,tsx,mts,cts}",
+  "packages/*/src/**/*.{ts,tsx,mts,cts}",
+  "packages/catalog-data/generated/**/*.{ts,mts,cts}",
+  "tooling/architecture/src/**/*.{ts,mts,cts}",
+  "tooling/verification/**/*.{ts,mts,cts}",
+  "tooling/dev/**/*.{ts,mts,cts}",
+  "e2e/**/*.{ts,mts,cts}",
+  "playwright.config.ts",
+];
 
 export default createNextEslintConfig(
-  nextFiles,
+  {
+    nextFiles,
+    typeCheckedFiles,
+    typeCheckedIgnores: ["**/*.test.{ts,tsx,mts,cts}"],
+    tsconfigRootDir: projectRoot,
+  },
   {
     plugins: {
       "daoyuan-boundaries": moduleBoundaryPlugin,

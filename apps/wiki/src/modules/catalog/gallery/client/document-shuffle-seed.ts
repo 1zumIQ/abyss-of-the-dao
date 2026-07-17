@@ -18,7 +18,7 @@ export function getOrCreateDocumentShuffleSeed(
   documentScope: object,
   createSeed: () => number,
 ): number {
-  const existingSeed = Reflect.get(documentScope, DOCUMENT_SHUFFLE_SEED);
+  const existingSeed: unknown = Reflect.get(documentScope, DOCUMENT_SHUFFLE_SEED);
   if (isUint32(existingSeed)) return existingSeed;
 
   const seed = createSeed() >>> 0;

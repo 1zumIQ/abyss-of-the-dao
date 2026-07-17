@@ -3,12 +3,10 @@ import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 
 import Link from 'next/link';
 import { Badge } from '@daoyuan/ui/badge';
 import {
-  characterCardSummary,
   characterImageFor,
   characterPortraitAssetFor,
   displayRealmLabel,
   hasFemalePortraitVariant,
-  type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
@@ -16,15 +14,18 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui';
 import { CharacterGenderSymbol } from '@/modules/catalog/character/ui';
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
-import type { CharacterPrefetchTrigger } from '@/modules/catalog/gallery/contracts';
+import type {
+  CharacterPrefetchTrigger,
+  GalleryCharacter,
+} from '@/modules/catalog/gallery/contracts';
 
 interface CharacterCardProps {
-  character: CharacterRecord;
+  character: GalleryCharacter;
   version: VersionKey;
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: CharacterRecord) => void;
-  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
+  onOpen: (character: GalleryCharacter) => void;
+  onPrefetch?: (character: GalleryCharacter, trigger: CharacterPrefetchTrigger) => void;
   routeTarget?: {
     href: import('next').Route;
     displayPath?: import('next').Route;
@@ -47,7 +48,7 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
     .filter((candidate): candidate is string => Boolean(candidate))
     .filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
   const affiliation = character.affiliation || '宗门/势力未载';
-  const summary = characterCardSummary(character);
+  const summary = character.cardSummary;
   const imageSetKey = `${character.id}:${imageCandidates.join('|')}`;
   const [imageFailureState, setImageFailureState] = useState({ imageSetKey, failedCount: 0 });
   const failedCount = imageFailureState.imageSetKey === imageSetKey ? imageFailureState.failedCount : 0;

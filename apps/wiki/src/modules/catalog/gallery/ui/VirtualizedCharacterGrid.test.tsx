@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
 const mockUseWindowVirtualizer = jest.fn();
 const mockMeasure = jest.fn();
@@ -32,33 +32,26 @@ jest.mock('@tanstack/react-virtual', () => ({
   ),
 }));
 
-function makeCharacter(index: number): CharacterRecord {
+function makeCharacter(index: number): GalleryCharacter {
   const name = `测试角色${String(index).padStart(2, '0')}`;
 
   return {
     id: index,
     name,
     aliases: [],
-    enabled: true,
-    sourceComment: `详细人物:${name}`,
     affiliation: '玉灵宫',
-    identity: '测试身份',
-    position: '',
     gender: index % 2 === 0 ? '男' : '女',
     world: '玄天界',
     realm: '筑基初期',
     realmTier: '筑基期',
-    appearance: '测试外貌',
-    personality: '测试性格',
-    ability: '',
-    deeds: '',
-    rawText: `${name} 测试资料`,
     image: `${name}.png`,
     imageThumb: `${name}.thumb.png`,
+    cardSummary: '测试身份',
+    searchText: `${name} 测试资料`,
   };
 }
 
-function makeCharacters(count: number): CharacterRecord[] {
+function makeCharacters(count: number): GalleryCharacter[] {
   return Array.from({ length: count }, (_, index) => makeCharacter(index + 1));
 }
 

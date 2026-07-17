@@ -21,7 +21,7 @@
     "./applause/protocol": "./src/applause/protocol/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
   },
@@ -37,6 +37,7 @@
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@jest/globals": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/jest": "catalog:",
     "@types/mdast": "catalog:",

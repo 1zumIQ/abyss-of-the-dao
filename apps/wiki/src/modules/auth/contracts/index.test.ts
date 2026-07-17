@@ -19,6 +19,7 @@ import {
   encodePendingAuthRedirect,
   isAuthResultMessage,
   resolveAuthResultMessage,
+  type AuthResultMessage,
 } from './index';
 
 describe('auth result messages', () => {
@@ -70,10 +71,10 @@ describe('auth result messages', () => {
   });
 
   it('encodes and decodes the current result-channel envelope', () => {
-    const message = {
+    const message: AuthResultMessage = {
       type: AUTH_POPUP_MESSAGE_TYPE,
-      ok: true as const,
-      surface: 'embed' as const,
+      ok: true,
+      surface: 'embed',
       grant: 'grant',
     };
     const encoded = encodeAuthResultChannelMessage('a'.repeat(32), message);

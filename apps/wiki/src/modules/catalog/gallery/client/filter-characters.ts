@@ -1,4 +1,5 @@
-import { characterAffiliations, type Affiliation, type CharacterRecord, type Gender, type RealmTier, type World } from '@daoyuan/catalog/character/domain';
+import { characterAffiliations, type Affiliation, type Gender, type RealmTier, type World } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { characterSearchText } from './character-search';
 import { matchesSearchText, normalizeSearchQuery } from '@daoyuan/catalog/search';
 
@@ -12,7 +13,7 @@ export interface CharacterFilters {
   favoriteNames: Set<string>;
 }
 
-export function filterCharacters(characters: readonly CharacterRecord[], filters: CharacterFilters): CharacterRecord[] {
+export function filterCharacters(characters: readonly GalleryCharacter[], filters: CharacterFilters): GalleryCharacter[] {
   const query = normalizeSearchQuery(filters.query);
 
   return characters.filter((character) => {

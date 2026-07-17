@@ -46,7 +46,7 @@ body {
   background:
     linear-gradient(180deg, rgba(226, 200, 120, 0.045), transparent 15rem),
     linear-gradient(145deg, #10140f 0%, #0d100c 58%, #15120c 100%);
-  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-sans);
   text-rendering: optimizeLegibility;
 }
 
