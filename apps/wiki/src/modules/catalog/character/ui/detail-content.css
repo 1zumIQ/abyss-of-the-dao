@@ -33,23 +33,25 @@
 }
 
 .c-collapsible-text {
+  --collapsible-text-line-height: 1.2em;
+  --collapsible-text-toggle-width: 3.25rem;
   position: relative;
   display: block;
   min-width: 0;
 }
 
-.c-collapsible-text[data-overflowing="true"] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  column-gap: 0.25rem;
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"] {
+  min-height: calc(var(--collapsible-text-line-height) * var(--collapsible-text-lines));
+  max-height: calc(var(--collapsible-text-line-height) * var(--collapsible-text-lines));
+  overflow: hidden;
 }
 
-.c-collapsible-text[data-overflowing="true"] .c-collapsible-text__value[data-expanded="false"] {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--collapsible-text-lines);
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"]::before {
+  content: "";
+  float: right;
+  width: calc(var(--collapsible-text-toggle-width) + 0.25rem);
+  height: calc(var(--collapsible-text-line-height) * var(--collapsible-text-lines));
+  shape-outside: inset(var(--collapsible-text-line-height) 0 0);
 }
 
 .c-collapsible-text__measurement {
@@ -78,6 +80,25 @@
   text-underline-offset: 0.125rem;
   transition: color 140ms ease, text-decoration-color 140ms ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"] .c-collapsible-text__toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--collapsible-text-toggle-width);
+  text-align: right;
+}
+
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"] .c-collapsible-text__toggle::before {
+  content: "…";
+  margin-right: 0.25rem;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.c-collapsible-text[data-overflowing="true"][data-expanded="true"] .c-collapsible-text__toggle {
+  margin-left: 0.25rem;
 }
 
 .c-collapsible-text__toggle:hover {

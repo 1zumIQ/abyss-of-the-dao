@@ -42,8 +42,10 @@ export function CollapsibleText({
   useLayoutEffect(() => {
     const measurement = measurementRef.current;
     if (!measurement) return undefined;
+    let isActive = true;
 
     const measureOverflow = () => {
+      if (!isActive) return;
       const collapsedHeight = resolveLineHeight(measurement) * collapsedLines;
       const nextIsOverflowing = measurement.scrollHeight > collapsedHeight + OVERFLOW_TOLERANCE_PX;
       setIsOverflowing((current) => (
@@ -59,6 +61,7 @@ export function CollapsibleText({
     window.addEventListener('resize', measureOverflow);
 
     return () => {
+      isActive = false;
       resizeObserver?.disconnect();
       window.removeEventListener('resize', measureOverflow);
     };
@@ -68,6 +71,7 @@ export function CollapsibleText({
     <span
       className="c-collapsible-text"
       data-overflowing={isOverflowing ? 'true' : 'false'}
+      data-expanded={isExpanded ? 'true' : 'false'}
       style={style}
     >
       <span
