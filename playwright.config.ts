@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
+const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
+
 export default defineConfig({
   testDir: './e2e',
   // Streaming-perf harness uses its own static server via playwright.streaming-perf.config.ts
@@ -11,15 +14,17 @@ export default defineConfig({
   },
   fullyParallel: false,
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL,
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'pnpm dev',
-    url: 'http://127.0.0.1:3000/v51',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: externalBaseUrl
+    ? undefined
+    : {
+        command: 'pnpm dev',
+        url: 'http://127.0.0.1:3000/v51',
+        reuseExistingServer: !process.env.CI,
+        timeout: 120_000,
+      },
   projects: [
     {
       name: 'chromium-mobile',

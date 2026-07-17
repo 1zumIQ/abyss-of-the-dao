@@ -1,16 +1,11 @@
-import { normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
-import type {
-  ModalRouteResolver,
-  ScopedModalRouteTarget,
-} from '@/modules/catalog/modal/contracts';
+import type { ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
 import {
   cleanModalRoutePath,
-  parseModalRoutePath,
-} from '@/modules/catalog/modal/contracts';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+  parseCanonicalModalRoute,
+  rootModalSlotPath,
+} from '@/modules/catalog/modal/routes';
 
 export type GalleryModalRouteScope = {
-  backgroundVersion: VersionKey;
   backgroundSearch?: string;
 };
 
@@ -41,68 +36,16 @@ export function buildGalleryModalBackgroundSearch(
   return query ? `?${query}` : undefined;
 }
 
-function splitModalRoutePath(path: string): {
-  pathname: string;
-  params: URLSearchParams;
-  hash: string;
-} {
-  const { pathname, search, hash } = parseModalRoutePath(path);
-
-  return {
-    pathname,
-    params: search ? new URLSearchParams(search) : new URLSearchParams(),
-    hash,
-  };
-}
-
-function pathWithParams(pathname: string, params: URLSearchParams, hash: string): string {
-  const query = params.toString();
-  return `${pathname}${query ? `?${query}` : ''}${hash}`;
-}
-
-function buildCharacterDisplayParams(params: URLSearchParams): URLSearchParams {
-  const displayParams = new URLSearchParams();
-  const portrait = normalizePortraitVariant(params.get('portrait'));
-  if (portrait) displayParams.set('portrait', portrait);
-  return displayParams;
-}
-
 export function resolveGalleryModalRoute(
   path: string,
   scope: GalleryModalRouteScope,
 ): ScopedModalRouteTarget {
-  const { pathname, params, hash } = splitModalRoutePath(path);
-  const characterMatch = /^\/([^/]+)\/characters\/([^/?#]+)$/.exec(pathname);
+  const route = parseCanonicalModalRoute(path);
+  if (!route) return { href: cleanModalRoutePath(path) as import('next').Route };
 
-  if (characterMatch) {
-    const [, routeVersion, routeName] = characterMatch;
-    const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
-    const displayPath = pathWithParams(
-      pathname,
-      buildCharacterDisplayParams(params),
-      hash,
-    ) as import('next').Route;
-    return {
-      href: `/${scope.backgroundVersion}/modal/${routeVersion}/characters/${routeName}${backgroundSearch}${hash}` as import('next').Route,
-      displayPath,
-    };
-  }
-
-  const loreMatch = /^\/([^/]+)\/lore\/([^/?#]+)\/([^/?#]+)$/.exec(pathname);
-  if (loreMatch) {
-    const [, routeVersion, routeCategory, routeEntry] = loreMatch;
-    const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
-    return {
-      href: `/${scope.backgroundVersion}/modal/${routeVersion}/lore/${routeCategory}/${routeEntry}${backgroundSearch}${hash}` as import('next').Route,
-      displayPath: `${pathname}${hash}` as import('next').Route,
-    };
-  }
-
-  return { href: cleanModalRoutePath(path) as import('next').Route };
-}
-
-export function createGalleryModalRouteResolver(
-  scope: GalleryModalRouteScope,
-): ModalRouteResolver {
-  return (path) => resolveGalleryModalRoute(path, scope);
+  const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
+  return {
+    href: rootModalSlotPath(route, backgroundSearch),
+    displayPath: route.displayPath,
+  };
 }

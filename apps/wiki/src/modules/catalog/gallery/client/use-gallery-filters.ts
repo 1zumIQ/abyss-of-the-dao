@@ -21,6 +21,7 @@ import { type GalleryOrderMode } from './gallery-ordering';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/modal-opening';
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
+import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 
 type UseGalleryFiltersInput = {
   characters: CharacterRecord[];
@@ -73,7 +74,7 @@ function useQueryStateSet<T extends string>(
 
 function canReadGallerySearchFromPath(currentPath: string, version: VersionKey): boolean {
   const galleryPath = versionPath(version);
-  return currentPath === galleryPath || currentPath.startsWith(`${galleryPath}/modal/`);
+  return currentPath === galleryPath || isRootModalSlotPath(currentPath);
 }
 
 function readPreservedSearchString(params: URLSearchParams | null, key: string): string | undefined {

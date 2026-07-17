@@ -1,0 +1,112 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const TARGET_NAME = '林若悠';
+const TARGET_NAME_SEGMENT = encodeURIComponent(TARGET_NAME);
+const BACKGROUND_PATH = `/v51?q=${TARGET_NAME_SEGMENT}`;
+const V51_CHARACTER_PATH = `/v51/characters/${TARGET_NAME_SEGMENT}`;
+const V49_CHARACTER_PATH = `/v49/characters/${TARGET_NAME_SEGMENT}`;
+const V49_LORE_PATH = '/v49/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
+
+async function expectLocation(page: Page, pathname: string, search = '') {
+  await expect.poll(() => {
+    const url = new URL(page.url());
+    return `${url.pathname}${url.search}`;
+  }).toBe(`${pathname}${search}`);
+}
+
+async function expectModalRouteReady(
+  page: Page,
+  accessibleName: string,
+  pathname: string,
+): Promise<Locator> {
+  await expectLocation(page, pathname);
+  const dialog = page.getByRole('dialog', { name: accessibleName, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+function requestedHiddenRoute(
+  requestedUrls: readonly string[],
+  pathname: string,
+  backgroundQuery: string,
+): boolean {
+  return requestedUrls.some((requestedUrl) => {
+    const url = new URL(requestedUrl);
+    return decodeURIComponent(url.pathname) === pathname
+      && url.searchParams.get('q') === backgroundQuery;
+  });
+}
+
+test('Gallery modal keeps background state across target routes and history', async ({ page, request }) => {
+  const requestedUrls: string[] = [];
+  page.on('request', (pageRequest) => {
+    requestedUrls.push(pageRequest.url());
+  });
+
+  await page.goto(BACKGROUND_PATH);
+
+  const search = page.getByRole('searchbox', { name: '搜索人物' });
+  const card = page.getByTestId(`character-card-${TARGET_NAME}`);
+
+  await expect(search).toHaveValue(TARGET_NAME);
+  await expect(card).toBeVisible();
+
+  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+
+  const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
+  await expect(search).toHaveValue(TARGET_NAME);
+  await expect.poll(() => requestedHiddenRoute(
+    requestedUrls,
+    `/modal/v51/characters/${TARGET_NAME}`,
+    TARGET_NAME,
+  )).toBe(true);
+
+  await characterDialog.getByRole('combobox', { name: '详情版本' }).click();
+  await page.getByRole('option', { name: '4.9' }).click();
+
+  const v49CharacterDialog = await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
+  await expect(v49CharacterDialog
+    .getByRole('combobox', { name: '详情版本' })).toHaveText('4.9');
+  await expect(search).toHaveValue(TARGET_NAME);
+  await expect.poll(() => requestedHiddenRoute(
+    requestedUrls,
+    `/modal/v49/characters/${TARGET_NAME}`,
+    TARGET_NAME,
+  )).toBe(true);
+
+  await v49CharacterDialog
+    .getByRole('link', { name: '境界' })
+    .click();
+
+  const loreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
+  await expect(search).toHaveValue(TARGET_NAME);
+  await expect.poll(() => requestedHiddenRoute(
+    requestedUrls,
+    '/modal/v49/lore/境界体系/10-境界',
+    TARGET_NAME,
+  )).toBe(true);
+
+  await loreDialog
+    .getByRole('button', { name: '关闭详情' })
+    .click();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
+  await expect(search).toHaveValue(TARGET_NAME);
+
+  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+  await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
+
+  await page.goto(V51_CHARACTER_PATH);
+  await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const oldHiddenRoute = await request.get(
+    `/v49/modal/v51/characters/${TARGET_NAME_SEGMENT}`,
+    { maxRedirects: 0 },
+  );
+  expect(oldHiddenRoute.status()).toBe(404);
+});

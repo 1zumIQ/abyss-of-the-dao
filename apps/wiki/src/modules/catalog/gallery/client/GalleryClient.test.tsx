@@ -429,7 +429,7 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
-      '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=ranked',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=ranked',
       { scroll: false },
     );
   });
@@ -664,7 +664,7 @@ describe('GalleryClient', () => {
     expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
     await user.click(await screen.findByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
-      '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });
@@ -714,7 +714,7 @@ describe('GalleryClient', () => {
 
     expect(screen.getByTestId('open-韩立')).toHaveAttribute(
       'data-href',
-      '/v51/modal/v51/characters/%E9%9F%A9%E7%AB%8B',
+      '/modal/v51/characters/%E9%9F%A9%E7%AB%8B',
     );
     expect(screen.getByTestId('open-韩立')).toHaveAttribute(
       'data-display-path',
@@ -731,7 +731,7 @@ describe('GalleryClient', () => {
     await user.click(screen.getByTestId('prefetch-viewport-韩立'));
     await user.click(screen.getByTestId('prefetch-intent-韩立'));
 
-    const href = '/v51/modal/v51/characters/%E9%9F%A9%E7%AB%8B';
+    const href = '/modal/v51/characters/%E9%9F%A9%E7%AB%8B';
     expect(prefetchMock).toHaveBeenCalledTimes(2);
     expect(prefetchMock).toHaveBeenNthCalledWith(1, href, { onInvalidate: expect.any(Function) });
     expect(prefetchMock).toHaveBeenNthCalledWith(2, href, { kind: 'full', onInvalidate: expect.any(Function) });
@@ -748,7 +748,7 @@ describe('GalleryClient', () => {
     });
     await user.click(screen.getByTestId('open-林若悠'));
 
-    const href = '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97';
+    const href = '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97';
     expect(prefetchMock).toHaveBeenCalledWith(
       href,
       { kind: 'full', onInvalidate: expect.any(Function) },
@@ -771,7 +771,7 @@ describe('GalleryClient', () => {
   });
 
   it('keeps background grid measurement frozen while a gallery modal route is active', async () => {
-    window.history.replaceState({}, '', '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97');
+    window.history.replaceState({}, '', '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97');
 
     renderGallery();
 

@@ -22,7 +22,7 @@ describe('modal route navigation', () => {
     expect(routeModalCoordinatorProviderSource).toContain('CharacterModalLoadingState');
   });
 
-  it('keeps ordinary gallery character modals scoped to the background version slot', () => {
+  it('keeps ordinary gallery character modals in one root-level static slot', () => {
     const rootLayoutPath = resolve(process.cwd(), 'src/app/layout.tsx');
     const rootModalDefaultPath = resolve(process.cwd(), 'src/app/@modal/default.tsx');
     const rootModalCatchAllPath = resolve(process.cwd(), 'src/app/@modal/[...catchAll]/page.tsx');
@@ -36,8 +36,9 @@ describe('modal route navigation', () => {
     const versionModalBackgroundLorePath = resolve(process.cwd(), 'src/app/[version]/modal/[modalVersion]/lore/[category]/[entry]/page.tsx');
     const versionModalDefaultPath = resolve(process.cwd(), 'src/app/[version]/@modal/default.tsx');
     const versionModalCatchAllPath = resolve(process.cwd(), 'src/app/[version]/@modal/[...catchAll]/page.tsx');
-    const versionModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/characters/[name]/page.tsx');
-    const versionModalLoadingPath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/characters/[name]/loading.tsx');
+    const galleryModalPagePath = resolve(process.cwd(), 'src/app/@modal/modal/[version]/characters/[name]/page.tsx');
+    const galleryModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/modal/[version]/characters/[name]/loading.tsx');
+    const oldVersionModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/characters/[name]/page.tsx');
     const sameVersionInterceptPath = resolve(process.cwd(), 'src/app/[version]/@modal/(.)characters/[name]/page.tsx');
     const crossVersionInterceptPath = resolve(process.cwd(), 'src/app/[version]/@modal/(..)[version]/characters/[name]/page.tsx');
 
@@ -50,16 +51,17 @@ describe('modal route navigation', () => {
     expect(readFileSync(rootModalLoadingPath, 'utf8')).toContain('CharacterModalLoadingState');
     expect(existsSync(versionCatchAllPath)).toBe(false);
     expect(existsSync(versionLoreCatchAllPath)).toBe(true);
-    expect(readFileSync(versionLayoutPath, 'utf8')).toContain('modal');
+    expect(readFileSync(versionLayoutPath, 'utf8')).not.toContain('modal');
     expect(existsSync(versionModalBackgroundHelperPath)).toBe(false);
     expect(existsSync(versionModalBackgroundCharacterPath)).toBe(false);
     expect(existsSync(versionModalBackgroundLorePath)).toBe(false);
-    expect(existsSync(versionModalDefaultPath)).toBe(true);
-    expect(existsSync(versionModalCatchAllPath)).toBe(true);
-    expect(readFileSync(versionModalPagePath, 'utf8')).toContain('resolveModalCharacterPage');
-    expect(readFileSync(versionModalPagePath, 'utf8')).toContain('getAllModalCharacterRouteParams');
-    expect(readFileSync(versionModalPagePath, 'utf8')).toContain('generateStaticParams');
-    expect(readFileSync(versionModalLoadingPath, 'utf8')).toContain('@/modules/catalog/modal/loading');
+    expect(existsSync(versionModalDefaultPath)).toBe(false);
+    expect(existsSync(versionModalCatchAllPath)).toBe(false);
+    expect(existsSync(oldVersionModalPagePath)).toBe(false);
+    expect(readFileSync(galleryModalPagePath, 'utf8')).toContain('resolveModalCharacterPage');
+    expect(readFileSync(galleryModalPagePath, 'utf8')).toContain('getAllModalCharacterRouteParams');
+    expect(readFileSync(galleryModalPagePath, 'utf8')).toContain('generateStaticParams');
+    expect(readFileSync(galleryModalLoadingPath, 'utf8')).toContain('@/modules/catalog/modal/loading');
     expect(existsSync(sameVersionInterceptPath)).toBe(false);
     expect(existsSync(crossVersionInterceptPath)).toBe(false);
   });
@@ -80,7 +82,8 @@ describe('modal route navigation', () => {
     expect(existsSync(changelogLinkPath)).toBe(true);
     expect(changelogSource).toContain('ChangelogCharacterLink');
     expect(changelogSource).toContain('resolveChangelogModalRoute(canonicalPath)');
-    expect(changelogResolverSource).toContain('/changelog/(..)${routeVersion}/characters/');
+    expect(changelogResolverSource).toContain('/changelog/(..)${route.version}/characters/');
+    expect(changelogResolverSource).toContain('parseCanonicalModalRoute');
     expect(changelogSource).toContain('characterPathWithModal(');
     expect(changelogSource).not.toContain('modalVersion=');
     expect(changelogSource).not.toContain('modalSequenceVersion=');
@@ -146,11 +149,12 @@ describe('modal route navigation', () => {
     }
   });
 
-  it('mounts lore entry modal routes in root, gallery, and changelog modal slots', () => {
+  it('mounts lore entry modal routes in canonical, gallery, and changelog root slots', () => {
     const rootLoreModalPagePath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/lore/[category]/[entry]/page.tsx');
     const rootLoreModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/(.)[version]/lore/[category]/[entry]/loading.tsx');
-    const versionLoreModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/page.tsx');
-    const versionLoreModalLoadingPath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/loading.tsx');
+    const galleryLoreModalPagePath = resolve(process.cwd(), 'src/app/@modal/modal/[version]/lore/[category]/[entry]/page.tsx');
+    const galleryLoreModalLoadingPath = resolve(process.cwd(), 'src/app/@modal/modal/[version]/lore/[category]/[entry]/loading.tsx');
+    const oldVersionLoreModalPagePath = resolve(process.cwd(), 'src/app/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/page.tsx');
     const changelogLoreModalPagePath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/lore/[category]/[entry]/page.tsx');
     const changelogLoreModalLoadingPath = resolve(process.cwd(), 'src/app/changelog/@modal/(..)[version]/lore/[category]/[entry]/loading.tsx');
 
@@ -159,10 +163,11 @@ describe('modal route navigation', () => {
     expect(readFileSync(rootLoreModalPagePath, 'utf8')).toContain('getAllLoreEntryRouteParams');
     expect(readFileSync(rootLoreModalPagePath, 'utf8')).not.toContain('searchParams');
     expect(readFileSync(rootLoreModalLoadingPath, 'utf8')).toContain('LoreModalLoadingState');
-    expect(readFileSync(versionLoreModalPagePath, 'utf8')).toContain('resolveModalLorePage');
-    expect(readFileSync(versionLoreModalPagePath, 'utf8')).toContain('getAllLoreEntryRouteParams');
-    expect(readFileSync(versionLoreModalPagePath, 'utf8')).toContain('generateStaticParams');
-    expect(readFileSync(versionLoreModalLoadingPath, 'utf8')).toContain('@/modules/catalog/modal/loading');
+    expect(existsSync(oldVersionLoreModalPagePath)).toBe(false);
+    expect(readFileSync(galleryLoreModalPagePath, 'utf8')).toContain('resolveModalLorePage');
+    expect(readFileSync(galleryLoreModalPagePath, 'utf8')).toContain('getAllLoreEntryRouteParams');
+    expect(readFileSync(galleryLoreModalPagePath, 'utf8')).toContain('generateStaticParams');
+    expect(readFileSync(galleryLoreModalLoadingPath, 'utf8')).toContain('@/modules/catalog/modal/loading');
     const changelogLoreModalPageSource = readFileSync(changelogLoreModalPagePath, 'utf8');
     expect(changelogLoreModalPageSource).toContain('@/modules/catalog/modal/server');
     expect(changelogLoreModalPageSource).toContain('ModalLoreRouteView');

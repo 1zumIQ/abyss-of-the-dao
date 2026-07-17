@@ -34,14 +34,6 @@
     },
     {
       "fallback": null,
-      "route": "/[version]/modal/[modalVersion]/characters/[name]"
-    },
-    {
-      "fallback": null,
-      "route": "/[version]/modal/[modalVersion]/lore/[category]/[entry]"
-    },
-    {
-      "fallback": null,
       "route": "/changelog/(..)[version]/characters/[name]"
     },
     {
@@ -71,6 +63,14 @@
     {
       "fallback": null,
       "route": "/md/negotiated/[version]/lore/[category]/[entry]"
+    },
+    {
+      "fallback": null,
+      "route": "/modal/[version]/characters/[name]"
+    },
+    {
+      "fallback": null,
+      "route": "/modal/[version]/lore/[category]/[entry]"
     }
   ],
   "notFoundRoutes": [],
@@ -371,6 +371,16 @@
       "routePath": "/[...catchAll]"
     },
     {
+      "appPath": "/@modal/modal/[version]/characters/[name]/page",
+      "kind": "page",
+      "routePath": "/modal/[version]/characters/[name]"
+    },
+    {
+      "appPath": "/@modal/modal/[version]/lore/[category]/[entry]/page",
+      "kind": "page",
+      "routePath": "/modal/[version]/lore/[category]/[entry]"
+    },
+    {
       "appPath": "/@modal/share/[id]/page",
       "kind": "page",
       "routePath": "/share/[id]"
@@ -384,21 +394,6 @@
       "appPath": "/[version]/(gallery)/page",
       "kind": "page",
       "routePath": "/[version]"
-    },
-    {
-      "appPath": "/[version]/@modal/[...catchAll]/page",
-      "kind": "page",
-      "routePath": "/[version]/[...catchAll]"
-    },
-    {
-      "appPath": "/[version]/@modal/modal/[modalVersion]/characters/[name]/page",
-      "kind": "page",
-      "routePath": "/[version]/modal/[modalVersion]/characters/[name]"
-    },
-    {
-      "appPath": "/[version]/@modal/modal/[modalVersion]/lore/[category]/[entry]/page",
-      "kind": "page",
-      "routePath": "/[version]/modal/[modalVersion]/lore/[category]/[entry]"
     },
     {
       "appPath": "/[version]/characters/[name]/page",
@@ -687,28 +682,6 @@
       ]
     },
     {
-      "count": 2656,
-      "pathsSha256": "2234398caf87f79b1bf599b4440d186a7407fc1f7a426e5968153be21be463e1",
-      "revalidate": [
-        false
-      ],
-      "sourceRoute": "/[version]/modal/[modalVersion]/characters/[name]",
-      "statuses": [
-        200
-      ]
-    },
-    {
-      "count": 2120,
-      "pathsSha256": "5299d54d62f9473c992d75fbc009e91d475f421b128dc6d42a76c1a7e0b0e473",
-      "revalidate": [
-        false
-      ],
-      "sourceRoute": "/[version]/modal/[modalVersion]/lore/[category]/[entry]",
-      "statuses": [
-        200
-      ]
-    },
-    {
       "count": 1,
       "pathsSha256": "9433db80e998872b44e6a02e5a4110bfff46adb4a1fc2ca3fb64b4a23419f858",
       "revalidate": [
@@ -836,6 +809,28 @@
         false
       ],
       "sourceRoute": "/migrate",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 664,
+      "pathsSha256": "8b642c05e8213db3cb737626f65361c630dd7d2af3efc7ac6ea894f20aa7e553",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/modal/[version]/characters/[name]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 530,
+      "pathsSha256": "97fb22d3717d6e798dc841bc02019ce970ce0b6662fe5e16f52510da6daee3a7",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/modal/[version]/lore/[category]/[entry]",
       "statuses": [
         200
       ]

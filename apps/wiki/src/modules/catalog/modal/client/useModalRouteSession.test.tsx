@@ -60,7 +60,7 @@ function currentQiaoPath() {
 }
 
 function currentQiaoModalPath() {
-  return '/v51/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+  return '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
 }
 
 function readModalNavigationSessionPath() {
@@ -194,11 +194,9 @@ function SessionProbe({
 }
 
 function renderSessionProbe(props: SessionProbeProps = {}) {
-  const sequenceVersion = props.characterSequenceVersion ?? props.version ?? 'v51';
   const resolveRoute = props.variant === 'changelog'
     ? resolveChangelogModalRoute
     : (path: string) => resolveGalleryModalRoute(path, {
-      backgroundVersion: sequenceVersion,
       backgroundSearch: props.backgroundSearch,
     });
 

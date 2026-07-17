@@ -88,9 +88,8 @@ export function useGalleryModalOpening({
     })
   ), [defaultPortraitVariant, filteredCharacters, version]);
   const galleryModalRouteScope = useMemo<GalleryModalRouteScope>(() => ({
-    backgroundVersion: version,
     backgroundSearch: galleryBackgroundSearch,
-  }), [galleryBackgroundSearch, version]);
+  }), [galleryBackgroundSearch]);
   const getGalleryModalRouteScope = useCallback(
     () => galleryModalRouteScope,
     [galleryModalRouteScope],

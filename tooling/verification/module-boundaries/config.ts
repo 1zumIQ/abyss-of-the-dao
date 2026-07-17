@@ -677,6 +677,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.gallery.client', to: 'catalog.applause.client' },
     { from: 'catalog.gallery.client', to: 'catalog.preferences.client' },
     { from: 'catalog.gallery.client', to: 'catalog.modal.client' },
+    { from: 'catalog.gallery.client', to: 'catalog.modal.routes' },
     { from: 'catalog.gallery.client', to: 'catalog.gallery.contracts' },
     { from: 'catalog.gallery.client', to: 'catalog.gallery.ui' },
     { from: 'catalog.gallery.client', to: 'catalog.gallery.modal-opening' },
@@ -694,6 +695,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.gallery.modal-opening', to: 'catalog.character.routes' },
     { from: 'catalog.gallery.modal-opening', to: 'catalog.modal.contracts' },
     { from: 'catalog.gallery.modal-opening', to: 'catalog.modal.client' },
+    { from: 'catalog.gallery.modal-opening', to: 'catalog.modal.routes' },
     { from: 'catalog.gallery.modal-opening', to: 'catalog.gallery.contracts' },
 
     { from: 'catalog.character-detail.server', to: 'catalog.versioning' },
@@ -717,6 +719,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.modal.contracts', to: 'catalog.character.domain' },
     { from: 'catalog.modal.contracts', to: 'catalog.lore.domain' },
     { from: 'catalog.modal.routes', to: 'catalog.character.routes' },
+    { from: 'catalog.modal.routes', to: 'catalog.character.domain' },
     { from: 'catalog.modal.routes', to: 'catalog.lore.routes' },
     { from: 'catalog.modal.routes', to: 'catalog.modal.contracts' },
     { from: 'catalog.modal.client', to: 'catalog.versioning' },
@@ -778,6 +781,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.changelog.modal-opening', to: 'catalog.character.domain' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.contracts' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.client' },
+    { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.routes' },
 
     { from: 'catalog.publishing.server', to: 'catalog.versioning' },
     { from: 'catalog.publishing.server', to: 'catalog.data.server' },

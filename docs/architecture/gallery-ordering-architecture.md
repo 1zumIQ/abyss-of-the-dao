@@ -1,7 +1,9 @@
 # Gallery 发现与综合排序架构
 
 状态：当前实现与维护契约
-更新时间：2026-07-15
+更新时间：2026-07-17
+
+Gallery modal 的路由所有权与静态生成策略以 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md) 为准。
 
 人物列表的产品规则以 [`docs/architecture/applause-counter-spec.md` 第 3.2 节](./applause-counter-spec.md#32-人物列表发现与综合排序) 为准。本文只展开当前实现的数据流、状态边界、响应式网格和维护方法；涉及 applause API、读取冷却、自然周边界或批量快照合法性的修改，必须同时更新主 spec。
 
@@ -210,10 +212,12 @@ Gallery URL 只接受：
 
 modal 有两种不同 URL：
 
-- **隐藏 RSC href/backgroundSearch**：保留 `q / gender / world / realm / affiliation / favorites / sort=ranked`，供同一 Gallery 历史上下文中的 modal 和返回列表使用。
+- **隐藏 RSC href/backgroundSearch**：使用 `/modal/{targetVersion}/characters/{name}` 或 `/modal/{targetVersion}/lore/{category}/{entry}`，并保留 `q / gender / world / realm / affiliation / favorites / sort=ranked`，供同一 Gallery 历史上下文中的 modal 和返回列表使用。背景版本不进入该 href，而由当前 document 的 parallel-slot 与 modal interaction state 持有。
 - **可见 canonical displayPath**：人物或设定详情的规范 URL，不暴露 Gallery 的隐藏筛选和排序状态。
 
 因此，从 Gallery 打开 modal 再关闭/后退会恢复 ranked 状态；刷新或复制 Gallery URL 也会保留。直接复制或刷新可见的 canonical 详情 URL 不承诺重建此前的 Gallery 排序上下文。
+
+Gallery 隐藏 modal 由根级 `app/@modal/modal/[version]/**` 统一拥有，并对全部人物/Lore 目标各预渲染一次。不得把背景版本重新加入路径或静态参数，否则会恢复 `背景版本 × 目标` 的笛卡尔积。
 
 ## 11. Toolbar 与 reset
 
@@ -264,7 +268,7 @@ pnpm validate:architecture-baselines
 | 搜索清空后随机尾部变化 | seed 是否仍存于实际 `Document`，是否引入模块级或组件级随机状态 |
 | SSR 出现一张全宽巨型骨架 | `--unmeasured` 单行 auto-flow/crop 是否丢失，placeholder 上限是否覆盖最大列数 |
 | 热榜框与下一行书签重叠 | featured chrome 是否进入 block 几何和 row-0 estimate |
-| modal 返回后顺序不同 | 网格与 modal sequence 是否仍共用 `ordering.characters`，hidden background search 是否保留 ranked |
+| modal 返回后顺序不同 | 网格与 modal sequence 是否仍共用 `ordering.characters`，hidden background search 是否保留 ranked，根级 parallel slot 是否仍保留原 Gallery |
 | ranked 保持随机 | 周榜是否完整、是否处于 cooldown/failed、`appliedMode` 是否仍为 `random` |
 | 搜索/筛选后仍显示热榜 | `isFilteredView` 是否由 normalized query 和全部筛选集合统一计算 |
 | resize 后 Top N 重复或尾部重洗 | featured ID 是否先从稳定随机尾部删除，column change 是否误生成新 seed |

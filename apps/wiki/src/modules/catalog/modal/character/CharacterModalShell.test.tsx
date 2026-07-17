@@ -138,7 +138,7 @@ function currentLinPath() {
 }
 
 function currentLinModalPath() {
-  return '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+  return '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
 }
 
 function currentQiaoPath() {
@@ -146,11 +146,11 @@ function currentQiaoPath() {
 }
 
 function currentQiaoModalPath() {
-  return '/v51/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+  return '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
 }
 
 function currentHuoModalPath() {
-  return '/v51/modal/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
+  return '/modal/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
 }
 
 function currentHuoPath(version: VersionKey = 'v51') {
@@ -166,13 +166,13 @@ function versionedQiaoPath(version: VersionKey) {
 function versionedLinModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentLinModalPath()
-    : `/v51/modal/${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
+    : `/modal/${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
 }
 
 function versionedQiaoModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentQiaoModalPath()
-    : `/v51/modal/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
+    : `/modal/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
 }
 
 function getCharacterMarkdownLink(name: string): HTMLAnchorElement {
@@ -466,7 +466,6 @@ function renderShellElement({
   const resolveRoute = modalRouteScope === 'changelog'
     ? resolveChangelogModalRoute
     : (path: string) => resolveGalleryModalRoute(path, {
-      backgroundVersion: sequenceVersion,
       backgroundSearch,
     });
   const shell = (
@@ -1855,7 +1854,6 @@ describe('CharacterModalShell', () => {
                 message: '这段很关键',
               },
               resolveRoute: (path) => resolveGalleryModalRoute(path, {
-                backgroundVersion: 'v51',
               }),
             }}
           >
@@ -2012,7 +2010,7 @@ describe('CharacterModalShell', () => {
 
     expect(missingVersionOption).toHaveAttribute('data-disabled');
     await user.click(missingVersionOption);
-    expect(replaceMock).not.toHaveBeenCalledWith('/v50/modal/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).not.toHaveBeenCalledWith('/modal/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('swipes left on mobile to replace the route with the next character without modal return depth', async () => {
@@ -2380,7 +2378,7 @@ describe('CharacterModalShell', () => {
 
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(
-      '/v51/modal/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+      '/modal/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(pushMock).not.toHaveBeenCalled();
