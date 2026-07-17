@@ -51,7 +51,21 @@ export type DaoyuanEmbedMessageEnvelope = MessageEnvelope<DaoyuanEmbedMessage>;
 export type IframeToParentEmbedMessageEnvelope = MessageEnvelope<IframeToParentEmbedMessage>;
 export type ParentToIframeEmbedMessageEnvelope = MessageEnvelope<ParentToIframeEmbedMessage>;
 
-const embedPathSchema = z.string().min(1).max(8192).startsWith('/');
+const controlCharacterPattern = /\p{Cc}/u;
+
+function isInternalEmbedPath(path: string): boolean {
+  return path.startsWith('/')
+    && !path.startsWith('//')
+    && !path.includes('\\')
+    && !controlCharacterPattern.test(path);
+}
+
+const embedPathSchema = z.string()
+  .min(1)
+  .max(8192)
+  .refine(isInternalEmbedPath, {
+    message: 'Expected an internal path without scheme-relative, backslash, or control characters',
+  });
 const messageBaseFields = {
   source: z.literal(DAOYUAN_EMBED_MESSAGE_SOURCE),
 };
