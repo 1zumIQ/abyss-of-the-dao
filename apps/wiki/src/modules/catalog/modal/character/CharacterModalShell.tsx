@@ -29,11 +29,11 @@ import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui';
 import {
-  deferModalCleanup,
-  lockModalPageScrollWithReplayGuard,
-  type DeferredModalCleanup,
+  focusWithoutPageScroll,
+  ModalBackdrop,
+  useModalFocusContainment,
+  useModalInteraction,
 } from '@/modules/catalog/modal/client';
-import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
@@ -55,7 +55,6 @@ import { buildLoreTermLinks, type CatalogTermLink, type LoreTermLinkSource } fro
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
-  shouldDeferModalEscapeToOverlay,
 } from '@daoyuan/catalog/terms/popover';
 import { prefetchFullModalRoute, prefetchModalThumbnail } from '@/modules/catalog/modal/client';
 import { resolveModalCharacterSequence } from '@/modules/catalog/modal/contracts';
@@ -64,7 +63,6 @@ import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface'
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 
-const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
@@ -135,21 +133,7 @@ function getModalViewportServerSnapshot(): boolean {
   return false;
 }
 
-function focusWithoutPageScroll(element: HTMLElement | null) {
-  if (!element) return;
-
-  try {
-    element.focus({ preventScroll: true });
-  } catch {
-    element.focus();
-  }
-}
-
 export { cleanModalRoutePath };
-
-function isHiddenFromModalFocus(element: HTMLElement): boolean {
-  return Boolean(element.closest('[aria-hidden="true"], [inert]'));
-}
 
 export function MissingCharacterModalShell({
   name,
@@ -158,8 +142,9 @@ export function MissingCharacterModalShell({
   surface,
   routeAdapter: routeAdapterOverride,
 }: MissingCharacterModalShellProps) {
+  const focusScopeRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const availableVersionSet = useMemo(() => new Set(availableVersions), [availableVersions]);
   const canonicalPath = characterPath(version, name) as import('next').Route;
   const { routeAdapter: surfaceRouteAdapter } = resolveModalSurface(surface);
@@ -185,34 +170,21 @@ export function MissingCharacterModalShell({
     replaceModalRoute(characterPath(nextVersion, name));
   }, [availableVersionSet, clearShareLanding, name, replaceModalRoute, version]);
 
-  useEffect(() => {
-    if (isOpeningCancelled) return undefined;
-
-    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
-
-    focusWithoutPageScroll(closeButtonRef.current);
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      if (shouldDeferModalEscapeToOverlay(event)) return;
-      event.preventDefault();
-      closeModal();
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      deferModalCleanup(cleanupRef, restorePageScroll);
-    };
-  }, [closeModal, isOpeningCancelled]);
+  useModalFocusContainment({
+    scopeRef: focusScopeRef,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+    enabled: !isOpeningCancelled,
+    onEscape: closeModal,
+  });
 
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
-      <div className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalBackdrop onDismiss={closeModal}>
+      <div ref={focusScopeRef} className="l-modal-wrapper">
         <section
+          ref={dialogRef}
           className="c-character-modal c-character-modal--state c-character-modal--fg c-character-modal--route"
           role="dialog"
           aria-modal="true"
@@ -259,7 +231,7 @@ export function MissingCharacterModalShell({
           </div>
         </section>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
 
@@ -288,14 +260,12 @@ function CharacterModalShellContent({
   const focusScopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const priorFocusRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const mobileActionMenuRef = useRef<HTMLDivElement>(null);
   const statsTriggerRef = useRef<HTMLButtonElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const imageDecodeTokenRef = useRef(0);
-  const cleanupRef = useRef<DeferredModalCleanup | null>(null);
   const [animState, setAnimState] = useState<ModalAnimationState>('is-idle');
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
@@ -1252,71 +1222,26 @@ function CharacterModalShellContent({
     focusWithoutPageScroll(previewTriggerRef.current);
   }, [isPreviewOpen]);
 
-  useEffect(() => {
-    if (isOpeningCancelled) return undefined;
-
-    priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
-
-    focusWithoutPageScroll(closeButtonRef.current);
-
-    function focusableElements() {
-      if (isPreviewOpenRef.current) {
-        return Array.from(previewRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
-          .filter((element) => element.tabIndex >= 0);
-      }
-
-      return Array.from(focusScopeRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
-        .filter((element) => (
-          element.tabIndex >= 0
-          && element !== dialogRef.current
-          && !isHiddenFromModalFocus(element)
-        ));
+  const handleModalEscape = useCallback(() => {
+    if (isPreviewOpenRef.current) {
+      closePreview();
+      return;
     }
+    closeModal();
+  }, [closeModal, closePreview]);
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        if (shouldDeferModalEscapeToOverlay(event)) return;
-        event.preventDefault();
-        if (isPreviewOpenRef.current) {
-          closePreview();
-          return;
-        }
-        closeModal();
-        return;
-      }
+  const getPreviewFocusScope = useCallback(() => (
+    isPreviewOpenRef.current ? previewRef.current : null
+  ), []);
 
-      if (event.key !== 'Tab') return;
-
-      const focusable = focusableElements();
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (!first || !last) return;
-
-      const activeElement = document.activeElement;
-      const activeContainer = isPreviewOpenRef.current ? previewRef.current : focusScopeRef.current;
-
-      if (!activeContainer?.contains(activeElement)) {
-        event.preventDefault();
-        if (event.shiftKey) last.focus();
-        else first.focus();
-      } else if (event.shiftKey && activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      const priorFocus = priorFocusRef.current;
-      deferModalCleanup(cleanupRef, restorePageScroll, () => focusWithoutPageScroll(priorFocus));
-    };
-  }, [closeModal, closePreview, isOpeningCancelled]);
+  useModalFocusContainment({
+    scopeRef: focusScopeRef,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+    enabled: !isOpeningCancelled,
+    onEscape: handleModalEscape,
+    getScopeOverride: getPreviewFocusScope,
+  });
 
   const desktopNavigationHidden = isMobileViewport;
   const shareFragment = selectedShareFragment?.trim();
@@ -1411,8 +1336,8 @@ function CharacterModalShellContent({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
-      <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalBackdrop onDismiss={closeModal}>
+      <div ref={focusScopeRef} className="l-modal-wrapper">
         <section
           ref={dialogRef}
           className={modalClassName}
@@ -1624,6 +1549,6 @@ function CharacterModalShellContent({
           </div>
         </div>
       ) : null}
-    </div>
+    </ModalBackdrop>
   );
 }

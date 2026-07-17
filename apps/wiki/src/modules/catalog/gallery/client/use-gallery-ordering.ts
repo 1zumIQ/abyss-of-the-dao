@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   orderGalleryCharacters,
   type GalleryFeaturedTop,
@@ -13,7 +13,7 @@ import {
 import { getOrCreateDocumentShuffleSeed } from './document-shuffle-seed';
 
 type UseGalleryOrderingInput = {
-  candidates: readonly CharacterRecord[];
+  candidates: readonly GalleryCharacter[];
   version: VersionKey;
   query: string;
   mode: GalleryOrderMode;

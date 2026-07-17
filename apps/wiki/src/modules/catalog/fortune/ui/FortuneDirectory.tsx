@@ -1,35 +1,12 @@
 'use client';
 
 import { useFortunePage } from './FortunePageProvider';
-import type { FortuneCategorySummary, FortuneData } from '@daoyuan/catalog/fortune/domain';
+import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
+import type { FortuneCategorySummary } from '@daoyuan/catalog/fortune/domain';
 import { CatalogSearchField } from '@/shared/ui';
-
-function FortuneDirectorySkeleton() {
-  return (
-    <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop" aria-busy="true">
-      <div className="c-fortune-directory__heading">
-        <span>气运分类</span>
-        <span className="c-loading-skeleton c-loading-skeleton--badge c-loading-skeleton--badge-short" aria-hidden="true" />
-      </div>
-      <div className="c-fortune-directory__search" aria-hidden="true">
-        <span className="c-loading-skeleton c-loading-skeleton--search" />
-      </div>
-      <nav className="c-fortune-directory__nav" aria-hidden="true">
-        {Array.from({ length: 7 }, (_, index) => (
-          <span
-            key={index}
-            className="c-loading-skeleton c-loading-skeleton--option"
-          />
-        ))}
-      </nav>
-    </aside>
-  );
-}
 
 export function FortuneDirectory() {
   const { data, selectedCategory, setSelectedCategory, query, setQuery } = useFortunePage();
-
-  if (!data) return <FortuneDirectorySkeleton />;
 
   return (
     <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop">
@@ -58,7 +35,7 @@ export function FortuneDirectoryList({
   selectedCategory,
   onSelect,
 }: {
-  data: FortuneData;
+  data: DatasetFortuneIndex;
   selectedCategory: FortuneCategorySummary['id'] | 'all';
   onSelect: (value: FortuneCategorySummary['id'] | 'all') => void;
 }) {

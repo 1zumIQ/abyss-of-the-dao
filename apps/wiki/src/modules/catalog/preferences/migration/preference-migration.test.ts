@@ -33,8 +33,16 @@ function encodeUnknownPayload(value: unknown): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
+function decodeUnknownPayload(code: string): unknown {
+  const base64 = code.replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(base64);
+  return JSON.parse(new TextDecoder().decode(
+    Uint8Array.from(binary, (character) => character.charCodeAt(0)),
+  )) as unknown;
+}
+
 describe('preference migration helpers', () => {
-  it('encodes and decodes schema v1 payloads with Chinese favorite names', () => {
+  it('encodes current envelopes and decodes normalized payloads with Chinese favorite names', () => {
     const code = expectOk(buildMigrationCode({
       favorites: ['韩立', '林若悠'],
       defaultVersion: 'v52',
@@ -43,13 +51,40 @@ describe('preference migration helpers', () => {
     }));
 
     expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(decodeUnknownPayload(code)).toEqual({
+      schemaVersion: 2,
+      data: {
+        favorites: ['韩立', '林若悠'],
+        defaultVersion: 'v52',
+        returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
+        exportedAt: '2026-07-02T00:00:00.000Z',
+      },
+    });
     expect(expectOk(decodeMigrationCode(code))).toEqual({
-      schemaVersion: 1,
       favorites: ['韩立', '林若悠'],
       defaultVersion: 'v52',
       returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       exportedAt: '2026-07-02T00:00:00.000Z',
     });
+  });
+
+  it('normalizes legacy v1 and strips unknown current fields', () => {
+    const expected = {
+      favorites: ['韩立'],
+      defaultVersion: 'v51' as const,
+      returnTo: '/v51',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    };
+    expect(expectOk(decodeMigrationCode(encodeUnknownPayload({
+      schemaVersion: 1,
+      ...expected,
+      ignored: true,
+    })))).toEqual(expected);
+    expect(expectOk(decodeMigrationCode(encodeUnknownPayload({
+      schemaVersion: 2,
+      data: { ...expected, ignored: true },
+      ignoredEnvelopeField: true,
+    })))).toEqual(expected);
   });
 
   it('rejects malformed base64url, malformed JSON, and unknown schema versions', () => {
@@ -59,10 +94,12 @@ describe('preference migration helpers', () => {
     expect(decodeMigrationCode(malformedJson)).toMatchObject({ ok: false });
 
     const unsupportedPayload = {
-      schemaVersion: 2,
-      favorites: [],
-      returnTo: '/v52',
-      exportedAt: '2026-07-02T00:00:00.000Z',
+      schemaVersion: 3,
+      data: {
+        favorites: [],
+        returnTo: '/v52',
+        exportedAt: '2026-07-02T00:00:00.000Z',
+      },
     };
     const unsupportedCode = encodeUnknownPayload(unsupportedPayload);
 
@@ -79,7 +116,6 @@ describe('preference migration helpers', () => {
 
   it('rejects oversized encoded payloads', () => {
     const payload: MigrationPayload = {
-      schemaVersion: 1,
       favorites: Array.from({ length: MIGRATION_MAX_FAVORITES }, (_, index) => `角色${String(index).padStart(2, '0')}${'很长'.repeat(8)}`),
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
@@ -108,7 +144,6 @@ describe('preference migration helpers', () => {
     })).favorites).toEqual(['韩立', '林若悠']);
 
     const validCode = expectOk(encodeMigrationPayload({
-      schemaVersion: 1,
       favorites: ['韩立'] as string[],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
@@ -137,7 +172,6 @@ describe('preference migration helpers', () => {
     const code = encodeUnknownPayload(invalidVersionPayload);
 
     expect(expectOk(decodeMigrationCode(code))).toEqual({
-      schemaVersion: 1,
       favorites: ['韩立'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
@@ -146,6 +180,10 @@ describe('preference migration helpers', () => {
 
   it('detects meaningful stored default versions', () => {
     expect(hasMeaningfulStoredDefaultVersion(JSON.stringify('v49'))).toBe(true);
+    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify({
+      schemaVersion: 1,
+      data: 'v49',
+    }))).toBe(true);
     expect(hasMeaningfulStoredDefaultVersion(JSON.stringify(DEFAULT_VERSION_KEY))).toBe(false);
     expect(hasMeaningfulStoredDefaultVersion(JSON.stringify('latest'))).toBe(false);
   });

@@ -3,11 +3,15 @@
 /* eslint-disable @next/next/no-img-element -- Opening modal previews use direct CDN thumbnails. */
 import { useEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
-import { getModalMediaStyle } from '@/modules/catalog/modal/client';
 import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 import {
-  deferModalCleanup, lockModalPageScrollWithReplayGuard, type DeferredModalCleanup, } from '@/modules/catalog/modal/client';
-import { useModalInteractionContext } from '@/modules/catalog/modal/client';
+  deferModalCleanup,
+  getModalMediaStyle,
+  lockModalPageScrollWithReplayGuard,
+  ModalBackdrop,
+  useModalInteractionContext,
+  type DeferredModalCleanup,
+} from '@/modules/catalog/modal/client';
 import { LoadingSkeleton } from '@/shared/ui';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -44,8 +48,8 @@ export function CharacterModalLoadingState({
   }, []);
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={onCancel}>
-      <div className="l-modal-wrapper" onMouseDown={onCancel ? (event) => event.stopPropagation() : undefined}>
+    <ModalBackdrop onDismiss={onCancel}>
+      <div className="l-modal-wrapper">
         <section
           className="c-character-modal c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
           style={mediaStyle}
@@ -104,7 +108,7 @@ export function CharacterModalLoadingState({
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">
                     <LoadingSkeleton className="c-loading-skeleton--modal-title" />
-                    <LoadingSkeleton className="c-loading-skeleton--gender" />
+                    <LoadingSkeleton className="c-character-gender-symbol c-loading-skeleton--gender" />
                     <LoadingSkeleton className="c-loading-skeleton--version-tag" />
                   </div>
                 </div>
@@ -149,7 +153,7 @@ export function CharacterModalLoadingState({
       <div role="status" className="sr-only">
         正在读取人物详情
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
 
@@ -170,8 +174,8 @@ export function LoreModalLoadingState({
   }, []);
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={onCancel}>
-      <div className="l-modal-wrapper" onMouseDown={onCancel ? (event) => event.stopPropagation() : undefined}>
+    <ModalBackdrop onDismiss={onCancel}>
+      <div className="l-modal-wrapper">
         <section
           className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
           role="dialog"
@@ -234,6 +238,6 @@ export function LoreModalLoadingState({
       <div role="status" className="sr-only">
         正在读取设定词条
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

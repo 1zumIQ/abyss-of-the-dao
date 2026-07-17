@@ -26,6 +26,15 @@ import { ApplauseStorageError, RedisApplauseRepository } from './repository';
 import { createAccountDayState } from './account-day-state';
 import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
 import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
+import { APPLAUSE_GLOBAL_LIMIT_RETIREMENT_SENTINEL } from './scripts/contracts';
+import {
+  applauseWriteResultSchema,
+  encodeApplauseWriteCommand,
+} from './scripts/script-protocol';
+import {
+  globalLimiterStateCodec,
+  sourceLimiterStateCodec,
+} from './scripts/state-codecs';
 
 const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
 
@@ -154,6 +163,20 @@ describeProvider('Upstash applause repository provider contract', () => {
 
   async function clearGlobalFields(): Promise<void> {
     await redis.hdel(keyspace.counts, ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS));
+  }
+
+  async function readGlobalState(): Promise<{
+    bucket: number;
+    writes: number;
+    deltas: number;
+  } | null> {
+    const global = await redis.hmget<Record<string, unknown>>(
+      keyspace.counts,
+      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
+    );
+    const raw = global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.state];
+    if (raw === null || raw === undefined) return null;
+    return globalLimiterStateCodec.decode(raw).data;
   }
 
   it('atomically combines concurrent increments through the real Lua runtime', async () => {
@@ -689,19 +712,14 @@ describeProvider('Upstash applause repository provider contract', () => {
       retryAfterMs: expect.any(Number),
     }));
 
-    const stored = await redis.get(sourceKey) as number[] | null;
-    expect(Array.isArray(stored)).toBe(true);
-    // 0-based: write current [2], delta10s current [6], delta10m [10], delta24h [14]
-    expect(stored![2]).toBe(1); // prior-stage source write charged
-    expect(stored![6]).toBe(300); // 10s remains at limit (uncharged further)
-    expect(stored![10]).toBe(0); // longer peer uncharged
-    expect(stored![14]).toBe(0);
-    const global = await redis.hmget<Record<string, unknown>>(
-      keyspace.counts,
-      ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
-    );
+    const stored = sourceLimiterStateCodec.decode(await redis.get(sourceKey)).data;
+    expect(stored.write10s.currentValue).toBe(1); // prior-stage source write charged
+    expect(stored.delta10s.currentValue).toBe(300); // denying peer unchanged
+    expect(stored.delta10m.currentValue).toBe(0); // longer peer uncharged
+    expect(stored.delta24h.currentValue).toBe(0);
+    const global = await readGlobalState();
     // Global write stage ran and was charged before source-delta denial.
-    expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(1);
+    expect(global?.writes).toBe(1);
   });
 
   it('does not charge an earlier peer when a later peer delta window denies', async () => {
@@ -735,12 +753,11 @@ describeProvider('Upstash applause repository provider contract', () => {
       retryAfterMs: expect.any(Number),
     }));
 
-    const stored = await redis.get(sourceKey) as number[] | null;
-    expect(Array.isArray(stored)).toBe(true);
-    expect(stored![2]).toBe(1); // source write prior stage charged
-    expect(stored![6]).toBe(0); // earlier peer that would have allowed stays uncharged
-    expect(stored![10]).toBe(3_000); // denying window unchanged
-    expect(stored![14]).toBe(0);
+    const stored = sourceLimiterStateCodec.decode(await redis.get(sourceKey)).data;
+    expect(stored.write10s.currentValue).toBe(1); // source write prior stage charged
+    expect(stored.delta10s.currentValue).toBe(0); // earlier peer stays uncharged
+    expect(stored.delta10m.currentValue).toBe(3_000); // denying window unchanged
+    expect(stored.delta24h.currentValue).toBe(0);
   });
 
   it('stores global fixed windows in reserved count fields and rejects at the request limit', async () => {
@@ -767,9 +784,14 @@ describeProvider('Upstash applause repository provider contract', () => {
         keyspace.counts,
         ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
       );
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket])).toBe(bucket);
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(2_001);
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas])).toBe(0);
+      expect(globalLimiterStateCodec.decode(
+        global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.state],
+      ).data).toEqual({ bucket, writes: 2_001, deltas: 0 });
+      expect(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket]).toBe(
+        APPLAUSE_GLOBAL_LIMIT_RETIREMENT_SENTINEL,
+      );
+      expect(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes] ?? null).toBeNull();
+      expect(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas] ?? null).toBeNull();
       await expect(repository().readRankings([characterId], periods)).resolves.toEqual(new Map([
         [characterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
       ]));
@@ -852,9 +874,9 @@ describeProvider('Upstash applause repository provider contract', () => {
         keyspace.counts,
         ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
       );
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket])).toBe(bucket);
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(1);
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas])).toBe(100_001);
+      expect(globalLimiterStateCodec.decode(
+        global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.state],
+      ).data).toEqual({ bucket, writes: 1, deltas: 100_001 });
       await expect(store.readRankings([characterId], periods)).resolves.toEqual(new Map([
         [characterId, { day: 0, week: 0, month: 0, year: 0, total: 0 }],
       ]));
@@ -884,9 +906,9 @@ describeProvider('Upstash applause repository provider contract', () => {
         keyspace.counts,
         ...Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS),
       );
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.bucket])).toBe(currentBucket);
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.writes])).toBe(1);
-      expect(Number(global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.deltas])).toBe(2);
+      expect(globalLimiterStateCodec.decode(
+        global?.[APPLAUSE_GLOBAL_LIMIT_FIELDS.state],
+      ).data).toEqual({ bucket: currentBucket, writes: 1, deltas: 2 });
     } finally {
       await clearGlobalFields();
     }
@@ -1036,22 +1058,28 @@ describeProvider('Upstash applause repository provider contract', () => {
     const result = await createUpstashRedisStoreFromClient(redis)
       .createScript(APPLAUSE_WRITE_SCRIPT).execute(
       getApplauseWriteKeysFor(keyspace, sourceIdentifier, sourceIdentifier),
-      [
-        '12', '200', '1000', String(sourceLimit),
-        periods.day, periods.week, periods.month, periods.year,
-        '9000005', String(increment),
-      ],
+      [encodeApplauseWriteCommand({
+        limits: {
+          write10s: 12,
+          delta10s: 200,
+          delta10m: 1_000,
+          delta24h: sourceLimit,
+        },
+        periods,
+        increments: [{ characterId: 9_000_005, delta: increment }],
+      })],
     );
     const [afterSeconds, afterMicroseconds] = await redis.time();
     const afterMs = afterSeconds * 1_000 + Math.floor(afterMicroseconds / 1_000);
 
-    expect(result).toEqual([0, expect.any(Number)]);
-    if (!Array.isArray(result) || typeof result[1] !== 'number') {
+    const decoded = applauseWriteResultSchema.parse(result).data;
+    expect(decoded).toEqual({ kind: 'source-rate-limited', retryAfterMs: expect.any(Number) });
+    if (decoded.kind !== 'source-rate-limited') {
       throw new Error('Expected source rate limit');
     }
     const expectedRetryOffset = Math.ceil((increment / sourceLimit) * window24h);
     const expectedRetryAt = (bucket24h + 1) * window24h + expectedRetryOffset;
-    const scriptNow = expectedRetryAt - result[1];
+    const scriptNow = expectedRetryAt - decoded.retryAfterMs;
     expect(scriptNow).toBeGreaterThanOrEqual(beforeMs);
     expect(scriptNow).toBeLessThanOrEqual(afterMs);
   });

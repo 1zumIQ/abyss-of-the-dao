@@ -11,12 +11,13 @@ import {
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
-import { type CharacterData } from '@daoyuan/catalog/character/domain';
 import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
+import type { GalleryData } from '@/modules/catalog/gallery/contracts';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGalleryFilters } from './use-gallery-filters';
 import { useGalleryOrdering } from './use-gallery-ordering';
 import {
@@ -28,7 +29,7 @@ import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 import { useGalleryClient } from './gallery-client-context';
 
 export interface GalleryClientProps {
-  initialData: CharacterData;
+  initialData: GalleryData;
   initialVersion: VersionKey;
   initialShareToastMessage?: string;
 }
@@ -81,8 +82,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   const [gridColumnCount, setGridColumnCount] = useState<number>();
   const version = initialVersion;
   const data = initialData;
-  const galleryPath = versionPath(version);
-  const isGalleryModalPath = pathname.startsWith(`${galleryPath}/modal/`);
+  const isGalleryModalPath = isRootModalSlotPath(pathname);
   const freezeGridMeasurements = modalInteraction.variant === 'gallery'
     && (isRouteModalOpening || hasActiveRouteModal || isGalleryModalPath);
   const {
@@ -137,7 +137,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
-    prefetchCharacterRoute,
+    prefetchCharacterThumbnail,
   } = useGalleryModalOpening({
     version,
     filteredCharacters: ordering.characters,
@@ -307,7 +307,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
 
         <div className="l-results-panel">
           {candidates.length === 0 ? (
-            <EmptyState />
+            <EmptyState onResetFilters={activeFilterCount > 0 ? resetFilters : undefined} />
           ) : (
             <VirtualizedCharacterGrid
               characters={ordering.characters}
@@ -317,7 +317,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               favoriteNames={favoriteNames}
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
-              onPrefetch={prefetchCharacterRoute}
+              onIntentPrefetch={prefetchCharacterThumbnail}
               portraitVariant={defaultPortraitVariant}
               getRouteTarget={buildCharacterRouteTarget}
               freezeMeasurements={freezeGridMeasurements}

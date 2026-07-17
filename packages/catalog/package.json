@@ -10,6 +10,7 @@
     "./lore/domain": "./src/lore/domain/index.ts",
     "./lore/routes": "./src/lore/routes/index.ts",
     "./fortune/domain": "./src/fortune/domain/index.ts",
+    "./embed/protocol": "./src/embed/protocol/index.ts",
     "./search": "./src/search/index.ts",
     "./terms/domain": "./src/terms/domain/index.ts",
     "./terms/index": "./src/terms/index/index.ts",
@@ -20,11 +21,12 @@
     "./applause/protocol": "./src/applause/protocol/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
   },
   "dependencies": {
+    "@daoyuan/schema": "workspace:*",
     "react": "catalog:",
     "react-markdown": "catalog:",
     "remark-breaks": "catalog:",
@@ -35,6 +37,7 @@
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@jest/globals": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/jest": "catalog:",
     "@types/mdast": "catalog:",

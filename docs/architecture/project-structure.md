@@ -57,6 +57,7 @@ packages/
 ├── catalog/
 ├── catalog-data/
 ├── config/
+├── schema/
 └── ui/
 
 tooling/
@@ -91,6 +92,7 @@ turbo.json
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
 - Multi-Zone rewrites 与主域名 canonical。
+- 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
 
 `apps/wiki/src/app` 仍只承担 App Router delivery adapter，不实现 Redis、session、业务规则或可复用页面组件。
 
@@ -182,7 +184,17 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ## 6. Packages
 
-### 6.1 `@daoyuan/config`
+### 6.1 `@daoyuan/schema`
+
+提供所有交付单元共享的纯 JSON Envelope 与版本化 codec：
+
+```text
+@daoyuan/schema/versioned-envelope
+```
+
+该 package 只依赖 Zod，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
+
+### 6.2 `@daoyuan/config`
 
 公开入口：
 
@@ -197,7 +209,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 不提供 Next runtime、zone rewrite、Vercel 或 app env schema。
 
-### 6.2 `@daoyuan/ui`
+### 6.3 `@daoyuan/ui`
 
 拥有：
 
@@ -205,7 +217,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `cn()`。
 - semantic tokens。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 
@@ -213,32 +225,35 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `html`、`body`、页面背景、站点 Header 或应用布局。
 - Next router、App Router、环境变量或数据加载。
 
-共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。
+共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 wiki 的 `c-auth-dialog__content--prompt`）。
 
-### 6.3 `@daoyuan/catalog`
+### 6.4 `@daoyuan/catalog`
 
-初始共享范围：
+公开入口：
 
 ```text
-versioning/
-character/domain
-character/routes
-lore/domain
-lore/routes
-fortune/domain
-search/
-terms/domain
-terms/index
-terms/popover
-applause/domain
-applause/protocol
+@daoyuan/catalog/versioning
+@daoyuan/catalog/character/domain
+@daoyuan/catalog/character/routes
+@daoyuan/catalog/lore/domain
+@daoyuan/catalog/lore/routes
+@daoyuan/catalog/fortune/domain
+@daoyuan/catalog/embed/protocol
+@daoyuan/catalog/search
+@daoyuan/catalog/terms/domain
+@daoyuan/catalog/terms/index
+@daoyuan/catalog/terms/popover
+@daoyuan/catalog/terms/popover/markdown
+@daoyuan/catalog/terms/popover/markdown.css
+@daoyuan/catalog/applause/domain
+@daoyuan/catalog/applause/protocol
 ```
 
 只有出现两个真实 app 消费者的业务 UI 才进入对应 `<capability>/ui`。
 
 公开入口必须显式注册；不提供 `@daoyuan/catalog` 根入口。Domain/contracts/protocol 不读取 env，不导入 React、Next、Node 或 server-only 文件。
 
-### 6.4 `@daoyuan/catalog-data`
+### 6.5 `@daoyuan/catalog-data`
 
 拥有：
 
@@ -260,6 +275,7 @@ src/versions/
 
 ```text
 @daoyuan/catalog-data/server
+@daoyuan/catalog-data/artifacts
 @daoyuan/catalog-data/build
 @daoyuan/catalog-data/applause-registry
 @daoyuan/catalog-data/paths
@@ -314,6 +330,9 @@ Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文�
 @import "../shared/styles/tailwind.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/catalog/terms/popover/markdown.css";
+/* …模块样式… */
+@import "@daoyuan/ui/dialog.css";
+@import "../modules/auth/ui/auth.css";
 ```
 
 Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/catalog/src`，并排除生成的架构 baseline。Workshop 当前保持最小 zone CSS；开始消费共享组件时必须同时加入对应 workspace source。各 app 独立维护页面级 tokens、`html`/`body` 与布局样式。
@@ -329,10 +348,14 @@ pnpm dev:workshop    # Workshop 3001
 pnpm dev:scripts     # Scripts 3002
 pnpm build           # 完整仓库
 pnpm check           # typecheck + lint + test + 模块边界
-pnpm check:affected  # Husky/增量验证
+pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
+
+`e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
+
+Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Jest 转译。
 
 正常可缓存：build、build:data、build:script、typecheck、lint、test、纯 validation。
 

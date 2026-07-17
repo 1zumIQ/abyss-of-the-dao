@@ -5,6 +5,9 @@
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
+  APPLAUSE_SCHEMA_VERSION,
+  encodeApplauseRankingResponse,
+  encodeApplauseWeeklyResponse,
   type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
@@ -33,7 +36,7 @@ const PERIODS = getBeijingPeriods(new Date(AS_OF_MS));
 function weeklySnapshot(asOf = AS_OF): ApplauseWeeklySnapshot {
   const periods = getBeijingPeriods(new Date(asOf));
   return {
-    schemaVersion: 1,
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
     asOf,
     timezone: 'Asia/Shanghai',
     periods: { week: periods.week },
@@ -58,7 +61,7 @@ function weeklySnapshot(asOf = AS_OF): ApplauseWeeklySnapshot {
 
 function fullSnapshot(asOf = AS_OF): ApplauseRankingResponse {
   return {
-    schemaVersion: 1,
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
     asOf,
     timezone: 'Asia/Shanghai',
     periods: getBeijingPeriods(new Date(asOf)),
@@ -120,7 +123,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
         'registry-fixture',
         'dataset-fixture',
       ),
-      weekly,
+      encodeApplauseWeeklyResponse(weekly),
       {
         name: 'applause-weekly-rankings',
         tags: [
@@ -133,7 +136,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
     expect(runtime.set).toHaveBeenNthCalledWith(
       2,
       getApplauseFullRankingCacheKey('preview', PERIODS, 'registry-fixture'),
-      full,
+      encodeApplauseRankingResponse(full),
       {
         name: 'applause-full-rankings',
         tags: [
@@ -213,19 +216,34 @@ describe('Vercel applause Runtime Cache adapter', () => {
     runtime.values.set(weeklyKey, { schemaVersion: 1 });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
-    runtime.values.set(fullKey, {
+    runtime.values.set(fullKey, encodeApplauseRankingResponse({
       ...fullSnapshot(),
       periods: { ...PERIODS, day: '2026-07-09' } satisfies ApplausePeriods,
-    });
+    }));
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
 
-    runtime.values.set(weeklyKey, weeklySnapshot());
+    runtime.values.set(weeklyKey, encodeApplauseWeeklyResponse(weeklySnapshot()));
     await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
+
+    const currentWeekly = weeklySnapshot();
+    runtime.values.set(weeklyKey, {
+      schemaVersion: 1,
+      asOf: currentWeekly.asOf,
+      timezone: currentWeekly.timezone,
+      periods: currentWeekly.periods,
+      characters: currentWeekly.characters,
+      featuredTopByVersion: currentWeekly.featuredTopByVersion,
+    });
+    await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
+
     nowMs = AS_OF_MS + APPLAUSE_FULL_CHAIN_FRESH_MS;
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
     nowMs = AS_OF_MS;
-    runtime.values.set(weeklyKey, weeklySnapshot('2026-07-10T12:00:10.000Z'));
+    runtime.values.set(
+      weeklyKey,
+      encodeApplauseWeeklyResponse(weeklySnapshot('2026-07-10T12:00:10.000Z')),
+    );
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
   });
 

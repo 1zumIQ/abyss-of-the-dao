@@ -1,38 +1,40 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v51",
-  "character": {
-    "id": 106,
-    "name": "苏千媚",
-    "aliases": [
-      "天狐",
-      "青丘国主"
-    ],
-    "enabled": true,
-    "sourceComment": "苏千媚",
-    "affiliation": "九尾天狐族",
-    "affiliations": [
-      "九尾天狐族"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "八阶后期妖帝",
-    "realmTier": "大乘期",
-    "rawText": "## 角色信息\n**名称:** 苏千媚 (Sū Qiānmèi)\n**职位:** 九尾天狐族族长 / 青丘国主\n**境界:** 八阶后期妖帝\n\n## 角色外观\n**外貌描述:**\n身高一米七七，身姿雍容威仪，风华凌驾众生，是青丘至高权与威的极致化身。\n容颜已非绝色可拟，更显权柄凛然，看似温婉雍容，眼底却藏着洞穿万物的智慧与冰封神魂的冷漠，天生便是执掌一方的至高统治者。\n常着青丘国主专属月白华服，仪态万方，法则随行，气度超凡。平日九尾敛于无形，一动真元，身后九尾天幕铺展，可遮天蔽日、倾覆日月。\n一笑可令百花盛放、万物生辉，亦可令山河变色、皇朝倾覆，威严与风华并存，无人可及。\n\n## 功法/能力\n**血脉:** 上古纯血九尾天狐 - 血脉返祖的极致，使其对幻术与精神法则的掌控力达到了此界的顶点。\n**神通:** [红尘心网] - 苏千媚的至高神通。她能将神念化作一张覆盖一国、乃至一洲的无形巨网，悄无声息地拨动网内所有生灵的情感、欲望与记忆。她无需亲自动手，便可掀起战争、缔结盟约，玩弄天下苍生于股掌之间。\n\n## 事迹\n- 青木域真正的幕后棋手之一，以整个妖族的利益为棋盘，与人族、其他妖族皇者进行着长达千年的博弈。\n- 对于女儿苏琉璃的“离家出走”，她表面上不闻不问，实则早已在人族世界布下无数暗子，既是保护，也是考验。在她看来，不成器的狐狸，没有资格继承青丘。\n- 曾不动声色地挑拨大周仙朝与南离火洲魔道巨擘的矛盾，引两者爆发大战，青丘国则坐收渔翁之利，悄然吞并了数条重要的灵脉资源。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.portrait.1d64e3.webp",
-    "imageSize": {
-      "width": 1024,
-      "height": 1536
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.thumb.c95e4f.webp",
-    "imageThumbSize": {
-      "width": 512,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.32b85b.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 768
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v51",
+    "character": {
+      "id": 106,
+      "name": "苏千媚",
+      "aliases": [
+        "天狐",
+        "青丘国主"
+      ],
+      "enabled": true,
+      "sourceComment": "苏千媚",
+      "affiliation": "九尾天狐族",
+      "affiliations": [
+        "九尾天狐族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "八阶后期妖帝",
+      "realmTier": "大乘期",
+      "rawText": "## 角色信息\n**名称:** 苏千媚 (Sū Qiānmèi)\n**职位:** 九尾天狐族族长 / 青丘国主\n**境界:** 八阶后期妖帝\n\n## 角色外观\n**外貌描述:**\n身高一米七七，身姿雍容威仪，风华凌驾众生，是青丘至高权与威的极致化身。\n容颜已非绝色可拟，更显权柄凛然，看似温婉雍容，眼底却藏着洞穿万物的智慧与冰封神魂的冷漠，天生便是执掌一方的至高统治者。\n常着青丘国主专属月白华服，仪态万方，法则随行，气度超凡。平日九尾敛于无形，一动真元，身后九尾天幕铺展，可遮天蔽日、倾覆日月。\n一笑可令百花盛放、万物生辉，亦可令山河变色、皇朝倾覆，威严与风华并存，无人可及。\n\n## 功法/能力\n**血脉:** 上古纯血九尾天狐 - 血脉返祖的极致，使其对幻术与精神法则的掌控力达到了此界的顶点。\n**神通:** [红尘心网] - 苏千媚的至高神通。她能将神念化作一张覆盖一国、乃至一洲的无形巨网，悄无声息地拨动网内所有生灵的情感、欲望与记忆。她无需亲自动手，便可掀起战争、缔结盟约，玩弄天下苍生于股掌之间。\n\n## 事迹\n- 青木域真正的幕后棋手之一，以整个妖族的利益为棋盘，与人族、其他妖族皇者进行着长达千年的博弈。\n- 对于女儿苏琉璃的“离家出走”，她表面上不闻不问，实则早已在人族世界布下无数暗子，既是保护，也是考验。在她看来，不成器的狐狸，没有资格继承青丘。\n- 曾不动声色地挑拨大周仙朝与南离火洲魔道巨擘的矛盾，引两者爆发大战，青丘国则坐收渔翁之利，悄然吞并了数条重要的灵脉资源。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.portrait.1d64e3.webp",
+      "imageSize": {
+        "width": 1024,
+        "height": 1536
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.32b85b.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E5%8D%83%E5%AA%9A.thumb.c95e4f.webp",
+      "imageThumbSize": {
+        "width": 512,
+        "height": 768
+      }
     }
   }
 }

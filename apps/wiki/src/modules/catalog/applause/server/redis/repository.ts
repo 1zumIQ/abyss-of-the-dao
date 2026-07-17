@@ -1,10 +1,8 @@
 import 'server-only';
 
+import { z } from 'zod';
 import {
-  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
-  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
-  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   type ApplauseCounts,
   type ApplauseIncrement,
@@ -33,17 +31,17 @@ import {
 } from './storage-keys';
 import {
   APPLAUSE_QUOTA_SCRIPT,
-  APPLAUSE_QUOTA_READ_FAILURE,
-  APPLAUSE_QUOTA_READ_OK,
 } from './scripts/quota';
 import {
   APPLAUSE_WRITE_SCRIPT,
-  APPLAUSE_WRITE_APPLIED,
-  APPLAUSE_WRITE_FAILURE,
-  APPLAUSE_WRITE_GLOBAL_DENIED,
-  APPLAUSE_WRITE_QUOTA_DENIED,
-  APPLAUSE_WRITE_SOURCE_DENIED,
 } from './scripts/write';
+import {
+  decodeApplauseQuotaResult,
+  decodeApplauseWriteResult,
+  encodeApplauseQuotaCommand,
+  encodeApplauseWriteCommand,
+  type ApplauseWriteResultData,
+} from './scripts/script-protocol';
 
 const KNOWN_SOURCE_LIMITS = {
   write10s: 24,
@@ -58,6 +56,12 @@ const UNKNOWN_SOURCE_LIMITS = {
   delta10m: 1_000,
   delta24h: 5_000,
 } as const;
+
+const storedCountSchema = z.union([
+  z.number(),
+  z.string().regex(/^(?:0|[1-9]\d*)$/).transform(Number),
+]).pipe(z.number().int().safe().nonnegative());
+const redisHashResultSchema = z.record(z.string(), z.unknown()).nullable();
 
 export class ApplauseStorageError extends Error {
   /**
@@ -76,19 +80,10 @@ export class ApplauseStorageError extends Error {
 
 function parseStoredCount(value: unknown): number {
   if (value === null || value === undefined) return 0;
-  if (typeof value === 'number') {
-    if (Number.isSafeInteger(value) && value >= 0) return value;
-    // Deterministic corrupt field — Redis answered; do not open the circuit.
-    throw new ApplauseStorageError({ opensCircuit: false });
-  }
-  if (typeof value !== 'string' || !/^(?:0|[1-9]\d*)$/.test(value)) {
-    throw new ApplauseStorageError({ opensCircuit: false });
-  }
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    throw new ApplauseStorageError({ opensCircuit: false });
-  }
-  return parsed;
+  const parsed = storedCountSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  // Deterministic corrupt field — Redis answered; do not open the circuit.
+  throw new ApplauseStorageError({ opensCircuit: false });
 }
 
 function countsFromValues(values: readonly unknown[]): ApplauseCounts {
@@ -110,44 +105,6 @@ function valuesForFields(
   fields: readonly string[],
 ): unknown[] {
   return fields.map((field) => result?.[field] ?? null);
-}
-
-function parseQuotaSnapshot(
-  values: readonly unknown[],
-  characterIds: readonly number[] = [],
-): ApplauseQuotaSnapshot {
-  if (
-    values.length !== 3 + characterIds.length
-    || !Number.isSafeInteger(values[0])
-    || (values[0] as number) < 0
-    || (values[0] as number) > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
-    || !Number.isSafeInteger(values[1])
-    || (values[1] as number) <= 0
-    || !Number.isSafeInteger(values[2])
-    || (values[2] as number) <= (values[1] as number)
-    || (values[2] as number) - (values[1] as number) > (
-      APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS * 1000
-    )
-  ) {
-    throw new ApplauseStorageError();
-  }
-  const characters = characterIds.map((characterId, index) => {
-    const appliedDelta = values[3 + index];
-    if (
-      !Number.isSafeInteger(appliedDelta)
-      || (appliedDelta as number) < 0
-      || (appliedDelta as number) > APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED
-    ) {
-      throw new ApplauseStorageError();
-    }
-    return { characterId, appliedDelta: appliedDelta as number };
-  });
-  return {
-    appliedDelta: values[0] as number,
-    characters,
-    redisNowMs: values[1] as number,
-    resetAtMs: values[2] as number,
-  };
 }
 
 export class RedisApplauseRepository implements ApplauseRepository {
@@ -206,10 +163,9 @@ export class RedisApplauseRepository implements ApplauseRepository {
     fields: readonly string[],
     result: unknown,
   ): Map<number, number> {
-    if (result !== null && (typeof result !== 'object' || Array.isArray(result))) {
-      throw new ApplauseStorageError();
-    }
-    const hash = result as Record<string, unknown> | null;
+    const parsed = redisHashResultSchema.safeParse(result);
+    if (!parsed.success) throw new ApplauseStorageError();
+    const hash = parsed.data;
     const weeks = new Map<number, number>();
     for (let index = 0; index < characterIds.length; index += 1) {
       weeks.set(characterIds[index], parseStoredCount(hash?.[fields[index]] ?? null));
@@ -225,7 +181,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
       const fields = characterIds.map((characterId) => getApplauseWeekField(characterId, weekId));
       const result = fields.length === 0
         ? null
-        : await this.store.hmget<Record<string, unknown>>(
+        : await this.store.hmget(
           this.keyspace.counts,
           ...fields,
         );
@@ -253,7 +209,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
       // tighter logical snapshot, and avoids @upstash/redis pipeline error
       // deserializers throwing before `keepErrors` can expose an optional
       // historical-command failure.
-      const result = await this.store.hmget<Record<string, unknown>>(
+      const result = await this.store.hmget(
         this.keyspace.counts,
         ...currentFields,
         ...previousFields,
@@ -290,7 +246,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
       ));
       const result = fields.length === 0
         ? null
-        : await this.store.hmget<Record<string, unknown>>(
+        : await this.store.hmget(
           this.keyspace.counts,
           ...fields,
         );
@@ -314,20 +270,21 @@ export class RedisApplauseRepository implements ApplauseRepository {
     return this.execute(async () => {
       const result = await this.quotaExecutor.execute(
         [getApplauseQuotaKeyFor(this.keyspace, accountIdentifier)],
-        characterId === undefined ? [] : [String(characterId)],
+        [encodeApplauseQuotaCommand(characterId)],
       );
-      if (!Array.isArray(result)) throw new ApplauseStorageError();
-      if (result.length === 1 && result[0] === APPLAUSE_QUOTA_READ_FAILURE) {
-        throw new ApplauseStorageError({ opensCircuit: false });
-      }
-      const characterIds = characterId === undefined ? [] : [characterId];
-      if (
-        result.length !== 4 + characterIds.length
-        || result[0] !== APPLAUSE_QUOTA_READ_OK
-      ) {
+      let decoded;
+      try {
+        decoded = decodeApplauseQuotaResult(
+          result,
+          characterId === undefined ? [] : [characterId],
+        );
+      } catch {
         throw new ApplauseStorageError();
       }
-      return parseQuotaSnapshot(result.slice(1), characterIds);
+      if (decoded.kind === 'failure') {
+        throw new ApplauseStorageError({ opensCircuit: false });
+      }
+      return decoded.quota;
     });
   }
 
@@ -353,17 +310,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
     }
     const limits = context.sourceUnknown ? UNKNOWN_SOURCE_LIMITS : KNOWN_SOURCE_LIMITS;
     const characterIds = increments.map(({ characterId }) => characterId);
-    const args = [
-      String(limits.write10s),
-      String(limits.delta10s),
-      String(limits.delta10m),
-      String(limits.delta24h),
-      periods.day,
-      periods.week,
-      periods.month,
-      periods.year,
-      ...increments.flatMap(({ characterId, delta }) => [String(characterId), String(delta)]),
-    ];
+    const args = [encodeApplauseWriteCommand({ limits, periods, increments: [...increments] })];
     return this.execute(async () => {
       const result = await this.writeExecutor.execute(
         getApplauseWriteKeysFor(
@@ -373,74 +320,52 @@ export class RedisApplauseRepository implements ApplauseRepository {
         ),
         args,
       );
-      if (!Array.isArray(result)) throw new ApplauseStorageError();
-      if (
-        result.length === 4 + characterIds.length
-        && result[0] === APPLAUSE_WRITE_QUOTA_DENIED
-      ) {
-        const quota = parseQuotaSnapshot(result.slice(1), characterIds);
-        const accountExhausted = quota.appliedDelta >= APPLAUSE_DAILY_QUOTA_THRESHOLD;
-        const characterExhausted = quota.characters.some(
-          ({ appliedDelta }) => appliedDelta >= APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
-        );
-        if (!accountExhausted && !characterExhausted) {
-          throw new ApplauseStorageError();
-        }
-        return { kind: 'quota-rate-limited', quota };
+      let data;
+      try {
+        data = decodeApplauseWriteResult(result, characterIds);
+      } catch {
+        throw new ApplauseStorageError();
       }
-      if (
-        result.length === 2
-        && result[0] === APPLAUSE_WRITE_SOURCE_DENIED
-        && Number.isSafeInteger(result[1])
-        && (result[1] as number) > 0
-      ) {
-        const retryAfterMs = result[1] as number;
+      if (data.kind === 'failure') {
+        throw new ApplauseStorageError({ opensCircuit: false });
+      }
+      if (data.kind === 'source-rate-limited') {
         const completedAtMono = this.monotonicNow();
         this.sourceDenials.set(
           context.sourceIdentifier,
-          completedAtMono + retryAfterMs,
+          completedAtMono + data.retryAfterMs,
           completedAtMono,
         );
-        return { kind: 'source-rate-limited', retryAfterMs };
+        return data;
       }
-      if (
-        result.length === 2
-        && result[0] === APPLAUSE_WRITE_GLOBAL_DENIED
-        && Number.isSafeInteger(result[1])
-        && (result[1] as number) > 0
-      ) {
-        const retryAfterMs = result[1] as number;
-        this.globalDeniedUntilMono = this.monotonicNow() + retryAfterMs;
-        return { kind: 'global-rate-limited', retryAfterMs };
+      if (data.kind === 'global-rate-limited') {
+        this.globalDeniedUntilMono = this.monotonicNow() + data.retryAfterMs;
+        return data;
       }
-      if (result.length === 1 && result[0] === APPLAUSE_WRITE_FAILURE) {
-        // Script-level deterministic rejection (corrupt counts, bad args, etc.).
-        throw new ApplauseStorageError({ opensCircuit: false });
+      if (data.kind === 'quota-rate-limited') {
+        this.validateQuotaDenial(data);
+        return data;
       }
-      if (
-        result[0] !== APPLAUSE_WRITE_APPLIED
-        || result.length !== 4 + increments.length + increments.length * 5
-      ) {
-        // Malformed EVAL payload is an operational failure.
-        throw new ApplauseStorageError();
-      }
-      const appliedResult = result;
-      const quotaEnd = 4 + increments.length;
-      const quota = parseQuotaSnapshot(appliedResult.slice(1, quotaEnd), characterIds);
       const batchDelta = increments.reduce((sum, increment) => sum + increment.delta, 0);
-      if (!Number.isSafeInteger(batchDelta) || batchDelta < 1 || quota.appliedDelta < batchDelta) {
-        throw new ApplauseStorageError();
-      }
+      if (data.quota.appliedDelta < batchDelta) throw new ApplauseStorageError();
       return {
-        kind: 'applied',
+        kind: 'applied' as const,
         applied: increments.map((increment, index) => ({
           ...increment,
-          counts: countsFromValues(
-            appliedResult.slice(quotaEnd + index * 5, quotaEnd + (index + 1) * 5),
-          ),
+          counts: data.applied[index].counts,
         })),
-        quota,
+        quota: data.quota,
       };
     });
+  }
+
+  private validateQuotaDenial(
+    result: Extract<ApplauseWriteResultData, { kind: 'quota-rate-limited' }>,
+  ): void {
+    const accountExhausted = result.quota.appliedDelta >= APPLAUSE_DAILY_QUOTA_THRESHOLD;
+    const characterExhausted = result.quota.characters.some(
+      ({ appliedDelta }) => appliedDelta >= APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+    );
+    if (!accountExhausted && !characterExhausted) throw new ApplauseStorageError();
   }
 }

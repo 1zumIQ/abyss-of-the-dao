@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import type { CharacterRecord, RealmTier } from '@daoyuan/catalog/character/domain';
+import type { RealmTier } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   orderGalleryCharacters,
   type GalleryOrderingOptions,
@@ -10,21 +11,20 @@ function character(
   id: number,
   name: string,
   realmTier: RealmTier = '金丹期',
-  overrides: Partial<CharacterRecord> = {},
-): CharacterRecord {
+  overrides: Partial<GalleryCharacter> = {},
+): GalleryCharacter {
   return {
     id,
     name,
     aliases: [],
-    enabled: true,
-    sourceComment: '',
     affiliation: '散修',
     gender: '女',
     world: '玄天界',
     realm: realmTier,
     realmTier,
-    rawText: name,
     image: '',
+    cardSummary: '',
+    searchText: name,
     ...overrides,
   };
 }
@@ -139,7 +139,7 @@ describe('gallery ranked ordering', () => {
       character(2, '宗门甲', '元婴期'),
       character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
       character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
-      character(5, '正文人物', '凡人', { rawText: '曾加入宗门' }),
+      character(5, '正文人物', '凡人', { searchText: '正文人物 曾加入宗门' }),
       character(6, '低境界', '炼气期', { affiliation: '宗门' }),
     ];
     const counts = new Map([[1, 10], [2, 20], [3, 30], [4, 30], [5, 10_000], [6, 30]]);

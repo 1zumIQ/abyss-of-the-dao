@@ -22,7 +22,8 @@
     "./toggle": "./src/components/toggle.tsx",
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./cn": "./src/lib/cn.ts",
-    "./tokens.css": "./src/styles/tokens.css"
+    "./tokens.css": "./src/styles/tokens.css",
+    "./dialog.css": "./src/styles/dialog.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

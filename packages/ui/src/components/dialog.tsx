@@ -17,7 +17,7 @@ function DialogOverlay({
   className,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return <DialogPrimitive.Overlay className={cn('c-auth-dialog__overlay', className)} {...props} />;
+  return <DialogPrimitive.Overlay className={cn('c-dialog__overlay', className)} {...props} />;
 }
 
 function DialogContent({
@@ -35,10 +35,10 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay onPointerDown={onBackdropClick} />
-      <DialogPrimitive.Content className={cn('c-auth-dialog__content', className)} {...props}>
+      <DialogPrimitive.Content className={cn('c-dialog__content', className)} {...props}>
         {children}
         {showCloseButton ? (
-          <DialogPrimitive.Close className="c-auth-dialog__close" aria-label={closeLabel}>
+          <DialogPrimitive.Close className="c-dialog__close" aria-label={closeLabel}>
             <X aria-hidden="true" />
           </DialogPrimitive.Close>
         ) : null}
@@ -51,7 +51,7 @@ function DialogTitle({
   className,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title className={cn('c-auth-dialog__title', className)} {...props} />;
+  return <DialogPrimitive.Title className={cn('c-dialog__title', className)} {...props} />;
 }
 
 function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) {

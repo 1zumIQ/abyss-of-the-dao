@@ -17,9 +17,17 @@ import {
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-  isAuthResultChannelMessage,
-  isPendingAuthRedirect,
-  isAuthSessionResponse,
+  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  LEGACY_AUTH_RESULT_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
+  decodeAuthResultChannelMessage,
+  decodeAuthSessionBroadcast,
+  decodeAuthSessionResponse,
+  decodePendingAuthRedirect,
+  encodeAuthSessionBroadcast,
+  encodeEmbedBootstrapRequest,
+  encodePendingAuthRedirect,
   resolveAuthResultMessage,
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
@@ -104,6 +112,14 @@ const EMBED_AUTH_RESULT_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
 const EMBED_AUTH_RESULT_CLOSE_GRACE_MS = 8 * 1_000;
 const EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS = 500;
 const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
+const AUTH_RESULT_STORAGE_KEYS = [
+  AUTH_SESSION_STORAGE_RESULT_KEY,
+  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
+] as const;
+const AUTH_PENDING_REDIRECT_STORAGE_KEYS = [
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
+] as const;
 
 const AuthContext = createContext<AuthContextValue>({
   status: 'unknown',
@@ -187,21 +203,28 @@ function authErrorMessage(
 
 function storePendingRedirect(pending: PendingAuthRedirect): void {
   try {
-    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify(pending));
+    window.sessionStorage.setItem(
+      AUTH_PENDING_REDIRECT_STORAGE_KEY,
+      JSON.stringify(encodePendingAuthRedirect(pending)),
+    );
+    window.sessionStorage.removeItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY);
   } catch {
     // The validated server state still handles the normal redirect flow.
   }
 }
 
 function readPendingRedirect(): PendingAuthRedirect | undefined {
-  try {
-    const raw = window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
-    if (!raw) return undefined;
-    const value: unknown = JSON.parse(raw);
-    return isPendingAuthRedirect(value) ? value : undefined;
-  } catch {
-    return undefined;
+  for (const storageKey of AUTH_PENDING_REDIRECT_STORAGE_KEYS) {
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) continue;
+      const decoded = decodePendingAuthRedirect(JSON.parse(raw) as unknown);
+      if (decoded) return decoded;
+    } catch {
+      // A corrupt current record must not hide a readable legacy record.
+    }
   }
+  return undefined;
 }
 
 export function AuthProvider({
@@ -220,7 +243,6 @@ export function AuthProvider({
   const sessionRef = useRef<typeof session>(undefined);
   const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
   const authAttemptRef = useRef<AuthAttempt | null>(null);
-  const authResultChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const sessionRequestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const hasStorageAccessRef = useRef(false);
@@ -269,11 +291,12 @@ export function AuthProvider({
     }).then(async (response) => {
       const value: unknown = await response.json().catch(() => null);
       if (sessionRequestGeneration !== sessionRequestGenerationRef.current) return sessionRef.current;
-      if (!response.ok || !isAuthSessionResponse(value)) {
+      const decoded = decodeAuthSessionResponse(value);
+      if (!response.ok || !decoded) {
         setStatus('error');
         return undefined;
       }
-      return applySession(value);
+      return applySession(decoded);
     }).catch(() => {
       if (sessionRequestGeneration === sessionRequestGenerationRef.current) setStatus('error');
       return undefined;
@@ -296,7 +319,7 @@ export function AuthProvider({
 
   const broadcastSessionChange = useCallback(() => {
     try {
-      authChannelRef.current?.postMessage({ schemaVersion: 1, type: 'session-changed' });
+      authChannelRef.current?.postMessage(encodeAuthSessionBroadcast());
     } catch {
       // Other tabs will lazily re-check if BroadcastChannel is unavailable.
     }
@@ -308,7 +331,7 @@ export function AuthProvider({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ grant }),
+        body: JSON.stringify(encodeEmbedBootstrapRequest({ grant })),
       });
       return response.status === 204;
     } catch {
@@ -669,16 +692,27 @@ export function AuthProvider({
     window.addEventListener('message', onMessage);
 
     try {
-      const raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
-      if (raw) {
-        window.sessionStorage.removeItem(AUTH_SESSION_STORAGE_RESULT_KEY);
-        const pending = readPendingRedirect();
-        window.sessionStorage.removeItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
-        const value: unknown = JSON.parse(raw);
-        const result = resolveAuthResultMessage(value, pending?.surface);
-        if (result) {
-          restoreTimer = window.setTimeout(() => void finishAuthResult(result), 0);
+      const pending = readPendingRedirect();
+      const storedResults = AUTH_RESULT_STORAGE_KEYS.flatMap((storageKey) => {
+        const raw = window.sessionStorage.getItem(storageKey);
+        if (!raw) return [];
+        try {
+          const value: unknown = JSON.parse(raw);
+          const result = resolveAuthResultMessage(value, pending?.surface);
+          return result ? [result] : [];
+        } catch {
+          return [];
         }
+      });
+      if (storedResults.length > 0) {
+        for (const storageKey of AUTH_RESULT_STORAGE_KEYS) {
+          window.sessionStorage.removeItem(storageKey);
+        }
+        for (const storageKey of AUTH_PENDING_REDIRECT_STORAGE_KEYS) {
+          window.sessionStorage.removeItem(storageKey);
+        }
+        const [result] = storedResults;
+        if (result) restoreTimer = window.setTimeout(() => void finishAuthResult(result), 0);
       }
     } catch {
       // Current-tab OAuth still leaves the HttpOnly session available to a later check.
@@ -690,52 +724,66 @@ export function AuthProvider({
   }, [finishAuthResult, settleAuthAttempt]);
 
   useEffect(() => {
-    let channel: BroadcastChannel;
-    try {
-      channel = new BroadcastChannel(AUTH_RESULT_CHANNEL_NAME);
-      authResultChannelRef.current = channel;
-    } catch {
-      authResultChannelRef.current = undefined;
-      return undefined;
-    }
-
     const onChannelMessage = (event: MessageEvent) => {
       const attempt = authAttemptRef.current;
-      const value: unknown = event.data;
+      const value = decodeAuthResultChannelMessage(event.data);
       if (
         !attempt
         || !isPendingAuthAttempt(authAttemptRef.current, attempt)
-        || !isAuthResultChannelMessage(value)
+        || !value
       ) return;
       if (value.requestId !== attempt.requestId) return;
       const result = resolveAuthResultMessage(value.message, attempt.surface);
       if (!result) return;
       settleAuthAttempt(attempt, result);
     };
-    channel.addEventListener('message', onChannelMessage);
+
+    const channels: BroadcastChannel[] = [];
+    for (const channelName of [AUTH_RESULT_CHANNEL_NAME, LEGACY_AUTH_RESULT_CHANNEL_NAME]) {
+      try {
+        const channel = new BroadcastChannel(channelName);
+        channel.addEventListener('message', onChannelMessage);
+        channels.push(channel);
+      } catch {
+        // The other transport can still deliver the callback result.
+      }
+    }
+    if (channels.length === 0) return undefined;
     return () => {
-      if (authResultChannelRef.current === channel) authResultChannelRef.current = undefined;
-      channel.removeEventListener('message', onChannelMessage);
-      channel.close();
+      for (const channel of channels) {
+        channel.removeEventListener('message', onChannelMessage);
+        channel.close();
+      }
     };
-  }, [finishAuthResult, settleAuthAttempt]);
+  }, [settleAuthAttempt]);
 
   useEffect(() => {
-    try {
-      const channel = new BroadcastChannel(AUTH_SESSION_CHANNEL_NAME);
-      authChannelRef.current = channel;
-      channel.addEventListener('message', (event) => {
-        const value = event.data as { schemaVersion?: unknown; type?: unknown };
-        if (value?.schemaVersion !== 1 || value.type !== 'session-changed') return;
-        void reloadSession();
-      });
-      return () => {
-        authChannelRef.current = undefined;
-        channel.close();
-      };
-    } catch {
-      return undefined;
+    const onChannelMessage = (event: MessageEvent) => {
+      if (!decodeAuthSessionBroadcast(event.data)) return;
+      void reloadSession();
+    };
+    const channels: BroadcastChannel[] = [];
+    for (const channelName of [AUTH_SESSION_CHANNEL_NAME, LEGACY_AUTH_SESSION_CHANNEL_NAME]) {
+      try {
+        const channel = new BroadcastChannel(channelName);
+        channel.addEventListener('message', onChannelMessage);
+        channels.push(channel);
+        if (channelName === AUTH_SESSION_CHANNEL_NAME) authChannelRef.current = channel;
+      } catch {
+        // Cross-tab refresh remains best-effort when BroadcastChannel is unavailable.
+      }
     }
+    if (channels.length === 0) return undefined;
+    return () => {
+      const currentChannel = authChannelRef.current;
+      if (currentChannel && channels.includes(currentChannel)) {
+        authChannelRef.current = undefined;
+      }
+      for (const channel of channels) {
+        channel.removeEventListener('message', onChannelMessage);
+        channel.close();
+      }
+    };
   }, [reloadSession]);
 
   const expireSession = useCallback(() => {
@@ -767,7 +815,9 @@ export function AuthProvider({
               session,
               error: settingsError,
               onLogin: () => startDiscordLogin('settings'),
-              onLogout: logout,
+              onLogout: () => {
+                void logout();
+              },
             },
           } : {})}
           prompt={{

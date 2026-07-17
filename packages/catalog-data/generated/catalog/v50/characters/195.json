@@ -1,38 +1,40 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v50",
-  "character": {
-    "id": 195,
-    "name": "苏清禾",
-    "aliases": [
-      "清心灵体",
-      "玉灵宫大师姐"
-    ],
-    "enabled": true,
-    "sourceComment": "详细人物:苏清禾",
-    "affiliation": "玉灵宫",
-    "affiliations": [
-      "玉灵宫"
-    ],
-    "gender": "女",
-    "world": "仙界",
-    "realm": "真仙后期",
-    "realmTier": "真仙境",
-    "rawText": "**姓名**：苏清禾\n**身份**：玉灵宫大师姐\n**境界**：真仙后期\n**种族**：人族\n**外貌**：身高166cm，C罩杯温婉娴静；清浅杏色眼瞳柔和安定，墨黑顺滑长发松挽素雅道髻，鬓边垂两缕软发。着素色浅蓝道袍。\n**能力**：清心灵体，可稳定弟子道心，擅长疗伤与阵法护持；本命法器清宁玉簪，能布护心阵。\n**性格**：温柔靠谱、大师姐范，是顾长枫座下大弟子、宗门定心丸，对迷糊的林若悠格外照顾。\n**事迹**：遇事总能冷静兜底。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.portrait.f02427.webp",
-    "imageSize": {
-      "width": 1536,
-      "height": 1024
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.thumb.c3028e.webp",
-    "imageThumbSize": {
-      "width": 1152,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.og.b5b971.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 341
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v50",
+    "character": {
+      "id": 195,
+      "name": "苏清禾",
+      "aliases": [
+        "清心灵体",
+        "玉灵宫大师姐"
+      ],
+      "enabled": true,
+      "sourceComment": "详细人物:苏清禾",
+      "affiliation": "玉灵宫",
+      "affiliations": [
+        "玉灵宫"
+      ],
+      "gender": "女",
+      "world": "仙界",
+      "realm": "真仙后期",
+      "realmTier": "真仙境",
+      "rawText": "**姓名**：苏清禾\n**身份**：玉灵宫大师姐\n**境界**：真仙后期\n**种族**：人族\n**外貌**：身高166cm，C罩杯温婉娴静；清浅杏色眼瞳柔和安定，墨黑顺滑长发松挽素雅道髻，鬓边垂两缕软发。着素色浅蓝道袍。\n**能力**：清心灵体，可稳定弟子道心，擅长疗伤与阵法护持；本命法器清宁玉簪，能布护心阵。\n**性格**：温柔靠谱、大师姐范，是顾长枫座下大弟子、宗门定心丸，对迷糊的林若悠格外照顾。\n**事迹**：遇事总能冷静兜底。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.portrait.f02427.webp",
+      "imageSize": {
+        "width": 1536,
+        "height": 1024
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.og.b5b971.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 341
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E6%B8%85%E7%A6%BE.thumb.c3028e.webp",
+      "imageThumbSize": {
+        "width": 1152,
+        "height": 768
+      }
     }
   }
 }

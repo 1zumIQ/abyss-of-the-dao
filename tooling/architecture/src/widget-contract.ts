@@ -3,6 +3,10 @@ import path from 'node:path';
 import ts from 'typescript';
 import { SCRIPT_CHANNELS, type ScriptReleaseManifest } from '../../../apps/scripts/tooling/build-script-assets';
 import {
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  decodeScriptReleaseManifest,
+} from '../../../apps/scripts/tooling/script-release-manifest';
+import {
   isApplauseEmbedMessage,
   isApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
@@ -11,10 +15,14 @@ import {
   type PublishedVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  TERM_INDEX_SCHEMA_VERSION,
+  decodeTermIndex,
+} from '@daoyuan/catalog/terms/index';
+import {
   isDaoyuanEmbedMessage,
   isIframeToParentEmbedMessage,
   isParentToIframeEmbedMessage,
-} from '@/modules/catalog/modal/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol';
 import {
   compareCodeUnits,
   listFiles,
@@ -40,7 +48,7 @@ const SOURCE_PATHS = [
   'apps/scripts/src/modules/catalog/applause/widget/entrypoint/index.ts',
   'apps/scripts/src/modules/catalog/terms/widget/entrypoint/runtime.ts',
   'apps/scripts/src/modules/catalog/terms/widget/highlighting/highlight-dom-attributes.ts',
-  'apps/wiki/src/modules/catalog/modal/embed/protocol/embed-messages.ts',
+  'packages/catalog/src/embed/protocol/embed-messages.ts',
   'packages/catalog/src/applause/protocol/applause-embed-messages.ts',
   'apps/scripts/src/modules/catalog/applause/widget/runtime/index.ts',
   'apps/scripts/src/modules/catalog/terms/widget/highlighting/scan-rules.ts',
@@ -178,8 +186,8 @@ export function extractWidgetContractBaseline(
       version: requireConstant(embed, 'DAOYUAN_EMBED_MESSAGE_VERSION'),
       iframeToParentTypes: messageTypes(embed, 'IframeToParentEmbedMessage', ['MessageBase']),
       parentToIframeTypes: messageTypes(embed, 'ParentToIframeEmbedMessage', ['MessageBase']),
-      iframeToParentSchema: requireTypeSchema(embed, 'IframeToParentEmbedMessage'),
-      parentToIframeSchema: requireTypeSchema(embed, 'ParentToIframeEmbedMessage'),
+      iframeToParentSchema: requireTypeSchema(embed, 'IframeToParentEmbedMessageEnvelope'),
+      parentToIframeSchema: requireTypeSchema(embed, 'ParentToIframeEmbedMessageEnvelope'),
     },
     {
       id: 'applause-embed',
@@ -189,7 +197,7 @@ export function extractWidgetContractBaseline(
       hostTypes: messageTypes(applause, 'ApplauseHostMessage', ['MessageEnvelope', 'OwnerEnvelope']),
       embedTypes: messageTypes(applause, 'ApplauseEmbedMessage', ['MessageEnvelope', 'OwnerEnvelope']),
       hostSchema: requirePolicyBoundApplauseHostSchema(applause),
-      embedSchema: requireTypeSchema(applause, 'ApplauseEmbedMessage'),
+      embedSchema: requireTypeSchema(applause, 'ApplauseEmbedMessageEnvelope'),
     },
   ];
 
@@ -208,7 +216,7 @@ export function extractWidgetContractBaseline(
       supportedChannels: [...SCRIPT_CHANNELS],
       generatedFiles: actualFiles,
       manifest: {
-        schemaVersion: generatedManifest.schemaVersion,
+        schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
         channel: generatedManifest.channel,
         sourceVersion: generatedManifest.sourceVersion,
         assetOrigin: generatedManifest.assetOrigin,
@@ -374,7 +382,7 @@ function requireTypeSchema(source: ParsedSource, aliasName: string): JsonValue {
 }
 
 function requirePolicyBoundApplauseHostSchema(source: ParsedSource): JsonValue {
-  const schema = requireTypeSchema(source, 'ApplauseHostMessage');
+  const schema = requireTypeSchema(source, 'ApplauseHostMessageEnvelope');
   let boundTargets = 0;
 
   const bindPublishedVersion = (value: JsonValue): JsonValue => {
@@ -784,18 +792,25 @@ function extractTermIndexContracts(channelRoot: string): JsonValue[] {
     .filter((pathname) => path.extname(pathname) === '.json')
     .map((pathname) => {
       const value = readJsonFile(pathname);
-      if (!isRecord(value) || !Array.isArray(value.records)) {
+      let decoded: ReturnType<typeof decodeTermIndex>;
+      try {
+        decoded = decodeTermIndex(value);
+      } catch (error) {
+        throw new Error(
+          `Generated widget term index is invalid: ${slashPath(path.relative(channelRoot, pathname))}.`,
+          { cause: error },
+        );
+      }
+      if (!isRecord(value) || value.schemaVersion !== TERM_INDEX_SCHEMA_VERSION) {
         throw new Error(`Generated widget term index is invalid: ${slashPath(path.relative(channelRoot, pathname))}.`);
       }
-      if (typeof value.schemaVersion !== 'number' || typeof value.sourceVersion !== 'string') {
-        throw new Error(`Generated widget term index is missing its stable version fields: ${slashPath(path.relative(channelRoot, pathname))}.`);
-      }
+      const data = decoded.data;
       const normalized = normalizeGeneratedWidgetValue(value);
       return toJsonValue({
         file: slashPath(path.relative(channelRoot, pathname)),
-        schemaVersion: value.schemaVersion,
-        sourceVersion: value.sourceVersion,
-        recordCount: value.records.length,
+        schemaVersion: decoded.schemaVersion,
+        sourceVersion: data.sourceVersion,
+        recordCount: data.records.length,
         sha256: sha256(stableJson(normalized)),
       });
     })
@@ -821,10 +836,20 @@ function readGeneratedWidgetManifest(widgetBuild: WidgetArtifactBuild): ScriptRe
     throw new Error('Temporary widget build did not emit manifest.json.');
   }
   const persistedManifest = readJsonFile(pathname);
-  if (stableJson(persistedManifest) !== stableJson(widgetBuild.manifest)) {
+  let decoded: ReturnType<typeof decodeScriptReleaseManifest>;
+  try {
+    decoded = decodeScriptReleaseManifest(persistedManifest);
+  } catch (error) {
+    throw new Error('Generated widget manifest is invalid.', { cause: error });
+  }
+  if (
+    !isRecord(persistedManifest)
+    || persistedManifest.schemaVersion !== SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION
+    || stableJson(decoded.data) !== stableJson(widgetBuild.manifest)
+  ) {
     throw new Error('Generated widget manifest does not match the build result.');
   }
-  return persistedManifest as ScriptReleaseManifest;
+  return decoded.data;
 }
 
 type GeneratedWidgetProtocolContract = {

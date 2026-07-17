@@ -12,8 +12,14 @@ import {
   APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_QUOTA_POLICY,
   APPLAUSE_SCHEMA_VERSION,
+  applauseHttpResponseSchema,
+  encodeApplauseErrorResponse,
   type ApplauseErrorCode,
   type ApplauseErrorResponse,
+  type EncodedApplausePostResponse,
+  type EncodedApplauseRankingResponse,
+  type EncodedApplauseWeeklyResponse,
+  type EncodedApplauseErrorResponse,
 } from '@daoyuan/catalog/applause/protocol';
 import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/application';
 
@@ -138,17 +144,21 @@ const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
 };
 
 function bodyResponse(
-  body: unknown,
+  body: EncodedApplauseRankingResponse
+    | EncodedApplauseWeeklyResponse
+    | EncodedApplausePostResponse
+    | EncodedApplauseErrorResponse,
   init: ResponseInit,
   head: boolean,
 ): Response {
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  return new Response(head ? null : JSON.stringify(body), { ...init, headers });
+  const encoded = applauseHttpResponseSchema.parse(body);
+  return new Response(head ? null : JSON.stringify(encoded), { ...init, headers });
 }
 
 export function applauseSuccessResponse(
-  body: unknown,
+  body: EncodedApplauseRankingResponse | EncodedApplauseWeeklyResponse,
   head: boolean,
   cachePolicy: ApplauseSuccessCachePolicy,
   cacheTag: string,
@@ -169,7 +179,7 @@ export function applauseSuccessResponse(
 }
 
 export function applausePostSuccessResponse(
-  body: unknown,
+  body: EncodedApplausePostResponse,
   quota: ApplauseQuotaSnapshot,
 ): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store' });
@@ -215,5 +225,9 @@ export function applauseErrorResponse(options: {
   }
   if (options.allow) headers.set('Allow', options.allow);
   if (options.quota) setQuotaHeaders(headers, options.quota);
-  return bodyResponse(body, { status: options.status, headers }, options.head ?? false);
+  return bodyResponse(
+    encodeApplauseErrorResponse(body),
+    { status: options.status, headers },
+    options.head ?? false,
+  );
 }

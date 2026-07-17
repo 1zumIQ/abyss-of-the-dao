@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { FortuneData, FortuneRecord } from '@daoyuan/catalog/fortune/domain';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
+import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
 import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
 
-const mockSampleData: FortuneData = {
-  schemaVersion: 1,
+const mockSampleData: DatasetFortuneIndex = {
   sourceVersion: 'v52',
   generatedAt: '2026-07-03T00:00:00.000Z',
   stats: {
@@ -74,6 +75,17 @@ async function renderFortunePage() {
 }
 
 describe('FortuneGallery', () => {
+  it('renders server-provided data in the initial HTML', () => {
+    const markup = renderToStaticMarkup(
+      <FortunePageProvider version="v52" initialData={mockSampleData}>
+        <FortuneGallery searchFortunes={searchFortunes} />
+      </FortunePageProvider>,
+    );
+
+    expect(markup).toContain('机缘');
+    expect(markup).not.toContain('aria-busy="true"');
+  });
+
   it('renders a searchable fortune grid with category headers', async () => {
     await renderFortunePage();
 

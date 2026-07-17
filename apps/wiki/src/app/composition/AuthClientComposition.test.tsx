@@ -12,6 +12,11 @@ import {
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
+  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  LEGACY_AUTH_POPUP_MESSAGE_TYPE,
+  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
+  encodeAuthResultChannelMessage,
+  encodeEmbedBootstrapRequest,
 } from '@/modules/auth/contracts';
 import { AuthClientComposition } from './AuthClientComposition';
 
@@ -212,11 +217,13 @@ describe('AuthProvider', () => {
     });
   });
 
-  it('opens the Gallery settings container lazily and shows the frozen disclosure', async () => {
+  it('keeps anonymous page loads passive until settings request the session', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     renderProvider();
+    expect(fetchMock).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
 
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
@@ -471,19 +478,15 @@ describe('AuthProvider', () => {
       const authUrl = new URL((window.open as jest.Mock).mock.calls[0][0] as string);
       const requestId = authUrl.searchParams.get('requestId');
       expect(requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/u);
+      if (!requestId) throw new Error('Expected an auth request id');
 
       await act(async () => {
-        channel.emitResult({
-          schemaVersion: 1,
-          type: 'auth-result',
-          requestId,
-          message: {
-            type: AUTH_POPUP_MESSAGE_TYPE,
-            ok: true,
-            surface: 'embed',
-            grant: 'g'.repeat(32),
-          },
-        });
+        channel.emitResult(encodeAuthResultChannelMessage(requestId, {
+          type: AUTH_POPUP_MESSAGE_TYPE,
+          ok: true,
+          surface: 'embed',
+          grant: 'g'.repeat(32),
+        }));
         await Promise.resolve();
       });
 
@@ -492,7 +495,7 @@ describe('AuthProvider', () => {
       });
       expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ grant: 'g'.repeat(32) }),
+        body: JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'g'.repeat(32) })),
       }));
       expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
     } finally {
@@ -664,20 +667,22 @@ describe('AuthProvider', () => {
     });
 
     const toast = await screen.findByText('没能连接 Discord，请再试一次');
-    expect(toast).toHaveAttribute('role', 'status');
+    expect(toast).toHaveAttribute('role', 'alert');
     expect(toast).toHaveAttribute('data-tone', 'error');
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
     });
   });
 
-  it('restores an unrecoverable redirect callback on the original surface', async () => {
-    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
+  it('falls back to legacy redirect storage when current records are corrupt', async () => {
+    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, '{');
+    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, '{');
+    window.sessionStorage.setItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
       surface: 'settings',
       returnTo: '/v52',
     }));
-    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
-      type: AUTH_POPUP_MESSAGE_TYPE,
+    window.sessionStorage.setItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
+      type: LEGACY_AUTH_POPUP_MESSAGE_TYPE,
       ok: false,
       error: 'failed',
     }));
@@ -688,6 +693,8 @@ describe('AuthProvider', () => {
     expect(toast).toHaveAttribute('data-tone', 'error');
     expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
   });
 
   it('activates the real applause store before loading the settings quota', async () => {
@@ -790,7 +797,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
 
-    const backdrop = document.querySelector<HTMLElement>('.c-auth-dialog__overlay');
+    const backdrop = document.querySelector<HTMLElement>('.c-dialog__overlay');
     expect(backdrop).not.toBeNull();
     await userEvent.click(backdrop!);
 

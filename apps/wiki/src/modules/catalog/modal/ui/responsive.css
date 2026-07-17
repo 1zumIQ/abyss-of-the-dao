@@ -3,13 +3,14 @@
     flex-direction: column;
     --modal-mobile-modal-border-width: 0.125rem;
     --modal-mobile-media-border-width: 0.0625rem;
-    --modal-mobile-summary-window-height: 12.5rem;
-    --modal-mobile-content-padding: 0.9375rem;
+    --modal-mobile-summary-window-height: 13rem;
+    --modal-mobile-content-padding-block: 0.75rem;
+    --modal-mobile-content-padding-inline: 0.625rem;
     --modal-mobile-content-gap: 0.75rem;
     --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-action-size: 1.875rem;
     /* Keep header track / chips / action buttons on one shared vertical band. */
-    --modal-content-padding: var(--modal-mobile-content-padding);
+    --modal-content-padding: var(--modal-mobile-content-padding-inline);
     --modal-header-control-size: var(--modal-mobile-action-size);
     --modal-header-control-icon-size: 1rem;
     --modal-header-track-height: var(--modal-mobile-action-size);
@@ -17,13 +18,14 @@
     --modal-header-inline-gap: 0.5rem;
     --modal-header-block-nudge: 0;
     --modal-header-controls-offset: 0.625rem;
-    --modal-header-controls-inline-offset: var(--modal-mobile-content-padding);
+    --modal-header-controls-inline-offset: var(--modal-mobile-content-padding-inline);
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
     --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
     --modal-mobile-width: var(--modal-mobile-width-max);
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
-    --modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));
+    --modal-mobile-media-height-cap: calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width));
+    --modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
@@ -38,8 +40,8 @@
       width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .c-character-modal:has(.c-info-grid__alias--has-toggle) {
-    --modal-mobile-summary-window-height: 13.5rem;
+  .c-character-modal:has(.c-collapsible-text[data-overflowing="true"]) {
+    --modal-mobile-summary-window-height: 14rem;
   }
 
   .c-character-modal__title-stack {
@@ -186,7 +188,7 @@
     min-height: var(--modal-header-chip-height);
     max-height: var(--modal-header-chip-height);
     padding: 0 0.25rem;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
   }
 
   .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag svg,
@@ -197,12 +199,20 @@
 
   .c-loading-skeleton--modal-title {
     width: min(9rem, 48vw);
-    height: 1.25rem;
   }
 
   .c-loading-skeleton--version-tag {
     width: 2.75rem;
     height: var(--modal-header-chip-height);
+  }
+
+  .c-info-grid--loading .c-loading-skeleton--info-label {
+    height: calc(0.72rem * 1.2);
+  }
+
+  .c-info-grid--loading .c-loading-skeleton--info-value {
+    height: 0.96rem;
+    margin-top: 0.0625rem;
   }
 
   .c-character-modal--state {
@@ -295,8 +305,7 @@
   }
 
   .c-character-modal__content {
-    padding: var(--modal-mobile-content-padding);
-    padding-bottom: 0.625rem;
+    padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);
     gap: var(--modal-mobile-content-gap);
     transition: padding-bottom 0.78s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -334,7 +343,7 @@
   }
 
   .c-character-modal.is-collapsed .c-character-modal__content {
-    padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + 0.9375rem);
+    padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + var(--modal-mobile-content-padding-block));
   }
 
   .c-character-modal .c-character-modal__markdown-section {
@@ -390,11 +399,6 @@
     cursor: default;
   }
 
-  .c-character-modal__mobile-scroll-arrow-container:hover {
-    transform: scale(1.08);
-    opacity: 0.8;
-  }
-
   .c-character-modal__mobile-scroll-arrow-container:active {
     transform: scale(0.94);
     animation: none;
@@ -405,16 +409,16 @@
     height: 1.25rem;
   }
 
-  .c-info-grid {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4375rem;
   }
 
-  .c-info-grid__alias {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid__alias {
     grid-column: span 2;
   }
 
-  .c-info-grid__gender {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid__gender {
     display: block;
   }
 
@@ -422,17 +426,17 @@
     display: none; /* Gender moves into info grid on mobile. */
   }
 
-  .c-info-grid div {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid div {
     min-height: 2.375rem;
     padding: 0.3125rem 0.5rem;
   }
 
-  .c-info-grid dt {
-    font-size: 0.68rem;
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid dt {
+    font-size: 0.72rem;
     line-height: 1.2;
   }
 
-  .c-info-grid dd {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid dd {
     margin-top: 0.0625rem;
     font-size: 0.8rem;
     line-height: 1.2;
@@ -488,5 +492,25 @@
 @media (max-width: 26.25rem) {
   .c-character-modal__content .c-info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 45rem) and (hover: hover) and (pointer: fine) {
+  .c-character-modal__mobile-scroll-arrow-container:hover {
+    transform: scale(1.08);
+    opacity: 0.8;
+  }
+}
+
+@media (max-width: 45rem) and (prefers-reduced-motion: reduce) {
+  .c-character-modal__media,
+  .c-character-modal__content,
+  .c-character-modal__markdown-section {
+    transition: none;
+  }
+
+  .c-character-modal__mobile-scroll-arrow-container {
+    animation: none;
+    transition: none;
   }
 }

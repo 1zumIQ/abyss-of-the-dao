@@ -18,6 +18,12 @@ const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8
 const catalogDataPackageJson = JSON.parse(
   readFileSync(resolve(root, 'packages/catalog-data/package.json'), 'utf8'),
 ) as PackageJson;
+const catalogPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/catalog/package.json'), 'utf8'),
+) as PackageJson;
+const schemaPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/schema/package.json'), 'utf8'),
+) as PackageJson;
 const wikiPackageJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/package.json'), 'utf8'),
 ) as PackageJson;
@@ -61,6 +67,26 @@ describe('monorepo package scripts', () => {
     expect(turboConfig.tasks?.['dev:vercel']).toMatchObject({ cache: false, persistent: true });
   });
 
+  it('safely rotates every zone Next dev cache before a clean restart', () => {
+    const devClean = packageJson.scripts?.['dev:clean'] ?? '';
+    expect(devClean).toContain('pnpm kill 3000');
+    expect(devClean).toContain('pnpm kill 3001');
+    expect(devClean).toContain('pnpm kill 3002');
+    expect(devClean).toContain('tsx tooling/dev/rotate-next-dev-cache.ts');
+    expect(devClean).toContain('pnpm dev');
+    expect(devClean).not.toContain('rm -rf');
+
+    const rotator = readFileSync(resolve(root, 'tooling/dev/rotate-next-dev-cache.ts'), 'utf8');
+    for (const appName of ['wiki', 'workshop', 'scripts']) {
+      expect(rotator).toContain(`'${appName}'`);
+    }
+    expect(rotator).toContain("join(repositoryRoot, 'apps', appName, '.next', 'dev')");
+    expect(rotator).toContain("const ARCHIVE_ROOT = '/tmp'");
+    expect(rotator).toContain(
+      'join(ARCHIVE_ROOT, `daoyuan-${appName}-next-dev-${timestamp}`)',
+    );
+  });
+
   it('models build and development environment inputs in Turbo strict mode', () => {
     const requiredEnvironment = [
       'DAOYUAN_ENABLE_AGENT_FRIENDLY',
@@ -78,8 +104,27 @@ describe('monorepo package scripts', () => {
       'VERCEL_URL',
       'WORKSHOP_ZONE_ORIGIN',
     ];
+    const runtimeOnlyEnvironment = [
+      'APPLAUSE_ALLOWED_ORIGINS',
+      'APPLAUSE_IP_HMAC_SECRET',
+      'BLOB_STORE_ID',
+      'BLOB_WEBHOOK_PUBLIC_KEY',
+      'DAOYUAN_AUTH_ORIGIN',
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_DISCORD_CLIENT_ID',
+      'DAOYUAN_DISCORD_CLIENT_SECRET',
+      'KV_REST_API_READ_ONLY_TOKEN',
+      'KV_REST_API_TOKEN',
+      'KV_REST_API_URL',
+      'KV_URL',
+      'OG_FONT_CDN_BASE_URL',
+      'REDIS_URL',
+    ];
 
     expect(turboConfig.tasks?.build?.env).toEqual(expect.arrayContaining(requiredEnvironment));
+    expect(turboConfig.tasks?.build?.passThroughEnv).toEqual(
+      expect.arrayContaining(runtimeOnlyEnvironment),
+    );
     expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
       'NEXT_PUBLIC_CANONICAL_ORIGIN',
       'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
@@ -96,15 +141,32 @@ describe('monorepo package scripts', () => {
     }
   });
 
-  it('caches generated Scripts assets and always reruns the whole-repo boundary gate', () => {
+  it('caches generated Scripts assets and keeps commit checks aligned with every boundary gate', () => {
     expect(turboConfig.tasks?.build?.outputs).toContain('public/scripts/*/latest/**');
     expect(turboConfig.tasks?.['build:script']?.outputs).toContain(
       'public/scripts/*/latest/**',
     );
     expect(turboConfig.tasks?.['validate:module-boundaries']?.cache).toBe(false);
     expect(packageJson.scripts?.['check:affected']).toBe(
-      'turbo run typecheck lint test --affected && pnpm validate:module-boundaries',
+      'pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries',
     );
+    expect(packageJson.scripts?.['check:root']).toBe('pnpm typecheck:root && pnpm lint:root');
+    expect(readFileSync(resolve(root, '.husky/pre-commit'), 'utf8').trim()).toBe(
+      'pnpm check:affected',
+    );
+  });
+
+  it('typechecks tests separately when production configs exclude them', () => {
+    for (const workspacePackage of [
+      wikiPackageJson,
+      catalogPackageJson,
+      catalogDataPackageJson,
+      schemaPackageJson,
+    ]) {
+      expect(workspacePackage.scripts?.typecheck).toBe(
+        'tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit',
+      );
+    }
   });
 
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {

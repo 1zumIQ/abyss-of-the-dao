@@ -255,7 +255,7 @@ function findPackageMapMatch(
 function selectRuntimeTarget(target: PackageImportTarget): string | null {
   if (typeof target === 'string') return target;
   if (target === null) return null;
-  if (Array.isArray(target)) {
+  if (isPackageImportTargetArray(target)) {
     for (const candidate of target) {
       const selected = selectRuntimeTarget(candidate);
       if (selected) return selected;
@@ -268,6 +268,12 @@ function selectRuntimeTarget(target: PackageImportTarget): string | null {
     if (selected) return selected;
   }
   return null;
+}
+
+function isPackageImportTargetArray(
+  target: PackageImportTarget,
+): target is readonly PackageImportTarget[] {
+  return Array.isArray(target);
 }
 
 function fallbackResolve(

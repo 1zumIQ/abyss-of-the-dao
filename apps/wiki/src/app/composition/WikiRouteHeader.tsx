@@ -34,7 +34,11 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
             <NavigationMenuList className="gap-2">
               <NavigationMenuItem>
                 <NavigationMenuLink asChild>
-                  <IntentPrefetchLink href={versionPath(version) as import('next').Route} className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary">
+                  <IntentPrefetchLink
+                    href={versionPath(version) as import('next').Route}
+                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    style={section === 'character' ? { color: 'var(--gold-bright)' } : undefined}
+                  >
                     人物列表
                   </IntentPrefetchLink>
                 </NavigationMenuLink>

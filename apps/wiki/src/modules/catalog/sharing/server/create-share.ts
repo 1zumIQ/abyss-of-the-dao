@@ -58,7 +58,6 @@ export async function createShareLink(
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const id = createId();
     const storePayload: SharePayload = {
-      schemaVersion: 1,
       name: character.name,
       version,
       ...(rev ? { rev } : {}),

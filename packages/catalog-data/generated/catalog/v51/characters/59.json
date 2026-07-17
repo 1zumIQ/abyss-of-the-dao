@@ -1,42 +1,44 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v51",
-  "character": {
-    "id": 59,
-    "name": "秦无夜",
-    "aliases": [
-      "魔道散修",
-      "夜君",
-      "自创阿鼻道三刀",
-      "杀戮魔功",
-      "三刀斩肉身神魂因果",
-      "正魔两道凶名赫赫"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情：秦无夜",
-    "affiliation": "散修",
-    "affiliations": [
-      "散修"
-    ],
-    "gender": "男",
-    "world": "玄天界",
-    "realm": "合体初期",
-    "realmTier": "合体期",
-    "rawText": "## 角色信息\n  **名称:** 秦无夜\n  **职位:** 魔道散修 (夜君)\n  **境界:** 合体初期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位神情冷峻，沉默寡言的黑衣男子。腰间挂着一柄漆黑如墨的魔刀。\n    - 容貌普通，但一双眼睛充满了死寂与疯狂，被他盯上就如同被死神凝视。\n\n  ## 功法/能力\n  **主修功法:** 《阿鼻道三刀》 (自创) - 纯粹的杀戮魔功，一刀斩肉身，二刀斩神魂，三刀斩因果。每出一刀都会承受巨大的业力反噬。\n  **其他:** 战斗经验极其丰富，一生都在杀戮与被追杀中度过。\n\n  ## 事迹\n  - 他曾是一个凡人国度的将军，被奸人所害，满门抄斩。在刑场上，他顿悟杀戮之道，引魔气入体，屠尽一城，从此踏上魔路。\n  - 在正魔两道都有赫赫凶名，正道恨他滥杀无辜，魔道也怕他这个不守规矩的疯子。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.portrait.c28d75.webp",
-    "imageSize": {
-      "width": 1199,
-      "height": 1312
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.thumb.72fb56.webp",
-    "imageThumbSize": {
-      "width": 702,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.c3ab2d.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 560
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v51",
+    "character": {
+      "id": 59,
+      "name": "秦无夜",
+      "aliases": [
+        "魔道散修",
+        "夜君",
+        "自创阿鼻道三刀",
+        "杀戮魔功",
+        "三刀斩肉身神魂因果",
+        "正魔两道凶名赫赫"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：秦无夜",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体初期",
+      "realmTier": "合体期",
+      "rawText": "## 角色信息\n  **名称:** 秦无夜\n  **职位:** 魔道散修 (夜君)\n  **境界:** 合体初期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位神情冷峻，沉默寡言的黑衣男子。腰间挂着一柄漆黑如墨的魔刀。\n    - 容貌普通，但一双眼睛充满了死寂与疯狂，被他盯上就如同被死神凝视。\n\n  ## 功法/能力\n  **主修功法:** 《阿鼻道三刀》 (自创) - 纯粹的杀戮魔功，一刀斩肉身，二刀斩神魂，三刀斩因果。每出一刀都会承受巨大的业力反噬。\n  **其他:** 战斗经验极其丰富，一生都在杀戮与被追杀中度过。\n\n  ## 事迹\n  - 他曾是一个凡人国度的将军，被奸人所害，满门抄斩。在刑场上，他顿悟杀戮之道，引魔气入体，屠尽一城，从此踏上魔路。\n  - 在正魔两道都有赫赫凶名，正道恨他滥杀无辜，魔道也怕他这个不守规矩的疯子。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.portrait.c28d75.webp",
+      "imageSize": {
+        "width": 1199,
+        "height": 1312
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.c3ab2d.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 560
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%A7%A6%E6%97%A0%E5%A4%9C.thumb.72fb56.webp",
+      "imageThumbSize": {
+        "width": 702,
+        "height": 768
+      }
     }
   }
 }

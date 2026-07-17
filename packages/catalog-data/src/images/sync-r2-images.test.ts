@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it, jest } from '@jest/globals';
 import {
+  IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   buildImageAssetKey,
   buildImageAssetUrl,
   createImageAssetManifest,
   createVariantConfigFingerprint,
+  decodeImageAssetManifest,
+  decodeImageAssetManifestJson,
+  encodeImageAssetManifest,
   readImageAssetManifest,
   readSourceImageEntries,
   selectHashPrefix,
@@ -16,6 +20,7 @@ import {
   syncImageAssets,
   transformImageVariants,
   parseArgs,
+  writeImageAssetManifest,
   type SourceImageEntry,
 } from './sync-r2-images';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
@@ -30,6 +35,115 @@ async function makePng(width: number, height: number): Promise<Buffer> {
     },
   }).png().toBuffer();
 }
+
+function manifestVariantRecord(
+  name: string,
+  variant: 'portrait' | 'thumb' | 'og',
+  hash: string,
+) {
+  const extension = variant === 'og' ? 'jpg' : 'webp';
+  const key = `characters/images/${name}.${variant}.${hash}.${extension}`;
+  return {
+    key,
+    url: `https://cdn.daoyuan.mayuworld.com/${encodeURIComponent(key)}`,
+    hash,
+    width: 512,
+    height: 768,
+    bytes: 1234,
+  };
+}
+
+function legacyManifestVariants(name: string) {
+  return {
+    portrait: manifestVariantRecord(name, 'portrait', 'abcdef'),
+    thumb: manifestVariantRecord(name, 'thumb', '123456'),
+  };
+}
+
+describe('image asset manifest codec', () => {
+  it('migrates v1 entries into source-based v4 data and strips unknown fields', () => {
+    const decoded = decodeImageAssetManifest({
+      schemaVersion: 1,
+      generatedAt: '2026-07-16T08:00:00+08:00',
+      variantConfigFingerprint: 'legacy-fingerprint',
+      futureManifestField: true,
+      entries: {
+        'v51:林若悠': {
+          version: 'v51',
+          name: ' 林若悠 ',
+          sourceUrl: ' https://example.test/lin.png ',
+          sourceHash: 'source-hash',
+          variantConfigFingerprint: 'legacy-fingerprint',
+          variants: legacyManifestVariants('林若悠'),
+          futureEntryField: true,
+        },
+      },
+    });
+
+    expect(decoded).toEqual({
+      schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
+      data: {
+        generatedAt: '2026-07-16T00:00:00.000Z',
+        variantConfigFingerprint: 'legacy-fingerprint',
+        entries: {
+          'https://example.test/lin.png': {
+            sourceUrl: 'https://example.test/lin.png',
+            sourceHash: 'source-hash',
+            variantConfigFingerprint: 'legacy-fingerprint',
+            usages: [{ version: 'v51', name: '林若悠', portraitVariant: 'male' }],
+            variants: legacyManifestVariants('林若悠'),
+          },
+        },
+      },
+    });
+  });
+
+  it('normalizes flat v3 and current v4 while stripping additive fields', () => {
+    const current = createImageAssetManifest(new Date('2026-07-16T00:00:00.000Z'));
+    const encoded = encodeImageAssetManifest(current);
+
+    expect(decodeImageAssetManifest({
+      schemaVersion: 3,
+      ...current,
+      futureV3Field: true,
+    })).toEqual(encoded);
+    expect(decodeImageAssetManifest({
+      ...encoded,
+      futureEnvelopeField: true,
+      data: { ...encoded.data, futureDataField: true },
+    })).toEqual(encoded);
+  });
+
+  it('writes only v4 Envelope and reads it back through the decoder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'daoyuan-r2-manifest-v4-'));
+    const manifestPath = join(dir, 'image-assets.json');
+    const current = createImageAssetManifest(new Date('2026-07-16T00:00:00.000Z'));
+
+    try {
+      writeImageAssetManifest(current, manifestPath);
+      const source = readFileSync(manifestPath, 'utf8');
+
+      expect(JSON.parse(source)).toEqual({
+        schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
+        data: current,
+      });
+      expect(decodeImageAssetManifestJson(source).data).toEqual(current);
+      expect(readImageAssetManifest(manifestPath)).toEqual(current);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects future versions and damaged JSON', () => {
+    expect(() => decodeImageAssetManifest({
+      schemaVersion: 5,
+      data: createImageAssetManifest(),
+    })).toThrow('Failed to decode image asset manifest (schemaVersion: 5).');
+    expect(() => decodeImageAssetManifestJson('{')).toThrow(
+      'Failed to decode image asset manifest (schemaVersion: unreadable).',
+    );
+  });
+});
 
 describe('R2 image asset naming', () => {
   it('builds the requested R2 key and URL-encodes the public URL path', () => {
@@ -106,7 +220,7 @@ describe('incremental R2 image sync', () => {
       },
     });
 
-    expect(manifest.schemaVersion).toBe(3);
+    expect(encodeImageAssetManifest(manifest).schemaVersion).toBe(IMAGE_ASSET_MANIFEST_SCHEMA_VERSION);
     const record = manifest.entries['https://example.test/lin.png'];
     expect(record.sourceUrl).toBe('https://example.test/lin.png');
     expect(record.sourceHash).toBe(sourceHash);
@@ -393,7 +507,7 @@ describe('incremental R2 image sync', () => {
 
       const manifest = readImageAssetManifest(manifestPath);
 
-      expect(manifest.schemaVersion).toBe(3);
+      expect(encodeImageAssetManifest(manifest).schemaVersion).toBe(IMAGE_ASSET_MANIFEST_SCHEMA_VERSION);
       expect(manifest.entries['https://example.test/lin.png'].usages).toEqual([
         { version: 'v51', name: '林若悠', portraitVariant: 'male' },
       ]);

@@ -1,0 +1,22 @@
+import { notFound } from 'next/navigation';
+import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
+import { resolveModalLorePage } from '@/modules/catalog/modal/server';
+import { ModalLoreRouteView } from '@/modules/catalog/modal/ui';
+
+type GalleryModalLorePageProps = {
+  params: Promise<{
+    version: string;
+    category: string;
+    entry: string;
+  }>;
+};
+
+export async function generateStaticParams() {
+  return getAllLoreEntryRouteParams();
+}
+
+export default async function GalleryModalLorePage({ params }: GalleryModalLorePageProps) {
+  const resolution = await resolveModalLorePage(await params);
+  if (resolution.kind === 'not-found') notFound();
+  return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;
+}

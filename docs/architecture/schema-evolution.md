@@ -1,0 +1,149 @@
+# 版本化 Schema、Envelope 与惰性归一化规范
+
+> 状态：当前稳定架构
+>
+> 决策日期：2026-07-16
+>
+> 决策依据：[`../decisions/2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)
+
+本文是仓库中不稳定 JSON 边界的事实源。所有新边界与后续 schema 演进都必须遵守本规范。
+
+## 1. 适用边界
+
+以下数据一律视为 `unknown`，必须经过 Zod decoder 后才能进入领域或应用层：
+
+- Route Handler 请求体与客户端消费的 HTTP 响应。
+- Redis、Vercel Runtime Cache 与其它跨请求持久化值。
+- JWE/JWT 的自定义 claims；标准 `iss`、`aud`、`iat`、`exp` 仍由 JOSE 校验。
+- `localStorage`、`sessionStorage`、BroadcastChannel、`postMessage` 数据。
+- Widget、CDN、公开 registry、term index、manifest 与第三方 API JSON。
+
+只在同一同步调用栈内创建并消费、不会跨越信任边界的普通 TypeScript 对象不需要 Envelope。
+
+仓库内静态 authoring config（例如 extraction settings、character overlay）也不属于远程或持久化 wire format：它们可以保留专用 `$schema` 或配置语法，但必须在 build 边界完成运行时校验。一旦配置被公开、缓存或跨进程传输，就必须切换到本规范的 Envelope。
+
+## 2. 当前 JSON 形状
+
+所有新写入和新发送的版本化 JSON 使用统一 Envelope：
+
+```json
+{
+  "schemaVersion": 2,
+  "data": {
+    "field": "value"
+  }
+}
+```
+
+约束：
+
+1. 顶层只表达传输元数据；业务字段全部放在 `data`。
+2. `schemaVersion` 是正整数。格式或语义发生破坏性变化时递增。
+3. 新 encoder 只输出当前版本，不允许业务代码手写 Envelope。
+4. decoder 可以接受多个历史版本，但返回值永远归一化为当前 Envelope。
+5. Zod object 默认剥离未知字段。Envelope 根与 `data` 不使用 `.strict()`，不使用精确 key 数量判断；只有动态 record 的 key/value 约束和密码学不变量可以收紧。
+6. 同版本增加可选字段必须有默认值或归一化规则；改变已有字段语义必须升级版本。
+
+当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope v2，writer 只输出 v2；本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，禁止直接转发未经验证的 manifest bytes。
+
+Modal route history 保持既有 `sessionStorage` key；session reader 支持 legacy raw path、无版本 flat 对象、flat v1 与 Envelope v2，并在读取 legacy 时惰性重写为 v2。depth、pending timestamp、pending path、close path 与 share handoff reader 支持旧 scalar，读取后统一归一化并惰性重写为 Envelope v1；不能使用 `parseInt` 宽松截断、字符串真值判断或路径类型断言。
+
+Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 v2；浏览器 preferences 与 migration marker 保持既有 key，读取 legacy scalar/array 后归一化并惰性重写为 Envelope v1。
+
+## 3. 当前边界登记
+
+| 边界 | 当前写入 | 历史读取 | 格式事实源 |
+| :--- | :--- | :--- | :--- |
+| Applause HTTP、Runtime Cache | Envelope v2 | flat v1 | `@daoyuan/catalog/applause/protocol` |
+| Auth session、OAuth state、HTTP error、浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `apps/wiki/src/modules/auth` |
+| Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
+| Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
+| 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / v1 / v2、scalar Envelope v1 | v2-v3 / raw scalar-array / raw-flat-v1 | 各模块共置 codec |
+| Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
+| Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol` |
+| Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
+| Character、Lore、Fortune、Changelog artifact | Envelope v2 | flat v1 / raw array | `@daoyuan/catalog-data/artifacts` |
+| Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
+| Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
+| Script release manifest / public applause registry | Envelope v2 | flat v1 | 各自公开 codec |
+| 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
+
+登记表记录的是 wire lineage，不替代 schema 本身；版本、迁移与字段约束仍以对应 codec 和 fixtures 为事实源。
+
+## 4. Decoder 与 Encoder
+
+通用能力由 `@daoyuan/schema/versioned-envelope` 提供。业务模块负责声明：
+
+- 每个仍受支持版本的 Zod schema。
+- 优先使用 `z.discriminatedUnion('schemaVersion', ...)` 版本联合；当 legacy flat 与 Envelope 的同一 discriminator 对应不同结构，或存在无版本 legacy 输入时使用普通 `z.union`。
+- 从历史版本到当前 `data` 的纯迁移函数。
+- 当前数据 schema 与唯一 encoder。
+
+浏览器 storage 的历史 raw scalar 使用 `safeDecodeJsonOrLegacyScalar`：只有输入不是合法 JSON 时才回退到显式 legacy scalar schema；合法但版本未知的 Envelope 必须直接拒绝，禁止将其重新解释成旧字符串。
+
+推荐结构：
+
+```ts
+const v1Schema = z.object({ schemaVersion: z.literal(1), name: z.string() });
+const v2DataSchema = z.object({ name: z.string(), enabled: z.boolean() });
+const v2Schema = createEnvelopeSchema(2, v2DataSchema);
+
+export const codec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: v2DataSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [v1Schema, v2Schema]),
+  migrate: (value) => value.schemaVersion === 1
+    ? { name: value.name, enabled: true }
+    : value.data,
+});
+```
+
+禁止：
+
+- `response.json() as SomeType`。
+- `JSON.parse(raw) as SomeType`。
+- 在边界处用 `Partial<T>`、类型断言或精确 key 手写替代 schema。
+- 只在 TypeScript 类型中声明 `schemaVersion`，却没有运行时 decoder。
+- reader 与 writer 分别维护互不验证的重复格式定义。
+- 在持久化或跨语言协议中新增依赖 offset 的 positional array。
+
+## 5. Redis 与原子 Lua
+
+Redis reader 先解码所有受支持版本，再归一化为当前模型；writer 只写当前 Envelope。默认采用读取时惰性迁移，不要求全量离线迁移。
+
+Lua 原子事务不能运行 Zod，因此必须：
+
+1. TypeScript Zod schema 是格式事实源。
+2. Lua decoder 接受与 TypeScript 相同的版本集合。
+3. Lua 成功提交时只写当前 Envelope。
+4. 使用共享 fixtures 验证 TypeScript/Lua 对合法、历史、损坏与未来版本的判断一致。
+5. key 名中的版本表示 keyspace 代际，Envelope 的 `schemaVersion` 表示值格式；两者不得混用。
+6. `ARGV` 使用单个具名 command Envelope，返回值使用具名 result Envelope；Redis `KEYS` 顺序可以作为脚本 ABI 保留。
+
+Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 poison 和 Redis `KEYS` ABI 不伪装成 JSON Envelope，但读取仍必须经过 Zod scalar/literal decoder；格式变更通过 field/key lineage 隔离。
+
+本规范不承诺旧部署读取新 writer 的结果。需要可回滚发布时，必须额外采用 reader-first、双写或新 keyspace；这属于发布策略，不得误称为 decoder 向后兼容。
+
+## 6. 失败策略
+
+- 公共写请求：无效或未知版本返回稳定的 4xx 错误，不进入 Redis。
+- 外部读取、Runtime Cache：无效缓存按 miss 处理，不污染业务状态。
+- Redis 计数与限流状态：损坏或未来版本 fail closed，并保留可诊断错误。
+- 浏览器存储：无效记录删除或忽略，然后从服务端重建。
+- Widget/公开 artifact：拒绝安装或加载，并抛出包含资源与 schema 版本的明确错误。
+- 第三方 API：拒绝不符合 schema 的响应，不把未验证字段传入认证或业务逻辑。
+
+需要无损保留第三方配置未知字段的同步工具，可以在验证已知不变量后使用 Zod loose object；该例外只允许转发第三方拥有的扩展字段，不得用于本项目拥有的 Envelope。
+
+## 7. 测试与边界门禁
+
+每个 codec 至少覆盖：
+
+1. 当前 encoder → 当前 decoder。
+2. 每个历史 fixture → 当前归一化结果。
+3. 当前版本中的未知可选字段被安全剥离。
+4. 未知未来版本被拒绝。
+5. 缺失字段、错误类型、越界值和损坏 JSON 被拒绝。
+6. Redis/Lua 边界的等价 fixtures。
+
+架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。

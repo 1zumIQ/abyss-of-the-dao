@@ -90,6 +90,24 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByText(/相关人物：乔梦玉/)).toBeInTheDocument();
   });
 
+  it('keeps the complete alias source available to responsive overflow measurement', () => {
+    const aliases = ['大周帝后', '凤仪宫主', '九天玄凤金红色凤袍', '人族共主', '凤族始祖'];
+
+    render(
+      <CharacterDetailContent
+        character={{ ...lin, aliases }}
+        version="v51"
+        navigationCharacters={[lin]}
+        favorite={false}
+        showDesktopActions={false}
+      />,
+    );
+
+    const aliasValue = screen.getByText(aliases.join('、'), { selector: '.c-collapsible-text__value' });
+    expect(aliasValue).toHaveClass('c-collapsible-text__value');
+    expect(document.querySelector('.c-collapsible-text__measurement')).toHaveTextContent(aliases.join('、'));
+  });
+
   it('renders reusable character details with version, favorite, share, and links', async () => {
     const user = userEvent.setup();
     const onVersionChange = jest.fn();

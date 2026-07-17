@@ -1,4 +1,5 @@
 import vm from 'node:vm';
+import { z } from 'zod';
 import {
   GENDERS,
   REALM_TIERS,
@@ -29,24 +30,12 @@ import {
   loreCategoryFromBucket,
   type CompiledExtractionConfig,
 } from './extraction-config';
+import { decodeSourceBookEntries, type SourceBookEntry } from '../source/source-json';
 
 type CharacterImages = Record<ConcreteVersionKey, string>;
+type RawEntry = SourceBookEntry;
 
-interface RawEntry {
-  id?: number;
-  comment?: string;
-  enabled?: boolean;
-  keys?: string[];
-  content?: string;
-}
-
-interface RawSource {
-  data?: {
-    character_book?: {
-      entries?: RawEntry[];
-    };
-  };
-}
+const imageMapDeclarationSchema = z.record(z.string(), z.string());
 
 export type ImageMap = Record<string, string>;
 export type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
@@ -235,13 +224,13 @@ export function extractImageMapFromDeclaration(source: string, declarationName: 
   const objectLiteral = sliceBalancedObject(source, objectStart);
   const value = vm.runInNewContext(`(${objectLiteral})`, {}, { timeout: 1000 }) as unknown;
 
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  const parsed = imageMapDeclarationSchema.safeParse(value);
+  if (!parsed.success) {
     throw new Error(`${declarationName} did not evaluate to an object`);
   }
 
   return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+    Object.entries(parsed.data)
       .map(([name, url]) => normalizeImageMapEntry(name, url)),
   );
 }
@@ -320,7 +309,7 @@ export function buildCharacterData(
   config: CompiledExtractionConfig,
   portraitVariantImagesByVersion: PortraitVariantImageMapsByVersion = {},
 ): CharacterData {
-  const entries = (((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[]).map((entry) =>
+  const entries = decodeSourceBookEntries(source).map((entry) =>
     applyEntryTextReplacements(entry, textReplacements),
   );
   const concreteVersion = resolveConcreteVersionKey(sourceVersion);
@@ -380,7 +369,7 @@ export function buildLoreData(
   sourceVersion: ConcreteVersionKey = 'v50',
   config: CompiledExtractionConfig,
 ): LoreData {
-  const entries = ((source as RawSource).data?.character_book?.entries ?? []) as RawEntry[];
+  const entries = decodeSourceBookEntries(source);
 
   const loreEntries = entries
     .map((entry) => {
@@ -464,7 +453,7 @@ export function emptySourceImageOverrides(): SourceImageOverrides {
   };
 }
 
-export function parseVersionedCharacterOverlayMap(value: unknown, label = 'character overlay'): VersionedCharacterOverlayMap {
+function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: string): VersionedCharacterOverlayMap {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object keyed by character name or version bucket`);
   }
@@ -524,6 +513,28 @@ export function parseVersionedCharacterOverlayMap(value: unknown, label = 'chara
     sourceImages,
     textReplacements,
   };
+}
+
+export function parseVersionedCharacterOverlayMap(
+  value: unknown,
+  label = 'character overlay',
+): VersionedCharacterOverlayMap {
+  let parseError: unknown;
+  const parsed = z.unknown().transform((source, context) => {
+    try {
+      return parseVersionedCharacterOverlayMapUnchecked(source, label);
+    } catch (error) {
+      parseError = error;
+      context.addIssue({
+        code: 'custom',
+        message: error instanceof Error ? error.message : `${label} is invalid`,
+      });
+      return z.NEVER;
+    }
+  }).safeParse(value);
+  if (parsed.success) return parsed.data;
+  if (parseError instanceof Error) throw parseError;
+  throw parsed.error;
 }
 
 function parseSourceImageOverrides(value: unknown, label: string): SourceImageOverrides {

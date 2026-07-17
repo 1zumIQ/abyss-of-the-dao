@@ -5,14 +5,6 @@ local function valid_account_day_integer(value, minimum, maximum)
     and value % 1 == 0
 end
 
-local function account_day_table_size(value)
-  local size = 0
-  for _ in pairs(value) do
-    size = size + 1
-  end
-  return size
-end
-
 local function new_account_day_state(day_bucket, account_applied_delta)
   return {
     schemaVersion = ACCOUNT_DAY_SCHEMA_VERSION,
@@ -70,15 +62,14 @@ local function decode_account_day_state(raw, current_bucket)
   if stored_bucket < current_bucket then
     return new_account_day_state(current_bucket), false, 0
   end
-  if account_day_table_size(decoded) ~= 2
-    or account_day_table_size(data) ~= 3
-    or not valid_account_day_integer(data.accountAppliedDelta, 0, ACCOUNT_MAX_APPLIED)
+  if not valid_account_day_integer(data.accountAppliedDelta, 0, ACCOUNT_MAX_APPLIED)
     or type(data.characterAppliedDeltas) ~= "table" then
     return nil, true, 0
   end
 
   local character_count = 0
   local character_total = 0
+  local normalized = new_account_day_state(stored_bucket, data.accountAppliedDelta)
   for character_id, applied_delta in pairs(data.characterAppliedDeltas) do
     if canonical_integer_text(character_id, 1, MAX_SAFE) == nil
       or not valid_account_day_integer(applied_delta, 1, CHARACTER_MAX_APPLIED) then
@@ -90,8 +81,9 @@ local function decode_account_day_state(raw, current_bucket)
       or character_total > data.accountAppliedDelta then
       return nil, true, 0
     end
+    normalized.data.characterAppliedDeltas[character_id] = applied_delta
   end
-  return decoded, false, character_count
+  return normalized, false, character_count
 end
 
 local function account_applied_delta(account)

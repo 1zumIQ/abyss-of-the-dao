@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { z } from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 
 export type DiscordIdentity = {
@@ -14,6 +15,18 @@ const DISCORD_AUTHORIZE_URL = `${DISCORD_API_ORIGIN}/oauth2/authorize`;
 const DISCORD_TOKEN_URL = `${DISCORD_API_ORIGIN}/api/oauth2/token`;
 const DISCORD_CURRENT_USER_URL = `${DISCORD_API_ORIGIN}/api/users/@me`;
 
+const discordTokenResponseSchema = z.object({
+  access_token: z.string().min(16).max(4096),
+  token_type: z.string().refine((value) => value.toLowerCase() === 'bearer'),
+  scope: z.string().refine((value) => value.split(/\s+/u).includes('identify')),
+});
+const discordCurrentUserResponseSchema = z.object({
+  id: z.string().regex(/^\d{1,32}$/u),
+  username: z.string().min(1).max(80),
+  global_name: z.string().max(100).nullable(),
+  avatar: z.string().regex(/^(?:a_)?[a-f0-9]{1,128}$/u).nullable(),
+});
+
 export function createDiscordAuthorizeUrl(
   config: DiscordOAuthRuntimeConfig,
   input: { state: string; challenge: string },
@@ -27,10 +40,6 @@ export function createDiscordAuthorizeUrl(
   url.searchParams.set('code_challenge', input.challenge);
   url.searchParams.set('code_challenge_method', 'S256');
   return url.toString();
-}
-
-function plainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -63,20 +72,9 @@ export async function exchangeDiscordCode(
     signal: AbortSignal.timeout(8_000),
   });
   if (!tokenResponse.ok) throw new Error('Discord response failed');
-  const tokenBody = await readJson(tokenResponse);
-  if (!plainObject(tokenBody)) throw new Error('Discord response failed');
-  const accessToken = tokenBody.access_token;
-  const tokenType = tokenBody.token_type;
-  const scope = tokenBody.scope;
-  if (
-    typeof accessToken !== 'string'
-    || accessToken.length < 16
-    || accessToken.length > 4096
-    || typeof tokenType !== 'string'
-    || tokenType.toLowerCase() !== 'bearer'
-    || typeof scope !== 'string'
-    || !scope.split(/\s+/u).includes('identify')
-  ) throw new Error('Discord response failed');
+  const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse));
+  if (!tokenBody.success) throw new Error('Discord response failed');
+  const accessToken = tokenBody.data.access_token;
 
   const userResponse = await fetchImpl(DISCORD_CURRENT_USER_URL, {
     headers: {
@@ -87,21 +85,13 @@ export async function exchangeDiscordCode(
     signal: AbortSignal.timeout(8_000),
   });
   if (!userResponse.ok) throw new Error('Discord response failed');
-  const user = await readJson(userResponse);
-  if (!plainObject(user)) throw new Error('Discord response failed');
-  const id = user.id;
-  const username = user.username;
-  const globalName = user.global_name;
-  const avatar = user.avatar;
-  if (
-    typeof id !== 'string'
-    || !/^\d{1,32}$/u.test(id)
-    || typeof username !== 'string'
-    || username.length < 1
-    || username.length > 80
-    || (globalName !== null && (typeof globalName !== 'string' || globalName.length > 100))
-    || (avatar !== null && (typeof avatar !== 'string' || !/^(?:a_)?[a-f0-9]{1,128}$/u.test(avatar)))
-  ) throw new Error('Discord response failed');
-  const displayName = typeof globalName === 'string' && globalName.length > 0 ? globalName : username;
-  return { id, username, displayName, avatarHash: avatar };
+  const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse));
+  if (!user.success) throw new Error('Discord response failed');
+  const displayName = user.data.global_name || user.data.username;
+  return {
+    id: user.data.id,
+    username: user.data.username,
+    displayName,
+    avatarHash: user.data.avatar,
+  };
 }

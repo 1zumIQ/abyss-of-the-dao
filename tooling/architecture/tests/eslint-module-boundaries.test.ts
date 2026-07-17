@@ -24,12 +24,13 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'production deep import',
-    file: 'apps/wiki/src/modules/catalog/applause/client/fixture.ts',
+    // Type-aware ESLint requires lintText paths to belong to the active TS project.
+    file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';\nvoid getBeijingPeriods;\n",
   },
   {
     name: 'e2e test-support import',
-    file: 'e2e/external-support.spec.ts',
+    file: 'e2e/cross-zone/tavern-term-widget.spec.ts',
     code: "import { stubEnv } from '@daoyuan/config/testing/environment';\nvoid stubEnv;\n",
   },
   {

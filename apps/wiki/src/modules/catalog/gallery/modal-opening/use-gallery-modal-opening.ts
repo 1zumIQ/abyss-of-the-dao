@@ -1,21 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import {
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
   normalizePortraitVariant,
-  type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import { versionPath } from '@daoyuan/catalog/versioning';
-import { prefetchFullModalRoute, prefetchModalRoute, prefetchModalThumbnail } from '@/modules/catalog/modal/client';
+import { prefetchModalThumbnail } from '@/modules/catalog/modal/client';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
-import type { CharacterPrefetchTrigger } from '@/modules/catalog/gallery/contracts';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,
@@ -23,13 +21,13 @@ import {
 
 type UseGalleryModalOpeningInput = {
   version: VersionKey;
-  filteredCharacters: readonly CharacterRecord[];
+  filteredCharacters: readonly GalleryCharacter[];
   defaultPortraitVariant: PortraitVariant;
   galleryBackgroundSearch?: string;
 };
 
 export function galleryPortraitVariantForCharacter(
-  character: CharacterRecord | undefined,
+  character: GalleryCharacter | undefined,
   defaultPortraitVariant: PortraitVariant,
 ): PortraitVariant | undefined {
   if (!character) return undefined;
@@ -38,7 +36,7 @@ export function galleryPortraitVariantForCharacter(
 
 export function characterPathWithPortrait(
   version: VersionKey,
-  character: Pick<CharacterRecord, 'name'>,
+  character: Pick<GalleryCharacter, 'name'>,
   portraitVariant: PortraitVariant | undefined,
 ): import('next').Route {
   const path = characterPath(version, character.name);
@@ -57,14 +55,14 @@ export function portraitVariantFromPath(path: string): PortraitVariant | undefin
 }
 
 export function modalOpeningPortraitAsset(
-  character: CharacterRecord | undefined,
+  character: GalleryCharacter | undefined,
   portraitVariant?: PortraitVariant,
 ) {
   return character ? characterPortraitAssetFor(character, portraitVariant) : undefined;
 }
 
 export function modalOpeningImageSize(
-  character: CharacterRecord | undefined,
+  character: GalleryCharacter | undefined,
   portraitVariant?: PortraitVariant,
 ) {
   const asset = modalOpeningPortraitAsset(character, portraitVariant);
@@ -77,7 +75,6 @@ export function useGalleryModalOpening({
   defaultPortraitVariant,
   galleryBackgroundSearch,
 }: UseGalleryModalOpeningInput) {
-  const router = useRouter();
   const { patchModalInteractionState } = useModalInteraction();
   const { openRouteModal } = useRouteModalCoordinator();
   const characterSequenceEntries = useMemo(() => (
@@ -88,9 +85,8 @@ export function useGalleryModalOpening({
     })
   ), [defaultPortraitVariant, filteredCharacters, version]);
   const galleryModalRouteScope = useMemo<GalleryModalRouteScope>(() => ({
-    backgroundVersion: version,
     backgroundSearch: galleryBackgroundSearch,
-  }), [galleryBackgroundSearch, version]);
+  }), [galleryBackgroundSearch]);
   const getGalleryModalRouteScope = useCallback(
     () => galleryModalRouteScope,
     [galleryModalRouteScope],
@@ -122,7 +118,7 @@ export function useGalleryModalOpening({
     };
   }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, resolveGalleryRoute, version]);
 
-  const selectCharacter = useCallback((character: CharacterRecord) => {
+  const selectCharacter = useCallback((character: GalleryCharacter) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
     const portraitAsset = characterPortraitAssetFor(character, portraitVariant);
     const path = characterPathWithPortrait(version, character, portraitVariant);
@@ -148,29 +144,23 @@ export function useGalleryModalOpening({
     });
   }, [characterSequenceEntries, defaultPortraitVariant, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, version]);
 
-  const buildCharacterRouteTarget = useCallback((character: CharacterRecord) => {
+  const buildCharacterRouteTarget = useCallback((character: GalleryCharacter) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
     const path = characterPathWithPortrait(version, character, portraitVariant);
     return resolveGalleryRoute(path);
   }, [defaultPortraitVariant, resolveGalleryRoute, version]);
 
-  const prefetchCharacterRoute = useCallback((character: CharacterRecord, trigger: CharacterPrefetchTrigger = 'intent') => {
+  const prefetchCharacterThumbnail = useCallback((character: GalleryCharacter) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
     const asset = characterPortraitAssetFor(character, portraitVariant);
     prefetchModalThumbnail(asset.imageThumb ?? character.imageThumb);
-    const targetHref = buildCharacterRouteTarget(character).href;
-    if (trigger === 'viewport') {
-      prefetchModalRoute(router, targetHref, { kind: 'auto' });
-      return;
-    }
-    prefetchFullModalRoute(router, targetHref);
-  }, [buildCharacterRouteTarget, defaultPortraitVariant, router]);
+  }, [defaultPortraitVariant]);
 
   return {
     characterSequenceEntries,
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
-    prefetchCharacterRoute,
+    prefetchCharacterThumbnail,
   };
 }

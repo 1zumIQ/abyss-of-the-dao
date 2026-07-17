@@ -1,37 +1,39 @@
 {
-  "schemaVersion": 1,
-  "sourceVersion": "v50",
-  "character": {
-    "id": 51,
-    "name": "叶清",
-    "aliases": [
-      "《嫁衣魔功》残篇"
-    ],
-    "enabled": true,
-    "sourceComment": "人物详情：叶清",
-    "affiliation": "散修",
-    "affiliations": [
-      "散修"
-    ],
-    "gender": "女",
-    "world": "玄天界",
-    "realm": "炼虚中期",
-    "realmTier": "炼虚期",
-    "rawText": "## 角色信息\n  **名称:** 叶清\n  **职位:** 散修 / 魔女\n  **境界:** 炼虚中期\n\n  ## 角色外观\n  **外貌描述:**\n    - 身高一米六零，身形纤细娇弱，温婉玲珑的体态我见犹怜，是凡尘里柔与纯的极致模样。\n- 有着倾国倾城的清丽容颜，肌肤莹白胜雪，一袭素雅白裙不染尘俗，恰似不谙世事的山间白花。\n- 气质温婉纯良，眉眼楚楚动人，看似天真无害，眼底深处却藏着蛇蝎般冷冽狠绝的心肠。\n\n  ## 功法/能力\n  **主修功法:** 《嫁衣魔功》 (残篇) - 一种极其歹毒的魔功，通过与人双修，在最后时刻将对方全部修为、气运、甚至神魂都化为己有。\n  **其他:** 演技出神入化，是天生的伪装大师。\n\n  ## 事迹\n  - 数十年来，修仙界不断有青年才俊在与一位神秘仙子结为道侣后，于短时间内离奇暴毙，修为尽失。直到一位幸存者逃出，才揭露了“叶清仙子”的真面目。\n  - 她是所有正道宗门通缉榜上排名最高的女性散修。",
-    "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.portrait.e086c8.webp",
-    "imageSize": {
-      "width": 1122,
-      "height": 1402
-    },
-    "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.thumb.d91c0b.webp",
-    "imageThumbSize": {
-      "width": 615,
-      "height": 768
-    },
-    "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.og.e84978.jpg",
-    "imageOgSize": {
-      "width": 512,
-      "height": 640
+  "schemaVersion": 2,
+  "data": {
+    "sourceVersion": "v50",
+    "character": {
+      "id": 51,
+      "name": "叶清",
+      "aliases": [
+        "《嫁衣魔功》残篇"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：叶清",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚中期",
+      "realmTier": "炼虚期",
+      "rawText": "## 角色信息\n  **名称:** 叶清\n  **职位:** 散修 / 魔女\n  **境界:** 炼虚中期\n\n  ## 角色外观\n  **外貌描述:**\n    - 身高一米六零，身形纤细娇弱，温婉玲珑的体态我见犹怜，是凡尘里柔与纯的极致模样。\n- 有着倾国倾城的清丽容颜，肌肤莹白胜雪，一袭素雅白裙不染尘俗，恰似不谙世事的山间白花。\n- 气质温婉纯良，眉眼楚楚动人，看似天真无害，眼底深处却藏着蛇蝎般冷冽狠绝的心肠。\n\n  ## 功法/能力\n  **主修功法:** 《嫁衣魔功》 (残篇) - 一种极其歹毒的魔功，通过与人双修，在最后时刻将对方全部修为、气运、甚至神魂都化为己有。\n  **其他:** 演技出神入化，是天生的伪装大师。\n\n  ## 事迹\n  - 数十年来，修仙界不断有青年才俊在与一位神秘仙子结为道侣后，于短时间内离奇暴毙，修为尽失。直到一位幸存者逃出，才揭露了“叶清仙子”的真面目。\n  - 她是所有正道宗门通缉榜上排名最高的女性散修。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.portrait.e086c8.webp",
+      "imageSize": {
+        "width": 1122,
+        "height": 1402
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.og.e84978.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 640
+      },
+      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8F%B6%E6%B8%85.thumb.d91c0b.webp",
+      "imageThumbSize": {
+        "width": 615,
+        "height": 768
+      }
     }
   }
 }

@@ -117,8 +117,8 @@ describeProvider('Upstash Platform Redis provider contract', () => {
     )).resolves.toBe(true);
 
     const results = await Promise.all([
-      store.getAndDelete<string>(keys.oneShot),
-      store.getAndDelete<string>(keys.oneShot),
+      store.getAndDelete(keys.oneShot),
+      store.getAndDelete(keys.oneShot),
     ]);
 
     expect(results.filter((result) => result === token)).toHaveLength(1);
@@ -133,11 +133,7 @@ describeProvider('Upstash Platform Redis provider contract', () => {
       second: 'snapshot-second',
     });
 
-    await expect(store.hmget<{
-      first: string;
-      second: string;
-      missing: null;
-    }>(keys.hash, 'first', 'second', 'missing')).resolves.toEqual({
+    await expect(store.hmget(keys.hash, 'first', 'second', 'missing')).resolves.toEqual({
       first: 'snapshot-first',
       second: 'snapshot-second',
       missing: null,
@@ -153,6 +149,6 @@ describeProvider('Upstash Platform Redis provider contract', () => {
 
     await expect(script.execute([keys.script], ['2'])).resolves.toBe(2);
     await expect(script.execute([keys.script], ['3'])).resolves.toBe(5);
-    await expect(store.get<number>(keys.script)).resolves.toBe(5);
+    await expect(store.get(keys.script)).resolves.toBe(5);
   });
 });

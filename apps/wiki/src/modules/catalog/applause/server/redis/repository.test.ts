@@ -22,6 +22,10 @@ import type {
   RedisScriptRunner,
 } from '@/platform/redis/server';
 import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
+import {
+  encodeApplauseQuotaCommand,
+  encodeApplauseWriteCommand,
+} from './scripts/script-protocol';
 
 /** Thin adapter over the single TS sliding oracle in write-admission-model. */
 type SlidingWindowScenario = {
@@ -203,7 +207,7 @@ describe('RedisApplauseRepository', () => {
     });
     expect(quotaExecute).toHaveBeenCalledWith([
       'applause:v2:preview:rl:account-day:v1:account-hmac',
-    ], []);
+    ], [encodeApplauseQuotaCommand()]);
     expect(hmget).not.toHaveBeenCalled();
   });
 
@@ -238,11 +242,11 @@ describe('RedisApplauseRepository', () => {
     });
     expect(execute).toHaveBeenCalledWith(
       getApplauseWriteKeys('production', 'source-hmac', 'account-hmac'),
-      [
-        '24', '300', '3000', '20000',
-        periods.day, periods.week, periods.month, periods.year,
-        '7', '2', '3', '1',
-      ],
+      [encodeApplauseWriteCommand({
+        limits: { write10s: 24, delta10s: 300, delta10m: 3_000, delta24h: 20_000 },
+        periods,
+        increments,
+      })],
     );
     expect(execute).toHaveBeenCalledTimes(1);
   });
@@ -254,6 +258,7 @@ describe('RedisApplauseRepository', () => {
       'applause:v2:production:rl:account-day:v1:account-hmac',
     ]);
     expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
+      '_:rl:global:v2:state',
       '_:rl:global:v1:bucket',
       '_:rl:global:v1:writes',
       '_:rl:global:v1:deltas',
@@ -271,9 +276,12 @@ describe('RedisApplauseRepository', () => {
     });
 
     const call = execute.mock.calls[0] as unknown[] | undefined;
-    expect((call?.[1] as string[] | undefined)?.slice(0, 4)).toEqual([
-      '12', '200', '1000', '5000',
-    ]);
+    const command = JSON.parse(((call?.[1] as string[] | undefined)?.[0] ?? 'null')) as {
+      data?: { limits?: unknown };
+    };
+    expect(command.data?.limits).toEqual({
+      write10s: 12, delta10s: 200, delta10m: 1_000, delta24h: 5_000,
+    });
   });
 
   it('maps source and global denials without touching the public response layer', async () => {
@@ -463,7 +471,7 @@ describe('RedisApplauseRepository', () => {
     expect(APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HMGET"')).toBeLessThan(
       APPLAUSE_WRITE_SCRIPT.indexOf('redis.call("HSET"'),
     );
-    expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return result')).toBe(true);
+    expect(APPLAUSE_WRITE_SCRIPT.trimEnd().endsWith('return encode_result(result)')).toBe(true);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.pcall\("GET"/gu)).toHaveLength(2);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("HMGET"/gu)).toHaveLength(1);
     expect(APPLAUSE_WRITE_SCRIPT.match(/redis\.call\("SET"/gu)).toHaveLength(2);

@@ -42,19 +42,19 @@ export function createUpstashRedisStoreFromClient(
   runOperation: RunRedisOperation = (operation) => operation(),
 ): RedisStore {
   return {
-    get<T = unknown>(key: string) {
-      return runOperation(() => redis.get<T>(key));
+    get(key: string) {
+      return runOperation(() => redis.get<unknown>(key));
     },
-    async setIfAbsentWithExpiry<T>(key: string, value: T, expiry: RedisExpiry) {
+    async setIfAbsentWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
       const options = toUpstashSetOptions(expiry);
       const result = await runOperation(() => redis.set(key, value, options));
       return result === 'OK';
     },
-    getAndDelete<T = unknown>(key: string) {
-      return runOperation(() => redis.getdel<T>(key));
+    getAndDelete(key: string) {
+      return runOperation(() => redis.getdel<unknown>(key));
     },
-    hmget<T extends Record<string, unknown>>(key: string, ...fields: string[]) {
-      return runOperation(() => redis.hmget<T>(key, ...fields));
+    hmget(key: string, ...fields: string[]) {
+      return runOperation(() => redis.hmget<Record<string, unknown>>(key, ...fields));
     },
     createScript(source) {
       const executor = createRedisScriptExecutor(redis, source);

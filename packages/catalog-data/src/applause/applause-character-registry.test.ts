@@ -5,18 +5,20 @@ import type { CharacterData } from '@daoyuan/catalog/character/domain';
 import {
   buildPublicApplauseCharacterRegistry,
   parseApplauseCharacterRegistry,
+  publicApplauseCharacterRegistryCodec,
   validateApplauseCanonicalName,
   validateApplauseCharacterRegistry,
 } from './applause-character-registry';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
+import { datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
 
 function currentDatasets(): Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>> {
   const datasets = {} as Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>>;
   for (const version of REGISTERED_VERSION_KEYS) {
-    const index = JSON.parse(fs.readFileSync(
+    const index = datasetIndexCodec.decode(JSON.parse(fs.readFileSync(
       path.join(catalogDataPackageRoot, `generated/catalog/${version}/index.json`),
       'utf8',
-    )) as { characters: Array<{ id: number; name: string }> };
+    )) as unknown).data;
     datasets[version] = {
       characters: index.characters.map((character) => ({
         ...character,
@@ -48,7 +50,6 @@ describe('applause character registry', () => {
     expect(registry.characters).toHaveLength(166);
     expect(registry.characters.every((entry) => entry.status === 'active')).toBe(true);
     expect(buildPublicApplauseCharacterRegistry(registry, publishedCharacterIds)).toMatchObject({
-      schemaVersion: 1,
       characters: {
         林若悠: 2,
         宫银叶: 3,
@@ -58,7 +59,6 @@ describe('applause character registry', () => {
 
   it('rejects duplicate ids while building the public name-to-id map', () => {
     expect(() => buildPublicApplauseCharacterRegistry({
-      schemaVersion: 1,
       characters: [
         { characterId: 2, name: '林若悠', status: 'active' },
         { characterId: 2, name: '宫银叶', status: 'active' },
@@ -68,28 +68,52 @@ describe('applause character registry', () => {
 
   it('omits retired identities from the public name-to-id map', () => {
     expect(buildPublicApplauseCharacterRegistry({
-      schemaVersion: 1,
       characters: [
         { characterId: 2, name: '林若悠', status: 'active' },
         { characterId: 3, name: '宫银叶', status: 'retired' },
       ],
     }, new Set([2, 3]))).toEqual({
-      schemaVersion: 1,
       characters: { 林若悠: 2 },
     });
   });
 
   it('omits active identities that only belong to staged datasets', () => {
     expect(buildPublicApplauseCharacterRegistry({
-      schemaVersion: 1,
       characters: [
         { characterId: 2, name: '林若悠', status: 'active' },
         { characterId: 999, name: '未发布人物', status: 'active' },
       ],
     }, new Set([2]))).toEqual({
-      schemaVersion: 1,
       characters: { 林若悠: 2 },
     });
+  });
+
+  it('decodes legacy and current public registry envelopes and rejects future versions', () => {
+    expect(publicApplauseCharacterRegistryCodec.decode({
+      schemaVersion: 1,
+      characters: { 林若悠: 2 },
+      legacyAddition: true,
+    })).toEqual({
+      schemaVersion: 2,
+      data: { characters: { 林若悠: 2 } },
+    });
+
+    expect(publicApplauseCharacterRegistryCodec.decode({
+      schemaVersion: 2,
+      data: { characters: { 林若悠: 2 }, additiveData: true },
+      additiveEnvelope: true,
+    })).toEqual({
+      schemaVersion: 2,
+      data: { characters: { 林若悠: 2 } },
+    });
+    expect(publicApplauseCharacterRegistryCodec.safeDecode({
+      schemaVersion: 3,
+      data: { characters: { 林若悠: 2 } },
+    }).success).toBe(false);
+    expect(publicApplauseCharacterRegistryCodec.safeDecode({
+      schemaVersion: 2,
+      data: { characters: { 林若悠: 2, 宫银叶: 2 } },
+    }).success).toBe(false);
   });
 
   it('rejects unsafe canonical path names', () => {
@@ -106,6 +130,6 @@ describe('applause character registry', () => {
     for (const version of REGISTERED_VERSION_KEYS) {
       datasets[version].characters = datasets[version].characters.filter((item) => item.id !== missingId);
     }
-    expect(() => validateApplauseCharacterRegistry(registry, datasets)).toThrow(/missing from every supported version/);
+    expect(() => validateApplauseCharacterRegistry(registryValue, datasets)).toThrow(/missing from every supported version/);
   });
 });

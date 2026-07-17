@@ -16,9 +16,14 @@ describe('Sharing modal handoff', () => {
   });
 
   it('consumes a pending modal target exactly once', () => {
-    writeShareModalPendingTarget('/v51/characters/%E6%9E%97');
+    const target = '/v51/characters/%E6%9E%97';
+    writeShareModalPendingTarget(target);
 
-    expect(consumeShareModalPendingTarget()).toBe('/v51/characters/%E6%9E%97');
+    expect(JSON.parse(
+      window.sessionStorage.getItem('daoyuan_share_modal_pending_target') ?? 'null',
+    )).toEqual({ schemaVersion: 1, data: target });
+
+    expect(consumeShareModalPendingTarget()).toBe(target);
     expect(consumeShareModalPendingTarget()).toBeUndefined();
   });
 
@@ -27,5 +32,17 @@ describe('Sharing modal handoff', () => {
 
     expect(consumeShareModalPendingTarget()).toBeUndefined();
     expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    '//example.com/path',
+    '/\\example.com/path',
+    '/v51/characters/name\nnext',
+  ])('rejects unsafe internal-looking path %s', (path) => {
+    writeShareModalPendingTarget(path);
+    expect(consumeShareModalPendingTarget()).toBeUndefined();
+
+    window.sessionStorage.setItem('daoyuan_share_modal_pending_target', path);
+    expect(consumeShareModalPendingTarget()).toBeUndefined();
   });
 });

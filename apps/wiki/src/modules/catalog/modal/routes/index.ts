@@ -3,6 +3,7 @@ import type {
   RouteModalTarget,
   ScopedModalRouteTarget,
 } from '@/modules/catalog/modal/contracts';
+import { isRootModalSlotPath } from './canonical-modal-route';
 import {
   cleanModalRoutePath,
   parseModalRoutePath,
@@ -16,6 +17,12 @@ export {
   cleanModalRoutePath,
   resolveModalRoute,
 } from '@/modules/catalog/modal/contracts';
+export {
+  isRootModalSlotPath,
+  parseCanonicalModalRoute,
+  rootModalSlotPath,
+  type CanonicalModalRoute,
+} from './canonical-modal-route';
 
 function encodeRouteKeyPart(value: string): string {
   return encodeURIComponent(value);
@@ -43,7 +50,7 @@ export function resolveModalTarget(target: RouteModalTarget): ScopedModalRouteTa
 
 export function resolveModalRoutePrefetchTarget(path: string): ModalRoutePrefetchTarget {
   const { pathname, search } = parseModalRoutePath(path);
-  if (/^\/[^/]+\/modal\/[^/]+\/(?:characters|lore)\//.test(pathname)) {
+  if (isRootModalSlotPath(pathname)) {
     // Source adapters own background query policy. Once they produce a hidden
     // modal href, Modal only strips display hash state before RSC prefetching.
     const href = `${pathname}${search ? `?${search}` : ''}` as import('next').Route;

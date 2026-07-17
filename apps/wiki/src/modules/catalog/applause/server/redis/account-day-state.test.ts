@@ -48,6 +48,23 @@ describe('account-day persistence schema', () => {
     expect(migrateAccountDayState(state, dayBucket)).toEqual(state);
   });
 
+  it('strips additive current fields and rejects future versions', () => {
+    expect(migrateAccountDayState({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      futureRoot: true,
+      data: {
+        dayBucket,
+        accountAppliedDelta: 1,
+        characterAppliedDeltas: { '7': 1 },
+        futureData: true,
+      },
+    }, dayBucket)).toEqual(createAccountDayState(dayBucket, 1, { '7': 1 }));
+    expect(() => migrateAccountDayState({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION + 1,
+      data: { dayBucket, accountAppliedDelta: 0, characterAppliedDeltas: {} },
+    }, dayBucket)).toThrow();
+  });
+
   it('resets an expired representation before validating obsolete quota payloads', () => {
     expect(migrateAccountDayState([1, dayBucket - 1, 'obsolete'], dayBucket))
       .toEqual(createAccountDayState(dayBucket));

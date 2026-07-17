@@ -32,17 +32,45 @@
   line-height: 1.2;
 }
 
-.c-info-grid__alias-ellipsis {
-  color: var(--text-muted);
-  margin-right: 0.25rem;
+.c-collapsible-text {
+  --collapsible-text-line-height: 1.2em;
+  --collapsible-text-toggle-width: 3.25rem;
+  position: relative;
+  display: block;
+  min-width: 0;
 }
 
-.c-info-grid__alias-toggle-btn {
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"] {
+  min-height: calc(var(--collapsible-text-line-height) * var(--collapsible-text-lines));
+  max-height: calc(var(--collapsible-text-line-height) * var(--collapsible-text-lines));
+  overflow: hidden;
+}
+
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"]::before {
+  content: "";
+  float: right;
+  width: calc(var(--collapsible-text-toggle-width) + 0.25rem);
+  height: calc(var(--collapsible-text-line-height) * var(--collapsible-text-lines));
+  shape-outside: inset(var(--collapsible-text-line-height) 0 0);
+}
+
+.c-collapsible-text__measurement {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+  width: 100%;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.c-collapsible-text__toggle {
   display: inline-block;
   background: none;
   border: none;
   padding: 0;
-  margin-left: 0.25rem;
+  margin-left: 0;
+  white-space: nowrap;
   color: var(--gold-bright);
   font-size: 0.75rem;
   font-weight: 600;
@@ -54,12 +82,31 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.c-info-grid__alias-toggle-btn:hover {
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"] .c-collapsible-text__toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--collapsible-text-toggle-width);
+  text-align: right;
+}
+
+.c-collapsible-text[data-overflowing="true"][data-expanded="false"] .c-collapsible-text__toggle::before {
+  content: "…";
+  margin-right: 0.25rem;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.c-collapsible-text[data-overflowing="true"][data-expanded="true"] .c-collapsible-text__toggle {
+  margin-left: 0.25rem;
+}
+
+.c-collapsible-text__toggle:hover {
   color: #f0d891;
   text-decoration-color: rgba(228, 200, 120, 0.8);
 }
 
-.c-info-grid__alias-toggle-btn:focus-visible {
+.c-collapsible-text__toggle:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  applauseCharacterRegistryCodec,
   projectPublishedActiveApplauseCharacters,
   type ApplauseCharacterIdentity,
 } from './registry';
@@ -11,6 +12,23 @@ const characters: ApplauseCharacterIdentity[] = [
 ];
 
 describe('published applause registry projection', () => {
+  it('normalizes legacy and extensible current registry envelopes', () => {
+    const characters = [{ characterId: 2, name: '已发布人物', status: 'active' as const }];
+    expect(applauseCharacterRegistryCodec.decode({ schemaVersion: 1, characters })).toEqual({
+      schemaVersion: 2,
+      data: { characters },
+    });
+    expect(applauseCharacterRegistryCodec.decode({
+      schemaVersion: 2,
+      futureRoot: true,
+      data: { characters, futureData: true },
+    })).toEqual({ schemaVersion: 2, data: { characters } });
+    expect(applauseCharacterRegistryCodec.safeDecode({
+      schemaVersion: 3,
+      data: { characters },
+    }).success).toBe(false);
+  });
+
   it('keeps full tombstones separate from published active identities', () => {
     expect(projectPublishedActiveApplauseCharacters(characters, {
       已发布人物: 2,

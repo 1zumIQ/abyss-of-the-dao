@@ -23,7 +23,17 @@ import {
   removeMountedTermPopovers,
   type TermPopoverRecord,
 } from '@daoyuan/catalog/terms/popover';
-import type { TermIndex, TermRecord } from '@daoyuan/catalog/terms/index';
+import {
+  decodeTermIndex,
+  type TermIndex,
+  type TermRecord,
+} from '@daoyuan/catalog/terms/index';
+import {
+  createEmbedCloseRequestMessage,
+  createEmbedFocusRequestMessage,
+  decodeIframeToParentEmbedMessage,
+  encodeDaoyuanEmbedMessage,
+} from '@daoyuan/catalog/embed/protocol';
 import {
   TERM_TAG,
   unwrapWidgetTerms,
@@ -36,6 +46,7 @@ import {
   type StreamingHighlightController,
 } from '../highlighting/streaming-highlight-controller';
 import { createStreamingHighlightPainter } from '../highlighting/streaming-highlight-painter';
+import { z } from 'zod';
 
 export type InstallOptions = {
   root?: Document | DocumentFragment | Element;
@@ -124,11 +135,11 @@ const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
+const TERM_INDEX_FETCH_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_READY_TIMEOUT_MS = 12_000;
 const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
 const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
 const FRAME_REVEAL_DURATION_MS = 220;
-const EMBED_MESSAGE_SOURCE = 'daoyuan-embed';
 const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
 const EMBED_IFRAME_ALLOW = 'clipboard-write; fullscreen; storage-access; web-share';
 
@@ -395,17 +406,20 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    if (isEmbedReadyMessage(event.data)) {
+    const message = decodeIframeToParentEmbedMessage(event.data);
+    if (!message) return;
+
+    if (message.type === 'ready') {
       this.markFrameReady();
       return;
     }
 
-    if (isEmbedRouteChangeMessage(event.data)) {
-      this.setIframeCloseSurface(isEmbedCloseSurfaceRoute(event.data.payload.path));
+    if (message.type === 'route-change') {
+      this.setIframeCloseSurface(isEmbedCloseSurfaceRoute(message.payload.path));
       return;
     }
 
-    if (isEmbedCloseMessage(event.data)) {
+    if (message.type === 'close') {
       this.closeModal();
     }
   };
@@ -446,7 +460,10 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    frameWindow.postMessage({ source: EMBED_MESSAGE_SOURCE, version: 1, type }, targetOrigin);
+    const message = type === 'close-request'
+      ? createEmbedCloseRequestMessage()
+      : createEmbedFocusRequestMessage();
+    frameWindow.postMessage(encodeDaoyuanEmbedMessage(message), targetOrigin);
   }
 
   private showFallback = (reason: EmbedFrameFailureReason): void => {
@@ -1337,11 +1354,35 @@ function rollbackInstall(instance: InternalWidgetInstance): void {
 }
 
 async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
-  const response = await fetch(indexUrl);
+  const response = await fetch(indexUrl, {
+    signal: AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new Error(`Failed to load DaoYuan term index: ${response.status}`);
   }
-  return await response.json() as TermIndex;
+
+  let persisted: unknown;
+  try {
+    persisted = await response.json();
+    return decodeTermIndex(persisted).data;
+  } catch (error) {
+    const schemaVersion = persistedSchemaVersionLabel(persisted);
+    throw new Error(
+      `Failed to decode DaoYuan term index (schemaVersion: ${schemaVersion}).`,
+      { cause: error },
+    );
+  }
+}
+
+const persistedSchemaVersionSchema = z.object({
+  schemaVersion: z.union([z.number(), z.string()]),
+});
+const persistedSchemaVersionPresenceSchema = z.object({ schemaVersion: z.unknown() });
+
+function persistedSchemaVersionLabel(value: unknown): string {
+  const parsed = persistedSchemaVersionSchema.safeParse(value);
+  if (parsed.success) return String(parsed.data.schemaVersion);
+  return persistedSchemaVersionPresenceSchema.safeParse(value).success ? 'invalid' : 'missing';
 }
 
 function unwrapTermElementsForInstance(root: Document | DocumentFragment | Element, instanceId: string): void {
@@ -1814,36 +1855,8 @@ function originForUrl(url: string): string {
   }
 }
 
-function isEmbedCloseMessage(value: unknown): boolean {
-  return isEmbedMessageType(value, 'close');
-}
-
-function isEmbedReadyMessage(value: unknown): boolean {
-  return isEmbedMessageType(value, 'ready');
-}
-
-function isEmbedRouteChangeMessage(value: unknown): value is { payload: { path: string } } {
-  if (!isEmbedMessageType(value, 'route-change')) {
-    return false;
-  }
-
-  const message = value as { payload?: unknown };
-  return isRecord(message.payload) && typeof message.payload.path === 'string';
-}
-
 function isEmbedCloseSurfaceRoute(path: string): boolean {
   return path === '/embed/not-found' || path === '/embed/error';
-}
-
-function isEmbedMessageType(value: unknown, type: 'close' | 'ready' | 'route-change'): boolean {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-
-  const message = value as { source?: unknown; version?: unknown; type?: unknown };
-  return message.source === EMBED_MESSAGE_SOURCE
-    && message.version === 1
-    && message.type === type;
 }
 
 function supportsWidgetRuntime(): boolean {

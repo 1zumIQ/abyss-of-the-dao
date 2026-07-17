@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect } from 'react';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { versionPath } from '@daoyuan/catalog/versioning';
 import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contracts';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import {
   modalOpeningPortraitAsset,
@@ -17,7 +17,7 @@ import {
 
 type UseSharePendingModalTargetInput = {
   version: VersionKey;
-  characters: readonly CharacterRecord[];
+  characters: readonly GalleryCharacter[];
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   getGalleryModalRouteScope: () => GalleryModalRouteScope;
   consumePendingTarget: () => string | undefined;
