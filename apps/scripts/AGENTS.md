@@ -1,8 +1,7 @@
-# Scripts zone
+# Scripts boundaries
 
-- Owns `/scripts/**`, `/scripts/api/**`, and `/scripts-static/**` only.
-- The zone is disabled unless `DAOYUAN_SCRIPTS_ZONE_ENABLED=true`.
-- Enabled resources are anonymous read-only test assets with `no-store` and `noindex`.
-- Vercel builds must never publish, promote, or purge CDN assets.
-- CDN writes are allowed only through explicit release CLI commands.
-- Keep SillyTavern and JS-Slash-Runner compatibility verified against `third-party/`.
+- Own only `/scripts/**`, `/scripts/api/**`, and `/scripts-static/**`.
+- Fail closed unless `DAOYUAN_SCRIPTS_ZONE_ENABLED=true`.
+- When enabled, expose only anonymous read-only test assets with `no-store` and `noindex`; do not add secrets, write APIs, or operational entry points.
+- Builds and Vercel deployments must not publish, promote, or purge CDN assets. External CDN writes belong only to explicit release CLI commands.
+- Keep Widget behavior compatible with the SillyTavern and JS-Slash-Runner fixtures under `third-party/`.
