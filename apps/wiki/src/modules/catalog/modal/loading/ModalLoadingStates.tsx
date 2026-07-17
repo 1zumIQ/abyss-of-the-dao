@@ -3,15 +3,15 @@
 /* eslint-disable @next/next/no-img-element -- Opening modal previews use direct CDN thumbnails. */
 import { useEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
+import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 import {
   deferModalCleanup,
   getModalMediaStyle,
   lockModalPageScrollWithReplayGuard,
-  useBackdropDismiss,
+  ModalBackdrop,
   useModalInteractionContext,
   type DeferredModalCleanup,
 } from '@/modules/catalog/modal/client';
-import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 import { LoadingSkeleton } from '@/shared/ui';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -39,7 +39,6 @@ export function CharacterModalLoadingState({
   const imageSize = imageSizeProp ?? modalInteraction?.openingImageSize;
   const mediaStyle = getModalMediaStyle(imageSize);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
-  const backdropDismissHandlers = useBackdropDismiss(onCancel);
 
   useEffect(() => {
     const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
@@ -49,7 +48,7 @@ export function CharacterModalLoadingState({
   }, []);
 
   return (
-    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
+    <ModalBackdrop onDismiss={onCancel}>
       <div className="l-modal-wrapper">
         <section
           className="c-character-modal c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
@@ -154,7 +153,7 @@ export function CharacterModalLoadingState({
       <div role="status" className="sr-only">
         正在读取人物详情
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
 
@@ -166,7 +165,6 @@ export function LoreModalLoadingState({
   onCancel?: () => void;
 } = {}) {
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
-  const backdropDismissHandlers = useBackdropDismiss(onCancel);
 
   useEffect(() => {
     const restorePageScroll = lockModalPageScrollWithReplayGuard(cleanupRef);
@@ -176,7 +174,7 @@ export function LoreModalLoadingState({
   }, []);
 
   return (
-    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
+    <ModalBackdrop onDismiss={onCancel}>
       <div className="l-modal-wrapper">
         <section
           className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
@@ -240,6 +238,6 @@ export function LoreModalLoadingState({
       <div role="status" className="sr-only">
         正在读取设定词条
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

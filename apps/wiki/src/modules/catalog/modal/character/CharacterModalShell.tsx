@@ -30,7 +30,7 @@ import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui';
 import {
   focusWithoutPageScroll,
-  useBackdropDismiss,
+  ModalBackdrop,
   useModalFocusContainment,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
@@ -161,7 +161,6 @@ export function MissingCharacterModalShell({
     canonicalPath,
     routeAdapter,
   });
-  const backdropDismissHandlers = useBackdropDismiss(closeModal);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -182,8 +181,8 @@ export function MissingCharacterModalShell({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
-      <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalBackdrop onDismiss={closeModal}>
+      <div ref={focusScopeRef} className="l-modal-wrapper">
         <section
           ref={dialogRef}
           className="c-character-modal c-character-modal--state c-character-modal--fg c-character-modal--route"
@@ -232,7 +231,7 @@ export function MissingCharacterModalShell({
           </div>
         </section>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
 
@@ -522,7 +521,6 @@ function CharacterModalShellContent({
     onBeforeClose: resetRouteTransitionState,
     onBeforeReplace: clearRouteNavigationTimeout,
   });
-  const backdropDismissHandlers = useBackdropDismiss(closeModal);
 
   const currentVisiblePortraitImage = useCallback(() => {
     if (portraitFallbackLayer && !portraitFallbackLayer.isReleasing) {
@@ -1338,8 +1336,8 @@ function CharacterModalShellContent({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
-      <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalBackdrop onDismiss={closeModal}>
+      <div ref={focusScopeRef} className="l-modal-wrapper">
         <section
           ref={dialogRef}
           className={modalClassName}
@@ -1551,6 +1549,6 @@ function CharacterModalShellContent({
           </div>
         </div>
       ) : null}
-    </div>
+    </ModalBackdrop>
   );
 }
