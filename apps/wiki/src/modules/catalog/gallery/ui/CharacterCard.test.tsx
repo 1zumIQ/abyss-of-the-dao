@@ -243,7 +243,7 @@ describe('CharacterCard', () => {
         onToggleFavorite={jest.fn()}
         onOpen={jest.fn()}
         routeTarget={{
-          href: '/v51/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
           displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
         }}
       />,

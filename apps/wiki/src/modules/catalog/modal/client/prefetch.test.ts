@@ -8,11 +8,11 @@ describe('prefetchFullRoute', () => {
   it('issues a single full-route prefetch for a given href', () => {
     const prefetch = jest.fn();
 
-    prefetchFullRoute({ prefetch }, '/v51/modal/v51/characters/林若悠');
+    prefetchFullRoute({ prefetch }, '/modal/v51/characters/林若悠');
 
     expect(prefetch).toHaveBeenCalledTimes(1);
     expect(prefetch).toHaveBeenCalledWith(
-      '/v51/modal/v51/characters/林若悠',
+      '/modal/v51/characters/林若悠',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
   });
@@ -21,9 +21,9 @@ describe('prefetchFullRoute', () => {
     const prefetch = jest.fn();
     const router = { prefetch };
 
-    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
-    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
-    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/modal/v51/characters/林若悠');
 
     expect(prefetch).toHaveBeenCalledTimes(1);
   });
@@ -32,8 +32,8 @@ describe('prefetchFullRoute', () => {
     const prefetch = jest.fn();
     const router = { prefetch };
 
-    prefetchFullRoute(router, '/v51/modal/v51/characters/林若悠');
-    prefetchFullRoute(router, '/v51/modal/v51/characters/苏明月');
+    prefetchFullRoute(router, '/modal/v51/characters/林若悠');
+    prefetchFullRoute(router, '/modal/v51/characters/苏明月');
 
     expect(prefetch).toHaveBeenCalledTimes(2);
   });
@@ -41,7 +41,7 @@ describe('prefetchFullRoute', () => {
   it('allows a route to be prefetched again after Next invalidates the cached data', () => {
     const prefetch = jest.fn();
     const router = { prefetch };
-    const href = '/v51/modal/v51/characters/林若悠';
+    const href = '/modal/v51/characters/林若悠';
 
     prefetchFullRoute(router, href);
     const options = prefetch.mock.calls[0]?.[1];
@@ -58,7 +58,7 @@ describe('prefetchFullRoute', () => {
   it('allows a full route prefetch to upgrade an earlier automatic prefetch', () => {
     const prefetch = jest.fn();
     const router = { prefetch };
-    const href = '/v51/modal/v51/characters/林若悠';
+    const href = '/modal/v51/characters/林若悠';
 
     prefetchRoute(router, href, { kind: 'auto' });
     prefetchFullRoute(router, href);
@@ -69,7 +69,7 @@ describe('prefetchFullRoute', () => {
   });
 
   it('is a no-op when the router cannot prefetch', () => {
-    expect(() => prefetchFullRoute({}, '/v51/modal/v51/characters/林若悠')).not.toThrow();
+    expect(() => prefetchFullRoute({}, '/modal/v51/characters/林若悠')).not.toThrow();
   });
 });
 
@@ -97,12 +97,12 @@ describe('prefetchFullModalRoute', () => {
     const prefetch = jest.fn();
     const router = { prefetch };
 
-    prefetchFullModalRoute(router, '/v51/modal/v51/characters/%E6%9E%97?q=%E7%8E%89#bio');
-    prefetchFullModalRoute(router, '/v51/modal/v51/characters/%E6%9E%97?q=%E7%8E%89#portrait');
+    prefetchFullModalRoute(router, '/modal/v51/characters/%E6%9E%97?q=%E7%8E%89#bio');
+    prefetchFullModalRoute(router, '/modal/v51/characters/%E6%9E%97?q=%E7%8E%89#portrait');
 
     expect(prefetch).toHaveBeenCalledTimes(1);
     expect(prefetch).toHaveBeenCalledWith(
-      '/v51/modal/v51/characters/%E6%9E%97?q=%E7%8E%89',
+      '/modal/v51/characters/%E6%9E%97?q=%E7%8E%89',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
   });

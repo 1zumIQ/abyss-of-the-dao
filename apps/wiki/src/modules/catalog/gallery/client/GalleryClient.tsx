@@ -17,6 +17,7 @@ import { type VersionKey } from '@daoyuan/catalog/versioning';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGalleryFilters } from './use-gallery-filters';
 import { useGalleryOrdering } from './use-gallery-ordering';
 import {
@@ -81,8 +82,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   const [gridColumnCount, setGridColumnCount] = useState<number>();
   const version = initialVersion;
   const data = initialData;
-  const galleryPath = versionPath(version);
-  const isGalleryModalPath = pathname.startsWith(`${galleryPath}/modal/`);
+  const isGalleryModalPath = isRootModalSlotPath(pathname);
   const freezeGridMeasurements = modalInteraction.variant === 'gallery'
     && (isRouteModalOpening || hasActiveRouteModal || isGalleryModalPath);
   const {

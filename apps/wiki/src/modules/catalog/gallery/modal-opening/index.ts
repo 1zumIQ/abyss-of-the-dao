@@ -2,7 +2,6 @@
 
 export {
   buildGalleryModalBackgroundSearch,
-  createGalleryModalRouteResolver,
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,
 } from './gallery-modal-routes';
