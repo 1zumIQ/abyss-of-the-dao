@@ -241,7 +241,10 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     expect(instance.id).toMatch(/^dao-widget-/);
-    expect(fetch).toHaveBeenCalledWith('https://daoyuan.mayuworld.com/scripts/prod/latest/term-index/v52.json');
+    expect(fetch).toHaveBeenCalledWith(
+      'https://daoyuan.mayuworld.com/scripts/prod/latest/term-index/v52.json',
+      expect.objectContaining({ signal: expect.anything() }),
+    );
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
@@ -405,7 +408,10 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     expect(instance?.id).toMatch(/^dao-widget-/);
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3000/scripts/prod/latest/term-index/latest.json');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:3000/scripts/prod/latest/term-index/latest.json',
+      expect.objectContaining({ signal: expect.anything() }),
+    );
     expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
     expect(document.querySelector('#user dao-term')).toBeNull();
     expect(document.querySelector('#system dao-term')).toBeNull();
@@ -432,6 +438,49 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(second?.id).toBe(first?.id);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
+  });
+
+  it('times out a stalled index request and allows auto-install to retry', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    const timeoutController = new AbortController();
+    const timeoutSpy = jest
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(timeoutController.signal);
+    global.fetch = jest.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error('Expected the term index request to include an AbortSignal.'));
+        return;
+      }
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    })) as typeof fetch;
+
+    const stalledInstall = widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+    });
+
+    expect(timeoutSpy).toHaveBeenCalledWith(20_000);
+    timeoutController.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await expect(stalledInstall).resolves.toBeUndefined();
+
+    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+    const retriedInstall = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+    });
+
+    expect(retriedInstall?.id).toMatch(/^dao-widget-/);
+    expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
   it('keeps one Tavern subscription set across chat reloads and releases it on uninstall', async () => {
@@ -516,7 +565,10 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     expect(instance?.id).toMatch(/^dao-widget-/);
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3000/scripts/prod/latest/term-index/latest.json');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:3000/scripts/prod/latest/term-index/latest.json',
+      expect.objectContaining({ signal: expect.anything() }),
+    );
     expect(document.querySelectorAll('dao-term')).toHaveLength(0);
 
     // Later assistant messages are observed once the install is live.

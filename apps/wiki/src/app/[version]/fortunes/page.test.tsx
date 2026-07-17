@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
@@ -27,28 +27,13 @@ describe('fortune route page', () => {
     expect(generateStaticParams()).toContainEqual({ version: 'v52' });
   });
 
-  it('renders the fortune gallery for a version', async () => {
+  it('renders server-provided fortune data on the first render', async () => {
     const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
     render(<FortunePageProvider version="v52" initialData={initialData}>{page}</FortunePageProvider>);
 
-    await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: '搜索气运' })).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(screen.getByText('749 / 749')).toBeInTheDocument();
-    });
-  });
-
-  it('renders a loading skeleton before data is available', async () => {
-    const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
-    render(<FortunePageProvider version="v52" initialData={initialData}>{page}</FortunePageProvider>);
-
-    expect(screen.getByText('正在加载气运库…')).toBeInTheDocument();
-
-    // Flush the async data load to avoid dangling state updates.
-    await waitFor(() => {
-      expect(screen.queryByText('正在加载气运库…')).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole('searchbox', { name: '搜索气运' })).toBeInTheDocument();
+    expect(screen.getByText('749 / 749')).toBeInTheDocument();
+    expect(screen.queryByText('正在加载气运库…')).not.toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {

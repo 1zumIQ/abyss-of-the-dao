@@ -135,6 +135,7 @@ const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
 const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
+const TERM_INDEX_FETCH_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_READY_TIMEOUT_MS = 12_000;
 const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
 const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
@@ -1353,7 +1354,9 @@ function rollbackInstall(instance: InternalWidgetInstance): void {
 }
 
 async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
-  const response = await fetch(indexUrl);
+  const response = await fetch(indexUrl, {
+    signal: AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new Error(`Failed to load DaoYuan term index: ${response.status}`);
   }

@@ -50,6 +50,7 @@
     "remark-breaks": "catalog:",
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",
+    "server-only": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
@@ -75,13 +76,14 @@
     "@types/react-dom": "catalog:",
     "@typescript-eslint/eslint-plugin": "catalog:",
     "@typescript-eslint/parser": "catalog:",
+    "@vercel/blob": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "jest": "catalog:",
     "jest-environment-jsdom": "catalog:",
     "postcss": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:"
-    ,"vercel": "catalog:"
+    "typescript-eslint": "catalog:",
+    "vercel": "catalog:"
   }
 }
