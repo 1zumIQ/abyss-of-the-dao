@@ -127,9 +127,9 @@ Multi-Zone 划分路由、构建和部署；登录 Cookie 共享，但业务状�
 
 ```ts
 type WorkshopPublisherProfile = {
-  profileId: string;
-  discordSubjectKey: string;
-  publisherId: string;
+  profileId: string;           // PostgreSQL uuid，服务端生成 UUIDv7
+  discordSubjectKey: string;   // dsk_v<keyVersion>_<64 hex>，仅服务端
+  publisherId: string;         // pub_v<keyVersion>_<32 hex>，可公开
   lastKnownUsername: string;
   lastKnownDisplayName: string;
   lastKnownAvatarHash: string | null;
@@ -137,13 +137,24 @@ type WorkshopPublisherProfile = {
 };
 ```
 
+三种身份不能合并：
+
+| 标识 | 可见性 | 稳定性 | 用途 |
+| :--- | :--- | :--- | :--- |
+| `profileId` | 仅 Workshop 服务端与数据库 | 永久不变 | profile 主键、owner 外键、RBAC、审核与审计 |
+| `discordSubjectKey` | 仅 Workshop 服务端 | 可随 lookup HMAC 密钥惰性换代 | 把已验证 Discord subject 定位到 `profileId` |
+| `publisherId` | 公开，可进入 URL、API 与 `.dymod` | 创建后永久不变 | 发布者公开假名与 MOD package ID |
+
 约束：
 
 - `WorkshopPublisherProfile` 是 Workshop 权限和发布领域记录，不是第二套登录账户。
-- `profileId` 是 Workshop PostgreSQL 内部主键，只用于包所有权、审核和权限关联。
+- `profileId` 是 Workshop PostgreSQL 原生 `uuid` 主键，由服务端生成 UUIDv7；它是用户在 Workshop 内的唯一 UID，但不进入 `.dymod` 或公开 package ID。
 - Discord 原始用户 ID 只在 OAuth 和受保护的会话边界中使用；Workshop 按已验证 subject 生成 server-only `discordSubjectKey` 和公开 `publisherId`。
-- `publisherId` 是可公开、可缓存、可写入 `.dymod` 的标识，不是认证凭证。
-- HMAC 使用与 session encryption key 分离的服务端密钥，并通过用途前缀进行域隔离。
+- `publisherId` 固定为 `pub_v<keyVersion>_<32位小写十六进制>`。digest 取独立 publisher HMAC-SHA-256 输出的前 16 字节；版本号是正整数。数据库对完整 `publisherId` 建唯一约束。
+- `publisherId` 只在 profile 首次创建时生成并持久化，之后不根据 Discord subject 重新计算。publisher HMAC 换代只让新 profile 使用新的 `pub_vN_` 前缀；已有用户、新建 package 和历史 package 永远继续使用该 profile 已保存的旧 `publisherId`。
+- `discordSubjectKey` 使用另一把 lookup HMAC 密钥和完整 32 字节 digest，编码为 `dsk_v<keyVersion>_<64位小写十六进制>`。登录时用当前及仍保留的旧 lookup key 计算候选；命中旧版本后，在同一事务中把该 profile 惰性改写为当前版本。旧 lookup key 在所有休眠 profile 都完成迁移前不能移除。
+- session encryption、Discord subject lookup HMAC 与 publisher HMAC 使用相互独立的服务端密钥，并通过用途前缀进行域隔离。
+- 公开或泄露 `publisherId` 不会授予任何权限；即使 publisher HMAC 密钥泄露，也只能推导公开假名，不能代替有效 Discord 会话或数据库中的 `profileId`/RBAC。
 - Workshop 权限检查先验证共享 Cookie，再以 subject key 查询当前 `profileId` 和 RBAC；不信任 Discord 昵称、公开 `publisherId` 或 manifest 声明。
 - 前端优先显示会话中的当前 Discord 用户名、昵称和头像；PostgreSQL 快照只服务于作者历史、审核和离线展示。
 - Workshop PostgreSQL 不可用时，Wiki 登录与点赞不受影响；Workshop 需要数据库的功能独立失败。
@@ -163,7 +174,7 @@ Workshop 权限只存在于 Workshop PostgreSQL：
 显式角色：moderator
 ├── 审核与驳回 MOD
 ├── 软删除或恢复 MOD/DLC
-└── 处理举报与审核备注
+└── 记录审核与管理备注
 
 显式角色：admin
 ├── moderator 全部权限
@@ -175,8 +186,10 @@ Workshop 权限只存在于 Workshop PostgreSQL：
 - `publisher` 不是需要写入 RBAC 表的角色。任意有效 Discord 会话在惰性创建 active profile 后都拥有默认发布能力。
 - 默认发布能力只允许创建草稿和提交审核，不允许绕过逐版本审核直接发布。
 - 默认发布能力只允许修改当前用户单独拥有的 MOD；V1 不授予协作者写权限、不转移所有权、也不提供 fork。管理员可以审核和软删除，但不能把 package 重新挂到另一发布者。
-- `banned` 会关闭默认发布能力。
+- `banned` 是所有 Workshop mutation 的总门禁：除默认发布能力外，现有 moderator/admin 角色也停止生效，不能审核、发布 DLC、软删除、恢复或修改角色。
+- 角色关联不因 banned 被删除；profile 恢复为 `active` 后原角色重新生效。
 - 角色不进入固定 30 天会话，管理操作每次读取当前数据库权限。
+- `moderator` 或 `admin` 可以审核自己拥有的 MOD；V1 不要求 reviewer 与 `ownerProfileId` 不同，也不设置双人复核。
 - 第一阶段不依赖 Discord guild 或 Discord role，不扩大 OAuth/bot 权限。
 - 首位管理员通过受保护的部署配置或一次性迁移引导。
 - 角色变更和管理操作全部进入审计日志。
@@ -191,7 +204,7 @@ WorkshopPublisherStatus
 └── banned                    # 仅限制 Workshop 发布与管理
 ```
 
-`active` 可以使用默认发布能力；`banned` 禁止创建、编辑、上传和提交 Workshop 内容，但仍可登录和浏览公开内容。不存在由 Workshop PostgreSQL 控制的“全站封禁”，`banned` 不能阻止 Wiki 读取共享 Cookie、计算点赞身份或使用点赞额度。作者被禁不会自动删除其历史发布物；管理员需要隐藏内容时软删除整个 MOD/DLC。
+`active` 才能使用默认发布能力或任何显式管理角色；`banned` 禁止全部 Workshop 写操作与管理操作，但仍可登录和浏览公开内容。不存在由 Workshop PostgreSQL 控制的“全站封禁”，`banned` 不能阻止 Wiki 读取共享 Cookie、计算点赞身份或使用点赞额度。作者被禁不会自动删除其历史发布物；管理员需要隐藏内容时软删除整个 MOD/DLC。
 
 ## 6. DaoYuan 角色卡组件模型
 
@@ -321,9 +334,9 @@ mod:<publisherId>.<mod_name>
 
 ```json
 {
-  "id": "mod:pub_v1_7km4x9.snowpack",
+  "id": "mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack",
   "type": "mod",
-  "name": "pub_v1_7km4x9.snowpack",
+  "name": "pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack",
   "displayName": "雪景增强",
   "version": "1.0.0"
 }
@@ -369,10 +382,49 @@ MOD-{{name}}-{{regex}}
 ```
 
 - DLC 的 `name` 使用官方命名空间，例如 `daoyuan.winter`。
-- MOD 的 `name` 使用公开 `publisherId` 与 package slug，例如 `pub_v1_7km4x9.snowpack`。
+- MOD 的 `name` 使用公开 `publisherId` 与 package slug，例如 `pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack`。
 - 编辑器让作者填写友好的条目标题或 slug，最终规范名称由服务端生成。
 - DLC/MOD 条目在草稿创建时由服务端生成不可变 UUIDv7 `entryId`；它不从标题、类型或路径推导，后续 release 沿用以支持条目开关迁移。
 - 既有角色卡条目使用第 6.4 节的投影，不套用新名称，也不侵入原角色卡。
+
+### 7.4 公开目录与版本详情
+
+V1 的公开发现模型保持 package 级，不为每个 release 或条目生成独立目录卡片：
+
+```ts
+type PublicPackageListItem = {
+  packageId: string;
+  type: 'dlc' | 'mod';
+  latestRelease: {
+    version: string;
+    displayName: string;
+    summary: string;
+    publishedAt: string;
+  };
+  publisher: null | {
+    publisherId: string;
+    currentDisplayName: string;
+    currentAvatarUrl: string | null;
+  };
+};
+```
+
+- 目录中每个未软删除且至少有一个正式 release 的 package 只出现一次，内容投影自其最新正式 release。草稿、待审 submission、驳回内容和没有正式 release 的 package 永不进入公开目录。
+- `displayName`、`summary` 与 README 都属于具体 PackageRelease；其中 `summary` 是用于卡片和 metadata 的短简介，保存在 release 快照与 Neon，不重复写入 manifest。README 继续作为 `.dymod` 内的完整说明。
+- DLC 的 `publisher` 为 `null` 并由 UI 展示官方标识；MOD 展示 profile 当前 Discord 昵称和头像。昵称变化不修改历史 release 或 `.dymod`。
+- 关键词搜索只覆盖最新 release 的展示标题、短简介、完整 package ID 和发布者当前昵称；V1 不索引 README 正文、历史 release 或条目正文。
+- 结构化筛选只有 `type = dlc | mod`。V1 不增加标签、评分、热度或推测出的兼容分类；依赖可解性仍由 resolver 针对明确 core 版本计算。
+- 默认顺序固定为 `latestPublishedAt DESC, packageId ASC`。分页使用这两个字段形成的 opaque keyset cursor，不使用会随新增内容漂移的 offset pagination。
+- package 详情默认展示最新正式 release，并提供按 SemVer 降序排列的全部正式版本历史；选择历史版本时，标题、简介、README、依赖、条目与 artifact 必须全部来自同一 release，不能混用最新文案。
+- 软删除立即把 package 从目录、搜索、作者页和详情中排除；恢复后沿用原 `publishedAt`，不会伪装成一次新发布。
+
+V1 不建立 Workshop 点赞、评论、排行榜或下载计数：
+
+- Wiki 点赞额度和数据路径继续独立，不映射为 Workshop 热度。
+- `.dymod` 与图片可以经过公开 Blob/CDN 缓存，服务端请求数不能代表真实安装或使用量，因此不保存误导性的 download count。
+- 目录排序只有最新发布顺序，不预留隐藏的 popularity score。
+
+公开目录和详情可以使用 Next.js/HTTP 缓存，但缓存不是事实源：cache key 必须包含规范化 query、type 与 cursor；正式发布、package 软删除/恢复分别使对应 package、作者和目录 tag 失效，发布者昵称或头像刷新使该发布者相关公开投影失效。草稿、审核和管理员查询一律不复用公开缓存。
 
 ## 8. Web 创作器
 
@@ -435,6 +487,8 @@ V1 不设计 withdrawn、yanked、quarantined 或 release 级下架状态。管�
 
 每个 MOD 的每个新版本都必须重新人工审核。提交后不能原地修改；驳回后作者基于原内容创建下一份草稿。
 
+同一个 MOD 的版本工作流在 V1 串行执行：任一时刻最多存在一个未完成的 draft/submission。submission 进入 `submitted` 后，作者不能再创建或编辑下一版本；当前 submission 发布或驳回后才能创建下一份草稿。Neon 使用覆盖未完成状态的部分唯一约束阻止并发请求绕过该规则。
+
 ## 9. 图片与 Blob 资源
 
 ### 9.1 图片不进入 `.dymod`
@@ -464,10 +518,19 @@ Character 主肖像和肖像变体只引用 `blobId`，不重复 URL 与媒体�
 ### 9.2 资源约束
 
 - 作者只能上传图片二进制，不能为正式 release 填写任意第三方图片 URL。
-- 服务端验证真实媒体类型、文件大小、尺寸、解码结果和 SHA-256。
+- 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
+- 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端使用 `sharp` 完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入。
+- 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
+- draft 和 submission 只引用规范化后的 private WebP。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象最多保留 24 小时。
+- 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
 - 正式对象使用内容寻址或等价的不可覆盖版本键。
-- 相同内容允许跨草稿或 release 去重。
-- 草稿 Blob 可以按保留策略回收；已发布 release 引用的 Blob 不得原地覆盖。
+- 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
+- 每个 profile 的 private 创作配额为 256 MiB，按其 quarantine 与可变 draft 当前引用的不同私有对象计费；已冻结 submission 的审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
+- 相同正式内容允许跨 release 通过内容哈希去重；private 对象不跨作者进行可观察的存在性去重。
+- private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 7 天保持零引用才进入垃圾回收。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
+- 垃圾回收以 Neon 引用关系为事实源，使用 `active -> pending_delete -> deleted` 两阶段状态；标记后禁止建立新引用，删除前再次确认零引用，Blob 删除失败则保留 `pending_delete` 并重试。不得只根据 Blob `list()` 结果推断孤儿。
+- release 发布后，发布构建器重新读取、解码并校验冻结的规范 WebP，然后把完全相同的字节复制到 public 内容寻址 pathname；批准阶段不得再次转码，避免审核内容与公开内容不同。
+- 已发布 public 图片永久保留并按最终内容哈希去重，不进入 orphan GC；已发布 release 引用的 Blob 不得原地覆盖。
 - 管理员软删除整个 MOD/DLC 时，相关 release artifact、Blob 与引用全部保留，不进入清理流程。
 - Blob URL、哈希和元数据进入签名覆盖范围。
 
@@ -536,7 +599,7 @@ manifest `files` 必须完整且无重复地覆盖 manifest 自身之外的所�
 - `publisherId` 和作者昵称不是签名，也不能用于鉴权。
 - 将来客户端可以在不信任下载来源的情况下验证 manifest、文件内容和 Blob 引用。
 
-签名 envelope、key rotation 与 canonical serialization 的精确定义仍需在实现前单独锁定。
+签名 envelope、key rotation 与 canonical serialization 已在专项文档 [`workshop-dymod-format.md`](./workshop-dymod-format.md) 中锁定；主架构不再维护第二份格式定义。
 
 ## 11. 依赖与冲突
 
@@ -582,7 +645,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
     "dlc:daoyuan.winter": "^2.1.0"
   },
   "conflicts": {
-    "mod:pub_v1_x.old_snow": "<2.0.0"
+    "mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.old_snow": "<2.0.0"
   }
 }
 ```
@@ -755,21 +818,23 @@ Workshop 对象存储 provider 固定为 Vercel Blob。它与现有角色卡图�
 
 Vercel Blob 保存：
 
-- 草稿图片二进制。
+- 短期 private quarantine 原始上传。
+- 规范化后的 private 草稿与 submission 图片。
 - 已确认、内容寻址的正式图片。
 - 已签名、不可变的正式 `.dymod`。
 - 必要的审核快照或派生预览资源。
 
 数据库保存对象键、公开 URL、哈希、大小、媒体元数据和引用关系，不把图片二进制写入 PostgreSQL。
 
-正式图片与 `.dymod` 使用内容寻址或其它不可覆盖的唯一 pathname；发布后不原地覆盖对象。作者上传通过 Workshop 授权端点取得受限上传令牌，所有权、大小、类型和最终引用仍由 Neon 记录与校验。
+正式图片与 `.dymod` 使用内容寻址或其它不可覆盖的唯一 pathname；发布后不原地覆盖对象。作者上传通过 Workshop 授权端点取得受限客户端上传令牌，所有权、配额预留、大小、类型和最终引用仍由 Neon 记录与校验。
 
 草稿区与正式发布区使用不同访问边界：
 
-- 作者草稿与冻结 submission 引用的图片保存在 private Blob；它们没有匿名公开 URL。
+- 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象在 24 小时后回收。
+- 作者草稿与冻结 submission 只引用规范化后的 private WebP；它们没有匿名公开 URL。
 - 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob。
-- 审核批准后，发布构建器读取并重新验证冻结的私有对象，把最终图片写入 public Blob 的内容寻址 pathname，再生成只引用 public URL 的签名 manifest。
-- 驳回、放弃和未被引用的私有对象按孤儿资源策略回收；正式 public Blob 不进入草稿回收流程。
+- 审核批准后，发布构建器读取并重新验证冻结的私有对象，把相同字节写入 public Blob 的内容寻址 pathname，再生成只引用 public URL 的签名 manifest。
+- 零引用 private 规范对象连续保留 7 天后按 Neon 两阶段状态回收；仍被草稿或 submission 引用的对象不回收，正式 public Blob 永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。
 
 ### 12.4 Redis
@@ -799,6 +864,8 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - DLC 创建，以及官方 CardComponent/binding 的查看、校验和变更评审入口。
 
 批准操作必须再次验证当前管理员权限和提交快照哈希，避免审核期间内容被替换。
+
+审核权限不要求职责分离：拥有当前有效 `moderator` 或 `admin` 角色的作者可以审核自己拥有的 MOD。审核记录仍必须保存 reviewer profile、角色、submission hash 与操作时间，不能因为自审省略审计。
 
 ### 13.1 MOD/DLC 软删除
 
@@ -833,8 +900,9 @@ Workshop 页面：
 - 限制字段长度、文件数量、单文件大小、总展开大小和压缩比。
 - 验证 MIME 与真实解码结果，不信任扩展名和客户端 Content-Type。
 - 图片处理必须使用 `sharp` 作为 owning workspace 的显式直接依赖；不得依赖 Next.js 的传递依赖，也不得手写图片格式、EXIF 或编解码逻辑。
-- 草稿上传只接受 JPEG、PNG 与静态 WebP。发布时用 `sharp` 完整解码、拒绝动画或无法解码的输入、限制最大尺寸、移除元数据并重新编码为保留透明通道的静态 WebP。
-- `blobId`、SHA-256、尺寸、媒体类型和字节数全部针对重新编码后的最终 WebP 计算；原始上传文件不进入 public Blob，也不提供公开下载。
+- 草稿上传只接受 JPEG、PNG 与静态 WebP。原始上传在 private quarantine 中用 `sharp` 完整解码、拒绝动画或无法解码的输入、执行尺寸与像素上限，并先调用 `.autoOrient()` 将 EXIF 方向应用到像素，再缩放和编码为保留透明通道的静态 WebP。
+- 输出依赖 `sharp` 默认的 sRGB 转换与全元数据剥离；流水线禁止调用 `keepMetadata()`、`withMetadata()` 或其它保留/写回 EXIF、ICC、XMP、IPTC 的 API。
+- `blobId`、SHA-256、尺寸、媒体类型和字节数全部针对规范化后的 private WebP 计算；审核批准时只重新验证并复制相同字节，不再次转码。原始上传文件不进入 public Blob，也不提供公开下载。
 - 正式发布只允许 Workshop Blob 图片引用。
 - manifest 自报的 `publisherId`、owner 或签名字段不可信，均由服务端生成或核验。
 - 权限判断只依赖会话 principal 和数据库当前状态。
@@ -875,11 +943,7 @@ Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelo
 
 以下问题尚未在设计访谈中锁定，实现前必须继续逐项确认：
 
-1. `.dymod` 单一带签名 manifest 的精确 JSON Schema；详见专项草案 [`workshop-dymod-format.md`](./workshop-dymod-format.md)。
-2. Neon 的备份、Preview 隔离、连接池和数据库迁移方案，以及 Vercel Blob 的 Preview/Production 环境隔离方案。
-3. 草稿图片配额和未被任何草稿或 release 引用的孤儿 Blob 回收周期。
-4. 是否允许从现有 `.dymod` 导入为新草稿；导入内容仍不得直接成为正式发布物。
-5. 自动校验规则、人工审核清单、举报流程和管理员双人复核范围。
-6. 公开包索引、搜索、分页、下载计数和缓存契约。
+1. Neon 的备份、Preview 隔离、连接池和数据库迁移方案，以及 Vercel Blob 的 Preview/Production 环境隔离方案。
+2. 自动校验规则和人工审核清单。
 
 在这些问题确认前，本文应保持“设计草案”状态，不开始完整业务实现。

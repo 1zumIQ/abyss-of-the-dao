@@ -27,7 +27,10 @@ V1 不负责：
 - 处理服务端软删除后，SillyTavern 或其它客户端已有内容。
 - 为同一用户的不同 SillyTavern 安装维护多套配置方案或切换当前方案。
 - 定义或生成客户端 lockfile。
+- 从现有 `.dymod` 或其它 package 导入、fork 或复制为新草稿；V1 独立创作从空白草稿开始。
 - 允许作者手写或上传最终发布 manifest。
+
+同一 package 的版本创作与审核在 V1 串行：最多一个未完成 draft/submission；当前版本发布或驳回前不能创建或提交下一版本。
 
 ## 2. 已确认边界
 
@@ -58,9 +61,9 @@ mod:<publisherId>.<mod_name>
 
 ```json
 {
-  "id": "mod:pub_v1_7km4x9.snowpack",
+  "id": "mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack",
   "type": "mod",
-  "name": "pub_v1_7km4x9.snowpack",
+  "name": "pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack",
   "displayName": "雪景增强"
 }
 ```
@@ -71,7 +74,8 @@ manifest package 身份按 `type` 区分：
 - DLC 是官方内容，不保存或伪造 Discord `publisherId`。
 
 - 技术名称段使用小写 ASCII `snake_case`，匹配 `[a-z][a-z0-9]*(?:_[a-z0-9]+)*`。
-- `publisherId`、package ID 和已发布版本号不可修改。
+- `publisherId` 格式固定为 `pub_v<正整数 keyVersion>_<32位小写十六进制>`；digest 是独立 publisher HMAC-SHA-256 输出的前 16 字节。
+- `publisherId`、package ID 和已发布版本号不可修改。publisher HMAC 换代只影响尚未创建 profile 的新用户；已有 profile 始终复用数据库已保存的 `publisherId`。
 - MOD 创建时绑定单一且不可变的 `ownerProfileId`，并与 package ID 中的 `publisherId` 终身一致；管理员审核、软删除与恢复不会改变 owner。
 - `displayName` 与说明只能随新 PackageRelease 变化，Discord 昵称可以随账户资料变化；三者都不参与依赖、所有权或鉴权。
 - 下载文件名不承担 package 身份语义。
@@ -140,11 +144,11 @@ MOD-{{name}}-{{regex}}
 
 作者不能为正式 release 填写任意第三方图片 URL，也不能覆盖服务端生成字段。
 
-作者上传与待审 submission 只引用 private Vercel Blob。管理员批准后，发布构建器重新验证冻结对象，将最终字节写入 public Vercel Blob 的内容寻址路径，再生成 manifest Blob 记录；正式 `.dymod` 不得包含 private pathname 或临时访问地址。
+原始图片通过受限客户端令牌直传 private quarantine，不能被草稿直接引用。Workshop 使用 `sharp` 规范化为 private 静态 WebP 并删除原始对象，作者草稿与待审 submission 只引用该规范字节。管理员批准后，发布构建器重新验证冻结对象，将完全相同的字节写入 public Vercel Blob 的内容寻址路径，再生成 manifest Blob 记录；正式 `.dymod` 不得包含 private pathname 或临时访问地址。
 
-图片发布流水线使用 owning workspace 显式依赖的 `sharp`，不手写图片格式、EXIF 或编解码逻辑。上传只接受 JPEG、PNG 与静态 WebP；正式发布时完整解码、拒绝动画、限制尺寸、移除元数据并重新编码为静态 WebP。`blobId` 与全部正式元数据以输出 WebP 的最终字节为准，原始上传文件不公开。
+图片流水线使用 owning workspace 显式依赖的 `sharp`，不手写图片格式、EXIF 或编解码逻辑。上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；完整解码后拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入，先用 `.autoOrient()` 应用 EXIF 方向，再以最长边 4096、禁止放大规范化为静态 WebP。规范结果不得超过 8 MiB。禁止调用 `keepMetadata()`、`withMetadata()` 或其它元数据保留 API。`blobId` 与全部正式元数据以规范 WebP 的最终字节为准，原始上传文件不公开。
 
-内部 `releaseId` 只作为 PostgreSQL 主键，不进入公开 manifest。公开 release 由不可变 `packageId + version` 唯一标识，例如 `mod:pub_v1_7km4x9.snowpack@1.2.0`。
+内部 `releaseId` 只作为 PostgreSQL 主键，不进入公开 manifest。公开 release 由不可变 `packageId + version` 唯一标识，例如 `mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack@1.2.0`。
 
 服务端持久化使用 Neon PostgreSQL 混合模型：package/release/依赖/审核等稳定关系进入规范化表，条目正文与草稿、提交、release 快照进入带 `schemaVersion` 且经 Zod 验证的 JSONB；图片和 `.dymod` 二进制只进入独立的 Vercel Blob，不复用现有 R2/CDN 发布管线。
 
@@ -204,11 +208,11 @@ Character 文件只引用 `blobId`：
   "payload": {
     "package": {
       "type": "mod",
-      "id": "mod:pub_v1_x.snowpack",
-      "name": "pub_v1_x.snowpack",
+      "id": "mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack",
+      "name": "pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack",
       "version": "1.0.0",
       "displayName": "雪景增强",
-      "publisherId": "pub_v1_x"
+      "publisherId": "pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1"
     },
     "dependencies": {
       "daoyuan.core": ">=5.2.0 <6.0.0"
@@ -255,7 +259,7 @@ Character 文件只引用 `blobId`：
 - `signature.algorithm` 固定为 `Ed25519`，作者不能选择算法。
 - `signature.value` 使用不带 `=` padding 的 Base64URL。
 
-每个 Worldbook、Character 和 Regex 条目各占一个 JSON 文件。manifest `payload.entries` 使用 `entryId` 作为对象 key，只保存类型、路径、默认开关和其它索引信息，不重复保存条目正文。对象 key 顺序不表示加载顺序。
+每个 Worldbook、Character 和 Regex 条目各占一个 JSON 文件。manifest `payload.entries` 使用 `entryId` 作为对象 key，只保存类型、路径和派生默认开关，不重复保存条目正文。对象 key 顺序不表示加载顺序。
 
 `EntryIndex.defaultEnabled` 不是独立作者输入，而由正式内容文件的 SillyTavern 开关派生：Worldbook 与 Character 使用底层 Worldbook 的 `enabled`，Regex 使用 `!disabled`。发布校验必须重新计算并要求完全一致；作者不能分别编辑两处默认值。
 
@@ -270,6 +274,266 @@ Character 文件只引用 `blobId`：
 - Regex 的 SillyTavern UUID `id` 由 Workshop 生成并跨该条目的后续 release 保持稳定，但 Workshop 领域身份仍以 `entryId` 为准。
 - package ID、版本、依赖、路径和哈希只存在于 manifest，不复制到条目文件。
 - 内容文件不各自携带 `schemaVersion`；根 manifest 的 `schemaVersion` 统一决定整份归档的读取 Schema。
+
+### 6.1 SillyTavern 字段事实源与 decoder 边界
+
+V1 条目正文以 DaoYuan v52 `source.json` 的当前 Character Book/Regex 形状为基线，并与设计时固定的 SillyTavern `release` commit `8172dcd0ee672d3cd9a5e5f7af134f91a45cd2b8` 对照：
+
+- SillyTavern 的 [Character Book 导出转换](https://github.com/SillyTavern/SillyTavern/blob/8172dcd0ee672d3cd9a5e5f7af134f91a45cd2b8/src/endpoints/characters.js#L663-L721) 定义 Worldbook 顶层字段和 `extensions` 投影。
+- [World Info 新条目定义](https://github.com/SillyTavern/SillyTavern/blob/8172dcd0ee672d3cd9a5e5f7af134f91a45cd2b8/public/scripts/world-info.js#L3995-L4050) 与 [位置枚举](https://github.com/SillyTavern/SillyTavern/blob/8172dcd0ee672d3cd9a5e5f7af134f91a45cd2b8/public/scripts/world-info.js#L855-L866) 定义编辑器当前支持的设置。
+- [Regex 编辑器保存结构](https://github.com/SillyTavern/SillyTavern/blob/8172dcd0ee672d3cd9a5e5f7af134f91a45cd2b8/public/scripts/extensions/regex/index.js#L848-L870) 与 [Regex 枚举](https://github.com/SillyTavern/SillyTavern/blob/8172dcd0ee672d3cd9a5e5f7af134f91a45cd2b8/public/scripts/extensions/regex/engine.js#L277-L322) 定义 Regex 字段、placement 与宏替换模式。
+
+仓库现有 [`source-json.ts`](../../packages/catalog-data/src/source/source-json.ts) 只为 Catalog 构建提取少量已知字段，并有意剥离其它字段；它不是 Workshop 发布 Schema，不能复用为 `.dymod` 的完整校验器。内置 `CardManifest` 的源读取器与 `.dymod` 发布 codec 也必须分开：前者可以显式识别 v49-v51 的顶层 `name: null`、`priority: null`、`case_sensitive: null` legacy 字段，后者只写当前规范字段，绝不把 legacy 字段带进新 release。
+
+`.dymod` 是平台拥有并签名的格式。为避免未知字段绕过表单、审核或签名语义，manifest、Worldbook、Regex 与 Character 的当前版本对象都使用 `z.strictObject()`；这是 [`schema-evolution.md`](./schema-evolution.md) 中“密码学不变量可以收紧”的明确例外，不改变其它 HTTP/缓存 Envelope 默认剥离未知字段的规则。
+
+### 6.2 V1 条目正文 Schema
+
+以下代码是实现时的组合形状，不另建平行 DTO。文本长度、条目数量和媒体配额由发布策略常量追加 `.max()`，不改变 wire shape：
+
+```ts
+import { z } from 'zod';
+
+const normalizedTextSchema = z.string()
+  .refine((value) => value.normalize('NFC') === value)
+  .refine((value) => !value.includes('\r'));
+
+const labelSchema = z.string().min(1)
+  .refine((value) => value === value.trim())
+  .refine((value) => value.normalize('NFC') === value)
+  .refine((value) => !value.includes('\r'));
+
+const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const entryIdSchema = z.string().regex(
+  /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+);
+const variantIdSchema = z.string().regex(
+  /^variant_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+);
+
+const timedEffectSchema = z.number().int().min(0).max(999_999).nullable();
+const worldbookExtensionsSchemaV1 = z.strictObject({
+  position: z.number().int().min(0).max(7),
+  exclude_recursion: z.boolean(),
+  display_index: z.number().int().nonnegative(),
+  probability: z.number().int().min(0).max(100),
+  useProbability: z.boolean(),
+  depth: z.number().int().min(0).max(9_999),
+  selectiveLogic: z.number().int().min(0).max(3),
+  outlet_name: normalizedTextSchema,
+  group: normalizedTextSchema,
+  group_override: z.boolean(),
+  group_weight: z.number().int().min(1).max(999_999),
+  prevent_recursion: z.boolean(),
+  delay_until_recursion: z.union([
+    z.boolean(),
+    z.number().int().min(2),
+  ]),
+  scan_depth: z.number().int().min(0).max(1_000).nullable(),
+  match_whole_words: z.boolean().nullable(),
+  use_group_scoring: z.boolean(),
+  case_sensitive: z.boolean().nullable(),
+  automation_id: normalizedTextSchema,
+  role: z.number().int().min(0).max(2),
+  vectorized: z.boolean(),
+  sticky: timedEffectSchema,
+  cooldown: timedEffectSchema,
+  delay: timedEffectSchema,
+  match_persona_description: z.boolean(),
+  match_character_description: z.boolean(),
+  match_character_personality: z.boolean(),
+  match_character_depth_prompt: z.boolean(),
+  match_scenario: z.boolean(),
+  match_creator_notes: z.boolean(),
+  triggers: z.array(z.enum([
+    'normal',
+    'continue',
+    'impersonate',
+    'swipe',
+    'regenerate',
+    'quiet',
+  ])),
+  ignore_budget: z.boolean(),
+});
+
+const worldbookEntrySchemaV1 = z.strictObject({
+  id: z.number().int().nonnegative(),
+  keys: z.array(normalizedTextSchema),
+  secondary_keys: z.array(normalizedTextSchema),
+  comment: normalizedTextSchema,
+  content: normalizedTextSchema,
+  constant: z.boolean(),
+  selective: z.boolean(),
+  insertion_order: z.number().int().min(0).max(9_999),
+  enabled: z.boolean(),
+  position: z.enum(['before_char', 'after_char']),
+  use_regex: z.literal(true),
+  extensions: worldbookExtensionsSchemaV1,
+});
+
+const regexPlacementSchema = z.union([
+  z.literal(1), // USER_INPUT
+  z.literal(2), // AI_OUTPUT
+  z.literal(3), // SLASH_COMMAND
+  z.literal(5), // WORLD_INFO
+  z.literal(6), // REASONING
+]);
+
+const regexEntrySchemaV1 = z.strictObject({
+  id: z.uuidv4(),
+  scriptName: labelSchema,
+  disabled: z.boolean(),
+  runOnEdit: z.boolean(),
+  findRegex: normalizedTextSchema.min(1),
+  trimStrings: z.array(normalizedTextSchema),
+  replaceString: normalizedTextSchema,
+  placement: z.array(regexPlacementSchema),
+  substituteRegex: z.number().int().min(0).max(2),
+  minDepth: z.number().int().min(-1).max(9_999).nullable(),
+  maxDepth: z.number().int().min(0).max(9_999).nullable(),
+  markdownOnly: z.boolean(),
+  promptOnly: z.boolean(),
+});
+
+const portraitVariantSchemaV1 = z.strictObject({
+  id: variantIdSchema,
+  label: labelSchema,
+  image: blobIdSchema,
+});
+
+const characterEntrySchemaV1 = z.strictObject({
+  displayName: labelSchema,
+  worldbook: worldbookEntrySchemaV1,
+  portrait: blobIdSchema.optional(),
+  portraitVariants: z.array(portraitVariantSchemaV1),
+});
+```
+
+正文 Schema 之外还必须执行这些同版本语义校验：
+
+- Worldbook 顶层 `position` 必须等于 `extensions.position === 0 ? "before_char" : "after_char"`；它是 SillyTavern 导出的兼容投影，不是第二个可编辑位置。
+- `delay_until_recursion` 规范编码只使用 `false`、`true` 或大于等于 `2` 的整数；数字 `0/1` 在冻结 submission 前分别归一化为 `false/true`。
+- `triggers`、Regex `placement` 和同一 Character 的 portrait variant ID 不得重复；`placement` 按数值升序规范输出。deprecated placement `0` 和 legacy placement `4` 不进入新 release。
+- Regex 同时设置 `minDepth` 与 `maxDepth` 时，`maxDepth` 必须严格大于 `minDepth`。
+- 同一 release 内，普通 Worldbook 与 Character 内层 Worldbook 共用数字 `id` 唯一域；所有 Regex UUID 也必须唯一。Regex UUID 固定使用小写 UUIDv4，由 Workshop 创建条目时生成，后续 release 沿用。
+- Character 正文不保存 `entryId`；稳定身份来自 manifest `entries` 的 key。`portrait` 缺失表示没有主肖像，`portraitVariants: []` 表示没有变体。
+
+### 6.3 V1 manifest 结构 Schema
+
+```ts
+import semver from 'semver';
+import { z } from 'zod';
+
+const publisherIdSchema = z.string().regex(/^pub_v[1-9]\d*_[0-9a-f]{32}$/);
+const packageVersionSchema = z.string()
+  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
+  .refine((value) => semver.valid(value) === value);
+const semverRangeSchema = z.string().min(1)
+  .refine((value) => semver.validRange(value) !== null);
+const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
+
+const dlcPackageSchemaV1 = z.strictObject({
+  type: z.literal('dlc'),
+  id: z.string().regex(/^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  version: packageVersionSchema,
+  displayName: labelSchema,
+});
+
+const modPackageSchemaV1 = z.strictObject({
+  type: z.literal('mod'),
+  id: z.string().regex(/^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  name: z.string().regex(/^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  version: packageVersionSchema,
+  displayName: labelSchema,
+  publisherId: publisherIdSchema,
+});
+
+const entryIndexSchemaV1 = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('worldbook'),
+    path: z.string().regex(
+      /^worldbooks\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+    ),
+    defaultEnabled: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal('character'),
+    path: z.string().regex(
+      /^characters\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+    ),
+    defaultEnabled: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal('regex'),
+    path: z.string().regex(
+      /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+    ),
+    defaultEnabled: z.boolean(),
+  }),
+]);
+
+const fileIndexSchemaV1 = z.strictObject({
+  path: z.string().min(1),
+  sha256: sha256Schema,
+  byteLength: z.number().int().nonnegative(),
+});
+
+const blobIndexSchemaV1 = z.strictObject({
+  blobId: blobIdSchema,
+  url: z.string().url().startsWith('https://'),
+  sha256: sha256Schema,
+  mimeType: z.literal('image/webp'),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  byteLength: z.number().int().positive(),
+});
+
+const manifestPayloadSchemaV1 = z.strictObject({
+  package: z.discriminatedUnion('type', [
+    dlcPackageSchemaV1,
+    modPackageSchemaV1,
+  ]),
+  dependencies: z.record(z.string().min(1), semverRangeSchema)
+    .refine((value) => Object.keys(value).length > 0),
+  conflicts: z.record(z.string().min(1), semverRangeSchema),
+  entries: z.record(entryIdSchema, entryIndexSchemaV1)
+    .refine((value) => Object.keys(value).length > 0),
+  ordering: z.strictObject({
+    worldbookOrder: z.array(entryIdSchema),
+    regexOrder: z.array(entryIdSchema),
+    styleOrder: z.array(z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/)),
+  }),
+  files: z.array(fileIndexSchemaV1),
+  blobs: z.array(blobIndexSchemaV1),
+});
+
+const dymodManifestSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(1),
+  payload: manifestPayloadSchemaV1,
+  signature: z.strictObject({
+    algorithm: z.literal('Ed25519'),
+    keyId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+    value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+  }),
+});
+```
+
+`publisherIdSchema` 接受正整数 key version，因此 publisher HMAC 换代不要求升级 `.dymod` schemaVersion。一个已有 profile 的 `publisherId` 永不换代；只有新 profile 会使用新的 `pub_vN_`。`dependency`/`conflict` target 的结构层只要求非空字符串，因为合法集合同时包含 ASCII package ID 和人工维护、可含中文的 `CardComponent.id`；发布语义校验必须在目标 registry 中确认 ID 存在，不能用一条 ASCII 正则误拒绝 CardComponent。
+
+### 6.4 manifest 与归档闭包校验
+
+Zod 负责局部结构，发布构建器在签名前对完整归档执行一次闭包校验：
+
+- DLC 的 `id` 必须严格等于 `dlc:${name}`；MOD 的 `name` 必须严格等于 `${publisherId}.${slug}`，`id` 必须严格等于 `mod:${name}`，并与数据库 package identity 完全一致。
+- `entries` 的对象 key 必须与其 `path` 文件名中的 `entryId` 一致；目标文件必须通过对应 Worldbook、Regex 或 Character Schema，不能按路径类型错误解析。
+- `defaultEnabled` 必须从内容文件派生；`worldbookOrder` 必须是所有 Worldbook/Character key 的无重复全排列，`regexOrder` 必须是所有 Regex key 的无重复全排列。
+- `files` 必须是除 `manifest.json` 外所有归档路径的无重复、字典序清单；只允许 entry JSON、可选 `README.md` 和 `assets/*.css`。路径先按 POSIX 相对路径规范化，再拒绝绝对路径、空段、`.`、`..`、反斜杠、控制字符和符号链接。
+- 每个 `blobId` 必须等于 `sha256:${sha256}`；Blob URL 必须属于当前发布环境配置的 Workshop public Blob origin 与内容寻址 pathname。`blobs` 的 ID、SHA-256 和 URL 分别唯一。
+- Character 与 CSS 中引用的每个 Blob 必须存在于 `blobs`；`blobs` 中每个对象也必须至少被同一 release 的 Character 或 CSS 引用，禁止把未使用资源塞入签名清单。
+- dependency/conflict 范围由 `semver` 解析，拒绝引用 prerelease 的 comparator；完整图由确定性回溯 resolver 与 `@dagrejs/graphlib` 验证冲突、循环、加载顺序和到 `daoyuan.core` 的可达性。
+- 所有条目 JSON 和 `manifest.json` 都用 RFC 8785 JCS UTF-8 字节写入；README/CSS 在冻结 submission 前统一为 NFC 与 LF。文件哈希只针对这些最终字节计算。
+- 根 Schema 通过后，验证端仍必须用 `keyId` 对应的公钥验证 `signature.value`；“字段长得像签名”不等于签名有效。
 
 ## 7. 条目顺序
 
@@ -300,7 +564,7 @@ type EntryOrdering = {
     "dlc:daoyuan.winter": "^1.0.0"
   },
   "conflicts": {
-    "mod:pub_v1_x.old_snow": "<2.0.0"
+    "mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.old_snow": "<2.0.0"
   }
 }
 ```
@@ -375,10 +639,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 
 ## 12. 待决问题
 
-1. 单一带签名 `manifest.json` 的精确字段与 Zod Schema。
-2. manifest 文件清单、Blob 清单和内容索引的精确字段。
-3. 是否允许从现有 `.dymod` 导入为新草稿。
-4. Blob 配额、孤儿草稿资源回收和媒体限制。
+1. 自动校验规则与人工审核清单。
 
 ## 13. 决策记录
 
@@ -626,10 +887,11 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 ### DYM31：草稿 Blob 私有，审核通过后发布公开副本
 
 - 状态：已确认
-- 草稿与冻结 submission 图片保存在 private Vercel Blob，没有匿名公开 URL；作者与管理员通过 Workshop 鉴权接口预览。
-- 审核批准后，发布构建器读取并重新验证冻结对象，把最终图片写入 public Vercel Blob 的内容寻址 pathname。
+- 原始图片先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象在 24 小时后回收。
+- 草稿与冻结 submission 只引用规范化后的 private WebP，没有匿名公开 URL；作者与管理员通过 Workshop 鉴权接口预览。
+- 审核批准后，发布构建器读取并重新验证冻结对象，把相同字节写入 public Vercel Blob 的内容寻址 pathname，不再次转码。
 - manifest `payload.blobs` 只保存正式 public URL；private pathname、临时访问地址或上传令牌不得进入 `.dymod`。
-- 驳回、放弃和未引用的 private Blob 进入孤儿资源回收；已发布 public Blob 不受草稿回收影响。
+- 零引用 private 规范对象连续 7 天后进入两阶段孤儿资源回收；仍被 draft/submission 引用的对象不属于孤儿，已发布 public Blob 永不受草稿回收影响。
 
 ### DYM32：MOD 使用单一不可变所有者
 
@@ -643,6 +905,56 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 
 - 状态：已确认
 - 实现必须在拥有图片流水线的 workspace 中把 `sharp` 声明为直接依赖，不依赖框架的传递依赖，也不手写图片格式、EXIF、尺寸解析或编解码器。
-- 草稿上传只接受 JPEG、PNG 与静态 WebP；发布构建器使用 `sharp` 完整解码并拒绝动画、损坏文件和超限尺寸。
-- 正式输出统一为移除元数据、保留透明通道的静态 WebP。
-- manifest `blobId`、SHA-256、MIME、宽高和字节数全部从最终 WebP 字节生成；原始上传文件不进入 public Blob，也不提供原文件下载。
+- 原始上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；规范化处理使用 `sharp` 完整解码并拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入。
+- 规范输出先使用 `.autoOrient()` 将 EXIF 方向应用到像素，再以最长边 4096、`fit: "inside"`、`withoutEnlargement: true` 编码为保留透明通道的静态 WebP；输出超过 8 MiB 时拒绝。
+- 不调用 `keepMetadata()`、`withMetadata()` 或其它保留 API，依靠 `sharp` 默认输出移除 EXIF、ICC、XMP、IPTC 等元数据并转换到 sRGB。
+- manifest `blobId`、SHA-256、MIME、宽高和字节数全部从规范 WebP 字节生成；审核与正式发布不再次转码。原始上传文件不进入 public Blob，也不提供原文件下载。
+
+### DYM34：同一 package 的版本审核串行
+
+- 状态：已确认
+- 每个 package 任一时刻最多存在一个未完成的可变 draft 或 submission。
+- draft 提交并冻结后，作者不能创建或编辑下一版本；当前 submission 发布或驳回后才能开始下一份草稿。
+- Neon 使用覆盖 draft、submitted、validating、awaiting_review 与 approved/publishing 等未完成状态的部分唯一约束，阻止并发请求创建第二条工作流。
+- V1 不处理多个待审版本的审核顺序、rebase 或过期 diff 基线。
+
+### DYM35：moderator 与 admin 可以自审 MOD
+
+- 状态：已确认
+- 当前拥有有效 `moderator` 或 `admin` 角色的作者可以审核并批准自己拥有的 MOD release。
+- V1 不要求 reviewer profile 与 `ownerProfileId` 不同，也不设置双人复核或职责分离工作流。
+- 自审与其它审核使用完全相同的不可变 submission、权限复查、发布验证和审计记录；必须保存 reviewer profile、角色与 submission hash。
+
+### DYM36：banned 停用全部 Workshop 写权限
+
+- 状态：已确认
+- Workshop mutation 先要求 profile `status === "active"`，再判断默认发布能力或 moderator/admin 角色。
+- `banned` profile 不能创建、编辑、上传、提交、审核、发布 DLC、软删除、恢复或管理角色。
+- banned 不删除角色关联；恢复为 `active` 后原角色重新生效。
+- 该状态只作用于 Workshop，不影响共享 Discord 会话、Wiki 登录或点赞额度。
+
+### DYM37：V1 不导入或复制现有 package
+
+- 状态：已确认
+- V1 不支持把本地 `.dymod`、现有 Workshop release 或其它作者的 package 导入、fork 或一键复制为新草稿。
+- 新 package 从 Web 编辑器的空白草稿开始；已拥有 package 的新 release 只在原 package identity 内创建，不能把内容复制成另一 package identity。
+- 该边界同时避免为导入来源、所有权继承、签名去信任和复制后的 Blob 归属建立额外工作流。
+
+### DYM38：profileId 是内部 UID，publisherId 是永久公开假名
+
+- 状态：已确认
+- `profileId` 使用服务端生成的 UUIDv7 和 PostgreSQL `uuid` 主键，是 owner、RBAC、审核与审计使用的唯一内部用户 UID；它不进入公开 `.dymod`。
+- `publisherId` 固定为 `pub_v<正整数 keyVersion>_<32位小写十六进制>`，digest 取独立 publisher HMAC-SHA-256 输出的前 16 字节，并由数据库唯一约束防止重复。
+- `publisherId` 只在 profile 首次创建时生成并永久保存。publisher HMAC 密钥换代后，已有 profile 继续使用原 ID；新 profile 使用新的 `pub_vN_`，无需升级 `.dymod` schemaVersion。
+- Discord subject 通过独立、可换代的 server-only `discordSubjectKey` 查找稳定 `profileId`；旧 lookup key 命中后惰性更新 lookup key，不改变 `profileId`、`publisherId` 或任何 package ownership。
+- 公开 `publisherId` 从来不是认证凭证；所有权限仍要求有效会话映射出的 `profileId` 和当前数据库状态。
+
+### DYM39：图片配额、规范化时机与孤儿回收
+
+- 状态：已确认
+- 原始客户端上传每张最多 10 MiB、4000 万像素、单边 8192；只接受 JPEG、PNG 与静态 WebP，并先进入不可引用的 private quarantine。
+- Workshop 在进入草稿前用 `sharp` 规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP；成功后立即删除原始对象，失败或未完成 quarantine 最多保留 24 小时。
+- 单个 release 最多 100 个图片引用；按不同 `blobId` 去重后的规范图片总量最多 100 MiB。每个 profile 的 quarantine 与可变 draft 私有对象配额为 256 MiB。
+- submission 冻结、审核预览与正式发布使用同一规范字节；批准时只重新验证并复制到 public 内容寻址 pathname，不再次编码。
+- private 规范对象最后一个 draft/submission 引用移除 7 天后才算可回收孤儿；仍被任何草稿或审核快照引用的对象不清理。
+- Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public 已发布对象永久保留并按内容哈希去重。
