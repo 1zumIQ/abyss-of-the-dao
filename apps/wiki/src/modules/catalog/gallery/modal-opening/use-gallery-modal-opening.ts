@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import {
   characterPortraitAssetFor,
@@ -11,13 +10,10 @@ import {
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import { versionPath } from '@daoyuan/catalog/versioning';
-import { prefetchFullModalRoute, prefetchModalRoute, prefetchModalThumbnail } from '@/modules/catalog/modal/client';
+import { prefetchModalThumbnail } from '@/modules/catalog/modal/client';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
-import type {
-  CharacterPrefetchTrigger,
-  GalleryCharacter,
-} from '@/modules/catalog/gallery/contracts';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,
@@ -79,7 +75,6 @@ export function useGalleryModalOpening({
   defaultPortraitVariant,
   galleryBackgroundSearch,
 }: UseGalleryModalOpeningInput) {
-  const router = useRouter();
   const { patchModalInteractionState } = useModalInteraction();
   const { openRouteModal } = useRouteModalCoordinator();
   const characterSequenceEntries = useMemo(() => (
@@ -155,23 +150,17 @@ export function useGalleryModalOpening({
     return resolveGalleryRoute(path);
   }, [defaultPortraitVariant, resolveGalleryRoute, version]);
 
-  const prefetchCharacterRoute = useCallback((character: GalleryCharacter, trigger: CharacterPrefetchTrigger = 'intent') => {
+  const prefetchCharacterThumbnail = useCallback((character: GalleryCharacter) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
     const asset = characterPortraitAssetFor(character, portraitVariant);
     prefetchModalThumbnail(asset.imageThumb ?? character.imageThumb);
-    const targetHref = buildCharacterRouteTarget(character).href;
-    if (trigger === 'viewport') {
-      prefetchModalRoute(router, targetHref, { kind: 'auto' });
-      return;
-    }
-    prefetchFullModalRoute(router, targetHref);
-  }, [buildCharacterRouteTarget, defaultPortraitVariant, router]);
+  }, [defaultPortraitVariant]);
 
   return {
     characterSequenceEntries,
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
-    prefetchCharacterRoute,
+    prefetchCharacterThumbnail,
   };
 }

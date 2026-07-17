@@ -8,7 +8,6 @@ import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 import type {
-  CharacterPrefetchTrigger,
   GalleryCharacter,
   GalleryFeaturedRow,
 } from '@/modules/catalog/gallery/contracts';
@@ -24,7 +23,7 @@ interface VirtualizedCharacterGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onPrefetch?: (character: GalleryCharacter, trigger: CharacterPrefetchTrigger) => void;
+  onIntentPrefetch?: (character: GalleryCharacter) => void;
   freezeMeasurements?: boolean;
   portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
@@ -68,7 +67,7 @@ interface CharacterRowGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onPrefetch?: (character: GalleryCharacter, trigger: CharacterPrefetchTrigger) => void;
+  onIntentPrefetch?: (character: GalleryCharacter) => void;
   portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
 }
@@ -220,7 +219,7 @@ function CharacterRowGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
-  onPrefetch,
+  onIntentPrefetch,
   portraitVariant,
   getRouteTarget,
 }: CharacterRowGridProps) {
@@ -265,7 +264,7 @@ function CharacterRowGrid({
               favorite={favoriteNames.has(character.name)}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
-              onPrefetch={onPrefetch}
+              onIntentPrefetch={onIntentPrefetch}
               portraitVariant={portraitVariant}
               routeTarget={getRouteTarget?.(character)}
               imageLoading={row.characterRowIndex === 0 ? 'eager' : 'lazy'}
@@ -315,7 +314,7 @@ export function VirtualizedCharacterGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
-  onPrefetch,
+  onIntentPrefetch,
   freezeMeasurements = false,
   portraitVariant,
   getRouteTarget,
@@ -462,7 +461,7 @@ export function VirtualizedCharacterGrid({
               favoriteNames={favoriteNames}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
-              onPrefetch={onPrefetch}
+              onIntentPrefetch={onIntentPrefetch}
               portraitVariant={portraitVariant}
               getRouteTarget={getRouteTarget}
             />
@@ -507,7 +506,7 @@ export function VirtualizedCharacterGrid({
                 favoriteNames={favoriteNames}
                 onToggleFavorite={onToggleFavorite}
                 onOpen={onOpen}
-                onPrefetch={onPrefetch}
+                onIntentPrefetch={onIntentPrefetch}
                 portraitVariant={portraitVariant}
                 getRouteTarget={getRouteTarget}
               />
