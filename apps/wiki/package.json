@@ -9,7 +9,7 @@
     "build": "pnpm sync:catalog-public && next build",
     "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public",
     "preview": "next start --hostname 127.0.0.1 --port 3000",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src tooling next.config.mjs --max-warnings=0",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",

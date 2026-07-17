@@ -83,7 +83,8 @@ function extractPresetArray(script: string, sourcePool: FortuneSourcePool): RawF
   const arrayLiteral = extractArrayLiteral(script, sourcePool);
   if (!arrayLiteral) return [];
 
-  const value = vm.runInNewContext(`(${arrayLiteral})`, Object.create(null), {
+  const sandbox = Object.create(null) as Record<string, unknown>;
+  const value = vm.runInNewContext(`(${arrayLiteral})`, sandbox, {
     timeout: 1000,
   }) as unknown;
 

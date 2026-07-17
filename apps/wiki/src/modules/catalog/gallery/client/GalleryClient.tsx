@@ -11,9 +11,9 @@ import {
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
-import { type CharacterData } from '@daoyuan/catalog/character/domain';
 import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
+import type { GalleryData } from '@/modules/catalog/gallery/contracts';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
@@ -29,7 +29,7 @@ import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 import { useGalleryClient } from './gallery-client-context';
 
 export interface GalleryClientProps {
-  initialData: CharacterData;
+  initialData: GalleryData;
   initialVersion: VersionKey;
   initialShareToastMessage?: string;
 }
