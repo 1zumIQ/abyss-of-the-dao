@@ -1137,6 +1137,14 @@ const schemaEntries: PublicEntryDefinition[] = [{
   runtimeKind: 'browser-safe',
 }];
 
+const workshopEntries: PublicEntryDefinition[] = [{
+  id: 'workshop.content.domain',
+  sourceRoot: 'apps/workshop/src/modules/content/domain',
+  entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
+  importPath: '@/modules/content/domain',
+  runtimeKind: 'browser-safe',
+}];
+
 function wikiPath(value: string): string {
   return value.startsWith('src/') ? `apps/wiki/${value}` : value;
 }
@@ -1241,6 +1249,7 @@ const knownIds = new Set([
   ...migratedPrivateAreas.map(({ id }) => id),
   ...uiEntries.map(({ id }) => id),
   ...schemaEntries.map(({ id }) => id),
+  ...workshopEntries.map(({ id }) => id),
 ]);
 const uiAllowedEdges = [...migratedPublicEntries, ...uiEntries].flatMap(({ id: from }) => (
   uiEntries.map(({ id: to }) => ({ from, to }))
@@ -1272,6 +1281,7 @@ const schemaAllowedEdges = [
   ...migratedPublicEntries,
   ...migratedPrivateAreas,
   ...uiEntries,
+  ...workshopEntries,
 ].map(({ id: from }) => ({ from, to: 'schema.versioned-envelope' }));
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
@@ -1284,6 +1294,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/scripts/src/modules',
     'apps/scripts/src/platform',
     'apps/workshop/src/app',
+    'apps/workshop/src/modules',
     'packages/catalog/src',
     'packages/catalog-data/src',
     'packages/catalog-data/generated',
@@ -1297,6 +1308,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/wiki/src/shared',
     'apps/scripts/src/modules',
     'apps/scripts/src/platform',
+    'apps/workshop/src/modules',
     'packages/catalog/src',
     'packages/catalog-data/src/server',
     'packages/catalog-data/generated',
@@ -1304,7 +1316,12 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/ui/src',
   ],
   retiredSourceRoots: legacyModuleBoundaryConfig.retiredSourceRoots.map((root) => `apps/wiki/${root}`),
-  publicEntries: [...migratedPublicEntries, ...schemaEntries, ...uiEntries],
+  publicEntries: [
+    ...migratedPublicEntries,
+    ...schemaEntries,
+    ...uiEntries,
+    ...workshopEntries,
+  ],
   privateAreas: migratedPrivateAreas,
   testSupportEntries: migratedTestSupportEntries,
   allowedEntryEdges: [

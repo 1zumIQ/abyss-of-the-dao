@@ -16,6 +16,7 @@ const nextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,
+  transpilePackages: ['@daoyuan/schema'],
   experimental: {
     serverActions: {
       allowedOrigins,
