@@ -27,10 +27,12 @@
   transition: all 0.2s ease;
 }
 
-.c-changelog__back-btn:hover {
-  background-color: rgba(194, 163, 91, 0.1);
-  color: #fff;
-  border-color: var(--gold-bright);
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__back-btn:hover {
+    background-color: rgba(194, 163, 91, 0.1);
+    color: #fff;
+    border-color: var(--gold-bright);
+  }
 }
 
 .c-changelog__title {
@@ -99,11 +101,13 @@
   border: 0.0625rem solid transparent;
 }
 
-.c-changelog__nav-link:hover {
-  color: var(--gold-bright);
-  background-color: rgba(228, 200, 120, 0.04);
-  border-color: rgba(228, 200, 120, 0.15);
-  padding-left: 0.75rem;
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__nav-link:hover {
+    color: var(--gold-bright);
+    background-color: rgba(228, 200, 120, 0.04);
+    border-color: rgba(228, 200, 120, 0.15);
+    padding-left: 0.75rem;
+  }
 }
 
 .c-changelog__nav-dot {
@@ -115,10 +119,12 @@
   transition: all 0.25s ease;
 }
 
-.c-changelog__nav-link:hover .c-changelog__nav-dot {
-  transform: scale(1.4);
-  opacity: 1;
-  background-color: var(--gold-bright);
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__nav-link:hover .c-changelog__nav-dot {
+    transform: scale(1.4);
+    opacity: 1;
+    background-color: var(--gold-bright);
+  }
 }
 
 .c-changelog__content {
@@ -173,9 +179,11 @@
   transition: all 0.2s ease;
 }
 
-.c-changelog__item:hover::before {
-  background-color: var(--gold-bright);
-  transform: rotate(45deg) scale(1.2);
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__item:hover::before {
+    background-color: var(--gold-bright);
+    transform: rotate(45deg) scale(1.2);
+  }
 }
 
 .c-changelog__header {
@@ -305,15 +313,17 @@
   transition: opacity 0.2s ease;
 }
 
-.c-changelog__card:hover {
-  transform: translateY(-0.0625rem);
-  border-color: rgba(211, 177, 99, 0.35);
-  background: rgba(200, 164, 90, 0.05);
-  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
-}
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__card:hover {
+    transform: translateY(-0.0625rem);
+    border-color: rgba(211, 177, 99, 0.35);
+    background: rgba(200, 164, 90, 0.05);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+  }
 
-.c-changelog__card:hover::before {
-  opacity: 1;
+  .c-changelog__card:hover::before {
+    opacity: 1;
+  }
 }
 
 .c-changelog__card-media {
@@ -388,11 +398,13 @@
   transition: all 0.25s ease;
 }
 
-.c-changelog__removed-item:hover {
-  text-decoration: line-through;
-  border-color: rgba(239, 68, 68, 0.4);
-  background-color: rgba(239, 68, 68, 0.1);
-  color: #f87171;
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__removed-item:hover {
+    text-decoration: line-through;
+    border-color: rgba(239, 68, 68, 0.4);
+    background-color: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+  }
 }
 
 .c-changelog__update-list {
@@ -439,15 +451,17 @@
   transition: opacity 0.2s ease;
 }
 
-.c-changelog__update-item:hover {
-  background: rgba(200, 164, 90, 0.05);
-  border-color: rgba(211, 177, 99, 0.35);
-  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
-  transform: translateY(-0.0625rem);
-}
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__update-item:hover {
+    background: rgba(200, 164, 90, 0.05);
+    border-color: rgba(211, 177, 99, 0.35);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+    transform: translateY(-0.0625rem);
+  }
 
-.c-changelog__update-item:hover::before {
-  opacity: 1;
+  .c-changelog__update-item:hover::before {
+    opacity: 1;
+  }
 }
 
 .c-changelog__update-media {
@@ -570,14 +584,16 @@
   opacity: 0.6;
 }
 
-.c-changelog__compare-avatar--old:hover {
-  opacity: 1;
-}
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__compare-avatar--old:hover {
+    opacity: 1;
+  }
 
-.c-changelog__compare-avatar:hover {
-  transform: translateY(-0.0625rem) scale(1.03);
-  border-color: rgba(211, 177, 99, 0.6);
-  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.4);
+  .c-changelog__compare-avatar:hover {
+    transform: translateY(-0.0625rem) scale(1.03);
+    border-color: rgba(211, 177, 99, 0.6);
+    box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.4);
+  }
 }
 
 .c-changelog__compare-img {
@@ -598,9 +614,11 @@
   text-decoration: none;
 }
 
-.c-changelog__card-name a:hover,
-.c-changelog__update-name a:hover {
-  color: var(--gold-light);
+@media (hover: hover) and (pointer: fine) {
+  .c-changelog__card-name a:hover,
+  .c-changelog__update-name a:hover {
+    color: var(--gold-light);
+  }
 }
 
 /* Mobile Media Queries */
@@ -693,5 +711,22 @@
 
   .c-changelog__img-comparison {
     justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-changelog__back-btn,
+  .c-changelog__nav-link,
+  .c-changelog__nav-dot,
+  .c-changelog__item::before,
+  .c-changelog__card,
+  .c-changelog__card::before,
+  .c-changelog__removed-item,
+  .c-changelog__update-item,
+  .c-changelog__update-item::before,
+  .c-changelog__compare-avatar,
+  .c-changelog__card-name a,
+  .c-changelog__update-name a {
+    transition: none;
   }
 }

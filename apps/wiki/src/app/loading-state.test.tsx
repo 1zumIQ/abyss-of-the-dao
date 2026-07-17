@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/(gallery)/loading';
@@ -69,6 +69,27 @@ describe('route loading states', () => {
       'src',
       'https://cdn.example.com/lin.thumb.webp',
     );
+  });
+
+  it('cancels an optimistic modal only after a complete backdrop press', () => {
+    const onCancel = jest.fn();
+    const { container } = render(<CharacterModalLoadingState onCancel={onCancel} />);
+    const backdrop = container.querySelector('.l-modal-backdrop');
+    const dialog = screen.getByRole('dialog', { name: '人物详情' });
+
+    expect(backdrop).not.toBeNull();
+    fireEvent.pointerDown(backdrop as Element);
+    fireEvent.pointerUp(dialog);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(backdrop as Element);
+    fireEvent.pointerCancel(backdrop as Element);
+    fireEvent.pointerUp(backdrop as Element);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(backdrop as Element);
+    fireEvent.pointerUp(backdrop as Element);
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('renders the gallery loading state with the same page shell as the home gallery', () => {

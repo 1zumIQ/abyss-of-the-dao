@@ -30,6 +30,7 @@ import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui';
 import {
   focusWithoutPageScroll,
+  useBackdropDismiss,
   useModalFocusContainment,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
@@ -160,6 +161,7 @@ export function MissingCharacterModalShell({
     canonicalPath,
     routeAdapter,
   });
+  const backdropDismissHandlers = useBackdropDismiss(closeModal);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -180,7 +182,7 @@ export function MissingCharacterModalShell({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
+    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
       <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
         <section
           ref={dialogRef}
@@ -520,6 +522,7 @@ function CharacterModalShellContent({
     onBeforeClose: resetRouteTransitionState,
     onBeforeReplace: clearRouteNavigationTimeout,
   });
+  const backdropDismissHandlers = useBackdropDismiss(closeModal);
 
   const currentVisiblePortraitImage = useCallback(() => {
     if (portraitFallbackLayer && !portraitFallbackLayer.isReleasing) {
@@ -1335,7 +1338,7 @@ function CharacterModalShellContent({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
+    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
       <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
         <section
           ref={dialogRef}

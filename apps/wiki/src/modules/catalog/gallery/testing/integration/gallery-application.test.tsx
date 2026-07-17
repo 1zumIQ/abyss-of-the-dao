@@ -464,6 +464,12 @@ describe('Gallery application integration', () => {
     expect(screen.getByText('未找到匹配的人物')).toBeInTheDocument();
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清除筛选条件' }));
+
+    expect(await screen.findByText('2/2 位')).toBeInTheDocument();
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
   });
 
   it('persists favorites through the root user preferences provider', async () => {
@@ -535,7 +541,7 @@ describe('Gallery application integration', () => {
   it('shows an initial share toast supplied by the server-rendered share page', async () => {
     renderGallery({ initialShareToastMessage: '分享链接已过期' });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('分享链接已过期');
+    expect(await screen.findByRole('alert')).toHaveTextContent('分享链接已过期');
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
