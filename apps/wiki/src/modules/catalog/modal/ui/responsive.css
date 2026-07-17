@@ -199,12 +199,20 @@
 
   .c-loading-skeleton--modal-title {
     width: min(9rem, 48vw);
-    height: 1.25rem;
   }
 
   .c-loading-skeleton--version-tag {
     width: 2.75rem;
     height: var(--modal-header-chip-height);
+  }
+
+  .c-info-grid--loading .c-loading-skeleton--info-label {
+    height: calc(0.72rem * 1.2);
+  }
+
+  .c-info-grid--loading .c-loading-skeleton--info-value {
+    height: 0.96rem;
+    margin-top: 0.0625rem;
   }
 
   .c-character-modal--state {
