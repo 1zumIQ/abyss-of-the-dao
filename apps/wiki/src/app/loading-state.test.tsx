@@ -37,6 +37,7 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__media')).not.toBeNull();
     expect(container.querySelector('.c-character-modal__content')).not.toBeNull();
     expect(container.querySelector('.c-character-modal__summary')).not.toBeNull();
+    expect(container.querySelector('.c-loading-skeleton--gender')).toHaveClass('c-character-gender-symbol');
     expect(container.querySelector('.c-info-grid')).not.toBeNull();
     expect(container.querySelector('.c-info-grid > .c-info-grid__alias')).not.toBeNull();
     expect(container.querySelector('.c-info-grid > .c-info-grid__gender')).not.toBeNull();

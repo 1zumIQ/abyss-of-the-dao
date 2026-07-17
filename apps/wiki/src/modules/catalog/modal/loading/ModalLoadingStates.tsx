@@ -108,7 +108,7 @@ export function CharacterModalLoadingState({
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">
                     <LoadingSkeleton className="c-loading-skeleton--modal-title" />
-                    <LoadingSkeleton className="c-loading-skeleton--gender" />
+                    <LoadingSkeleton className="c-character-gender-symbol c-loading-skeleton--gender" />
                     <LoadingSkeleton className="c-loading-skeleton--version-tag" />
                   </div>
                 </div>
