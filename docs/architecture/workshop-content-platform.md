@@ -1,14 +1,16 @@
 # Workshop 创意工坊内容平台架构
 
-> 状态：设计草案，等待评审
+> 状态：V1 平台与创作器架构已确认
 >
-> 日期：2026-07-17
+> 日期：2026-07-18
 >
 > 适用范围：Workshop、共享登录会话、DaoYuan 角色卡组件、DLC/MOD 创作、版本与依赖解析、审核、Blob 资源、`.dymod` 发布物
 >
 > 仓库与 Multi-Zone 的现行事实源：[`project-structure.md`](./project-structure.md)
+>
+> MOD 创作器专项：[`workshop-authoring-editor.md`](./workshop-authoring-editor.md)
 
-本文记录 Workshop 第一阶段的目标架构。它先锁定领域、数据与安全边界，不代表功能已经实现。凡本文尚未确认的细节均列在“待决问题”中，不得在实现时静默补全。
+本文记录 Workshop 第一阶段已经确认的目标架构，锁定领域、数据与安全边界，但不代表功能已经实现。后续实现必须以本文及配套专项文档为事实源；出现新的产品边界时应先补充设计决策，不得在实现中静默补全。
 
 ## 1. 产品目标
 
@@ -185,7 +187,7 @@ Workshop 权限只存在于 Workshop PostgreSQL：
 
 - `publisher` 不是需要写入 RBAC 表的角色。任意有效 Discord 会话在惰性创建 active profile 后都拥有默认发布能力。
 - 默认发布能力只允许创建草稿和提交审核，不允许绕过逐版本审核直接发布。
-- 默认发布能力只允许修改当前用户单独拥有的 MOD；V1 不授予协作者写权限、不转移所有权、也不提供 fork。管理员可以审核和软删除，但不能把 package 重新挂到另一发布者。
+- 默认发布能力只允许修改当前用户单独拥有的 MOD，并可在首个 release 产生前硬删除整个 package；V1 不授予协作者写权限、不转移所有权、也不提供 fork。管理员可以审核和软删除，但不能把 package 重新挂到另一发布者。
 - `banned` 是所有 Workshop mutation 的总门禁：除默认发布能力外，现有 moderator/admin 角色也停止生效，不能审核、发布 DLC、软删除、恢复或修改角色。
 - 角色关联不因 banned 被删除；profile 恢复为 `active` 后原角色重新生效。
 - 角色不进入固定 30 天会话，管理操作每次读取当前数据库权限。
@@ -343,6 +345,8 @@ mod:<publisherId>.<mod_name>
 ```
 
 - DLC 只允许官方管理员创建和发布。
+- DLC 不保存个人 `ownerProfileId`。`createdByProfileId`、`updatedByProfileId` 等只记录操作审计，不能转化为个人所有权或永久管理权限；编辑和发布 DLC 的每次请求都重新检查当前有效 admin 角色。
+- DLC 与 MOD 共用 draft、ValidationSnapshot、ValidationRun、immutable submission、审批和发布构建流水线。admin 可以审批自己创建的 DLC，不要求第二人复核，但不能绕过校验、submission 或审批记录直接写 PackageRelease。
 - MOD 所有权绑定已验证的 Workshop `profileId`。
 - 一个 MOD 在创建时绑定唯一、不可变的 `ownerProfileId`；package ID 中的 `publisherId` 永久对应该所有者。
 - MOD 的公开 manifest 必须保存并校验 `publisherId`；DLC 不保存或伪造 Discord 发布者 ID。
@@ -428,6 +432,8 @@ V1 不建立 Workshop 点赞、评论、排行榜或下载计数：
 
 ## 8. Web 创作器
 
+创建 MOD、编辑草稿、资源选择、版本差异与提交页面的具体产品行为由 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md) 负责。本节保留跨领域工作流和服务端边界。
+
 ### 8.1 创作方式
 
 Workshop 编辑器是 `.dymod` 的权威创作入口。作者操作领域字段，不操作发布实现字段。
@@ -440,12 +446,13 @@ Workshop 编辑器是 `.dymod` 的权威创作入口。作者操作领域字段�
 - Regex 条目表单：匹配、替换、作用范围、深度、placement、启用默认值等受支持字段。
 - Character 表单：底层 Worldbook 内容、人物资料、图片引用和其它角色专属资源。
 - README 与允许的文本资源编辑。
-- 图片二进制上传、裁剪/预览和已上传资源选择。
+- 图片二进制上传、规范化结果预览、替换/删除和已上传资源选择；V1 不提供裁剪、手动旋转、滤镜或其它图片编辑。
 - 提交前的结构检查、依赖预解析和发布内容摘要。
 
 作者不会填写：
 
 - `profileId`
+- 内部 `packageRecordId`
 - `publisherId`
 - 最终 package ID
 - `releaseId`
@@ -454,60 +461,89 @@ Workshop 编辑器是 `.dymod` 的权威创作入口。作者操作领域字段�
 - 平台签名
 - 发布审核字段
 
-PostgreSQL 内部 `releaseId` 不进入公开 `.dymod`；公开 release 由不可变 `packageId + version` 唯一标识。
+每个 WorkshopPackage 创建时获得一个永不复用的内部 UUIDv7 `packageRecordId`，作为 PostgreSQL package 主键与 Blob 存储命名空间。公开 package ID 仍是 `dlc:${name}` 或 `mod:${publisherId}.${slug}`，公开 release 仍由不可变 `packageId + version` 唯一标识。`packageRecordId` 不参与对外身份或鉴权，但会作为已签名 public Blob URL 的路径段被观察到；它不是秘密。PostgreSQL 内部 `releaseId` 仍不进入公开 `.dymod`。
 
 ### 8.2 草稿与提交
 
-草稿可变，提交快照不可变。V1 的实际流程是：
+草稿可变，校验快照和提交快照不可变。校验运行不是 submission 状态，实际关系是：
 
 ```text
-draft
-  -> submitted
+draft revision
+  -> immutable ValidationSnapshot
+  -> ValidationRun (queued | running | completed | failed)
+
+current revision 的校验快照满足提交门禁
+  -> 将同一快照原子提升为 submitted
   -> awaiting_review
-  -> approved
-  -> published
+  -> rejected
+  或
+  -> ApprovalDecision(approved)
+  -> ReleasePublication(pending | running | failed | succeeded)
+  -> Vercel Workflow run（只负责执行）
+  -> PackageRelease(published)
 ```
 
-未来接入完整校验系统时，在不改变 submission 身份的前提下插入预留状态：
-
-```text
-submitted -> validating -> awaiting_review
-```
-
-补充状态：
-
-```text
-rejected      # 作者基于结果继续创建新草稿
-```
-
-V1 不设计 withdrawn、yanked、quarantined 或 release 级下架状态。管理员内容移除只有“软删除整个 MOD/DLC”一个操作，由 package 上的 `deletedAt` 与 `deletedBy` 表示；恢复时清空这两个字段。
+V1 不设计 withdrawn、yanked、quarantined 或 release 级下架状态。从未产生正式 release 的 package 可以由 owner 整体硬删除，即使 submission 已进入审核；这属于删除整个未发布 aggregate，不是把 submission 迁移到 withdrawn。只要 package 已产生过正式 release，内容移除就只有管理员“软删除整个 MOD/DLC”一个操作，由 package 上的 `deletedAt` 与 `deletedBy` 表示；恢复时清空这两个字段。
 
 提交时服务端：
 
 1. 验证共享 Cookie，并以 Discord subject 解析 Workshop `profileId` 和 `publisherId`。
-2. 冻结结构化字段、文本内容和 Blob 引用。
-3. 执行冻结提交和构建有效 `.dymod` 不可省略的基础检查：Schema、标识、SemVer、依赖、冲突和资源引用。
-4. 生成作者不需要处理的规范 package ID、管理名称、哈希与审核快照。
-5. 直接进入人工审核；V1 不运行完整发布校验系统。
+2. 要求作者提交的 `expectedRevision` 等于当前 draft revision，并取得该 revision 在当前 active ruleset 下完成的校验运行。
+3. 确认校验运行绑定的 `snapshotHash`、`rulesetVersion` 与当前草稿完全一致，并满足提交门禁；过期报告不能提交。
+4. 在同一事务中把校验使用的结构化字段、文本内容和 Blob 引用原样提升为不可变 submission，生成作者不需要处理的规范 package ID、管理名称、哈希与审核快照。
+5. 重新检查当前账户权限、版本唯一性与会变化的依赖/删除状态，然后进入人工审核；校验报告不能替代提交时的鉴权和事务约束。
 
-每个 MOD 的每个新版本都必须重新人工审核。提交后不能原地修改；驳回后作者基于原内容创建下一份草稿。
+每个 MOD 和 DLC 的每个新版本都必须经过对应权限的明确审批。MOD 由 moderator/admin 审核，DLC 由 admin 审批；两者都允许具备当前权限的创建者自审，不要求第二人复核。提交后不能原地修改；驳回后作者基于原内容创建下一份草稿。
 
-同一个 MOD 的版本工作流在 V1 串行执行：任一时刻最多存在一个未完成的 draft/submission。submission 进入 `submitted` 后，作者不能再创建或编辑下一版本；当前 submission 发布或驳回后才能创建下一份草稿。Neon 使用覆盖未完成状态的部分唯一约束阻止并发请求绕过该规则。
+ApprovalDecision 与 ReleasePublication 分开持久化。批准事务固定绑定 `submissionId + snapshotHash + packageId + version` 并创建待执行发布记录；Blob、归档、签名或数据库最终确认的技术失败只把 ReleasePublication 标记为 `failed`，不得撤销批准、伪装成驳回或要求作者重新提交。MOD 的 moderator/admin、DLC 的 admin 可以基于同一不可变 submission 幂等重试。
 
-### 8.3 完整发布校验系统预留
+ReleasePublication 的执行引擎固定为 [Vercel Workflows](https://vercel.com/docs/workflows)。批准事务提交后，审核请求仅以 `releasePublicationId` 启动 Workflow 并立即返回，再把 `workflowRunId` 记录到该次发布尝试；启动失败时记录仍停留在 `pending`，可由已有权限入口重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
 
-V1 不实现完整发布校验系统。Schema、所有权、版本唯一性、Blob 是否存在、依赖图能否成立、归档路径、哈希和签名等检查是创建有效 release 所必需的领域不变量，仍由 V1 的提交与发布用例直接执行；它们不等同于可扩展的校验系统。
+Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权，随后把资源复制与验证、README/CSS 编译、归档签名、最终对象验证和 PackageRelease 事务确认拆成可重试的幂等步骤。自动步骤重试属于同一运行，人工重试创建新的运行记录但仍复用同一 ReleasePublication 与冻结输入。不可重试的身份、哈希或目标对象不一致必须停止运行，不能被自动重试解释为可覆盖冲突。
 
-未来的完整系统作为独立的 submission 校验阶段接入，不修改草稿或提交内容：
+首次写入 public Store 前，Workflow 必须先在 Neon 为 ReleasePublication 建立完整的目标对象账本。每项 ReleasePublicationObject 固定保存环境/Store、内部 `packageRecordId`、pathname、对象类型、状态 `planned | written | verified`，以及当时已知的预期哈希与字节数；artifact 的哈希在确定性构建完成、写入前补齐。这样进程无论在 Blob 写入前还是写入后中断，都有确定路径可以重试、验证或清理。
 
-- 输入固定为不可变 `submissionId`、`snapshotHash` 和版本化 `rulesetVersion`，同一输入可以安全重跑。
-- 每条结果至少包含稳定 `ruleId`、规则版本、`error | warning | info` 严重级别、简短说明，以及能够指向 package、文件、`entryId` 或 JSON Pointer 的位置。
-- 结果与 submission hash 一起保存，审核页面可以展示；旧报告不能套用到修改后的提交。
-- 校验器只能返回报告，不能替作者修复内容、改变依赖或重写 Blob。
-- `error` 是否阻止进入人工审核由未来启用时的规则集统一决定，审核员不能把技术失败改成通过；`warning` 和 `info` 供人工判断。
-- Regex 静态语法、运行时占位符、内容风险等具体规则留到该系统实现阶段定义，V1 不做一半规则冒充完整校验。
+Workflow 输入输出只传 `releasePublicationId`、数据库主键、哈希和小型结果元数据；图片、README、CSS 与 artifact 字节由步骤直接读取当前环境的 Neon/Blob，禁止经过 Workflow payload。Production 与 Preview 的 Workflow 只能连接各自环境的 Neon 数据库和 Blob 前缀/Store，不能凭传入 ID 跨环境读取。人工审批已在 Workflow 启动前完成，不使用 Workflow hook 承载 reviewer 决策。
 
-V1 只在工作流状态和领域边界中保留 `validating` 插入点，不建立空的规则后台、结果表或任务队列；未来通过正常数据库迁移增加校验运行与报告存储。
+PackageRelease 只在全部正式图片、artifact、哈希和签名已经验证后的最终 Neon 事务中成为可见正式版本。此前公开目录继续展示旧 release，首次发布失败的 package 继续不可见。发布重试必须复用冻结的资源映射、目标 pathname 和构建配置；已存在且字节身份完全匹配的部分 public 对象可以复用，不匹配对象禁止覆盖。ReleasePublication 及尝试记录以 Neon 为事实源，不能只存在于 Redis、请求内存或日志。
+
+同一个 DLC/MOD package 的版本工作流在 V1 串行执行：任一时刻最多存在一个未完成的 draft/submission/publication。submission 进入 `submitted` 后，作者不能再创建或编辑下一版本；当前 submission 发布或驳回后才能创建下一份草稿。`approved`、`publishing` 与 `publish_failed` 仍属于未完成工作流。Neon 使用覆盖这些状态的部分唯一约束阻止并发请求绕过该规则。首发前删除整个 package 是终止并删除这份 aggregate，不是绕过串行规则创建下一版本。
+
+已发布 package 创建下一版本时，服务端只允许以当前最高 SemVer 的最新正式 PackageRelease 为基线，在同一事务中克隆全部可编辑内容并保存内部 `baseReleaseId`。`entryId`、`assetId`、顺序和其它稳定身份必须沿用，作者再基于该草稿修改内容并选择更高 SemVer。克隆和版本差异都读取 Neon 中随 PackageRelease 冻结的 authoring snapshot，其中保留 README/CSS 相对虚拟路径；不能从已经编译 public URL 的 `.dymod` 反向还原。V1 不允许选择历史 release、创建空白续版、建立版本分支或执行 rebase；`baseReleaseId` 只用于 PostgreSQL 中的血缘、差异和审核，不进入公开 `.dymod`。驳回后的修订草稿继续从被驳回 submission 派生并沿用原基线。
+
+### 8.3 V1 建立可扩展校验系统
+
+V1 必须实现完整的校验框架和端到端工作流；“第一版规则不完善”只表示规则覆盖可以逐步增加，不允许把 Schema、SemVer、依赖图和资源检查继续散落在页面或提交路由中。
+
+校验系统拥有四类明确对象：
+
+- `ValidationRule`：代码注册的单条规则，拥有稳定 `ruleId`、独立 `ruleVersion` 和适用目标；规则实现不可修改输入。
+- `ValidationRuleset`：版本化的有序规则集合，保存 `rulesetVersion` 及所含规则版本。新增、删除或改变规则语义必须生成新版本。
+- `ValidationSnapshot`：从指定 draft revision 冻结出的结构化字段、文本和经过服务端验证的 Blob source binding，拥有确定性 `snapshotHash`。
+- `ValidationRun`：固定绑定 `draftId + revision + snapshotHash + rulesetVersion`，保存运行状态和不可变报告。
+
+每条报告项至少包含稳定 `ruleId`、规则版本、`error | warning | info` 严重级别、人话说明，以及能指向 package、文件、`entryId`、`assetId`、JSON Pointer 或文本位置的 locator。基础字段校验、人工审核反馈和未来新增规则共用 locator 结构，但保留不同来源。
+
+提交门禁由严重级别统一解释：当前 run 存在任何 `error` 就禁止创建 submission，作者、moderator 和 admin 都没有单次忽略或强制放行权限；`warning` 与 `info` 不阻止提交，但必须随报告进入审核页面。规则的严重级别属于版本化 ruleset，只能通过新 `rulesetVersion` 改变，不能在某个 draft、submission 或审核操作上临时覆盖。
+
+运行规则如下：
+
+1. 只有作者明确执行“完整校验”或“提交审核”时，服务端才用 `expectedRevision` 冻结当前草稿并创建/复用 ValidationRun；自动保存绝不运行完整 ruleset。浏览器不能上传自称可信的 snapshot hash。
+2. 相同 `draftId + revision + snapshotHash + rulesetVersion` 的成功结果可以复用；基础设施失败可以安全重试，不能把系统异常伪装成内容问题。
+3. V1 允许在请求内同步执行规则，但仍持久化 run、snapshot 和报告。状态模型不得假设规则永远同步，未来接入队列或 worker 时无需改变报告、提交或审核接口。
+4. 草稿 revision 或 active ruleset 改变后，旧 run 本身保持不可变，界面通过版本比较把它显示为过期；旧报告不得用于提交。
+5. 校验器只能读快照并返回报告，不能自动修复字段、改变依赖、重排条目、替换资源或创建 submission。
+6. 只有当前 draft revision 在当前 ruleset 下完成校验且没有 `error` 时，服务端才把完全相同的 ValidationSnapshot 原子提升为 submission；不能重新读取一份可能已经变化的草稿来冻结。
+
+编辑过程可以基于共享字段 Schema 和 locator 显示即时表单提示，并持续展示依赖图预解析，但这些临时提示不是持久化 run，也不能解锁提交。这样避免每次键入或自动保存都制造马上过期的快照和报告，同时保证完整门禁只有一套服务端事实。
+
+submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用。active ruleset 在提交后更新，不得自动重跑、替换报告或让待审 submission 失效；否则审核目标会随部署漂移。新 ruleset 只约束后续 submission。审核员可以根据新政策人工驳回并要求重提，但不能改写原校验历史。
+
+规则所有权固定在 Workshop 代码：每条规则和 ruleset 通过显式 registry 注册，经过正常代码审查、测试和部署后才能成为 active ruleset。Neon 只持久化身份、版本、快照、运行状态与报告，不保存或执行规则源码。V1 不建立管理员规则编辑器、数据库表达式 DSL 或任意规则开关；严重级别和规则组合只能由新代码定义的新 `rulesetVersion` 改变。禁止通过 `eval`、`Function`、动态模块 URL 或反序列化数据库内容执行规则。
+
+首批规则至少把 V1 已经不可省略的 Schema、标识、SemVer、依赖、冲突、资源/README/CSS 引用和归档闭包检查接入统一 registry，并继续调用 Zod、`semver`、`@dagrejs/graphlib`、`remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 等成熟依赖。规则框架负责编排和报告，不重新实现这些库的算法。
+
+校验通过不代表可以跳过其它安全边界。账户权限、owner、版本唯一约束、依赖目标当前可用性在创建 submission、批准和发布时仍须重新检查；最终归档哈希、Blob 复制和 Ed25519 签名继续由发布构建器针对实际输出验证。这些动态领域约束的复查不等于用新 ruleset 重写旧 submission 报告。
 
 ## 9. 图片与 Blob 资源
 
@@ -517,10 +553,17 @@ V1 只在工作流状态和领域边界中保留 `validating` 插入点，不建
 
 ```json
 {
+  "assets": {
+    "asset_018f2f3e-7c8d-7abc-8def-0123456789ab": {
+      "label": "晓光主肖像",
+      "path": "assets/xiaoguang.webp",
+      "blobId": "sha256:abc123..."
+    }
+  },
   "blobs": [
     {
       "blobId": "sha256:abc123...",
-      "url": "https://.../public/packages/mod:pub_v1_...snowpack/releases/1.2.0/assets/abc123....webp",
+      "url": "https://.../packages/019f6f23-b56f-77e1-9ff0-3e65a3b0d84c/releases/1.2.0/assets/abc123....webp",
       "sha256": "abc123...",
       "mimeType": "image/webp",
       "width": 1024,
@@ -531,9 +574,9 @@ V1 只在工作流状态和领域边界中保留 `validating` 插入点，不建
 }
 ```
 
-Character 主肖像和肖像变体只引用 `blobId`，不重复 URL 与媒体元数据；CSS 中的 Blob URL 也必须命中 manifest 清单。
+`assetId` 是同一 package 内跨版本稳定的逻辑资源身份；`assets[assetId].path` 是作者在 README/CSS 中使用的 package 内规范虚拟路径；`blobId` 是某次规范化图片字节的不可变内容身份。Character 主肖像和肖像变体只引用 `assetId`，README/CSS 使用相对于自身文件位置的普通 POSIX 路径，manifest `assets` 再把规范路径与 `assetId` 映射到该 release 的 `blobId`；URL 与媒体元数据只存在于 `blobs`。
 
-`blobId` 固定为最终图片字节的 `sha256:<64位小写十六进制>`，不生成额外 UUID。同一 release 内多个条目引用相同 `blobId` 时只保存一个对象；不同 release 各自拥有自己的对象副本。
+`assetId` 使用平台生成的 UUIDv7，是 package 后续版本匹配同一资源、生成差异和沿用关系的唯一身份。资源不维护独立 SemVer；同一 `assetId` 在新 PackageRelease 中可以改名，也可以把内容覆盖为新的 `blobId`。`blobId` 固定为最终图片字节的 `sha256:<64位小写十六进制>`，不承担逻辑资源身份；虚拟路径也不承担身份。同一 asset 可以被多个 Character 字段、README 节点和 CSS 位置复用；不同 release 各自冻结 `virtualPath -> assetId -> blobId` 映射并保存自己的正式对象副本。虚拟图片不进入 ZIP，它的 `path` 只是 package 命名空间中的作者界面与发布编译输入。
 
 ### 9.2 资源约束
 
@@ -541,22 +584,27 @@ Character 主肖像和肖像变体只引用 `blobId`，不重复 URL 与媒体�
 - 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
 - 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端使用 `sharp` 完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入。
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
-- draft 和 submission 只引用规范化后的 private WebP。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象最多保留 24 小时。
+- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象最多保留 24 小时。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
-- 正式图片固定写入 `public/packages/{packageId}/releases/{version}/assets/{sha256}.webp`，正式归档固定写入 `public/packages/{packageId}/releases/{version}/artifact.dymod`；`packageId` 与 `version` 必须来自已验证的 release identity，不能使用展示标题或作者提供的任意路径片段。
+- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，正式归档固定写入同一前缀的 `artifact.dymod`；`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
-- 每个 profile 的 private 创作配额为 256 MiB，按其 quarantine 与可变 draft 当前引用的不同私有对象计费；已冻结 submission 的审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
+- 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
 - private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 7 天保持零引用才进入垃圾回收。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
 - 垃圾回收以 Neon 引用关系为事实源，使用 `active -> pending_delete -> deleted` 两阶段状态；标记后禁止建立新引用，删除前再次确认零引用，Blob 删除失败则保留 `pending_delete` 并重试。不得只根据 Blob `list()` 结果推断孤儿。
-- release 发布后，发布构建器重新读取、解码并校验冻结的规范 WebP，然后把完全相同的字节复制到该 `packageId/version` 前缀下的哈希 pathname；批准阶段不得再次转码，避免审核内容与公开内容不同。
+- release 发布后，发布构建器重新读取、解码并校验冻结的规范 WebP，然后把完全相同的字节复制到该 `packageRecordId/version` 前缀下的哈希 pathname；批准阶段不得再次转码，避免审核内容与公开内容不同。
 - 已发布 public 图片永久保留，不进入 orphan GC；同一 release 内按最终内容哈希去重，不同 release 即使内容相同也保存独立对象，且任何已发布对象都不得原地覆盖。
 - 管理员软删除整个 MOD/DLC 时，相关 release artifact、Blob 与引用全部保留，不进入清理流程。
 - Blob URL、哈希和元数据进入签名覆盖范围。
+- 重命名当前草稿资源时必须使用 draft revision CAS，在同一 mutation 中保留 `assetId`、更新虚拟路径，并通过 Markdown/CSS AST 把所有当前引用改写为相对于各自文件的新路径；Character 引用不变。替换图片内容只更新同一 `assetId` 的当前 `blobId`。历史 submission、release、public Blob 和 `.dymod` 永不被这两种操作覆盖。
+- 草稿 source binding 是严格判别联合，作者不能填写 Store、pathname 或 URL。`inherited_release` 必须属于同 package 的 `baseReleaseId` 并与该 release 冻结的 `assetId + blobId` 完全一致；`draft_private` 必须属于当前环境且当前 profile/package 有权引用。路径改名保留来源，图片替换才切换为新的 private 对象。
+- 作者删除草稿图片时不因存在引用而阻止删除。该 mutation 必须使用当前 `expectedRevision`，并在同一次原子保存中删除资源映射、清空 Character 肖像选择，以及通过 Markdown/CSS AST 清空当前 README/CSS 中命中该资源的目标；保留周围作者文本并产生可定位的校验错误。待审 submission 和历史 release 不受影响。
 
 除条目 JSON 外，V1 `.dymod` 只允许一个可选 `README.md` 和多个 `assets/*.css`；JavaScript、HTML、SVG、字体、嵌套压缩包及其它文件都禁止。图片不进入归档。
 
-CSS 禁止 `@import`，其 `url(...)` 只能引用当前 release manifest 已声明的 Workshop 图片 Blob；第三方网络 URL、data URL 和归档内相对资源路径全部拒绝。发布校验使用 CSS parser。
+草稿与 submission 的 README/CSS 使用标准文件相对路径引用当前 package 的虚拟图片。例如根目录 `README.md` 使用 `![](./assets/snow.webp)`，`assets/theme.css` 使用 `url("./snow.webp")`，两者都解析为 manifest 中的规范路径 `assets/snow.webp`。路径按引用文件所在目录使用 POSIX 语义解析，必须命中当前 package 的唯一 `assetId`，并禁止绝对路径、反斜杠、越出 package 根、scheme、query、fragment 和悬空引用。
+
+发布构建器使用 `remark` 与 `remark-gfm` 解析 README Markdown/GFM AST，使用 `postcss` 与 `postcss-value-parser` 解析 CSS AST，再把命中冻结映射的图片路径替换为当前 release 的 public Blob URL；禁止用正则或字符串替换实现。README 普通外部超链接可以保留，但外部图片禁止；最终 CSS 禁止 `@import`、第三方网络 URL、`data:` 与 `javascript:`。最终 README/CSS 不得留下虚拟图片路径，其 URL 必须命中同一 manifest 声明的 Workshop Blob，然后才进行文本规范化、文件哈希、归档与签名。
 
 ## 10. `.dymod` 发布格式
 
@@ -584,7 +632,7 @@ winter-dlc.dymod
 
 图片不在归档中。
 
-manifest 根对象固定为 `schemaVersion + payload + signature`；payload 固定分为 package、dependencies、conflicts、entries、ordering、files 与 blobs。
+manifest 根对象固定为 `schemaVersion + payload + signature`；payload 固定分为 package、dependencies、conflicts、entries、ordering、files、assets 与 blobs。
 
 每个 Worldbook、Character 和 Regex 条目各占一个 JSON 文件；manifest 只保存索引、默认状态、顺序和文件哈希，不重复条目正文。
 
@@ -817,8 +865,9 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 - Workshop RBAC 与发布限制。
 - package 身份与所有权。
 - authoring draft、结构化 entry 和文本字段。
-- submission 与逐版本审核记录。
-- release、依赖、冲突、签名元数据和发布审核状态。
+- 不可变 ValidationSnapshot、版本化 ValidationRun 和逐规则报告。
+- submission、逐版本 ApprovalDecision、ReleasePublication 及每次发布尝试。
+- release、依赖、冲突、签名元数据和正式发布状态。
 - 管理员备注、处罚和审计日志。
 - 用户配置、已确认开关与精确 PackageRelease 选择。
 
@@ -826,45 +875,96 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 
 持久化采用混合模型：
 
-- package 身份、所有权、PackageRelease、依赖、冲突、审核、权限、软删除、Blob 引用和审计使用规范化关系表、外键、唯一约束与事务。
-- Worldbook、Regex、Character 正文、可变草稿和不可变 submission/release 内容快照使用带显式 `schemaVersion` 的 JSONB，并在进入领域层时通过对应 Zod Schema 严格验证。
+- package 身份、所有权、PackageRelease、依赖、冲突、审核决定、ReleasePublication、发布尝试、权限、软删除、Blob 引用和审计使用规范化关系表、外键、唯一约束与事务。
+- Worldbook、Regex、Character 正文、可变草稿以及不可变 validation/submission/release 内容快照使用带显式 `schemaVersion` 的 JSONB，并在进入领域层时通过对应 Zod Schema 严格验证。
 - 不把 SillyTavern 条目的大量可演进字段拆成数据库列；需要检索或约束的稳定业务字段才投影为关系列。
 - 已发布 release 与审核提交快照不可变，不在数据库中原地迁移；可变草稿按既定 lazy migration 规则在下一次成功写操作中事务性保存为当前 schema。
 - 图片和 `.dymod` 二进制不进入 Neon；数据库只保存对象引用、内容哈希、媒体元数据和引用关系。
 
+每个 profile 拥有独立的 8 MiB PostgreSQL 可变草稿逻辑配额：
+
+- 只计算该 profile 拥有的全部 MOD 可变 draft，把版本化 Draft envelope、Worldbook/Regex/Character 字段、README、CSS 和其它草稿文本规范编码后的 UTF-8 字节相加；新增或替换图片的 private 二进制只计入 Blob 配额，从 `baseReleaseId` 继承的 public 图片不计入个人 private 配额。
+- ValidationSnapshot、ValidationRun、submission、release、审核、索引、关系行和数据库物理开销不计入个人草稿配额。官方 DLC 没有个人 owner，其草稿也不计入某个 admin 的个人 PostgreSQL 配额。
+- 8 MiB 是稳定的逻辑 payload 上限，不使用 `pg_database_size()`、压缩率、TOAST 大小或 Neon 账单值计算个人占用。
+- 每次草稿 mutation 在同一事务中按“当前总量 - 旧 payload + 新 payload”检查并更新 profile 用量；必须与 draft revision CAS 一起成功或一起失败，不能先保存超额内容再异步修正计数。
+- 超额时保留浏览器本地未保存内容并返回明确的 quota finding；校验通过不能绕过写入配额。
+
+Production 与 Preview 使用两个独立的 Neon 数据库和两条独立连接配置。运行时只注入当前部署环境的数据库连接，应用不实现跨环境连接、动态数据库选择或 Production/Preview 联表查询。两个数据库使用同一套 schema 定义，但迁移分别执行、分别记录；Preview 迁移或数据损坏不能影响 Production。
+
+数据库访问和迁移工具固定为 Drizzle：
+
+- `apps/workshop` 直接依赖 `drizzle-orm` 与 `@neondatabase/serverless`，通过 Workshop 自己的 repository/adapters 使用 Neon；数据库代码不进入共享 Catalog package。
+- `drizzle-kit` 是 Workshop 的开发依赖，TypeScript table schema 是结构声明源，生成并提交 Git 的 SQL migration 是不可变部署历史。禁止只在数据库控制台手工改表后再反向猜测代码结构。
+- Next.js 运行时只读取 pooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL`。数据库 client 必须通过普通的 lazy `getDb()` 工厂创建，不能在模块顶层因为缺少环境变量而让 `next build` 失败，也不使用 JavaScript `Proxy` 包装 client。
+- `drizzle-kit migrate` 只读取对应环境的 unpooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL_UNPOOLED`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED`。运行时请求不得读取 unpooled 凭证。
+- 迁移目录只有一份，两个数据库分别通过自己的 Drizzle migration journal 记录已应用版本。Production 和 Preview 不维护两套手写 SQL 分支。
+
+Workshop workspace 提供不可缓存的显式命令：
+
+```text
+db:generate
+db:check
+db:migrate:preview
+db:migrate:production
+```
+
+`db:generate` 根据 table schema 生成可审查 SQL；`db:check` 检查 migration history 冲突；两个 `db:migrate:*` 只把已提交 migration 应用到指定数据库。禁止使用 `drizzle-kit push` 修改 Production，也禁止在 `next build`、Vercel Build Command、应用启动、普通请求、`pnpm dev` 或 Turbo 可缓存任务中隐式执行 migration。
+
+迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移采用 forward-only 的 expand/contract 方式；删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
+
+Production 数据库使用 Neon Free 提供的时间点恢复，恢复窗口在 Neon 控制台中保持为免费方案允许的最大值。该能力的真实上限是“最多 6 小时或累计 1 GB 数据变更量，先达到者为准”，因此它只是 V1 的有限事故恢复手段，不是固定 6 小时的备份 SLA。V1 不增加付费定时快照、定期 `pg_dump` 或站外备份系统。
+
+Production 恢复只能由操作者在 Neon 控制台显式执行。误删数据或错误 migration 发生后，应先用 Neon 的恢复预览检查目标时间点和受影响数据，再决定恢复；Workshop 应用、构建、部署和 migration 命令均不得自动触发恢复。执行 Production migration 前，操作者必须确认时间点恢复仍已开启并理解当前有效窗口可能因 1 GB 变更上限而短于 6 小时。Preview 数据库只做尽力恢复，必要时允许重建，不承担 Production 恢复目标。
+
 ### 12.3 Blob 对象存储
 
-Workshop 对象存储 provider 固定为 Vercel Blob。它与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 R2 release bucket。
+Workshop 对象存储 provider 固定为 Vercel Blob。Production 与 Preview 各使用一个 public Store 和一个 private Store，共四个彼此独立的 Store：
 
-Vercel Blob 保存：
+| 环境 | public Store | private Store | 只注入该环境的令牌变量 |
+| --- | --- | --- | --- |
+| Production | `workshop-blob-public` | `workshop-blob-private` | `BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN`、`BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN` |
+| Preview | `workshop-preview-blob-public` | `workshop-preview-blob-private` | `BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN`、`BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN` |
+
+四个 Store 均位于 `hkg1`，并已连接到 `abyss-of-the-dao-workshop` 对应的 Vercel 环境。它们与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 R2 release bucket。Store ID、读写令牌和其它凭证只存在于 Vercel 环境配置，不写入仓库或架构文档。
+
+private Store 保存：
 
 - 短期 private quarantine 原始上传。
-- 规范化后的 private 草稿与 submission 图片。
-- 已确认、按 package/release 分区且使用内容哈希文件名的正式图片。
-- 已签名、不可变的正式 `.dymod`。
+- 草稿中新上传或替换后生成的规范 private 图片，以及 submission 对这些对象的不可变引用。
 - 必要的审核快照或派生预览资源。
+
+public Store 保存：
+
+- ReleasePublication 按内部 package/release 命名空间规划的正式目标图片，以及最终确认后永久保留的正式图片。
+- 发布构建生成的签名 `.dymod` 目标对象；只有 PackageRelease 最终事务成功后才成为目录与 API 中的正式 artifact，未完成首发硬删除后按独立 cleanup 记录回收。
 
 数据库保存对象键、公开 URL、哈希、大小、媒体元数据和引用关系，不把图片二进制写入 PostgreSQL。
 
 正式图片与 `.dymod` 以不可变 release 为对象归属边界：
 
 ```text
-public/packages/{packageId}/releases/{version}/
+packages/{packageRecordId}/releases/{version}/
 ├─ artifact.dymod
 └─ assets/
    └─ {sha256}.webp
 ```
 
-`packageId` 和 `version` 都由服务端从已验证的 PackageRelease 生成；DLC/MOD package ID 不允许 `/`，正式版本固定为 `x.y.z`，因此不能借展示标题或任意输入逃逸前缀。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
+部署环境通过各自唯一的 Store 令牌选择物理 Store，pathname 不再重复包含 `production/` 或 `preview/`。`packageRecordId` 来自 WorkshopPackage 的内部 UUIDv7 主键，`version` 来自已验证的 release；两者均由服务端提供，不能借展示标题或任意输入逃逸前缀。公开 package ID 不作为存储路径段，因此首发失败后删除并重新使用相同 slug 也不会复用旧命名空间。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
+
+客户端直传授权只能写入当前部署所连接 private Store 的 quarantine 前缀；private Store 的长期读写令牌只存在于 Workshop 服务端，浏览器只能得到短期受限上传令牌，public Store 与 private Store 不共用读写令牌。业务代码只提供 package、release、draft、submission 或对象 ID，由统一路径策略生成 pathname，不能从请求或用户输入选择 Store、环境或完整 pathname。
+
+Production 构建器只接受 Production Neon 中已验证的 source binding，并只能从 Production public Store 的 `baseReleaseId` 对象或 Production private Store 对象读取，最终发布到 Production public Store；Preview 同理。由于四个 Store 使用不同令牌，Preview 运行时在凭证层无法读取或改写 Production Blob。
+
+Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私钥；Blob Store 隔离不能代替发布签名密钥隔离。
 
 按 package/release 前缀遍历适合运维核对和定位对象，但用量、配额和引用统计仍以 Neon 保存的 `byteLength` 与引用关系为事实源，不能仅靠 Blob `list()` 结果计费或判断可删除性。作者上传通过 Workshop 授权端点取得受限客户端上传令牌，所有权、配额预留、大小、类型和最终引用仍由 Neon 记录与校验。
 
 草稿区与正式发布区使用不同访问边界：
 
 - 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象在 24 小时后回收。
-- 作者草稿与冻结 submission 只引用规范化后的 private WebP；它们没有匿名公开 URL。
-- 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob。
-- 审核批准后，发布构建器读取并重新验证冻结的私有对象，把相同字节写入当前 `packageId/version` 的 `assets/{sha256}.webp`，把 `.dymod` 写入同一前缀的 `artifact.dymod`，再生成只引用这些 public URL 的签名 manifest。
+- 作者草稿与冻结 submission 可以引用经服务端验证的两种来源：本 package `baseReleaseId` 已有的 public 正式 WebP，或本草稿新增/替换的 private 规范 WebP。浏览器不能把任意 public URL 声明为继承资源。
+- 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
+- 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入新 release 自己的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入同一前缀的 `artifact.dymod`，再生成只引用这些新 public URL 的签名 manifest。
 - 零引用 private 规范对象连续保留 7 天后按 Neon 两阶段状态回收；仍被草稿或 submission 引用的对象不回收，正式 public Blob 永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。
 
@@ -882,25 +982,38 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 
 ## 13. 审核与管理员功能
 
-每个 MOD 的每个版本都必须重新审核。管理员界面至少提供：
+每个 MOD 与 DLC 的每个版本都必须走完对应审批。管理员界面至少提供：
 
 - 待审版本队列、过滤和领取状态。
 - 与上一已发布版本的结构化 diff。
 - Worldbook、Regex、Character、README 和设置的静态查看。
 - Blob 图片元数据和安全预览。
 - 依赖版本范围、`daoyuan.core` 根可达性、冲突链和循环检查。
-- V1 的基础发布检查结果和文件清单；未来完整校验系统接入后再展示逐规则报告与风险提示。
+- 与 submission 同源快照对应的完整 ValidationRun、逐规则报告、定位和过期状态；审核页面不得另跑一套不同规则冒充作者看到的结果。
 - 批准、驳回、软删除或恢复整个 MOD/DLC，以及审计备注。
+- 已批准发布任务的运行/失败状态、每次尝试的人话错误摘要，以及按既有 MOD/DLC 审核权限执行的幂等重试。
 - 发布者状态、历史处罚和 release 历史。
 - DLC 创建，以及官方 CardComponent/binding 的查看、校验和变更评审入口。
 
 批准操作必须再次验证当前管理员权限和提交快照哈希，避免审核期间内容被替换。
 
-审核权限不要求职责分离：拥有当前有效 `moderator` 或 `admin` 角色的作者可以审核自己拥有的 MOD。审核记录仍必须保存 reviewer profile、角色、submission hash 与操作时间，不能因为自审省略审计。
+批准成功只创建不可变 ApprovalDecision 与待执行 ReleasePublication，不提前创建公开 PackageRelease。发布失败保留批准和完整尝试历史；重试前再次验证当前操作者权限，但不重跑人工审核或替换 submission。原始异常、凭证和内部 pathname 只进入受限日志，作者界面只显示可理解的技术状态与是否正在等待管理员处理。
 
-### 13.1 MOD/DLC 软删除
+审核权限不要求职责分离：拥有当前有效 `moderator` 或 `admin` 角色的作者可以审核自己拥有的 MOD；当前有效 admin 也可以审批自己创建的官方 DLC。审核记录仍必须保存 reviewer profile、角色、submission hash 与操作时间，不能因为自审省略审计。moderator 不能因为可以审核 MOD 而获得 DLC 审批权限。
 
-- 软删除作用于整个 package identity，不单独删除某个 release。
+### 13.1 未发布 package 硬删除
+
+- 是否允许硬删除只取决于 package 是否曾产生正式 release，不取决于它是否已经提交、进入待审或被驳回。
+- 从未发布的 MOD 可以由 owner 永久删除。删除以 package 根记录为边界，在同一个数据库事务中通过外键级联删除 draft、submission、人工审核和其它仅属于该 package 的关系记录。
+- 删除整个未发布 package 不新增 withdrawn 状态，也不保留审核墓碑或空 package shell；删除完成后释放该 owner 名下的 `slug`。
+- 数据库级联只删除 Neon 记录和 Blob 引用。private Blob 二进制仍由既有零引用标记与延迟垃圾回收处理，HTTP 删除请求不得同步遍历和删除对象存储。
+- 若首发 ReleasePublication 已经规划或写入 public 对象，硬删除事务必须先把其完整 ReleasePublicationObject 清单复制为独立 BlobCleanupBatch/BlobCleanupItem；cleanup 记录不以 package 为级联父记录，并保存环境/Store、pathname、已知哈希/长度及关联 `workflowRunId`，随后才能级联删除 package 领域记录并释放 slug。
+- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
+- 硬删除与最终 PackageRelease 事务使用同一数据库互斥条件：正式 release 先创建则删除失败；删除先提交则旧 Workflow 永远不能再创建 release。已正式发布 public 对象不进入 cleanup，管理员软删除也不会触发 Blob 清理。
+
+### 13.2 已发布 MOD/DLC 软删除
+
+- 只要 package 已产生过至少一个正式 release，V1 就禁止硬删除或释放 `slug`。管理员只能软删除整个 package identity，不能单独删除某个 release。
 - package 保存 `deletedAt` 与 `deletedBy`；V1 不创建独立隔离、下架或永久删除状态。
 - 所有公开列表、搜索、作者主页和新 resolver 候选都必须默认排除已删除 package。
 - package、草稿、提交、审核、release、`.dymod` artifact、Blob 和引用全部保留。
@@ -970,10 +1083,6 @@ Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelo
 - 通过直接 Workshop origin 调试而降低主会话 Cookie 属性。
 - 用 Redis 代替账户、发布或审核数据库。
 
-## 17. 待决问题
+## 17. 确认状态
 
-以下问题尚未在设计访谈中锁定，实现前必须继续逐项确认：
-
-1. Neon 的备份、Preview 隔离、连接池和数据库迁移方案，以及 Vercel Blob 的 Preview/Production 环境隔离方案。
-
-在这些问题确认前，本文应保持“设计草案”状态，不开始完整业务实现。
+平台领域、`.dymod`、CardComponent 与 MOD/DLC 创作器架构均已确认，没有 V1 实现前的未决阻塞项。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)；后续实现应按这些文档拆分任务和验证，新的产品或架构边界仍须先更新设计决策。文档确认不表示功能已经实现，也不授权部署或发布。
