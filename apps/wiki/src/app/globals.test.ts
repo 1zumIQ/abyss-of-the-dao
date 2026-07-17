@@ -874,7 +874,7 @@ describe('styles', () => {
 
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 13rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-content-padding-block: 0.75rem;');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-content-padding-inline: 0.9375rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-content-padding-inline: 0.625rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).toContain('padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).not.toContain('padding-bottom: 0.625rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__summary')).toContain('gap: 0.6875rem;');
