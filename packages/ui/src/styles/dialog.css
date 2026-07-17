@@ -1,0 +1,99 @@
+/* Base styles for the @daoyuan/ui dialog primitive.
+   Theming hooks fall back to neutral defaults when an app token is absent. */
+.c-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal, 50) + 30);
+  background: var(--modal-backdrop);
+  animation: c-dialog-overlay-in 160ms ease-out;
+}
+
+.c-dialog__content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: calc(var(--z-modal, 50) + 31);
+  width: min(calc(100vw - 5vw), 30rem);
+  max-height: min(calc(100dvh - 2rem), 44rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  transform: translate(-50%, -50%);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  box-shadow: 0 1.5rem 3rem rgba(5, 6, 4, 0.48);
+  color: var(--text);
+  padding: 2rem;
+  animation: c-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.c-dialog__close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  appearance: none;
+  border: 0.0625rem solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.c-dialog__close:hover {
+  border-color: var(--line-strong);
+  background: var(--panel-soft);
+  color: var(--gold-bright);
+}
+
+.c-dialog__close svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-dialog__close:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-dialog__title {
+  margin: 0;
+  font-family: var(--font-serif, inherit);
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+@keyframes c-dialog-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes c-dialog-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 0.75rem)) scale(0.98); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@media (max-width: 45rem) {
+  .c-dialog__content {
+    width: min(calc(100vw - 1rem), 30rem);
+    max-height: calc(100dvh - 1rem);
+    padding: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-dialog__overlay,
+  .c-dialog__content {
+    animation: none;
+  }
+
+  .c-dialog__close {
+    transition: none;
+  }
+}

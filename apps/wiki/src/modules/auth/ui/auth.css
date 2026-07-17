@@ -1,37 +1,11 @@
-/* Discord authentication and settings */
+/* Discord authentication and settings.
+   Base dialog chrome (c-dialog__*) is owned by @daoyuan/ui/dialog.css;
+   this file keeps only the auth-specific variants and theming. */
 .c-page-header__utility-link:is(button) {
   appearance: none;
   cursor: pointer;
   font: inherit;
   padding: 0;
-}
-
-.c-auth-dialog__overlay {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-modal) + 30);
-  background: var(--modal-backdrop);
-  animation: c-auth-overlay-in 160ms ease-out;
-}
-
-.c-auth-dialog__content {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: calc(var(--z-modal) + 31);
-  width: min(calc(100vw - 5vw), 30rem);
-  max-height: min(calc(100dvh - 2rem), 44rem);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: auto;
-  transform: translate(-50%, -50%);
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: 0.5rem;
-  background: var(--panel);
-  box-shadow: 0 1.5rem 3rem rgba(5, 6, 4, 0.48);
-  color: var(--text);
-  padding: 2rem;
-  animation: c-auth-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .c-auth-dialog__content--settings {
@@ -66,30 +40,7 @@
   padding-inline-end: 2rem;
 }
 
-.c-auth-dialog__close {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  place-items: center;
-  appearance: none;
-  border: 0.0625rem solid transparent;
-  border-radius: 0.375rem;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
-}
-
-.c-auth-dialog__close:hover {
-  border-color: var(--line-strong);
-  background: var(--panel-soft);
-  color: var(--gold-bright);
-}
-
-.c-auth-dialog__content--prompt .c-auth-dialog__close {
+.c-auth-dialog__content--prompt .c-dialog__close {
   top: 0.625rem;
   right: 0.625rem;
   width: 2rem;
@@ -97,37 +48,23 @@
   border-radius: 0.5rem;
 }
 
-.c-auth-dialog__content--prompt .c-auth-dialog__close:hover {
+.c-auth-dialog__content--prompt .c-dialog__close:hover {
   border-color: var(--auth-prompt-border);
   background: rgba(242, 234, 216, 0.06);
   color: var(--auth-prompt-accent-strong);
 }
 
-.c-auth-dialog__close svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.c-auth-dialog__close:focus-visible,
 .c-auth-button:focus-visible,
 .c-settings-dialog__navigation-item:focus-visible {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.1875rem;
 }
 
-.c-auth-dialog__content--prompt :is(.c-auth-dialog__close, .c-auth-button):focus-visible {
+.c-auth-dialog__content--prompt :is(.c-dialog__close, .c-auth-button):focus-visible {
   outline-color: var(--auth-prompt-accent-strong);
 }
 
-.c-auth-dialog__title {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 1.45rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.c-auth-dialog__content--prompt .c-auth-dialog__title {
+.c-auth-dialog__content--prompt .c-dialog__title {
   min-width: 0;
   font-family: var(--font-sans);
   font-size: 1.125rem;
@@ -529,27 +466,11 @@
   animation: c-auth-spin 900ms linear infinite;
 }
 
-@keyframes c-auth-overlay-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes c-auth-dialog-in {
-  from { opacity: 0; transform: translate(-50%, calc(-50% + 0.75rem)) scale(0.98); }
-  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-}
-
 @keyframes c-auth-spin {
   to { transform: rotate(1turn); }
 }
 
 @media (max-width: 45rem) {
-  .c-auth-dialog__content {
-    width: min(calc(100vw - 1rem), 30rem);
-    max-height: calc(100dvh - 1rem);
-    padding: 1.5rem;
-  }
-
   .c-auth-dialog__content--prompt {
     width: min(calc(100vw - 2rem), 22rem);
     max-height: min(calc(100dvh - 2rem), 36rem);
@@ -582,14 +503,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-auth-dialog__overlay,
-  .c-auth-dialog__content,
   .c-auth-loading svg {
     animation: none;
   }
 
-  .c-auth-button,
-  .c-auth-dialog__close {
+  .c-auth-button {
     transition: none;
   }
 }

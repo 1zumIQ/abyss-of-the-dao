@@ -795,7 +795,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
 
-    const backdrop = document.querySelector<HTMLElement>('.c-auth-dialog__overlay');
+    const backdrop = document.querySelector<HTMLElement>('.c-dialog__overlay');
     expect(backdrop).not.toBeNull();
     await userEvent.click(backdrop!);
 
