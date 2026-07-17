@@ -32,17 +32,43 @@
   line-height: 1.2;
 }
 
-.c-info-grid__alias-ellipsis {
-  color: var(--text-muted);
-  margin-right: 0.25rem;
+.c-collapsible-text {
+  position: relative;
+  display: block;
+  min-width: 0;
 }
 
-.c-info-grid__alias-toggle-btn {
+.c-collapsible-text[data-overflowing="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 0.25rem;
+}
+
+.c-collapsible-text[data-overflowing="true"] .c-collapsible-text__value[data-expanded="false"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--collapsible-text-lines);
+}
+
+.c-collapsible-text__measurement {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+  width: 100%;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.c-collapsible-text__toggle {
   display: inline-block;
   background: none;
   border: none;
   padding: 0;
-  margin-left: 0.25rem;
+  margin-left: 0;
+  white-space: nowrap;
   color: var(--gold-bright);
   font-size: 0.75rem;
   font-weight: 600;
@@ -54,12 +80,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.c-info-grid__alias-toggle-btn:hover {
+.c-collapsible-text__toggle:hover {
   color: #f0d891;
   text-decoration-color: rgba(228, 200, 120, 0.8);
 }
 
-.c-info-grid__alias-toggle-btn:focus-visible {
+.c-collapsible-text__toggle:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
 }

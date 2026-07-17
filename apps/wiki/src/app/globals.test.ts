@@ -872,9 +872,10 @@ describe('styles', () => {
   it('keeps the mobile summary window sized to five metadata cards', () => {
     const mobileMarker = '@media (max-width: 45rem)';
 
-    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 12.5rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 13.25rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-content-padding: 0.9375rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).toContain('padding: var(--modal-mobile-content-padding);');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal__content')).not.toContain('padding-bottom: 0.625rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__summary')).toContain('gap: 0.6875rem;');
     expect(readRuleAfter(mobileMarker, '.c-info-grid')).toContain('gap: 0.4375rem;');
     expect(readRuleAfter(mobileMarker, '.c-info-grid div')).toContain('min-height: 2.375rem;');
@@ -891,9 +892,10 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-modal-border-width: 0.125rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-media-border-width: 0.0625rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-expanded-media-height: calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width));');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-media-height-cap: calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width));');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);');
-    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 12.5rem;');
+    expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('--modal-mobile-summary-window-height: 13.25rem;');
     expect(readRuleAfter(mobileMarker, '.c-character-modal')).toContain('width: var(--modal-mobile-width);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__media')).toContain('aspect-ratio: var(--modal-media-aspect, 0.667);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal__media')).toContain('height: var(--modal-mobile-expanded-media-height);');
@@ -903,6 +905,22 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-character-modal.is-expanding')).toContain('height: var(--modal-mobile-expanded-frame-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal.is-expanding')).not.toContain('max-height: var(--modal-mobile-expanded-frame-height);');
     expect(readRuleAfter(mobileMarker, '.c-character-modal.is-expanding .c-character-modal__media')).toContain('transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1)');
+  });
+
+  it('keeps the mobile alias toggle on the second-row trailing edge', () => {
+    const mobileMarker = '@media (max-width: 45rem)';
+    const aliasValueRule = readRuleAfter(
+      mobileMarker,
+      '.c-character-modal .c-collapsible-text[data-overflowing="true"] .c-collapsible-text__value[data-expanded="false"]',
+    );
+    expect(readRule('.c-collapsible-text[data-overflowing="true"]')).toContain(
+      'grid-template-columns: minmax(0, 1fr) auto;',
+    );
+    expect(aliasValueRule).toContain('min-height: 2.4em;');
+    expect(readRule('.c-collapsible-text[data-overflowing="true"] .c-collapsible-text__value[data-expanded="false"]')).toContain(
+      '-webkit-line-clamp: var(--collapsible-text-lines);',
+    );
+    expect(readRule('.c-collapsible-text__toggle')).toContain('margin-left: 0;');
   });
 
 
