@@ -17,6 +17,7 @@ import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { buildTermIndex, type TermRecord } from '@daoyuan/catalog/terms/index';
 import {
+  MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_PROMPT_VERSION,
   TERM_SUMMARY_SYSTEM_PROMPT,
 } from '@daoyuan/catalog-data/term-summary-prompt';
@@ -32,7 +33,7 @@ const projectRoot = catalogDataPackageRoot;
 
 export const LEGACY_TERM_SUMMARY_SCHEMA_VERSION = 1 as const;
 export const TERM_SUMMARY_SCHEMA_VERSION = 2 as const;
-export const MAX_TERM_SUMMARY_CHARS = 36;
+export { MAX_TERM_SUMMARY_CHARS };
 export const TERM_SUMMARY_GENERATED_BY_BASELINE = 'no-llm-baseline';
 export const TERM_SUMMARY_GENERATED_BY_LLM = 'llm';
 export const TERM_SUMMARY_GENERATED_BY_MANUAL = 'manual';

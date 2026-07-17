@@ -3,12 +3,7 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.tsbuildinfo",
     "paths": {
-      "@/*": ["./src/*"],
-      "@daoyuan/ui": ["../../packages/ui/src/components"],
-      "@daoyuan/ui/cn": ["../../packages/ui/src/lib/cn.ts"],
-      "@daoyuan/ui/tokens.css": ["../../packages/ui/src/styles/tokens.css"],
-      "@daoyuan/ui/dialog.css": ["../../packages/ui/src/styles/dialog.css"],
-      "@daoyuan/ui/*": ["../../packages/ui/src/components/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

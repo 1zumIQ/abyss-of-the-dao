@@ -96,6 +96,32 @@ describe('embed message protocol', () => {
     })).toBe(false);
   });
 
+  it.each([
+    '//evil.com/path',
+    '/\\evil.com/path',
+    '/safe\npath',
+    '/safe\u007fpath',
+  ])('rejects unsafe internal paths: %j', (path) => {
+    expect(() => createEmbedRouteChangeMessage(path)).toThrow();
+    expect(() => createEmbedShareMessage(path)).toThrow();
+    expect(() => createEmbedErrorMessage('invalid path', path)).toThrow();
+
+    expect(decodeDaoyuanEmbedMessage({
+      schemaVersion: DAOYUAN_EMBED_MESSAGE_VERSION,
+      data: {
+        source: 'daoyuan-embed',
+        type: 'route-change',
+        payload: { path },
+      },
+    })).toBeNull();
+    expect(decodeDaoyuanEmbedMessage({
+      source: 'daoyuan-embed',
+      type: 'route-change',
+      version: DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION,
+      payload: { path },
+    })).toBeNull();
+  });
+
   it('decodes only the allowed direction for each endpoint', () => {
     const iframeMessage = encodeDaoyuanEmbedMessage(createEmbedShareMessage('/v52'));
     const parentMessage = legacyMessage(createEmbedCloseRequestMessage());

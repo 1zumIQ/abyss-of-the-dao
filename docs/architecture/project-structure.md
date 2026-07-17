@@ -229,21 +229,24 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ### 6.4 `@daoyuan/catalog`
 
-初始共享范围：
+公开入口：
 
 ```text
-versioning/
-character/domain
-character/routes
-lore/domain
-lore/routes
-fortune/domain
-search/
-terms/domain
-terms/index
-terms/popover
-applause/domain
-applause/protocol
+@daoyuan/catalog/versioning
+@daoyuan/catalog/character/domain
+@daoyuan/catalog/character/routes
+@daoyuan/catalog/lore/domain
+@daoyuan/catalog/lore/routes
+@daoyuan/catalog/fortune/domain
+@daoyuan/catalog/embed/protocol
+@daoyuan/catalog/search
+@daoyuan/catalog/terms/domain
+@daoyuan/catalog/terms/index
+@daoyuan/catalog/terms/popover
+@daoyuan/catalog/terms/popover/markdown
+@daoyuan/catalog/terms/popover/markdown.css
+@daoyuan/catalog/applause/domain
+@daoyuan/catalog/applause/protocol
 ```
 
 只有出现两个真实 app 消费者的业务 UI 才进入对应 `<capability>/ui`。
@@ -272,6 +275,7 @@ src/versions/
 
 ```text
 @daoyuan/catalog-data/server
+@daoyuan/catalog-data/artifacts
 @daoyuan/catalog-data/build
 @daoyuan/catalog-data/applause-registry
 @daoyuan/catalog-data/paths

@@ -1,4 +1,7 @@
-import { TERM_SUMMARY_SYSTEM_PROMPT } from './term-summary-prompt';
+import {
+  MAX_TERM_SUMMARY_CHARS,
+  TERM_SUMMARY_SYSTEM_PROMPT,
+} from './term-summary-prompt';
 
 describe('TERM_SUMMARY_SYSTEM_PROMPT', () => {
   it('frames summaries for Tavern RP term jumps instead of wiki authors', () => {
@@ -13,6 +16,13 @@ describe('TERM_SUMMARY_SYSTEM_PROMPT', () => {
 
     expect(badExamples).toContain('死亡 -> 无主角光环庇护，死亡通常不可逆。');
     expect(badExamples).toContain('功法生成 -> 按品阶、本源与用途创设功法神通。');
+  });
+
+  it('uses the same maximum length as the quality gate', () => {
+    expect(TERM_SUMMARY_SYSTEM_PROMPT).toContain(
+      `summary 最多 ${MAX_TERM_SUMMARY_CHARS} 个 Unicode 字符`,
+    );
+    expect(TERM_SUMMARY_SYSTEM_PROMPT).not.toContain('summary 最多 64 个 Unicode 字符');
   });
 
   it('guides rule and mechanism summaries toward content instead of title expansion', () => {

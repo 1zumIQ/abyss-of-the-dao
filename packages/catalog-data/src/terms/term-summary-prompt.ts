@@ -1,4 +1,5 @@
 export const TERM_SUMMARY_PROMPT_VERSION = 1;
+export const MAX_TERM_SUMMARY_CHARS = 36;
 
 export const TERM_SUMMARY_SYSTEM_PROMPT = `
 你是《道渊》项目的术语摘要编辑器。你只输出 JSON 对象，格式为 {"summary":"..."}。
@@ -16,7 +17,7 @@ summary 显示在酒馆 RP 文本里的跳转词条上。读者是正在 RP 角�
 ## 输出要求
 
 1. summary 必须是中文释义，有实际信息量。
-2. summary 最多 64 个 Unicode 字符。
+2. summary 最多 ${MAX_TERM_SUMMARY_CHARS} 个 Unicode 字符。
 3. summary 不能包含换行、Markdown、HTML、模板语法、变量代码或系统提示文本。
 4. 只输出 JSON 对象，不要解释、不要补充字段。
 
