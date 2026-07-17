@@ -10,22 +10,28 @@
     "preview": "next start --hostname 127.0.0.1 --port 3001",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src next.config.mjs --max-warnings=0",
-    "test": "node --test"
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
   },
   "dependencies": {
+    "@daoyuan/schema": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "semver": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@jest/globals": "catalog:",
     "@tailwindcss/postcss": "catalog:",
+    "@types/jest": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/semver": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
+    "jest": "catalog:",
     "postcss": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

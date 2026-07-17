@@ -54,6 +54,9 @@ catalogs:
     '@types/react-dom':
       specifier: ^19.0.2
       version: 19.2.3
+    '@types/semver':
+      specifier: ^7.7.1
+      version: 7.7.1
     '@typescript-eslint/eslint-plugin':
       specifier: ^8.61.0
       version: 8.61.0
@@ -153,6 +156,9 @@ catalogs:
     remark-stringify:
       specifier: ^11.0.0
       version: 11.0.0
+    semver:
+      specifier: ^7.8.5
+      version: 7.8.5
     server-only:
       specifier: 0.0.1
       version: 0.0.1
@@ -502,6 +508,9 @@ importers:
 
   apps/workshop:
     dependencies:
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       next:
         specifier: 'catalog:'
         version: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -511,6 +520,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.2.7(react@19.2.7)
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
       zod:
         specifier: 'catalog:'
         version: 4.4.3
@@ -518,9 +530,15 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@jest/globals':
+        specifier: 'catalog:'
+        version: 30.4.1
       '@tailwindcss/postcss':
         specifier: 'catalog:'
         version: 4.3.0
+      '@types/jest':
+        specifier: 'catalog:'
+        version: 30.0.0
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -530,12 +548,18 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.2.3(@types/react@19.2.17)
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
       eslint-config-next:
         specifier: 'catalog:'
         version: 16.2.9(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      jest:
+        specifier: 'catalog:'
+        version: 30.4.2(@types/node@22.19.20)
       postcss:
         specifier: 'catalog:'
         version: 8.5.15
@@ -3343,6 +3367,9 @@ packages:
 
   '@types/react@19.2.17':
     resolution: {integrity: sha512-MXfmqaVPEVgkBT/aY0aGCkRWWtByiYQXo3xdQ8r5RzuFrPiRn8Gar2tQdXSUQ2GKV3bkXckek89V8wQBY2Q/Aw==}
+
+  '@types/semver@7.7.1':
+    resolution: {integrity: sha512-FmgJfu+MOcQ370SD0ev7EI8TlCAfKYU+B4m5T3yXc1CiRN94g/SZPtsCkk506aUDtlMnFZvasDwHHUcZUEaYuA==}
 
   '@types/stack-utils@2.0.3':
     resolution: {integrity: sha512-9aEbYZ3TbYMznPdcdr3SmIrLXwC/AKZXQeCf9Pgao5CKb8CyHuEX5jzWPTkvregvhRJHcpRO6BFoGW9ycaOkYw==}
@@ -6192,6 +6219,11 @@ packages:
 
   semver@7.8.3:
     resolution: {integrity: sha512-wnilbGyMxzbY7dNOl7jpKbLSjcfeweJWU5j4+u5qW+6/wuGD9KzIGOyZnQVSBM9E7DtWaaH3CyHkppYrKYoxwg==}
+    engines: {node: '>=10'}
+    hasBin: true
+
+  semver@7.8.5:
+    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -9159,6 +9191,8 @@ snapshots:
   '@types/react@19.2.17':
     dependencies:
       csstype: 3.2.3
+
+  '@types/semver@7.7.1': {}
 
   '@types/stack-utils@2.0.3': {}
 
@@ -12837,6 +12871,8 @@ snapshots:
       lru-cache: 6.0.0
 
   semver@7.8.3: {}
+
+  semver@7.8.5: {}
 
   server-only@0.0.1: {}
 

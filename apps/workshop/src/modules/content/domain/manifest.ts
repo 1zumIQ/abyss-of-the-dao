@@ -1,0 +1,136 @@
+import semver from 'semver';
+import { z } from 'zod';
+
+import {
+  assetIdSchema,
+  blobIdSchema,
+  entryIdSchema,
+  labelSchema,
+  sha256Schema,
+} from './primitives';
+
+export const DymodManifestSchemaVersion = 1 as const;
+
+export const publisherIdSchema = z.string().regex(/^pub_v[1-9]\d*_[0-9a-f]{32}$/);
+
+export const packageVersionSchema = z.string()
+  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
+  .refine((value) => semver.valid(value) === value, 'Expected a canonical release SemVer');
+
+export const semverRangeSchema = z.string().min(1).refine(
+  (value) => semver.validRange(value) !== null,
+  'Expected a valid SemVer range',
+);
+
+export const dlcPackageSchemaV1 = z.strictObject({
+  type: z.literal('dlc'),
+  id: z.string().regex(/^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
+  version: packageVersionSchema,
+  displayName: labelSchema,
+});
+
+export const modPackageSchemaV1 = z.strictObject({
+  type: z.literal('mod'),
+  id: z.string().regex(
+    /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
+  ),
+  name: z.string().regex(
+    /^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
+  ),
+  version: packageVersionSchema,
+  displayName: labelSchema,
+  publisherId: publisherIdSchema,
+});
+
+export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
+  dlcPackageSchemaV1,
+  modPackageSchemaV1,
+]);
+
+const entryPathSchemas = {
+  worldbook: z.string().regex(
+    /^worldbooks\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+  ),
+  character: z.string().regex(
+    /^characters\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+  ),
+  regex: z.string().regex(
+    /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+  ),
+} as const;
+
+export const entryIndexSchemaV1 = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('worldbook'),
+    path: entryPathSchemas.worldbook,
+    defaultEnabled: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal('character'),
+    path: entryPathSchemas.character,
+    defaultEnabled: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal('regex'),
+    path: entryPathSchemas.regex,
+    defaultEnabled: z.boolean(),
+  }),
+]);
+
+export const fileIndexSchemaV1 = z.strictObject({
+  path: z.string().min(1),
+  sha256: sha256Schema,
+  byteLength: z.number().int().nonnegative(),
+});
+
+export const assetPathSchemaV1 = z.string()
+  .max(240)
+  .regex(/^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/);
+
+export const assetIndexSchemaV1 = z.strictObject({
+  label: labelSchema,
+  path: assetPathSchemaV1,
+  blobId: blobIdSchema,
+});
+
+export const blobIndexSchemaV1 = z.strictObject({
+  blobId: blobIdSchema,
+  url: z.url().startsWith('https://'),
+  sha256: sha256Schema,
+  mimeType: z.literal('image/webp'),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  byteLength: z.number().int().positive(),
+});
+
+export const manifestPayloadSchemaV1 = z.strictObject({
+  package: packageIdentitySchemaV1,
+  dependencies: z.record(z.string().min(1), semverRangeSchema)
+    .refine((value) => Object.keys(value).length > 0, 'At least one dependency is required'),
+  conflicts: z.record(z.string().min(1), semverRangeSchema),
+  entries: z.record(entryIdSchema, entryIndexSchemaV1)
+    .refine((value) => Object.keys(value).length > 0, 'At least one entry is required'),
+  ordering: z.strictObject({
+    worldbookOrder: z.array(entryIdSchema),
+    regexOrder: z.array(entryIdSchema),
+    styleOrder: z.array(z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/)),
+  }),
+  files: z.array(fileIndexSchemaV1),
+  assets: z.record(assetIdSchema, assetIndexSchemaV1),
+  blobs: z.array(blobIndexSchemaV1),
+});
+
+export const dymodManifestSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(DymodManifestSchemaVersion),
+  payload: manifestPayloadSchemaV1,
+  signature: z.strictObject({
+    algorithm: z.literal('Ed25519'),
+    keyId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+    value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+  }),
+});
+
+export type DymodManifestV1 = z.infer<typeof dymodManifestSchemaV1>;
+export type ManifestPayloadV1 = z.infer<typeof manifestPayloadSchemaV1>;
+export type PackageIdentityV1 = z.infer<typeof packageIdentitySchemaV1>;
