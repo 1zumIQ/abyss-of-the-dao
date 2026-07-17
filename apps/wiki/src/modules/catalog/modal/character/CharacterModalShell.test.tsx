@@ -2611,3 +2611,66 @@ describe('CharacterModalShell', () => {
   });
 
 });
+
+describe('CharacterModalShell backdrop dismissal', () => {
+  beforeEach(() => {
+    backMock.mockClear();
+    replaceMock.mockClear();
+    pushMock.mockClear();
+    prefetchMock.mockClear();
+    resetPrefetchedRoutes();
+    document.documentElement.style.overflow = '';
+    document.body.style.pointerEvents = '';
+    document.body.style.overflow = '';
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.width = '';
+    window.history.replaceState({}, '', '/v51');
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    setViewportWidth(1024);
+  });
+
+  function getBackdrop() {
+    const backdrop = document.querySelector('.l-modal-backdrop');
+    expect(backdrop).not.toBeNull();
+    return backdrop as Element;
+  }
+
+  it('closes when the press starts and ends on the backdrop itself', async () => {
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const backdrop = getBackdrop();
+    fireEvent.pointerDown(backdrop);
+    fireEvent.pointerUp(backdrop);
+
+    expect(backMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores a press that starts on the backdrop but ends inside the dialog', async () => {
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell();
+    await waitForPreferenceHydration();
+
+    fireEvent.pointerDown(getBackdrop());
+    fireEvent.pointerUp(screen.getByRole('dialog', { name: '林若悠' }));
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores a press that starts inside the dialog and ends on the backdrop', async () => {
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderShell();
+    await waitForPreferenceHydration();
+
+    fireEvent.pointerDown(screen.getByRole('dialog', { name: '林若悠' }));
+    fireEvent.pointerUp(getBackdrop());
+
+    expect(backMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+});

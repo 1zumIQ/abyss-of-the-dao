@@ -154,10 +154,10 @@ describe('styles', () => {
     expect(readRule('.c-filter-group__accordion-trigger')).toContain('justify-content: flex-start;');
     expect(readRule('.c-filter-group__actions')).toContain('justify-content: flex-start;');
     expect(readRule('.c-filter-group__accordion-toggle')).toContain('justify-self: end;');
-    expect(readRule('.c-filter-group__accordion-toggle')).toContain('width: 1.25rem;');
-    expect(readRule('.c-filter-group__actions [data-slot="button"]')).toContain('height: 1.25rem;');
+    expect(readRule('.c-filter-group__accordion-toggle')).toContain('width: 1.5rem;');
+    expect(readRule('.c-filter-group__actions [data-slot="button"]')).toContain('height: 1.5rem;');
     expect(readRule('.c-filter-group__actions [data-slot="button"]')).toContain('padding-inline: 0.3125rem;');
-    expect(readRule('.c-filter-group__actions [data-slot="button"]')).toContain('font-size: 0.66rem;');
+    expect(readRule('.c-filter-group__actions [data-slot="button"]')).toContain('font-size: 0.72rem;');
     expect(readRule('.c-filter-group__accordion-panel[hidden]')).toContain('display: none;');
   });
 

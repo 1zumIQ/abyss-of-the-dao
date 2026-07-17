@@ -307,7 +307,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
 
         <div className="l-results-panel">
           {candidates.length === 0 ? (
-            <EmptyState />
+            <EmptyState onResetFilters={activeFilterCount > 0 ? resetFilters : undefined} />
           ) : (
             <VirtualizedCharacterGrid
               characters={ordering.characters}

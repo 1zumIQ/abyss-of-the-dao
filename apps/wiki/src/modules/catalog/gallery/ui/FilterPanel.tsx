@@ -88,8 +88,13 @@ export function FilterPanel(props: FilterPanelProps) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    let frame = 0;
     const handleScroll = () => {
-      setIsPinned(window.scrollY > 20);
+      if (frame !== 0) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        setIsPinned(window.scrollY > 20);
+      });
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -97,6 +102,7 @@ export function FilterPanel(props: FilterPanelProps) {
 
     return () => {
       window.removeEventListener('scroll', handleScroll);
+      if (frame !== 0) window.cancelAnimationFrame(frame);
     };
   }, []);
 

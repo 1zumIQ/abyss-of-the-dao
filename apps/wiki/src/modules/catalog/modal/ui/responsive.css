@@ -186,7 +186,7 @@
     min-height: var(--modal-header-chip-height);
     max-height: var(--modal-header-chip-height);
     padding: 0 0.25rem;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
   }
 
   .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag svg,
@@ -390,11 +390,6 @@
     cursor: default;
   }
 
-  .c-character-modal__mobile-scroll-arrow-container:hover {
-    transform: scale(1.08);
-    opacity: 0.8;
-  }
-
   .c-character-modal__mobile-scroll-arrow-container:active {
     transform: scale(0.94);
     animation: none;
@@ -405,16 +400,16 @@
     height: 1.25rem;
   }
 
-  .c-info-grid {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4375rem;
   }
 
-  .c-info-grid__alias {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid__alias {
     grid-column: span 2;
   }
 
-  .c-info-grid__gender {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid__gender {
     display: block;
   }
 
@@ -422,17 +417,17 @@
     display: none; /* Gender moves into info grid on mobile. */
   }
 
-  .c-info-grid div {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid div {
     min-height: 2.375rem;
     padding: 0.3125rem 0.5rem;
   }
 
-  .c-info-grid dt {
-    font-size: 0.68rem;
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid dt {
+    font-size: 0.72rem;
     line-height: 1.2;
   }
 
-  .c-info-grid dd {
+  :is(.c-character-modal, .c-lore-modal) .c-info-grid dd {
     margin-top: 0.0625rem;
     font-size: 0.8rem;
     line-height: 1.2;
@@ -488,5 +483,25 @@
 @media (max-width: 26.25rem) {
   .c-character-modal__content .c-info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 45rem) and (hover: hover) and (pointer: fine) {
+  .c-character-modal__mobile-scroll-arrow-container:hover {
+    transform: scale(1.08);
+    opacity: 0.8;
+  }
+}
+
+@media (max-width: 45rem) and (prefers-reduced-motion: reduce) {
+  .c-character-modal__media,
+  .c-character-modal__content,
+  .c-character-modal__markdown-section {
+    transition: none;
+  }
+
+  .c-character-modal__mobile-scroll-arrow-container {
+    animation: none;
+    transition: none;
   }
 }

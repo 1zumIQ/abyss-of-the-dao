@@ -8,7 +8,7 @@ import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
-import { useModalFocusContainment, useModalRouteSession } from '@/modules/catalog/modal/client';
+import { useBackdropDismiss, useModalFocusContainment, useModalRouteSession } from '@/modules/catalog/modal/client';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
@@ -87,6 +87,7 @@ export function LoreModalShell({
     canonicalPath,
     routeAdapter,
   });
+  const backdropDismissHandlers = useBackdropDismiss(closeModal);
   const loreLinks = useMemo(() => buildLoreTermLinks(version, loreEntries), [loreEntries, version]);
   const characterModalLinks = useMemo(
     () => buildCharacterTermLinks(version, characterLinks),
@@ -115,7 +116,7 @@ export function LoreModalShell({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
+    <div className="l-modal-backdrop" role="presentation" {...backdropDismissHandlers}>
       <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
         <section
           ref={dialogRef}

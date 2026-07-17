@@ -667,7 +667,7 @@ describe('AuthProvider', () => {
     });
 
     const toast = await screen.findByText('没能连接 Discord，请再试一次');
-    expect(toast).toHaveAttribute('role', 'status');
+    expect(toast).toHaveAttribute('role', 'alert');
     expect(toast).toHaveAttribute('data-tone', 'error');
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();

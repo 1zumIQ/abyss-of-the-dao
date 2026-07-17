@@ -4,7 +4,9 @@
   top: 0;
   z-index: var(--z-sticky);
   width: 100%;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(0.75rem);
+  backdrop-filter: blur(0.75rem);
   border-bottom: 0.0625rem solid var(--line);
 }
 

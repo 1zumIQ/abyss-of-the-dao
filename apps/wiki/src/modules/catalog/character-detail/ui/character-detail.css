@@ -287,15 +287,17 @@
   transition: opacity 0.2s ease;
 }
 
-.c-character-detail__reader-panel .c-info-grid div:hover {
-  background: rgba(200, 164, 90, 0.05);
-  border-color: rgba(211, 177, 99, 0.35);
-  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
-  transform: translateY(-0.0625rem);
-}
+@media (hover: hover) and (pointer: fine) {
+  .c-character-detail__reader-panel .c-info-grid div:hover {
+    background: rgba(200, 164, 90, 0.05);
+    border-color: rgba(211, 177, 99, 0.35);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+    transform: translateY(-0.0625rem);
+  }
 
-.c-character-detail__reader-panel .c-info-grid div:hover::before {
-  opacity: 1;
+  .c-character-detail__reader-panel .c-info-grid div:hover::before {
+    opacity: 1;
+  }
 }
 
 .c-character-detail__reader-panel .c-info-grid dt {
@@ -446,3 +448,10 @@
 }
 
 /* Reader panel lists are now unified with general .c-markdown-body lists */
+
+@media (prefers-reduced-motion: reduce) {
+  .c-character-detail__reader-panel .c-info-grid div,
+  .c-character-detail__reader-panel .c-info-grid div::before {
+    transition: none;
+  }
+}

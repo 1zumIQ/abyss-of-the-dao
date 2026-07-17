@@ -382,6 +382,11 @@
     transform: none !important;
     transition: opacity 220ms ease;
   }
+
+  .c-character-card,
+  .c-character-card__open-btn > img {
+    transition: none;
+  }
 }
 
 .c-image-version-control__select {
@@ -445,9 +450,9 @@
 
 .c-filter-group__accordion-toggle {
   justify-self: end;
-  width: 1.25rem;
-  min-width: 1.25rem;
-  height: 1.25rem;
+  width: 1.5rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
 }
 
@@ -506,9 +511,9 @@
 }
 
 .c-filter-group__actions [data-slot="button"] {
-  height: 1.25rem;
+  height: 1.5rem;
   padding-inline: 0.3125rem;
-  font-size: 0.66rem;
+  font-size: 0.72rem;
   line-height: 1;
   color: var(--text-muted);
 }
@@ -628,9 +633,11 @@
   background: rgba(200, 164, 90, 0.16);
 }
 
-.c-filter-option:hover {
-  border-color: rgba(132, 162, 141, 0.45);
-  background: rgba(132, 162, 141, 0.09);
+@media (hover: hover) and (pointer: fine) {
+  .c-filter-option:hover {
+    border-color: rgba(132, 162, 141, 0.45);
+    background: rgba(132, 162, 141, 0.09);
+  }
 }
 
 .c-filter-option [data-slot="checkbox"],
@@ -857,10 +864,12 @@
     transform 160ms ease;
 }
 
-.c-character-card:hover {
-  border-color: rgba(228, 200, 120, 0.48);
-  box-shadow: 0 1rem 2.25rem rgba(0, 0, 0, 0.26);
-  transform: translateY(-0.125rem);
+@media (hover: hover) and (pointer: fine) {
+  .c-character-card:hover {
+    border-color: rgba(228, 200, 120, 0.48);
+    box-shadow: 0 1rem 2.25rem rgba(0, 0, 0, 0.26);
+    transform: translateY(-0.125rem);
+  }
 }
 
 .c-character-card__open-btn {
@@ -878,6 +887,11 @@
   cursor: pointer;
 }
 
+.c-character-card__open-btn:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
 .c-character-card__open-btn > img,
 .c-character-card__open-btn > .c-text-avatar {
   display: block;
@@ -893,8 +907,10 @@
   transition: transform 220ms ease;
 }
 
-.c-character-card:hover .c-character-card__open-btn > img {
-  transform: scale(1.025);
+@media (hover: hover) and (pointer: fine) {
+  .c-character-card:hover .c-character-card__open-btn > img {
+    transform: scale(1.025);
+  }
 }
 
 .c-text-avatar {
