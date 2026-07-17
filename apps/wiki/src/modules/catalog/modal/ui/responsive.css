@@ -3,13 +3,14 @@
     flex-direction: column;
     --modal-mobile-modal-border-width: 0.125rem;
     --modal-mobile-media-border-width: 0.0625rem;
-    --modal-mobile-summary-window-height: 13.25rem;
-    --modal-mobile-content-padding: 0.9375rem;
+    --modal-mobile-summary-window-height: 13rem;
+    --modal-mobile-content-padding-block: 0.75rem;
+    --modal-mobile-content-padding-inline: 0.9375rem;
     --modal-mobile-content-gap: 0.75rem;
     --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-action-size: 1.875rem;
     /* Keep header track / chips / action buttons on one shared vertical band. */
-    --modal-content-padding: var(--modal-mobile-content-padding);
+    --modal-content-padding: var(--modal-mobile-content-padding-inline);
     --modal-header-control-size: var(--modal-mobile-action-size);
     --modal-header-control-icon-size: 1rem;
     --modal-header-track-height: var(--modal-mobile-action-size);
@@ -17,7 +18,7 @@
     --modal-header-inline-gap: 0.5rem;
     --modal-header-block-nudge: 0;
     --modal-header-controls-offset: 0.625rem;
-    --modal-header-controls-inline-offset: var(--modal-mobile-content-padding);
+    --modal-header-controls-inline-offset: var(--modal-mobile-content-padding-inline);
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
     --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
@@ -40,7 +41,7 @@
   }
 
   .c-character-modal:has(.c-collapsible-text[data-overflowing="true"]) {
-    --modal-mobile-summary-window-height: 14.5rem;
+    --modal-mobile-summary-window-height: 14rem;
   }
 
   .c-character-modal__title-stack {
@@ -296,7 +297,7 @@
   }
 
   .c-character-modal__content {
-    padding: var(--modal-mobile-content-padding);
+    padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);
     gap: var(--modal-mobile-content-gap);
     transition: padding-bottom 0.78s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -334,7 +335,7 @@
   }
 
   .c-character-modal.is-collapsed .c-character-modal__content {
-    padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + 0.9375rem);
+    padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + var(--modal-mobile-content-padding-block));
   }
 
   .c-character-modal .c-character-modal__markdown-section {
@@ -407,10 +408,6 @@
 
   :is(.c-character-modal, .c-lore-modal) .c-info-grid__alias {
     grid-column: span 2;
-  }
-
-  .c-character-modal .c-collapsible-text[data-overflowing="true"] .c-collapsible-text__value[data-expanded="false"] {
-    min-height: 2.4em;
   }
 
   :is(.c-character-modal, .c-lore-modal) .c-info-grid__gender {
