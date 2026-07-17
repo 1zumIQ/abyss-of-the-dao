@@ -8,7 +8,7 @@ import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
-import { useModalFocusContainment, useModalRouteSession } from '@/modules/catalog/modal/client';
+import { ModalBackdrop, useModalFocusContainment, useModalRouteSession } from '@/modules/catalog/modal/client';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
@@ -115,8 +115,8 @@ export function LoreModalShell({
   if (isOpeningCancelled) return null;
 
   return (
-    <div className="l-modal-backdrop" role="presentation" onMouseDown={closeModal}>
-      <div ref={focusScopeRef} className="l-modal-wrapper" onMouseDown={(event) => event.stopPropagation()}>
+    <ModalBackdrop onDismiss={closeModal}>
+      <div ref={focusScopeRef} className="l-modal-wrapper">
         <section
           ref={dialogRef}
           className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal is-idle"
@@ -180,6 +180,6 @@ export function LoreModalShell({
           </div>
         </section>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

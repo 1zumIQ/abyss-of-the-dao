@@ -45,6 +45,7 @@ export {
   useModalFocusContainment,
   type UseModalFocusContainmentOptions,
 } from './useModalFocusContainment';
+export { ModalBackdrop } from './ModalBackdrop';
 export {
   RouteModalCoordinatorStateProvider,
   useRouteModalCoordinator,

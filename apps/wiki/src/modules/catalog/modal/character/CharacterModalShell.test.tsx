@@ -627,6 +627,26 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
+  it('waits for a completed backdrop click before closing the modal', async () => {
+    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    const { container } = renderShell();
+    await waitForPreferenceHydration();
+
+    const backdrop = container.querySelector<HTMLElement>('.l-modal-backdrop');
+    expect(backdrop).not.toBeNull();
+
+    fireEvent.mouseDown(backdrop!);
+    fireEvent.mouseUp(backdrop!);
+
+    expect(backMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('dialog', { name: '林若悠' }));
+    expect(backMock).not.toHaveBeenCalled();
+
+    fireEvent.click(backdrop!);
+    expect(backMock).toHaveBeenCalledTimes(1);
+  });
+
   it('closes a share-entry modal by replacing to the clean gallery route', async () => {
     const user = userEvent.setup();
     const restoreHistoryLength = mockHistoryLength(4);
