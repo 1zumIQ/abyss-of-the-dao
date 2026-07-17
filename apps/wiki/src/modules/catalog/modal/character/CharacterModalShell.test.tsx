@@ -2645,6 +2645,8 @@ describe('CharacterModalShell backdrop dismissal', () => {
     const backdrop = getBackdrop();
     fireEvent.pointerDown(backdrop);
     fireEvent.pointerUp(backdrop);
+    expect(backMock).not.toHaveBeenCalled();
+    fireEvent.click(backdrop);
 
     expect(backMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).not.toHaveBeenCalled();
@@ -2656,7 +2658,9 @@ describe('CharacterModalShell backdrop dismissal', () => {
     await waitForPreferenceHydration();
 
     fireEvent.pointerDown(getBackdrop());
-    fireEvent.pointerUp(screen.getByRole('dialog', { name: '林若悠' }));
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
 
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
@@ -2668,7 +2672,9 @@ describe('CharacterModalShell backdrop dismissal', () => {
     await waitForPreferenceHydration();
 
     fireEvent.pointerDown(screen.getByRole('dialog', { name: '林若悠' }));
-    fireEvent.pointerUp(getBackdrop());
+    const backdrop = getBackdrop();
+    fireEvent.pointerUp(backdrop);
+    fireEvent.click(backdrop);
 
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();

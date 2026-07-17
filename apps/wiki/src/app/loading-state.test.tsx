@@ -80,15 +80,19 @@ describe('route loading states', () => {
     expect(backdrop).not.toBeNull();
     fireEvent.pointerDown(backdrop as Element);
     fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
     expect(onCancel).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(backdrop as Element);
     fireEvent.pointerCancel(backdrop as Element);
     fireEvent.pointerUp(backdrop as Element);
+    fireEvent.click(backdrop as Element);
     expect(onCancel).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(backdrop as Element);
     fireEvent.pointerUp(backdrop as Element);
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.click(backdrop as Element);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
