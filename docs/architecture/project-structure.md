@@ -341,10 +341,14 @@ pnpm dev:workshop    # Workshop 3001
 pnpm dev:scripts     # Scripts 3002
 pnpm build           # 完整仓库
 pnpm check           # typecheck + lint + test + 模块边界
-pnpm check:affected  # Husky/增量验证
+pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
+
+`e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
+
+Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Jest 转译。
 
 正常可缓存：build、build:data、build:script、typecheck、lint、test、纯 validation。
 

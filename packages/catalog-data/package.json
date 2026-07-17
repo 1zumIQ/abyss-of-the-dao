@@ -19,7 +19,7 @@
     "validate:versions": "tsx src/versions/validate-catalog-versions.ts",
     "generate:term-summaries": "tsx src/terms/generate-term-summaries.ts",
     "sync:images:r2": "tsx src/images/sync-r2-images.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs",
     "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 pnpm test --runInBand --runTestsByPath src/terms/generate-term-summaries.provider.test.ts"

@@ -671,6 +671,10 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
 
     { from: 'catalog.gallery.server', to: 'catalog.versioning' },
     { from: 'catalog.gallery.server', to: 'catalog.character.query' },
+    { from: 'catalog.gallery.server', to: 'catalog.character.domain' },
+    { from: 'catalog.gallery.server', to: 'catalog.gallery.contracts' },
+    { from: 'catalog.gallery.server', to: 'catalog.search' },
+    { from: 'catalog.gallery.contracts', to: 'catalog.character.domain' },
     { from: 'catalog.gallery.client', to: 'catalog.versioning' },
     { from: 'catalog.gallery.client', to: 'catalog.character.domain' },
     { from: 'catalog.gallery.client', to: 'catalog.search' },

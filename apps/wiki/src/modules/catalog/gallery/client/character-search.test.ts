@@ -1,21 +1,21 @@
 import { describe, expect, it } from '@jest/globals';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { characterSearchRelevance, characterSearchText } from './character-search';
 
-function character(overrides: Partial<CharacterRecord> = {}): CharacterRecord {
+function character(overrides: Partial<GalleryCharacter> = {}): GalleryCharacter {
+  const name = overrides.name ?? '乔梦玉';
   return {
     id: 1,
-    name: '乔梦玉',
+    name,
     aliases: ['阵天宗宗主'],
-    enabled: true,
-    sourceComment: '',
     affiliation: '阵天宗',
     gender: '女',
     world: '玄天界',
     realm: '合体后期',
     realmTier: '合体期',
-    rawText: '曾在天南游历',
     image: '',
+    cardSummary: '曾在天南游历',
+    searchText: [name, '阵天宗宗主', '阵天宗', '合体后期', '合体期', '曾在天南游历'].join('\n'),
     ...overrides,
   };
 }

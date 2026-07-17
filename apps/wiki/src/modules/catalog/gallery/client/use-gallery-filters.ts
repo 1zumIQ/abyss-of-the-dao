@@ -10,11 +10,11 @@ import {
   WORLDS,
   hasFemalePortraitVariant,
   type Affiliation,
-  type CharacterRecord,
   type Gender,
   type RealmTier,
   type World,
 } from '@daoyuan/catalog/character/domain';
+import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { versionPath } from '@daoyuan/catalog/versioning';
 import { filterCharacters } from './filter-characters';
 import { type GalleryOrderMode } from './gallery-ordering';
@@ -24,7 +24,7 @@ import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 
 type UseGalleryFiltersInput = {
-  characters: CharacterRecord[];
+  characters: GalleryCharacter[];
   favoriteNames: Set<string>;
   pathname: string;
   version: VersionKey;
@@ -170,7 +170,7 @@ export function useGalleryFilters({
   modalBackgroundSearch,
   onResetModalBackgroundSearch,
 }: UseGalleryFiltersInput) {
-  const [query, setQuery] = useQueryState('q', {
+  const [query, setQueryState] = useQueryState('q', {
     defaultValue: '',
     history: 'replace',
     shallow: true,
@@ -180,7 +180,7 @@ export function useGalleryFilters({
   const [worlds, setWorlds] = useQueryStateSet('world', WORLDS);
   const [realms, setRealms] = useQueryStateSet('realm', REALM_TIERS);
   const [affiliations, setAffiliations] = useQueryStateSet('affiliation', AFFILIATIONS);
-  const [favoritesOnly, setFavoritesOnly] = useQueryState(
+  const [favoritesOnly, setFavoritesOnlyState] = useQueryState(
     'favorites',
     parseAsBoolean.withDefault(false).withOptions({ history: 'replace', shallow: true }),
   );
@@ -190,6 +190,12 @@ export function useGalleryFilters({
       .withDefault('discovery')
       .withOptions({ history: 'replace', shallow: true }),
   );
+  const setQuery = useCallback((value: string) => {
+    void setQueryState(value);
+  }, [setQueryState]);
+  const setFavoritesOnly = useCallback((value: boolean) => {
+    void setFavoritesOnlyState(value);
+  }, [setFavoritesOnlyState]);
 
   const canReadCurrentGallerySearch = canReadGallerySearchFromPath(pathname, version);
   const currentGalleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
@@ -284,19 +290,19 @@ export function useGalleryFilters({
 
   const resetFilters = useCallback(() => {
     onResetModalBackgroundSearch?.();
-    void setQuery('', { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
+    void setQueryState('', { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
     setGenders(new Set(GENDERS));
     setWorlds(new Set(WORLDS));
     setRealms(new Set(REALM_TIERS));
     setAffiliations(new Set(AFFILIATIONS));
-    setFavoritesOnly(false);
-    setOrderMode('discovery');
+    void setFavoritesOnlyState(false);
+    void setOrderMode('discovery');
   }, [
     onResetModalBackgroundSearch,
     setAffiliations,
-    setFavoritesOnly,
+    setFavoritesOnlyState,
     setGenders,
-    setQuery,
+    setQueryState,
     setRealms,
     setOrderMode,
     setWorlds,

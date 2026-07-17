@@ -4,7 +4,6 @@ import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import type { CharacterData, CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   PORTRAIT_STORAGE_KEY,
   portraitStorageCodec,
@@ -21,7 +20,11 @@ import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { ApplauseProvider } from '@/modules/catalog/applause/client';
 import { ToastProvider, useToast } from '@/shared/ui';
-import type { GalleryFeaturedRow } from '@/modules/catalog/gallery/contracts';
+import type {
+  GalleryCharacter,
+  GalleryData,
+  GalleryFeaturedRow,
+} from '@/modules/catalog/gallery/contracts';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { readGlobalCssSource } from '#test/global-css';
@@ -112,14 +115,14 @@ jest.mock('../ui/VirtualizedCharacterGrid', () => ({
     onOpen,
     onPrefetch,
   }: {
-    characters: CharacterRecord[];
+    characters: GalleryCharacter[];
     portraitVariant?: 'male' | 'female';
     freezeMeasurements?: boolean;
     featuredRow?: GalleryFeaturedRow;
     onColumnCountChange?: (columns: number) => void;
-    getRouteTarget?: (character: CharacterRecord) => { href: string; displayPath?: string };
-    onOpen: (character: CharacterRecord) => void;
-    onPrefetch?: (character: CharacterRecord, trigger: 'viewport' | 'intent') => void;
+    getRouteTarget?: (character: GalleryCharacter) => { href: string; displayPath?: string };
+    onOpen: (character: GalleryCharacter) => void;
+    onPrefetch?: (character: GalleryCharacter, trigger: 'viewport' | 'intent') => void;
   }) => (
     <ul
       data-testid="character-grid"
@@ -169,22 +172,15 @@ const lin = {
   id: 2,
   name: '林若悠',
   aliases: ['玉灵宫圣女'],
-  enabled: true,
-  sourceComment: '详细人物:林若悠',
   affiliation: '玉灵宫',
-  identity: '玉灵宫圣女',
-  position: '',
   gender: '女',
   world: '仙界',
   realm: '玄仙初期',
   realmTier: '玄仙境',
-  appearance: '',
-  personality: '',
-  ability: '空明幻体',
-  deeds: '',
-  rawText: '相关人物：乔梦玉',
   image: 'lin.png',
-} satisfies CharacterRecord;
+  cardSummary: '玉灵宫圣女 · 空明幻体',
+  searchText: '林若悠 玉灵宫圣女 玉灵宫 玄仙初期 玄仙境 相关人物 乔梦玉',
+} satisfies GalleryCharacter;
 
 const qiao = {
   ...lin,
@@ -196,9 +192,10 @@ const qiao = {
   world: '玄天界',
   realm: '化神期',
   realmTier: '化神期',
-  rawText: '乔梦玉',
   image: 'qiao.png',
-} satisfies CharacterRecord;
+  cardSummary: '阵天宗宗主',
+  searchText: '乔梦玉 阵天宗宗主 阵天宗 化神期',
+} satisfies GalleryCharacter;
 
 const han = {
   ...qiao,
@@ -207,7 +204,6 @@ const han = {
   aliases: [],
   gender: '男',
   affiliation: '阵天宗',
-  rawText: '韩立',
   image: 'han-male.webp',
   imageThumb: 'han-male-thumb.webp',
   portraitVariants: {
@@ -218,24 +214,13 @@ const han = {
       imageThumbSize: { width: 180, height: 260 },
     },
   },
-} satisfies CharacterRecord;
+  cardSummary: '',
+  searchText: '韩立 阵天宗 化神期',
+} satisfies GalleryCharacter;
 
 const data = {
-  schemaVersion: 2,
-  sourceVersion: 'v51',
-  generatedAt: '2026-07-02T00:00:00.000Z',
-  stats: {
-    sourceEntries: 2,
-    characterCount: 3,
-    imageCount: 3,
-    excludedEntries: 0,
-    namelessCount: 0,
-    missingGenderCount: 0,
-    missingRealmCount: 0,
-    missingImageCount: 0,
-  },
   characters: [lin, qiao, han],
-} satisfies CharacterData;
+} satisfies GalleryData;
 
 function ModalSequenceProbe() {
   const { state } = useModalInteraction();
@@ -269,7 +254,7 @@ function GalleryApplauseProvider({
 function renderGallery(
   backgroundSearch?: string,
   applauseStore?: ApplauseStore,
-  initialData: CharacterData = data,
+  initialData: GalleryData = data,
 ) {
   const gallery = (
     <UserPreferencesProvider initialVersion="v51">
@@ -570,19 +555,13 @@ describe('GalleryClient', () => {
         id: entry.characterId,
         name: entry.name,
         aliases: [],
-        rawText: entry.name,
         image: `stable-${index}.png`,
-      } satisfies CharacterRecord));
+        cardSummary: '',
+        searchText: entry.name,
+      } satisfies GalleryCharacter));
     const stableData = {
-      ...data,
-      stats: {
-        ...data.stats,
-        sourceEntries: data.characters.length + extraCharacters.length,
-        characterCount: data.characters.length + extraCharacters.length,
-        imageCount: data.characters.length + extraCharacters.length,
-      },
       characters: [...data.characters, ...extraCharacters],
-    } satisfies CharacterData;
+    } satisfies GalleryData;
     const store = createWeeklyRankingStore(new Map(
       stableData.characters.map((character, index) => [character.id, 100 - index]),
     ));

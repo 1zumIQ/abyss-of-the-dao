@@ -9,9 +9,9 @@ import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import type {
-  CharacterData,
-  CharacterRecord,
-} from '@daoyuan/catalog/character/domain';
+  GalleryCharacter,
+  GalleryData,
+} from '@/modules/catalog/gallery/contracts';
 import {
   encodeFavoriteListPreference,
   encodeVersionPreference,
@@ -38,63 +38,36 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const mockData: CharacterData = {
-  schemaVersion: 2,
-  sourceVersion: 'v51',
-  generatedAt: '2026-06-08T00:00:00.000Z',
-  stats: {
-    sourceEntries: 2,
-    characterCount: 2,
-    imageCount: 1,
-    excludedEntries: 0,
-    namelessCount: 0,
-    missingGenderCount: 0,
-    missingRealmCount: 0,
-    missingImageCount: 0,
-  },
+const mockData: GalleryData = {
   characters: [
     {
       id: 1,
       name: '林若悠',
       aliases: ['玉灵宫圣女'],
-      enabled: true,
-      sourceComment: '详细人物:林若悠',
       affiliation: '玉灵宫',
-      identity: '玉灵宫圣女',
-      position: '',
       gender: '女',
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      appearance: '墨黑软发',
-      personality: '天然呆',
-      ability: '空明幻体',
-      deeds: '误入上古穷奇巢穴',
-      rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**性格**：天然呆', '**能力**：空明幻体', '- 功法/能力：空明幻体'].join('\n'),
       image: 'fresh-lin.png',
       imageSize: { width: 900, height: 1200 },
       imageThumb: 'fresh-lin.thumb.png',
       imageThumbSize: { width: 450, height: 600 },
+      cardSummary: '玉灵宫圣女 · 天然呆 · 空明幻体',
+      searchText: '林若悠 玉灵宫圣女 玉灵宫 仙界 玄仙初期 玄仙境 天然呆 空明幻体',
     },
     {
       id: 2,
       name: '乔梦玉',
       aliases: ['阵天宗宗主'],
-      enabled: true,
-      sourceComment: '人物详情：乔梦玉',
       affiliation: '阵天宗',
-      identity: '阵天宗宗主',
-      position: '',
       gender: '女',
       world: '玄天界',
       realm: '合体后期',
       realmTier: '合体期',
-      appearance: '身形颀长清瘦',
-      personality: '',
-      ability: '',
-      deeds: '',
-      rawText: '乔梦玉 阵天宗',
       image: '',
+      cardSummary: '阵天宗宗主',
+      searchText: '乔梦玉 阵天宗宗主 阵天宗 玄天界 合体后期 合体期',
     },
   ],
 };
@@ -109,7 +82,7 @@ async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: st
 }
 
 function renderGallery(options: {
-  initialData?: CharacterData;
+  initialData?: GalleryData;
   initialVersion?: VersionKey;
   initialShareToastMessage?: string;
   showModalInteractionSnapshot?: boolean;
@@ -159,7 +132,7 @@ async function flushAsyncWork() {
   });
 }
 
-function makeMockCharacter(index: number): CharacterRecord {
+function makeMockCharacter(index: number): GalleryCharacter {
   const realmTier = index % 2 === 0 ? '玄仙境' : '合体期';
   const world = index % 2 === 0 ? '仙界' : '玄天界';
   const affiliation = index % 2 === 0 ? '玉灵宫' : '阵天宗';
@@ -168,22 +141,17 @@ function makeMockCharacter(index: number): CharacterRecord {
     id: index,
     name: `测试角色${String(index).padStart(2, '0')}`,
     aliases: [`测试别名${index}`],
-    enabled: true,
-    sourceComment: `人物详情：测试角色${index}`,
     affiliation,
-    identity: `${affiliation}弟子`,
-    position: '',
     gender: '女',
     world,
     realm: realmTier,
     realmTier,
-    appearance: '眉眼清朗',
-    personality: index === 47 ? '唯一检索关键词' : '',
-    ability: '',
-    deeds: '',
-    rawText: index === 47 ? '唯一检索关键词' : `${affiliation} ${world}`,
     image: `mock-${index}.png`,
     imageThumb: `mock-${index}.thumb.png`,
+    cardSummary: `${affiliation}弟子`,
+    searchText: index === 47
+      ? `测试角色${String(index).padStart(2, '0')} 唯一检索关键词`
+      : `测试角色${String(index).padStart(2, '0')} ${affiliation} ${world}`,
   };
 }
 
@@ -191,15 +159,8 @@ function getPreloadedImageHref(href: string): HTMLLinkElement | null {
   return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
 }
 
-function makeLargeMockData(count: number): CharacterData {
+function makeLargeMockData(count: number): GalleryData {
   return {
-    ...mockData,
-    stats: {
-      ...mockData.stats,
-      sourceEntries: count,
-      characterCount: count,
-      imageCount: count,
-    },
     characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
   };
 }

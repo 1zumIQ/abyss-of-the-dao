@@ -815,7 +815,9 @@ export function AuthProvider({
               session,
               error: settingsError,
               onLogin: () => startDiscordLogin('settings'),
-              onLogout: logout,
+              onLogout: () => {
+                void logout();
+              },
             },
           } : {})}
           prompt={{

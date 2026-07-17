@@ -6,9 +6,10 @@ import { Flame } from 'lucide-react';
 import { CharacterCard } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterRecord, PortraitVariant } from '@daoyuan/catalog/character/domain';
+import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 import type {
   CharacterPrefetchTrigger,
+  GalleryCharacter,
   GalleryFeaturedRow,
 } from '@/modules/catalog/gallery/contracts';
 
@@ -18,15 +19,15 @@ type CharacterRouteTarget = {
 };
 
 interface VirtualizedCharacterGridProps {
-  characters: CharacterRecord[];
+  characters: GalleryCharacter[];
   version: VersionKey;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: CharacterRecord) => void;
-  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
+  onOpen: (character: GalleryCharacter) => void;
+  onPrefetch?: (character: GalleryCharacter, trigger: CharacterPrefetchTrigger) => void;
   freezeMeasurements?: boolean;
   portraitVariant?: PortraitVariant;
-  getRouteTarget?: (character: CharacterRecord) => CharacterRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
   featuredRow?: GalleryFeaturedRow;
   onColumnCountChange?: (columns: number) => void;
 }
@@ -51,7 +52,7 @@ type LoadingGridRow = {
 
 type CharacterGridRow = {
   kind: 'characters';
-  characters: CharacterRecord[];
+  characters: GalleryCharacter[];
   characterRowIndex: number;
 };
 
@@ -66,10 +67,10 @@ interface CharacterRowGridProps {
   version: VersionKey;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: CharacterRecord) => void;
-  onPrefetch?: (character: CharacterRecord, trigger: CharacterPrefetchTrigger) => void;
+  onOpen: (character: GalleryCharacter) => void;
+  onPrefetch?: (character: GalleryCharacter, trigger: CharacterPrefetchTrigger) => void;
   portraitVariant?: PortraitVariant;
-  getRouteTarget?: (character: CharacterRecord) => CharacterRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
 }
 
 const INITIAL_STATIC_CARD_COUNT = 12;
@@ -148,8 +149,8 @@ function measureFeaturedRowChromePx(style: CSSStyleDeclaration): number {
   return paddingStartPx + paddingEndPx;
 }
 
-function chunkCharacters(characters: CharacterRecord[], columns: number): CharacterRecord[][] {
-  const rows: CharacterRecord[][] = [];
+function chunkCharacters(characters: GalleryCharacter[], columns: number): GalleryCharacter[][] {
+  const rows: GalleryCharacter[][] = [];
   const safeColumns = Math.max(1, columns);
 
   for (let index = 0; index < characters.length; index += safeColumns) {
@@ -160,7 +161,7 @@ function chunkCharacters(characters: CharacterRecord[], columns: number): Charac
 }
 
 function buildGridRows(
-  characters: CharacterRecord[],
+  characters: GalleryCharacter[],
   columns: number,
   includeLoadingRow: boolean,
 ): GridRow[] {
