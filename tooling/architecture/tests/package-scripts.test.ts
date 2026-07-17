@@ -67,6 +67,26 @@ describe('monorepo package scripts', () => {
     expect(turboConfig.tasks?.['dev:vercel']).toMatchObject({ cache: false, persistent: true });
   });
 
+  it('safely rotates every zone Next dev cache before a clean restart', () => {
+    const devClean = packageJson.scripts?.['dev:clean'] ?? '';
+    expect(devClean).toContain('pnpm kill 3000');
+    expect(devClean).toContain('pnpm kill 3001');
+    expect(devClean).toContain('pnpm kill 3002');
+    expect(devClean).toContain('tsx tooling/dev/rotate-next-dev-cache.ts');
+    expect(devClean).toContain('pnpm dev');
+    expect(devClean).not.toContain('rm -rf');
+
+    const rotator = readFileSync(resolve(root, 'tooling/dev/rotate-next-dev-cache.ts'), 'utf8');
+    for (const appName of ['wiki', 'workshop', 'scripts']) {
+      expect(rotator).toContain(`'${appName}'`);
+    }
+    expect(rotator).toContain("join(repositoryRoot, 'apps', appName, '.next', 'dev')");
+    expect(rotator).toContain("const ARCHIVE_ROOT = '/tmp'");
+    expect(rotator).toContain(
+      'join(ARCHIVE_ROOT, `daoyuan-${appName}-next-dev-${timestamp}`)',
+    );
+  });
+
   it('models build and development environment inputs in Turbo strict mode', () => {
     const requiredEnvironment = [
       'DAOYUAN_ENABLE_AGENT_FRIENDLY',

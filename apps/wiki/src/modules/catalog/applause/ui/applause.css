@@ -437,7 +437,6 @@
 .c-applause-quota-ring__track,
 .c-applause-quota-ring__value {
   fill: none;
-  vector-effect: non-scaling-stroke;
 }
 
 .c-applause-quota-ring__track--account,

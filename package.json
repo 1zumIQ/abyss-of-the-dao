@@ -45,7 +45,7 @@
     "check:affected": "pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
-    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm dev"
+    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm exec tsx tooling/dev/rotate-next-dev-cache.ts && pnpm dev"
   },
   "devDependencies": {
     "@daoyuan/catalog": "workspace:*",
