@@ -1,7 +1,13 @@
 import {
+  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   WorkshopAuthoringError,
+  createBlankAuthoringDraft,
   type CreatedPackageDraft,
 } from '@/modules/authoring/domain';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+} from '@/modules/assets/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -12,6 +18,8 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { applyDraftUpdate } from './drizzle-draft-write';
+import { encodeAuthoringDraftForStorage } from './draft-storage';
 import type { MutateAuthoringDraftRecord } from './persistence';
 import {
   createWorkshopAuthoringService,
@@ -28,6 +36,9 @@ const dlcWorkItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const dlcDraftId = '01890d57-02d8-7cc1-98a1-123456789ac2';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac3';
 const otherEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac4';
+const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac5';
+const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac6';
+const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
 const actor: WorkshopActor = {
@@ -131,6 +142,59 @@ function createRegexDraftEntry(): DraftEntryV1 {
   };
 }
 
+function createDraftAsset() {
+  return {
+    label: 'Snow',
+    path: 'assets/snow.webp',
+    blobId: assetBlobId,
+    source: {
+      kind: 'draft_private' as const,
+      privateObjectId,
+      blobId: assetBlobId,
+    },
+  };
+}
+
+function initialPackageDraftRecord() {
+  return {
+    actor,
+    type: 'mod' as const,
+    slug: 'snow',
+    packageRecordId,
+    workItemId,
+    draftId,
+    encodedDraft: encodeAuthoringDraftForStorage(createBlankAuthoringDraft('Snow')),
+  };
+}
+
+async function readInitialAggregateState() {
+  const result = await database.query<{
+    packages: number;
+    workflows: number;
+    drafts: number;
+    usageRows: number;
+    mutableDraftBytes: bigint;
+  }>(`
+    select
+      (select count(*)::int from workshop_packages) as packages,
+      (select count(*)::int from workshop_package_version_workflows) as workflows,
+      (select count(*)::int from workshop_authoring_drafts) as drafts,
+      (select count(*)::int from workshop_profile_usage where profile_id = $1) as "usageRows",
+      coalesce((
+        select mutable_draft_bytes from workshop_profile_usage where profile_id = $1
+      ), 0) as "mutableDraftBytes"
+  `, [profileId], { rowMode: 'object' });
+  const state = result.rows[0];
+  if (!state) throw new Error('Workshop aggregate state query returned no row');
+  return {
+    packages: Number(state.packages),
+    workflows: Number(state.workflows),
+    drafts: Number(state.drafts),
+    usageRows: Number(state.usageRows),
+    mutableDraftBytes: Number(state.mutableDraftBytes),
+  };
+}
+
 describe('Drizzle Workshop authoring persistence', () => {
   it('creates the actor-owned package, workflow, blank Draft and quota atomically', async () => {
     await expect(createInitialDraft()).resolves.toEqual({
@@ -152,6 +216,82 @@ describe('Drizzle Workshop authoring persistence', () => {
       { rowMode: 'object' },
     );
     expect(Number(usage.rows[0]?.mutable_draft_bytes)).toBeGreaterThan(0);
+  });
+
+  it('rolls the package savepoint back when usage disappears after its insert', async () => {
+    await database.exec(`
+      create function workshop_test_remove_usage_after_package_insert()
+      returns trigger language plpgsql as $$
+      begin
+        delete from workshop_profile_usage where profile_id = new.owner_profile_id;
+        return new;
+      end;
+      $$;
+      create trigger workshop_test_remove_usage_after_package_insert
+      after insert on workshop_packages
+      for each row execute function workshop_test_remove_usage_after_package_insert();
+    `);
+
+    await expect(inTransaction((transaction) => persistence.createPackageDraft(
+      transaction,
+      initialPackageDraftRecord(),
+    ))).resolves.toEqual({ ok: false, code: 'PROFILE_USAGE_NOT_FOUND' });
+
+    await expect(readInitialAggregateState()).resolves.toEqual({
+      packages: 0,
+      workflows: 0,
+      drafts: 0,
+      usageRows: 1,
+      mutableDraftBytes: 0,
+    });
+  });
+
+  it('rolls the package savepoint back when the locked quota recheck fails', async () => {
+    await database.exec(`
+      create function workshop_test_fill_quota_after_package_insert()
+      returns trigger language plpgsql as $$
+      begin
+        update workshop_profile_usage
+        set mutable_draft_bytes = ${WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES}
+        where profile_id = new.owner_profile_id;
+        return new;
+      end;
+      $$;
+      create trigger workshop_test_fill_quota_after_package_insert
+      after insert on workshop_packages
+      for each row execute function workshop_test_fill_quota_after_package_insert();
+    `);
+
+    await expect(inTransaction((transaction) => persistence.createPackageDraft(
+      transaction,
+      initialPackageDraftRecord(),
+    ))).resolves.toEqual({ ok: false, code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' });
+
+    await expect(readInitialAggregateState()).resolves.toEqual({
+      packages: 0,
+      workflows: 0,
+      drafts: 0,
+      usageRows: 1,
+      mutableDraftBytes: 0,
+    });
+  });
+
+  it('keeps DLC creation independent from publisher usage quota rows', async () => {
+    await database.exec(`
+      delete from workshop_profile_usage where profile_id = '${profileId}';
+    `);
+
+    await expect(inTransaction((transaction) => service.createDlc(
+      { ...actor, roles: ['admin'] },
+      transaction,
+      { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
+    ))).resolves.toMatchObject({ packageId: 'dlc:daoyuan.official', revision: 0 });
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+      usageRows: 0,
+    });
   });
 
   it('lists only owned MODs while current admins also see DLC drafts', async () => {
@@ -356,6 +496,144 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({ rows: [{ entry_id: entryId.slice('entry_'.length) }] });
   });
 
+  it('applies async asset proposals with exact identity deltas and retains the ledger', async () => {
+    await createInitialDraft();
+    let proposalSawLockedContext = false;
+    const created = await inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      async ({ transaction: proposalTransaction, lockedDraft }) => {
+        proposalSawLockedContext = proposalTransaction === transaction
+          && lockedDraft.packageRecordId === packageRecordId
+          && lockedDraft.revision === 0;
+        await Promise.resolve();
+        return {
+          draft: {
+            ...lockedDraft.draft,
+            assets: {
+              ...lockedDraft.draft.assets,
+              [assetId]: createDraftAsset(),
+            },
+          },
+          identityDelta: {
+            createdEntryIds: [],
+            deletedEntryIds: [],
+            createdAssetIds: [assetId],
+            deletedAssetIds: [],
+          },
+          result: { assetId },
+        };
+      },
+    ));
+    expect(proposalSawLockedContext).toBe(true);
+    expect(created).toMatchObject({
+      ok: true,
+      value: {
+        savedDraft: { revision: 1, changed: true },
+        result: { assetId },
+      },
+    });
+    await expect(database.query(
+      'select asset_id from workshop_package_asset_identities where asset_id = $1',
+      [assetId.slice('asset_'.length)],
+    )).resolves.toMatchObject({ rows: [{ asset_id: assetId.slice('asset_'.length) }] });
+
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 1 },
+      ({ lockedDraft }) => ({
+        draft: { ...lockedDraft.draft, assets: {} },
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [],
+          deletedAssetIds: [assetId],
+        },
+        result: undefined,
+      }),
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { savedDraft: { revision: 2, changed: true } },
+    });
+    await expect(readDraft()).resolves.toMatchObject({ revision: 2, draft: { assets: {} } });
+    await expect(database.query(
+      'select asset_id from workshop_package_asset_identities where asset_id = $1',
+      [assetId.slice('asset_'.length)],
+    )).resolves.toMatchObject({ rows: [{ asset_id: assetId.slice('asset_'.length) }] });
+  });
+
+  it('rolls back when an asset proposal omits its exact identity delta', async () => {
+    await createInitialDraft();
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          assets: { [assetId]: createDraftAsset() },
+        },
+        identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+        result: undefined,
+      }),
+    ))).rejects.toThrow('asset identity delta does not match');
+    await expect(readDraft()).resolves.toMatchObject({ revision: 0, draft: { assets: {} } });
+    await expect(database.query(
+      'select asset_id from workshop_package_asset_identities',
+    )).resolves.toMatchObject({ rows: [] });
+  });
+
+  it('runs afterWrite only after a successful CAS and rolls back when the hook fails', async () => {
+    await createInitialDraft();
+    let noOpHookCalls = 0;
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: lockedDraft.draft,
+        identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+        result: undefined,
+        afterWrite() {
+          noOpHookCalls += 1;
+        },
+      }),
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { savedDraft: { revision: 0, changed: false } },
+    });
+    expect(noOpHookCalls).toBe(0);
+
+    let hookSawSuccessfulCas = false;
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          summary: 'Must roll back',
+          assets: { [assetId]: createDraftAsset() },
+        },
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [assetId],
+        },
+        result: undefined,
+        afterWrite({ savedDraft }) {
+          hookSawSuccessfulCas = savedDraft.revision === 1 && savedDraft.changed;
+          throw new Error('afterWrite failed');
+        },
+      }),
+    ))).rejects.toThrow('afterWrite failed');
+    expect(hookSawSuccessfulCas).toBe(true);
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 0,
+      draft: { summary: '', assets: {} },
+    });
+    await expect(database.query(
+      'select asset_id from workshop_package_asset_identities',
+    )).resolves.toMatchObject({ rows: [] });
+  });
+
   it('rolls back when a trusted mutation omits its entry identity delta', async () => {
     await createInitialDraft();
     await expect(mutateDraft({
@@ -542,6 +820,28 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(reducerCalls).toBe(0);
   });
 
+  it('does not run a direct Draft proposal for a banned owner', async () => {
+    await createInitialDraft();
+    let proposalCalls = 0;
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor: { ...actor, status: 'banned' }, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => {
+        proposalCalls += 1;
+        return {
+          draft: { ...lockedDraft.draft, summary: 'Forbidden' },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: undefined,
+        };
+      },
+    ))).resolves.toEqual({ ok: false, code: 'DRAFT_NOT_FOUND' });
+    expect(proposalCalls).toBe(0);
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 0,
+      draft: { summary: '' },
+    });
+  });
+
   it('rejects generic writes to server-owned asset bindings', async () => {
     await createInitialDraft();
     const loaded = await readDraft();
@@ -623,6 +923,95 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       createCommand,
     ))).resolves.toMatchObject({ packageId: before.packageId });
+  });
+
+  it('releases private image references and quota before aggregate deletion', async () => {
+    await createInitialDraft();
+    const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ad0';
+    const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ad1';
+    const imageObjectId = '01890d57-02d8-7cc1-98a1-123456789ad2';
+    const imageAssetId = '01890d57-02d8-7cc1-98a1-123456789ad3';
+    const normalizationLeaseId = '01890d57-02d8-7cc1-98a1-123456789ad4';
+    const sha256 = 'e'.repeat(64);
+    const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+      + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+    await database.exec(`
+      begin;
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = ${peakReservationBytes}
+      where profile_id = '${profileId}';
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, state, quarantine_pathname, declared_byte_length, uploaded_byte_length,
+        reserved_bytes, uploaded_content_type, uploaded_etag, private_object_id,
+        lease_id, lease_acquired_at, lease_expires_at, attempt_count,
+        upload_token_expires_at, expires_at, raw_reconcile_until_at, uploaded_at
+      ) values (
+        '${uploadIntentId}', '${clientRequestId}', '${profileId}', '${packageRecordId}',
+        '${draftId}', 'preview', 'processing', 'quarantine/${uploadIntentId}/source',
+        1024, 1024, ${peakReservationBytes}, 'image/png', 'source-etag',
+        '${imageObjectId}', '${normalizationLeaseId}', now(), now() + interval '2 minutes', 1,
+        now() + interval '5 minutes', now() + interval '23 hours',
+        now() + interval '23 hours', now()
+      );
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+        environment, pathname, blob_id, sha256, normalizer_version,
+        width, height, byte_length
+      ) values (
+        '${imageObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
+        'preview',
+        'packages/${packageRecordId}/drafts/${draftId}/assets/${imageObjectId}/${sha256}.webp',
+        'sha256:${sha256}', '${sha256}', 'sharp-static-webp-v1', 64, 64, 4096
+      );
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+          private_blob_bytes = 4096
+      where profile_id = '${profileId}';
+      update workshop_private_image_objects
+      set state = 'active', blob_url = 'https://private.example/${imageObjectId}',
+          etag = 'image-etag', unreferenced_at = now(), updated_at = now()
+      where private_object_id = '${imageObjectId}';
+      update workshop_image_upload_intents
+      set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+          lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+          ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
+          updated_at = now()
+      where upload_intent_id = '${uploadIntentId}';
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ('${imageAssetId}', '${packageRecordId}');
+      insert into workshop_draft_private_image_references (
+        draft_id, asset_id, private_object_id, package_record_id
+      ) values ('${draftId}', '${imageAssetId}', '${imageObjectId}', '${packageRecordId}');
+      commit;
+    `);
+
+    await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+    ))).resolves.toMatchObject({ packageRecordId });
+
+    const usage = await database.query<{ private_blob_bytes: bigint }>(
+      'select private_blob_bytes from workshop_profile_usage where profile_id = $1',
+      [profileId],
+      { rowMode: 'object' },
+    );
+    expect(Number(usage.rows[0]?.private_blob_bytes)).toBe(0);
+    await expect(database.query(`
+      select package_record_id, reference_count, unreferenced_at, quota_released_at
+      from workshop_private_image_objects where private_object_id = $1
+    `, [imageObjectId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        package_record_id: null,
+        reference_count: 0,
+        unreferenced_at: expect.any(Date),
+        quota_released_at: expect.any(Date),
+      }],
+    });
+    await expect(database.query(
+      'select 1 from workshop_draft_private_image_references',
+    )).resolves.toMatchObject({ rows: [] });
   });
 
   it('refuses to hard-delete a package once first publication is recorded', async () => {

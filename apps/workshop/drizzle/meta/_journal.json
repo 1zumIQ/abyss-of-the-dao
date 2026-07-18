@@ -22,6 +22,13 @@
       "when": 1784359581477,
       "tag": "20260718072621_workshop-package-slug-length",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1784374657306,
+      "tag": "20260718113737_workshop_managed_images",
+      "breakpoints": true
     }
   ]
 }

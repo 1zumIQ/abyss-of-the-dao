@@ -200,7 +200,6 @@ export function createWorkshopAuthoringService<Transaction>(
         draftId: command.data.draftId,
         expectedRevision: command.data.expectedRevision,
         draft: command.data.draft,
-        encodedDraft: encodeAuthoringDraftForStorage(command.data.draft),
       }));
     },
 

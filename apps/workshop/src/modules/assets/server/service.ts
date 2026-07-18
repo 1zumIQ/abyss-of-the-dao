@@ -1,0 +1,896 @@
+import 'server-only';
+
+import { createHash } from 'node:crypto';
+
+import {
+  attachedNormalizedImageSchemaV1,
+  attachNormalizedImageCommandSchemaV1,
+  beginImageUploadCommandSchemaV1,
+  begunImageUploadSchemaV1,
+  getPrivateImagePreviewCommandSchemaV1,
+  normalizeImageUploadCommandSchemaV1,
+  normalizedImageUploadSchemaV1,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+  WorkshopImageError,
+  workshopSourceImageMediaTypeSchema,
+  type AttachedNormalizedImageV1,
+  type BegunImageUploadV1,
+  type NormalizedImageUploadV1,
+  type NormalizedPrivateImageMetadataV1,
+  type WorkshopImageErrorCode,
+} from '@/modules/assets/domain';
+import {
+  assetIdSchema,
+  type AssetId,
+} from '@/modules/content/domain';
+import {
+  requireWorkshopCapability,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import {
+  buildPrivateImageBlobPathname,
+  buildQuarantineBlobPathname,
+  readWorkshopBlobWithinLimit,
+  type WorkshopBlobOperationOptions,
+  type WorkshopBlobPlatformPort,
+  type WorkshopBlobReadOptions,
+  type WorkshopClientUploadPolicy,
+} from '@/platform/blob';
+import pMapImport from 'p-map';
+import { v7 as uuidV7 } from 'uuid';
+
+import {
+  normalizeWorkshopImage,
+  type NormalizedWorkshopImage,
+} from './image-normalizer';
+import type {
+  NormalizeImageClaim,
+  PersistedPrivateImageObject,
+  PrivateImagePreviewDescriptor,
+  ReadyImageClaim,
+  WorkshopImageAssetPersistence,
+  WorkshopImagePersistenceResult,
+} from './persistence';
+
+const NORMALIZATION_PEAK_RESERVATION_BYTES =
+  WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+const CLIENT_UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1_000;
+// The 15-minute maintenance cadence needs margin below the hard 24-hour retention ceiling.
+const QUARANTINE_TTL_MS = 23 * 60 * 60 * 1_000;
+const NORMALIZATION_LEASE_MS = 2 * 60 * 1_000;
+const ABANDONING_IMAGE_QUIESCENCE_MS = 3 * 60 * 1_000;
+const PRIVATE_IMAGE_ORPHAN_GRACE_MS = 7 * 24 * 60 * 60 * 1_000;
+const PRIVATE_IMAGE_GC_LEASE_MS = 5 * 60 * 1_000;
+const EXPIRED_UPLOAD_CLEANUP_LEASE_MS = 5 * 60 * 1_000;
+const MAINTENANCE_ITEM_TIMEOUT_MS = 45 * 1_000;
+const NORMALIZATION_BLOB_BODY_TIMEOUT_MS = 45 * 1_000;
+const MAINTENANCE_RETRY_BASE_MS = 60 * 1_000;
+const MAINTENANCE_RETRY_MAX_MS = 60 * 60 * 1_000;
+const ABANDONED_RECONCILIATION_INTERVAL_MS = 60 * 60 * 1_000;
+const RAW_RECONCILIATION_INTERVAL_MS = 60 * 60 * 1_000;
+const MAINTENANCE_CONCURRENCY = 4;
+const MAINTENANCE_BATCH_MAX = MAINTENANCE_CONCURRENCY;
+
+type PMap = typeof pMapImport;
+const pMapModule = pMapImport as PMap | Readonly<{ default: PMap }>;
+// next/jest exposes pure ESM defaults as a namespace object; production receives
+// the function directly. Keep that module-format detail at the import boundary.
+const pMap = typeof pMapModule === 'function' ? pMapModule : pMapModule.default;
+
+const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
+  UPLOAD_INTENT_NOT_FOUND: 'The requested image upload does not exist',
+  UPLOAD_INTENT_EXPIRED: 'The image upload has expired',
+  UPLOAD_INTENT_STATE_CONFLICT: 'The image upload is not in the required state',
+  UPLOAD_DECLARED_SIZE_MISMATCH: 'The uploaded image size does not match its declaration',
+  PRIVATE_BLOB_QUOTA_EXCEEDED: 'The publisher private image quota would be exceeded',
+  QUARANTINE_OBJECT_NOT_FOUND: 'The uploaded quarantine image does not exist',
+  SOURCE_SIZE_EXCEEDED: 'The source image exceeds the upload size limit',
+  SOURCE_MEDIA_TYPE_UNSUPPORTED: 'The source image media type is not supported',
+  SOURCE_MEDIA_TYPE_MISMATCH: 'The source image media type does not match its bytes',
+  SOURCE_ANIMATION_NOT_ALLOWED: 'Animated source images are not supported',
+  SOURCE_DIMENSIONS_INVALID: 'The source image dimensions are invalid',
+  SOURCE_PIXEL_LIMIT_EXCEEDED: 'The source image pixel count is too large',
+  SOURCE_EDGE_LIMIT_EXCEEDED: 'The source image edge is too large',
+  SOURCE_DECODE_FAILED: 'The source image could not be decoded',
+  NORMALIZED_SIZE_EXCEEDED: 'The normalized image exceeds the size limit',
+  NORMALIZATION_FAILED: 'The image could not be normalized safely',
+  PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
+  PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
+  ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
+  ASSET_PATH_CONFLICT: 'The Workshop asset path is already in use',
+  DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
+  DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
+};
+
+const DETERMINISTIC_NORMALIZATION_FAILURE_CODES: ReadonlySet<WorkshopImageErrorCode> = new Set([
+  'UPLOAD_DECLARED_SIZE_MISMATCH',
+  'SOURCE_SIZE_EXCEEDED',
+  'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+  'SOURCE_MEDIA_TYPE_MISMATCH',
+  'SOURCE_ANIMATION_NOT_ALLOWED',
+  'SOURCE_DIMENSIONS_INVALID',
+  'SOURCE_PIXEL_LIMIT_EXCEEDED',
+  'SOURCE_EDGE_LIMIT_EXCEEDED',
+  'SOURCE_DECODE_FAILED',
+  'NORMALIZED_SIZE_EXCEEDED',
+  'NORMALIZATION_FAILED',
+]);
+
+export type WorkshopImageTransactionRunner<Transaction> = <Result>(
+  operation: (transaction: Transaction) => Promise<Result>,
+) => Promise<Result>;
+
+export type WorkshopImageClock = () => Date;
+export type WorkshopImageIdGenerator = () => string;
+export type WorkshopImageNormalizer = typeof normalizeWorkshopImage;
+
+export type WorkshopImagePreviewRead = Readonly<{
+  stream: ReadableStream<Uint8Array>;
+  metadata: Readonly<{
+    size: number;
+    etag: string;
+  }>;
+}>;
+
+export type WorkshopImageAssetService<Transaction> = Readonly<{
+  beginUpload: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<BegunImageUploadV1>;
+  authorizeUpload: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    input: Readonly<{ requestedPathname: string; uploadIntentId: string }>,
+  ) => Promise<WorkshopClientUploadPolicy>;
+  recordUploadCallback: (
+    input: Readonly<{ uploadIntentId: string }>,
+  ) => Promise<void>;
+  claimNormalization: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<NormalizeImageClaim | ReadyImageClaim>;
+  completeNormalization: (
+    claim: NormalizeImageClaim | ReadyImageClaim,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<NormalizedImageUploadV1>;
+  attachImage: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<AttachedNormalizedImageV1>;
+  getPreviewDescriptor: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<PrivateImagePreviewDescriptor>;
+  openPreview: (
+    descriptor: PrivateImagePreviewDescriptor,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<WorkshopImagePreviewRead>;
+  runExpiryBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
+  runGcBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
+}>;
+
+export type WorkshopImageMaintenanceBatchResult = Readonly<{
+  claimedCount: number;
+  completedCount: number;
+  failedCount: number;
+}>;
+
+export type CreateWorkshopImageAssetServiceOptions<Transaction> = Readonly<{
+  persistence: WorkshopImageAssetPersistence<Transaction>;
+  blobPlatform: WorkshopBlobPlatformPort;
+  runTransaction: WorkshopImageTransactionRunner<Transaction>;
+  uploadCallbackUrl: string;
+  normalizeImage?: WorkshopImageNormalizer;
+  generateId?: WorkshopImageIdGenerator;
+  now?: WorkshopImageClock;
+  /** Test seam; production uses the fixed 45-second provider deadline. */
+  maintenanceItemTimeoutMs?: number;
+}>;
+
+function unwrap<Value>(result: WorkshopImagePersistenceResult<Value>): Value {
+  if (result.ok) return result.value;
+  throw new WorkshopImageError(result.code, failureMessages[result.code]);
+}
+
+function requireBatchLimit(limit: number): number {
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > MAINTENANCE_BATCH_MAX) {
+    throw new RangeError(`Maintenance batch limit must be between 1 and ${MAINTENANCE_BATCH_MAX}`);
+  }
+  return limit;
+}
+
+function requireMaintenanceItemTimeout(timeoutMs: number): number {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAINTENANCE_ITEM_TIMEOUT_MS) {
+    throw new RangeError(
+      `Maintenance item timeout must be between 1 and ${MAINTENANCE_ITEM_TIMEOUT_MS}`,
+    );
+  }
+  return timeoutMs;
+}
+
+function maintenanceRetryAt(failedAt: Date, attemptCount: number): Date {
+  const exponent = Math.max(0, Math.min(attemptCount - 1, 30));
+  const delay = Math.min(
+    MAINTENANCE_RETRY_BASE_MS * (2 ** exponent),
+    MAINTENANCE_RETRY_MAX_MS,
+  );
+  return new Date(failedAt.getTime() + delay);
+}
+
+function summarizeMaintenanceBatch(results: readonly boolean[]): WorkshopImageMaintenanceBatchResult {
+  const completedCount = results.filter(Boolean).length;
+  return Object.freeze({
+    claimedCount: results.length,
+    completedCount,
+    failedCount: results.length - completedCount,
+  });
+}
+
+function sameNormalizedMetadata(
+  left: NormalizedPrivateImageMetadataV1,
+  right: NormalizedPrivateImageMetadataV1,
+): boolean {
+  return left.normalizerVersion === right.normalizerVersion
+    && left.blobId === right.blobId
+    && left.sha256 === right.sha256
+    && left.mimeType === right.mimeType
+    && left.width === right.width
+    && left.height === right.height
+    && left.byteLength === right.byteLength;
+}
+
+function normalizedResponse(
+  uploadIntentId: string,
+  metadata: NormalizedPrivateImageMetadataV1,
+): NormalizedImageUploadV1 {
+  return normalizedImageUploadSchemaV1.parse({
+    schemaVersion: 1,
+    data: {
+      uploadIntentId,
+      status: 'ready',
+      normalizerVersion: metadata.normalizerVersion,
+      mimeType: metadata.mimeType,
+      width: metadata.width,
+      height: metadata.height,
+      byteLength: metadata.byteLength,
+    },
+  });
+}
+
+function asAssetId(generateId: WorkshopImageIdGenerator): AssetId {
+  return assetIdSchema.parse(`asset_${generateId()}`);
+}
+
+function requireUploadCallbackUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new TypeError('Workshop image upload callback URL must be absolute');
+  }
+  const loopback = url.hostname === 'localhost'
+    || url.hostname === '127.0.0.1'
+    || url.hostname === '[::1]';
+  if (
+    url.pathname !== '/workshop/api/assets/uploads'
+    || url.search !== ''
+    || url.hash !== ''
+    || url.username !== ''
+    || url.password !== ''
+    || (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:'))
+  ) {
+    throw new TypeError('Workshop image upload callback URL is not trusted');
+  }
+  return url.toString();
+}
+
+function attachMutationFingerprint(input: Readonly<{
+  draftId: string;
+  uploadIntentId: string;
+  expectedRevision: number;
+  operation:
+    | Readonly<{ kind: 'create'; label: string; path: string }>
+    | Readonly<{ kind: 'replace'; assetId: string }>;
+}>): string {
+  const operation = input.operation.kind === 'create'
+    ? {
+        kind: input.operation.kind,
+        label: input.operation.label,
+        path: input.operation.path,
+      }
+    : { kind: input.operation.kind, assetId: input.operation.assetId };
+  return createHash('sha256').update(JSON.stringify({
+    draftId: input.draftId,
+    uploadIntentId: input.uploadIntentId,
+    expectedRevision: input.expectedRevision,
+    operation,
+  })).digest('hex');
+}
+
+export function createWorkshopImageAssetService<Transaction>(
+  options: CreateWorkshopImageAssetServiceOptions<Transaction>,
+): WorkshopImageAssetService<Transaction> {
+  const {
+    persistence,
+    blobPlatform,
+    runTransaction,
+    uploadCallbackUrl: rawUploadCallbackUrl,
+    normalizeImage = normalizeWorkshopImage,
+    generateId = uuidV7,
+    now = () => new Date(),
+    maintenanceItemTimeoutMs: rawMaintenanceItemTimeoutMs = MAINTENANCE_ITEM_TIMEOUT_MS,
+  } = options;
+  const uploadCallbackUrl = requireUploadCallbackUrl(rawUploadCallbackUrl);
+  const maintenanceItemTimeoutMs = requireMaintenanceItemTimeout(rawMaintenanceItemTimeoutMs);
+
+  async function renewNormalizationLease(claim: NormalizeImageClaim): Promise<void> {
+    const renewedAt = now();
+    unwrap(await runTransaction((transaction) => persistence.renewNormalizationLease(
+      transaction,
+      {
+        claim,
+        renewedAt,
+        leaseExpiresAt: new Date(renewedAt.getTime() + NORMALIZATION_LEASE_MS),
+      },
+    )));
+  }
+
+  async function verifyCanonicalObject(
+    object: PersistedPrivateImageObject,
+    readOptions: WorkshopBlobReadOptions,
+  ): Promise<Readonly<{ url: string; etag: string }>> {
+    const stored = await blobPlatform.privateStore.get(object.pathname, readOptions);
+    if (!stored) {
+      throw new WorkshopImageError(
+        'PRIVATE_IMAGE_NOT_AVAILABLE',
+        'The canonical private image object is missing',
+      );
+    }
+    if (
+      stored.metadata.pathname !== object.pathname
+      || stored.metadata.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+      || stored.metadata.size !== object.metadata.byteLength
+    ) {
+      await stored.stream.cancel();
+      throw new WorkshopImageError(
+        'NORMALIZATION_FAILED',
+        'The canonical private image metadata does not match its plan',
+      );
+    }
+    const bytes = await readWorkshopBlobWithinLimit(
+      stored,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (sha256 !== object.metadata.sha256) {
+      throw new WorkshopImageError(
+        'NORMALIZATION_FAILED',
+        'The canonical private image bytes do not match their planned identity',
+      );
+    }
+    return Object.freeze({ url: stored.metadata.url, etag: stored.metadata.etag });
+  }
+
+  async function deleteBlobAndConfirm(pathname: Parameters<
+    WorkshopBlobPlatformPort['privateStore']['delete']
+  >[0], signal?: AbortSignal): Promise<void> {
+    await blobPlatform.privateStore.delete(pathname, { signal });
+    if (await blobPlatform.privateStore.head(pathname, { signal })) {
+      throw new WorkshopImageError(
+        'PRIVATE_IMAGE_NOT_AVAILABLE',
+        'Workshop Blob deletion could not be verified',
+      );
+    }
+  }
+
+  async function putOrVerifyNormalizedImage(
+    claim: NormalizeImageClaim,
+    normalized: NormalizedWorkshopImage,
+    operationOptions: WorkshopBlobOperationOptions | undefined,
+    readOptions: WorkshopBlobReadOptions,
+  ): Promise<Readonly<{
+    object: PersistedPrivateImageObject;
+    blobUrl: string;
+    etag: string;
+  }>> {
+    const pathname = buildPrivateImageBlobPathname({
+      packageRecordId: claim.packageRecordId,
+      draftId: claim.draftId,
+      privateObjectId: claim.privateObjectId,
+      sha256: normalized.metadata.sha256,
+    });
+    const planned = unwrap(await runTransaction((transaction) => (
+      persistence.planNormalizedImage(transaction, {
+        claim,
+        pathname,
+        metadata: normalized.metadata,
+        plannedAt: now(),
+      })
+    )));
+    if (!sameNormalizedMetadata(planned.metadata, normalized.metadata)) {
+      throw new WorkshopImageError(
+        'NORMALIZATION_FAILED',
+        'The persisted image plan differs from the normalized bytes',
+      );
+    }
+
+    operationOptions?.signal?.throwIfAborted();
+    const existing = await blobPlatform.privateStore.head(pathname, operationOptions);
+    if (!existing) {
+      // No canonical write may start unless this worker still owns an unexpired lease.
+      // Blob operations are bounded below the renewed lease duration by the adapter.
+      await renewNormalizationLease(claim);
+      try {
+        await blobPlatform.privateStore.put({
+          pathname,
+          body: normalized.bytes,
+          contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+          cacheControlMaxAge: 0,
+          maximumSizeInBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+          signal: operationOptions?.signal,
+        });
+      } catch (error) {
+        // A prior lease can win the immutable put race. Only exact bytes are reusable.
+        if (!await blobPlatform.privateStore.head(pathname, operationOptions)) throw error;
+      }
+    }
+    const verified = await verifyCanonicalObject(planned, readOptions);
+    return Object.freeze({
+      object: planned,
+      blobUrl: verified.url,
+      etag: verified.etag,
+    });
+  }
+
+  async function loadAndNormalizeQuarantine(
+    claim: NormalizeImageClaim,
+    readOptions: WorkshopBlobReadOptions,
+  ): Promise<NormalizedWorkshopImage> {
+    const raw = await blobPlatform.privateStore.get(claim.quarantinePathname, readOptions);
+    if (!raw) {
+      throw new WorkshopImageError(
+        'QUARANTINE_OBJECT_NOT_FOUND',
+        'The uploaded quarantine image does not exist',
+      );
+    }
+    if (
+      raw.metadata.pathname !== claim.quarantinePathname
+      || raw.metadata.size !== claim.uploadedByteLength
+      || raw.metadata.etag !== claim.uploadedEtag
+      || raw.metadata.contentType !== claim.uploadedContentType
+    ) {
+      await raw.stream.cancel();
+      throw new WorkshopImageError(
+        'UPLOAD_DECLARED_SIZE_MISMATCH',
+        'The quarantine object no longer matches its signed upload callback',
+      );
+    }
+    const bytes = await readWorkshopBlobWithinLimit(raw, claim.declaredByteLength);
+    return normalizeImage({
+      bytes,
+      declaredMediaType: claim.uploadedContentType,
+    });
+  }
+
+  async function failDeterministicNormalization(
+    claim: NormalizeImageClaim,
+    error: WorkshopImageError,
+  ): Promise<never> {
+    // Revoke this exact worker's lease before any destructive Blob operation. If a
+    // newer worker owns the intent, the CAS fails and the stale worker stops here.
+    unwrap(await runTransaction((transaction) => persistence.failNormalization(
+      transaction,
+      { claim, failureCode: error.code, failedAt: now() },
+    )));
+    // Raw cleanup is deliberately deferred to the leased maintenance path. This
+    // worker no longer owns a normalization lease after failNormalization commits.
+    throw error;
+  }
+
+  return Object.freeze({
+    async beginUpload(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = beginImageUploadCommandSchemaV1.parse(rawCommand);
+      const createdAt = now();
+      const uploadIntentId = generateId();
+      const privateObjectId = generateId();
+      const intent = unwrap(await persistence.beginUpload(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        draftId: command.data.draftId,
+        clientRequestId: command.data.clientRequestId,
+        declaredByteLength: command.data.declaredByteLength,
+        uploadIntentId,
+        privateObjectId,
+        quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
+        reservedBytes: NORMALIZATION_PEAK_RESERVATION_BYTES,
+        createdAt,
+        uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
+        expiresAt: new Date(createdAt.getTime() + QUARANTINE_TTL_MS),
+      }));
+      return begunImageUploadSchemaV1.parse({
+        schemaVersion: 1,
+        data: {
+          uploadIntentId: intent.uploadIntentId,
+          serverChosenUploadPathname: intent.quarantinePathname,
+          status: 'reserved',
+          expiresAt: intent.expiresAt.toISOString(),
+          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          allowedMediaTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+        },
+      });
+    },
+
+    async authorizeUpload(actor, transaction, input) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const intent = unwrap(await persistence.authorizeUpload(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        uploadIntentId: input.uploadIntentId,
+        requestedPathname: input.requestedPathname,
+        now: now(),
+      }));
+      return Object.freeze({
+        pathname: intent.quarantinePathname,
+        allowedContentTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        validUntil: intent.uploadTokenExpiresAt.getTime(),
+        tokenPayload: intent.uploadIntentId,
+        callbackUrl: uploadCallbackUrl,
+      });
+    },
+
+    async recordUploadCallback({ uploadIntentId }) {
+      const descriptor = unwrap(await runTransaction((transaction) => (
+        persistence.getUploadCallbackDescriptor(
+          transaction,
+          blobPlatform.environment,
+          uploadIntentId,
+        )
+      )));
+      const uploaded = await blobPlatform.privateStore.head(descriptor.quarantinePathname);
+      if (!uploaded) {
+        if (descriptor.rawReconciledAt !== null) return;
+        throw new WorkshopImageError(
+          'QUARANTINE_OBJECT_NOT_FOUND',
+          'The signed upload callback has no quarantine object',
+        );
+      }
+      const mediaType = workshopSourceImageMediaTypeSchema.safeParse(uploaded.contentType);
+      if (!mediaType.success) {
+        throw new WorkshopImageError(
+          'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+          'The uploaded object media type is not supported',
+        );
+      }
+      if (
+        uploaded.pathname !== descriptor.quarantinePathname
+        || uploaded.size !== descriptor.declaredByteLength
+      ) {
+        throw new WorkshopImageError(
+          'UPLOAD_DECLARED_SIZE_MISMATCH',
+          'The uploaded object does not match its declared size or server-owned path',
+        );
+      }
+      if (descriptor.rawReconciledAt !== null) {
+        // A post-horizon callback is only a delayed notification under the Blob
+        // request-lifetime contract. If bytes nevertheless exist, synchronously
+        // close that provider invariant breach without reopening released quota.
+        await deleteBlobAndConfirm(descriptor.quarantinePathname);
+        return;
+      }
+      unwrap(await runTransaction((transaction) => persistence.recordUploadCallback(
+        transaction,
+        {
+          environment: blobPlatform.environment,
+          uploadIntentId,
+          metadata: {
+            pathname: uploaded.pathname,
+            byteLength: uploaded.size,
+            contentType: mediaType.data,
+            etag: uploaded.etag,
+          },
+          uploadedAt: now(),
+        },
+      )));
+    },
+
+    async claimNormalization(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = normalizeImageUploadCommandSchemaV1.parse(rawCommand);
+      const claimedAt = now();
+      return unwrap(await persistence.claimNormalization(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        uploadIntentId: command.data.uploadIntentId,
+        leaseId: generateId(),
+        claimedAt,
+        leaseExpiresAt: new Date(claimedAt.getTime() + NORMALIZATION_LEASE_MS),
+      }));
+    },
+
+    async completeNormalization(claim, operationOptions) {
+      operationOptions?.signal?.throwIfAborted();
+      if (claim.kind === 'ready') {
+        return normalizedResponse(claim.uploadIntentId, claim.metadata);
+      }
+      const readOptions: WorkshopBlobReadOptions = {
+        ...operationOptions,
+        bodyTimeoutMs: NORMALIZATION_BLOB_BODY_TIMEOUT_MS,
+      };
+
+      let prepared: Readonly<{
+        object: PersistedPrivateImageObject;
+        blobUrl: string;
+        etag: string;
+      }>;
+      try {
+        if (claim.existingObject) {
+          if (claim.existingObject.state !== 'planned') {
+            throw new WorkshopImageError(
+              'UPLOAD_INTENT_STATE_CONFLICT',
+              'A processing image upload has a non-planned canonical object',
+            );
+          }
+          try {
+            const verified = await verifyCanonicalObject(claim.existingObject, readOptions);
+            prepared = Object.freeze({
+              object: claim.existingObject,
+              blobUrl: verified.url,
+              etag: verified.etag,
+            });
+          } catch (error) {
+            if (
+              !(error instanceof WorkshopImageError)
+              || error.code !== 'PRIVATE_IMAGE_NOT_AVAILABLE'
+            ) {
+              throw error;
+            }
+            const normalized = await loadAndNormalizeQuarantine(claim, readOptions);
+            if (!sameNormalizedMetadata(claim.existingObject.metadata, normalized.metadata)) {
+              throw new WorkshopImageError(
+                'NORMALIZATION_FAILED',
+                'A retried normalization does not match its persisted canonical plan',
+              );
+            }
+            prepared = await putOrVerifyNormalizedImage(
+              claim,
+              normalized,
+              operationOptions,
+              readOptions,
+            );
+          }
+        } else {
+          prepared = await putOrVerifyNormalizedImage(
+            claim,
+            await loadAndNormalizeQuarantine(claim, readOptions),
+            operationOptions,
+            readOptions,
+          );
+        }
+      } catch (error) {
+        if (
+          error instanceof WorkshopImageError
+          && DETERMINISTIC_NORMALIZATION_FAILURE_CODES.has(error.code)
+        ) {
+          return failDeterministicNormalization(claim, error);
+        }
+        throw error;
+      }
+
+      if (prepared.object.state !== 'planned') {
+        throw new WorkshopImageError(
+          'UPLOAD_INTENT_STATE_CONFLICT',
+          'The normalized private image plan is not pending finalization',
+        );
+      }
+      operationOptions?.signal?.throwIfAborted();
+      await renewNormalizationLease(claim);
+      const metadata = unwrap(await runTransaction((transaction) => (
+        persistence.finalizeNormalization(transaction, {
+          claim,
+          pathname: prepared.object.pathname,
+          metadata: prepared.object.metadata,
+          blobUrl: prepared.blobUrl,
+          etag: prepared.etag,
+          completedAt: now(),
+        })
+      )));
+      try {
+        await deleteBlobAndConfirm(claim.quarantinePathname, operationOptions?.signal);
+      } catch {
+        // This is an opportunistic early delete only. The raw reservation and
+        // durable reconciliation schedule remain authoritative until the horizon.
+      }
+      return normalizedResponse(claim.uploadIntentId, metadata);
+    },
+
+    async attachImage(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = attachNormalizedImageCommandSchemaV1.parse(rawCommand);
+      const mutationFingerprint = attachMutationFingerprint(command.data);
+      const operation = command.data.operation.kind === 'create'
+        ? {
+            ...command.data.operation,
+            assetId: asAssetId(generateId),
+          }
+        : command.data.operation;
+      const attached = unwrap(await persistence.attachImage(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        draftId: command.data.draftId,
+        uploadIntentId: command.data.uploadIntentId,
+        expectedRevision: command.data.expectedRevision,
+        operation,
+        mutationFingerprint,
+        attachedAt: now(),
+      }));
+      return attachedNormalizedImageSchemaV1.parse({
+        schemaVersion: 1,
+        data: { ...attached, status: 'attached' },
+      });
+    },
+
+    async getPreviewDescriptor(actor, transaction, rawCommand) {
+      const command = getPrivateImagePreviewCommandSchemaV1.parse(rawCommand);
+      return unwrap(await persistence.getPreviewDescriptor(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        privateObjectId: command.data.privateObjectId,
+      }));
+    },
+
+    async openPreview(descriptor, operationOptions) {
+      const image = await blobPlatform.privateStore.get(
+        descriptor.pathname,
+        operationOptions,
+      );
+      if (!image) {
+        throw new WorkshopImageError(
+          'PRIVATE_IMAGE_NOT_AVAILABLE',
+          'The requested private image bytes are not available',
+        );
+      }
+      if (
+        image.metadata.pathname !== descriptor.pathname
+        || image.metadata.contentType !== descriptor.mimeType
+        || image.metadata.size !== descriptor.byteLength
+        || image.metadata.etag !== descriptor.etag
+      ) {
+        await image.stream.cancel();
+        throw new WorkshopImageError(
+          'PRIVATE_IMAGE_NOT_AVAILABLE',
+          'The requested private image metadata is inconsistent',
+        );
+      }
+      return Object.freeze({
+        stream: image.stream,
+        metadata: Object.freeze({ size: descriptor.byteLength, etag: descriptor.etag }),
+      });
+    },
+
+    async runExpiryBatch(limit = MAINTENANCE_BATCH_MAX) {
+      const batchSize = requireBatchLimit(limit);
+      const claimedAt = now();
+      const cleanupLeaseId = generateId();
+      const candidates = await runTransaction((transaction) => (
+        persistence.claimExpiredUploads(transaction, {
+          environment: blobPlatform.environment,
+          now: claimedAt,
+          cleanupLeaseId,
+          cleanupLeaseExpiresAt: new Date(
+            claimedAt.getTime() + EXPIRED_UPLOAD_CLEANUP_LEASE_MS,
+          ),
+          limit: batchSize,
+        })
+      ));
+      const results = await pMap(candidates, async (candidate) => {
+        const cleanupLeaseId = candidate.cleanupLeaseId;
+        if (cleanupLeaseId === null) return true;
+        const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
+        try {
+          await deleteBlobAndConfirm(candidate.quarantinePathname, signal);
+          const completedAt = now();
+          return await runTransaction((transaction) => persistence.completeExpiredUpload(
+            transaction,
+            {
+              uploadIntentId: candidate.uploadIntentId,
+              cleanupLeaseId,
+              completedAt,
+              nextAttemptAt: new Date(
+                completedAt.getTime() + RAW_RECONCILIATION_INTERVAL_MS,
+              ),
+            },
+          ));
+        } catch {
+          const failedAt = now();
+          try {
+            await runTransaction((transaction) => persistence.failExpiredUpload(
+              transaction,
+              {
+                uploadIntentId: candidate.uploadIntentId,
+                cleanupLeaseId,
+                failureCode: 'BLOB_DELETE_FAILED',
+                failedAt,
+                nextAttemptAt: maintenanceRetryAt(
+                  failedAt,
+                  candidate.cleanupAttemptCount,
+                ),
+              },
+            ));
+          } catch {
+            // A transaction outage leaves the bounded lease to expire for recovery.
+          }
+          return false;
+        }
+      }, { concurrency: MAINTENANCE_CONCURRENCY });
+      return summarizeMaintenanceBatch(results);
+    },
+
+    async runGcBatch(limit = MAINTENANCE_BATCH_MAX) {
+      const batchSize = requireBatchLimit(limit);
+      const claimedAt = now();
+      const leaseId = generateId();
+      const candidates = await runTransaction((transaction) => persistence.claimPrivateImageGc(
+        transaction,
+        {
+          environment: blobPlatform.environment,
+          now: claimedAt,
+          orphanedBefore: new Date(claimedAt.getTime() - PRIVATE_IMAGE_ORPHAN_GRACE_MS),
+          abandoningBefore: new Date(
+            claimedAt.getTime() - ABANDONING_IMAGE_QUIESCENCE_MS,
+          ),
+          leaseId,
+          leaseExpiresAt: new Date(claimedAt.getTime() + PRIVATE_IMAGE_GC_LEASE_MS),
+          limit: batchSize,
+        },
+      ));
+      const results = await pMap(candidates, async (candidate) => {
+        const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
+        try {
+          await deleteBlobAndConfirm(candidate.pathname, signal);
+          const completedAt = now();
+          return await runTransaction((transaction) => persistence.completePrivateImageGc(
+            transaction,
+            {
+              privateObjectId: candidate.privateObjectId,
+              leaseId: candidate.leaseId,
+              completedAt,
+              nextAttemptAt: new Date(
+                completedAt.getTime() + ABANDONED_RECONCILIATION_INTERVAL_MS,
+              ),
+            },
+          ));
+        } catch {
+          const failedAt = now();
+          try {
+            await runTransaction((transaction) => persistence.failPrivateImageGc(
+              transaction,
+              {
+                privateObjectId: candidate.privateObjectId,
+                leaseId: candidate.leaseId,
+                failureCode: 'BLOB_DELETE_FAILED',
+                failedAt,
+                nextAttemptAt: maintenanceRetryAt(
+                  failedAt,
+                  candidate.deleteAttemptCount,
+                ),
+              },
+            ));
+          } catch {
+            // A transaction outage leaves the bounded lease to expire for recovery.
+          }
+          return false;
+        }
+      }, { concurrency: MAINTENANCE_CONCURRENCY });
+      return summarizeMaintenanceBatch(results);
+    },
+  });
+}

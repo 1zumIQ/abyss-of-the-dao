@@ -59,7 +59,7 @@ function persistenceWith(
           draftId: record.draftId,
           revision: record.expectedRevision + 1,
           changed: true,
-          payloadBytes: record.encodedDraft.payloadBytes,
+          payloadBytes: 512,
         },
       }),
     ),

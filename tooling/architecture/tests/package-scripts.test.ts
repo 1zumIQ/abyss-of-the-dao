@@ -6,7 +6,10 @@ type PackageJson = {
   scripts?: Record<string, string>;
   devDependencies?: Record<string, string>;
 };
-type VercelJson = { buildCommand?: string };
+type VercelJson = {
+  buildCommand?: string;
+  crons?: Array<{ path?: string; schedule?: string }>;
+};
 type TurboTask = {
   cache?: boolean;
   env?: string[];
@@ -42,6 +45,9 @@ const scriptsPackageJson = JSON.parse(
 const turboConfig = JSON.parse(readFileSync(resolve(root, 'turbo.json'), 'utf8')) as TurboConfig;
 const wikiVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
+) as VercelJson;
+const workshopVercelJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/workshop/vercel.json'), 'utf8'),
 ) as VercelJson;
 
 describe('monorepo package scripts', () => {
@@ -117,6 +123,7 @@ describe('monorepo package scripts', () => {
       'VERCEL_BRANCH_URL',
       'VERCEL_PROJECT_PRODUCTION_URL',
       'VERCEL_URL',
+      'WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN',
       'WORKSHOP_ZONE_ORIGIN',
     ];
     const runtimeOnlyEnvironment = [
@@ -124,8 +131,15 @@ describe('monorepo package scripts', () => {
       'APPLAUSE_IP_HMAC_SECRET',
       'BLOB_STORE_ID',
       'BLOB_WEBHOOK_PUBLIC_KEY',
+      'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+      'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+      'CRON_SECRET',
       'DAOYUAN_AUTH_ORIGIN',
       'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
       'DAOYUAN_DISCORD_CLIENT_ID',
       'DAOYUAN_DISCORD_CLIENT_SECRET',
       'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
@@ -159,6 +173,13 @@ describe('monorepo package scripts', () => {
           'DAOYUAN_AUTH_SESSION_SECRET',
           'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
           'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+          'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+          'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+          'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+          'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+          'CRON_SECRET',
+          'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+          'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
         ]),
       );
       expect(turboConfig.tasks?.[taskName]?.env).toBeUndefined();
@@ -209,6 +230,13 @@ describe('monorepo package scripts', () => {
     );
     expect(packageJson.scripts?.build).toBe('turbo run build');
     expect(packageJson.scripts?.build).not.toContain('publish:script');
+  });
+
+  it('runs one authenticated Workshop asset maintenance Cron every 15 minutes', () => {
+    expect(workshopVercelJson.crons).toEqual([{
+      path: '/workshop/api/internal/maintenance/assets',
+      schedule: '*/15 * * * *',
+    }]);
   });
 
   it('keeps Workshop database migrations explicit and forward-only', () => {

@@ -1,0 +1,120 @@
+import 'server-only';
+
+import type { ServerOwnedBlobPathname } from './pathnames';
+
+export type WorkshopBlobAccess = 'public' | 'private';
+
+export type WorkshopBlobMetadata = Readonly<{
+  pathname: string;
+  /** Server-only recovery metadata; preview responses must explicitly omit it. */
+  url: string;
+  contentType: string;
+  contentDisposition: string;
+  cacheControl: string;
+  etag: string;
+  size: number;
+  uploadedAt: Date;
+}>;
+
+export type WorkshopBlobRead = Readonly<{
+  stream: ReadableStream<Uint8Array>;
+  metadata: WorkshopBlobMetadata;
+}>;
+
+export type WorkshopBlobWrite = Readonly<{
+  pathname: string;
+  /** Server-only provider URL persisted as object metadata; never expose through preview DTOs. */
+  url: string;
+  contentType: string;
+  contentDisposition: string;
+  etag: string;
+}>;
+
+export type WorkshopPublicBlobWrite = WorkshopBlobWrite & Readonly<{
+  downloadUrl: string;
+}>;
+
+export type WorkshopBlobWriteResult<Access extends WorkshopBlobAccess> =
+  Access extends 'public' ? WorkshopPublicBlobWrite : WorkshopBlobWrite;
+
+/** Bodies with a synchronously knowable byte length; unbounded streams are intentionally excluded. */
+export type WorkshopBlobBody = string | Buffer | Blob | ArrayBuffer;
+
+export type PutWorkshopBlobInput = Readonly<{
+  pathname: ServerOwnedBlobPathname;
+  body: WorkshopBlobBody;
+  contentType: string;
+  cacheControlMaxAge: number;
+  maximumSizeInBytes: number;
+  signal?: AbortSignal;
+}>;
+
+export type WorkshopBlobOperationOptions = Readonly<{
+  signal?: AbortSignal;
+}>;
+
+export type WorkshopBlobReadOptions = WorkshopBlobOperationOptions & Readonly<{
+  /** Optional server-side body budget; previews intentionally omit this. */
+  bodyTimeoutMs?: number;
+}>;
+
+export type WorkshopBlobOperationContext = Readonly<{
+  signal: AbortSignal;
+}>;
+
+export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBlobAccess> = Readonly<{
+  access: Access;
+  get: (
+    pathname: ServerOwnedBlobPathname,
+    options?: WorkshopBlobReadOptions,
+  ) => Promise<WorkshopBlobRead | null>;
+  head: (
+    pathname: ServerOwnedBlobPathname,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<WorkshopBlobMetadata | null>;
+  put: (input: PutWorkshopBlobInput) => Promise<WorkshopBlobWriteResult<Access>>;
+  delete: (
+    pathname: ServerOwnedBlobPathname,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<void>;
+}>;
+
+export type WorkshopClientUploadPolicy = Readonly<{
+  pathname: ServerOwnedBlobPathname;
+  allowedContentTypes: readonly string[];
+  maximumSizeInBytes: number;
+  validUntil: number;
+  tokenPayload: string;
+  callbackUrl?: string;
+}>;
+
+export type WorkshopClientUploadRequest = Readonly<{
+  request: Request;
+  body: unknown;
+  authorize: (
+    requestedPathname: string,
+    clientPayload: string | null,
+    multipart: boolean,
+    context?: WorkshopBlobOperationContext,
+  ) => Promise<WorkshopClientUploadPolicy>;
+  completed: (input: Readonly<{
+    blob: WorkshopBlobWrite;
+    tokenPayload: string;
+  }>, context?: WorkshopBlobOperationContext) => Promise<void>;
+  signal?: AbortSignal;
+}>;
+
+export type WorkshopClientUploadResult =
+  | Readonly<{ type: 'blob.generate-client-token'; clientToken: string }>
+  | Readonly<{ type: 'blob.upload-completed'; response: 'ok' }>;
+
+export type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'> & Readonly<{
+  access: 'private';
+  handleUpload: (input: WorkshopClientUploadRequest) => Promise<WorkshopClientUploadResult>;
+}>;
+
+export type WorkshopBlobPlatformPort = Readonly<{
+  environment: 'preview' | 'production';
+  publicStore: WorkshopBlobStorePort<'public'>;
+  privateStore: WorkshopPrivateBlobStorePort;
+}>;

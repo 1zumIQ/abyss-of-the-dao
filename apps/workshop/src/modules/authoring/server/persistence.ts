@@ -49,12 +49,14 @@ export type SaveAuthoringDraftRecord = Readonly<{
   draftId: string;
   expectedRevision: number;
   draft: AuthoringDraftDataV1;
-  encodedDraft: EncodedAuthoringDraft;
 }>;
 
 export type AuthoringDraftIdentityDelta = Readonly<{
   createdEntryIds: readonly string[];
   deletedEntryIds: readonly string[];
+  /** Asset identities are optional for backwards-compatible entry-only reducers. */
+  createdAssetIds?: readonly string[];
+  deletedAssetIds?: readonly string[];
 }>;
 
 export type AuthoringDraftMutation<Result> = Readonly<{

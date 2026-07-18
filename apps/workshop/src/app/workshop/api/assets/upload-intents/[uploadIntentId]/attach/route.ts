@@ -1,0 +1,12 @@
+import { workshopAssetHttpHandlers } from '../../../_lib/runtime-handlers';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+type AttachRouteContext = Readonly<{
+  params: Promise<Readonly<{ uploadIntentId: string }>>;
+}>;
+
+export function POST(request: Request, context: AttachRouteContext): Promise<Response> {
+  return workshopAssetHttpHandlers.attachImage(request, context.params);
+}

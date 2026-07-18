@@ -10,7 +10,6 @@ import {
 } from '@/modules/authoring/domain';
 import {
   authoringDraftDataSchemaV1,
-  entryIdSchema,
   projectDraftEntryPlatformIdentity,
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
@@ -24,15 +23,12 @@ import type {
   GetAuthoringDraftRecord,
   ListAuthoringPackagesRecord,
   MutateAuthoringDraftRecord,
-  MutatedAuthoringDraft,
   PersistenceFailure,
-  PersistenceResult,
   SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from '@/modules/authoring/server/persistence';
 import {
   workshopAuthoringDrafts,
-  workshopPackageEntryIdentities,
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopProfileUsage,
@@ -48,11 +44,9 @@ import {
   or,
 } from 'drizzle-orm';
 
-import {
-  decodeAuthoringDraftFromStorage,
-  encodeAuthoringDraftForStorage,
-  type EncodedAuthoringDraft,
-} from './draft-storage';
+import { decodeAuthoringDraftFromStorage } from './draft-storage';
+import { applyDraftUpdate } from './drizzle-draft-write';
+import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 
 type AuthoringDraftRow = Readonly<{
   packageRecordId: string;
@@ -72,34 +66,28 @@ type AuthoringDraftRow = Readonly<{
   updatedAt: Date;
 }>;
 
-type EditableDraft = Readonly<{
-  packageRecordId: string;
-  packageType: 'dlc' | 'mod';
-  usage: Readonly<{ mutableDraftBytes: number }> | undefined;
-  revision: number;
-  contentEnvelope: unknown;
-  contentHash: string;
-  payloadBytes: number;
-}>;
-
-type DraftUpdateProposal<Result> = Readonly<{
-  encodedDraft: EncodedAuthoringDraft;
-  createdEntryIds: readonly string[];
-  result: Result;
-}>;
-
-type DraftProposalFactory<Result> = (
-  currentDraft: AuthoringDraftDataV1,
-) => PersistenceFailure | DraftUpdateProposal<Result>;
-
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
+
+class PackageDraftCreationRollback extends Error {
+  constructor(readonly code: PersistenceFailure['code']) {
+    super(`Workshop package Draft creation rolled back: ${code}`);
+    this.name = 'PackageDraftCreationRollback';
+  }
+}
+
+function rollbackPackageDraftCreation(code: PersistenceFailure['code']): never {
+  throw new PackageDraftCreationRollback(code);
+}
 
 function canAccessPackage(
   actor: WorkshopActor,
   packageType: 'dlc' | 'mod',
   ownerProfileId: string | null,
 ): boolean {
-  if (packageType === 'mod') return ownerProfileId === actor.profileId;
+  if (packageType === 'mod') {
+    return ownerProfileId === actor.profileId
+      && hasWorkshopCapability(actor, 'edit_owned_mod');
+  }
   return hasWorkshopCapability(actor, 'manage_dlc');
 }
 
@@ -181,31 +169,6 @@ function changedServerOwnedDraftFields(
   return false;
 }
 
-function requireExactEntryIdentityDelta(
-  current: AuthoringDraftDataV1,
-  proposed: AuthoringDraftDataV1,
-  declaredCreatedEntryIds: readonly string[],
-  declaredDeletedEntryIds: readonly string[],
-): readonly string[] {
-  const currentEntryIds = new Set(Object.keys(current.entries));
-  const proposedEntryIds = new Set(Object.keys(proposed.entries));
-  const actualCreatedEntryIds = [...proposedEntryIds]
-    .filter((entryId) => !currentEntryIds.has(entryId))
-    .sort();
-  const actualDeletedEntryIds = [...currentEntryIds]
-    .filter((entryId) => !proposedEntryIds.has(entryId))
-    .sort();
-  const createdEntryIds = declaredCreatedEntryIds.map((entryId) => entryIdSchema.parse(entryId));
-  const deletedEntryIds = declaredDeletedEntryIds.map((entryId) => entryIdSchema.parse(entryId));
-  if (
-    !sameStringSet(actualCreatedEntryIds, createdEntryIds)
-    || !sameStringSet(actualDeletedEntryIds, deletedEntryIds)
-  ) {
-    throw new Error('Trusted Draft mutation entry identity delta does not match its content diff');
-  }
-  return Object.freeze(actualCreatedEntryIds);
-}
-
 function authoringDraftSelection() {
   return {
     packageRecordId: workshopPackages.packageRecordId,
@@ -225,216 +188,6 @@ function authoringDraftSelection() {
   } as const;
 }
 
-async function lockEditableDraft(
-  transaction: WorkshopDatabaseTransaction,
-  record: Readonly<{
-    actor: WorkshopActor;
-    draftId: string;
-    expectedRevision: number;
-  }>,
-): Promise<PersistenceResult<EditableDraft>> {
-  const [lookup] = await transaction
-    .select({
-      workItemId: workshopAuthoringDrafts.workItemId,
-      packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
-      packageType: workshopPackages.type,
-      ownerProfileId: workshopPackages.ownerProfileId,
-    })
-    .from(workshopAuthoringDrafts)
-    .innerJoin(
-      workshopPackageVersionWorkflows,
-      eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-    )
-    .innerJoin(
-      workshopPackages,
-      eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-    )
-    .where(and(
-      eq(workshopAuthoringDrafts.draftId, record.draftId),
-      isNull(workshopPackages.deletedAt),
-    ))
-    .limit(1);
-  if (!lookup || !canAccessPackage(record.actor, lookup.packageType, lookup.ownerProfileId)) {
-    return failure('DRAFT_NOT_FOUND');
-  }
-
-  let usage: { mutableDraftBytes: number } | undefined;
-  if (lookup.packageType === 'mod') {
-    [usage] = await transaction
-      .select({ mutableDraftBytes: workshopProfileUsage.mutableDraftBytes })
-      .from(workshopProfileUsage)
-      .where(eq(workshopProfileUsage.profileId, record.actor.profileId))
-      .for('update');
-    if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
-  }
-
-  const [lockedPackage] = await transaction
-    .select({
-      packageRecordId: workshopPackages.packageRecordId,
-      packageType: workshopPackages.type,
-      ownerProfileId: workshopPackages.ownerProfileId,
-    })
-    .from(workshopPackages)
-    .where(and(
-      eq(workshopPackages.packageRecordId, lookup.packageRecordId),
-      isNull(workshopPackages.deletedAt),
-    ))
-    .for('update');
-  if (
-    !lockedPackage
-    || !canAccessPackage(record.actor, lockedPackage.packageType, lockedPackage.ownerProfileId)
-  ) {
-    return failure('DRAFT_NOT_FOUND');
-  }
-
-  const [workItem] = await transaction
-    .select({
-      workItemId: workshopPackageVersionWorkflows.workItemId,
-      status: workshopPackageVersionWorkflows.status,
-    })
-    .from(workshopPackageVersionWorkflows)
-    .where(and(
-      eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
-      eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
-    ))
-    .for('update');
-  if (!workItem) return failure('DRAFT_NOT_FOUND');
-
-  const [draft] = await transaction
-    .select({
-      revision: workshopAuthoringDrafts.revision,
-      contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-      contentHash: workshopAuthoringDrafts.contentHash,
-      payloadBytes: workshopAuthoringDrafts.payloadBytes,
-      frozenAt: workshopAuthoringDrafts.frozenAt,
-    })
-    .from(workshopAuthoringDrafts)
-    .where(and(
-      eq(workshopAuthoringDrafts.draftId, record.draftId),
-      eq(workshopAuthoringDrafts.workItemId, workItem.workItemId),
-    ))
-    .for('update');
-  if (!draft) return failure('DRAFT_NOT_FOUND');
-  if (workItem.status !== 'draft' || draft.frozenAt !== null) {
-    return failure('DRAFT_NOT_EDITABLE');
-  }
-  if (draft.revision !== record.expectedRevision) {
-    return failure('DRAFT_REVISION_CONFLICT');
-  }
-
-  return {
-    ok: true,
-    value: {
-      packageRecordId: lockedPackage.packageRecordId,
-      packageType: lockedPackage.packageType,
-      usage,
-      revision: draft.revision,
-      contentEnvelope: draft.contentEnvelope,
-      contentHash: draft.contentHash,
-      payloadBytes: draft.payloadBytes,
-    },
-  };
-}
-
-async function applyDraftUpdate<Result>(
-  transaction: WorkshopDatabaseTransaction,
-  record: Readonly<{
-    actor: WorkshopActor;
-    draftId: string;
-    expectedRevision: number;
-  }>,
-  createProposal: DraftProposalFactory<Result>,
-): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  const locked = await lockEditableDraft(transaction, record);
-  if (!locked.ok) return locked;
-
-  let currentDraft: AuthoringDraftDataV1;
-  try {
-    currentDraft = decodeAuthoringDraftFromStorage(locked.value.contentEnvelope).data;
-  } catch {
-    return failure('DRAFT_DATA_INVALID');
-  }
-
-  const proposal = createProposal(currentDraft);
-  if (!('encodedDraft' in proposal)) return proposal;
-  const { encodedDraft } = proposal;
-  if (
-    locked.value.contentHash === encodedDraft.contentHash
-    && locked.value.payloadBytes === encodedDraft.payloadBytes
-  ) {
-    return {
-      ok: true,
-      value: {
-        savedDraft: {
-          draftId: record.draftId,
-          revision: locked.value.revision,
-          changed: false,
-          payloadBytes: locked.value.payloadBytes,
-        },
-        result: proposal.result,
-      },
-    };
-  }
-
-  let nextMutableDraftBytes: number | null = null;
-  if (locked.value.packageType === 'mod' && locked.value.usage) {
-    const candidateMutableDraftBytes = locked.value.usage.mutableDraftBytes
-      - locked.value.payloadBytes
-      + encodedDraft.payloadBytes;
-    if (
-      candidateMutableDraftBytes < 0
-      || candidateMutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES
-    ) {
-      return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
-    }
-    nextMutableDraftBytes = candidateMutableDraftBytes;
-  }
-
-  const nextRevision = record.expectedRevision + 1;
-  const [updated] = await transaction.update(workshopAuthoringDrafts).set({
-    revision: nextRevision,
-    contentEnvelope: encodedDraft.envelope,
-    contentHash: encodedDraft.contentHash,
-    payloadBytes: encodedDraft.payloadBytes,
-    updatedByProfileId: record.actor.profileId,
-    updatedAt: new Date(),
-  }).where(and(
-    eq(workshopAuthoringDrafts.draftId, record.draftId),
-    eq(workshopAuthoringDrafts.revision, record.expectedRevision),
-    isNull(workshopAuthoringDrafts.frozenAt),
-  )).returning({ revision: workshopAuthoringDrafts.revision });
-  if (!updated) return failure('DRAFT_REVISION_CONFLICT');
-
-  if (proposal.createdEntryIds.length > 0) {
-    await transaction.insert(workshopPackageEntryIdentities).values(
-      proposal.createdEntryIds.map((entryId) => ({
-        entryId: entryId.slice('entry_'.length),
-        packageRecordId: locked.value.packageRecordId,
-      })),
-    );
-  }
-
-  if (locked.value.packageType === 'mod' && nextMutableDraftBytes !== null) {
-    await transaction.update(workshopProfileUsage).set({
-      mutableDraftBytes: nextMutableDraftBytes,
-      updatedAt: new Date(),
-    }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
-  }
-
-  return {
-    ok: true,
-    value: {
-      savedDraft: {
-        draftId: record.draftId,
-        revision: updated.revision,
-        changed: true,
-        payloadBytes: encodedDraft.payloadBytes,
-      },
-      result: proposal.result,
-    },
-  };
-}
-
 export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistence<
   WorkshopDatabaseTransaction
 > {
@@ -444,66 +197,73 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
       record: CreatePackageDraftRecord,
     ) {
       const { actor, encodedDraft } = record;
-      let nextMutableDraftBytes: number | null = null;
+      try {
+        return await transaction.transaction(async (savepoint) => {
+          /*
+           * Package deletion locks package -> usage. Insert first here as well: the
+           * uncommitted package row and slug unique-index entry establish the same
+           * package/slug serialization boundary before this mutation locks usage.
+           */
+          const [createdPackage] = await savepoint.insert(workshopPackages).values({
+            packageRecordId: record.packageRecordId,
+            type: record.type,
+            slug: record.slug,
+            ownerProfileId: record.type === 'mod' ? actor.profileId : null,
+            publisherId: record.type === 'mod' ? actor.publisherId : null,
+            createdByProfileId: actor.profileId,
+          }).returning({ packageId: workshopPackages.packageId });
+          if (!createdPackage?.packageId) {
+            throw new Error('Workshop package insert did not return its generated identity');
+          }
 
-      if (record.type === 'mod') {
-        const [usage] = await transaction
-          .select({ mutableDraftBytes: workshopProfileUsage.mutableDraftBytes })
-          .from(workshopProfileUsage)
-          .where(eq(workshopProfileUsage.profileId, actor.profileId))
-          .for('update');
-        if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
-        const nextBytes = usage.mutableDraftBytes + encodedDraft.payloadBytes;
-        nextMutableDraftBytes = nextBytes;
-        if (nextBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES) {
-          return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
-        }
+          if (record.type === 'mod') {
+            const [usage] = await savepoint
+              .select({ mutableDraftBytes: workshopProfileUsage.mutableDraftBytes })
+              .from(workshopProfileUsage)
+              .where(eq(workshopProfileUsage.profileId, actor.profileId))
+              .for('update');
+            if (!usage) rollbackPackageDraftCreation('PROFILE_USAGE_NOT_FOUND');
+
+            const nextMutableDraftBytes = usage.mutableDraftBytes + encodedDraft.payloadBytes;
+            if (nextMutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES) {
+              rollbackPackageDraftCreation('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+            }
+            await savepoint.update(workshopProfileUsage).set({
+              mutableDraftBytes: nextMutableDraftBytes,
+              updatedAt: new Date(),
+            }).where(eq(workshopProfileUsage.profileId, actor.profileId));
+          }
+
+          await savepoint.insert(workshopPackageVersionWorkflows).values({
+            workItemId: record.workItemId,
+            packageRecordId: record.packageRecordId,
+            status: 'draft',
+            createdByProfileId: actor.profileId,
+          });
+          await savepoint.insert(workshopAuthoringDrafts).values({
+            draftId: record.draftId,
+            workItemId: record.workItemId,
+            revision: 0,
+            contentEnvelope: encodedDraft.envelope,
+            contentHash: encodedDraft.contentHash,
+            payloadBytes: encodedDraft.payloadBytes,
+            createdByProfileId: actor.profileId,
+            updatedByProfileId: actor.profileId,
+          });
+
+          const value: CreatedPackageDraft = {
+            packageRecordId: record.packageRecordId,
+            packageId: createdPackage.packageId,
+            workItemId: record.workItemId,
+            draftId: record.draftId,
+            revision: 0,
+          };
+          return { ok: true as const, value };
+        });
+      } catch (error) {
+        if (error instanceof PackageDraftCreationRollback) return failure(error.code);
+        throw error;
       }
-
-      const [createdPackage] = await transaction.insert(workshopPackages).values({
-        packageRecordId: record.packageRecordId,
-        type: record.type,
-        slug: record.slug,
-        ownerProfileId: record.type === 'mod' ? actor.profileId : null,
-        publisherId: record.type === 'mod' ? actor.publisherId : null,
-        createdByProfileId: actor.profileId,
-      }).returning({ packageId: workshopPackages.packageId });
-      if (!createdPackage?.packageId) {
-        throw new Error('Workshop package insert did not return its generated identity');
-      }
-
-      await transaction.insert(workshopPackageVersionWorkflows).values({
-        workItemId: record.workItemId,
-        packageRecordId: record.packageRecordId,
-        status: 'draft',
-        createdByProfileId: actor.profileId,
-      });
-      await transaction.insert(workshopAuthoringDrafts).values({
-        draftId: record.draftId,
-        workItemId: record.workItemId,
-        revision: 0,
-        contentEnvelope: encodedDraft.envelope,
-        contentHash: encodedDraft.contentHash,
-        payloadBytes: encodedDraft.payloadBytes,
-        createdByProfileId: actor.profileId,
-        updatedByProfileId: actor.profileId,
-      });
-
-      if (record.type === 'mod' && nextMutableDraftBytes !== null) {
-        await transaction.update(workshopProfileUsage).set({
-          mutableDraftBytes: nextMutableDraftBytes,
-          updatedAt: new Date(),
-        }).where(eq(workshopProfileUsage.profileId, actor.profileId));
-      }
-
-      const value: CreatedPackageDraft = {
-        packageRecordId: record.packageRecordId,
-        packageId: createdPackage.packageId,
-        workItemId: record.workItemId,
-        draftId: record.draftId,
-        revision: 0,
-      };
-      return { ok: true as const, value };
     },
 
     async getDraft(
@@ -590,14 +350,19 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
       transaction: WorkshopDatabaseTransaction,
       record: SaveAuthoringDraftRecord,
     ) {
-      const result = await applyDraftUpdate(transaction, record, (currentDraft) => {
+      const result = await applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
         const proposedDraft = authoringDraftDataSchemaV1.parse(record.draft);
-        if (changedServerOwnedDraftFields(currentDraft, proposedDraft)) {
+        if (changedServerOwnedDraftFields(lockedDraft.draft, proposedDraft)) {
           return failure('SERVER_OWNED_DRAFT_FIELD_CHANGED');
         }
         return {
-          encodedDraft: encodeAuthoringDraftForStorage(proposedDraft),
-          createdEntryIds: [],
+          draft: proposedDraft,
+          identityDelta: {
+            createdEntryIds: [],
+            deletedEntryIds: [],
+            createdAssetIds: [],
+            deletedAssetIds: [],
+          },
           result: undefined,
         };
       });
@@ -609,18 +374,11 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
       transaction: WorkshopDatabaseTransaction,
       record: MutateAuthoringDraftRecord<Result>,
     ) {
-      return applyDraftUpdate(transaction, record, (currentDraft) => {
-        const mutation = record.reduce(structuredClone(currentDraft));
-        const proposedDraft = authoringDraftDataSchemaV1.parse(mutation.draft);
-        const createdEntryIds = requireExactEntryIdentityDelta(
-          currentDraft,
-          proposedDraft,
-          mutation.identityDelta.createdEntryIds,
-          mutation.identityDelta.deletedEntryIds,
-        );
+      return applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
+        const mutation = record.reduce(structuredClone(lockedDraft.draft));
         return {
-          encodedDraft: encodeAuthoringDraftForStorage(proposedDraft),
-          createdEntryIds,
+          draft: mutation.draft,
+          identityDelta: mutation.identityDelta,
           result: mutation.result,
         };
       });
@@ -642,16 +400,6 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
         return failure('PACKAGE_NOT_FOUND');
       }
 
-      let usage: { mutableDraftBytes: number } | undefined;
-      if (lookup.packageType === 'mod') {
-        [usage] = await transaction
-          .select({ mutableDraftBytes: workshopProfileUsage.mutableDraftBytes })
-          .from(workshopProfileUsage)
-          .where(eq(workshopProfileUsage.profileId, record.actor.profileId))
-          .for('update');
-        if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
-      }
-
       const [lockedPackage] = await transaction
         .select({
           packageRecordId: workshopPackages.packageRecordId,
@@ -662,6 +410,17 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
         .for('update');
       if (!lockedPackage) return failure('PACKAGE_NOT_FOUND');
       if (lockedPackage.firstPublishedAt !== null) return failure('PACKAGE_ALREADY_PUBLISHED');
+
+      const packageUsage = await lockWorkshopPackageUsage(
+        transaction,
+        record.packageRecordId,
+        lookup.packageType === 'mod' ? [record.actor.profileId] : [],
+      );
+      if (!packageUsage) return failure('PROFILE_USAGE_NOT_FOUND');
+      const usage = lookup.packageType === 'mod'
+        ? packageUsage.get(record.actor.profileId)
+        : undefined;
+      if (lookup.packageType === 'mod' && !usage) return failure('PROFILE_USAGE_NOT_FOUND');
 
       const mutableDrafts = await transaction
         .select({ payloadBytes: workshopAuthoringDrafts.payloadBytes })

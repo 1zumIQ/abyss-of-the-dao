@@ -1,6 +1,11 @@
-import type { WorkshopDatabaseExecutor } from '@/platform/database/server';
+import type {
+  WorkshopDatabase,
+  WorkshopDatabaseExecutor,
+} from '@/platform/database/server';
+import * as workshopSchema from '@/platform/database/schema';
 import {
   workshopPackages,
+  workshopProfileUsage,
   workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
@@ -9,6 +14,7 @@ import {
 } from '#test/pglite-database';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
 
 import {
   readWorkshopIdentityKeyConfig,
@@ -84,13 +90,28 @@ async function tableCount(table: string): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
-function identityService(generatedIds: readonly string[] = [profileId]) {
+function identityService(
+  generatedIds: readonly string[] = [profileId],
+  databaseExecutor: WorkshopDatabaseExecutor = execute,
+) {
   const iterator = generatedIds[Symbol.iterator]();
   return createWorkshopIdentityService(
-    createDrizzleProfilePersistence(execute),
+    createDrizzleProfilePersistence(databaseExecutor),
     () => iterator.next().value ?? profileId,
     () => observedAt,
   );
+}
+
+function createQueryLoggingExecutor(queries: string[]): WorkshopDatabaseExecutor {
+  const database = drizzle(testDatabase.database, {
+    schema: workshopSchema,
+    logger: {
+      logQuery(query) {
+        queries.push(query);
+      },
+    },
+  });
+  return (operation) => operation(database as unknown as WorkshopDatabase);
 }
 
 describe('Drizzle Workshop profile persistence', () => {
@@ -250,6 +271,71 @@ describe('Drizzle Workshop profile persistence', () => {
     });
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+  });
+
+  it('leaves the usage lock to the business package boundary', async () => {
+    const queries: string[] = [];
+    const service = identityService([profileId], createQueryLoggingExecutor(queries));
+    await service.withMutationActor(session, config, async (actor, transaction) => {
+      const identityUsageQueries = queries.filter((query) => (
+        /from "workshop_profile_usage"/iu.test(query)
+      ));
+      expect(identityUsageQueries).toHaveLength(1);
+      expect(identityUsageQueries[0]).not.toMatch(/for update/iu);
+
+      await transaction.insert(workshopPackages).values({
+        packageRecordId,
+        type: 'mod',
+        slug: 'snow',
+        ownerProfileId: actor.profileId,
+        publisherId: actor.publisherId,
+        createdByProfileId: actor.profileId,
+      });
+      await transaction
+        .select({ profileId: workshopProfileUsage.profileId })
+        .from(workshopProfileUsage)
+        .where(eq(workshopProfileUsage.profileId, actor.profileId))
+        .for('update');
+      return commitWorkshopProfileMutation(undefined);
+    });
+
+    const packageBoundaryIndex = queries.findIndex((query) => (
+      /insert into "workshop_packages"/iu.test(query)
+    ));
+    const domainUsageLockIndex = queries.findIndex((query) => (
+      /from "workshop_profile_usage"/iu.test(query) && /for update/iu.test(query)
+    ));
+    expect(packageBoundaryIndex).toBeGreaterThanOrEqual(0);
+    expect(domainUsageLockIndex).toBeGreaterThan(packageBoundaryIndex);
+  });
+
+  it('still rejects an existing profile whose usage invariant is missing', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'snow', 'Snow'
+      );
+    `);
+    let mutationCalled = false;
+
+    await expect(identityService().withMutationActor(
+      session,
+      config,
+      async () => {
+        mutationCalled = true;
+        return commitWorkshopProfileMutation(undefined);
+      },
+    )).rejects.toMatchObject({ code: 'PROFILE_USAGE_MISSING' });
+    expect(mutationCalled).toBe(false);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
   });
 
   it('rolls back first-write identity rows when the business mutation fails', async () => {
