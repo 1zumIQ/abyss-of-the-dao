@@ -20,6 +20,7 @@ const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abf';
+const entryRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 
 function environment(): Readonly<Record<string, string>> {
   return {
@@ -71,15 +72,20 @@ async function createRequest(cookieName = 'daoyuan-session-development') {
 
 function createRequestService() {
   const profileIds = [profileId][Symbol.iterator]();
-  const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
+  const authoringIds = [
+    packageRecordId,
+    workItemId,
+    draftId,
+    entryRecordId,
+  ][Symbol.iterator]();
   const identity = createWorkshopIdentityService(
     createDrizzleProfilePersistence(testDatabase.execute),
-    () => profileIds.next().value!,
+    () => profileIds.next().value ?? profileId,
     () => new Date('2026-07-18T08:00:00.000Z'),
   );
   const authoring = createWorkshopAuthoringService(
     createDrizzleAuthoringPersistence(),
-    () => authoringIds.next().value!,
+    () => authoringIds.next().value ?? entryRecordId,
   );
   return createWorkshopAuthoringRequestService(
     createWorkshopRequestIdentity(identity),
@@ -127,5 +133,40 @@ describe('authenticated Workshop authoring transaction composition', () => {
 
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
     await expect(tableCount('workshop_packages')).resolves.toBe(0);
+  });
+
+  it('persists a server-generated entry identity with the Draft CAS', async () => {
+    const authoring = createRequestService();
+    const request = await createRequest();
+    await authoring.createMod(
+      request,
+      { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+      environment(),
+    );
+
+    const created = await authoring.createEntry(request, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        type: 'worldbook',
+        label: 'Lore',
+      },
+    }, environment());
+    expect(created).toMatchObject({
+      entryId: `entry_${entryRecordId}`,
+      revision: 1,
+    });
+    await expect(tableCount('workshop_package_entry_identities')).resolves.toBe(1);
+    const result = await testDatabase.database.query<{
+      revision: bigint;
+      worldbook_order: unknown;
+    }>(`
+      select revision, content_envelope -> 'data' -> 'ordering' -> 'worldbookOrder'
+        as worldbook_order
+      from workshop_authoring_drafts where draft_id = $1
+    `, [draftId], { rowMode: 'object' });
+    expect(Number(result.rows[0]?.revision)).toBe(1);
+    expect(result.rows[0]?.worldbook_order).toEqual([`entry_${entryRecordId}`]);
   });
 });

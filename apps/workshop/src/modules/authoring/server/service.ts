@@ -2,17 +2,35 @@ import 'server-only';
 
 import {
   createBlankAuthoringDraft,
+  convertDraftEntry,
+  convertDraftEntryCommandSchemaV1,
+  createDraftEntry,
+  createDraftEntryCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
+  createPortraitVariant,
+  createPortraitVariantCommandSchemaV1,
+  createdDraftEntrySchemaV1,
+  createdPortraitVariantSchemaV1,
+  deleteDraftEntry,
+  deleteDraftEntryCommandSchemaV1,
+  deletePortraitVariant,
+  deletePortraitVariantCommandSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   getAuthoringDraftCommandSchemaV1,
   listAuthoringPackagesCommandSchemaV1,
+  reorderDraftEntries,
+  reorderDraftEntriesCommandSchemaV1,
   saveAuthoringDraftCommandSchemaV1,
+  updateDraftEntry,
+  updateDraftEntryCommandSchemaV1,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
   WorkshopAuthoringError,
   type AuthoringPackageListItem,
+  type CreatedDraftEntry,
   type CreatedPackageDraft,
+  type CreatedPortraitVariant,
   type DeletedUnpublishedPackage,
   type LoadedAuthoringDraft,
   type SavedAuthoringDraft,
@@ -22,7 +40,7 @@ import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import { v7 as uuidV7 } from 'uuid';
+import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 import type {
@@ -38,6 +56,11 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
   DRAFT_DATA_INVALID: 'The persisted Workshop draft is invalid',
   SERVER_OWNED_DRAFT_FIELD_CHANGED: 'A server-owned Workshop draft field was changed',
+  ENTRY_NOT_FOUND: 'The requested Workshop entry does not exist',
+  ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity was changed',
+  ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
+  ENTRY_ORDER_INVALID: 'Workshop entry ordering is not a complete type-safe permutation',
+  PORTRAIT_VARIANT_NOT_FOUND: 'The requested portrait variant does not exist',
   MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher mutable draft quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
@@ -76,6 +99,41 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<SavedAuthoringDraft>;
+  createEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedDraftEntry>;
+  updateEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  convertEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  deleteEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  reorderEntries: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  createPortraitVariant: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedPortraitVariant>;
+  deletePortraitVariant: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
   deleteUnpublishedPackage: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -86,7 +144,13 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
 export function createWorkshopAuthoringService<Transaction>(
   persistence: WorkshopAuthoringPersistence<Transaction>,
   generateId: WorkshopIdGenerator = uuidV7,
+  generateRegexId: WorkshopIdGenerator = uuidV4,
 ): WorkshopAuthoringService<Transaction> {
+  const identities = Object.freeze({
+    entryId: () => `entry_${generateId()}`,
+    regexId: generateRegexId,
+    variantId: () => `variant_${generateId()}`,
+  });
   async function createPackageDraft(
     type: 'dlc' | 'mod',
     actor: WorkshopActor,
@@ -138,6 +202,136 @@ export function createWorkshopAuthoringService<Transaction>(
         draft: command.data.draft,
         encodedDraft: encodeAuthoringDraftForStorage(command.data.draft),
       }));
+    },
+
+    async createEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = createDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => {
+          const created = createDraftEntry(currentDraft, command.data, identities);
+          return {
+            draft: created.draft,
+            identityDelta: { createdEntryIds: [created.entryId], deletedEntryIds: [] },
+            result: { entryId: created.entryId },
+          };
+        },
+      }));
+      return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+    },
+
+    async updateEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = updateDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async convertEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = convertDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async deleteEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: deleteDraftEntry(currentDraft, command.data.entryId),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [command.data.entryId] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async reorderEntries(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = reorderDraftEntriesCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: reorderDraftEntries(currentDraft, command.data),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async createPortraitVariant(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = createPortraitVariantCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => {
+          const created = createPortraitVariant(
+            currentDraft,
+            command.data.entryId,
+            command.data.label,
+            identities,
+          );
+          return {
+            draft: created.draft,
+            identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+            result: { entryId: command.data.entryId, variantId: created.variantId },
+          };
+        },
+      }));
+      return createdPortraitVariantSchemaV1.parse({
+        ...mutation.savedDraft,
+        ...mutation.result,
+      });
+    },
+
+    async deletePortraitVariant(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deletePortraitVariantCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: deletePortraitVariant(
+            currentDraft,
+            command.data.entryId,
+            command.data.variantId,
+          ),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
     },
 
     async deleteUnpublishedPackage(actor, transaction, rawCommand) {

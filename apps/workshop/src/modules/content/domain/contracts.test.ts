@@ -236,6 +236,33 @@ describe('authoring draft codec', () => {
     };
     expect(authoringDraftDataSchemaV1.safeParse(draft).success).toBe(true);
   });
+
+  it('requires exact content ordering and resolvable stable references', () => {
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...createDraft(),
+      ordering: { ...createDraft().ordering, worldbookOrder: [] },
+    }).success).toBe(false);
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...createDraft(),
+      ordering: { ...createDraft().ordering, worldbookOrder: [entryId, entryId] },
+    }).success).toBe(false);
+
+    const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
+    const blobId = `sha256:${'d'.repeat(64)}`;
+    const asset = {
+      label: 'Snow',
+      path: 'assets/snow.webp',
+      blobId,
+      source: { kind: 'draft_private' as const, privateObjectId: runId, blobId },
+    };
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...createDraft(),
+      assets: {
+        [assetId]: asset,
+        'asset_01890d57-02d8-7cc1-98a1-123456789abd': asset,
+      },
+    }).success).toBe(false);
+  });
 });
 
 describe('Dymod V1 manifest contracts', () => {

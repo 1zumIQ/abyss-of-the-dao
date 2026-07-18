@@ -3,7 +3,9 @@ import 'server-only';
 import {
   WorkshopAuthoringError,
   type AuthoringPackageListItem,
+  type CreatedDraftEntry,
   type CreatedPackageDraft,
+  type CreatedPortraitVariant,
   type DeletedUnpublishedPackage,
   type LoadedAuthoringDraft,
   type SavedAuthoringDraft,
@@ -44,6 +46,41 @@ export type WorkshopAuthoringRequestService = Readonly<{
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<readonly AuthoringPackageListItem[]>;
   saveDraft: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  createEntry: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<CreatedDraftEntry>;
+  updateEntry: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  convertEntry: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  deleteEntry: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  reorderEntries: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  createPortraitVariant: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<CreatedPortraitVariant>;
+  deletePortraitVariant: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
@@ -127,6 +164,63 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       environment,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await authoring.saveDraft(actor, transaction, command),
+      ),
+    ),
+    createEntry: (request, command, environment) => withMutation<CreatedDraftEntry>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.createEntry(actor, transaction, command),
+      ),
+    ),
+    updateEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.updateEntry(actor, transaction, command),
+      ),
+    ),
+    convertEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.convertEntry(actor, transaction, command),
+      ),
+    ),
+    deleteEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.deleteEntry(actor, transaction, command),
+      ),
+    ),
+    reorderEntries: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.reorderEntries(actor, transaction, command),
+      ),
+    ),
+    createPortraitVariant: (
+      request,
+      command,
+      environment,
+    ) => withMutation<CreatedPortraitVariant>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.createPortraitVariant(actor, transaction, command),
+      ),
+    ),
+    deletePortraitVariant: (
+      request,
+      command,
+      environment,
+    ) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.deletePortraitVariant(actor, transaction, command),
       ),
     ),
     deleteUnpublishedPackage: (
