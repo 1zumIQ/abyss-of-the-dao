@@ -66,6 +66,15 @@ describe('environment examples', () => {
     const scripts = readEnvExample('apps/scripts/.env.example');
 
     expect(workshop.get('PUBLIC_SITE_ORIGIN')).toBe('http://127.0.0.1:3000');
+    expect(workshop.get('VERCEL_ENV')).toBe('development');
+    for (const key of [
+      'STORAGE_PREVIEW_DATABASE_URL',
+      'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED',
+      'STORAGE_PROD_DATABASE_URL',
+      'STORAGE_PROD_DATABASE_URL_UNPOOLED',
+    ]) {
+      expect(workshop.get(key)).toBe('');
+    }
     expect(scripts.get('NEXT_PUBLIC_SITE_URL')).toBe('http://127.0.0.1:3000');
     expect(scripts.get('NEXT_PUBLIC_CANONICAL_ORIGIN')).toBe('http://127.0.0.1:3000');
     expect(scripts.get('NEXT_PUBLIC_SCRIPT_APP_ORIGIN')).toBe('http://127.0.0.1:3000');

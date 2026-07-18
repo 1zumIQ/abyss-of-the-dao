@@ -1,0 +1,112 @@
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+import { workshopPackageType } from './enums';
+import { workshopPublisherProfiles } from './profiles';
+import { uuidV7Check } from './shared';
+
+export const workshopPackages = pgTable('workshop_packages', {
+  packageRecordId: uuid('package_record_id').primaryKey(),
+  type: workshopPackageType('type').notNull(),
+  slug: text('slug').notNull(),
+  ownerProfileId: uuid('owner_profile_id'),
+  publisherId: text('publisher_id'),
+  packageId: text('package_id').generatedAlwaysAs(sql`
+    case
+      when "type" = 'dlc' then 'dlc:daoyuan.' || "slug"
+      else 'mod:' || "publisher_id" || '.' || "slug"
+    end
+  `),
+  createdByProfileId: uuid('created_by_profile_id').notNull().references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  firstPublishedAt: timestamp('first_published_at', { withTimezone: true, mode: 'date' }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
+  deletedByProfileId: uuid('deleted_by_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  check('workshop_packages_package_record_id_v7', uuidV7Check(table.packageRecordId)),
+  check(
+    'workshop_packages_slug_format',
+    sql`${table.slug} ~ '^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$'`,
+  ),
+  check(
+    'workshop_packages_owner_shape',
+    sql`(
+      ${table.type} = 'mod'
+      and ${table.ownerProfileId} is not null
+      and ${table.publisherId} is not null
+      and ${table.createdByProfileId} = ${table.ownerProfileId}
+    ) or (
+      ${table.type} = 'dlc'
+      and ${table.ownerProfileId} is null
+      and ${table.publisherId} is null
+    )`,
+  ),
+  check(
+    'workshop_packages_soft_delete_pair',
+    sql`(${table.deletedAt} is null) = (${table.deletedByProfileId} is null)`,
+  ),
+  check(
+    'workshop_packages_delete_requires_release',
+    sql`${table.deletedAt} is null or ${table.firstPublishedAt} is not null`,
+  ),
+  foreignKey({
+    name: 'workshop_packages_mod_owner_publisher_fk',
+    columns: [table.ownerProfileId, table.publisherId],
+    foreignColumns: [
+      workshopPublisherProfiles.profileId,
+      workshopPublisherProfiles.publisherId,
+    ],
+  }).onDelete('restrict'),
+  uniqueIndex('workshop_packages_package_id_unique').on(table.packageId),
+  uniqueIndex('workshop_packages_mod_owner_slug_unique')
+    .on(table.ownerProfileId, table.slug)
+    .where(sql`${table.type} = 'mod'`),
+  uniqueIndex('workshop_packages_dlc_slug_unique')
+    .on(table.slug)
+    .where(sql`${table.type} = 'dlc'`),
+  index('workshop_packages_public_catalog_idx')
+    .on(table.type, table.firstPublishedAt)
+    .where(sql`${table.deletedAt} is null and ${table.firstPublishedAt} is not null`),
+]);
+
+export const workshopPackageEntryIdentities = pgTable('workshop_package_entry_identities', {
+  entryId: uuid('entry_id').primaryKey(),
+  packageRecordId: uuid('package_record_id').notNull().references(
+    () => workshopPackages.packageRecordId,
+    { onDelete: 'cascade' },
+  ),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  check('workshop_package_entry_identities_entry_id_v7', uuidV7Check(table.entryId)),
+  uniqueIndex('workshop_package_entry_identities_package_entry_unique')
+    .on(table.packageRecordId, table.entryId),
+]);
+
+export const workshopPackageAssetIdentities = pgTable('workshop_package_asset_identities', {
+  assetId: uuid('asset_id').primaryKey(),
+  packageRecordId: uuid('package_record_id').notNull().references(
+    () => workshopPackages.packageRecordId,
+    { onDelete: 'cascade' },
+  ),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  check('workshop_package_asset_identities_asset_id_v7', uuidV7Check(table.assetId)),
+  uniqueIndex('workshop_package_asset_identities_package_asset_unique')
+    .on(table.packageRecordId, table.assetId),
+]);

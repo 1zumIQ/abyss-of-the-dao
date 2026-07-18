@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1784350615945,
+      "tag": "20260718045655_workshop_database_foundation",
+      "breakpoints": true
+    }
+  ]
+}

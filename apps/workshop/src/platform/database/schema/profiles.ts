@@ -1,0 +1,130 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+import { workshopProfileStatus, workshopRole, workshopRoleGrantSource } from './enums';
+import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
+
+export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', {
+  profileId: uuid('profile_id').primaryKey(),
+  discordSubjectKey: text('discord_subject_key').notNull(),
+  publisherId: text('publisher_id').notNull(),
+  lastKnownUsername: text('last_known_username').notNull(),
+  lastKnownDisplayName: text('last_known_display_name').notNull(),
+  lastKnownAvatarHash: text('last_known_avatar_hash'),
+  status: workshopProfileStatus('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  check('workshop_publisher_profiles_profile_id_v7', uuidV7Check(table.profileId)),
+  check(
+    'workshop_publisher_profiles_discord_subject_key_format',
+    sql`${table.discordSubjectKey} ~ '^dsk_v[1-9][0-9]*_[0-9a-f]{64}$'`,
+  ),
+  check(
+    'workshop_publisher_profiles_publisher_id_format',
+    sql`${table.publisherId} ~ '^pub_v[1-9][0-9]*_[0-9a-f]{32}$'`,
+  ),
+  unique('workshop_publisher_profiles_discord_subject_key_unique')
+    .on(table.discordSubjectKey),
+  unique('workshop_publisher_profiles_publisher_id_unique').on(table.publisherId),
+  unique('workshop_publisher_profiles_profile_publisher_unique')
+    .on(table.profileId, table.publisherId),
+  index('workshop_publisher_profiles_status_idx').on(table.status),
+]);
+
+export const workshopProfileUsage = pgTable('workshop_profile_usage', {
+  profileId: uuid('profile_id').primaryKey().references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'cascade' },
+  ),
+  mutableDraftBytes: bigint('mutable_draft_bytes', { mode: 'number' }).notNull().default(0),
+  privateBlobBytes: bigint('private_blob_bytes', { mode: 'number' }).notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  check(
+    'workshop_profile_usage_mutable_draft_bytes_range',
+    sql`${table.mutableDraftBytes} between 0 and 8388608`,
+  ),
+  check(
+    'workshop_profile_usage_private_blob_bytes_range',
+    sql`${table.privateBlobBytes} between 0 and 134217728`,
+  ),
+]);
+
+export const workshopRoleGrants = pgTable('workshop_role_grants', {
+  roleGrantId: uuid('role_grant_id').primaryKey(),
+  profileId: uuid('profile_id').notNull().references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  role: workshopRole('role').notNull(),
+  grantSource: workshopRoleGrantSource('grant_source').notNull(),
+  grantedAt: timestamp('granted_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  grantedByProfileId: uuid('granted_by_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+  revokedByProfileId: uuid('revoked_by_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+}, (table) => [
+  check('workshop_role_grants_role_grant_id_v7', uuidV7Check(table.roleGrantId)),
+  check(
+    'workshop_role_grants_source_actor',
+    sql`(
+      ${table.grantSource} = 'bootstrap'
+      and ${table.role} = 'admin'
+      and ${table.grantedByProfileId} is null
+    ) or (
+      ${table.grantSource} = 'admin'
+      and ${table.grantedByProfileId} is not null
+    )`,
+  ),
+  check(
+    'workshop_role_grants_revocation_pair',
+    sql`(${table.revokedAt} is null) = (${table.revokedByProfileId} is null)`,
+  ),
+  uniqueIndex('workshop_role_grants_active_profile_role_unique')
+    .on(table.profileId, table.role)
+    .where(sql`${table.revokedAt} is null`),
+  index('workshop_role_grants_active_role_idx')
+    .on(table.role, table.profileId)
+    .where(sql`${table.revokedAt} is null`),
+]);
+
+export const workshopSecurityAuditEvents = pgTable('workshop_security_audit_events', {
+  eventId: uuid('event_id').primaryKey(),
+  eventType: text('event_type').notNull(),
+  actorProfileId: uuid('actor_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  subjectProfileId: uuid('subject_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  detailsEnvelope: jsonb('details_envelope').notNull().$type<unknown>(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  check('workshop_security_audit_events_event_id_v7', uuidV7Check(table.eventId)),
+  check(
+    'workshop_security_audit_events_details_envelope',
+    versionedObjectEnvelopeCheck(table.detailsEnvelope),
+  ),
+  index('workshop_security_audit_events_subject_time_idx')
+    .on(table.subjectProfileId, table.occurredAt),
+]);

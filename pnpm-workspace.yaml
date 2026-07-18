@@ -5,6 +5,8 @@ packages:
 
 catalog:
   '@dagrejs/graphlib': ^4.0.1
+  '@electric-sql/pglite': ^0.5.4
+  '@neondatabase/serverless': ^1.1.0
   canonicalize: ^2.1.0
   '@eslint/compat': ^2.1.0
   '@eslint/eslintrc': ^3.3.5
@@ -23,6 +25,7 @@ catalog:
   '@types/react': ^19.0.1
   '@types/react-dom': ^19.0.2
   '@types/semver': ^7.7.1
+  '@types/ws': ^8.18.1
   '@typescript-eslint/eslint-plugin': ^8.61.0
   '@typescript-eslint/parser': ^8.61.0
   '@upstash/redis': ^1.38.0
@@ -33,6 +36,8 @@ catalog:
   class-variance-authority: ^0.7.1
   cli-progress: ^3.12.0
   clsx: ^2.1.1
+  drizzle-kit: ^0.31.10
+  drizzle-orm: ^0.45.2
   esbuild: ^0.28.0
   eslint: ^9.39.5
   eslint-config-next: ^16.2.9
@@ -72,6 +77,8 @@ catalog:
   vercel: ^56.2.1
   wrangler: ^4.100.0
   yaml: ^2.9.0
+  uuid: ^14.0.1
+  ws: ^8.21.1
   zod: ^4.4.3
 
 allowBuilds:

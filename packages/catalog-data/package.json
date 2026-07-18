@@ -30,7 +30,6 @@
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/schema": "workspace:*",
-    "canonicalize": "catalog:",
     "cli-progress": "catalog:",
     "image-size": "catalog:",
     "picocolors": "catalog:",

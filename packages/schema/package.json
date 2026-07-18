@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./canonical-json": "./src/canonical-json.ts",
     "./text": "./src/text.ts",
     "./versioned-envelope": "./src/versioned-envelope.ts"
   },
@@ -13,6 +14,7 @@
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
   },
   "dependencies": {
+    "canonicalize": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
