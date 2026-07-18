@@ -1,0 +1,121 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { rewriteMarkdownResourceReferences } from './markdown';
+
+const renameSnow = (source: string) => rewriteMarkdownResourceReferences({
+  source,
+  sourcePath: 'README.md',
+  fromPath: 'assets/snow.webp',
+  toPath: 'assets/portraits/snow.webp',
+});
+
+describe('Markdown resource references', () => {
+  it('rewrites inline links and images relative to the Markdown file', () => {
+    const result = renameSnow([
+      '# Character',
+      '',
+      '[portrait](./assets/snow.webp)',
+      '',
+      '![snow](assets/snow.webp "Portrait")',
+    ].join('\n'));
+
+    expect(result.changed).toBe(true);
+    expect(result.source).toContain('[portrait](./assets/portraits/snow.webp)');
+    expect(result.source).toContain('![snow](./assets/portraits/snow.webp "Portrait")');
+  });
+
+  it('rewrites only definitions reached by link or image reference nodes', () => {
+    const result = renameSnow([
+      '[portrait][hero]',
+      '![portrait][]',
+      '',
+      '[hero]: ./assets/snow.webp "Main"',
+      '[portrait]: assets/snow.webp',
+      '[unused]: ./assets/snow.webp',
+    ].join('\n'));
+
+    expect(result.changed).toBe(true);
+    expect(result.source).toContain('[hero]: ./assets/portraits/snow.webp "Main"');
+    expect(result.source).toContain('[portrait]: ./assets/portraits/snow.webp');
+    expect(result.source).toContain('[unused]: ./assets/snow.webp');
+  });
+
+  it('handles GFM table links and case-insensitive duplicate definitions deterministically', () => {
+    const result = renameSnow([
+      '| asset | preview |',
+      '| --- | --- |',
+      '| snow | [portrait][HERO] |',
+      '',
+      '[hero]: ./assets/snow.webp "First"',
+      '[HERO]: ./assets/snow.webp "Duplicate"',
+    ].join('\n'));
+
+    expect(result.changed).toBe(true);
+    expect(result.source).toContain('| snow  | [portrait][HERO] |');
+    expect(result.source).toContain('[hero]: ./assets/portraits/snow.webp "First"');
+    expect(result.source).toContain('[HERO]: ./assets/snow.webp "Duplicate"');
+    expect(renameSnow(result.source)).toEqual({ source: result.source, changed: false });
+  });
+
+  it('clears matching destinations without deleting surrounding Markdown', () => {
+    const result = rewriteMarkdownResourceReferences({
+      source: 'Before [portrait](./assets/snow.webp) after\n\n![snow][hero]\n\n[hero]: ./assets/snow.webp',
+      sourcePath: 'README.md',
+      fromPath: 'assets/snow.webp',
+      toPath: null,
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.source).toContain('Before [portrait]() after');
+    expect(result.source).toContain('![snow][hero]');
+    expect(result.source).toMatch(/\[hero\]: (?:<>|$)/m);
+  });
+
+  it('leaves code, raw HTML, plain text, external URLs, and unsafe references unchanged', () => {
+    const source = [
+      '`![inline](./assets/snow.webp)`',
+      '',
+      '```md',
+      '![fenced](./assets/snow.webp)',
+      '```',
+      '',
+      '<img src="./assets/snow.webp">',
+      '',
+      './assets/snow.webp',
+      '',
+      '![external](https://cdn.example/snow.webp)',
+      '',
+      '![query](./assets/snow.webp?v=1)',
+    ].join('\n');
+
+    const result = renameSnow(source);
+
+    expect(result).toEqual({ source, changed: false });
+  });
+
+  it('preserves code and raw HTML content while rewriting another AST destination', () => {
+    const result = renameSnow([
+      '![real](./assets/snow.webp)',
+      '',
+      '`![inline](./assets/snow.webp)`',
+      '',
+      '```md',
+      '![fenced](./assets/snow.webp)',
+      '```',
+      '',
+      '<img src="./assets/snow.webp">',
+    ].join('\n'));
+
+    expect(result.changed).toBe(true);
+    expect(result.source).toContain('![real](./assets/portraits/snow.webp)');
+    expect(result.source).toContain('`![inline](./assets/snow.webp)`');
+    expect(result.source).toContain('![fenced](./assets/snow.webp)');
+    expect(result.source).toContain('<img src="./assets/snow.webp">');
+  });
+
+  it('does not serialize the document when no destination matches', () => {
+    const source = '* intentionally noncanonical formatting\n';
+    const result = renameSnow(source);
+    expect(result).toEqual({ source, changed: false });
+  });
+});

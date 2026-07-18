@@ -32,10 +32,12 @@ export type {
   GetAuthoringDraftRecord,
   ListAuthoringPackagesRecord,
   MutateAuthoringDraftRecord,
+  MutateDraftAssetRecord,
   MutatedAuthoringDraft,
   PersistenceFailure,
   PersistenceResult,
   PersistenceSuccess,
+  PreparedDraftAssetReferenceRewrite,
   SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from './persistence';

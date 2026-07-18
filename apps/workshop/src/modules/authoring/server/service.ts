@@ -11,15 +11,19 @@ import {
   createPortraitVariantCommandSchemaV1,
   createdDraftEntrySchemaV1,
   createdPortraitVariantSchemaV1,
+  deleteDraftAssetCommandSchemaV1,
   deleteDraftEntry,
   deleteDraftEntryCommandSchemaV1,
   deletePortraitVariant,
   deletePortraitVariantCommandSchemaV1,
+  deletedDraftAssetSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   getAuthoringDraftCommandSchemaV1,
   listAuthoringPackagesCommandSchemaV1,
   reorderDraftEntries,
   reorderDraftEntriesCommandSchemaV1,
+  renameDraftAssetCommandSchemaV1,
+  renamedDraftAssetSchemaV1,
   saveAuthoringDraftCommandSchemaV1,
   updateDraftEntry,
   updateDraftEntryCommandSchemaV1,
@@ -31,8 +35,10 @@ import {
   type CreatedDraftEntry,
   type CreatedPackageDraft,
   type CreatedPortraitVariant,
+  type DeletedDraftAsset,
   type DeletedUnpublishedPackage,
   type LoadedAuthoringDraft,
+  type RenamedDraftAsset,
   type SavedAuthoringDraft,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
@@ -44,6 +50,7 @@ import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 import type {
+  PreparedDraftAssetReferenceRewrite,
   PersistenceResult,
   WorkshopAuthoringPersistence,
 } from './persistence';
@@ -61,6 +68,9 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
   ENTRY_ORDER_INVALID: 'Workshop entry ordering is not a complete type-safe permutation',
   PORTRAIT_VARIANT_NOT_FOUND: 'The requested portrait variant does not exist',
+  ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
+  ASSET_PATH_CONFLICT: 'The requested Workshop asset path is already in use',
+  ASSET_REFERENCE_PARSE_FAILED: 'The Workshop asset references could not be parsed safely',
   MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher mutable draft quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
@@ -134,6 +144,18 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<SavedAuthoringDraft>;
+  renameAsset: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+    references: PreparedDraftAssetReferenceRewrite,
+  ) => Promise<RenamedDraftAsset>;
+  deleteAsset: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+    references: PreparedDraftAssetReferenceRewrite,
+  ) => Promise<DeletedDraftAsset>;
   deleteUnpublishedPackage: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -331,6 +353,34 @@ export function createWorkshopAuthoringService<Transaction>(
         }),
       }));
       return mutation.savedDraft;
+    },
+
+    async renameAsset(actor, transaction, rawCommand, references) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = renameDraftAssetCommandSchemaV1.parse(rawCommand);
+      const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+        expectedRevision: command.data.expectedRevision,
+        references,
+        operation: { kind: 'rename', path: command.data.path },
+      }));
+      return renamedDraftAssetSchemaV1.parse(result);
+    },
+
+    async deleteAsset(actor, transaction, rawCommand, references) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteDraftAssetCommandSchemaV1.parse(rawCommand);
+      const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+        expectedRevision: command.data.expectedRevision,
+        references,
+        operation: { kind: 'delete' },
+      }));
+      return deletedDraftAssetSchemaV1.parse(result);
     },
 
     async deleteUnpublishedPackage(actor, transaction, rawCommand) {

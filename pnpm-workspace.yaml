@@ -49,6 +49,7 @@ catalog:
   jest-environment-jsdom: ^30.4.1
   jose: ^6.2.3
   lucide-react: ^0.492.0
+  mdast-util-definitions: ^6.0.0
   next: ^16.2.9
   node-addon-api: ^8.5.0
   node-gyp: ^11.5.0
@@ -56,11 +57,13 @@ catalog:
   p-map: ^7.0.5
   picocolors: ^1.1.1
   postcss: 8.5.15
+  postcss-value-parser: ^4.2.0
   radix-ui: ^1.5.0
   react: ^19.0.0
   react-dom: ^19.0.0
   react-markdown: ^10.1.0
   remark-breaks: ^4.0.0
+  remark-gfm: ^4.0.1
   remark-parse: ^11.0.0
   remark-stringify: ^11.0.0
   sharp: 0.34.5
