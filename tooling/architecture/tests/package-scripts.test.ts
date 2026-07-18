@@ -52,6 +52,15 @@ describe('monorepo package scripts', () => {
     expect(packageJson.scripts?.['validate:catalog-versions']).toContain('@daoyuan/catalog-data');
   });
 
+  it('fails Catalog builds closed when published CardManifest projections are stale', () => {
+    expect(catalogDataPackageJson.scripts?.['validate:workshop-card-manifests']).toContain(
+      'generate-published-manifests.ts --check',
+    );
+    expect(catalogDataPackageJson.scripts?.['build:data']).toContain(
+      'pnpm validate:workshop-card-manifests &&',
+    );
+  });
+
   it('exposes all-zone and zone-specific local development commands', () => {
     expect(packageJson.scripts?.dev).toContain('turbo run dev:vercel');
     expect(packageJson.scripts?.['dev:wiki']).toContain('@daoyuan/wiki dev:vercel');
