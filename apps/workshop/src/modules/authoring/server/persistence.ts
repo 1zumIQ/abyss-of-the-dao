@@ -52,6 +52,30 @@ export type SaveAuthoringDraftRecord = Readonly<{
   encodedDraft: EncodedAuthoringDraft;
 }>;
 
+export type AuthoringDraftIdentityDelta = Readonly<{
+  createdEntryIds: readonly string[];
+  deletedEntryIds: readonly string[];
+}>;
+
+export type AuthoringDraftMutation<Result> = Readonly<{
+  draft: AuthoringDraftDataV1;
+  identityDelta: AuthoringDraftIdentityDelta;
+  result: Result;
+}>;
+
+export type MutateAuthoringDraftRecord<Result> = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  expectedRevision: number;
+  /** Runs synchronously against a detached Draft after ownership, locks and revision checks. */
+  reduce: (currentDraft: AuthoringDraftDataV1) => AuthoringDraftMutation<Result>;
+}>;
+
+export type MutatedAuthoringDraft<Result> = Readonly<{
+  savedDraft: SavedAuthoringDraft;
+  result: Result;
+}>;
+
 export type DeleteUnpublishedPackageRecord = Readonly<{
   actor: WorkshopActor;
   packageRecordId: string;
@@ -74,6 +98,10 @@ export interface WorkshopAuthoringPersistence<Transaction> {
     transaction: Transaction,
     record: SaveAuthoringDraftRecord,
   ): Promise<PersistenceResult<SavedAuthoringDraft>>;
+  mutateDraft<Result>(
+    transaction: Transaction,
+    record: MutateAuthoringDraftRecord<Result>,
+  ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>>;
   deleteUnpublishedPackage(
     transaction: Transaction,
     record: DeleteUnpublishedPackageRecord,

@@ -1,6 +1,9 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain';
+import {
+  createBlankAuthoringDraft,
+  WorkshopAuthoringError,
+} from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
 import type { WorkshopAuthoringPersistence } from './persistence';
@@ -60,6 +63,21 @@ function persistenceWith(
         },
       }),
     ),
+    async mutateDraft(_transaction, record) {
+      const mutation = record.reduce(createBlankAuthoringDraft('Snow'));
+      return {
+        ok: true as const,
+        value: {
+          savedDraft: {
+            draftId: record.draftId,
+            revision: record.expectedRevision + 1,
+            changed: true,
+            payloadBytes: 512,
+          },
+          result: mutation.result,
+        },
+      };
+    },
     deleteUnpublishedPackage: jest.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
     >(async (_transaction, record) => ({
@@ -167,5 +185,23 @@ describe('Workshop authoring service', () => {
       },
     })).rejects.toBeDefined();
     expect(persistence.createPackageDraft).not.toHaveBeenCalled();
+  });
+
+  it('creates platform entry identity inside the trusted Draft mutation', async () => {
+    const persistence = persistenceWith();
+    const service = createWorkshopAuthoringService(persistence, () => ids[0]);
+
+    await expect(service.createEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 0,
+        type: 'worldbook',
+        label: 'Lore',
+      },
+    })).resolves.toMatchObject({
+      entryId: `entry_${ids[0]}`,
+      revision: 1,
+    });
   });
 });
