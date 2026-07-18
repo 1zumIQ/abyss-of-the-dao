@@ -11,7 +11,10 @@ import {
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import * as workshopSchema from '@/platform/database/schema';
+import type { WorkshopDatabase } from '@/platform/database/server';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { drizzle } from 'drizzle-orm/pglite';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
@@ -20,7 +23,10 @@ import {
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
-import type { MutateAuthoringDraftRecord } from './persistence';
+import type {
+  MutateAuthoringDraftRecord,
+  MutateDraftAssetRecord,
+} from './persistence';
 import {
   createWorkshopAuthoringService,
   type WorkshopAuthoringService,
@@ -38,6 +44,12 @@ const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac3';
 const otherEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac4';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac5';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac6';
+const privateUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ac7';
+const privateClientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac8';
+const privateLeaseId = '01890d57-02d8-7cc1-98a1-123456789ac9';
+const variantId = 'variant_01890d57-02d8-7cc1-98a1-123456789aca';
+const inheritedAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789acb';
+const inheritedReleaseId = '01890d57-02d8-7cc1-98a1-123456789acc';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -62,6 +74,8 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 let service: WorkshopAuthoringService<WorkshopDatabaseTransaction>;
 let persistence: ReturnType<typeof createDrizzleAuthoringPersistence>;
+
+type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
@@ -104,6 +118,21 @@ function inTransaction<Result>(
   return testDatabase.execute((db) => db.transaction(operation));
 }
 
+function inLoggedTransaction<Result>(
+  entries: QueryLogEntry[],
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  const loggedDatabase = drizzle(database, {
+    schema: workshopSchema,
+    logger: {
+      logQuery(query, params) {
+        entries.push({ query, params: [...params] });
+      },
+    },
+  });
+  return (loggedDatabase as unknown as WorkshopDatabase).transaction(operation);
+}
+
 async function createInitialDraft(): Promise<CreatedPackageDraft> {
   return inTransaction((transaction) => service.createMod(actor, transaction, createCommand));
 }
@@ -119,6 +148,18 @@ function mutateDraft<Result>(record: MutateAuthoringDraftRecord<Result>) {
   const mutation = persistence.mutateDraft;
   if (!mutation) throw new Error('Drizzle authoring persistence must support trusted mutations');
   return inTransaction((transaction) => mutation(transaction, record));
+}
+
+function mutateAsset(
+  record: MutateDraftAssetRecord,
+  queryLog?: QueryLogEntry[],
+) {
+  const operation = (transaction: WorkshopDatabaseTransaction) => (
+    persistence.mutateAsset(transaction, record)
+  );
+  return queryLog
+    ? inLoggedTransaction(queryLog, operation)
+    : inTransaction(operation);
 }
 
 function createRegexDraftEntry(): DraftEntryV1 {
@@ -152,6 +193,112 @@ function createDraftAsset() {
       privateObjectId,
       blobId: assetBlobId,
     },
+  };
+}
+
+function createInheritedDraftAsset() {
+  return {
+    label: 'Legacy snow',
+    path: 'assets/legacy.webp',
+    blobId: assetBlobId,
+    source: {
+      kind: 'inherited_release' as const,
+      releaseId: inheritedReleaseId,
+      assetId: inheritedAssetId,
+      blobId: assetBlobId,
+    },
+  };
+}
+
+async function seedActivePrivateAssetReference(): Promise<void> {
+  const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+    + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+  await database.exec(`
+    begin;
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = ${peakReservationBytes}
+    where profile_id = '${profileId}';
+    insert into workshop_image_upload_intents (
+      upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+      environment, state, quarantine_pathname, declared_byte_length, uploaded_byte_length,
+      reserved_bytes, uploaded_content_type, uploaded_etag, private_object_id,
+      lease_id, lease_acquired_at, lease_expires_at, attempt_count,
+      upload_token_expires_at, expires_at, raw_reconcile_until_at, uploaded_at
+    ) values (
+      '${privateUploadIntentId}', '${privateClientRequestId}', '${profileId}',
+      '${packageRecordId}', '${draftId}', 'preview', 'processing',
+      'quarantine/${privateUploadIntentId}/source', 1024, 1024,
+      ${peakReservationBytes}, 'image/png', 'source-etag', '${privateObjectId}',
+      '${privateLeaseId}', now(), now() + interval '2 minutes', 1,
+      now() + interval '5 minutes', now() + interval '23 hours',
+      now() + interval '23 hours', now()
+    );
+    insert into workshop_private_image_objects (
+      private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+      environment, pathname, blob_id, sha256, normalizer_version,
+      width, height, byte_length
+    ) values (
+      '${privateObjectId}', '${privateUploadIntentId}', '${profileId}',
+      '${packageRecordId}', 'preview',
+      'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${'f'.repeat(64)}.webp',
+      '${assetBlobId}', '${'f'.repeat(64)}', 'sharp-static-webp-v1', 64, 64, 4096
+    );
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+        private_blob_bytes = 4096
+    where profile_id = '${profileId}';
+    update workshop_private_image_objects
+    set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
+        etag = 'image-etag', unreferenced_at = now(), updated_at = now()
+    where private_object_id = '${privateObjectId}';
+    update workshop_image_upload_intents
+    set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+        lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+        ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
+        updated_at = now()
+    where upload_intent_id = '${privateUploadIntentId}';
+    insert into workshop_draft_private_image_references (
+      draft_id, asset_id, private_object_id, package_record_id
+    ) values (
+      '${draftId}', '${assetId.slice('asset_'.length)}',
+      '${privateObjectId}', '${packageRecordId}'
+    );
+    commit;
+  `);
+}
+
+async function readPrivateAssetState() {
+  const result = await database.query<{
+    revision: bigint;
+    content_hash: string;
+    private_blob_bytes: bigint;
+    reference_count: number;
+    unreferenced_at: Date | null;
+    quota_released_at: Date | null;
+    reference_rows: bigint;
+  }>(`
+    select draft.revision, draft.content_hash, usage.private_blob_bytes,
+      object.reference_count, object.unreferenced_at, object.quota_released_at,
+      (select count(*) from workshop_draft_private_image_references
+        where draft_id = $1 and asset_id = $2) as reference_rows
+    from workshop_authoring_drafts draft
+    cross join workshop_profile_usage usage
+    cross join workshop_private_image_objects object
+    where draft.draft_id = $1 and usage.profile_id = $3
+      and object.private_object_id = $4
+  `, [draftId, assetId.slice('asset_'.length), profileId, privateObjectId], {
+    rowMode: 'object',
+  });
+  const state = result.rows[0];
+  if (!state) throw new Error('Private asset state query returned no row');
+  return {
+    revision: Number(state.revision),
+    contentHash: state.content_hash,
+    privateBlobBytes: Number(state.private_blob_bytes),
+    referenceCount: Number(state.reference_count),
+    unreferencedAt: state.unreferenced_at,
+    quotaReleasedAt: state.quota_released_at,
+    referenceRows: Number(state.reference_rows),
   };
 }
 
@@ -560,6 +707,270 @@ describe('Drizzle Workshop authoring persistence', () => {
       'select asset_id from workshop_package_asset_identities where asset_id = $1',
       [assetId.slice('asset_'.length)],
     )).resolves.toMatchObject({ rows: [{ asset_id: assetId.slice('asset_'.length) }] });
+  });
+
+  it('renames and deletes a private asset with CAS, lock order and trigger-ledger integrity', async () => {
+    await createInitialDraft();
+    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        type: 'character',
+        label: 'Xiaoguang',
+      },
+    }));
+    const withCharacter = await readDraft();
+    const character = withCharacter.draft.entries[entryId];
+    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 1 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          readme: '![Snow](assets/snow.webp)\n',
+          styles: { 'assets/theme.css': '.hero { background: url("./snow.webp") }\n' },
+          ordering: {
+            ...lockedDraft.draft.ordering,
+            styleOrder: ['assets/theme.css'],
+          },
+          assets: { ...lockedDraft.draft.assets, [assetId]: createDraftAsset() },
+          entries: {
+            ...lockedDraft.draft.entries,
+            [entryId]: {
+              ...character,
+              content: {
+                ...character.content,
+                portrait: assetId,
+                portraitVariants: [{ id: variantId, label: 'Winter', image: assetId }],
+              },
+            },
+          },
+        },
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [assetId],
+          deletedAssetIds: [],
+        },
+        result: undefined,
+      }),
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { savedDraft: { revision: 2, changed: true } },
+    });
+    await seedActivePrivateAssetReference();
+
+    const queryLog: QueryLogEntry[] = [];
+    await expect(mutateAsset({
+      actor,
+      draftId,
+      assetId,
+      expectedRevision: 2,
+      references: {
+        sourcePath: 'assets/snow.webp',
+        readme: '![Snow](assets/winter.webp)\n',
+        styles: { 'assets/theme.css': '.hero { background: url("./winter.webp") }\n' },
+      },
+      operation: { kind: 'rename', path: 'assets/winter.webp' },
+    }, queryLog)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        draftId,
+        revision: 3,
+        changed: true,
+        assetId,
+        path: 'assets/winter.webp',
+      },
+    });
+
+    const preliminaryReferenceIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_draft_private_image_references"/iu.test(query)
+      && !/for update/iu.test(query)
+    ));
+    const packageLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_packages"/iu.test(query) && /for update/iu.test(query)
+    ));
+    const usageLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_profile_usage"/iu.test(query)
+      && /order by "workshop_profile_usage"\."profile_id" asc/iu.test(query)
+      && /for update/iu.test(query)
+    ));
+    const workflowLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_package_version_workflows"/iu.test(query) && /for update/iu.test(query)
+    ));
+    const draftLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_authoring_drafts"/iu.test(query) && /for update/iu.test(query)
+    ));
+    const objectLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_private_image_objects"/iu.test(query) && /for update/iu.test(query)
+    ));
+    const referenceLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_draft_private_image_references"/iu.test(query)
+      && /for update/iu.test(query)
+    ));
+    expect(preliminaryReferenceIndex).toBeGreaterThanOrEqual(0);
+    expect(packageLockIndex).toBeGreaterThan(preliminaryReferenceIndex);
+    expect(usageLockIndex).toBeGreaterThan(packageLockIndex);
+    expect(workflowLockIndex).toBeGreaterThan(usageLockIndex);
+    expect(draftLockIndex).toBeGreaterThan(workflowLockIndex);
+    expect(objectLockIndex).toBeGreaterThan(draftLockIndex);
+    expect(referenceLockIndex).toBeGreaterThan(objectLockIndex);
+
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 3,
+      draft: {
+        readme: '![Snow](assets/winter.webp)\n',
+        assets: {
+          [assetId]: {
+            path: 'assets/winter.webp',
+            blobId: assetBlobId,
+            source: { kind: 'draft_private', privateObjectId, blobId: assetBlobId },
+          },
+        },
+      },
+    });
+    const beforeStaleDelete = await readPrivateAssetState();
+    await expect(mutateAsset({
+      actor,
+      draftId,
+      assetId,
+      expectedRevision: 2,
+      references: {
+        sourcePath: 'assets/winter.webp',
+        readme: '![Snow]()\n',
+        styles: { 'assets/theme.css': '.hero { background: url("") }\n' },
+      },
+      operation: { kind: 'delete' },
+    })).resolves.toEqual({ ok: false, code: 'DRAFT_REVISION_CONFLICT' });
+    await expect(readPrivateAssetState()).resolves.toEqual(beforeStaleDelete);
+
+    await expect(mutateAsset({
+      actor,
+      draftId,
+      assetId,
+      expectedRevision: 3,
+      references: {
+        sourcePath: 'assets/winter.webp',
+        readme: '![Snow]()\n',
+        styles: { 'assets/theme.css': '.hero { background: url("") }\n' },
+      },
+      operation: { kind: 'delete' },
+    })).resolves.toMatchObject({
+      ok: true,
+      value: { draftId, revision: 4, changed: true, assetId },
+    });
+
+    const deletedDraft = await readDraft();
+    expect(deletedDraft).toMatchObject({
+      revision: 4,
+      draft: {
+        readme: '![Snow]()\n',
+        assets: {},
+        entries: {
+          [entryId]: {
+            type: 'character',
+            content: {
+              portrait: null,
+              portraitVariants: [{ id: variantId, label: 'Winter', image: null }],
+            },
+          },
+        },
+      },
+    });
+    await expect(readPrivateAssetState()).resolves.toMatchObject({
+      revision: 4,
+      privateBlobBytes: 0,
+      referenceCount: 0,
+      unreferencedAt: expect.any(Date),
+      quotaReleasedAt: expect.any(Date),
+      referenceRows: 0,
+    });
+    await expect(database.query(
+      'select asset_id from workshop_package_asset_identities where asset_id = $1',
+      [assetId.slice('asset_'.length)],
+    )).resolves.toMatchObject({ rows: [{ asset_id: assetId.slice('asset_'.length) }] });
+  });
+
+  it('mutates inherited assets without requiring a private reference row', async () => {
+    await createInitialDraft();
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          readme: '![Legacy](assets/legacy.webp)\n',
+          assets: {
+            ...lockedDraft.draft.assets,
+            [inheritedAssetId]: createInheritedDraftAsset(),
+          },
+        },
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [inheritedAssetId],
+          deletedAssetIds: [],
+        },
+        result: undefined,
+      }),
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { savedDraft: { revision: 1, changed: true } },
+    });
+
+    await expect(mutateAsset({
+      actor,
+      draftId,
+      assetId: inheritedAssetId,
+      expectedRevision: 1,
+      references: {
+        sourcePath: 'assets/legacy.webp',
+        readme: '![Legacy](assets/archive.webp)\n',
+        styles: {},
+      },
+      operation: { kind: 'rename', path: 'assets/archive.webp' },
+    })).resolves.toMatchObject({
+      ok: true,
+      value: { revision: 2, assetId: inheritedAssetId, path: 'assets/archive.webp' },
+    });
+    await expect(database.query(
+      'select 1 from workshop_draft_private_image_references where draft_id = $1',
+      [draftId],
+    )).resolves.toMatchObject({ rows: [] });
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 2,
+      draft: {
+        assets: {
+          [inheritedAssetId]: {
+            path: 'assets/archive.webp',
+            source: {
+              kind: 'inherited_release',
+              releaseId: inheritedReleaseId,
+              assetId: inheritedAssetId,
+              blobId: assetBlobId,
+            },
+          },
+        },
+      },
+    });
+
+    await expect(mutateAsset({
+      actor,
+      draftId,
+      assetId: inheritedAssetId,
+      expectedRevision: 2,
+      references: { sourcePath: 'assets/archive.webp', readme: '![Legacy]()\n', styles: {} },
+      operation: { kind: 'delete' },
+    })).resolves.toMatchObject({
+      ok: true,
+      value: { revision: 3, assetId: inheritedAssetId },
+    });
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 3,
+      draft: { readme: '![Legacy]()\n', assets: {} },
+    });
   });
 
   it('rolls back when an asset proposal omits its exact identity delta', async () => {

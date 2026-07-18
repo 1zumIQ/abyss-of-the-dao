@@ -3,8 +3,10 @@ import 'server-only';
 import type {
   AuthoringPackageListItem,
   CreatedPackageDraft,
+  DeletedDraftAsset,
   DeletedUnpublishedPackage,
   LoadedAuthoringDraft,
+  RenamedDraftAsset,
   SavedAuthoringDraft,
   WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
@@ -83,6 +85,21 @@ export type DeleteUnpublishedPackageRecord = Readonly<{
   packageRecordId: string;
 }>;
 
+export type PreparedDraftAssetReferenceRewrite = Readonly<{
+  sourcePath: string;
+  readme: string | null;
+  styles: Readonly<Record<string, string>>;
+}>;
+
+export type MutateDraftAssetRecord = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  assetId: string;
+  expectedRevision: number;
+  references: PreparedDraftAssetReferenceRewrite;
+  operation: Readonly<{ kind: 'rename'; path: string }> | Readonly<{ kind: 'delete' }>;
+}>;
+
 export interface WorkshopAuthoringPersistence<Transaction> {
   createPackageDraft(
     transaction: Transaction,
@@ -104,6 +121,10 @@ export interface WorkshopAuthoringPersistence<Transaction> {
     transaction: Transaction,
     record: MutateAuthoringDraftRecord<Result>,
   ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>>;
+  mutateAsset(
+    transaction: Transaction,
+    record: MutateDraftAssetRecord,
+  ): Promise<PersistenceResult<RenamedDraftAsset | DeletedDraftAsset>>;
   deleteUnpublishedPackage(
     transaction: Transaction,
     record: DeleteUnpublishedPackageRecord,

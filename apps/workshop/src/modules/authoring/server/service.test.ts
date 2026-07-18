@@ -78,6 +78,9 @@ function persistenceWith(
         },
       };
     },
+    mutateAsset: jest.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
+      async () => ({ ok: false as const, code: 'ASSET_NOT_FOUND' as const }),
+    ),
     deleteUnpublishedPackage: jest.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
     >(async (_transaction, record) => ({
@@ -203,5 +206,52 @@ describe('Workshop authoring service', () => {
       entryId: `entry_${ids[0]}`,
       revision: 1,
     });
+  });
+
+  it('binds prepared asset references and the current actor to one persistence mutation', async () => {
+    const assetId = `asset_${ids[0]}`;
+    const references = {
+      sourcePath: 'assets/snow.webp',
+      readme: '![snow](./assets/portraits/snow.webp)',
+      styles: { 'assets/theme.css': '.hero { background: url(./portraits/snow.webp); }' },
+    };
+    const mutateAsset = jest.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
+      async (_transaction, record) => ({
+        ok: true,
+        value: {
+          draftId: record.draftId,
+          assetId: record.assetId,
+          path: record.operation.kind === 'rename' ? record.operation.path : 'assets/snow.webp',
+          revision: record.expectedRevision + 1,
+          changed: true,
+          payloadBytes: 640,
+        },
+      }),
+    );
+    const service = createWorkshopAuthoringService(persistenceWith({ mutateAsset }));
+    const command = {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        assetId,
+        expectedRevision: 3,
+        path: 'assets/portraits/snow.webp',
+      },
+    };
+
+    await expect(service.renameAsset(actor, transaction, command, references)).resolves
+      .toMatchObject({ assetId, path: command.data.path, revision: 4 });
+    expect(mutateAsset).toHaveBeenCalledWith(transaction, {
+      actor,
+      draftId: ids[2],
+      assetId,
+      expectedRevision: 3,
+      references,
+      operation: { kind: 'rename', path: command.data.path },
+    });
+
+    await expect(service.renameAsset({ ...actor, status: 'banned' }, transaction, command, references))
+      .rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    expect(mutateAsset).toHaveBeenCalledTimes(1);
   });
 });

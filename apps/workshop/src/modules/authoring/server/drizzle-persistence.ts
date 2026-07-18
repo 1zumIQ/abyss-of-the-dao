@@ -2,7 +2,9 @@ import 'server-only';
 
 import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  deleteDraftAsset,
   loadedAuthoringDraftSchemaV1,
+  renameDraftAsset,
   type AuthoringPackageListItem,
   type CreatedPackageDraft,
   type DeletedUnpublishedPackage,
@@ -23,14 +25,17 @@ import type {
   GetAuthoringDraftRecord,
   ListAuthoringPackagesRecord,
   MutateAuthoringDraftRecord,
+  MutateDraftAssetRecord,
   PersistenceFailure,
   SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from '@/modules/authoring/server/persistence';
 import {
   workshopAuthoringDrafts,
+  workshopDraftPrivateImageReferences,
   workshopPackages,
   workshopPackageVersionWorkflows,
+  workshopPrivateImageObjects,
   workshopProfileUsage,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -382,6 +387,158 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
           result: mutation.result,
         };
       });
+    },
+
+    async mutateAsset(
+      transaction: WorkshopDatabaseTransaction,
+      record: MutateDraftAssetRecord,
+    ) {
+      const assetRecordId = record.assetId.slice('asset_'.length);
+      /*
+       * Discover without a row lock so the shared Draft primitive can acquire the package and
+       * every affected usage ledger before workflow, Draft, object and reference locks. The
+       * locked reads below remain authoritative and reject any owner drift.
+       */
+      const [preliminaryReference] = await transaction
+        .select({
+          privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
+          ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+        })
+        .from(workshopDraftPrivateImageReferences)
+        .innerJoin(
+          workshopPrivateImageObjects,
+          eq(
+            workshopPrivateImageObjects.privateObjectId,
+            workshopDraftPrivateImageReferences.privateObjectId,
+          ),
+        )
+        .where(and(
+          eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
+          eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
+        ))
+        .limit(1);
+
+      const mutation = await applyDraftUpdate(transaction, {
+        actor: record.actor,
+        draftId: record.draftId,
+        expectedRevision: record.expectedRevision,
+        requiredPrivateUsageProfileIds: preliminaryReference
+          ? [preliminaryReference.ownerProfileId]
+          : [],
+      }, async ({ transaction: readTransaction, lockedDraft }) => {
+        const asset = lockedDraft.draft.assets[record.assetId];
+        if (!asset) return failure('ASSET_NOT_FOUND');
+
+        let lockedObject: Readonly<{
+          privateObjectId: string;
+          ownerProfileId: string;
+          packageRecordId: string | null;
+          state: string;
+          quotaReleasedAt: Date | null;
+        }> | undefined;
+        if (preliminaryReference) {
+          [lockedObject] = await readTransaction
+            .select({
+              privateObjectId: workshopPrivateImageObjects.privateObjectId,
+              ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+              packageRecordId: workshopPrivateImageObjects.packageRecordId,
+              state: workshopPrivateImageObjects.state,
+              quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+            })
+            .from(workshopPrivateImageObjects)
+            .where(eq(
+              workshopPrivateImageObjects.privateObjectId,
+              preliminaryReference.privateObjectId,
+            ))
+            .for('update');
+        }
+        const [lockedReference] = await readTransaction
+          .select({
+            privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
+            packageRecordId: workshopDraftPrivateImageReferences.packageRecordId,
+          })
+          .from(workshopDraftPrivateImageReferences)
+          .where(and(
+            eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
+            eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
+          ))
+          .for('update');
+
+        if (
+          (preliminaryReference === undefined) !== (lockedReference === undefined)
+          || preliminaryReference?.privateObjectId !== lockedReference?.privateObjectId
+          || preliminaryReference?.ownerProfileId !== lockedObject?.ownerProfileId
+        ) {
+          return failure('DRAFT_DATA_INVALID');
+        }
+        if (asset.source.kind === 'draft_private') {
+          if (
+            !lockedReference
+            || !lockedObject
+            || lockedReference.privateObjectId !== asset.source.privateObjectId
+            || lockedReference.packageRecordId !== lockedDraft.packageRecordId
+            || lockedObject.packageRecordId !== lockedDraft.packageRecordId
+            || lockedObject.state !== 'active'
+            || lockedObject.quotaReleasedAt !== null
+            || (
+              lockedDraft.packageType === 'mod'
+              && lockedObject.ownerProfileId !== record.actor.profileId
+            )
+          ) {
+            return failure('DRAFT_DATA_INVALID');
+          }
+        } else if (lockedReference || lockedObject) {
+          return failure('DRAFT_DATA_INVALID');
+        }
+
+        const proposedDraft = record.operation.kind === 'rename'
+          ? renameDraftAsset(
+              lockedDraft.draft,
+              record.assetId,
+              record.operation.path,
+              record.references,
+            )
+          : deleteDraftAsset(lockedDraft.draft, record.assetId, record.references);
+        return {
+          draft: proposedDraft,
+          identityDelta: {
+            createdEntryIds: [],
+            deletedEntryIds: [],
+            createdAssetIds: [],
+            deletedAssetIds: record.operation.kind === 'delete' ? [record.assetId] : [],
+          },
+          result: undefined,
+          ...(record.operation.kind === 'delete' && lockedReference ? {
+            async afterWrite({ transaction: writeTransaction }) {
+              const deletedReferences = await writeTransaction
+                .delete(workshopDraftPrivateImageReferences)
+                .where(and(
+                eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
+                eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
+                eq(
+                  workshopDraftPrivateImageReferences.privateObjectId,
+                  lockedReference.privateObjectId,
+                ),
+                ))
+                .returning({ assetId: workshopDraftPrivateImageReferences.assetId });
+              if (deletedReferences.length !== 1) {
+                throw new Error('Draft private image reference changed during asset deletion');
+              }
+            },
+          } : {}),
+        };
+      });
+      if (!mutation.ok) return mutation;
+      return {
+        ok: true as const,
+        value: record.operation.kind === 'rename'
+          ? {
+              ...mutation.value.savedDraft,
+              assetId: record.assetId,
+              path: record.operation.path,
+            }
+          : { ...mutation.value.savedDraft, assetId: record.assetId },
+      };
     },
 
     async deleteUnpublishedPackage(
