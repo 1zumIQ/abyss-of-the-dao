@@ -1,12 +1,14 @@
 import type { WorkshopDatabaseExecutor } from '@/platform/database/server';
 import {
   workshopPackages,
+  workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { eq } from 'drizzle-orm';
 
 import {
   readWorkshopIdentityKeyConfig,
@@ -96,6 +98,120 @@ describe('Drizzle Workshop profile persistence', () => {
     await expect(identityService().readActor(session, config)).resolves.toBeNull();
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+  });
+
+  it('does not create identity rows for a missing transaction-scoped actor', async () => {
+    let callbackCalled = false;
+    await expect(identityService().withExistingActor(
+      session,
+      config,
+      async () => {
+        callbackCalled = true;
+        return 'must-not-run';
+      },
+    )).resolves.toBeNull();
+    expect(callbackCalled).toBe(false);
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+  });
+
+  it('keeps current status, roles and the existing-actor callback in one transaction', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, status,
+        last_known_username, last_known_display_name
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}', 'banned',
+        'snow', 'Snow'
+      );
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+    `);
+
+    await expect(identityService().withExistingActor(
+      session,
+      config,
+      async (resolvedActor, transaction) => {
+        const [profile] = await transaction
+          .select({ status: workshopPublisherProfiles.status })
+          .from(workshopPublisherProfiles)
+          .where(eq(workshopPublisherProfiles.profileId, resolvedActor.profileId));
+        return {
+          databaseStatus: profile?.status,
+          roles: resolvedActor.roles,
+        };
+      },
+    )).resolves.toEqual({
+      actor: {
+        profileId,
+        publisherId: permanentPublisherId,
+        status: 'banned',
+        roles: ['admin'],
+      },
+      created: false,
+      lookupKeyRotated: false,
+      result: {
+        databaseStatus: 'banned',
+        roles: ['admin'],
+      },
+    });
+  });
+
+  it('rolls back lookup rotation when an existing-actor query fails', async () => {
+    const [, oldKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name,
+        updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'old_name', 'Old Name', '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
+      );
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+    `);
+
+    await expect(identityService().withExistingActor(
+      updatedSession,
+      config,
+      async (resolvedActor, transaction) => {
+        expect(resolvedActor).toMatchObject({
+          profileId,
+          publisherId: permanentPublisherId,
+          status: 'active',
+          roles: ['admin'],
+        });
+        await transaction
+          .select({ status: workshopPublisherProfiles.status })
+          .from(workshopPublisherProfiles)
+          .where(eq(workshopPublisherProfiles.profileId, resolvedActor.profileId));
+        throw new Error('authorized query composition failed');
+      },
+    )).rejects.toThrow('authorized query composition failed');
+
+    const profiles = await testDatabase.database.query<{
+      discord_subject_key: string;
+      last_known_username: string;
+    }>(`
+      select discord_subject_key, last_known_username
+      from workshop_publisher_profiles
+    `);
+    expect(profiles.rows).toEqual([{
+      discord_subject_key: oldKey!.discordSubjectKey,
+      last_known_username: 'old_name',
+    }]);
   });
 
   it('commits profile, usage and the first business mutation atomically', async () => {

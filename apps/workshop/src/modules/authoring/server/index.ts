@@ -1,18 +1,44 @@
 import 'server-only';
 
+import { workshopRequestIdentity } from '@/modules/identity/server';
+
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { createWorkshopAuthoringRequestService } from './request-service';
 import { createWorkshopAuthoringService } from './service';
 
-export { encodeAuthoringDraftForStorage, type EncodedAuthoringDraft } from './draft-storage';
+export {
+  decodeAuthoringDraftFromStorage,
+  encodeAuthoringDraftForStorage,
+  type DecodedAuthoringDraft,
+  type EncodedAuthoringDraft,
+} from './draft-storage';
 export { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 export type {
   CreatePackageDraftRecord,
+  DeleteUnpublishedPackageRecord,
+  GetAuthoringDraftRecord,
+  ListAuthoringPackagesRecord,
   PersistenceFailure,
+  PersistenceResult,
+  PersistenceSuccess,
   SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from './persistence';
-export { createWorkshopAuthoringService, type WorkshopIdGenerator } from './service';
+export {
+  createWorkshopAuthoringRequestService,
+  type WorkshopAuthoringRequestService,
+} from './request-service';
+export {
+  createWorkshopAuthoringService,
+  type WorkshopAuthoringService,
+  type WorkshopIdGenerator,
+} from './service';
 
-export const workshopAuthoringService = createWorkshopAuthoringService(
+const workshopAuthoringService = createWorkshopAuthoringService(
   createDrizzleAuthoringPersistence(),
+);
+
+export const workshopAuthoringRequestService = createWorkshopAuthoringRequestService(
+  workshopRequestIdentity,
+  workshopAuthoringService,
 );

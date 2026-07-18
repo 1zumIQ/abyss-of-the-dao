@@ -145,15 +145,64 @@ describe('authoring draft codec', () => {
     });
   });
 
-  it('strips additive fields while rejecting unknown future versions', () => {
-    const parsed = authoringDraftDataSchemaV1.parse({
+  it('rejects additive fields and unknown future versions', () => {
+    expect(authoringDraftDataSchemaV1.safeParse({
       ...createDraft(),
       arbitrary: true,
-    });
-    expect(parsed).not.toHaveProperty('arbitrary');
+    }).success).toBe(false);
+    expect(authoringDraftCodec.safeDecode({
+      ...authoringDraftCodec.encode(createDraft()),
+      arbitrary: true,
+    }).success).toBe(false);
     expect(authoringDraftCodec.safeDecode({
       schemaVersion: 2,
       data: createDraft(),
+    }).success).toBe(false);
+  });
+
+  it('rejects unknown fields throughout nested draft objects', () => {
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...createDraft(),
+      ordering: {
+        ...createDraft().ordering,
+        arbitrary: true,
+      },
+    }).success).toBe(false);
+
+    const worldbook = createWorldbookEntry();
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...createDraft(),
+      entries: {
+        [entryId]: {
+          type: 'worldbook',
+          content: {
+            ...worldbook,
+            extensions: {
+              ...worldbook.extensions,
+              arbitrary: true,
+            },
+          },
+        },
+      },
+    }).success).toBe(false);
+
+    const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
+    const blobId = `sha256:${'d'.repeat(64)}`;
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...createDraft(),
+      assets: {
+        [assetId]: {
+          label: 'Snow',
+          path: 'assets/snow.webp',
+          blobId,
+          source: {
+            kind: 'draft_private',
+            privateObjectId: runId,
+            blobId,
+            arbitrary: true,
+          },
+        },
+      },
     }).success).toBe(false);
   });
 

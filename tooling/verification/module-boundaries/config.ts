@@ -1407,6 +1407,8 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.domain', to: 'workshop.identity.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.authoring.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.content.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.identity.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.identity.server' },
   { from: 'workshop.authoring.server', to: 'workshop.database.schema' },
   { from: 'workshop.authoring.server', to: 'workshop.database.server' },
   { from: 'workshop.database.server', to: 'workshop.database.schema' },

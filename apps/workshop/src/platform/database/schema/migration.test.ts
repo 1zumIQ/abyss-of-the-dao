@@ -25,6 +25,7 @@ describe('Workshop database migration', () => {
     expect(migrationSql).not.toMatch(/\$\d+/);
     expect(migrationSql).toContain('workshop_package_version_workflows_active_package_unique');
     expect(migrationSql).toContain('workshop_packages_mod_owner_publisher_fk');
+    expect(migrationSql).toContain('workshop_packages_slug_length');
     expect(migrationSql).toContain('workshop_authoring_drafts_guard_update');
     expect(migrationSql).toContain('workshop_role_grants_guard_update');
     expect(migrationSql).toContain('workshop_publisher_profiles_identity_immutable');

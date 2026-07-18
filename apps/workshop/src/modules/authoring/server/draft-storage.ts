@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
+  AuthoringDraftSchemaVersion,
   authoringDraftCodec,
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
@@ -14,6 +15,37 @@ export type EncodedAuthoringDraft = Readonly<{
   contentHash: string;
   payloadBytes: number;
 }>;
+
+export type DecodedAuthoringDraft = Readonly<{
+  schemaVersion: typeof AuthoringDraftSchemaVersion;
+  persistedSchemaVersion: number;
+  migrated: boolean;
+  data: AuthoringDraftDataV1;
+}>;
+
+function readPersistedSchemaVersion(value: unknown): number {
+  if (
+    typeof value === 'object'
+    && value !== null
+    && 'schemaVersion' in value
+    && typeof value.schemaVersion === 'number'
+    && Number.isSafeInteger(value.schemaVersion)
+  ) {
+    return value.schemaVersion;
+  }
+  return AuthoringDraftSchemaVersion;
+}
+
+export function decodeAuthoringDraftFromStorage(value: unknown): DecodedAuthoringDraft {
+  const decoded = authoringDraftCodec.decode(value);
+  const persistedSchemaVersion = readPersistedSchemaVersion(value);
+  return Object.freeze({
+    schemaVersion: AuthoringDraftSchemaVersion,
+    persistedSchemaVersion,
+    migrated: persistedSchemaVersion !== AuthoringDraftSchemaVersion,
+    data: decoded.data,
+  });
+}
 
 export function encodeAuthoringDraftForStorage(
   data: AuthoringDraftDataV1,

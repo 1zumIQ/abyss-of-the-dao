@@ -17,10 +17,14 @@ import {
   type WorkshopIdentityKeyConfig,
 } from './config';
 import type {
+  WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
   WorkshopIdentityService,
 } from './profile-service';
-import type { WorkshopProfileMutation } from './profile-persistence';
+import type {
+  WorkshopExistingProfileCallback,
+  WorkshopProfileMutation,
+} from './profile-persistence';
 
 type WorkshopVerifiedSessionReader = (
   request: Request,
@@ -32,6 +36,11 @@ export type WorkshopRequestIdentity<Transaction> = Readonly<{
     request: Request,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<WorkshopActor | null>;
+  withExistingActor: <Result>(
+    request: Request,
+    callback: WorkshopExistingProfileCallback<Transaction, Result>,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopExistingActorOutcome<Result> | null>;
   withMutationActor: <Result>(
     request: Request,
     mutation: WorkshopProfileMutation<Transaction, Result>,
@@ -60,6 +69,16 @@ export function createWorkshopRequestIdentity<Transaction>(
       const session = await readPrimarySession(request, environment);
       if (!session) return null;
       return identityService.readActor(session, readVerifiedCompositionConfig(environment));
+    },
+
+    async withExistingActor(request, callback, environment = process.env) {
+      const session = await readPrimarySession(request, environment);
+      if (!session) return null;
+      return identityService.withExistingActor(
+        session,
+        readVerifiedCompositionConfig(environment),
+        callback,
+      );
     },
 
     async withMutationActor(request, mutation, environment = process.env) {

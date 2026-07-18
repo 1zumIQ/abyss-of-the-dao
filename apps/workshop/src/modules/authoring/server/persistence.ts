@@ -1,12 +1,15 @@
 import 'server-only';
 
 import type {
-  CreatePackageDraftInput,
+  AuthoringPackageListItem,
   CreatedPackageDraft,
+  DeletedUnpublishedPackage,
+  LoadedAuthoringDraft,
   SavedAuthoringDraft,
-  SaveAuthoringDraftInput,
   WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
+import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
 
 import type { EncodedAuthoringDraft } from './draft-storage';
 
@@ -15,24 +18,64 @@ export type PersistenceFailure = Readonly<{
   code: WorkshopAuthoringErrorCode;
 }>;
 
+export type PersistenceSuccess<Value> = Readonly<{
+  ok: true;
+  value: Value;
+}>;
+
+export type PersistenceResult<Value> = PersistenceSuccess<Value> | PersistenceFailure;
+
 export type CreatePackageDraftRecord = Readonly<{
-  input: CreatePackageDraftInput;
+  actor: WorkshopActor;
+  type: 'dlc' | 'mod';
+  slug: string;
   packageRecordId: string;
   workItemId: string;
   draftId: string;
   encodedDraft: EncodedAuthoringDraft;
 }>;
 
+export type GetAuthoringDraftRecord = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+}>;
+
+export type ListAuthoringPackagesRecord = Readonly<{
+  actor: WorkshopActor;
+}>;
+
 export type SaveAuthoringDraftRecord = Readonly<{
-  input: SaveAuthoringDraftInput;
+  actor: WorkshopActor;
+  draftId: string;
+  expectedRevision: number;
+  draft: AuthoringDraftDataV1;
   encodedDraft: EncodedAuthoringDraft;
 }>;
 
-export interface WorkshopAuthoringPersistence {
+export type DeleteUnpublishedPackageRecord = Readonly<{
+  actor: WorkshopActor;
+  packageRecordId: string;
+}>;
+
+export interface WorkshopAuthoringPersistence<Transaction> {
   createPackageDraft(
+    transaction: Transaction,
     record: CreatePackageDraftRecord,
-  ): Promise<{ ok: true; value: CreatedPackageDraft } | PersistenceFailure>;
+  ): Promise<PersistenceResult<CreatedPackageDraft>>;
+  getDraft(
+    transaction: Transaction,
+    record: GetAuthoringDraftRecord,
+  ): Promise<PersistenceResult<LoadedAuthoringDraft>>;
+  listPackages(
+    transaction: Transaction,
+    record: ListAuthoringPackagesRecord,
+  ): Promise<PersistenceResult<readonly AuthoringPackageListItem[]>>;
   saveDraft(
+    transaction: Transaction,
     record: SaveAuthoringDraftRecord,
-  ): Promise<{ ok: true; value: SavedAuthoringDraft } | PersistenceFailure>;
+  ): Promise<PersistenceResult<SavedAuthoringDraft>>;
+  deleteUnpublishedPackage(
+    transaction: Transaction,
+    record: DeleteUnpublishedPackageRecord,
+  ): Promise<PersistenceResult<DeletedUnpublishedPackage>>;
 }
