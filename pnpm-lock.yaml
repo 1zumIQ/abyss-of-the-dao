@@ -562,6 +562,9 @@ importers:
       '@daoyuan/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
+      '@daoyuan/catalog-data':
+        specifier: workspace:*
+        version: link:../../packages/catalog-data
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema

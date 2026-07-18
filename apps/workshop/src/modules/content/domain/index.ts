@@ -5,4 +5,5 @@ export * from './manifest';
 export * from './manifest-semantic-validation';
 export * from './primitives';
 export * from './resource-path';
+export * from './semver-policy';
 export * from './validation';

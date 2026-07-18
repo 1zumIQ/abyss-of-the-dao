@@ -43,6 +43,26 @@ describe('Workshop database migration', () => {
     expect(migrationSql).toContain('workshop_image_upload_intents_ready_commit');
     expect(migrationSql).toContain('Private image reference draft does not belong to package');
     expect(migrationSql).toContain('workshop_packages_private_images_guard_delete');
+    expect(migrationSql).toContain('mutable_reference_count');
+    expect(migrationSql).toContain('workshop_validation_rulesets');
+    expect(migrationSql).toContain('workshop_validation_snapshots');
+    expect(migrationSql).toContain('workshop_validation_runs_reusable_unique');
+    expect(migrationSql).toContain('workshop_submissions_review_lineage_unique');
+    expect(migrationSql).toContain('workshop_guard_validation_ruleset');
+    expect(migrationSql).toContain('workshop_guard_validation_run');
+    expect(migrationSql).toContain('workshop_validate_submission_commit');
+    expect(migrationSql).toContain("interval '45 seconds'");
+    expect(migrationSql).toContain(
+      "draft_row.status IS DISTINCT FROM 'awaiting_review'",
+    );
+    expect(migrationSql).toContain(
+      "IS DISTINCT FROM source_catalog_hash",
+    );
+    expect(migrationSql).toContain(
+      'workshop_validation_snapshots_frozen_evidence',
+    );
+    expect(migrationSql).toContain('workshop_package_version_workflows_release_lineage_closed');
+    expect(migrationSql).toContain('workshop_package_version_workflows_revision_lineage_closed');
   });
 
   it('keeps mutable draft quota and identity invariants in PostgreSQL', () => {

@@ -132,7 +132,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(beginUpload).toHaveBeenCalledTimes(1);
   });
 
-  it('does not consume the SDK request while decoding its bounded JSON protocol body', async () => {
+  it('forwards the validated SDK body after bounded request consumption', async () => {
     const sdkBody = {
       payload: {
         multipart: false,
@@ -143,7 +143,7 @@ describe('Workshop asset HTTP handlers', () => {
     };
     const handleUpload = jest.fn<WorkshopImageAssetRequestService['handleUpload']>(
       async (request, body) => {
-        expect(request.bodyUsed).toBe(false);
+        expect(request.bodyUsed).toBe(true);
         expect(body).toEqual(sdkBody);
         expect(JSON.stringify(body)).toBe(JSON.stringify(sdkBody));
         return { type: 'blob.generate-client-token', clientToken: 'short-lived-client-token' };

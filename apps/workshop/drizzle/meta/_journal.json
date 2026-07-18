@@ -29,6 +29,13 @@
       "when": 1784374657306,
       "tag": "20260718113737_workshop_managed_images",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1784379697913,
+      "tag": "20260718130137_workshop_validation_submissions",
+      "breakpoints": true
     }
   ]
 }

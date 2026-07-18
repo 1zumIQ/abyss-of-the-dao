@@ -9,8 +9,10 @@ import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 
 import type {
+  MarkdownResourceInspection,
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
+  ResourceReferenceTextRange,
 } from './contracts';
 import { ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
@@ -46,6 +48,60 @@ function serializeMarkdown(tree: Root): string {
   } catch (error) {
     throw new ResourceReferenceRewriteError('MARKDOWN_SERIALIZE_FAILED', { cause: error });
   }
+}
+
+function positionToTextRange(
+  position: Nodes['position'],
+): ResourceReferenceTextRange | undefined {
+  if (!position) return undefined;
+  return {
+    start: { line: position.start.line, column: position.start.column },
+    end: { line: position.end.line, column: position.end.column },
+  };
+}
+
+/** Uses the exact same GFM parser as mutations, but never serializes or mutates the tree. */
+export function inspectMarkdownResourceReferences(
+  source: string,
+): MarkdownResourceInspection {
+  const tree = parseMarkdown(source);
+  const getDefinition = definitions(tree);
+  const references: MarkdownResourceInspection['references'][number][] = [];
+  const rawHtmlRanges: ResourceReferenceTextRange[] = [];
+
+  visit(tree, (node: Nodes) => {
+    if (node.type === 'link' || node.type === 'image') {
+      references.push({
+        kind: node.type,
+        destination: node.url,
+        ...(positionToTextRange(node.position) === undefined
+          ? {}
+          : { textRange: positionToTextRange(node.position) }),
+      });
+      return;
+    }
+    if (node.type === 'linkReference' || node.type === 'imageReference') {
+      const definition = getDefinition(node.identifier);
+      if (!definition) return;
+      references.push({
+        kind: node.type === 'linkReference' ? 'link' : 'image',
+        destination: definition.url,
+        ...(positionToTextRange(node.position) === undefined
+          ? {}
+          : { textRange: positionToTextRange(node.position) }),
+      });
+      return;
+    }
+    if (node.type === 'html') {
+      const range = positionToTextRange(node.position);
+      if (range) rawHtmlRanges.push(range);
+    }
+  });
+
+  return Object.freeze({
+    references: Object.freeze(references),
+    rawHtmlRanges: Object.freeze(rawHtmlRanges),
+  });
 }
 
 export function rewriteMarkdownResourceReferences(

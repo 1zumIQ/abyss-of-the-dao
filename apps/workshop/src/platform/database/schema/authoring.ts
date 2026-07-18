@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -43,6 +44,14 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
     sql`${table.revisedFromSubmissionId} is null or ${uuidV7Check(table.revisedFromSubmissionId)}`,
   ),
   check(
+    'workshop_package_version_workflows_release_lineage_closed',
+    sql`${table.baseReleaseId} is null`,
+  ),
+  check(
+    'workshop_package_version_workflows_revision_lineage_closed',
+    sql`${table.revisedFromSubmissionId} is null`,
+  ),
+  check(
     'workshop_package_version_workflows_terminal_state',
     sql`(
       ${table.status} in ('rejected', 'published')
@@ -55,6 +64,8 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   uniqueIndex('workshop_package_version_workflows_active_package_unique')
     .on(table.packageRecordId)
     .where(sql`${table.completedAt} is null`),
+  unique('workshop_package_version_workflows_package_work_item_unique')
+    .on(table.packageRecordId, table.workItemId),
   index('workshop_package_version_workflows_package_created_idx')
     .on(table.packageRecordId, table.createdAt),
   index('workshop_package_version_workflows_status_created_idx')
@@ -98,5 +109,7 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
     sql`${table.payloadBytes} >= 0`,
   ),
   uniqueIndex('workshop_authoring_drafts_work_item_unique').on(table.workItemId),
+  unique('workshop_authoring_drafts_draft_work_item_unique')
+    .on(table.draftId, table.workItemId),
   index('workshop_authoring_drafts_updated_idx').on(table.updatedAt),
 ]);

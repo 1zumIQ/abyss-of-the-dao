@@ -1,0 +1,218 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  projectValidationSnapshotToSubmissionContent,
+  submissionContentEnvelopeSchemaV1,
+  validationExecutionReportDataSchemaV1,
+} from '@/modules/validation/domain';
+
+import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { encodeValidationSnapshot } from './canonical';
+import { runValidationRuleset } from './runner';
+import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
+import {
+  createValidValidationDraft,
+  createValidValidationSnapshot,
+  validationTestIds,
+} from './test-fixtures';
+
+describe('validation snapshot submission normalization', () => {
+  it('normalizes authoring numeric strings and recursion 0/1 without mutating the snapshot', () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    const snapshot = createValidValidationSnapshot({
+      draft: {
+        ...draft,
+        entries: {
+          ...draft.entries,
+          [validationTestIds.entryId]: {
+            ...entry,
+            content: {
+              ...entry.content,
+              insertion_order: '100',
+              extensions: {
+                ...entry.content.extensions,
+                position: '0',
+                probability: '100',
+                delay_until_recursion: 1,
+                scan_depth: '4',
+              },
+            },
+          },
+        },
+      },
+    });
+    const before = structuredClone(snapshot);
+
+    const result = projectValidationSnapshotToSubmissionContent(snapshot);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const normalized = result.data.entries[validationTestIds.entryId];
+    if (normalized?.type !== 'worldbook') throw new Error('Expected normalized Worldbook');
+    expect(normalized.content.insertion_order).toBe(100);
+    expect(normalized.content.extensions.position).toBe(0);
+    expect(normalized.content.extensions.delay_until_recursion).toBe(true);
+    expect(normalized.content.extensions.scan_depth).toBe(4);
+    expect(snapshot).toEqual(before);
+  });
+
+  it('returns all strict submission issues instead of failing at the first field', () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    const snapshot = createValidValidationSnapshot({
+      draft: {
+        ...draft,
+        displayName: '',
+        summary: '',
+        dependencies: {},
+        entries: {
+          ...draft.entries,
+          [validationTestIds.entryId]: {
+            ...entry,
+            content: {
+              ...entry.content,
+              insertion_order: '01',
+              position: '',
+              extensions: {
+                ...entry.content.extensions,
+                delay_until_recursion: 'not-a-number',
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const result = projectValidationSnapshotToSubmissionContent(snapshot);
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.issues.length).toBeGreaterThanOrEqual(5);
+    expect(result.issues.map(({ path }) => path.join('/'))).toEqual(expect.arrayContaining([
+      'package/displayName',
+      'summary',
+      'dependencies',
+      `entries/${validationTestIds.entryId}/content/insertion_order`,
+      `entries/${validationTestIds.entryId}/content/extensions/delay_until_recursion`,
+    ]));
+  });
+
+  it('keeps the persisted submission envelope strict and versioned', () => {
+    const result = projectValidationSnapshotToSubmissionContent(
+      createValidValidationSnapshot(),
+    );
+    if (!result.success) throw new Error('Expected valid projection');
+    expect(submissionContentEnvelopeSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: result.data,
+      future: true,
+    }).success).toBe(false);
+  });
+
+  it('projects and canonically encodes a passing run exactly once', async () => {
+    const snapshot = createValidValidationSnapshot();
+    const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
+    const report = await runValidationRuleset({
+      validationRunId: validationTestIds.validationRunId,
+      snapshotId: validationTestIds.snapshotId,
+      snapshot,
+      snapshotHash,
+      registry: activeWorkshopValidationRuleset,
+    });
+    const input = {
+      validationRunId: validationTestIds.validationRunId,
+      snapshotId: validationTestIds.snapshotId,
+      snapshotHash,
+      snapshot,
+      report,
+    };
+
+    const first = encodeValidatedSnapshotSubmissionCandidate(input);
+    const second = encodeValidatedSnapshotSubmissionCandidate(input);
+
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({
+      success: true,
+      contentHash: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      assetIds: [],
+    });
+    if (!first.success) return;
+    expect(first.payloadBytes).toBe(new TextEncoder().encode(first.canonicalJson).byteLength);
+    expect(Object.isFrozen(first.envelope.data.entries)).toBe(true);
+  });
+
+  it('never creates a candidate for blocked, failed, or mismatched runs', async () => {
+    const snapshot = createValidValidationSnapshot();
+    const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
+    const passed = await runValidationRuleset({
+      validationRunId: validationTestIds.validationRunId,
+      snapshotId: validationTestIds.snapshotId,
+      snapshot,
+      snapshotHash,
+      registry: activeWorkshopValidationRuleset,
+    });
+    if (passed.status !== 'completed') throw new Error('Expected completed report');
+    const finding = {
+      source: 'validation' as const,
+      ruleId: 'test.blocking',
+      ruleVersion: '1',
+      code: 'blocked',
+      severity: 'error' as const,
+      message: 'Blocked',
+      locator: {
+        area: 'package' as const,
+        target: { kind: 'package' as const },
+      },
+      relatedLocators: [],
+    };
+    const blocked = validationExecutionReportDataSchemaV1.parse({
+      ...passed,
+      findings: [finding],
+      summary: {
+        errorCount: 1,
+        warningCount: 0,
+        infoCount: 0,
+        gate: 'blocked',
+      },
+    });
+    const failed = validationExecutionReportDataSchemaV1.parse({
+      validationRunId: passed.validationRunId,
+      snapshotId: passed.snapshotId,
+      draftId: passed.draftId,
+      revision: passed.revision,
+      sourceDraftHash: passed.sourceDraftHash,
+      snapshotHash: passed.snapshotHash,
+      catalogHash: passed.catalogHash,
+      rulesetVersion: passed.rulesetVersion,
+      rulesetManifestHash: passed.rulesetManifestHash,
+      status: 'failed',
+      failure: {
+        code: 'rule_execution_failed',
+        message: 'A validation rule could not complete',
+        retryable: false,
+      },
+    });
+    const base = {
+      validationRunId: validationTestIds.validationRunId,
+      snapshotId: validationTestIds.snapshotId,
+      snapshotHash,
+      snapshot,
+    };
+
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...base,
+      report: blocked,
+    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...base,
+      report: failed,
+    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...base,
+      report: { ...passed, snapshotHash: '0'.repeat(64) },
+    })).toMatchObject({ success: false, reason: 'validation_identity_mismatch' });
+  });
+});

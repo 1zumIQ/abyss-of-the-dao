@@ -1,0 +1,124 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  prePublicationPackageCandidateSchemaV1,
+  resolvePrePublicationCandidate,
+} from './pre-publication-candidate';
+import type { TrustedCatalogSnapshotDataV1 } from './contracts';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const candidateId = `mod:${publisherId}.candidate` as const;
+const dependencyId = 'dlc:daoyuan.foundation' as const;
+
+function catalog(
+  packages: TrustedCatalogSnapshotDataV1['packages'] = [],
+): TrustedCatalogSnapshotDataV1 {
+  return {
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }],
+    }],
+    packages: [...packages],
+  };
+}
+
+function candidate(
+  dependencies: Readonly<Record<string, string>> = {
+    'daoyuan.core': '^5.2.0',
+  },
+) {
+  return prePublicationPackageCandidateSchemaV1.parse({
+    id: candidateId,
+    type: 'mod',
+    version: '1.0.0',
+    dependencies,
+    conflicts: {},
+    entries: [],
+  });
+}
+
+describe('pre-publication package resolution', () => {
+  it('keeps artifact and Blob identities outside the candidate contract', () => {
+    const value = candidate();
+    expect(value).not.toHaveProperty('artifactSha256');
+    expect(value).not.toHaveProperty('blobIds');
+    expect(prePublicationPackageCandidateSchemaV1.safeParse({
+      ...value,
+      artifactSha256: 'a'.repeat(64),
+    }).success).toBe(false);
+  });
+
+  it('runs the production resolver semantics against every frozen core manifest', () => {
+    const result = resolvePrePublicationCandidate(candidate(), catalog());
+
+    expect(result).toEqual({
+      resolvable: true,
+      compatibleCoreVersions: ['5.2.0'],
+      attempts: [{ coreVersion: '5.2.0', status: 'resolved' }],
+    });
+  });
+
+  it('replaces all older releases of the same package during validation', () => {
+    const snapshot = catalog([{
+      availability: 'available',
+      id: candidateId,
+      type: 'mod',
+      releases: [{
+        version: '2.0.0',
+        artifactSha256: 'a'.repeat(64),
+        blobIds: [],
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    }]);
+    const result = resolvePrePublicationCandidate(
+      candidate({ 'daoyuan.core': '^9.0.0' }),
+      snapshot,
+    );
+
+    expect(result.resolvable).toBe(false);
+    expect(result.attempts).toEqual([expect.objectContaining({
+      coreVersion: '5.2.0',
+      status: 'failed',
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: 'DEPENDENCY_RANGE_UNSATISFIED' }),
+      ]),
+    })]);
+  });
+
+  it('uses dependency backtracking and graph closure from the shared resolver', () => {
+    const snapshot = catalog([{
+      availability: 'available',
+      id: dependencyId,
+      type: 'dlc',
+      releases: [{
+        version: '1.0.0',
+        artifactSha256: 'b'.repeat(64),
+        blobIds: [],
+        dependencies: { [dependencyId]: '^1.0.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    }]);
+    const result = resolvePrePublicationCandidate(
+      candidate({ [dependencyId]: '^1.0.0' }),
+      snapshot,
+    );
+
+    expect(result.resolvable).toBe(false);
+    expect(result.attempts).toEqual([expect.objectContaining({
+      status: 'failed',
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: 'DEPENDENCY_CYCLE' }),
+      ]),
+    })]);
+  });
+});

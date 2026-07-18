@@ -60,3 +60,29 @@ export interface RewrittenDraftResourceReferences {
   readonly styles: Record<string, string>;
   readonly changed: boolean;
 }
+
+export type ResourceReferenceTextRange = Readonly<{
+  start: Readonly<{ line: number; column: number }>;
+  end: Readonly<{ line: number; column: number }>;
+}>;
+
+export type MarkdownResourceReference = Readonly<{
+  kind: 'link' | 'image';
+  destination: string;
+  textRange?: ResourceReferenceTextRange;
+}>;
+
+export type MarkdownResourceInspection = Readonly<{
+  references: readonly MarkdownResourceReference[];
+  rawHtmlRanges: readonly ResourceReferenceTextRange[];
+}>;
+
+export type CssResourceReference = Readonly<{
+  destination: string | null;
+  textRange?: ResourceReferenceTextRange;
+}>;
+
+export type CssResourceInspection = Readonly<{
+  references: readonly CssResourceReference[];
+  importRanges: readonly ResourceReferenceTextRange[];
+}>;

@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { rewriteCssResourceReferences } from './css';
+import {
+  inspectCssResourceReferences,
+  rewriteCssResourceReferences,
+} from './css';
 
 const renameSnow = (source: string) => rewriteCssResourceReferences({
   source,
@@ -89,5 +92,132 @@ describe('CSS resource references', () => {
       code: 'CSS_PARSE_FAILED',
       message: 'Workshop CSS could not be parsed',
     });
+  });
+
+  it.each([
+    '.hero { background: u\\72l(https://evil.example/image.webp); }',
+    '.hero { background: U\\000052L(https://evil.example/image.webp); }',
+    '.hero { background: s\\72c(https://evil.example/image.webp); }',
+    '.hero { background: image\\2dset("https://evil.example/image.webp" 1x); }',
+    '@\\69mport "https://evil.example/theme.css";',
+    '@i\\6d port "https://evil.example/theme.css";',
+    '@im\\70ort "https://evil.example/theme.css";',
+  ])('fails closed for escaped CSS identifiers: %s', (source) => {
+    expect(() => inspectCssResourceReferences(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+    }));
+    expect(() => renameSnow(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+    }));
+  });
+
+  it('inspects case-insensitive nested url functions but ignores comments and strings', () => {
+    const inspection = inspectCssResourceReferences([
+      '/* uRl(https://ignored.example/image.webp) */',
+      '.hero {',
+      '  content: "URL(https://ignored.example/image.webp)";',
+      '  background: image-set(URL(./snow.webp) 1x, url("./snow@2x.webp") 2x);',
+      '}',
+    ].join('\n'));
+
+    expect(inspection.references.map(({ destination }) => destination)).toEqual([
+      './snow.webp',
+      './snow@2x.webp',
+    ]);
+  });
+
+  it('rewrites src(), image(), and image-set strings through the shared AST walk', () => {
+    const result = renameSnow([
+      '.hero {',
+      '  mask: SRC("./snow.webp");',
+      '  list-style-image: image("./snow.webp", black);',
+      '  background: image-set("./snow.webp" 1x, url("./snow.webp") 2x);',
+      '  border-image: -webkit-image-set("./snow.webp" 1x);',
+      '}',
+    ].join('\n'));
+
+    expect(result.source).toContain('SRC("./portraits/snow.webp")');
+    expect(result.source).toContain('image("./portraits/snow.webp", black)');
+    expect(result.source).toContain(
+      'image-set("./portraits/snow.webp" 1x, url("./portraits/snow.webp") 2x)',
+    );
+    expect(result.source).toContain(
+      '-webkit-image-set("./portraits/snow.webp" 1x)',
+    );
+  });
+
+  it('inspects external and empty src/image-set candidates for validation', () => {
+    const inspection = inspectCssResourceReferences([
+      '.hero {',
+      '  mask: src(https://evil.example/a.webp);',
+      '  background: image-set("https://evil.example/b.webp" 1x, "" 2x);',
+      '  list-style-image: image("https://evil.example/c.webp", black);',
+      '}',
+    ].join('\n'));
+
+    expect(inspection.references.map(({ destination }) => destination)).toEqual([
+      'https://evil.example/a.webp',
+      'https://evil.example/b.webp',
+      '',
+      'https://evil.example/c.webp',
+    ]);
+  });
+
+  it.each([
+    '.hero { content: "unterminated; }',
+    '.hero { background: image("unterminated); }',
+  ])('fails closed for unclosed declaration value nodes: %s', (source) => {
+    expect(() => inspectCssResourceReferences(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+    }));
+    expect(() => renameSnow(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+    }));
+  });
+
+  it('marks dynamic substitutions as unresolved outside custom-property storage', () => {
+    const inspection = inspectCssResourceReferences([
+      ':root {',
+      '  --stored-image: url("./snow.webp");',
+      '  --stored-alias: var(--stored-image);',
+      '}',
+      '.hero {',
+      '  background: var(--stored-image);',
+      '  mask: image-set(env(workshop-image) 1x);',
+      '  content: attr(data-image url);',
+      '}',
+    ].join('\n'));
+
+    expect(inspection.references.map(({ destination }) => destination)).toEqual([
+      './snow.webp',
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it.each([
+    '.hero { background: var(--image); }',
+    '.hero { mask: image-set(env(workshop-image) 1x); }',
+    '.hero { content: attr(data-image url); }',
+    '.hero { color: var(--theme-color); }',
+    '.hero { background: url(var(--image)); }',
+  ])('fails closed when mutation encounters dynamic substitution: %s', (source) => {
+    expect(() => renameSnow(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+    }));
+  });
+
+  it('wraps pathological value-parser depth in a stable domain error', () => {
+    const source = `.hero { background: ${'image('.repeat(10_000)}none${')'.repeat(10_000)}; }`;
+
+    expect(() => inspectCssResourceReferences(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+      message: 'Workshop CSS could not be parsed',
+    }));
+    expect(() => renameSnow(source)).toThrow(expect.objectContaining({
+      code: 'CSS_PARSE_FAILED',
+      message: 'Workshop CSS could not be parsed',
+    }));
   });
 });
