@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { rewriteMarkdownResourceReferences } from './markdown';
+import {
+  rewriteMarkdownResourceReferences,
+  transformMarkdownResourceReferences,
+} from './markdown';
 
 const renameSnow = (source: string) => rewriteMarkdownResourceReferences({
   source,
@@ -10,6 +13,18 @@ const renameSnow = (source: string) => rewriteMarkdownResourceReferences({
 });
 
 describe('Markdown resource references', () => {
+  it('supports publication destinations through the shared AST transformer', () => {
+    const result = transformMarkdownResourceReferences({
+      source: '![snow](./assets/snow.webp)',
+      transformDestination: () => 'https://public.example/snow.webp',
+    });
+
+    expect(result).toEqual({
+      source: '![snow](https://public.example/snow.webp)\n',
+      changed: true,
+    });
+  });
+
   it('rewrites inline links and images relative to the Markdown file', () => {
     const result = renameSnow([
       '# Character',

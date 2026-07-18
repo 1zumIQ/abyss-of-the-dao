@@ -90,6 +90,9 @@ catalogs:
     '@vercel/speed-insights':
       specifier: ^2.0.0
       version: 2.0.0
+    '@zip.js/zip.js':
+      specifier: 2.8.31
+      version: 2.8.31
     canonicalize:
       specifier: ^2.1.0
       version: 2.1.0
@@ -580,6 +583,9 @@ importers:
       '@vercel/blob':
         specifier: 'catalog:'
         version: 2.4.0
+      '@zip.js/zip.js':
+        specifier: 'catalog:'
+        version: 2.8.31
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -898,7 +904,7 @@ importers:
         version: 6.9.1
       eslint-config-next:
         specifier: 'catalog:'
-        version: 16.2.9(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+        version: 16.2.9(@typescript-eslint/parser@8.61.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
       typescript-eslint:
         specifier: 'catalog:'
         version: 8.61.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
@@ -4268,6 +4274,10 @@ packages:
 
   '@workflow/serde@4.1.0-beta.2':
     resolution: {integrity: sha512-8kkeoQKLDaKXefjV5dbhBj2aErfKp1Mc4pb6tj8144cF+Em5SPbyMbyLCHp+BVrFfFVCBluCtMx+jjvaFVZGww==}
+
+  '@zip.js/zip.js@2.8.31':
+    resolution: {integrity: sha512-2NLmow9ax/5IdBbJKxNQp3Ur9mNxmgLfN2Yp/FKNh1ZIGs3OYkiC3AIUfIZouTPSgeW5+F1bzTAZAyD2Y4ZfFA==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
 
   abbrev@3.0.1:
     resolution: {integrity: sha512-AO2ac6pjRB3SJmGJo+v5/aK6Omggp6fsLrs6wN9bd35ulu4cCwaAU9+7ZhXjeqHVkaHThLuzH0nZr0YpCDhygg==}
@@ -10580,6 +10590,8 @@ snapshots:
       ts-morph: 12.0.0
 
   '@workflow/serde@4.1.0-beta.2': {}
+
+  '@zip.js/zip.js@2.8.31': {}
 
   abbrev@3.0.1: {}
 

@@ -5,13 +5,13 @@ import {
   tryResolvePackageResourceReference,
 } from '@/modules/content/domain';
 
-export type RewriteResourceDestination = (destination: string) => string | null;
+import type { ResourceDestinationTransformer } from './contracts';
 
 export function createResourceDestinationRewrite(input: {
   readonly sourcePath: string;
   readonly fromPath: string;
   readonly toPath: string | null;
-}): RewriteResourceDestination {
+}): ResourceDestinationTransformer {
   formatPackageResourceReference(input.sourcePath, input.fromPath);
   const replacement = input.toPath === null
     ? ''

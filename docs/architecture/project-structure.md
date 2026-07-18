@@ -307,7 +307,9 @@ Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、co
 
 `@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
 
-Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 active lookup key 时把新 key 作为 staged retained candidate 加入，确认配置收敛后再把新 key 切为 active 并保留旧 key，直到休眠 profile 完成惰性迁移。轮换期间的任何回滚也必须同时保留两代 lookup key。lookup active key 与 publisher HMAC key 禁止在同一次滚动部署中同时换代，否则新旧实例可能为首次写入的同一 Discord subject 生成两套互不冲突的身份。session、lookup 与 publisher 三类密钥必须使用不同的 32-byte key material；运行时组合入口对此 fail closed。
+Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 active lookup key 时把新 key 作为 staged retained candidate 加入，确认配置收敛后再把新 key 切为 active 并保留旧 key，直到休眠 profile 完成惰性迁移。轮换期间的任何回滚也必须同时保留两代 lookup key。lookup active key 与 publisher HMAC key 禁止在同一次滚动部署中同时换代，否则新旧实例可能为首次写入的同一 Discord subject 生成两套互不冲突的身份。
+
+session secret、lookup active/retained keys、publisher HMAC key 与 `.dymod` Ed25519 active/retained signing seeds 是四类独立 32-byte 密钥材料，所有实际值必须跨类别全量不复用。M11 的 Workshop server composition helper 对显式解码后的四类字节执行 constant-time fail-closed 检查；M12 发布 runtime 在创建 signer/Workflow adapter 时必须调用该组合入口，不能只依赖各自 config 内部的同类去重。Ed25519 private keyring 固定为一个 active seed 与最多 7 个 retry-only retained seeds；超过上限前必须先让最旧 key ID 的全部 frozen publication 成功或明确终止，才能移除其私钥，公钥仍永久保留。Ed25519 公钥不是 secret，但 public registry 的 key ID、trust domain 与由 private seed 派生的公钥仍必须完全匹配。
 
 首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行 `pnpm --filter @daoyuan/workshop db:bootstrap-admin` 创建。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只属于该 CLI，不进入 build、dev 或请求时 allowlist；后续角色变更统一经过数据库当前权限检查与安全审计。
 

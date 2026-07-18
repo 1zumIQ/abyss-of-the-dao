@@ -1,13 +1,14 @@
 import 'server-only';
 
+import {
+  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
+  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
+} from '@/modules/assets/domain';
 import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
 
 import { defineHashedValidationRule } from '../types';
 import { assetLocator, packageLocator, ruleFinding } from './helpers';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
-
-const MAX_REFERENCED_IMAGE_COUNT = 100;
-const MAX_REFERENCED_IMAGE_BYTES = 100 * 1024 * 1024;
 
 export const resourceReferencesRule = defineHashedValidationRule({
   ruleId: 'resources.references',
@@ -20,10 +21,10 @@ export const resourceReferencesRule = defineHashedValidationRule({
     const referenced = [...analysis.referencedAssetIds]
       .filter((assetId) => assetId in snapshot.assetSources);
 
-    if (referenced.length > MAX_REFERENCED_IMAGE_COUNT) {
+    if (referenced.length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT) {
       findings.push(ruleFinding(
         'resource_count_exceeded',
-        `A release can reference at most ${MAX_REFERENCED_IMAGE_COUNT} managed images`,
+        `A release can reference at most ${WORKSHOP_RELEASE_MAX_IMAGE_COUNT} managed images`,
         packageLocator('/assets'),
       ));
     }
@@ -34,7 +35,7 @@ export const resourceReferencesRule = defineHashedValidationRule({
       if (source) distinctBlobs.set(source.blobId, source.byteLength);
     });
     const totalBytes = [...distinctBlobs.values()].reduce((sum, bytes) => sum + bytes, 0);
-    if (totalBytes > MAX_REFERENCED_IMAGE_BYTES) {
+    if (totalBytes > WORKSHOP_RELEASE_MAX_IMAGE_BYTES) {
       findings.push(ruleFinding(
         'resource_bytes_exceeded',
         'Distinct referenced image content cannot exceed 100 MiB',

@@ -48,16 +48,26 @@ export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   modPackageSchemaV1,
 ]);
 
+export const worldbookEntryPathSchemaV1 = z.string().regex(
+  /^worldbooks\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+);
+export const characterEntryPathSchemaV1 = z.string().regex(
+  /^characters\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+);
+export const regexEntryPathSchemaV1 = z.string().regex(
+  /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+);
+
+export const entryDocumentPathSchemaV1 = z.union([
+  worldbookEntryPathSchemaV1,
+  characterEntryPathSchemaV1,
+  regexEntryPathSchemaV1,
+]);
+
 const entryPathSchemas = {
-  worldbook: z.string().regex(
-    /^worldbooks\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
-  ),
-  character: z.string().regex(
-    /^characters\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
-  ),
-  regex: z.string().regex(
-    /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
-  ),
+  worldbook: worldbookEntryPathSchemaV1,
+  character: characterEntryPathSchemaV1,
+  regex: regexEntryPathSchemaV1,
 } as const;
 
 export const entryIndexSchemaV1 = z.discriminatedUnion('type', [
@@ -104,6 +114,19 @@ export const blobIndexSchemaV1 = z.strictObject({
   byteLength: z.number().int().positive(),
 });
 
+export const dymodSignatureAlgorithmSchema = z.literal('Ed25519');
+export const dymodKeyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);
+export const dymodSignatureValueSchema = z.string().regex(
+  /^[A-Za-z0-9_-]{85}[AQgw]$/,
+  'Expected a canonical unpadded Base64URL Ed25519 signature',
+);
+
+export const dymodSignatureSchemaV1 = z.strictObject({
+  algorithm: dymodSignatureAlgorithmSchema,
+  keyId: dymodKeyIdSchema,
+  value: dymodSignatureValueSchema,
+});
+
 export const manifestPayloadSchemaV1 = z.strictObject({
   package: packageIdentitySchemaV1,
   dependencies: z.record(z.string().min(1), semverRangeSchema)
@@ -124,13 +147,10 @@ export const manifestPayloadSchemaV1 = z.strictObject({
 export const dymodManifestSchemaV1 = z.strictObject({
   schemaVersion: z.literal(DymodManifestSchemaVersion),
   payload: manifestPayloadSchemaV1,
-  signature: z.strictObject({
-    algorithm: z.literal('Ed25519'),
-    keyId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
-    value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
-  }),
+  signature: dymodSignatureSchemaV1,
 });
 
 export type DymodManifestV1 = z.infer<typeof dymodManifestSchemaV1>;
+export type DymodSignatureV1 = z.infer<typeof dymodSignatureSchemaV1>;
 export type ManifestPayloadV1 = z.infer<typeof manifestPayloadSchemaV1>;
 export type PackageIdentityV1 = z.infer<typeof packageIdentitySchemaV1>;

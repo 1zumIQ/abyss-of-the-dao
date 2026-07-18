@@ -155,7 +155,7 @@ type WorkshopPublisherProfile = {
 - `publisherId` 固定为 `pub_v<keyVersion>_<32位小写十六进制>`。digest 取独立 publisher HMAC-SHA-256 输出的前 16 字节；版本号是正整数。数据库对完整 `publisherId` 建唯一约束。
 - `publisherId` 只在 profile 首次创建时生成并持久化，之后不根据 Discord subject 重新计算。publisher HMAC 换代只让新 profile 使用新的 `pub_vN_` 前缀；已有用户、新建 package 和历史 package 永远继续使用该 profile 已保存的旧 `publisherId`。
 - `discordSubjectKey` 使用另一把 lookup HMAC 密钥和完整 32 字节 digest，编码为 `dsk_v<keyVersion>_<64位小写十六进制>`。登录时用当前及仍保留的旧 lookup key 计算候选；命中旧版本后，在同一事务中把该 profile 惰性改写为当前版本。旧 lookup key 在所有休眠 profile 都完成迁移前不能移除。
-- session encryption、Discord subject lookup HMAC 与 publisher HMAC 使用相互独立的服务端密钥，并通过用途前缀进行域隔离。
+- session encryption、Discord subject lookup HMAC、publisher HMAC 与 `.dymod` Ed25519 active/retained signing seed 使用相互独立且全量不复用的服务端密钥材料；HMAC 输入继续通过用途前缀域隔离，Ed25519 另使用 protected message context 域隔离。
 - 公开或泄露 `publisherId` 不会授予任何权限；即使 publisher HMAC 密钥泄露，也只能推导公开假名，不能代替有效 Discord 会话或数据库中的 `profileId`/RBAC。
 - Workshop 权限检查先验证共享 Cookie，再以 subject key 查询当前 `profileId` 和 RBAC；不信任 Discord 昵称、公开 `publisherId` 或 manifest 声明。
 - 前端优先显示会话中的当前 Discord 用户名、昵称和头像；PostgreSQL 快照只服务于作者历史、审核和离线展示。
@@ -652,7 +652,7 @@ manifest `files` 必须完整且无重复地覆盖 manifest 自身之外的所�
 2. 生成平台控制的 manifest 字段。
 3. 规范化 JSON、Unicode、换行、路径、文件顺序和 ZIP 元数据。
 4. 在 manifest `payload` 中生成文件 SHA-256 清单。
-5. 使用 Workshop Ed25519 私钥签署规范化后的 `payload`，并把签名写入同一 manifest。
+5. 使用 Workshop Ed25519 私钥签署域分离的 protected message（固定 context、schemaVersion、algorithm、keyId 与完整 payload），并把签名写入同一 manifest。
 6. 写入不可变 release 对象并更新数据库发布状态。
 
 相同规范输入应产生相同内容哈希。归档拒绝绝对路径、`..`、重复路径、符号链接、非法文件类型和超限解压大小。
@@ -660,10 +660,10 @@ manifest `files` 必须完整且无重复地覆盖 manifest 自身之外的所�
 ### 10.3 签名语义
 
 - 所有正式 `.dymod` 必须带 Workshop 平台签名。
-- 签名输入固定为 RFC 8785 JCS 规范化后的 manifest `payload` UTF-8 字节；算法固定为 RFC 8032 Ed25519，签名值使用无 padding Base64URL。
+- 签名输入固定为 RFC 8785 JCS 规范化后的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` UTF-8 字节；算法固定为 RFC 8032 Ed25519，签名值使用 canonical 无 padding Base64URL。精确 wire 与 reader 顺序以 [`workshop-dymod-format.md`](./workshop-dymod-format.md) 为准。
 - 签名证明“该 release 经过 DaoYuan Workshop 发布”，不代表作者持有签名私钥。
 - 私钥只存在于发布环境；`.dymod`、Blob、前端和仓库只暴露 public key/key ID。
-- 同一时间只有一个 active 私钥；轮换新增 key ID，旧私钥停用但旧公钥永久保留。V1 不实现自动 key revocation。
+- 同一时间只有一个 active 私钥用于新的 ReleasePublication；轮换新增 key ID，旧私钥退出 active 后只供已冻结该 keyId 的 publication 确定性重试，相关 publication 全部成功或被明确终止后才可移除。旧公钥永久保留，V1 不实现自动 key revocation。
 - `publisherId` 和作者昵称不是签名，也不能用于鉴权。
 - 将来客户端可以在不信任下载来源的情况下验证 manifest、文件内容和 Blob 引用。
 
