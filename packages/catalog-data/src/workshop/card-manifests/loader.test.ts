@@ -111,10 +111,13 @@ describe('published CardManifest loader', () => {
     })).toThrow(TypeError);
   });
 
-  it('does not expose the incomplete v52 testing fixture as published', async () => {
-    expect(publishedCardCoreVersions).toEqual([]);
-    await expect(loadPublishedCardManifest('5.2.0')).rejects.toBeInstanceOf(
-      UnsupportedCardCoreVersionError,
+  it('publishes complete manifests without exposing the partial testing fixture', async () => {
+    expect(publishedCardCoreVersions).toEqual(['4.9.0', '5.0.0', '5.1.0', '5.2.0']);
+    const publishedV52 = await loadPublishedCardManifest('5.2.0');
+
+    expect(publishedV52.entries).toHaveLength(324);
+    expect(publishedV52.entries).not.toEqual(
+      V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.entries,
     );
   });
 });

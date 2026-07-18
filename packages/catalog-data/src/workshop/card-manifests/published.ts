@@ -1,10 +1,11 @@
 import { createPublishedCardManifestLoader } from './loader';
 
-/**
- * Only complete manifests produced from reviewed, full-coverage source mappings
- * belong here. The current v52 partial fixture is deliberately excluded.
- */
-const publishedCardManifestSources = Object.freeze({});
+const publishedCardManifestSources = Object.freeze({
+  '4.9.0': async () => (await import('./published-manifests/v49')).default,
+  '5.0.0': async () => (await import('./published-manifests/v50')).default,
+  '5.1.0': async () => (await import('./published-manifests/v51')).default,
+  '5.2.0': async () => (await import('./published-manifests/v52')).default,
+});
 
 const publishedCardManifestLoader = createPublishedCardManifestLoader(
   publishedCardManifestSources,
