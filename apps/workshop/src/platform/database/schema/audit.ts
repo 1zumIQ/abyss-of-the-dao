@@ -1,4 +1,13 @@
-import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { workshopPackages } from './packages';
 import { workshopPublisherProfiles } from './profiles';
@@ -22,6 +31,11 @@ export const workshopPackageAuditEvents = pgTable('workshop_package_audit_events
   check(
     'workshop_package_audit_events_details_envelope',
     versionedObjectEnvelopeCheck(table.detailsEnvelope),
+  ),
+  unique('workshop_package_audit_events_review_actor_unique').on(
+    table.eventId,
+    table.packageRecordId,
+    table.actorProfileId,
   ),
   index('workshop_package_audit_events_package_time_idx')
     .on(table.packageRecordId, table.occurredAt),

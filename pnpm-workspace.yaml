@@ -37,6 +37,7 @@ catalog:
   cli-progress: ^3.12.0
   clsx: ^2.1.1
   cookie: ^1.1.1
+  diff: 9.0.0
   drizzle-kit: ^0.31.10
   drizzle-orm: ^0.45.2
   esbuild: ^0.28.0
@@ -48,6 +49,7 @@ catalog:
   jest: ^30.4.2
   jest-environment-jsdom: ^30.4.1
   jose: ^6.2.3
+  jsondiffpatch: 0.7.6
   lucide-react: ^0.492.0
   mdast-util-definitions: ^6.0.0
   next: ^16.2.9

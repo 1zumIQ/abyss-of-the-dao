@@ -57,3 +57,13 @@ export const workshopValidationRunStatus = pgEnum(
   'workshop_validation_run_status',
   ['queued', 'running', 'completed', 'failed'],
 );
+
+export const workshopReviewDecisionOutcome = pgEnum(
+  'workshop_review_decision_outcome',
+  ['approved', 'rejected'],
+);
+
+export const workshopReleasePublicationStatus = pgEnum(
+  'workshop_release_publication_status',
+  ['pending', 'running', 'failed', 'succeeded'],
+);

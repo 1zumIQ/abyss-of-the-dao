@@ -79,11 +79,19 @@ function isStaticJsonResponseCall(node: ts.Node, checker: ts.TypeChecker): boole
     && declarationHasNamedAncestor(declaration, JSON_RESPONSE_DECLARATION_OWNERS);
 }
 
+function isZodDeclarationCall(node: ts.CallExpression, checker: ts.TypeChecker): boolean {
+  const declaration = checker.getResolvedSignature(node)?.declaration;
+  if (!declaration) return false;
+  const filename = declaration.getSourceFile().fileName.replaceAll('\\', '/');
+  return filename.includes('/node_modules/') && filename.includes('/zod/');
+}
+
 function isJsonReadCall(node: ts.Node, checker: ts.TypeChecker): boolean {
   return ts.isCallExpression(node)
     && ts.isPropertyAccessExpression(node.expression)
     && node.expression.name.text === 'json'
-    && !isStaticJsonResponseCall(node, checker);
+    && !isStaticJsonResponseCall(node, checker)
+    && !isZodDeclarationCall(node, checker);
 }
 
 function storageReceiverText(node: ts.Expression): string {
@@ -114,10 +122,10 @@ function isActualSchemaCall(call: ts.CallExpression, checker: ts.TypeChecker): b
   if (!method) return false;
   const declaration = checker.getResolvedSignature(call)?.declaration;
   if (!declaration) return false;
-  const filename = declaration.getSourceFile().fileName.replaceAll('\\', '/');
-  if (filename.includes('/node_modules/') && filename.includes('/zod/')) {
+  if (isZodDeclarationCall(call, checker)) {
     return ZOD_BOUNDARY_METHODS.has(method);
   }
+  const filename = declaration.getSourceFile().fileName.replaceAll('\\', '/');
   if (
     filename.endsWith('/packages/schema/src/versioned-envelope.ts')
     && VERSIONED_CODEC_METHODS.has(method)

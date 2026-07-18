@@ -3,6 +3,7 @@ import 'server-only';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
@@ -562,7 +563,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         usage.privateBlobBytes
           + usage.privateBlobReservedBytes
           + record.reservedBytes
-        > 128 * 1024 * 1024
+        > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES
       ) {
         return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       }
@@ -979,7 +980,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
       const nextReserved = usage.privateBlobReservedBytes
         - releasedNormalizationHeadroom;
       const nextPrivate = usage.privateBlobBytes + object.byteLength;
-      if (nextPrivate + nextReserved > 128 * 1024 * 1024) {
+      if (nextPrivate + nextReserved > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES) {
         return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       }
       const [activated] = await transaction.update(workshopPrivateImageObjects).set({
