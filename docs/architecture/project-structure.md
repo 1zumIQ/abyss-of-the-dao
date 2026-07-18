@@ -21,7 +21,7 @@
 5. 业务 UI 跟随领域；通用 UI 进入 `packages/ui`，Catalog UI 进入 `packages/catalog/src/<capability>/ui`。
 6. Catalog Data 依赖 Catalog domain，不允许 Catalog 反向依赖生成物或数据 adapter。
 7. Widget runtime 属于 Scripts 交付单元；共享的 Term/Applause contract 留在 Catalog。
-8. Auth 签发流程由 Wiki 独占；共享 server principal verifier 只在 Workshop 真正接入时提取。
+8. Auth 签发流程由 Wiki 独占；Wiki 与 Workshop 通过 `@daoyuan/auth` 共享 session contract、codec 与 server principal verifier，Workshop RBAC 仍完全属于 Workshop。
 9. 所有跨 workspace import 使用显式 package exports；禁止 app-to-app import、filesystem deep import 和总 barrel。
 10. 路由、环境变量、任务、缓存、发布权限和模块边界必须由配置与验证工具执行。
 
@@ -54,6 +54,7 @@ apps/
 └── scripts/
 
 packages/
+├── auth/
 ├── catalog/
 ├── catalog-data/
 ├── config/
@@ -77,7 +78,7 @@ pnpm-workspace.yaml
 turbo.json
 ```
 
-未来 `packages/auth` 只在 Workshop 有真实服务端鉴权消费者时创建。不得预建无消费者 package。
+`packages/auth` 已在 Workshop 成为第二个真实服务端鉴权消费者时创建；后续共享 package 仍须满足至少两个独立交付单元真实消费的门槛。
 
 ## 4. Apps
 
@@ -114,9 +115,9 @@ assetPrefix = /workshop-static
 DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 ```
 
-Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。未来服务端鉴权通过共享 principal verifier 本地验证主域名 session cookie。
+Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证主域名的 primary session cookie，不通过 HTTP 回调 Wiki Auth API，也不接受 embed cookie 作为 Workshop 身份来源。
 
-直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
+直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
 
 ### 4.3 Scripts
 
@@ -291,14 +292,24 @@ src/workshop/card-manifests/
 
 ## 7. Auth
 
-当前 Auth 继续留在 Wiki。未来共享 package 只包含：
+`@daoyuan/auth` 是 Wiki 与 Workshop 的共享会话边界，公开入口固定为：
 
 ```text
-contracts/
-server/principal/
+@daoyuan/auth/contracts
+@daoyuan/auth/session/config
+@daoyuan/auth/session/server
+@daoyuan/auth/server/principal
 ```
 
-Wiki 独占 OAuth、callback、cookie lifecycle 和 embed grant。Workshop 当前没有服务端鉴权实现；未来接入时才提取 principal verifier，并与 Wiki 配置同一 session secret，在本地验证 cookie，不通过 Auth HTTP 回调取得 principal。
+`contracts` 与 `session/config` 是 browser-safe 边界；配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
+
+Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle 和 embed grant。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。
+
+`@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
+
+Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 active lookup key 时把新 key 作为 staged retained candidate 加入，确认配置收敛后再把新 key 切为 active 并保留旧 key，直到休眠 profile 完成惰性迁移。轮换期间的任何回滚也必须同时保留两代 lookup key。lookup active key 与 publisher HMAC key 禁止在同一次滚动部署中同时换代，否则新旧实例可能为首次写入的同一 Discord subject 生成两套互不冲突的身份。session、lookup 与 publisher 三类密钥必须使用不同的 32-byte key material；运行时组合入口对此 fail closed。
+
+首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行 `pnpm --filter @daoyuan/workshop db:bootstrap-admin` 创建。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只属于该 CLI，不进入 build、dev 或请求时 allowlist；后续角色变更统一经过数据库当前权限检查与安全审计。
 
 ## 8. Catalog Data 与公开 registry
 
@@ -393,7 +404,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 当前为空项目，因此尚无 app-local E2E。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
 
 边界验证分两层：
 
@@ -404,7 +415,7 @@ apps/scripts/e2e
 
 1. 当前站点已原子移动到 `apps/wiki`，仓库根不再是 Next.js app。
 2. Workshop 与 Scripts 已成为独立可构建、可关闭的 Next.js zone。
-3. Config、UI、Catalog 与 Catalog Data 已进入独立 workspace，并使用显式 exports。
+3. Config、UI、Catalog、Catalog Data 与 Auth 已进入独立 workspace，并使用显式 exports。
 4. Widget runtime、测试资产与发布流程已归属 Scripts。
 5. 本地/Vercel multi-zone、环境开关、任务图、测试和架构 baseline 已接入。
 6. 旧根路径和迁移 shim 已删除；后续不得恢复 app-to-app 或 filesystem deep import。

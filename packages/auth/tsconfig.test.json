@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/auth-tsconfig.test.tsbuildinfo",
+    "types": ["node", "jest"]
+  },
+  "include": ["src/**/*.test.ts"],
+  "exclude": []
+}

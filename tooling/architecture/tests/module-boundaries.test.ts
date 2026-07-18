@@ -34,7 +34,7 @@ describe('module boundary verification', () => {
     ]));
   });
 
-  it('registers the Milestone 4 entries and private ownership areas by runtime', () => {
+  it('registers the current entries and private ownership areas by runtime', () => {
     const entries = Object.fromEntries(moduleBoundaryConfig.publicEntries.map((entry) => [
       entry.id,
       entry.runtimeKind,
@@ -54,6 +54,12 @@ describe('module boundary verification', () => {
       'auth.embed-session.server': 'server',
       'auth.server': 'server',
       'auth.server.principal': 'server',
+      'shared-auth.contracts': 'browser-safe',
+      'shared-auth.session-config': 'browser-safe',
+      'shared-auth.session-server': 'server',
+      'shared-auth.principal-server': 'server',
+      'workshop.identity.domain': 'browser-safe',
+      'workshop.identity.server': 'server',
       'catalog.applause.domain': 'browser-safe',
       'catalog.applause.application': 'browser-safe',
       'catalog.applause.protocol': 'browser-safe',
@@ -112,12 +118,31 @@ describe('module boundary verification', () => {
       'shared.styles': 'browser-safe',
     });
 
+    expect(moduleBoundaryConfig.testSupportEntries).toEqual(expect.arrayContaining([
+      {
+        id: 'workshop.test.pglite-database',
+        entryFile: 'apps/workshop/tooling/testing/pglite-database.ts',
+        importPath: '#test/pglite-database',
+      },
+    ]));
+
     const edges = new Set(moduleBoundaryConfig.allowedEntryEdges.map(({ from, to }) => (
       `${from} -> ${to}`
     )));
     expect([...edges]).toEqual(expect.arrayContaining([
       'auth.session.server -> auth.config',
       'auth.server -> auth.session.server',
+      'shared-auth.session-server -> shared-auth.contracts',
+      'shared-auth.principal-server -> shared-auth.session-server',
+      'auth.config -> shared-auth.session-config',
+      'auth.session.server -> shared-auth.session-server',
+      'auth.server.principal -> shared-auth.principal-server',
+      'auth.server.principal -> shared-auth.session-config',
+      'workshop.authoring.domain -> workshop.identity.domain',
+      'workshop.identity.server -> shared-auth.principal-server',
+      'workshop.identity.server -> shared-auth.session-server',
+      'workshop.identity.server -> workshop.content.domain',
+      'workshop.identity.server -> workshop.database.server',
       'catalog.applause.build -> catalog.applause.server.redis.scripts',
       'catalog.applause.server -> auth.server.principal',
       'catalog.applause.server -> platform.redis.server',

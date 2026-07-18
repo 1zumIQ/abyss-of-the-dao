@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 
-type PackageJson = { scripts?: Record<string, string> };
+type PackageJson = {
+  scripts?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+};
 type VercelJson = { buildCommand?: string };
 type TurboTask = {
   cache?: boolean;
@@ -23,6 +26,9 @@ const catalogPackageJson = JSON.parse(
 ) as PackageJson;
 const schemaPackageJson = JSON.parse(
   readFileSync(resolve(root, 'packages/schema/package.json'), 'utf8'),
+) as PackageJson;
+const authPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/auth/package.json'), 'utf8'),
 ) as PackageJson;
 const wikiPackageJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/package.json'), 'utf8'),
@@ -122,6 +128,8 @@ describe('monorepo package scripts', () => {
       'DAOYUAN_AUTH_SESSION_SECRET',
       'DAOYUAN_DISCORD_CLIENT_ID',
       'DAOYUAN_DISCORD_CLIENT_SECRET',
+      'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+      'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
       'KV_REST_API_READ_ONLY_TOKEN',
       'KV_REST_API_TOKEN',
       'KV_REST_API_URL',
@@ -146,9 +154,20 @@ describe('monorepo package scripts', () => {
     ]));
     for (const taskName of ['dev', 'dev:vercel']) {
       expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
-        expect.arrayContaining(requiredEnvironment),
+        expect.arrayContaining([
+          ...requiredEnvironment,
+          'DAOYUAN_AUTH_SESSION_SECRET',
+          'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+          'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+        ]),
       );
       expect(turboConfig.tasks?.[taskName]?.env).toBeUndefined();
+    }
+    for (const taskName of ['build', 'dev', 'dev:vercel']) {
+      expect([
+        ...(turboConfig.tasks?.[taskName]?.env ?? []),
+        ...(turboConfig.tasks?.[taskName]?.passThroughEnv ?? []),
+      ]).not.toContain('DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID');
     }
   });
 
@@ -172,6 +191,7 @@ describe('monorepo package scripts', () => {
       wikiPackageJson,
       catalogPackageJson,
       catalogDataPackageJson,
+      authPackageJson,
       schemaPackageJson,
     ]) {
       expect(workspacePackage.scripts?.typecheck).toBe(
@@ -203,8 +223,14 @@ describe('monorepo package scripts', () => {
     expect(Object.values(workshopPackageJson.scripts ?? {}).join(' ')).not.toContain(
       'drizzle-kit push',
     );
+    expect(workshopPackageJson.scripts?.['db:bootstrap-admin'])
+      .toBe(
+        'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
+      );
+    expect(workshopPackageJson.devDependencies?.tsx).toBe('catalog:');
     for (const script of ['build', 'dev', 'dev:vercel', 'preview']) {
       expect(workshopPackageJson.scripts?.[script]).not.toContain('db:migrate');
+      expect(workshopPackageJson.scripts?.[script]).not.toContain('db:bootstrap-admin');
     }
   });
 

@@ -8,6 +8,13 @@
       "when": 1784350615945,
       "tag": "20260718045655_workshop_database_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1784353531029,
+      "tag": "20260718054531_workshop_role_history_guards",
+      "breakpoints": true
     }
   ]
 }

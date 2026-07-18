@@ -1153,6 +1153,37 @@ const schemaEntries: PublicEntryDefinition[] = [
   },
 ];
 
+const sharedAuthEntries: PublicEntryDefinition[] = [
+  {
+    id: 'shared-auth.contracts',
+    sourceRoot: 'packages/auth/src/contracts',
+    entryFile: 'packages/auth/src/contracts/index.ts',
+    importPath: '@daoyuan/auth/contracts',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'shared-auth.session-config',
+    sourceRoot: 'packages/auth/src/session/config.ts',
+    entryFile: 'packages/auth/src/session/config.ts',
+    importPath: '@daoyuan/auth/session/config',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'shared-auth.session-server',
+    sourceRoot: 'packages/auth/src/session/server',
+    entryFile: 'packages/auth/src/session/server/index.ts',
+    importPath: '@daoyuan/auth/session/server',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'shared-auth.principal-server',
+    sourceRoot: 'packages/auth/src/server/principal.ts',
+    entryFile: 'packages/auth/src/server/principal.ts',
+    importPath: '@daoyuan/auth/server/principal',
+    runtimeKind: 'server',
+  },
+];
+
 const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.authoring.domain',
@@ -1174,6 +1205,20 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
     importPath: '@/modules/content/domain',
     runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.identity.domain',
+    sourceRoot: 'apps/workshop/src/modules/identity/domain',
+    entryFile: 'apps/workshop/src/modules/identity/domain/index.ts',
+    importPath: '@/modules/identity/domain',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.identity.server',
+    sourceRoot: 'apps/workshop/src/modules/identity/server',
+    entryFile: 'apps/workshop/src/modules/identity/server/index.ts',
+    importPath: '@/modules/identity/server',
+    runtimeKind: 'server',
   },
   {
     id: 'workshop.resolution.domain',
@@ -1310,11 +1355,18 @@ const migratedTestSupportEntries = legacyModuleBoundaryConfig.testSupportEntries
     : { ...entry, entryFile: wikiPath(entry.entryFile) }
 ));
 
+migratedTestSupportEntries.push({
+  id: 'workshop.test.pglite-database',
+  entryFile: 'apps/workshop/tooling/testing/pglite-database.ts',
+  importPath: '#test/pglite-database',
+});
+
 const knownIds = new Set([
   ...migratedPublicEntries.map(({ id }) => id),
   ...migratedPrivateAreas.map(({ id }) => id),
   ...uiEntries.map(({ id }) => id),
   ...schemaEntries.map(({ id }) => id),
+  ...sharedAuthEntries.map(({ id }) => id),
   ...workshopEntries.map(({ id }) => id),
 ]);
 const uiAllowedEdges = [...migratedPublicEntries, ...uiEntries].flatMap(({ id: from }) => (
@@ -1352,17 +1404,41 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.resolution.domain', to: 'catalog.versioning' },
   { from: 'workshop.resolution.domain', to: 'workshop.content.domain' },
   { from: 'workshop.authoring.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.authoring.domain', to: 'workshop.identity.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.authoring.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.content.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.database.schema' },
   { from: 'workshop.authoring.server', to: 'workshop.database.server' },
   { from: 'workshop.database.server', to: 'workshop.database.schema' },
+  { from: 'workshop.identity.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.identity.server', to: 'workshop.identity.domain' },
+  { from: 'workshop.identity.server', to: 'workshop.content.domain' },
+  { from: 'workshop.identity.server', to: 'workshop.database.schema' },
+  { from: 'workshop.identity.server', to: 'workshop.database.server' },
+  { from: 'workshop.identity.server', to: 'shared-auth.contracts' },
+  { from: 'workshop.identity.server', to: 'shared-auth.principal-server' },
+  { from: 'workshop.identity.server', to: 'shared-auth.session-config' },
+  { from: 'workshop.identity.server', to: 'shared-auth.session-server' },
+];
+const sharedAuthAllowedEdges = [
+  { from: 'shared-auth.session-server', to: 'shared-auth.contracts' },
+  { from: 'shared-auth.session-server', to: 'shared-auth.session-config' },
+  { from: 'shared-auth.principal-server', to: 'shared-auth.contracts' },
+  { from: 'shared-auth.principal-server', to: 'shared-auth.session-config' },
+  { from: 'shared-auth.principal-server', to: 'shared-auth.session-server' },
+  { from: 'auth.config', to: 'shared-auth.session-config' },
+  { from: 'auth.session.server', to: 'shared-auth.session-server' },
+  { from: 'auth.server.principal', to: 'shared-auth.contracts' },
+  { from: 'auth.server.principal', to: 'shared-auth.principal-server' },
+  { from: 'auth.server.principal', to: 'shared-auth.session-config' },
+  { from: 'auth.server.principal', to: 'shared-auth.session-server' },
 ];
 const schemaAllowedEdges = [
   ...[
     ...migratedPublicEntries,
     ...migratedPrivateAreas,
     ...uiEntries,
+    ...sharedAuthEntries,
     ...workshopEntries,
   ].flatMap(({ id: from }) => schemaEntries.map(({ id: to }) => ({ from, to }))),
   { from: 'schema.canonical-json', to: 'schema.text' },
@@ -1383,6 +1459,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog/src',
     'packages/catalog-data/src',
     'packages/catalog-data/generated',
+    'packages/auth/src',
     'packages/schema/src',
     'packages/ui/src',
     'packages/config/testing',
@@ -1399,6 +1476,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/src/server',
     'packages/catalog-data/src/workshop/card-manifests',
     'packages/catalog-data/generated',
+    'packages/auth/src',
     'packages/schema/src',
     'packages/ui/src',
   ],
@@ -1406,6 +1484,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   publicEntries: [
     ...migratedPublicEntries,
     ...schemaEntries,
+    ...sharedAuthEntries,
     ...uiEntries,
     ...workshopEntries,
   ],
@@ -1418,6 +1497,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...uiAllowedEdges,
     ...termsUiAllowedEdges,
     ...catalogDataAllowedEdges,
+    ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,
   ],
 };

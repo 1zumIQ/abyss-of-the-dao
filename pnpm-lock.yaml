@@ -102,6 +102,9 @@ catalogs:
     clsx:
       specifier: ^2.1.1
       version: 2.1.1
+    cookie:
+      specifier: ^1.1.1
+      version: 1.1.1
     drizzle-kit:
       specifier: ^0.31.10
       version: 0.31.10
@@ -363,6 +366,9 @@ importers:
 
   apps/wiki:
     dependencies:
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@daoyuan/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
@@ -538,6 +544,9 @@ importers:
       '@dagrejs/graphlib':
         specifier: 'catalog:'
         version: 4.0.1
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@daoyuan/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
@@ -626,12 +635,58 @@ importers:
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.0
+      tsx:
+        specifier: 'catalog:'
+        version: 4.22.4
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
       vercel:
         specifier: 'catalog:'
         version: 56.2.1(@emnapi/core@1.10.0)(@emnapi/runtime@1.11.0)(encoding@0.1.13)
+
+  packages/auth:
+    dependencies:
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      cookie:
+        specifier: 'catalog:'
+        version: 1.1.1
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.3
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@jest/globals':
+        specifier: 'catalog:'
+        version: 30.4.1
+      '@types/jest':
+        specifier: 'catalog:'
+        version: 30.0.0
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      jest:
+        specifier: 'catalog:'
+        version: 30.4.2(@types/node@22.19.20)
+      next:
+        specifier: 'catalog:'
+        version: 16.2.9(@babel/core@7.29.7)(@playwright/test@1.61.1)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   packages/catalog:
     dependencies:

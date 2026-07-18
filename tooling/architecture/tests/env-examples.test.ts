@@ -68,6 +68,10 @@ describe('environment examples', () => {
     expect(workshop.get('PUBLIC_SITE_ORIGIN')).toBe('http://127.0.0.1:3000');
     expect(workshop.get('VERCEL_ENV')).toBe('development');
     for (const key of [
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+      'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+      'DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID',
       'STORAGE_PREVIEW_DATABASE_URL',
       'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED',
       'STORAGE_PROD_DATABASE_URL',

@@ -6,6 +6,7 @@ const createJestConfig = nextJest({ dir: './' });
 const config = {
   clearMocks: true,
   moduleNameMapper: {
+    '^#test/pglite-database$': '<rootDir>/tooling/testing/pglite-database.ts',
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   testEnvironment: 'node',
