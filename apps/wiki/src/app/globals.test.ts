@@ -6,6 +6,7 @@ import { readGlobalCssSource } from '#test/global-css';
 const styles = readGlobalCssSource();
 const postcssConfigPath = resolve(process.cwd(), 'postcss.config.mjs');
 const sharedPostcssConfigPath = resolve(process.cwd(), '../../packages/config/postcss.mjs');
+const globalCssEntrySource = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
 const rootLayoutSource = readFileSync(resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
 
 function readRule(selector: string): string {
@@ -61,7 +62,8 @@ function contrastRatio(foreground: string, background: string): number {
 }
 
 describe('styles', () => {
-  it('explicitly includes app sources for Tailwind utility detection', () => {
+  it('isolates Tailwind utility detection to explicit Wiki sources', () => {
+    expect(globalCssEntrySource).toContain('@import "tailwindcss" source(none);');
     expect(styles).toContain('@source "../../";');
   });
 
