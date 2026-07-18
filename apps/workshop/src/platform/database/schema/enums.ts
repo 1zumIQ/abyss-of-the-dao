@@ -24,3 +24,26 @@ export const workshopWorkItemStatus = pgEnum('workshop_work_item_status', [
   'publish_failed',
   'published',
 ]);
+
+export const workshopBlobEnvironment = pgEnum('workshop_blob_environment', [
+  'preview',
+  'production',
+]);
+
+export const workshopImageUploadIntentState = pgEnum(
+  'workshop_image_upload_intent_state',
+  [
+    'reserved',
+    'uploaded',
+    'processing',
+    'ready',
+    'attached',
+    'failed',
+    'expired',
+  ],
+);
+
+export const workshopPrivateImageObjectState = pgEnum(
+  'workshop_private_image_object_state',
+  ['planned', 'active', 'pending_delete', 'deleted', 'abandoning', 'abandoned'],
+);

@@ -33,7 +33,13 @@ type PrerenderManifest = {
 };
 
 const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'] as const;
-const ROUTE_CONFIG_EXPORTS = new Set(['dynamic', 'dynamicParams', 'revalidate', 'runtime']);
+const ROUTE_CONFIG_EXPORTS = new Set([
+  'dynamic',
+  'dynamicParams',
+  'maxDuration',
+  'revalidate',
+  'runtime',
+]);
 
 export function extractRoutesBaseline(projectRoot: string, buildDir: string): JsonValue {
   const resolvedBuildDir = assertProjectLocalBuildDir(projectRoot, buildDir);

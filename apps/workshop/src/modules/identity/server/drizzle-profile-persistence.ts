@@ -244,15 +244,18 @@ async function resolveExistingProfile(
   });
 }
 
-async function requireProfileUsage(
+/**
+ * Checks the identity invariant without taking a quota lock. Business mutations
+ * own their lock order and acquire usage only after their package/object boundary.
+ */
+async function assertProfileUsageExists(
   transaction: WorkshopDatabaseTransaction,
   profileId: string,
 ): Promise<void> {
   const [usage] = await transaction
     .select({ profileId: workshopProfileUsage.profileId })
     .from(workshopProfileUsage)
-    .where(eq(workshopProfileUsage.profileId, profileId))
-    .for('update');
+    .where(eq(workshopProfileUsage.profileId, profileId));
   if (!usage) {
     throw new WorkshopIdentityError(
       'PROFILE_USAGE_MISSING',
@@ -376,7 +379,7 @@ export function createDrizzleProfilePersistence(
             }
           }
 
-          await requireProfileUsage(transaction, resolution.actor.profileId);
+          await assertProfileUsageExists(transaction, resolution.actor.profileId);
           const result = unwrapMutationDecision(
             await mutation(resolution.actor, transaction),
           );

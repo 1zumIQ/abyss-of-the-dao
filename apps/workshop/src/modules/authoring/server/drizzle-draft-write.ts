@@ -1,0 +1,438 @@
+import 'server-only';
+
+import {
+  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  type SavedAuthoringDraft,
+} from '@/modules/authoring/domain';
+import {
+  assetIdSchema,
+  authoringDraftDataSchemaV1,
+  entryIdSchema,
+  type AuthoringDraftDataV1,
+} from '@/modules/content/domain';
+import {
+  hasWorkshopCapability,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  workshopAuthoringDrafts,
+  workshopPackageAssetIdentities,
+  workshopPackageEntryIdentities,
+  workshopPackages,
+  workshopPackageVersionWorkflows,
+  workshopProfileUsage,
+} from '@/platform/database/schema';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+} from 'drizzle-orm';
+
+import {
+  decodeAuthoringDraftFromStorage,
+  encodeAuthoringDraftForStorage,
+} from './draft-storage';
+import type {
+  AuthoringDraftIdentityDelta,
+  MutatedAuthoringDraft,
+  PersistenceFailure,
+  PersistenceResult,
+} from './persistence';
+
+export type EditableDraftLockRequest = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  expectedRevision: number;
+  /** Additional quota ledgers required by a package-scoped mutation, locked lexically. */
+  requiredPrivateUsageProfileIds?: readonly string[];
+}>;
+
+export type LockedEditableDraft = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  workItemId: string;
+  packageRecordId: string;
+  packageType: 'dlc' | 'mod';
+  revision: number;
+  draft: AuthoringDraftDataV1;
+  contentHash: string;
+  payloadBytes: number;
+  usage: Readonly<{ mutableDraftBytes: number }> | undefined;
+}>;
+
+/** A deliberately read-only Drizzle surface; proposal writes must use `afterWrite`. */
+export type DraftProposalReadTransaction = Pick<WorkshopDatabaseTransaction, 'select'>;
+
+export type DraftProposalContext = Readonly<{
+  transaction: DraftProposalReadTransaction;
+  lockedDraft: LockedEditableDraft;
+}>;
+
+export type DraftAfterWriteContext = Readonly<{
+  transaction: WorkshopDatabaseTransaction;
+  lockedDraft: LockedEditableDraft;
+  proposedDraft: AuthoringDraftDataV1;
+  savedDraft: SavedAuthoringDraft;
+}>;
+
+type Awaitable<Value> = Value | Promise<Value>;
+
+export type DraftUpdateProposal<Result> = Readonly<{
+  draft: AuthoringDraftDataV1;
+  identityDelta: AuthoringDraftIdentityDelta;
+  result: Result;
+  /**
+   * Runs after the defensive Draft CAS; throw to roll back the whole caller-owned transaction.
+   * Keep this to short database writes. Blob/network I/O and image processing belong outside the
+   * transaction and must complete before calling `applyDraftUpdate`.
+   */
+  afterWrite?: (context: DraftAfterWriteContext) => Awaitable<void>;
+}>;
+
+/**
+ * Builds a proposal after ownership, workflow editability and revision locks succeed.
+ * Keep this callback to short database reads and row locks. Blob/network I/O, Sharp processing and
+ * other long CPU work must finish before entering this transaction. Mutations belong in
+ * `afterWrite` so a failed CAS or content no-op cannot commit proposal-side effects.
+ */
+export type DraftProposalFactory<Result> = (
+  context: DraftProposalContext,
+) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
+
+const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
+
+function isPersistenceFailure<Result>(
+  value: PersistenceFailure | DraftUpdateProposal<Result>,
+): value is PersistenceFailure {
+  return 'ok' in value && value.ok === false;
+}
+
+function canAccessPackage(
+  actor: WorkshopActor,
+  packageType: 'dlc' | 'mod',
+  ownerProfileId: string | null,
+): boolean {
+  if (packageType === 'mod') {
+    return ownerProfileId === actor.profileId
+      && hasWorkshopCapability(actor, 'edit_owned_mod');
+  }
+  return hasWorkshopCapability(actor, 'manage_dlc');
+}
+
+function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return rightSet.size === right.length && left.every((value) => rightSet.has(value));
+}
+
+type ExactIdentityDelta = Readonly<{
+  createdEntryIds: readonly string[];
+  deletedEntryIds: readonly string[];
+  createdAssetIds: readonly string[];
+  deletedAssetIds: readonly string[];
+}>;
+
+function changedRecordIds(
+  current: Readonly<Record<string, unknown>>,
+  proposed: Readonly<Record<string, unknown>>,
+): Readonly<{ created: readonly string[]; deleted: readonly string[] }> {
+  const currentIds = new Set(Object.keys(current));
+  const proposedIds = new Set(Object.keys(proposed));
+  return {
+    created: Object.freeze([...proposedIds].filter((id) => !currentIds.has(id)).sort()),
+    deleted: Object.freeze([...currentIds].filter((id) => !proposedIds.has(id)).sort()),
+  };
+}
+
+function requireExactIdentityDelta(
+  current: AuthoringDraftDataV1,
+  proposed: AuthoringDraftDataV1,
+  declared: AuthoringDraftIdentityDelta,
+): ExactIdentityDelta {
+  const entries = changedRecordIds(current.entries, proposed.entries);
+  const assets = changedRecordIds(current.assets, proposed.assets);
+  const declaredCreatedEntryIds = declared.createdEntryIds.map((id) => entryIdSchema.parse(id));
+  const declaredDeletedEntryIds = declared.deletedEntryIds.map((id) => entryIdSchema.parse(id));
+  const declaredCreatedAssetIds = (declared.createdAssetIds ?? [])
+    .map((id) => assetIdSchema.parse(id));
+  const declaredDeletedAssetIds = (declared.deletedAssetIds ?? [])
+    .map((id) => assetIdSchema.parse(id));
+
+  if (
+    !sameStringSet(entries.created, declaredCreatedEntryIds)
+    || !sameStringSet(entries.deleted, declaredDeletedEntryIds)
+  ) {
+    throw new Error('Trusted Draft mutation entry identity delta does not match its content diff');
+  }
+  if (
+    !sameStringSet(assets.created, declaredCreatedAssetIds)
+    || !sameStringSet(assets.deleted, declaredDeletedAssetIds)
+  ) {
+    throw new Error('Trusted Draft mutation asset identity delta does not match its content diff');
+  }
+
+  return Object.freeze({
+    createdEntryIds: entries.created,
+    deletedEntryIds: entries.deleted,
+    createdAssetIds: assets.created,
+    deletedAssetIds: assets.deleted,
+  });
+}
+
+export async function lockEditableDraft(
+  transaction: WorkshopDatabaseTransaction,
+  record: EditableDraftLockRequest,
+): Promise<PersistenceResult<LockedEditableDraft>> {
+  const [lookup] = await transaction
+    .select({
+      workItemId: workshopAuthoringDrafts.workItemId,
+      packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
+      packageType: workshopPackages.type,
+      ownerProfileId: workshopPackages.ownerProfileId,
+    })
+    .from(workshopAuthoringDrafts)
+    .innerJoin(
+      workshopPackageVersionWorkflows,
+      eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
+    )
+    .innerJoin(
+      workshopPackages,
+      eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
+    )
+    .where(and(
+      eq(workshopAuthoringDrafts.draftId, record.draftId),
+      isNull(workshopPackages.deletedAt),
+    ))
+    .limit(1);
+  if (!lookup || !canAccessPackage(record.actor, lookup.packageType, lookup.ownerProfileId)) {
+    return failure('DRAFT_NOT_FOUND');
+  }
+
+  const [lockedPackage] = await transaction
+    .select({
+      packageRecordId: workshopPackages.packageRecordId,
+      packageType: workshopPackages.type,
+      ownerProfileId: workshopPackages.ownerProfileId,
+    })
+    .from(workshopPackages)
+    .where(and(
+      eq(workshopPackages.packageRecordId, lookup.packageRecordId),
+      isNull(workshopPackages.deletedAt),
+    ))
+    .for('update');
+  if (
+    !lockedPackage
+    || !canAccessPackage(record.actor, lockedPackage.packageType, lockedPackage.ownerProfileId)
+  ) {
+    return failure('DRAFT_NOT_FOUND');
+  }
+
+  const requiredUsageProfileIds = [...new Set([
+    ...(lockedPackage.packageType === 'mod' ? [record.actor.profileId] : []),
+    ...(record.requiredPrivateUsageProfileIds ?? []),
+  ])].sort();
+  let usage: { mutableDraftBytes: number } | undefined;
+  if (requiredUsageProfileIds.length > 0) {
+    const usageRows = await transaction
+      .select({
+        profileId: workshopProfileUsage.profileId,
+        mutableDraftBytes: workshopProfileUsage.mutableDraftBytes,
+      })
+      .from(workshopProfileUsage)
+      .where(inArray(workshopProfileUsage.profileId, requiredUsageProfileIds))
+      .orderBy(asc(workshopProfileUsage.profileId))
+      .for('update');
+    if (
+      usageRows.length !== requiredUsageProfileIds.length
+      || usageRows.some((row, index) => row.profileId !== requiredUsageProfileIds[index])
+    ) {
+      return failure('PROFILE_USAGE_NOT_FOUND');
+    }
+    if (lockedPackage.packageType === 'mod') {
+      const actorUsage = usageRows.find(({ profileId }) => profileId === record.actor.profileId);
+      if (!actorUsage) return failure('PROFILE_USAGE_NOT_FOUND');
+      usage = { mutableDraftBytes: actorUsage.mutableDraftBytes };
+    }
+  }
+
+  const [workItem] = await transaction
+    .select({
+      workItemId: workshopPackageVersionWorkflows.workItemId,
+      status: workshopPackageVersionWorkflows.status,
+    })
+    .from(workshopPackageVersionWorkflows)
+    .where(and(
+      eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
+      eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
+    ))
+    .for('update');
+  if (!workItem) return failure('DRAFT_NOT_FOUND');
+
+  const [draft] = await transaction
+    .select({
+      revision: workshopAuthoringDrafts.revision,
+      contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+      contentHash: workshopAuthoringDrafts.contentHash,
+      payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      frozenAt: workshopAuthoringDrafts.frozenAt,
+    })
+    .from(workshopAuthoringDrafts)
+    .where(and(
+      eq(workshopAuthoringDrafts.draftId, record.draftId),
+      eq(workshopAuthoringDrafts.workItemId, workItem.workItemId),
+    ))
+    .for('update');
+  if (!draft) return failure('DRAFT_NOT_FOUND');
+  if (workItem.status !== 'draft' || draft.frozenAt !== null) {
+    return failure('DRAFT_NOT_EDITABLE');
+  }
+  if (draft.revision !== record.expectedRevision) {
+    return failure('DRAFT_REVISION_CONFLICT');
+  }
+
+  let decodedDraft: AuthoringDraftDataV1;
+  try {
+    decodedDraft = decodeAuthoringDraftFromStorage(draft.contentEnvelope).data;
+  } catch {
+    return failure('DRAFT_DATA_INVALID');
+  }
+
+  return {
+    ok: true,
+    value: {
+      actor: record.actor,
+      draftId: record.draftId,
+      workItemId: workItem.workItemId,
+      packageRecordId: lockedPackage.packageRecordId,
+      packageType: lockedPackage.packageType,
+      revision: draft.revision,
+      draft: decodedDraft,
+      contentHash: draft.contentHash,
+      payloadBytes: draft.payloadBytes,
+      usage,
+    },
+  };
+}
+
+export async function applyDraftUpdate<Result>(
+  transaction: WorkshopDatabaseTransaction,
+  record: EditableDraftLockRequest,
+  createProposal: DraftProposalFactory<Result>,
+): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
+  const locked = await lockEditableDraft(transaction, record);
+  if (!locked.ok) return locked;
+
+  // Preserve an untouched baseline for exact-delta verification. The proposal receives a detached
+  // Draft so server orchestration cannot accidentally mutate the locked snapshot in place.
+  const currentDraft = structuredClone(locked.value.draft);
+  const proposal = await createProposal({
+    transaction,
+    lockedDraft: {
+      ...locked.value,
+      draft: structuredClone(currentDraft),
+    },
+  });
+  if (isPersistenceFailure(proposal)) return proposal;
+
+  const proposedDraft = authoringDraftDataSchemaV1.parse(proposal.draft);
+  const identityDelta = requireExactIdentityDelta(
+    currentDraft,
+    proposedDraft,
+    proposal.identityDelta,
+  );
+  const encodedDraft = encodeAuthoringDraftForStorage(proposedDraft);
+  if (
+    locked.value.contentHash === encodedDraft.contentHash
+    && locked.value.payloadBytes === encodedDraft.payloadBytes
+  ) {
+    return {
+      ok: true,
+      value: {
+        savedDraft: {
+          draftId: record.draftId,
+          revision: locked.value.revision,
+          changed: false,
+          payloadBytes: locked.value.payloadBytes,
+        },
+        result: proposal.result,
+      },
+    };
+  }
+
+  let nextMutableDraftBytes: number | null = null;
+  if (locked.value.packageType === 'mod' && locked.value.usage) {
+    const candidateMutableDraftBytes = locked.value.usage.mutableDraftBytes
+      - locked.value.payloadBytes
+      + encodedDraft.payloadBytes;
+    if (
+      candidateMutableDraftBytes < 0
+      || candidateMutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES
+    ) {
+      return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+    }
+    nextMutableDraftBytes = candidateMutableDraftBytes;
+  }
+
+  const nextRevision = record.expectedRevision + 1;
+  const [updated] = await transaction.update(workshopAuthoringDrafts).set({
+    revision: nextRevision,
+    contentEnvelope: encodedDraft.envelope,
+    contentHash: encodedDraft.contentHash,
+    payloadBytes: encodedDraft.payloadBytes,
+    updatedByProfileId: record.actor.profileId,
+    updatedAt: new Date(),
+  }).where(and(
+    eq(workshopAuthoringDrafts.draftId, record.draftId),
+    eq(workshopAuthoringDrafts.revision, record.expectedRevision),
+    isNull(workshopAuthoringDrafts.frozenAt),
+  )).returning({ revision: workshopAuthoringDrafts.revision });
+  if (!updated) return failure('DRAFT_REVISION_CONFLICT');
+
+  if (identityDelta.createdEntryIds.length > 0) {
+    await transaction.insert(workshopPackageEntryIdentities).values(
+      identityDelta.createdEntryIds.map((entryId) => ({
+        entryId: entryId.slice('entry_'.length),
+        packageRecordId: locked.value.packageRecordId,
+      })),
+    );
+  }
+  if (identityDelta.createdAssetIds.length > 0) {
+    await transaction.insert(workshopPackageAssetIdentities).values(
+      identityDelta.createdAssetIds.map((assetId) => ({
+        assetId: assetId.slice('asset_'.length),
+        packageRecordId: locked.value.packageRecordId,
+      })),
+    );
+  }
+
+  if (locked.value.packageType === 'mod' && nextMutableDraftBytes !== null) {
+    await transaction.update(workshopProfileUsage).set({
+      mutableDraftBytes: nextMutableDraftBytes,
+      updatedAt: new Date(),
+    }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
+  }
+
+  const savedDraft: SavedAuthoringDraft = {
+    draftId: record.draftId,
+    revision: updated.revision,
+    changed: true,
+    payloadBytes: encodedDraft.payloadBytes,
+  };
+  await proposal.afterWrite?.({
+    transaction,
+    lockedDraft: locked.value,
+    proposedDraft: structuredClone(proposedDraft),
+    savedDraft,
+  });
+
+  return {
+    ok: true,
+    value: {
+      savedDraft,
+      result: proposal.result,
+    },
+  };
+}

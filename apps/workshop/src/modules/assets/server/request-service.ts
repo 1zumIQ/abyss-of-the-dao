@@ -1,0 +1,224 @@
+import 'server-only';
+
+import {
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+  WorkshopImageError,
+  workshopImageUploadIntentIdSchema,
+  type AttachedNormalizedImageV1,
+  type BegunImageUploadV1,
+  type NormalizedImageUploadV1,
+} from '@/modules/assets/domain';
+import {
+  commitWorkshopProfileMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type {
+  WorkshopClientUploadPolicy,
+  WorkshopClientUploadResult,
+  WorkshopPrivateBlobStorePort,
+} from '@/platform/blob';
+import { z } from 'zod';
+
+import type {
+  WorkshopImageAssetService,
+  WorkshopImagePreviewRead,
+} from './service';
+
+const CLIENT_UPLOAD_TOKEN_MAX_AGE_MS = 10 * 60 * 1_000;
+const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH = '/workshop/api/assets/uploads';
+
+export const workshopImageUploadCallbackUrlSchema = z.url().max(2_048).superRefine(
+  (value, context) => {
+    const url = new URL(value);
+    const isLoopback = url.hostname === '127.0.0.1'
+      || url.hostname === 'localhost'
+      || url.hostname === '[::1]';
+    if (
+      (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback))
+      || url.pathname !== WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH
+      || url.search !== ''
+      || url.hash !== ''
+      || url.username !== ''
+      || url.password !== ''
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Workshop image upload callback URL is not trusted',
+      });
+    }
+  },
+);
+
+export type CreateWorkshopImageAssetRequestServiceOptions = Readonly<{
+  uploadCallbackUrl: string;
+  now?: () => number;
+}>;
+
+export class WorkshopImageRequestProtocolError extends Error {
+  readonly code = 'WORKSHOP_IMAGE_REQUEST_PROTOCOL_INVALID';
+
+  constructor(readonly boundary: 'request' | 'policy') {
+    super(`The Workshop image upload ${boundary} is invalid`);
+    this.name = 'WorkshopImageRequestProtocolError';
+  }
+}
+
+export type WorkshopImageAssetRequestService = Readonly<{
+  beginUpload: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<BegunImageUploadV1>;
+  handleUpload: (
+    request: Request,
+    body: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopClientUploadResult>;
+  normalizeUpload: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<NormalizedImageUploadV1>;
+  attachImage: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<AttachedNormalizedImageV1>;
+  /** Ready uploads become previewable only after attach creates an authorized draft reference. */
+  getPreview: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopImagePreviewRead>;
+}>;
+
+function asUploadIntentId(value: string | null): string {
+  const parsed = workshopImageUploadIntentIdSchema.safeParse(value);
+  if (!parsed.success) throw new WorkshopImageRequestProtocolError('request');
+  return parsed.data;
+}
+
+function validateClientUploadPolicy(
+  policy: WorkshopClientUploadPolicy,
+  expected: Readonly<{
+    pathname: string;
+    uploadIntentId: string;
+    uploadCallbackUrl: string;
+    now: number;
+  }>,
+): WorkshopClientUploadPolicy {
+  const mediaTypes = [...policy.allowedContentTypes];
+  const permittedTypes = [...WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES];
+  if (
+    policy.pathname !== expected.pathname
+    || policy.tokenPayload !== expected.uploadIntentId
+    || policy.callbackUrl !== expected.uploadCallbackUrl
+    || policy.maximumSizeInBytes !== WORKSHOP_RAW_IMAGE_MAX_BYTES
+    || policy.validUntil <= expected.now
+    || policy.validUntil > expected.now + CLIENT_UPLOAD_TOKEN_MAX_AGE_MS
+    || mediaTypes.length !== permittedTypes.length
+    || mediaTypes.some((mediaType, index) => mediaType !== permittedTypes[index])
+  ) {
+    throw new WorkshopImageRequestProtocolError('policy');
+  }
+  return policy;
+}
+
+export function createWorkshopImageAssetRequestService<Transaction>(
+  requestIdentity: WorkshopRequestIdentity<Transaction>,
+  assets: WorkshopImageAssetService<Transaction>,
+  privateStore: WorkshopPrivateBlobStorePort,
+  rawOptions: CreateWorkshopImageAssetRequestServiceOptions,
+): WorkshopImageAssetRequestService {
+  const uploadCallbackUrl = workshopImageUploadCallbackUrlSchema.parse(
+    rawOptions.uploadCallbackUrl,
+  );
+  const now = rawOptions.now ?? Date.now;
+  async function withMutation<Result>(
+    request: Request,
+    environment: Readonly<Record<string, string | undefined>> | undefined,
+    mutation: (
+      actor: WorkshopActor,
+      transaction: Transaction,
+    ) => Promise<Result>,
+  ): Promise<Result> {
+    const outcome = await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await mutation(actor, transaction),
+      ),
+      environment,
+    );
+    return outcome.result;
+  }
+
+  return Object.freeze({
+    beginUpload: (request, command, environment) => withMutation(
+      request,
+      environment,
+      (actor, transaction) => assets.beginUpload(actor, transaction, command),
+    ),
+
+    async handleUpload(request, body, environment) {
+      return privateStore.handleUpload({
+        request,
+        body,
+        async authorize(requestedPathname, clientPayload, multipart) {
+          if (multipart) throw new WorkshopImageRequestProtocolError('request');
+          const uploadIntentId = asUploadIntentId(clientPayload);
+          const policy = await withMutation(
+            request,
+            environment,
+            (actor, transaction) => assets.authorizeUpload(actor, transaction, {
+              requestedPathname,
+              uploadIntentId,
+            }),
+          );
+          return validateClientUploadPolicy(policy, {
+            pathname: requestedPathname,
+            uploadIntentId,
+            uploadCallbackUrl,
+            now: now(),
+          });
+        },
+        async completed({ tokenPayload }) {
+          await assets.recordUploadCallback({
+            uploadIntentId: asUploadIntentId(tokenPayload),
+          });
+        },
+      });
+    },
+
+    async normalizeUpload(request, command, environment) {
+      const claim = await withMutation(
+        request,
+        environment,
+        (actor, transaction) => assets.claimNormalization(actor, transaction, command),
+      );
+      return assets.completeNormalization(claim, { signal: request.signal });
+    },
+
+    attachImage: (request, command, environment) => withMutation(
+      request,
+      environment,
+      (actor, transaction) => assets.attachImage(actor, transaction, command),
+    ),
+
+    async getPreview(request, command, environment) {
+      const outcome = await requestIdentity.withExistingActor(
+        request,
+        (actor, transaction) => assets.getPreviewDescriptor(actor, transaction, command),
+        environment,
+      );
+      if (!outcome) {
+        throw new WorkshopImageError(
+          'PRIVATE_IMAGE_NOT_FOUND',
+          'The requested Workshop private image does not exist',
+        );
+      }
+      return assets.openPreview(outcome.result, { signal: request.signal });
+    },
+  });
+}

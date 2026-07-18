@@ -13,11 +13,26 @@ export {
   type EncodedAuthoringDraft,
 } from './draft-storage';
 export { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+export {
+  applyDraftUpdate,
+  lockEditableDraft,
+  type DraftAfterWriteContext,
+  type DraftProposalContext,
+  type DraftProposalFactory,
+  type DraftProposalReadTransaction,
+  type DraftUpdateProposal,
+  type EditableDraftLockRequest,
+  type LockedEditableDraft,
+} from './drizzle-draft-write';
 export type {
+  AuthoringDraftIdentityDelta,
+  AuthoringDraftMutation,
   CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
   GetAuthoringDraftRecord,
   ListAuthoringPackagesRecord,
+  MutateAuthoringDraftRecord,
+  MutatedAuthoringDraft,
   PersistenceFailure,
   PersistenceResult,
   PersistenceSuccess,

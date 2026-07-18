@@ -76,9 +76,19 @@ describe('environment examples', () => {
       'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED',
       'STORAGE_PROD_DATABASE_URL',
       'STORAGE_PROD_DATABASE_URL_UNPOOLED',
+      'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+      'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+      'CRON_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
     ]) {
       expect(workshop.get(key)).toBe('');
     }
+    expect(workshop.get('WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN')).toBe(
+      'https://preview.workshop.example.com',
+    );
     expect(scripts.get('NEXT_PUBLIC_SITE_URL')).toBe('http://127.0.0.1:3000');
     expect(scripts.get('NEXT_PUBLIC_CANONICAL_ORIGIN')).toBe('http://127.0.0.1:3000');
     expect(scripts.get('NEXT_PUBLIC_SCRIPT_APP_ORIGIN')).toBe('http://127.0.0.1:3000');

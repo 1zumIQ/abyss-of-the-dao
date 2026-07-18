@@ -1,0 +1,1011 @@
+import { createHash } from 'node:crypto';
+
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import sharp from 'sharp';
+
+import {
+  createDrizzleAuthoringPersistence,
+  createWorkshopAuthoringService,
+} from '@/modules/authoring/server';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WorkshopImageError,
+} from '@/modules/assets/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type {
+  ServerOwnedBlobPathname,
+  WorkshopBlobMetadata,
+  WorkshopBlobPlatformPort,
+  WorkshopBlobRead,
+} from '@/platform/blob';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+
+import { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
+import { createWorkshopImageAssetService } from './service';
+
+const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
+const otherProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37002';
+const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37003';
+const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
+const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
+const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37006';
+const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37007';
+const leaseId = '019b1022-8a8e-7a86-96e8-3d458ac37008';
+const retryLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37009';
+const assetId = '019b1022-8a8e-7a86-96e8-3d458ac3700a';
+const replayGeneratedAssetId = '019b1022-8a8e-7a86-96e8-3d458ac3700b';
+const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
+const actor: WorkshopActor = {
+  profileId,
+  publisherId,
+  status: 'active',
+  roles: [],
+};
+const otherActor: WorkshopActor = {
+  profileId: otherProfileId,
+  publisherId: otherPublisherId,
+  status: 'active',
+  roles: [],
+};
+
+type StoredBlob = Readonly<{
+  bytes: Buffer;
+  metadata: WorkshopBlobMetadata;
+}>;
+
+function createMemoryBlobPlatform() {
+  const objects = new Map<string, StoredBlob>();
+  let failDeleteCount = 0;
+  let headCalls = 0;
+  let pausedPut: Readonly<{
+    started: () => void;
+    released: Promise<void>;
+  }> | null = null;
+
+  function metadata(pathname: string, bytes: Buffer, contentType: string): WorkshopBlobMetadata {
+    return Object.freeze({
+      pathname,
+      url: `https://private-blob.example/${pathname}`,
+      contentType,
+      contentDisposition: 'inline',
+      cacheControl: 'private, no-store',
+      etag: createHash('sha256').update(bytes).digest('hex'),
+      size: bytes.byteLength,
+      uploadedAt: new Date(),
+    });
+  }
+
+  const privateStore = {
+    access: 'private' as const,
+    async get(pathname: ServerOwnedBlobPathname): Promise<WorkshopBlobRead | null> {
+      const object = objects.get(pathname);
+      if (!object) return null;
+      return {
+        metadata: object.metadata,
+        stream: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(object.bytes);
+            controller.close();
+          },
+        }),
+      };
+    },
+    async head(pathname: ServerOwnedBlobPathname) {
+      headCalls += 1;
+      return objects.get(pathname)?.metadata ?? null;
+    },
+    async put(input: {
+      pathname: ServerOwnedBlobPathname;
+      body: string | Buffer | Blob | ArrayBuffer;
+      contentType: string;
+    }) {
+      const pause = pausedPut;
+      pausedPut = null;
+      if (pause) {
+        pause.started();
+        await pause.released;
+      }
+      if (objects.has(input.pathname)) throw new Error('immutable object already exists');
+      const bytes = Buffer.isBuffer(input.body)
+        ? Buffer.from(input.body)
+        : Buffer.from(await new Blob([input.body]).arrayBuffer());
+      const storedMetadata = metadata(input.pathname, bytes, input.contentType);
+      objects.set(input.pathname, { bytes, metadata: storedMetadata });
+      return {
+        pathname: input.pathname,
+        url: storedMetadata.url,
+        contentType: storedMetadata.contentType,
+        contentDisposition: storedMetadata.contentDisposition,
+        etag: storedMetadata.etag,
+      };
+    },
+    async delete(pathname: ServerOwnedBlobPathname) {
+      if (failDeleteCount > 0) {
+        failDeleteCount -= 1;
+        throw new Error('injected delete failure');
+      }
+      objects.delete(pathname);
+    },
+    async handleUpload() {
+      throw new Error('client upload adapter is not used by this integration test');
+    },
+  };
+  const platform = {
+    environment: 'preview' as const,
+    privateStore,
+    publicStore: {
+      ...privateStore,
+      access: 'public' as const,
+      async put() {
+        throw new Error('public store is not used by this integration test');
+      },
+    },
+  } as unknown as WorkshopBlobPlatformPort;
+
+  return {
+    platform,
+    seed(pathname: string, bytes: Buffer, contentType: string) {
+      objects.set(pathname, { bytes, metadata: metadata(pathname, bytes, contentType) });
+    },
+    has: (pathname: string) => objects.has(pathname),
+    failNextDelete: () => { failDeleteCount += 1; },
+    headCallCount: () => headCalls,
+    pauseNextPut() {
+      let markStarted!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>((resolve) => { markStarted = resolve; });
+      const released = new Promise<void>((resolve) => { release = resolve; });
+      pausedPut = { started: markStarted, released };
+      return Object.freeze({ started, release });
+    },
+  };
+}
+
+let testDatabase: WorkshopPGliteTestDatabase;
+let database: WorkshopPGliteTestDatabase['database'];
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  database = testDatabase.database;
+  await database.exec(`
+    insert into workshop_publisher_profiles (
+      profile_id, discord_subject_key, publisher_id,
+      last_known_username, last_known_display_name
+    ) values
+      (
+        '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
+      ),
+      (
+        '${otherProfileId}', 'dsk_v1_${'d'.repeat(64)}', '${otherPublisherId}',
+        'rain', 'Rain'
+      );
+    insert into workshop_profile_usage (profile_id) values
+      ('${profileId}'), ('${otherProfileId}');
+  `);
+  const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
+  const authoring = createWorkshopAuthoringService(
+    createDrizzleAuthoringPersistence(),
+    () => authoringIds.next().value!,
+  );
+  await testDatabase.execute((db) => db.transaction((transaction) => authoring.createMod(
+    actor,
+    transaction,
+    { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+  )));
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((db) => db.transaction(operation));
+}
+
+describe('Drizzle Workshop managed image lifecycle', () => {
+  it('finalizes despite best-effort raw delete failure and keeps raw charged through attach', async () => {
+    const source = await sharp({
+      create: {
+        width: 8,
+        height: 6,
+        channels: 4,
+        background: { r: 12, g: 34, b: 56, alpha: 0.75 },
+      },
+    }).png().toBuffer();
+    let currentTime = new Date(Date.now() - 1_000);
+    const ids = [
+      uploadIntentId,
+      privateObjectId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3700d',
+      '019b1022-8a8e-7a86-96e8-3d458ac3700e',
+      '019b1022-8a8e-7a86-96e8-3d458ac3700f',
+      '019b1022-8a8e-7a86-96e8-3d458ac37010',
+      leaseId,
+      retryLeaseId,
+      assetId,
+      replayGeneratedAssetId,
+      '019b1022-8a8e-7a86-96e8-3d458ac37011',
+      '019b1022-8a8e-7a86-96e8-3d458ac37012',
+      '019b1022-8a8e-7a86-96e8-3d458ac37013',
+      '019b1022-8a8e-7a86-96e8-3d458ac37014',
+      '019b1022-8a8e-7a86-96e8-3d458ac37016',
+      '019b1022-8a8e-7a86-96e8-3d458ac37017',
+      '019b1022-8a8e-7a86-96e8-3d458ac37018',
+      '019b1022-8a8e-7a86-96e8-3d458ac37019',
+    ][Symbol.iterator]();
+    const blob = createMemoryBlobPlatform();
+    const persistence = createDrizzleWorkshopImageAssetPersistence();
+    const service = createWorkshopImageAssetService({
+      persistence,
+      blobPlatform: blob.platform,
+      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      runTransaction: inTransaction,
+      generateId: () => ids.next().value!,
+      now: () => new Date(currentTime),
+    });
+    const beginCommand = {
+      schemaVersion: 1,
+      data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+    };
+
+    const begun = await inTransaction((transaction) => service.beginUpload(
+      actor,
+      transaction,
+      beginCommand,
+    ));
+    expect(begun.data).toMatchObject({
+      uploadIntentId,
+      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
+    });
+    expect(Date.parse(begun.data.expiresAt) - currentTime.getTime()).toBe(
+      23 * 60 * 60 * 1_000,
+    );
+    const reservationBeforeCallback = await database.query<{ reserved: bigint }>(`
+      select private_blob_reserved_bytes as reserved
+      from workshop_profile_usage where profile_id = $1
+    `, [profileId], { rowMode: 'object' });
+    expect(Number(reservationBeforeCallback.rows[0]!.reserved)).toBe(
+      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+    await expect(inTransaction((transaction) => service.beginUpload(
+      actor,
+      transaction,
+      beginCommand,
+    ))).resolves.toEqual(begun);
+    await expect(inTransaction((transaction) => service.beginUpload(
+      otherActor,
+      transaction,
+      { ...beginCommand, data: { ...beginCommand.data, clientRequestId: retryLeaseId } },
+    ))).rejects.toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
+
+    const policy = await inTransaction((transaction) => service.authorizeUpload(
+      actor,
+      transaction,
+      { requestedPathname: begun.data.serverChosenUploadPathname, uploadIntentId },
+    ));
+    expect(policy).toMatchObject({
+      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      tokenPayload: uploadIntentId,
+      callbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+    });
+    blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+    await service.recordUploadCallback({ uploadIntentId });
+    const reservationAfterCallback = await database.query<{ reserved: bigint }>(`
+      select private_blob_reserved_bytes as reserved
+      from workshop_profile_usage where profile_id = $1
+    `, [profileId], { rowMode: 'object' });
+    expect(Number(reservationAfterCallback.rows[0]!.reserved)).toBe(
+      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+
+    const firstClaim = await inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId } },
+    ));
+    expect(firstClaim.kind).toBe('claimed');
+    blob.failNextDelete();
+    await expect(service.completeNormalization(firstClaim)).resolves.toMatchObject({
+      data: { uploadIntentId, status: 'ready', mimeType: 'image/webp' },
+    });
+
+    const ready = await database.query<{
+      state: string;
+      reserved: bigint;
+      actual: number;
+      object_state: string;
+      raw_deleted_at: Date | null;
+    }>(`
+      select i.state, i.raw_deleted_at, u.private_blob_reserved_bytes as reserved,
+        u.private_blob_bytes as actual, o.state as object_state
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      where i.upload_intent_id = $1
+    `, [uploadIntentId], { rowMode: 'object' });
+    expect(ready.rows[0]).toMatchObject({
+      state: 'ready',
+      object_state: 'active',
+      reserved: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+    });
+    expect(Number(ready.rows[0]!.actual)).toBeGreaterThan(0);
+    expect(ready.rows[0]!.raw_deleted_at).toBeNull();
+    expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(true);
+
+    const headsBeforeReplay = blob.headCallCount();
+    await service.recordUploadCallback({ uploadIntentId });
+    expect(blob.headCallCount()).toBe(headsBeforeReplay + 1);
+
+    const attachCommand = {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        uploadIntentId,
+        expectedRevision: 0,
+        operation: { kind: 'create' as const, label: 'Portrait', path: 'assets/portrait.webp' },
+      },
+    };
+    const attachmentTime = currentTime;
+    currentTime = new Date(begun.data.expiresAt);
+    await expect(inTransaction((transaction) => service.attachImage(
+      actor,
+      transaction,
+      {
+        ...attachCommand,
+        data: {
+          ...attachCommand.data,
+          operation: { kind: 'replace', assetId: `asset_${assetId}` },
+        },
+      },
+    ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+    currentTime = attachmentTime;
+    await expect(inTransaction((transaction) => service.attachImage(
+      actor,
+      transaction,
+      { ...attachCommand, data: { ...attachCommand.data, expectedRevision: 99 } },
+    ))).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
+    const attached = await inTransaction((transaction) => service.attachImage(
+      actor,
+      transaction,
+      attachCommand,
+    ));
+    expect(attached.data).toEqual({
+      draftId,
+      assetId: `asset_${assetId}`,
+      revision: 1,
+      status: 'attached',
+    });
+    await expect(inTransaction((transaction) => service.attachImage(
+      actor,
+      transaction,
+      attachCommand,
+    ))).resolves.toEqual(attached);
+    await expect(inTransaction((transaction) => service.attachImage(
+      actor,
+      transaction,
+      {
+        ...attachCommand,
+        data: {
+          ...attachCommand.data,
+          operation: { ...attachCommand.data.operation, label: 'Different' },
+        },
+      },
+    ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+
+    const references = await database.query<{
+      reference_count: number;
+      attachment_fingerprint: string;
+      attached_asset_id: string;
+      attached_draft_revision: bigint;
+    }>(`
+      select o.reference_count, i.attachment_fingerprint, i.attached_asset_id,
+        i.attached_draft_revision
+      from workshop_image_upload_intents i
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      join workshop_draft_private_image_references r
+        on r.private_object_id = o.private_object_id
+      where i.upload_intent_id = $1
+    `, [uploadIntentId], { rowMode: 'object' });
+    expect(references.rows[0]).toMatchObject({
+      reference_count: 1,
+      attached_asset_id: assetId,
+      attached_draft_revision: 1,
+    });
+    expect(references.rows[0]!.attachment_fingerprint).toMatch(/^[0-9a-f]{64}$/u);
+
+    const descriptor = await inTransaction((transaction) => service.getPreviewDescriptor(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { privateObjectId } },
+    ));
+    await expect(service.openPreview(descriptor)).resolves.toMatchObject({
+      metadata: { size: Number(ready.rows[0]!.actual) },
+    });
+    await expect(inTransaction((transaction) => service.getPreviewDescriptor(
+      { ...actor, status: 'banned' },
+      transaction,
+      { schemaVersion: 1, data: { privateObjectId } },
+    ))).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_FOUND' } satisfies Partial<WorkshopImageError>);
+
+    currentTime = new Date(attachmentTime.getTime() + 14 * 60 * 1_000);
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    let rawLedger = await database.query<{
+      state: string;
+      reserved_bytes: bigint;
+      usage_reserved: bigint;
+      raw_deleted_at: Date | null;
+      raw_reconciled_at: Date | null;
+    }>(`
+      select i.state, i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [uploadIntentId], { rowMode: 'object' });
+    expect(rawLedger.rows[0]).toMatchObject({
+      state: 'attached',
+      raw_deleted_at: null,
+      raw_reconciled_at: null,
+    });
+    expect(Number(rawLedger.rows[0]!.reserved_bytes)).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
+    expect(Number(rawLedger.rows[0]!.usage_reserved)).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
+    expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
+
+    blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+    await service.recordUploadCallback({ uploadIntentId });
+    currentTime = new Date(currentTime.getTime() + 61 * 60 * 1_000);
+    const staleCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37015';
+    const [staleCandidate] = await inTransaction((transaction) => (
+      persistence.claimExpiredUploads(transaction, {
+        environment: 'preview',
+        now: currentTime,
+        cleanupLeaseId: staleCleanupLeaseId,
+        cleanupLeaseExpiresAt: new Date(currentTime.getTime() + 5 * 60 * 1_000),
+        limit: 1,
+      })
+    ));
+    expect(staleCandidate).toMatchObject({
+      uploadIntentId,
+      cleanupLeaseId: staleCleanupLeaseId,
+    });
+    await service.recordUploadCallback({ uploadIntentId });
+    await expect(inTransaction((transaction) => persistence.completeExpiredUpload(
+      transaction,
+      {
+        uploadIntentId,
+        cleanupLeaseId: staleCleanupLeaseId,
+        completedAt: currentTime,
+        nextAttemptAt: new Date(currentTime.getTime() + 60 * 60 * 1_000),
+      },
+    ))).resolves.toBe(false);
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
+
+    currentTime = new Date(begun.data.expiresAt);
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    rawLedger = await database.query(`
+      select i.state, i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [uploadIntentId], { rowMode: 'object' });
+    expect(rawLedger.rows[0]).toMatchObject({ state: 'attached' });
+    expect(Number(rawLedger.rows[0]!.reserved_bytes)).toBe(0);
+    expect(Number(rawLedger.rows[0]!.usage_reserved)).toBe(0);
+    expect(rawLedger.rows[0]!.raw_deleted_at).not.toBeNull();
+    expect(rawLedger.rows[0]!.raw_reconciled_at).not.toBeNull();
+    await expect(service.recordUploadCallback({ uploadIntentId })).resolves.toBeUndefined();
+
+    await database.query(`
+      delete from workshop_draft_private_image_references
+      where draft_id = $1 and asset_id = $2
+    `, [draftId, assetId]);
+    await database.query(`
+      insert into workshop_draft_private_image_references (
+        draft_id, asset_id, private_object_id, package_record_id
+      ) values ($1, $2, $3, $4)
+    `, [draftId, assetId, privateObjectId, packageRecordId]);
+    const reReferenced = await database.query<{
+      private_blob_bytes: bigint;
+      reference_count: number;
+      quota_released_at: Date | null;
+    }>(`
+      select u.private_blob_bytes, o.reference_count, o.quota_released_at
+      from workshop_private_image_objects o
+      join workshop_profile_usage u on u.profile_id = o.owner_profile_id
+      where o.private_object_id = $1
+    `, [privateObjectId], { rowMode: 'object' });
+    expect(reReferenced.rows[0]).toMatchObject({
+      private_blob_bytes: ready.rows[0]!.actual,
+      reference_count: 1,
+      quota_released_at: null,
+    });
+
+    currentTime = new Date(Date.now() + 8 * 24 * 60 * 60 * 1_000);
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+    });
+    await database.query(`
+      delete from workshop_draft_private_image_references
+      where draft_id = $1 and asset_id = $2
+    `, [draftId, assetId]);
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    await expect(database.query<{
+      state: string;
+      private_blob_bytes: bigint;
+    }>(`
+      select o.state, u.private_blob_bytes
+      from workshop_private_image_objects o
+      join workshop_profile_usage u on u.profile_id = o.owner_profile_id
+      where o.private_object_id = $1
+    `, [privateObjectId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ state: 'deleted', private_blob_bytes: 0 }],
+    });
+  }, 30_000);
+
+  it('expires an unattached ready image while finalizing raw reconciliation at horizon', async () => {
+    const readyUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
+    const readyPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37302';
+    const readyClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37303';
+    const readyNormalizationLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37304';
+    const readyCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37305';
+    const source = await sharp({
+      create: {
+        width: 4,
+        height: 4,
+        channels: 4,
+        background: { r: 20, g: 40, b: 60, alpha: 1 },
+      },
+    }).png().toBuffer();
+    let currentTime = new Date(Date.now() - 1_000);
+    const ids = [
+      readyUploadIntentId,
+      readyPrivateObjectId,
+      readyNormalizationLeaseId,
+      readyCleanupLeaseId,
+    ][Symbol.iterator]();
+    const blob = createMemoryBlobPlatform();
+    const service = createWorkshopImageAssetService({
+      persistence: createDrizzleWorkshopImageAssetPersistence(),
+      blobPlatform: blob.platform,
+      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      runTransaction: inTransaction,
+      generateId: () => ids.next().value!,
+      now: () => new Date(currentTime),
+    });
+    const begun = await inTransaction((transaction) => service.beginUpload(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          clientRequestId: readyClientRequestId,
+          declaredByteLength: source.byteLength,
+        },
+      },
+    ));
+    blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+    await service.recordUploadCallback({ uploadIntentId: readyUploadIntentId });
+    const claim = await inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId: readyUploadIntentId } },
+    ));
+    await service.completeNormalization(claim);
+
+    currentTime = new Date(begun.data.expiresAt);
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    const [expired] = (await database.query<{
+      state: string;
+      reserved_bytes: bigint;
+      raw_deleted_at: Date | null;
+      raw_reconciled_at: Date | null;
+      object_quota_released_at: Date | null;
+      private_blob_bytes: bigint;
+      private_blob_reserved_bytes: bigint;
+    }>(`
+      select i.state, i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
+        o.quota_released_at as object_quota_released_at,
+        u.private_blob_bytes, u.private_blob_reserved_bytes
+      from workshop_image_upload_intents i
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [readyUploadIntentId], { rowMode: 'object' })).rows;
+    expect(expired).toMatchObject({ state: 'expired' });
+    expect(Number(expired!.reserved_bytes)).toBe(0);
+    expect(Number(expired!.private_blob_bytes)).toBe(0);
+    expect(Number(expired!.private_blob_reserved_bytes)).toBe(0);
+    expect(expired!.raw_deleted_at).not.toBeNull();
+    expect(expired!.raw_reconciled_at).not.toBeNull();
+    expect(expired!.object_quota_released_at).not.toBeNull();
+  });
+
+  it('retries failed raw cleanup after token quiescence without releasing before horizon', async () => {
+    const failedUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
+    const failedPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37202';
+    const failedClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37203';
+    const normalizationLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37204';
+    const firstCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37205';
+    const skippedCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37206';
+    const retryCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37207';
+    const finalCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37208';
+    const ids = [
+      failedUploadIntentId,
+      failedPrivateObjectId,
+      normalizationLeaseId,
+      firstCleanupLeaseId,
+      skippedCleanupLeaseId,
+      retryCleanupLeaseId,
+      finalCleanupLeaseId,
+    ][Symbol.iterator]();
+    let currentTime = new Date(Date.now() - 1_000);
+    const blob = createMemoryBlobPlatform();
+    const service = createWorkshopImageAssetService({
+      persistence: createDrizzleWorkshopImageAssetPersistence(),
+      blobPlatform: blob.platform,
+      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      runTransaction: inTransaction,
+      generateId: () => ids.next().value!,
+      now: () => new Date(currentTime),
+      normalizeImage: async () => {
+        throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'invalid source');
+      },
+    });
+    const source = Buffer.from([137]);
+    const begun = await inTransaction((transaction) => service.beginUpload(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          clientRequestId: failedClientRequestId,
+          declaredByteLength: source.byteLength,
+        },
+      },
+    ));
+    blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+    await service.recordUploadCallback({ uploadIntentId: failedUploadIntentId });
+    const claim = await inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId: failedUploadIntentId } },
+    ));
+    await expect(service.completeNormalization(claim)).rejects.toMatchObject({
+      code: 'SOURCE_DECODE_FAILED',
+    });
+
+    currentTime = new Date(currentTime.getTime() + 14 * 60 * 1_000);
+    blob.failNextDelete();
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 0,
+      failedCount: 1,
+    });
+    const failed = await database.query<{
+      state: string;
+      expires_at: Date;
+      cleanup_attempt_count: number;
+      cleanup_failure_code: string | null;
+      cleanup_next_attempt_at: Date;
+      cleanup_lease_id: string | null;
+    }>(`
+      select state, expires_at, cleanup_attempt_count, cleanup_failure_code,
+        cleanup_next_attempt_at, cleanup_lease_id
+      from workshop_image_upload_intents
+      where upload_intent_id = $1
+    `, [failedUploadIntentId], { rowMode: 'object' });
+    expect(failed.rows[0]).toMatchObject({
+      state: 'failed',
+      cleanup_attempt_count: 1,
+      cleanup_failure_code: 'BLOB_DELETE_FAILED',
+      cleanup_lease_id: null,
+    });
+    expect(failed.rows[0]!.expires_at.getTime()).toBeGreaterThan(currentTime.getTime());
+    expect(failed.rows[0]!.cleanup_next_attempt_at.getTime()).toBe(
+      currentTime.getTime() + 60 * 1_000,
+    );
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+    });
+
+    currentTime = new Date(failed.rows[0]!.cleanup_next_attempt_at);
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
+    const swept = await database.query<{
+      reserved_bytes: bigint;
+      cleanup_attempt_count: number;
+      cleanup_next_attempt_at: Date | null;
+      raw_deleted_at: Date | null;
+      usage_reserved: bigint;
+    }>(`
+      select i.reserved_bytes, i.cleanup_attempt_count, i.cleanup_next_attempt_at,
+        i.raw_deleted_at, u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [failedUploadIntentId], { rowMode: 'object' });
+    expect(swept.rows[0]).toMatchObject({
+      cleanup_attempt_count: 2,
+      raw_deleted_at: null,
+    });
+    expect(Number(swept.rows[0]!.reserved_bytes)).toBe(
+      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+    expect(Number(swept.rows[0]!.usage_reserved)).toBe(
+      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+    expect(swept.rows[0]!.cleanup_next_attempt_at).not.toBeNull();
+
+    currentTime = new Date(failed.rows[0]!.expires_at);
+    await expect(service.runExpiryBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    await expect(database.query(`
+      select i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [failedUploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        reserved_bytes: 0,
+        raw_deleted_at: expect.any(Date),
+        raw_reconciled_at: expect.any(Date),
+        usage_reserved: 0,
+      }],
+    });
+  });
+
+  it('fences late canonical writes behind abandoning quiescence and GC', async () => {
+    const secondUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
+    const secondPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37102';
+    const secondClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37103';
+    const nearExpiryLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+    const secondLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
+    const cleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37106';
+    const earlyGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37107';
+    const firstGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37108';
+    const reconcileGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37109';
+    const finalGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710a';
+    const afterHorizonGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710b';
+    const reconciliationGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710c';
+    const source = await sharp({
+      create: {
+        width: 5,
+        height: 7,
+        channels: 4,
+        background: { r: 90, g: 80, b: 70, alpha: 1 },
+      },
+    }).png().toBuffer();
+    let currentTime = new Date(Date.now() - 1_000);
+    const ids = [
+      secondUploadIntentId,
+      secondPrivateObjectId,
+      nearExpiryLeaseId,
+      secondLeaseId,
+      cleanupLeaseId,
+      earlyGcLeaseId,
+      firstGcLeaseId,
+      reconcileGcLeaseId,
+      finalGcLeaseId,
+      afterHorizonGcLeaseId,
+      reconciliationGcLeaseId,
+    ][Symbol.iterator]();
+    const blob = createMemoryBlobPlatform();
+    const service = createWorkshopImageAssetService({
+      persistence: createDrizzleWorkshopImageAssetPersistence(),
+      blobPlatform: blob.platform,
+      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      runTransaction: inTransaction,
+      generateId: () => ids.next().value!,
+      now: () => new Date(currentTime),
+    });
+    const begun = await inTransaction((transaction) => service.beginUpload(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          clientRequestId: secondClientRequestId,
+          declaredByteLength: source.byteLength,
+        },
+      },
+    ));
+    blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+    await service.recordUploadCallback({ uploadIntentId: secondUploadIntentId });
+
+    const expiresAt = new Date(begun.data.expiresAt);
+    currentTime = new Date(expiresAt.getTime() - 60 * 1_000);
+    await expect(inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId: secondUploadIntentId } },
+    ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+
+    currentTime = new Date(expiresAt.getTime() - 3 * 60 * 1_000);
+    const claim = await inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId: secondUploadIntentId } },
+    ));
+    expect(claim).toMatchObject({ kind: 'claimed', leaseId: secondLeaseId });
+    const pausedPut = blob.pauseNextPut();
+    const completion = service.completeNormalization(claim);
+    await pausedPut.started;
+
+    currentTime = expiresAt;
+    expect(await service.runExpiryBatch()).toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    const abandoning = await database.query<{
+      pathname: string;
+      object_state: string;
+      raw_deleted_at: Date | null;
+      reserved: bigint;
+      usage_reserved: bigint;
+      pending_delete_at: Date;
+    }>(`
+      select o.pathname, o.state as object_state, o.pending_delete_at,
+        i.raw_deleted_at, i.reserved_bytes as reserved,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [secondUploadIntentId], { rowMode: 'object' });
+    expect(abandoning.rows[0]).toMatchObject({
+      object_state: 'abandoning',
+      reserved: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      usage_reserved: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    });
+    expect(abandoning.rows[0]!.raw_deleted_at).not.toBeNull();
+    expect(blob.has(abandoning.rows[0]!.pathname)).toBe(false);
+
+    pausedPut.release();
+    await expect(completion).rejects.toMatchObject({
+      code: 'UPLOAD_INTENT_STATE_CONFLICT',
+    });
+    expect(blob.has(abandoning.rows[0]!.pathname)).toBe(true);
+
+    const abandoningAt = new Date(abandoning.rows[0]!.pending_delete_at);
+    currentTime = new Date(abandoningAt.getTime() + 3 * 60 * 1_000 - 1);
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+    });
+    expect(blob.has(abandoning.rows[0]!.pathname)).toBe(true);
+
+    const reconciliationHorizon = new Date(
+      abandoningAt.getTime() + 24 * 60 * 60 * 1_000,
+    );
+    currentTime = new Date(reconciliationHorizon.getTime() - 30 * 60 * 1_000);
+    await database.query(`
+      update workshop_private_image_objects
+      set delete_attempt_count = 10, delete_next_attempt_at = $2, updated_at = $2
+      where private_object_id = $1
+    `, [secondPrivateObjectId, currentTime]);
+    blob.failNextDelete();
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 0,
+      failedCount: 1,
+    });
+    const [failedNearHorizon] = (await database.query<{
+      state: string;
+      delete_attempt_count: number;
+      delete_next_attempt_at: Date;
+      delete_lease_id: string | null;
+    }>(`
+      select state, delete_attempt_count, delete_next_attempt_at, delete_lease_id
+      from workshop_private_image_objects
+      where private_object_id = $1
+    `, [secondPrivateObjectId], { rowMode: 'object' })).rows;
+    expect(failedNearHorizon).toMatchObject({
+      state: 'abandoning',
+      delete_attempt_count: 11,
+      delete_lease_id: null,
+    });
+    expect(failedNearHorizon!.delete_next_attempt_at).toEqual(reconciliationHorizon);
+
+    currentTime = new Date(reconciliationHorizon.getTime() + 1);
+    blob.failNextDelete();
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 0,
+      failedCount: 1,
+    });
+    const [failedAfterHorizon] = (await database.query<{
+      delete_attempt_count: number;
+      delete_next_attempt_at: Date;
+    }>(`
+      select delete_attempt_count, delete_next_attempt_at
+      from workshop_private_image_objects
+      where private_object_id = $1
+    `, [secondPrivateObjectId], { rowMode: 'object' })).rows;
+    expect(failedAfterHorizon!.delete_attempt_count).toBe(12);
+    expect(failedAfterHorizon!.delete_next_attempt_at).toEqual(reconciliationHorizon);
+
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 1,
+      completedCount: 1,
+      failedCount: 0,
+    });
+    const [reconciled] = (await database.query<{
+      state: string;
+      reconciled_at: Date | null;
+      delete_next_attempt_at: Date | null;
+      delete_attempt_count: number;
+      reserved_bytes: bigint;
+      private_blob_reserved_bytes: bigint;
+    }>(`
+      select o.state, o.reconciled_at, o.delete_next_attempt_at, o.delete_attempt_count,
+        i.reserved_bytes, u.private_blob_reserved_bytes
+      from workshop_private_image_objects o
+      join workshop_image_upload_intents i
+        on i.upload_intent_id = o.source_upload_intent_id
+      join workshop_profile_usage u on u.profile_id = o.owner_profile_id
+      where o.private_object_id = $1
+    `, [secondPrivateObjectId], { rowMode: 'object' })).rows;
+    expect(reconciled).toMatchObject({
+      state: 'abandoned',
+      delete_next_attempt_at: null,
+      delete_attempt_count: 13,
+      reserved_bytes: 0,
+      private_blob_reserved_bytes: 0,
+    });
+    expect(reconciled!.reconciled_at).not.toBeNull();
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+    });
+  }, 30_000);
+});

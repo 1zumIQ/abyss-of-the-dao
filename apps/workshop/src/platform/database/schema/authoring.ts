@@ -55,6 +55,8 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   uniqueIndex('workshop_package_version_workflows_active_package_unique')
     .on(table.packageRecordId)
     .where(sql`${table.completedAt} is null`),
+  index('workshop_package_version_workflows_package_created_idx')
+    .on(table.packageRecordId, table.createdAt),
   index('workshop_package_version_workflows_status_created_idx')
     .on(table.status, table.createdAt),
 ]);

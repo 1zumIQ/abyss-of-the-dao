@@ -51,6 +51,9 @@ export const workshopProfileUsage = pgTable('workshop_profile_usage', {
   ),
   mutableDraftBytes: bigint('mutable_draft_bytes', { mode: 'number' }).notNull().default(0),
   privateBlobBytes: bigint('private_blob_bytes', { mode: 'number' }).notNull().default(0),
+  privateBlobReservedBytes: bigint('private_blob_reserved_bytes', { mode: 'number' })
+    .notNull()
+    .default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check(
@@ -60,6 +63,14 @@ export const workshopProfileUsage = pgTable('workshop_profile_usage', {
   check(
     'workshop_profile_usage_private_blob_bytes_range',
     sql`${table.privateBlobBytes} between 0 and 134217728`,
+  ),
+  check(
+    'workshop_profile_usage_private_blob_reserved_bytes_range',
+    sql`${table.privateBlobReservedBytes} between 0 and 134217728`,
+  ),
+  check(
+    'workshop_profile_usage_private_blob_total_range',
+    sql`${table.privateBlobBytes} + ${table.privateBlobReservedBytes} <= 134217728`,
   ),
 ]);
 
