@@ -13,8 +13,8 @@ import {
 
 const roots: string[] = [];
 const registry: CatalogVersionRegistryEntry[] = [
-  { key: 'v49', label: '4.9', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-  { key: 'v50', label: '5.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
+  { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
+  { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
 ];
 const policy: CatalogVersionPolicyInput = {
   published: ['v49', 'v50'],
@@ -29,10 +29,12 @@ afterEach(() => {
 function createProject(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalog-versions-'));
   roots.push(root);
-  for (const { key, sourceFile } of registry) {
+  for (const { key, coreVersion, sourceFile } of registry) {
     const versionRoot = path.join(root, 'data', 'catalog', 'versions', key);
     fs.mkdirSync(versionRoot, { recursive: true });
-    fs.writeFileSync(path.join(versionRoot, sourceFile), '{}\n');
+    fs.writeFileSync(path.join(versionRoot, sourceFile), `${JSON.stringify({
+      data: { name: `《道渊》v${coreVersion}` },
+    })}\n`);
     fs.writeFileSync(path.join(versionRoot, 'term-summaries.json'), '{}\n');
     fs.mkdirSync(path.join(root, 'generated', 'catalog', key), { recursive: true });
   }
@@ -70,15 +72,85 @@ describe('Catalog version validator', () => {
     const root = createProject();
     const invalid = [
       registry[1]!,
-      { ...registry[0]!, key: 'v50', label: '5.0', sourceFile: '../v50/source.json' },
+      {
+        ...registry[0]!,
+        key: 'v50',
+        label: '5.0',
+        coreVersion: '5.0.0',
+        sourceFile: '../v50/source.json',
+      },
     ];
     const errors = validateRegistryAndPolicy(root, invalid, policy);
     expect(errors).toEqual(expect.arrayContaining([
       expect.stringContaining('Registry key is duplicated'),
       expect.stringContaining('Registry label is duplicated'),
+      expect.stringContaining('Registry core version is duplicated'),
       expect.stringContaining('Registry source path is duplicated'),
       expect.stringContaining('ordered old-to-new'),
     ]));
+  });
+
+  it('requires canonical SemVer core versions and orders them by SemVer precedence', () => {
+    const root = createProject();
+    const invalidCoreVersion = registry.map((entry) => (
+      entry.key === 'v49' ? { ...entry, coreVersion: '4.9' } : entry
+    ));
+    expect(validateRegistryAndPolicy(root, invalidCoreVersion, policy)).toEqual(
+      expect.arrayContaining([expect.stringContaining('Registry core version is invalid: 4.9')]),
+    );
+
+    const numericOrder = [
+      { ...registry[0]!, key: 'v59', label: '5.9', coreVersion: '5.9.0' },
+      { ...registry[1]!, key: 'v510', label: '5.10', coreVersion: '5.10.0' },
+    ];
+    expect(validateRegistryAndPolicy(root, numericOrder, {
+      published: ['v59', 'v510'],
+      default: 'v510',
+      termIndexLatest: 'v510',
+    })).not.toEqual(expect.arrayContaining([
+      expect.stringContaining('Registry must be ordered old-to-new'),
+    ]));
+
+    expect(validateRegistryAndPolicy(root, [...numericOrder].reverse(), {
+      published: ['v510', 'v59'],
+      default: 'v59',
+      termIndexLatest: 'v59',
+    })).toEqual(expect.arrayContaining([
+      'Registry must be ordered old-to-new: v510 precedes v59',
+    ]));
+  });
+
+  it('requires source data.name to identify the registered core version', () => {
+    const root = createProject();
+    fs.writeFileSync(
+      path.join(root, 'data/catalog/versions/v49/source.json'),
+      `${JSON.stringify({ data: { name: '《道渊》4.9版本' } })}\n`,
+    );
+    fs.writeFileSync(
+      path.join(root, 'data/catalog/versions/v50/source.json'),
+      `${JSON.stringify({ data: { name: '《道渊》v5.1' } })}\n`,
+    );
+
+    expect(validateRegistryAndPolicy(root, registry, policy)).toEqual(expect.arrayContaining([
+      'Catalog source core version mismatch for v50: expected 5.0.0, received 5.1.0',
+    ]));
+  });
+
+  it('rejects missing, malformed, prerelease, and build source versions', () => {
+    const root = createProject();
+    for (const name of [
+      'not a DaoYuan card 4.9',
+      '《道渊》v4.9.0-beta.1',
+      '《道渊》v4.9.0+build.1',
+    ]) {
+      fs.writeFileSync(
+        path.join(root, 'data/catalog/versions/v49/source.json'),
+        `${JSON.stringify({ data: { name } })}\n`,
+      );
+      expect(validateRegistryAndPolicy(root, registry, policy)).toContain(
+        'Catalog source data.name has no canonical DaoYuan core version: v49',
+      );
+    }
   });
 
   it('rejects invalid keys and source files outside their version directory', () => {

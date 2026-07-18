@@ -313,16 +313,15 @@ V1 条目正文以 DaoYuan v52 `source.json` 的当前 Character Book/Regex 形�
 以下代码是实现时的组合形状，不另建平行 DTO。文本长度、条目数量和媒体配额由发布策略常量追加 `.max()`，不改变 wire shape：
 
 ```ts
+import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-const normalizedTextSchema = z.string()
+const normalizedTextSchema = wellFormedUnicodeTextSchema
   .refine((value) => value.normalize('NFC') === value)
   .refine((value) => !value.includes('\r'));
 
-const labelSchema = z.string().min(1)
-  .refine((value) => value === value.trim())
-  .refine((value) => value.normalize('NFC') === value)
-  .refine((value) => !value.includes('\r'));
+const labelSchema = normalizedTextSchema.min(1)
+  .refine((value) => value === value.trim());
 
 const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const assetIdSchema = z.string().regex(
@@ -569,7 +568,7 @@ Zod 负责局部结构，发布构建器在签名前对完整归档执行一次�
 - Character 中引用的每个 `assetId` 必须存在于 `assets`。submission 校验必须用引用文件所在目录的 POSIX 语义解析 README link/image destination 与 CSS `url(...)` 中的相对图片路径；规范结果必须命中唯一的 `assets[assetId].path`，并拒绝绝对路径、反斜杠、越出 package 根、scheme、query、fragment 和悬空引用。
 - 发布构建后的 README/CSS 不得留下虚拟图片路径；其中的图片 URL 必须命中由同一 asset 映射出的 `blobs`。每个 asset 也必须至少被同一 release 的 Character、README 或 CSS 使用，禁止把未使用资源塞入签名清单。
 - dependency/conflict 范围由 `semver` 解析，拒绝引用 prerelease 的 comparator；完整图由确定性回溯 resolver 与 `@dagrejs/graphlib` 验证冲突、循环、加载顺序和到 `daoyuan.core` 的可达性。
-- 所有条目 JSON 和 `manifest.json` 都用 RFC 8785 JCS UTF-8 字节写入；submission 的 README/CSS 作者源先统一为 NFC 与 LF 后冻结，发布构建器完成 AST URL 改写和确定性序列化后再次统一为 NFC 与 LF。`files` 哈希只针对归档中的最终字节计算。
+- 所有条目 JSON 和 `manifest.json` 都先拒绝 lone surrogate，再用 RFC 8785 JCS UTF-8 字节写入；submission 的 README/CSS 作者源先验证 well-formed Unicode 并统一为 NFC 与 LF 后冻结，发布构建器完成 AST URL 改写和确定性序列化后再次执行相同文本边界。`files` 哈希只针对归档中的最终字节计算。
 - 根 Schema 通过后，验证端仍必须用 `keyId` 对应的公钥验证 `signature.value`；“字段长得像签名”不等于签名有效。
 
 ## 7. 条目顺序

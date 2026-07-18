@@ -13,6 +13,8 @@
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
   },
   "dependencies": {
+    "@dagrejs/graphlib": "catalog:",
+    "@daoyuan/catalog": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",

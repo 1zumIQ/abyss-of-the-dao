@@ -264,11 +264,15 @@ describe('versioned schema boundary', () => {
   });
 
   it('consumes the shared schema package only through its public subpath', () => {
+    const publicSchemaSubpaths = new Set([
+      '@daoyuan/schema/text',
+      '@daoyuan/schema/versioned-envelope',
+    ]);
     const violations: string[] = [];
     for (const file of gitSourceFiles(['apps', 'packages', 'tooling'])) {
       const source = readFileSync(join(root, file), 'utf8');
       for (const match of source.matchAll(/from\s+['"](@daoyuan\/schema[^'"]*)['"]/g)) {
-        if (match[1] !== '@daoyuan/schema/versioned-envelope') {
+        if (!publicSchemaSubpaths.has(match[1])) {
           violations.push(`${file}: ${match[1]}`);
         }
       }
@@ -279,6 +283,7 @@ describe('versioned schema boundary', () => {
   it('keeps the architecture facts source and shared package in place', () => {
     expect(existsSync(join(root, 'docs/architecture/schema-evolution.md'))).toBe(true);
     expect(existsSync(join(root, 'docs/decisions/2026-07-16-versioned-schema-envelopes.md'))).toBe(true);
+    expect(existsSync(join(root, 'packages/schema/src/text.ts'))).toBe(true);
     expect(existsSync(join(root, 'packages/schema/src/versioned-envelope.ts'))).toBe(true);
     expect(existsSync(join(root, 'packages/catalog-data/src/source/source-json.ts'))).toBe(true);
     expect(readFileSync(

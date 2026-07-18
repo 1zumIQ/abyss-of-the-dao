@@ -186,13 +186,14 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ### 6.1 `@daoyuan/schema`
 
-提供所有交付单元共享的纯 JSON Envelope 与版本化 codec：
+提供所有交付单元共享的纯文本边界、JSON Envelope 与版本化 codec：
 
 ```text
+@daoyuan/schema/text
 @daoyuan/schema/versioned-envelope
 ```
 
-该 package 只依赖 Zod，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
+`text` 入口只提供 well-formed Unicode 检查与可组合 Zod 字符串边界；NFC、LF、长度和业务语义仍由消费领域叠加。该 package 只依赖 Zod，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
 
 ### 6.2 `@daoyuan/config`
 
@@ -267,6 +268,7 @@ src/images/
 src/public/
 src/terms/
 src/versions/
+src/workshop/card-manifests/
 ```
 
 依赖 `@daoyuan/catalog` 的 domain 与 versioning。生成物继续提交 Git。普通 build 不访问网络，不读取部署 secret。
@@ -281,9 +283,10 @@ src/versions/
 @daoyuan/catalog-data/paths
 @daoyuan/catalog-data/term-summaries
 @daoyuan/catalog-data/term-summary-prompt
+@daoyuan/catalog-data/workshop-card-manifests
 ```
 
-`generated/` 永不直接公开。
+`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`generated/` 永不直接公开。
 
 ## 7. Auth
 

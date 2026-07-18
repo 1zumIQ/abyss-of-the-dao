@@ -85,8 +85,11 @@ const createRegexEntry = (): RegexEntryV1 => ({
 describe('Workshop V1 entry primitives', () => {
   it('accepts only NFC text with LF line endings and trimmed labels', () => {
     expect(normalizedTextSchema.safeParse('é\n道源').success).toBe(true);
+    expect(normalizedTextSchema.safeParse('道渊 \uD83E\uDDED').success).toBe(true);
     expect(normalizedTextSchema.safeParse('e\u0301').success).toBe(false);
     expect(normalizedTextSchema.safeParse('line\r\n').success).toBe(false);
+    expect(normalizedTextSchema.safeParse('lone high \uD800').success).toBe(false);
+    expect(normalizedTextSchema.safeParse('lone low \uDC00').success).toBe(false);
     expect(labelSchema.safeParse('name').success).toBe(true);
     expect(labelSchema.safeParse(' name ').success).toBe(false);
     expect(labelSchema.safeParse('').success).toBe(false);
