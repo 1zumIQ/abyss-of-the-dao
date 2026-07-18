@@ -1056,6 +1056,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - Workshop 使用 `drizzle-orm` 与 `@neondatabase/serverless` 访问 Neon，使用 `drizzle-kit` 生成、检查和执行版本化 SQL migration；依赖由 `apps/workshop` 自己拥有。
 - Runtime 只使用当前环境 pooled 连接：Production 为 `STORAGE_PROD_DATABASE_URL`，Preview 为 `STORAGE_PREVIEW_DATABASE_URL`；migration 只使用对应的 `STORAGE_PROD_DATABASE_URL_UNPOOLED` 或 `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED`。数据库 client 通过普通 lazy 工厂创建，不在模块顶层初始化，也不用 `Proxy` 包装。
+- `VERCEL_ENV=development` 或未设置时固定使用 Preview 连接且不得回退 Production，避免本地误连正式数据。
 - Production 与 Preview 共用一份已提交 Git 的 migration history，各自在自己的数据库 migration journal 中记录进度，不维护两套 schema 分支。
 - Workspace 提供 `db:generate`、`db:check`、`db:migrate:preview` 与 `db:migrate:production`；migration 和外部数据库写入都不进入 Turbo cache。
 - `next build`、Vercel Build Command、应用启动、请求处理和普通 deploy 都不能自动迁移。先显式迁移并验证 Preview，再由操作者显式迁移 Production。

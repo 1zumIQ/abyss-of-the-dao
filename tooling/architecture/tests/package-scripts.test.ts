@@ -128,6 +128,8 @@ describe('monorepo package scripts', () => {
       'KV_URL',
       'OG_FONT_CDN_BASE_URL',
       'REDIS_URL',
+      'STORAGE_PREVIEW_DATABASE_URL',
+      'STORAGE_PROD_DATABASE_URL',
     ];
 
     expect(turboConfig.tasks?.build?.env).toEqual(expect.arrayContaining(requiredEnvironment));
@@ -187,6 +189,23 @@ describe('monorepo package scripts', () => {
     );
     expect(packageJson.scripts?.build).toBe('turbo run build');
     expect(packageJson.scripts?.build).not.toContain('publish:script');
+  });
+
+  it('keeps Workshop database migrations explicit and forward-only', () => {
+    expect(workshopPackageJson.scripts?.['db:generate'])
+      .toBe('drizzle-kit generate --config=drizzle.config.ts');
+    expect(workshopPackageJson.scripts?.['db:check'])
+      .toBe('drizzle-kit check --config=drizzle.config.ts');
+    expect(workshopPackageJson.scripts?.['db:migrate:preview'])
+      .toBe('drizzle-kit migrate --config=drizzle.preview.config.ts');
+    expect(workshopPackageJson.scripts?.['db:migrate:production'])
+      .toBe('drizzle-kit migrate --config=drizzle.production.config.ts');
+    expect(Object.values(workshopPackageJson.scripts ?? {}).join(' ')).not.toContain(
+      'drizzle-kit push',
+    );
+    for (const script of ['build', 'dev', 'dev:vercel', 'preview']) {
+      expect(workshopPackageJson.scripts?.[script]).not.toContain('db:migrate');
+    }
   });
 
   it('keeps provider and streaming performance checks opt-in', () => {

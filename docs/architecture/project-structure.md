@@ -186,14 +186,15 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ### 6.1 `@daoyuan/schema`
 
-提供所有交付单元共享的纯文本边界、JSON Envelope 与版本化 codec：
+提供所有交付单元共享的纯文本边界、RFC 8785 规范 JSON、JSON Envelope 与版本化 codec：
 
 ```text
+@daoyuan/schema/canonical-json
 @daoyuan/schema/text
 @daoyuan/schema/versioned-envelope
 ```
 
-`text` 入口只提供 well-formed Unicode 检查与可组合 Zod 字符串边界；NFC、LF、长度和业务语义仍由消费领域叠加。该 package 只依赖 Zod，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
+`text` 入口只提供 well-formed Unicode 检查与可组合 Zod 字符串边界；`canonical-json` 入口以成熟 `canonicalize` 依赖实现 RFC 8785，并在输入与实际输出上强制 I-JSON Unicode 前提。NFC、LF、长度和业务语义仍由消费领域叠加。该 package 只依赖 Zod 与纯 JSON serializer，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
 
 ### 6.2 `@daoyuan/config`
 

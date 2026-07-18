@@ -896,6 +896,7 @@ Production 与 Preview 使用两个独立的 Neon 数据库和两条独立连接
 - `apps/workshop` 直接依赖 `drizzle-orm` 与 `@neondatabase/serverless`，通过 Workshop 自己的 repository/adapters 使用 Neon；数据库代码不进入共享 Catalog package。
 - `drizzle-kit` 是 Workshop 的开发依赖，TypeScript table schema 是结构声明源，生成并提交 Git 的 SQL migration 是不可变部署历史。禁止只在数据库控制台手工改表后再反向猜测代码结构。
 - Next.js 运行时只读取 pooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL`。数据库 client 必须通过普通的 lazy `getDb()` 工厂创建，不能在模块顶层因为缺少环境变量而让 `next build` 失败，也不使用 JavaScript `Proxy` 包装 client。
+- `VERCEL_ENV=development` 或未设置时只允许使用 Preview 连接；本地开发不得回退或动态选择 Production 数据库。
 - `drizzle-kit migrate` 只读取对应环境的 unpooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL_UNPOOLED`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED`。运行时请求不得读取 unpooled 凭证。
 - 迁移目录只有一份，两个数据库分别通过自己的 Drizzle migration journal 记录已应用版本。Production 和 Preview 不维护两套手写 SQL 分支。
 

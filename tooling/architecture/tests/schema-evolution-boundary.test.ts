@@ -265,6 +265,7 @@ describe('versioned schema boundary', () => {
 
   it('consumes the shared schema package only through its public subpath', () => {
     const publicSchemaSubpaths = new Set([
+      '@daoyuan/schema/canonical-json',
       '@daoyuan/schema/text',
       '@daoyuan/schema/versioned-envelope',
     ]);
@@ -284,6 +285,7 @@ describe('versioned schema boundary', () => {
     expect(existsSync(join(root, 'docs/architecture/schema-evolution.md'))).toBe(true);
     expect(existsSync(join(root, 'docs/decisions/2026-07-16-versioned-schema-envelopes.md'))).toBe(true);
     expect(existsSync(join(root, 'packages/schema/src/text.ts'))).toBe(true);
+    expect(existsSync(join(root, 'packages/schema/src/canonical-json.ts'))).toBe(true);
     expect(existsSync(join(root, 'packages/schema/src/versioned-envelope.ts'))).toBe(true);
     expect(existsSync(join(root, 'packages/catalog-data/src/source/source-json.ts'))).toBe(true);
     expect(readFileSync(

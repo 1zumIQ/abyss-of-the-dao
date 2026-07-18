@@ -46,7 +46,9 @@
         "KV_REST_API_URL",
         "KV_URL",
         "OG_FONT_CDN_BASE_URL",
-        "REDIS_URL"
+        "REDIS_URL",
+        "STORAGE_PREVIEW_DATABASE_URL",
+        "STORAGE_PROD_DATABASE_URL"
       ],
       "outputs": [
         ".next/**",
@@ -85,6 +87,8 @@
         "NEXT_PUBLIC_SITE_URL",
         "PUBLIC_SITE_ORIGIN",
         "SCRIPTS_ZONE_ORIGIN",
+        "STORAGE_PREVIEW_DATABASE_URL",
+        "STORAGE_PROD_DATABASE_URL",
         "VERCEL_BRANCH_URL",
         "VERCEL_PROJECT_PRODUCTION_URL",
         "VERCEL_URL",
@@ -105,6 +109,8 @@
         "NEXT_PUBLIC_SITE_URL",
         "PUBLIC_SITE_ORIGIN",
         "SCRIPTS_ZONE_ORIGIN",
+        "STORAGE_PREVIEW_DATABASE_URL",
+        "STORAGE_PROD_DATABASE_URL",
         "VERCEL_BRANCH_URL",
         "VERCEL_PROJECT_PRODUCTION_URL",
         "VERCEL_URL",

@@ -79,6 +79,8 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 - 从历史版本到当前 `data` 的纯迁移函数。
 - 当前数据 schema 与唯一 encoder。
 
+需要稳定 hash、签名输入或逻辑 UTF-8 配额时，先由所属领域 codec 产生当前 Envelope，再使用 `@daoyuan/schema/canonical-json` 进行 RFC 8785 编码；禁止以 `JSON.stringify()`、数据库物理大小或手写 key 排序替代。该入口同时拒绝输入树和 serializer 实际输出中的 lone surrogate。
+
 浏览器 storage 的历史 raw scalar 使用 `safeDecodeJsonOrLegacyScalar`：只有输入不是合法 JSON 时才回退到显式 legacy scalar schema；合法但版本未知的 Envelope 必须直接拒绝，禁止将其重新解释成旧字符串。
 
 推荐结构：

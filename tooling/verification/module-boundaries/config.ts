@@ -1131,6 +1131,13 @@ const uiEntries: PublicEntryDefinition[] = [
 
 const schemaEntries: PublicEntryDefinition[] = [
   {
+    id: 'schema.canonical-json',
+    sourceRoot: 'packages/schema/src/canonical-json.ts',
+    entryFile: 'packages/schema/src/canonical-json.ts',
+    importPath: '@daoyuan/schema/canonical-json',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'schema.text',
     sourceRoot: 'packages/schema/src/text.ts',
     entryFile: 'packages/schema/src/text.ts',
@@ -1148,6 +1155,20 @@ const schemaEntries: PublicEntryDefinition[] = [
 
 const workshopEntries: PublicEntryDefinition[] = [
   {
+    id: 'workshop.authoring.domain',
+    sourceRoot: 'apps/workshop/src/modules/authoring/domain',
+    entryFile: 'apps/workshop/src/modules/authoring/domain/index.ts',
+    importPath: '@/modules/authoring/domain',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.authoring.server',
+    sourceRoot: 'apps/workshop/src/modules/authoring/server',
+    entryFile: 'apps/workshop/src/modules/authoring/server/index.ts',
+    importPath: '@/modules/authoring/server',
+    runtimeKind: 'server',
+  },
+  {
     id: 'workshop.content.domain',
     sourceRoot: 'apps/workshop/src/modules/content/domain',
     entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
@@ -1160,6 +1181,20 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/resolution/domain/index.ts',
     importPath: '@/modules/resolution/domain',
     runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.database.schema',
+    sourceRoot: 'apps/workshop/src/platform/database/schema',
+    entryFile: 'apps/workshop/src/platform/database/schema/index.ts',
+    importPath: '@/platform/database/schema',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.database.server',
+    sourceRoot: 'apps/workshop/src/platform/database/server',
+    entryFile: 'apps/workshop/src/platform/database/server/index.ts',
+    importPath: '@/platform/database/server',
+    runtimeKind: 'server',
   },
 ];
 
@@ -1316,13 +1351,22 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog-data.paths' },
   { from: 'workshop.resolution.domain', to: 'catalog.versioning' },
   { from: 'workshop.resolution.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.authoring.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.authoring.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.content.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.database.schema' },
+  { from: 'workshop.authoring.server', to: 'workshop.database.server' },
+  { from: 'workshop.database.server', to: 'workshop.database.schema' },
 ];
 const schemaAllowedEdges = [
-  ...migratedPublicEntries,
-  ...migratedPrivateAreas,
-  ...uiEntries,
-  ...workshopEntries,
-].flatMap(({ id: from }) => schemaEntries.map(({ id: to }) => ({ from, to })));
+  ...[
+    ...migratedPublicEntries,
+    ...migratedPrivateAreas,
+    ...uiEntries,
+    ...workshopEntries,
+  ].flatMap(({ id: from }) => schemaEntries.map(({ id: to }) => ({ from, to }))),
+  { from: 'schema.canonical-json', to: 'schema.text' },
+];
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: [
@@ -1335,6 +1379,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/scripts/src/platform',
     'apps/workshop/src/app',
     'apps/workshop/src/modules',
+    'apps/workshop/src/platform',
     'packages/catalog/src',
     'packages/catalog-data/src',
     'packages/catalog-data/generated',
@@ -1349,6 +1394,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/scripts/src/modules',
     'apps/scripts/src/platform',
     'apps/workshop/src/modules',
+    'apps/workshop/src/platform',
     'packages/catalog/src',
     'packages/catalog-data/src/server',
     'packages/catalog-data/src/workshop/card-manifests',
