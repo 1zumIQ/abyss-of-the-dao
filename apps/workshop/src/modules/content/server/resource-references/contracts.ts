@@ -39,6 +39,20 @@ export interface RewriteResourceReferencesInput {
   readonly toPath: string | null;
 }
 
+/**
+ * Returns a replacement destination, or `null` when the AST node should be
+ * preserved. Callers may throw a domain-specific error to fail the complete
+ * transformation without exposing a partially serialized document.
+ */
+export type ResourceDestinationTransformer = (
+  destination: string,
+) => string | null;
+
+export interface TransformResourceReferencesInput {
+  readonly source: string;
+  readonly transformDestination: ResourceDestinationTransformer;
+}
+
 export interface RewrittenResourceReferences {
   readonly source: string;
   readonly changed: boolean;

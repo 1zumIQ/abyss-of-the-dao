@@ -8,6 +8,7 @@ import type {
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
   ResourceReferenceTextRange,
+  TransformResourceReferencesInput,
 } from './contracts';
 import { ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
@@ -132,6 +133,41 @@ function isDynamicSubstitution(node: FunctionNode): boolean {
   return DYNAMIC_SUBSTITUTION_FUNCTIONS.has(node.value.toLowerCase());
 }
 
+type WalkCssResourceValueInput = Readonly<{
+  source: string;
+  dynamicSubstitutionAllowed: boolean;
+  onDestination: (destination: CssDestination) => void;
+  onUnresolvedDynamic: () => void;
+}>;
+
+function walkCssResourceValue(input: WalkCssResourceValueInput): ReturnType<typeof valueParser> {
+  const parsedValue = valueParser(input.source);
+  parsedValue.walk((node) => {
+    assertClosedValueNode(node);
+    if (node.type !== 'function') return;
+    assertPlainFunctionIdentifier(node);
+    cssResourceDestinations(node).forEach(input.onDestination);
+    if (
+      !input.dynamicSubstitutionAllowed
+      && isDynamicSubstitution(node)
+    ) {
+      input.onUnresolvedDynamic();
+      return false;
+    }
+    // url()/src() own their complete argument. Do not emit a duplicate
+    // dynamic finding for url(var(...)); the null destination already
+    // represents the unresolved resource.
+    if (
+      node.value.toLowerCase() === 'url'
+      || node.value.toLowerCase() === 'src'
+    ) {
+      return false;
+    }
+    return undefined;
+  });
+  return parsedValue;
+}
+
 function sourceToTextRange(
   source: postcss.Node['source'],
 ): ResourceReferenceTextRange | undefined {
@@ -150,45 +186,45 @@ export function inspectCssResourceReferences(source: string): CssResourceInspect
 
   try {
     root.walkAtRules((rule) => {
-      if (rule.name.toLowerCase() !== 'import') return;
       const range = sourceToTextRange(rule.source);
-      if (range) importRanges.push(range);
-    });
-    root.walkDecls((declaration) => {
-      const parsedValue = valueParser(declaration.value);
-      const dynamicSubstitutionAllowed = declaration.prop.startsWith('--');
-      parsedValue.walk((node) => {
-        assertClosedValueNode(node);
-        if (node.type !== 'function') return;
-        assertPlainFunctionIdentifier(node);
-        const range = sourceToTextRange(declaration.source);
-        const destinations = cssResourceDestinations(node);
-        destinations.forEach(({ value: destination }) => {
+      if (rule.name.toLowerCase() === 'import') {
+        if (range) importRanges.push(range);
+        return;
+      }
+      walkCssResourceValue({
+        source: rule.params,
+        dynamicSubstitutionAllowed: false,
+        onDestination({ value: destination }) {
           references.push({
             destination,
             ...(range === undefined ? {} : { textRange: range }),
           });
-        });
-        if (
-          !dynamicSubstitutionAllowed
-          && isDynamicSubstitution(node)
-        ) {
+        },
+        onUnresolvedDynamic() {
           references.push({
             destination: null,
             ...(range === undefined ? {} : { textRange: range }),
           });
-          return false;
-        }
-        // url()/src() own their complete argument. Do not emit a duplicate
-        // dynamic finding for url(var(...)); the null destination already
-        // represents the unresolved resource.
-        if (
-          node.value.toLowerCase() === 'url'
-          || node.value.toLowerCase() === 'src'
-        ) {
-          return false;
-        }
-        return undefined;
+        },
+      });
+    });
+    root.walkDecls((declaration) => {
+      const range = sourceToTextRange(declaration.source);
+      walkCssResourceValue({
+        source: declaration.value,
+        dynamicSubstitutionAllowed: declaration.prop.startsWith('--'),
+        onDestination({ value: destination }) {
+          references.push({
+            destination,
+            ...(range === undefined ? {} : { textRange: range }),
+          });
+        },
+        onUnresolvedDynamic() {
+          references.push({
+            destination: null,
+            ...(range === undefined ? {} : { textRange: range }),
+          });
+        },
       });
     });
   } catch (error) {
@@ -202,48 +238,58 @@ export function inspectCssResourceReferences(source: string): CssResourceInspect
   });
 }
 
-export function rewriteCssResourceReferences(
-  input: RewriteResourceReferencesInput,
+export function transformCssResourceReferences(
+  input: TransformResourceReferencesInput,
 ): RewrittenResourceReferences {
-  const rewriteDestination = createResourceDestinationRewrite(input);
   const root = parseCss(input.source);
   let changed = false;
 
   try {
-    root.walkDecls((declaration) => {
-      const parsedValue = valueParser(declaration.value);
-      const dynamicSubstitutionAllowed = declaration.prop.startsWith('--');
-      let declarationChanged = false;
-      parsedValue.walk((node) => {
-        assertClosedValueNode(node);
-        if (node.type !== 'function') return;
-        assertPlainFunctionIdentifier(node);
-        const destinations = cssResourceDestinations(node);
-        destinations.forEach((destination) => {
+    const transformValue = (
+      sourceValue: string,
+      dynamicSubstitutionAllowed: boolean,
+    ): Readonly<{ source: string; changed: boolean }> => {
+      let valueChanged = false;
+      const parsedValue = walkCssResourceValue({
+        source: sourceValue,
+        dynamicSubstitutionAllowed,
+        onDestination(destination) {
           if (destination.value === null) {
             throw new ResourceReferenceRewriteError('CSS_PARSE_FAILED');
           }
           if (destination.replace === null) return;
-          const replacement = rewriteDestination(destination.value);
+          const replacement = input.transformDestination(destination.value);
           if (replacement !== null) {
             destination.replace(replacement);
-            declarationChanged = true;
-            changed = true;
+            valueChanged = true;
           }
-        });
-        if (!dynamicSubstitutionAllowed && isDynamicSubstitution(node)) {
+        },
+        onUnresolvedDynamic() {
           throw new ResourceReferenceRewriteError('CSS_PARSE_FAILED');
-        }
-        if (
-          node.value.toLowerCase() === 'url'
-          || node.value.toLowerCase() === 'src'
-        ) {
-          return false;
-        }
-        return undefined;
+        },
       });
-      if (declarationChanged) {
-        declaration.value = valueParser.stringify(parsedValue.nodes);
+      return {
+        source: valueChanged ? valueParser.stringify(parsedValue.nodes) : sourceValue,
+        changed: valueChanged,
+      };
+    };
+
+    root.walkAtRules((rule) => {
+      if (rule.name.toLowerCase() === 'import') return;
+      const transformed = transformValue(rule.params, false);
+      if (transformed.changed) {
+        rule.params = transformed.source;
+        changed = true;
+      }
+    });
+    root.walkDecls((declaration) => {
+      const transformed = transformValue(
+        declaration.value,
+        declaration.prop.startsWith('--'),
+      );
+      if (transformed.changed) {
+        declaration.value = transformed.source;
+        changed = true;
       }
     });
   } catch (error) {
@@ -255,4 +301,13 @@ export function rewriteCssResourceReferences(
     source: changed ? serializeCss(root) : input.source,
     changed,
   };
+}
+
+export function rewriteCssResourceReferences(
+  input: RewriteResourceReferencesInput,
+): RewrittenResourceReferences {
+  return transformCssResourceReferences({
+    source: input.source,
+    transformDestination: createResourceDestinationRewrite(input),
+  });
 }

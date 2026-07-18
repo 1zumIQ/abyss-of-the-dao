@@ -61,6 +61,8 @@ describe('module boundary verification', () => {
       'workshop.identity.domain': 'browser-safe',
       'workshop.identity.server': 'server',
       'workshop.content.server': 'server',
+      'workshop.dymod.domain': 'browser-safe',
+      'workshop.dymod.server': 'server',
       'workshop.review.domain': 'browser-safe',
       'workshop.review.server': 'server',
       'workshop.validation.domain': 'browser-safe',
@@ -153,6 +155,13 @@ describe('module boundary verification', () => {
       'workshop.identity.server -> workshop.database.server',
       'workshop.authoring.server -> workshop.content.server',
       'workshop.content.server -> workshop.content.domain',
+      'workshop.dymod.domain -> workshop.content.domain',
+      'workshop.dymod.server -> workshop.assets.domain',
+      'workshop.dymod.server -> workshop.content.domain',
+      'workshop.dymod.server -> workshop.content.server',
+      'workshop.dymod.server -> workshop.dymod.domain',
+      'workshop.dymod.server -> workshop.resolution.domain',
+      'workshop.dymod.server -> workshop.validation.domain',
       'workshop.review.domain -> workshop.content.domain',
       'workshop.review.domain -> workshop.identity.domain',
       'workshop.review.domain -> workshop.validation.domain',
@@ -168,6 +177,7 @@ describe('module boundary verification', () => {
       'workshop.review.server -> workshop.validation.domain',
       'workshop.review.server -> workshop.validation.server',
       'workshop.validation.domain -> workshop.assets.domain',
+      'workshop.validation.server -> workshop.assets.domain',
       'workshop.validation.server -> catalog-data.workshop-card-manifests',
       'workshop.validation.server -> workshop.content.server',
       'workshop.validation.server -> workshop.database.schema',
@@ -185,6 +195,22 @@ describe('module boundary verification', () => {
       'catalog.changelog.modal-opening -> catalog.modal.client',
       'catalog.publishing.server -> catalog.sharing.server',
     ]));
+    expect([...edges]
+      // Schema entry edges are granted uniformly to every registered module;
+      // this exact set protects the Dymod-specific production dependencies.
+      .filter((edge) => (
+        edge.startsWith('workshop.dymod.')
+        && !edge.includes(' -> schema.')
+      ))
+      .sort()).toEqual([
+      'workshop.dymod.domain -> workshop.content.domain',
+      'workshop.dymod.server -> workshop.assets.domain',
+      'workshop.dymod.server -> workshop.content.domain',
+      'workshop.dymod.server -> workshop.content.server',
+      'workshop.dymod.server -> workshop.dymod.domain',
+      'workshop.dymod.server -> workshop.resolution.domain',
+      'workshop.dymod.server -> workshop.validation.domain',
+    ]);
     expect([...edges].filter((edge) => edge.startsWith('auth.') && edge.includes('catalog.')))
       .toEqual([]);
   });

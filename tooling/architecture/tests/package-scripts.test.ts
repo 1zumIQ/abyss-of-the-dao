@@ -143,6 +143,8 @@ describe('monorepo package scripts', () => {
       'DAOYUAN_DISCORD_CLIENT_ID',
       'DAOYUAN_DISCORD_CLIENT_SECRET',
       'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
       'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
       'KV_REST_API_READ_ONLY_TOKEN',
       'KV_REST_API_TOKEN',
@@ -158,6 +160,12 @@ describe('monorepo package scripts', () => {
     expect(turboConfig.tasks?.build?.passThroughEnv).toEqual(
       expect.arrayContaining(runtimeOnlyEnvironment),
     );
+    for (const dymodRuntimeConfiguration of [
+      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+    ]) {
+      expect(turboConfig.tasks?.build?.env ?? []).not.toContain(dymodRuntimeConfiguration);
+    }
     expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
       'NEXT_PUBLIC_CANONICAL_ORIGIN',
       'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
@@ -172,6 +180,8 @@ describe('monorepo package scripts', () => {
           ...requiredEnvironment,
           'DAOYUAN_AUTH_SESSION_SECRET',
           'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+          'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+          'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
           'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
           'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
           'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',

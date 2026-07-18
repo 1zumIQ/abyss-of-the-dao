@@ -1,0 +1,171 @@
+import 'server-only';
+
+import {
+  sign as signEd25519,
+  verify as verifyEd25519,
+  type KeyObject,
+} from 'node:crypto';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
+
+import {
+  DYMOD_SIGNATURE_CONTEXT,
+  DymodManifestSchemaVersion,
+  dymodKeyIdSchema,
+  dymodManifestSchemaV1,
+  dymodProtectedSignatureSchemaV1,
+  dymodSignatureSchemaV1,
+  manifestPayloadSchemaV1,
+  withDymodCryptographicJsonPrecondition,
+  type DymodManifestV1,
+  type DymodManifestWire,
+} from '@/modules/dymod/domain';
+
+import type {
+  DymodActiveSigningKey,
+  DymodTrustedPublicKeyRegistry,
+} from './signing-config';
+
+const dymodManifestSigningInputSchemaV1 = withDymodCryptographicJsonPrecondition(
+  z.strictObject({
+    schemaVersion: z.literal(DymodManifestSchemaVersion),
+    payload: manifestPayloadSchemaV1,
+  }),
+);
+
+export type DymodManifestSigningInputV1 = z.infer<
+  typeof dymodManifestSigningInputSchemaV1
+>;
+
+export type DymodManifestSigner = Readonly<{
+  keyId: string;
+  sign(input: DymodManifestSigningInputV1): DymodManifestV1 | Promise<DymodManifestV1>;
+}>;
+
+export type DymodSynchronousManifestSigner = Readonly<{
+  keyId: string;
+  sign(input: DymodManifestSigningInputV1): DymodManifestV1;
+}>;
+
+export type DymodManifestVerifier = Readonly<{
+  verify(manifest: DymodManifestWire): void;
+}>;
+
+export class DymodSignatureVerificationError extends Error {
+  readonly code = 'DYMOD_SIGNATURE_INVALID';
+
+  constructor() {
+    super('.dymod signature verification failed');
+    this.name = 'DymodSignatureVerificationError';
+  }
+}
+
+export class DymodUnknownSigningKeyError extends Error {
+  readonly code = 'DYMOD_SIGNING_KEY_UNKNOWN';
+
+  constructor(readonly keyId: string) {
+    super('.dymod signing key is not trusted');
+    this.name = 'DymodUnknownSigningKeyError';
+  }
+}
+
+function assertKeyType(key: KeyObject, expectedType: 'private' | 'public'): void {
+  if (key.type !== expectedType || key.asymmetricKeyType !== 'ed25519') {
+    throw new TypeError(`Expected an Ed25519 ${expectedType} key`);
+  }
+}
+
+function parseLosslessCryptographicJson<Output>(
+  schema: z.ZodType<Output>,
+  input: unknown,
+): Output {
+  const rawCanonicalJson = requireCanonicalJson(input);
+  const parsed = schema.parse(input);
+  if (requireCanonicalJson(parsed) !== rawCanonicalJson) {
+    throw new TypeError('Cryptographic JSON parsing must preserve every input member');
+  }
+  return parsed;
+}
+
+export function createDymodProtectedSignatureBytesV1(
+  input: DymodManifestSigningInputV1,
+  keyId: string,
+): Uint8Array {
+  const parsedInput = parseLosslessCryptographicJson(
+    dymodManifestSigningInputSchemaV1,
+    input,
+  );
+  const protectedSignature = parseLosslessCryptographicJson(
+    dymodProtectedSignatureSchemaV1,
+    {
+      context: DYMOD_SIGNATURE_CONTEXT,
+      schemaVersion: parsedInput.schemaVersion,
+      algorithm: 'Ed25519',
+      keyId: dymodKeyIdSchema.parse(keyId),
+      payload: parsedInput.payload,
+    },
+  );
+  return Buffer.from(requireCanonicalJson(protectedSignature), 'utf8');
+}
+
+export function createEd25519DymodManifestSigner(
+  activeSigningKey: DymodActiveSigningKey,
+): DymodSynchronousManifestSigner {
+  const privateKey = activeSigningKey.privateKey;
+  assertKeyType(privateKey, 'private');
+  const keyId = dymodKeyIdSchema.parse(activeSigningKey.keyId);
+  return Object.freeze({
+    keyId,
+    sign(input: DymodManifestSigningInputV1): DymodManifestV1 {
+      const parsedInput = parseLosslessCryptographicJson(
+        dymodManifestSigningInputSchemaV1,
+        input,
+      );
+      const protectedBytes = createDymodProtectedSignatureBytesV1(parsedInput, keyId);
+      const signature = dymodSignatureSchemaV1.parse({
+        algorithm: 'Ed25519',
+        keyId,
+        value: signEd25519(null, protectedBytes, privateKey)
+          .toString('base64url'),
+      });
+      return parseLosslessCryptographicJson(
+        dymodManifestSchemaV1,
+        { ...parsedInput, signature },
+      );
+    },
+  });
+}
+
+export function createEd25519DymodManifestVerifier(
+  trustedPublicKeys: DymodTrustedPublicKeyRegistry,
+): DymodManifestVerifier {
+  const trustedKeys = new Map(trustedPublicKeys.keyIds.map((keyId) => {
+    const publicKey = trustedPublicKeys.getPublicKey(keyId);
+    if (!publicKey) throw new TypeError('Trusted Ed25519 public key is unavailable');
+    assertKeyType(publicKey, 'public');
+    return [keyId, publicKey] as const;
+  }));
+  return Object.freeze({
+    verify(manifest: DymodManifestWire): void {
+      const parsed = parseLosslessCryptographicJson(dymodManifestSchemaV1, manifest);
+      const publicKey = trustedKeys.get(parsed.signature.keyId);
+      if (!publicKey) throw new DymodUnknownSigningKeyError(parsed.signature.keyId);
+
+      const signature = Buffer.from(parsed.signature.value, 'base64url');
+      if (
+        signature.byteLength !== 64
+        || signature.toString('base64url') !== parsed.signature.value
+      ) {
+        throw new DymodSignatureVerificationError();
+      }
+      const protectedBytes = createDymodProtectedSignatureBytesV1(
+        { schemaVersion: parsed.schemaVersion, payload: parsed.payload },
+        parsed.signature.keyId,
+      );
+      if (!verifyEd25519(null, protectedBytes, publicKey, signature)) {
+        throw new DymodSignatureVerificationError();
+      }
+    },
+  });
+}

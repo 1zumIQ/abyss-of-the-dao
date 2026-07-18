@@ -13,6 +13,7 @@ import type {
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
   ResourceReferenceTextRange,
+  TransformResourceReferencesInput,
 } from './contracts';
 import { ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
@@ -104,17 +105,16 @@ export function inspectMarkdownResourceReferences(
   });
 }
 
-export function rewriteMarkdownResourceReferences(
-  input: RewriteResourceReferencesInput,
+export function transformMarkdownResourceReferences(
+  input: TransformResourceReferencesInput,
 ): RewrittenResourceReferences {
-  const rewriteDestination = createResourceDestinationRewrite(input);
   const tree = parseMarkdown(input.source);
   const referencedDefinitionIdentifiers = new Set<string>();
   let changed = false;
 
   visit(tree, (node: Nodes) => {
     if (node.type === 'link' || node.type === 'image') {
-      const replacement = rewriteDestination(node.url);
+      const replacement = input.transformDestination(node.url);
       if (replacement !== null) {
         node.url = replacement;
         changed = true;
@@ -132,7 +132,7 @@ export function rewriteMarkdownResourceReferences(
     if (definition === undefined) {
       continue;
     }
-    const replacement = rewriteDestination(definition.url);
+    const replacement = input.transformDestination(definition.url);
     if (replacement !== null) {
       definition.url = replacement;
       changed = true;
@@ -143,4 +143,13 @@ export function rewriteMarkdownResourceReferences(
     source: changed ? serializeMarkdown(tree) : input.source,
     changed,
   };
+}
+
+export function rewriteMarkdownResourceReferences(
+  input: RewriteResourceReferencesInput,
+): RewrittenResourceReferences {
+  return transformMarkdownResourceReferences({
+    source: input.source,
+    transformDestination: createResourceDestinationRewrite(input),
+  });
 }

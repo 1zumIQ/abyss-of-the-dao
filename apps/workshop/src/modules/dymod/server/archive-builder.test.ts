@@ -1,0 +1,476 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+} from '@/modules/assets/domain';
+import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
+import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
+
+import { buildDymodArchive } from './archive-builder';
+import { DymodArchiveError } from './archive-errors';
+import { inspectDymodRawZipProfile } from './archive-profile';
+import { readDymodArchive } from './archive-reader';
+import {
+  createDymodTestBuild,
+  dymodTestEntryId,
+} from './archive-test-fixtures';
+
+describe('deterministic Dymod archive builder', () => {
+  it('produces a byte-identical golden artifact from equivalent insertion order', async () => {
+    const firstFixture = createDymodTestBuild({ assetCount: 2 });
+    const first = await buildDymodArchive(firstFixture.input, firstFixture.options);
+
+    const reversedAssets = Object.fromEntries(
+      Object.entries(firstFixture.input.manifestPayloadSource.assets).reverse(),
+    );
+    const equivalentInput = {
+      manifestPayloadSource: {
+        ...structuredClone(firstFixture.input.manifestPayloadSource),
+        assets: reversedAssets,
+      },
+      files: [...firstFixture.input.files].reverse(),
+    };
+    const second = await buildDymodArchive(equivalentInput, firstFixture.options);
+
+    expect(second.artifactBytes).toEqual(first.artifactBytes);
+    expect(second.artifactSha256).toBe(first.artifactSha256);
+    expect(first.artifactSha256).toBe(
+      'f647084444acdd4441dfb8cdfbb64584c8cf10d710e8868fdb8ada72c970d1a0',
+    );
+    expect(inspectDymodRawZipProfile(first.artifactBytes).entries.map(({ path }) => path)).toEqual([
+      'manifest.json',
+      'README.md',
+      `worldbooks/${dymodTestEntryId}.json`,
+    ]);
+  });
+
+  it('returns immutable manifest state and defensive byte snapshots', async () => {
+    const fixture = createDymodTestBuild();
+    const built = await buildDymodArchive(fixture.input, fixture.options);
+    const originalArtifactByte = built.artifactBytes[0];
+    const originalFileByte = built.files[0].bytes[0];
+
+    built.artifactBytes[0] ^= 0xff;
+    built.files[0].bytes[0] ^= 0xff;
+
+    expect(built.artifactBytes[0]).toBe(originalArtifactByte);
+    expect(built.files[0].bytes[0]).toBe(originalFileByte);
+    expect(Object.isFrozen(built.manifest)).toBe(true);
+    expect(Object.isFrozen(built.manifest.payload)).toBe(true);
+    expect(Object.isFrozen(built.manifest.payload.package)).toBe(true);
+  });
+
+  it('uses the same strict reader as the final self-check', async () => {
+    const fixture = createDymodTestBuild();
+    const verify = jest.fn(fixture.options.signatureVerifier.verify);
+    const built = await buildDymodArchive(fixture.input, {
+      ...fixture.options,
+      signatureVerifier: { verify },
+    });
+
+    expect(verify).toHaveBeenCalledTimes(1);
+    await expect(readDymodArchive(built.artifactBytes, {
+      ...fixture.options,
+      expectedArtifactSha256: built.artifactSha256,
+    })).resolves.toMatchObject({ artifactSha256: built.artifactSha256 });
+  });
+
+  it('rejects oversized build input before signing or copying it', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const oversizedInput = {
+      ...fixture.input,
+      files: [{
+        path: `worldbooks/${dymodTestEntryId}.json`,
+        bytes: new Uint8Array(DYMOD_MAX_ENTRY_DOCUMENT_BYTES + 1),
+      }],
+    };
+
+    await expect(buildDymodArchive(oversizedInput, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'ARCHIVE_ENTRY_LIMIT_EXCEEDED' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('does not permit a signer to change the frozen payload', async () => {
+    const fixture = createDymodTestBuild();
+    await expect(buildDymodArchive(fixture.input, {
+      ...fixture.options,
+      manifestSigner: {
+        keyId: fixture.options.manifestSigner.keyId,
+        async sign(input) {
+          const signed = await fixture.options.manifestSigner.sign(input);
+          return {
+            ...signed,
+            payload: {
+              ...signed.payload,
+              package: { ...signed.payload.package, displayName: 'Changed' },
+            },
+          };
+        },
+      },
+    })).rejects.toEqual(expect.objectContaining({
+      code: 'MANIFEST_INVALID',
+    } satisfies Partial<DymodArchiveError>));
+  });
+
+  it('freezes an independent payload snapshot across an async signer hand-off', async () => {
+    const fixture = createDymodTestBuild();
+    let mutationFailed = false;
+    const built = await buildDymodArchive(fixture.input, {
+      ...fixture.options,
+      manifestSigner: {
+        keyId: fixture.options.manifestSigner.keyId,
+        async sign(input) {
+          await Promise.resolve();
+          try {
+            (input.payload.package as { displayName: string }).displayName = 'Tampered';
+          } catch {
+            mutationFailed = true;
+          }
+          return fixture.options.manifestSigner.sign(input);
+        },
+      },
+    });
+
+    expect(mutationFailed).toBe(true);
+    expect(built.manifest.payload.package.displayName).toBe('Snow');
+  });
+
+  it('runs complete dependency closure before calling the signer', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const invalidInput = {
+      ...fixture.input,
+      manifestPayloadSource: {
+        ...fixture.input.manifestPayloadSource,
+        dependencies: { 'daoyuan.core': '^9.0.0' },
+      },
+    };
+
+    await expect(buildDymodArchive(invalidInput, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('rejects prototype-named relation keys instead of silently dropping them', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const dependencies = JSON.parse(
+      '{"daoyuan.core":"^5.2.0","__proto__":"^1.0.0"}',
+    ) as Record<string, string>;
+
+    await expect(buildDymodArchive({
+      ...fixture.input,
+      manifestPayloadSource: {
+        ...fixture.input.manifestPayloadSource,
+        dependencies,
+      },
+    }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'MANIFEST_INVALID' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('rejects file and payload accessors without invoking them or signing', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const pathGetter = jest.fn(() => `worldbooks/${dymodTestEntryId}.json`);
+    const hostileFile = {} as { path: string; bytes: Uint8Array };
+    Object.defineProperties(hostileFile, {
+      path: { enumerable: true, get: pathGetter },
+      bytes: { enumerable: true, value: fixture.input.files[0].bytes },
+    });
+
+    await expect(buildDymodArchive({ ...fixture.input, files: [hostileFile] }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'FILE_INVENTORY_INVALID' });
+    expect(pathGetter).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+
+    const dependencyGetter = jest.fn(() => ({ 'daoyuan.core': '^5.2.0' }));
+    const hostileSource = { ...fixture.input.manifestPayloadSource };
+    Object.defineProperty(hostileSource, 'dependencies', {
+      enumerable: true,
+      get: dependencyGetter,
+    });
+    await expect(buildDymodArchive({
+      ...fixture.input,
+      manifestPayloadSource: hostileSource,
+    }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'MANIFEST_INVALID' });
+    expect(dependencyGetter).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('checks the exact manifest byte limit before calling the signer', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const invalidInput = {
+      ...fixture.input,
+      manifestPayloadSource: {
+        ...fixture.input.manifestPayloadSource,
+        package: {
+          ...fixture.packageIdentity,
+          displayName: 'x'.repeat(2 * 1024 * 1024),
+        },
+      },
+    };
+
+    await expect(buildDymodArchive(invalidInput, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'ARCHIVE_ENTRY_LIMIT_EXCEEDED' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('accepts a 240-byte path and rejects 241 bytes before signing', async () => {
+    const acceptedFixture = createDymodTestBuild();
+    const acceptedPath = `assets/${'a'.repeat(229)}.css`;
+    const acceptedSign = jest.fn(acceptedFixture.options.manifestSigner.sign);
+    await expect(buildDymodArchive({
+      manifestPayloadSource: {
+        ...acceptedFixture.input.manifestPayloadSource,
+        ordering: {
+          ...acceptedFixture.input.manifestPayloadSource.ordering,
+          styleOrder: [acceptedPath],
+        },
+      },
+      files: [...acceptedFixture.input.files, {
+        path: acceptedPath,
+        bytes: new Uint8Array(),
+      }],
+    }, {
+      ...acceptedFixture.options,
+      manifestSigner: {
+        keyId: acceptedFixture.options.manifestSigner.keyId,
+        sign: acceptedSign,
+      },
+    })).resolves.toMatchObject({ manifest: { payload: { files: expect.any(Array) } } });
+    expect(new TextEncoder().encode(acceptedPath)).toHaveLength(240);
+    expect(acceptedSign).toHaveBeenCalledTimes(1);
+
+    const rejectedFixture = createDymodTestBuild();
+    const rejectedPath = `assets/${'a'.repeat(230)}.css`;
+    const rejectedSign = jest.fn(rejectedFixture.options.manifestSigner.sign);
+    await expect(buildDymodArchive({
+      manifestPayloadSource: {
+        ...rejectedFixture.input.manifestPayloadSource,
+        ordering: {
+          ...rejectedFixture.input.manifestPayloadSource.ordering,
+          styleOrder: [rejectedPath],
+        },
+      },
+      files: [...rejectedFixture.input.files, {
+        path: rejectedPath,
+        bytes: new Uint8Array(),
+      }],
+    }, {
+      ...rejectedFixture.options,
+      manifestSigner: {
+        keyId: rejectedFixture.options.manifestSigner.keyId,
+        sign: rejectedSign,
+      },
+    })).rejects.toMatchObject({ code: 'ARCHIVE_PATH_INVALID' });
+    expect(new TextEncoder().encode(rejectedPath)).toHaveLength(241);
+    expect(rejectedSign).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown conflict targets before signing', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const unknownPublisher = `pub_v1_${'f'.repeat(32)}`;
+    await expect(buildDymodArchive({
+      ...fixture.input,
+      manifestPayloadSource: {
+        ...fixture.input.manifestPayloadSource,
+        conflicts: { [`mod:${unknownPublisher}.unknown`]: '^1.0.0' },
+      },
+    }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('resolves components present in only a subset of trusted core versions', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const cardManifests: TrustedCatalogSnapshotDataV1['cardManifests'] = [{
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      components: [{
+        id: 'daoyuan.core' as const,
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }, {
+        id: 'daoyuan.worldbook.core' as const,
+        required: false,
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    }, {
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'d'.repeat(64)}`,
+      components: [{
+        id: 'daoyuan.core' as const,
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }],
+    }];
+
+    await expect(buildDymodArchive({
+      ...fixture.input,
+      manifestPayloadSource: {
+        ...fixture.input.manifestPayloadSource,
+        dependencies: { 'daoyuan.worldbook.core': '^5.2.0' },
+      },
+    }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+      verificationContext: {
+        ...fixture.options.verificationContext,
+        trustedCatalog: { cardManifests, packages: [] },
+      },
+    })).resolves.toMatchObject({ manifest: { payload: { package: fixture.packageIdentity } } });
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats soft-deleted dependency targets as known but unavailable', async () => {
+    const fixture = createDymodTestBuild();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const dependencyId = 'dlc:daoyuan.foundation' as const;
+    await expect(buildDymodArchive({
+      ...fixture.input,
+      manifestPayloadSource: {
+        ...fixture.input.manifestPayloadSource,
+        dependencies: { [dependencyId]: '^1.0.0' },
+      },
+    }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+      verificationContext: {
+        ...fixture.options.verificationContext,
+        trustedCatalog: {
+          ...fixture.options.verificationContext.trustedCatalog,
+          packages: [{
+            availability: 'unavailable',
+            id: dependencyId,
+            type: 'dlc',
+            reason: 'soft_deleted',
+            releases: [{
+              version: '1.0.0',
+              artifactSha256: 'b'.repeat(64),
+              blobIds: [],
+              dependencies: { 'daoyuan.core': '^5.2.0' },
+              conflicts: {},
+              entries: [],
+            }],
+          }],
+        },
+      },
+    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('rechecks all image release limits before signing', async () => {
+    const cases = [
+      (() => {
+        const fixture = createDymodTestBuild({ assetCount: 1 });
+        fixture.input.manifestPayloadSource.blobs[0].height =
+          WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1;
+        return fixture;
+      })(),
+      (() => {
+        const fixture = createDymodTestBuild({ assetCount: 1 });
+        fixture.input.manifestPayloadSource.blobs[0].byteLength =
+          WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1;
+        return fixture;
+      })(),
+      createDymodTestBuild({ assetCount: 101 }),
+      (() => {
+        const fixture = createDymodTestBuild({ assetCount: 13 });
+        fixture.input.manifestPayloadSource.blobs.forEach((blob) => {
+          blob.byteLength = WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+        });
+        return fixture;
+      })(),
+    ];
+
+    for (const fixture of cases) {
+      const sign = jest.fn(fixture.options.manifestSigner.sign);
+      await expect(buildDymodArchive(fixture.input, {
+        ...fixture.options,
+        manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+      })).rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+      expect(sign).not.toHaveBeenCalled();
+    }
+  });
+
+  it('fails before signing when the operation is already aborted', async () => {
+    const fixture = createDymodTestBuild();
+    const controller = new AbortController();
+    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    controller.abort(new Error('stop'));
+
+    await expect(buildDymodArchive(fixture.input, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+      signal: controller.signal,
+    })).rejects.toThrow('stop');
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('binds the archive to the expected public package lineage', async () => {
+    const fixture = createDymodTestBuild();
+    await expect(buildDymodArchive(fixture.input, {
+      ...fixture.options,
+      verificationContext: {
+        ...fixture.options.verificationContext,
+        expectedPackage: {
+          ...fixture.packageIdentity,
+          version: '1.0.1',
+        },
+      },
+    })).rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+  });
+});
+
+describe('verified manifest hand-off', () => {
+  it('freezes the historical wire value before invoking an injected verifier', async () => {
+    const fixture = createDymodTestBuild();
+    const built = await buildDymodArchive(fixture.input, fixture.options);
+    let mutationFailed = false;
+
+    const result = await readDymodArchive(built.artifactBytes, {
+      ...fixture.options,
+      signatureVerifier: {
+        verify(manifest) {
+          expect(Object.isFrozen(manifest)).toBe(true);
+          expect(Object.isFrozen(manifest.payload.package)).toBe(true);
+          try {
+            (manifest.payload.package as { displayName: string }).displayName = 'Tampered';
+          } catch {
+            mutationFailed = true;
+          }
+        },
+      },
+    });
+
+    expect(mutationFailed).toBe(true);
+    expect(result.manifest.payload.package.displayName).toBe('Snow');
+  });
+});

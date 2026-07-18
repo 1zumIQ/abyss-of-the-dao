@@ -28,6 +28,7 @@
     "@daoyuan/schema": "workspace:*",
     "@neondatabase/serverless": "catalog:",
     "@vercel/blob": "catalog:",
+    "@zip.js/zip.js": "catalog:",
     "diff": "catalog:",
     "drizzle-orm": "catalog:",
     "mdast-util-definitions": "catalog:",

@@ -262,7 +262,7 @@ Character 文件只引用 `assetId`：
 }
 ```
 
-平台签名只覆盖规范化后的 `payload`。文件哈希表和 Blob 引用都位于 `payload` 内，因此同时受到签名保护；签名字段本身不进入被签内容，避免自引用。
+manifest 的 wire shape 保持简洁，但平台签名不只覆盖裸 `payload`。签名输入是独立的 protected message：固定协议域、根 `schemaVersion`、`signature.algorithm`、`signature.keyId` 与完整 `payload` 全部进入同一个 RFC 8785 JCS 对象；只有 `signature.value` 不进入被签内容，避免自引用。这样不能通过篡改 schema 版本、算法或 key ID 改变 reader 的解释路径。
 
 `payload` 固定分为 package 身份、dependencies、conflicts、entries、ordering、files、assets 与 blobs；`assets` 只表达逻辑资源到内容身份的映射，`blobs` 只表达内容与公开对象元数据。目标角色卡约束来自最终连接到 `daoyuan.core` 的依赖路径，不设置独立兼容字段。
 
@@ -271,14 +271,25 @@ Character 文件只引用 `assetId`：
 - 每个条目 JSON、可选 README 和每个 CSS 文件都恰好出现一次。
 - 归档存在未登记文件、清单存在缺失文件、路径重复、大小或哈希不符时验证失败。
 - 文件项按 `path` 字典序保存，只包含 `path`、`sha256` 和 `byteLength`。
-- `manifest.json` 不记录自身哈希，避免自引用；其完整性由 Ed25519 签名保证。
+- `manifest.json` 不记录自身哈希，避免自引用；其 JCS wire bytes、protected message 与 Ed25519 验签共同保证完整性。
 
 签名输入和编码固定为：
 
-- 使用 RFC 8785 JSON Canonicalization Scheme 将 `payload` 规范化为唯一 UTF-8 字节序列。
-- 使用 RFC 8032 Ed25519 对该字节序列签名。
+```json
+{
+  "context": "daoyuan.workshop.dymod",
+  "schemaVersion": 1,
+  "algorithm": "Ed25519",
+  "keyId": "workshop-production-2026-01",
+  "payload": {}
+}
+```
+
+- protected message 必须是严格对象，字段固定为 `context + schemaVersion + algorithm + keyId + payload`；`context` 精确为 `daoyuan.workshop.dymod`，不允许由请求、作者或部署配置改变。
+- `schemaVersion`、`algorithm`、`keyId` 必须逐值复制自同一 manifest；`payload` 必须是同一对象的完整 payload，禁止只签 payload hash、挑选字段或另建可漂移 DTO。
+- 使用 RFC 8785 JSON Canonicalization Scheme 将 protected message 规范化为唯一 UTF-8 字节序列，再使用 RFC 8032 Ed25519 对该字节序列签名。
 - `signature.algorithm` 固定为 `Ed25519`，作者不能选择算法。
-- `signature.value` 使用不带 `=` padding 的 Base64URL。
+- `signature.value` 使用不带 `=` padding 的规范 Base64URL，解码后必须恰好 64 字节，重新编码必须与原字符串逐字一致。
 
 每个 Worldbook、Character 和 Regex 条目各占一个 JSON 文件。manifest `payload.entries` 使用 `entryId` 作为对象 key，只保存类型、路径和派生默认开关，不重复保存条目正文。对象 key 顺序不表示加载顺序。
 
@@ -306,7 +317,7 @@ V1 条目正文以 DaoYuan v52 `source.json` 的当前 Character Book/Regex 形�
 
 仓库现有 [`source-json.ts`](../../packages/catalog-data/src/source/source-json.ts) 只为 Catalog 构建提取少量已知字段，并有意剥离其它字段；它不是 Workshop 发布 Schema，不能复用为 `.dymod` 的完整校验器。内置 `CardManifest` 的源读取器与 `.dymod` 发布 codec 也必须分开：前者可以显式识别 v49-v51 的顶层 `name: null`、`priority: null`、`case_sensitive: null` legacy 字段，后者只写当前规范字段，绝不把 legacy 字段带进新 release。
 
-`.dymod` 是平台拥有并签名的格式。为避免未知字段绕过表单、审核或签名语义，manifest、Worldbook、Regex 与 Character 的当前版本对象都使用 `z.strictObject()`；这是 [`schema-evolution.md`](./schema-evolution.md) 中“密码学不变量可以收紧”的明确例外，不改变其它 HTTP/缓存 Envelope 默认剥离未知字段的规则。
+`.dymod` 是平台拥有并签名的格式。为避免未知字段绕过表单、审核或签名语义，manifest、Worldbook、Regex 与 Character 的当前版本对象都使用 `z.strictObject()`；这是 [`schema-evolution.md`](./schema-evolution.md) 中“密码学不变量可以收紧”的明确例外，不改变其它 HTTP/缓存 Envelope 默认剥离未知字段的规则。decoder 还必须在 Zod object/record 克隆前按严格 JSON data model 检查原始树，拒绝 accessor、symbol/non-enumerable property、custom/sparse array、class/exotic object、非有限 number 与 cycle，并额外拒绝 own `__proto__` key；不能让 parser 无法无损保留的输入被静默排除在 JCS 或签名之外。
 
 ### 6.2 V1 条目正文 Schema
 
@@ -548,7 +559,7 @@ const dymodManifestSchemaV1 = z.strictObject({
   signature: z.strictObject({
     algorithm: z.literal('Ed25519'),
     keyId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
-    value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+    value: z.string().regex(/^[A-Za-z0-9_-]{85}[AQgw]$/),
   }),
 });
 ```
@@ -569,7 +580,43 @@ Zod 负责局部结构，发布构建器在签名前对完整归档执行一次�
 - 发布构建后的 README/CSS 不得留下虚拟图片路径；其中的图片 URL 必须命中由同一 asset 映射出的 `blobs`。每个 asset 也必须至少被同一 release 的 Character、README 或 CSS 使用，禁止把未使用资源塞入签名清单。
 - dependency/conflict 范围由 `semver` 解析，拒绝引用 prerelease 的 comparator；完整图由确定性回溯 resolver 与 `@dagrejs/graphlib` 验证冲突、循环、加载顺序和到 `daoyuan.core` 的可达性。
 - 所有条目 JSON 和 `manifest.json` 都先拒绝 lone surrogate，再用 RFC 8785 JCS UTF-8 字节写入；submission 的 README/CSS 作者源先验证 well-formed Unicode 并统一为 NFC 与 LF 后冻结，发布构建器完成 AST URL 改写和确定性序列化后再次执行相同文本边界。`files` 哈希只针对归档中的最终字节计算。
-- 根 Schema 通过后，验证端仍必须用 `keyId` 对应的公钥验证 `signature.value`；“字段长得像签名”不等于签名有效。
+- 根 Schema 通过后，验证端必须在当前 trust domain 的公钥 registry 中解析 `keyId`，按该历史 manifest 原样重建 protected message 并验证 `signature.value`；“字段长得像签名”不等于签名有效。
+
+### 6.5 V1 确定性 ZIP profile 与 reader 限制
+
+V1 writer 与 reader 共用一个版本化 build profile，不能分别复制 ZIP 默认值。正式 artifact 的 exact profile 为：
+
+- 容器是单盘 ZIP，所有文件只使用 method `0`（STORE），不允许 DEFLATE 或其它压缩方法；CRC32 仍必须由 reader 校验，但不能替代 manifest SHA-256。
+- 物理 entry 顺序固定为 `manifest.json` 第一，其后恰好是 `payload.files`，按 UTF-8 bytes 字典序排列；不生成显式目录 entry。
+- 每个 entry 的时间都由 `new Date(1980, 0, 1, 0, 0, 0, 0)` 构造并按 DOS local fields 写为 `1980-01-01 00:00:00`。禁止 extended/NTFS timestamp，不能使用构建时间、UTC epoch 转换或文件系统 mtime。
+- `version needed to extract = 10`，`version made by = 0x0314`（Unix 2.0），Unix mode 固定为普通文件 `0100644`，external attributes 固定为 `0100644 << 16`，internal attributes 为 `0`。
+- filename 必须是规范 UTF-8 且设置 UTF-8 flag；archive comment 与 entry comment 都为空。禁止 extra field、data descriptor、ZIP64、加密、split/multi-disk、符号链接及其它非普通文件。
+- ZIP 开头不能有 prepended bytes，EOCD 后不能有 appended bytes；local header、central directory 与实际数据的 path、method、flag、CRC、大小和 offset 必须完全一致，entry 数据范围不得重叠。
+
+V1 数值上限同时约束 metadata 预检与实际有界读取：
+
+| 项目 | 上限 |
+| :--- | ---: |
+| 原始 `.dymod` artifact | 16 MiB |
+| ZIP entries（包含 `manifest.json`） | 512 |
+| raw UTF-8 entry path | 240 bytes |
+| `manifest.json` | 2 MiB |
+| 单个 Worldbook / Character / Regex JSON | 1 MiB |
+| `README.md` | 2 MiB |
+| 单个 CSS | 512 KiB |
+| `payload.files` 实际字节合计 | 8 MiB |
+| 全部 entry 解压字节合计（包含 manifest） | 10 MiB |
+
+因为 V1 只允许 STORE，声明的 compressed size 与 uncompressed size 必须相等；任一 entry 或总量既要在解码前按 header 预检，也要在实际读取时独立计数，不能只信 ZIP metadata。
+
+reader 固定执行以下信任顺序：
+
+1. 先把来源固定为同一份 immutable bytes，拒绝空 artifact 或超过 16 MiB，并在调用方提供预期 artifact SHA-256 时先核对它；禁止对可变远端对象执行多次未绑定的 range read。
+2. 用 strict ZIP 模式枚举全部 central/local metadata，先完成 entry 数量、raw filename fatal UTF-8 decode/round-trip、NFC、规范 POSIX path、唯一性、重叠、类型和上述 exact profile 检查，再读取任何正文。
+3. 有界读取唯一根 `manifest.json`，要求原始 bytes 恰好等于严格 V1/historical Schema 解码结果的 RFC 8785 JCS 输出；BOM、空白、不同 key 顺序或等价但非 JCS JSON 都失败。
+4. 按原始 `schemaVersion` 选择历史 Schema，以该历史 manifest 原样重建 protected message；在对应 `trustDomain` registry 中解析公钥，检查 signature/public-key Base64URL 的 canonical decode/re-encode，然后完成 Ed25519 验签。
+5. 验签成功后才按已认证的 `payload.files` 有界读取其它 entry，逐项验证 CRC32、实际长度和 SHA-256，并完成文件清单、路径、正文、ordering、asset/blob/URL、引用与依赖图闭包。任何失败都不返回部分可信结果。
+6. 只有历史 artifact 的签名和闭包都通过后，才执行纯内存 migration 到当前类型，并再次通过当前严格 Zod Schema；不得先迁移后拿迁移结果验证历史签名，也不得重写历史 artifact。
 
 ## 7. 条目顺序
 
@@ -623,12 +670,12 @@ type EntryOrdering = {
 1. 读取不可变提交快照，以及每项资源经过服务端验证的 `inherited_release | draft_private` source binding。
 2. 从当前环境的基线 release public 对象或 private submission 对象读取并重新验证规范字节，把全部实际使用图片复制到新 release 自己的确定 pathname，并冻结 public URL。
 3. 使用 `remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 解析 README/CSS，把命中冻结映射的 package 相对图片路径改写为对应 public URL。
-4. 对最终 JSON、Markdown、CSS、Unicode、换行、文件顺序和 ZIP metadata 执行确定性规范化。
-5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 manifest `payload`，把结果写入同一文件的 `signature`。
-6. 组装归档并计算 artifact SHA-256，把 artifact 写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`。
+4. 对最终 JSON、Markdown、CSS、Unicode、换行和文件顺序执行确定性规范化，并使用 6.5 的唯一 ZIP build profile；不得继承 ZIP library 或运行环境默认 metadata。
+5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 protected message，把结果写入同一文件的 `signature.value`。
+6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256，并把相同 bytes 写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`；builder 专用校验不能代替 reader 自检。
 7. 重新验证全部正式对象后，在最终 Neon 事务中创建可见 PackageRelease、写入 authoring snapshot 和发布元数据，并把 ReleasePublication 标记为 `succeeded`。
 
-ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独保存开始/结束时间、安全错误分类和操作者。Blob、签名或数据库最终事务发生技术失败时，只把本次尝试与 ReleasePublication 标记为 `failed`，ApprovalDecision 和 submission 保持不变。具备当前对应审核权限的操作者可以重试；重试必须复用同一版本、输入快照、资源映射、目标 pathname、parser/serializer 配置和签名输入。
+ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独保存开始/结束时间、安全错误分类和操作者。Blob、签名或数据库最终事务发生技术失败时，只把本次尝试与 ReleasePublication 标记为 `failed`，ApprovalDecision 和 submission 保持不变。具备当前对应审核权限的操作者可以重试；重试必须复用同一版本、输入快照、资源映射、目标 pathname、parser/serializer 配置、ZIP build profile、已冻结 `keyId` 与签名输入。密钥轮换不能改变同一 ReleasePublication 的重试 artifact。
 
 Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在启动后保存该次 `workflowRunId`；启动失败则保留 `pending` 状态供同一入口重试。Workflow 首步必须在 Neon 中原子取得执行权，保证重复启动和自动步骤重试不会重复创建正式 release。Workflow 运行日志用于运维诊断，ApprovalDecision、ReleasePublication、每次发布尝试、PackageRelease 与审计仍以 Neon 记录为准。
 
@@ -643,9 +690,13 @@ Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在
 V1 签名密钥管理：
 
 - 同一时间只有一个 active Ed25519 私钥用于新 release。
-- manifest 必须保存 `keyId`；Workshop 公开 `keyId -> public key` 列表。
-- 轮换时新增 key ID，新 release 改用新私钥。
-- 旧私钥停止使用，旧公钥永久保留以验证历史 `.dymod`。
+- ReleasePublication 冻结创建时的 `keyId`；active key 后续轮换不改变已存在 publication 的重试。
+- manifest 必须保存 `keyId`；Workshop 公开严格版本化 registry：`{ schemaVersion: 1, data: { trustDomain, keys: { [keyId]: { algorithm, format, encoding, value } } } }`。V1 `algorithm/format/encoding` 固定为 `Ed25519/raw/base64url`，raw public key 解码后恰好 32 字节且必须 canonical decode/re-encode。
+- Production reader 只信任 Production registry，Preview/本地 reader 只信任 Preview registry；未知 `keyId`、空 registry、重复 public key material 或跨 trust domain key 都 fail closed。V1 registry 最多登记 32 个 public key；未来需要扩大只增加兼容 schema，不得删除仍用于历史 artifact 的 key。
+- active/retained Ed25519 private seed 必须与 Auth session、Discord lookup active/retained 和 publisher HMAC 的全部 32-byte key material 跨类别不复用；M12 发布 runtime 在创建 signer 前调用 server composition helper 执行 constant-time fail-closed 检查。
+- V1 private keyring 固定为恰好一个 active seed，外加最多 7 个 retry-only retained seeds。准备发生会超过该上限的轮换前，必须先确认最旧 `keyId` 对应的全部 frozen ReleasePublication 已成功或被明确终止，才可移除该 private seed；对应 public key 仍永久留在公开 registry。
+- 轮换时新增 key ID，新 ReleasePublication 改用新 active 私钥；旧 key 不再分配给新的 publication。
+- 已冻结旧 `keyId` 的可重试 ReleasePublication 继续只用对应旧私钥产生确定性重试。所有引用它的 publication 都已成功或被明确终止后，旧私钥才可以移除；旧公钥永久保留以验证历史 `.dymod`。
 - V1 不实现自动 key revocation；密钥泄露按人工安全事故处理。
 
 V1 归档中的额外文件只允许：
@@ -670,8 +721,9 @@ README 与 CSS 图片引用规则：
 ## 10. Schema 演进
 
 - package SemVer 与 `manifest.schemaVersion` 相互独立。
-- 历史 manifest 使用按 `schemaVersion` 判别的 Zod Schema 读取。
-- 读取旧 schema 后迁移到内存中的当前类型，并再次通过当前 Zod Schema。
+- 历史 manifest 使用按 `schemaVersion` 判别的严格 Zod Schema 读取；root、payload、signature 与内容文件未知字段都拒绝。
+- reader 必须先针对历史原始 manifest 重建该版本的 protected message 并完成验签与归档闭包，再执行纯内存 migration；禁止先迁移后验证历史签名。
+- 迁移结果再次通过当前 Zod Schema；migration 不能改变或持久化回原 artifact。
 - 未知未来 schemaVersion 直接失败。
 - 已发布 `.dymod` 与 PackageRelease 永不原地重写；编码器只生成当前 schemaVersion。
 
@@ -715,7 +767,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - V1 取消独立 `integrity.json` 与 `signature.json`。
 - `manifest.json.payload` 保存 package、entries、文件路径与哈希、Blob 引用等全部被签数据。
 - `manifest.json.signature` 保存 Ed25519 algorithm、key ID 和签名值。
-- 签名只覆盖规范化后的 `payload`；`signature` 不签自身。
+- 签名覆盖 RFC 8785 规范化后的严格 protected message：固定 `context`、根 `schemaVersion`、`signature.algorithm`、`signature.keyId` 与完整 `payload`；只有 `signature.value` 不签自身。
 - artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 数据库与下载响应，不写回归档形成循环。
 
 ### DYM4：每个内容条目使用独立 JSON 文件
@@ -798,20 +850,23 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - DLC 是 DaoYuan 官方内容，不保存个人 `ownerProfileId`，也不保存或伪造 Discord `publisherId`；创建/修改 profile 只存在于数据库审计，DLC 管理权限始终取决于当前有效 admin 角色。
 - Zod Schema 使用 `type: "dlc" | "mod"` 判别两种 package 身份结构。
 
-### DYM14：payload 使用 RFC 8785 后由 Ed25519 签名
+### DYM14：域分离 protected message 使用 RFC 8785 后由 Ed25519 签名
 
 - 状态：已确认
-- `payload` 使用 RFC 8785 JCS 规范化为 UTF-8 字节。
+- protected message 固定为 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }`，使用 RFC 8785 JCS 规范化为 UTF-8 字节。
+- `schemaVersion`、`algorithm`、`keyId` 与 `payload` 都从同一 manifest 逐值复制并受签名保护，不能用未签 header 改变 decoder 或 key selection。
 - 使用 RFC 8032 Ed25519 对规范化字节签名。
 - `signature.algorithm` 固定为 `Ed25519`，不允许作者或 manifest 选择其它算法。
-- `signature.value` 使用无 padding Base64URL。
+- `signature.value` 使用无 padding、decode/re-encode canonical 的 64-byte Base64URL。
 
 ### DYM15：V1 使用单 active key 与永久历史公钥
 
 - 状态：已确认
 - 同一时间只有一个 active Ed25519 私钥为新 release 签名。
-- manifest 必须保存 `keyId`；Workshop 提供公开 `keyId -> public key` 列表。
-- 轮换时新增 key ID 并停止使用旧私钥；旧公钥永久保留，历史 `.dymod` 继续可验证。
+- 新 ReleasePublication 冻结 active `keyId`，同一 publication 重试不随轮换变化。
+- manifest 必须保存 `keyId`；Workshop 提供 trust-domain 隔离、严格版本化的公开 `keyId -> raw Ed25519 public key` registry。
+- V1 private keyring 只允许 `1 active + 最多 7 retained`；retained key 只能为已冻结 publication 重试，不能签署新 publication。
+- 轮换时新增 key ID；旧私钥退出 active 后只服务于已冻结该 keyId 的 publication 重试，直到这些 publication 成功或被明确终止才可移除。旧公钥永久保留，历史 `.dymod` 继续可验证。
 - V1 不实现自动吊销系统；密钥泄露按人工安全事故处理。
 
 ### DYM16：files 完整覆盖 manifest 之外的归档文件
@@ -1137,3 +1192,19 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - Workflow 在任何 public 写入前建立完整 ReleasePublicationObject 账本，记录所有规划 pathname、环境/Store、对象类型、状态及已知内容身份；写入前后中断都能按同一账本重试或清理。
 - 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠重试删除；这些记录不能随 package 外键级联丢失。
 - 重新使用相同 publisher/slug 会获得新的 `packageRecordId`，不会与旧残留对象冲突。已经进入 PackageRelease 的 public 对象永久保留，管理员软删除也不触发该清理流程。
+
+### DYM53：V1 ZIP 使用唯一 STORE profile
+
+- 状态：已确认
+- writer 只生成 6.5 定义的 STORE-only、manifest-first、固定 local DOS date、固定 Unix metadata 的 ZIP；不使用 ZIP library 默认压缩、时间或 extra field。
+- reader 对相同 metadata exact fail closed，拒绝 ZIP64、data descriptor、extra field、comment、目录、非普通文件、加密、split、prepend/append、重复或重叠 entry。
+- artifact、entry 数量、path、manifest、正文文件、payload 合计与总解压量都使用 6.5 的固定 V1 上限，并同时检查声明值与实际读取值。
+- builder 的最终 bytes 必须通过同一个 reader 自检；单独的 builder assertions 不构成公开 artifact 验证。
+
+### DYM54：历史 artifact 先验签和闭包，再迁移
+
+- 状态：已确认
+- reader 先按 artifact 原始 `schemaVersion` 选择历史严格 Schema，并以历史原值重建该版本的 protected message。
+- historical signature、文件哈希和完整归档闭包全部通过后，才允许运行纯内存 migration 并再次验证当前 Schema。
+- 未知未来版本、unknown key、错误 trust domain、非 canonical manifest/signature/public key 或任何闭包错误都 fail closed，不返回部分结果。
+- migration 不重写已发布 `.dymod`，writer 始终只生成当前 schemaVersion。

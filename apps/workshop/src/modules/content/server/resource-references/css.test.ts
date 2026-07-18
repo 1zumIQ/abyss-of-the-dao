@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   inspectCssResourceReferences,
   rewriteCssResourceReferences,
+  transformCssResourceReferences,
 } from './css';
 
 const renameSnow = (source: string) => rewriteCssResourceReferences({
@@ -13,6 +14,35 @@ const renameSnow = (source: string) => rewriteCssResourceReferences({
 });
 
 describe('CSS resource references', () => {
+  it('supports publication destinations through the shared AST transformer', () => {
+    const result = transformCssResourceReferences({
+      source: '.hero { background: url(./snow.webp); }',
+      transformDestination: () => 'https://public.example/snow.webp',
+    });
+
+    expect(result).toEqual({
+      source: '.hero { background: url(https://public.example/snow.webp); }',
+      changed: true,
+    });
+  });
+
+  it('inspects and transforms resource destinations in at-rule parameters', () => {
+    const source = [
+      '@namespace svg url(./snow.webp);',
+      '@supports (background-image: url("./snow.webp")) {',
+      '  .hero { color: white; }',
+      '}',
+    ].join('\n');
+    expect(inspectCssResourceReferences(source).references.map(({ destination }) => destination))
+      .toEqual(['./snow.webp', './snow.webp']);
+
+    const result = transformCssResourceReferences({
+      source,
+      transformDestination: () => 'https://public.example/snow.webp',
+    });
+    expect(result.source.match(/https:\/\/public\.example\/snow\.webp/gu)).toHaveLength(2);
+  });
+
   it('rewrites quoted and unquoted declaration url() references', () => {
     const result = renameSnow([
       '.hero {',
