@@ -9,9 +9,9 @@ export function uuidV7Check(column: AnyPgColumn) {
 }
 
 export function versionedObjectEnvelopeCheck(column: AnyPgColumn) {
-  return sql`
+  return sql`(
     jsonb_typeof(${column}) = 'object'
     and jsonb_typeof(${column} -> 'schemaVersion') = 'number'
     and jsonb_typeof(${column} -> 'data') = 'object'
-  `;
+  ) is true`;
 }

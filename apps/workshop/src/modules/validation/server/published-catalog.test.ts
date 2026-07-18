@@ -1,0 +1,69 @@
+import { describe, expect, it } from '@jest/globals';
+
+import type { TrustedPackageV1 } from '@/modules/resolution/domain';
+
+import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+
+function packageFixture(
+  slug: string,
+  versions: readonly string[],
+): TrustedPackageV1 {
+  return {
+    availability: 'available',
+    id: `mod:${publisherId}.${slug}`,
+    type: 'mod',
+    releases: versions.map((version) => ({
+      version,
+      artifactSha256: 'b'.repeat(64),
+      blobIds: [],
+      dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
+      conflicts: {},
+      entries: [],
+    })),
+  };
+}
+
+describe('published Workshop validation catalog', () => {
+  it('projects every reviewed CardManifest with exact entry ownership', async () => {
+    const catalog = await createPublishedWorkshopValidationCatalogPort()
+      .readCurrent(undefined);
+
+    expect(catalog.envelope.data.cardManifests.map(({ coreVersion }) => coreVersion))
+      .toEqual(['4.9.0', '5.0.0', '5.1.0', '5.2.0']);
+    for (const manifest of catalog.envelope.data.cardManifests) {
+      const entryIds = manifest.components.flatMap(({ entries }) => (
+        entries.map(({ entryId }) => entryId)
+      ));
+      expect(new Set(entryIds).size).toBe(entryIds.length);
+      expect(manifest.cardManifestHash).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    }
+  });
+
+  it('canonicalizes database package and release ordering before hashing', async () => {
+    const packages = [
+      packageFixture('zeta', ['2.0.0', '1.0.0']),
+      packageFixture('alpha', ['1.1.0', '1.0.0']),
+    ];
+    const reversed = [...packages].reverse().map((workshopPackage) => ({
+      ...workshopPackage,
+      releases: [...workshopPackage.releases].reverse(),
+    }));
+
+    const left = await createPublishedWorkshopValidationCatalogPort(
+      async () => packages,
+    ).readCurrent(undefined);
+    const right = await createPublishedWorkshopValidationCatalogPort(
+      async () => reversed,
+    ).readCurrent(undefined);
+
+    expect(left.catalogHash).toBe(right.catalogHash);
+    expect(left.envelope.data.packages.map(({ id }) => id)).toEqual([
+      `mod:${publisherId}.alpha`,
+      `mod:${publisherId}.zeta`,
+    ]);
+    expect(left.envelope.data.packages[1]?.releases.map(({ version }) => version))
+      .toEqual(['1.0.0', '2.0.0']);
+  });
+});

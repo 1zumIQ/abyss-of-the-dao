@@ -1,0 +1,326 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { authoringDraftDataSchemaV1 } from '@/modules/content/domain';
+
+import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
+import {
+  archiveClosureRule,
+  packageIdentitySemverRule,
+  relationsGraphRule,
+  resourceReferencesRule,
+  submissionSchemaRule,
+  unusedAssetsRule,
+} from './rules';
+import {
+  createValidTrustedCatalog,
+  createValidValidationDraft,
+  createValidValidationSnapshot,
+  privateAssetSource,
+  validationTestIds,
+} from './test-fixtures';
+
+function assetId(index: number): string {
+  return `asset_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`;
+}
+
+function privateObjectId(index: number): string {
+  return `01890d57-02d8-7cc1-98a1-${(index + 10_000).toString(16).padStart(12, '0')}`;
+}
+
+function sha(index: number): string {
+  return index.toString(16).padStart(64, '0');
+}
+
+function draftWithAssets(
+  paths: readonly string[],
+  references: string,
+) {
+  const draft = createValidValidationDraft();
+  return authoringDraftDataSchemaV1.parse({
+    ...draft,
+    styles: { 'assets/theme.css': references },
+    ordering: { ...draft.ordering, styleOrder: ['assets/theme.css'] },
+    assets: Object.fromEntries(paths.map((path, index) => {
+      const id = assetId(index + 1);
+      const hash = sha(index + 1);
+      return [id, {
+        label: `Asset ${index + 1}`,
+        path,
+        blobId: `sha256:${hash}`,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: privateObjectId(index + 1),
+          blobId: `sha256:${hash}`,
+        },
+      }];
+    })),
+  });
+}
+
+function assetSourcesForDraft(
+  draft: ReturnType<typeof createValidValidationDraft>,
+  byteLength = 4_096,
+) {
+  return Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => (
+    [id, privateAssetSource({
+      privateObjectId: asset.source.kind === 'draft_private'
+        ? asset.source.privateObjectId
+        : privateObjectId(index + 1),
+      sha256: asset.blobId.slice('sha256:'.length),
+      byteLength,
+    })]
+  )));
+}
+
+describe('active Workshop V1 validation rules', () => {
+  it('normalizes and reports multiple strict submission schema issues', async () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    const snapshot = createValidValidationSnapshot({
+      draft: {
+        ...draft,
+        displayName: '',
+        summary: '',
+        entries: {
+          ...draft.entries,
+          [validationTestIds.entryId]: {
+            ...entry,
+            content: { ...entry.content, insertion_order: 'invalid' },
+          },
+        },
+      },
+    });
+
+    const findings = await submissionSchemaRule.evaluate(snapshot);
+
+    expect(findings.map(({ locator }) => (
+      `${locator.area}:${'pointer' in locator ? (locator.pointer ?? '') : ''}`
+    )))
+      .toEqual(expect.arrayContaining([
+        'package:/displayName',
+        'package:/summary',
+        'entries:/content/insertion_order',
+      ]));
+  });
+
+  it('requires canonical SemVer strictly above the frozen base release', async () => {
+    const snapshot = createValidValidationSnapshot({
+      baseRelease: {
+        releaseId: '01890d57-02d8-7cc1-98a1-123456789ac0',
+        version: '1.0.0',
+      },
+    });
+    expect(await packageIdentitySemverRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({ code: 'version_not_newer' }),
+    ]);
+  });
+
+  it('validates relation syntax, overlap, self references and unknown targets together', async () => {
+    const draft = createValidValidationDraft();
+    const snapshot = createValidValidationSnapshot({
+      draft: {
+        ...draft,
+        dependencies: {
+          [validationTestIds.packageId]: '^1.0.0',
+          unknown: 'not-semver',
+        },
+        conflicts: { unknown: '^1.0.0-beta.1' },
+      },
+    });
+
+    const findings = await relationsGraphRule.evaluate(snapshot);
+
+    expect(findings.map(({ code }) => code))
+      .toEqual(expect.arrayContaining([
+        'relation_self_reference',
+        'relation_range_invalid',
+        'relation_target_unknown',
+        'relation_prerelease_forbidden',
+        'relation_overlap',
+      ]));
+  });
+
+  it('runs the complete resolver and rejects a frozen catalog graph with no core closure', async () => {
+    const orphanId = 'dlc:daoyuan.orphan';
+    const catalog = createValidTrustedCatalog();
+    const draft = createValidValidationDraft();
+    const snapshot = createValidValidationSnapshot({
+      draft: { ...draft, dependencies: { [orphanId]: '^1.0.0' } },
+      catalog: {
+        ...catalog,
+        packages: [{
+          availability: 'available',
+          id: orphanId,
+          type: 'dlc',
+          releases: [{
+            version: '1.0.0',
+            artifactSha256: 'a'.repeat(64),
+            blobIds: [],
+            dependencies: { [orphanId]: '^1.0.0' },
+            conflicts: {},
+            entries: [],
+          }],
+        }],
+      },
+    });
+
+    expect(await relationsGraphRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({ code: 'dependency_graph_unresolvable' }),
+    ]);
+  });
+
+  it('accepts safe external README links and resolves Markdown/CSS/Character images', async () => {
+    const id = assetId(1);
+    const draft = draftWithAssets(
+      ['assets/snow.webp'],
+      '.hero { background: image-set("./snow.webp" 1x, SRC("./snow.webp") 2x); }',
+    );
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    const characterId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
+    const snapshot = createValidValidationSnapshot({
+      draft: authoringDraftDataSchemaV1.parse({
+        ...draft,
+        readme: '[Docs](https://example.com?q=safe)\n\n![Snow](./assets/snow.webp)\n',
+        entries: {
+          [characterId]: {
+            type: 'character',
+            content: {
+              displayName: 'Snow',
+              worldbook: entry.content,
+              portrait: id,
+              portraitVariants: [],
+            },
+          },
+        },
+        ordering: {
+          ...draft.ordering,
+          worldbookOrder: [characterId],
+        },
+      }),
+      assetSources: assetSourcesForDraft(draft),
+    });
+
+    expect(await resourceReferencesRule.evaluate(snapshot)).toEqual([]);
+    expect(await unusedAssetsRule.evaluate(snapshot)).toEqual([]);
+  });
+
+  it('blocks empty, external, raw HTML, escaped CSS, @import and dangling references', async () => {
+    const draft = draftWithAssets(
+      ['assets/snow.webp'],
+      [
+        '@import "https://evil.example/theme.css";',
+        '.a { background: url(https://evil.example/a.webp); }',
+        '.b { background: u\\72l(https://evil.example/b.webp); }',
+      ].join('\n'),
+    );
+    const snapshot = createValidValidationSnapshot({
+      draft: {
+        ...draft,
+        readme: [
+          '![]()',
+          '![External](https://evil.example/a.webp)',
+          '![Missing](./assets/missing.webp)',
+          '<img src="https://evil.example/raw.webp">',
+        ].join('\n\n'),
+      },
+      assetSources: assetSourcesForDraft(draft),
+    });
+
+    const findings = await resourceReferencesRule.evaluate(snapshot);
+
+    expect(findings.map(({ code }) => code)).toEqual(expect.arrayContaining([
+      'resource_destination_empty',
+      'external_image_not_allowed',
+      'resource_reference_dangling',
+      'readme_raw_html_forbidden',
+      'css_parse_failed',
+    ]));
+    expect(findings.find(({ code }) => code === 'external_image_not_allowed')?.locator)
+      .toMatchObject({ area: 'readme', textRange: expect.any(Object) });
+  });
+
+  it('blocks CSS resource destinations hidden behind dynamic substitution', async () => {
+    const draft = draftWithAssets(
+      ['assets/snow.webp'],
+      ':root { --image: none; } .hero { background: var(--image); }',
+    );
+    const snapshot = createValidValidationSnapshot({
+      draft,
+      assetSources: assetSourcesForDraft(draft),
+    });
+
+    expect(await resourceReferencesRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({
+        code: 'resource_destination_invalid',
+        locator: expect.objectContaining({ area: 'styles' }),
+      }),
+    ]);
+  });
+
+  it('enforces 100 referenced images and 100 MiB distinct Blob limits', async () => {
+    const paths = Array.from({ length: 101 }, (_, index) => `assets/image_${index + 1}.webp`);
+    const css = paths.map((path) => `.i${path.length} { background: url("./${path.slice('assets/'.length)}"); }`)
+      .join('\n');
+    const draft = draftWithAssets(paths, css);
+    const snapshot = createValidValidationSnapshot({
+      draft,
+      assetSources: assetSourcesForDraft(draft, 1_100_000),
+    });
+
+    const findings = await resourceReferencesRule.evaluate(snapshot);
+
+    expect(findings.map(({ code }) => code)).toEqual(expect.arrayContaining([
+      'resource_count_exceeded',
+      'resource_bytes_exceeded',
+    ]));
+  });
+
+  it('warns for unused assets and excludes them from immutable submission content', async () => {
+    const draft = draftWithAssets(['assets/snow.webp'], '.hero { color: white; }');
+    const snapshot = createValidValidationSnapshot({
+      draft,
+      assetSources: assetSourcesForDraft(draft),
+    });
+
+    expect(await unusedAssetsRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({ code: 'asset_unused' }),
+    ]);
+    const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
+    expect(projection.success).toBe(true);
+    if (projection.success) expect(projection.data.assets).toEqual({});
+  });
+
+  it('rejects duplicate Blob identities in the used submission closure', async () => {
+    const draft = draftWithAssets(
+      ['assets/one.webp', 'assets/two.webp'],
+      '.a{background:url("./one.webp")} .b{background:url("./two.webp")}',
+    );
+    const ids = Object.keys(draft.assets);
+    const duplicateHash = 'e'.repeat(64);
+    const duplicatedDraft = authoringDraftDataSchemaV1.parse({
+      ...draft,
+      assets: Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => [id, {
+        ...asset,
+        blobId: `sha256:${duplicateHash}`,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: privateObjectId(index + 1),
+          blobId: `sha256:${duplicateHash}`,
+        },
+      }])),
+    });
+    const snapshot = createValidValidationSnapshot({
+      draft: duplicatedDraft,
+      assetSources: Object.fromEntries(ids.map((id, index) => [id, privateAssetSource({
+        privateObjectId: privateObjectId(index + 1),
+        sha256: duplicateHash,
+      })])),
+    });
+
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({ code: 'asset_blob_duplicate' }),
+    ]);
+  });
+});

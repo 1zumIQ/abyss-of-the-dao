@@ -18,14 +18,14 @@ function jsonRequest(body: string, headers: HeadersInit = {}): Request {
 }
 
 describe('Workshop shared HTTP request parsing', () => {
-  it('parses a strict UTF-8 JSON body without consuming the original request', async () => {
+  it('parses a strict UTF-8 JSON body by consuming the original request', async () => {
     const request = jsonRequest(JSON.stringify({ value: 'valid' }));
 
     await expect(parseWorkshopJson(request, bodySchema)).resolves.toEqual({
       ok: true,
       value: { value: 'valid' },
     });
-    expect(request.bodyUsed).toBe(false);
+    expect(request.bodyUsed).toBe(true);
 
     await expect(parseWorkshopJson(
       jsonRequest(JSON.stringify({ value: 'valid', extra: true })),
@@ -58,6 +58,36 @@ describe('Workshop shared HTTP request parsing', () => {
       code: 'PAYLOAD_TOO_LARGE',
       status: 413,
     });
+  });
+
+  it('cancels an unbounded stream as soon as the limit is crossed', async () => {
+    const chunkByteLength = 1_024;
+    let pullCount = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pullCount += 1;
+        controller.enqueue(new Uint8Array(chunkByteLength));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }, { highWaterMark: 0 });
+    const request = new Request('https://daoyuan.example/workshop/api/example', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body,
+      duplex: 'half',
+    } as RequestInit & Readonly<{ duplex: 'half' }>);
+
+    await expect(parseWorkshopJson(request, bodySchema)).resolves.toEqual({
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      status: 413,
+    });
+    expect(request.bodyUsed).toBe(true);
+    expect(cancelled).toBe(true);
+    expect(pullCount).toBe((WORKSHOP_API_JSON_MAX_BYTES / chunkByteLength) + 1);
   });
 
   it('rejects every query parameter, including an empty-valued key', () => {

@@ -47,3 +47,13 @@ export const workshopPrivateImageObjectState = pgEnum(
   'workshop_private_image_object_state',
   ['planned', 'active', 'pending_delete', 'deleted', 'abandoning', 'abandoned'],
 );
+
+export const workshopValidationSeverity = pgEnum(
+  'workshop_validation_severity',
+  ['error', 'warning', 'info'],
+);
+
+export const workshopValidationRunStatus = pgEnum(
+  'workshop_validation_run_status',
+  ['queued', 'running', 'completed', 'failed'],
+);

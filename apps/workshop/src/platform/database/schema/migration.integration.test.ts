@@ -272,14 +272,16 @@ describe('Workshop PostgreSQL foundation', () => {
 
     const referenced = await database.query<{
       reference_count: number;
+      mutable_reference_count: number;
       unreferenced_at: Date | null;
     }>(`
-      select reference_count::int, unreferenced_at
+      select reference_count::int, mutable_reference_count::int, unreferenced_at
       from workshop_private_image_objects
       where private_object_id = $1
     `, [privateObjectId]);
     expect(referenced.rows).toEqual([{
       reference_count: 1,
+      mutable_reference_count: 1,
       unreferenced_at: null,
     }]);
 
@@ -362,9 +364,12 @@ describe('Workshop PostgreSQL foundation', () => {
     `);
     const released = await database.query<{
       private_blob_bytes: number;
+      reference_count: number;
+      mutable_reference_count: number;
       quota_released_at: Date | null;
     }>(`
-      select usage.private_blob_bytes::int, object.quota_released_at
+      select usage.private_blob_bytes::int, object.reference_count::int,
+             object.mutable_reference_count::int, object.quota_released_at
       from workshop_profile_usage as usage
       join workshop_private_image_objects as object
         on object.owner_profile_id = usage.profile_id
@@ -372,6 +377,8 @@ describe('Workshop PostgreSQL foundation', () => {
     `, [privateObjectId]);
     expect(released.rows).toEqual([{
       private_blob_bytes: 0,
+      reference_count: 0,
+      mutable_reference_count: 0,
       quota_released_at: expect.any(Date),
     }]);
 
@@ -394,10 +401,11 @@ describe('Workshop PostgreSQL foundation', () => {
     const reReferenced = await database.query<{
       private_blob_bytes: number;
       reference_count: number;
+      mutable_reference_count: number;
       quota_released_at: Date | null;
     }>(`
       select usage.private_blob_bytes::int, object.reference_count::int,
-             object.quota_released_at
+             object.mutable_reference_count::int, object.quota_released_at
       from workshop_profile_usage as usage
       join workshop_private_image_objects as object
         on object.owner_profile_id = usage.profile_id
@@ -406,6 +414,7 @@ describe('Workshop PostgreSQL foundation', () => {
     expect(reReferenced.rows).toEqual([{
       private_blob_bytes: 4096,
       reference_count: 1,
+      mutable_reference_count: 1,
       quota_released_at: null,
     }]);
 

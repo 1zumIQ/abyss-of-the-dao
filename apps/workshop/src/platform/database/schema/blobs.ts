@@ -326,6 +326,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
   etag: text('etag'),
   referenceCount: integer('reference_count').notNull().default(0),
+  mutableReferenceCount: integer('mutable_reference_count').notNull().default(0),
   unreferencedAt: timestamp('unreferenced_at', { withTimezone: true, mode: 'date' }),
   pendingDeleteAt: timestamp('pending_delete_at', { withTimezone: true, mode: 'date' }),
   deleteLeaseId: uuid('delete_lease_id'),
@@ -411,14 +412,20 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   check(
     'workshop_private_images_reference_shape',
     sql`${table.referenceCount} >= 0
+      and ${table.mutableReferenceCount} between 0 and ${table.referenceCount}
       and (${table.state} not in ('planned', 'abandoning', 'abandoned') or (
-        ${table.referenceCount} = 0 and ${table.unreferencedAt} is null
+        ${table.referenceCount} = 0
+        and ${table.mutableReferenceCount} = 0
+        and ${table.unreferencedAt} is null
       ))
       and (${table.state} in ('planned', 'abandoning', 'abandoned') or (
         ((${table.referenceCount} = 0) = (${table.unreferencedAt} is not null))
       ))
       and (${table.state} = 'active' or ${table.referenceCount} = 0)
-      and (${table.referenceCount} = 0 or ${table.quotaReleasedAt} is null)`,
+      and (${table.mutableReferenceCount} = 0 or ${table.quotaReleasedAt} is null)
+      and (${table.referenceCount} = 0
+        or ${table.mutableReferenceCount} > 0
+        or ${table.quotaReleasedAt} is not null)`,
   ),
   check(
     'workshop_private_images_deletion_shape',
@@ -523,6 +530,8 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   unique('workshop_private_images_source_unique').on(table.sourceUploadIntentId),
   unique('workshop_private_images_package_object_unique')
     .on(table.packageRecordId, table.privateObjectId),
+  unique('workshop_private_images_package_object_blob_unique')
+    .on(table.packageRecordId, table.privateObjectId, table.blobId),
   index('workshop_private_images_owner_state_idx')
     .on(table.ownerProfileId, table.state, table.createdAt),
   index('workshop_private_images_gc_idx')

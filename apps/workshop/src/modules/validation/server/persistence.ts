@@ -1,0 +1,193 @@
+import 'server-only';
+
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type {
+  SubmittedVersionV1,
+  ValidationExecutionReportDataV1,
+  ValidationRunReadModelV1,
+  ValidationSnapshotDataV1,
+  WorkshopValidationErrorCode,
+} from '@/modules/validation/domain';
+
+import type { FrozenWorkshopValidationCatalog } from './catalog';
+import type { ValidationRulesetRegistry } from './registry';
+
+export type ValidationPersistenceFailure = Readonly<{
+  ok: false;
+  code: WorkshopValidationErrorCode;
+}>;
+
+export type ValidationPersistenceSuccess<Value> = Readonly<{
+  ok: true;
+  value: Value;
+}>;
+
+export type ValidationPersistenceResult<Value> =
+  | ValidationPersistenceSuccess<Value>
+  | ValidationPersistenceFailure;
+
+export type PrepareValidationRunRecord = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  expectedRevision: number;
+  snapshotId: string;
+  validationRunId: string;
+  catalog: FrozenWorkshopValidationCatalog;
+  registry: ValidationRulesetRegistry;
+}>;
+
+export type PreparedValidationRun = Readonly<{
+  validationRunId: string;
+}>;
+
+export type ValidationRunClaim = Readonly<{
+  validationRunId: string;
+  claimToken: string;
+  claimGeneration: number;
+}>;
+
+export type ClaimedValidationRun = Readonly<{
+  claim: ValidationRunClaim;
+  snapshotId: string;
+  snapshotHash: string;
+  rulesetVersion: string;
+  rulesetManifestHash: string;
+  snapshot: ValidationSnapshotDataV1;
+}>;
+
+export type ClaimValidationRunResult =
+  | Readonly<{ kind: 'claimed'; value: ClaimedValidationRun }>
+  | Readonly<{ kind: 'settled'; run: PersistedValidationRunRead }>;
+
+export type FinalizeValidationRunRecord = Readonly<{
+  claim: ValidationRunClaim;
+  report: ValidationExecutionReportDataV1;
+  submissionCandidate: EncodedSubmissionContent | null;
+}>;
+
+export type PersistedValidationRunRead = Readonly<{
+  validationRunId: string;
+  snapshotId: string;
+  draftId: string;
+  revision: number;
+  snapshotHash: string;
+  catalogHash: string;
+  rulesetVersion: string;
+  rulesetManifestHash: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  createdAt: Date;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  report: ValidationExecutionReportDataV1 | null;
+  currentRevision: number;
+  currentWorkflowStatus: string;
+  draftFrozen: boolean;
+}>;
+
+export type ReadValidationRunRecord = Readonly<{
+  actor: WorkshopActor;
+  validationRunId: string;
+}>;
+
+export type LockedSubmissionTarget = Readonly<{
+  actor: WorkshopActor;
+  packageRecordId: string;
+  packageId: string;
+  packageType: 'dlc' | 'mod';
+  ownerProfileId: string | null;
+  workItemId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+  sourceDraftPayloadBytes: number;
+  prelockedUsageProfileIds: readonly string[];
+}>;
+
+export type BeginValidationSubmissionResult =
+  | Readonly<{ kind: 'replay'; submission: SubmittedVersionV1 }>
+  | Readonly<{ kind: 'locked'; target: LockedSubmissionTarget }>;
+
+export type BeginValidationSubmissionRecord = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  expectedRevision: number;
+}>;
+
+export type ValidationSubmissionCandidate = Readonly<{
+  target: LockedSubmissionTarget;
+  validationRunId: string;
+  snapshotId: string;
+  snapshotHash: string;
+  snapshot: ValidationSnapshotDataV1;
+  rulesetVersion: string;
+  rulesetManifestHash: string;
+  reportHash: string;
+  report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;
+  content: EncodedSubmissionContent;
+}>;
+
+export type LoadValidationSubmissionCandidateRecord = Readonly<{
+  target: LockedSubmissionTarget;
+  catalogHash: string;
+  registry: ValidationRulesetRegistry;
+}>;
+
+export type EncodedSubmissionContent = Readonly<{
+  envelope: unknown;
+  contentHash: string;
+  payloadBytes: number;
+  assetIds: readonly string[];
+}>;
+
+export type PromoteValidationSubmissionRecord = Readonly<{
+  actor: WorkshopActor;
+  target: LockedSubmissionTarget;
+  candidate: ValidationSubmissionCandidate;
+  submissionId: string;
+  content: EncodedSubmissionContent;
+}>;
+
+export interface WorkshopValidationPersistence<Transaction> {
+  prepareRun(
+    transaction: Transaction,
+    record: PrepareValidationRunRecord,
+  ): Promise<ValidationPersistenceResult<PreparedValidationRun>>;
+  claimRun(
+    transaction: Transaction,
+    validationRunId: string,
+    claimToken: string,
+  ): Promise<ValidationPersistenceResult<ClaimValidationRunResult>>;
+  renewRunClaim(
+    transaction: Transaction,
+    claim: ValidationRunClaim,
+  ): Promise<ValidationPersistenceResult<ValidationRunClaim>>;
+  finalizeRun(
+    transaction: Transaction,
+    record: FinalizeValidationRunRecord,
+  ): Promise<ValidationPersistenceResult<PersistedValidationRunRead>>;
+  readRun(
+    transaction: Transaction,
+    record: ReadValidationRunRecord,
+  ): Promise<ValidationPersistenceResult<PersistedValidationRunRead>>;
+  beginSubmission(
+    transaction: Transaction,
+    record: BeginValidationSubmissionRecord,
+  ): Promise<ValidationPersistenceResult<BeginValidationSubmissionResult>>;
+  loadSubmissionCandidate(
+    transaction: Transaction,
+    record: LoadValidationSubmissionCandidateRecord,
+  ): Promise<ValidationPersistenceResult<ValidationSubmissionCandidate>>;
+  promoteSubmission(
+    transaction: Transaction,
+    record: PromoteValidationSubmissionRecord,
+  ): Promise<ValidationPersistenceResult<SubmittedVersionV1>>;
+}
+
+export type ValidationRunProjector = (
+  run: PersistedValidationRunRead,
+  current: Readonly<{
+    rulesetVersion: string;
+    rulesetManifestHash: string;
+    catalogHash: string;
+  }>,
+) => ValidationRunReadModelV1;

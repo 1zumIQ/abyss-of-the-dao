@@ -15,6 +15,7 @@ const preManagedImageMigrationNames = [
   '20260718072621_workshop-package-slug-length.sql',
 ] as const;
 const managedImageMigrationName = '20260718113737_workshop_managed_images.sql';
+const validationMigrationName = '20260718130137_workshop_validation_submissions.sql';
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -34,6 +35,9 @@ describe('Workshop managed image migration upgrade', () => {
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac1';
     const invalidUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ac2';
     const invalidPrivateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac3';
+    const assetId = '01890d57-02d8-7cc1-98a1-123456789ac6';
+    const normalizationLeaseId = '01890d57-02d8-7cc1-98a1-123456789ac7';
+    const sha256 = 'f'.repeat(64);
     const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
     try {
@@ -159,6 +163,81 @@ describe('Workshop managed image migration upgrade', () => {
           statement_timestamp() + interval '23 hours'
         )
       `)).rejects.toThrow('workshop_upload_intents_reserved_bytes_range');
+
+      await database.exec(`
+        begin;
+        update workshop_profile_usage
+        set private_blob_reserved_bytes = 37748736
+        where profile_id = '${profileId}';
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+          environment, state, quarantine_pathname, declared_byte_length, reserved_bytes,
+          uploaded_byte_length, uploaded_content_type, uploaded_etag, uploaded_at,
+          private_object_id, lease_id, lease_acquired_at, lease_expires_at, attempt_count,
+          upload_token_expires_at, expires_at, raw_reconcile_until_at
+        ) values (
+          '${invalidUploadIntentId}', '01890d57-02d8-7cc1-98a1-123456789ac5', '${profileId}',
+          '${packageRecordId}', '${draftId}', 'preview', 'processing',
+          'quarantine/${invalidUploadIntentId}/source', 4096, 18874368,
+          4096, 'image/png', 'raw-etag-upgrade', statement_timestamp(),
+          '${invalidPrivateObjectId}', '${normalizationLeaseId}', statement_timestamp(),
+          statement_timestamp() + interval '5 minutes', 1,
+          statement_timestamp() + interval '5 minutes',
+          statement_timestamp() + interval '24 hours',
+          statement_timestamp() + interval '24 hours'
+        );
+        commit;
+        insert into workshop_private_image_objects (
+          private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
+          environment, pathname, blob_id, sha256, mime_type,
+          normalizer_version, width, height, byte_length
+        ) values (
+          '${invalidPrivateObjectId}', '${invalidUploadIntentId}', '${profileId}',
+          '${packageRecordId}', 'preview',
+          'packages/${packageRecordId}/drafts/${draftId}/assets/${invalidPrivateObjectId}/${sha256}.webp',
+          'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-webp-v1',
+          512, 512, 4096
+        );
+        begin;
+        update workshop_profile_usage
+        set private_blob_reserved_bytes = 29360128, private_blob_bytes = 4096
+        where profile_id = '${profileId}';
+        update workshop_private_image_objects
+        set state = 'active', blob_url = 'https://private.example/${invalidPrivateObjectId}',
+            etag = 'etag-upgrade', unreferenced_at = statement_timestamp(),
+            updated_at = statement_timestamp()
+        where private_object_id = '${invalidPrivateObjectId}';
+        update workshop_image_upload_intents
+        set state = 'ready', reserved_bytes = 10485760,
+            lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+            ready_at = statement_timestamp(),
+            cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
+            updated_at = statement_timestamp()
+        where upload_intent_id = '${invalidUploadIntentId}';
+        commit;
+        insert into workshop_package_asset_identities (asset_id, package_record_id)
+        values ('${assetId}', '${packageRecordId}');
+        insert into workshop_draft_private_image_references (
+          draft_id, asset_id, private_object_id, package_record_id
+        ) values ('${draftId}', '${assetId}', '${invalidPrivateObjectId}', '${packageRecordId}');
+      `);
+
+      await applyMigration(database, validationMigrationName);
+
+      const backfilledReference = await database.query<{
+        reference_count: number;
+        mutable_reference_count: number;
+        quota_released_at: Date | null;
+      }>(`
+        select reference_count::int, mutable_reference_count::int, quota_released_at
+        from workshop_private_image_objects
+        where private_object_id = $1
+      `, [invalidPrivateObjectId]);
+      expect(backfilledReference.rows).toEqual([{
+        reference_count: 1,
+        mutable_reference_count: 1,
+        quota_released_at: null,
+      }]);
     } finally {
       await database.close();
     }

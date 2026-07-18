@@ -58,33 +58,26 @@ function contentLengthExceedsLimit(value: string | null): boolean {
 async function readBoundedBody(request: Request): Promise<Uint8Array | null | 'too-large'> {
   if (!request.body) return null;
   const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const bytes = new Uint8Array(WORKSHOP_API_JSON_MAX_BYTES + 1);
   let byteLength = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      byteLength += value.byteLength;
+
+      const copiedLength = Math.min(value.byteLength, bytes.byteLength - byteLength);
+      bytes.set(value.subarray(0, copiedLength), byteLength);
+      byteLength += copiedLength;
       if (byteLength > WORKSHOP_API_JSON_MAX_BYTES) {
-        // A cloned Request body is backed by a tee. Awaiting cancellation of one
-        // branch may wait for the untouched original branch, so signal it without
-        // blocking the bounded parser's rejection path.
-        void reader.cancel().catch(() => undefined);
+        await reader.cancel().catch(() => undefined);
         return 'too-large';
       }
-      chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
   if (byteLength === 0) return null;
-  const body = new Uint8Array(byteLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
+  return bytes.subarray(0, byteLength);
 }
 
 export async function parseWorkshopJson<Value>(
@@ -104,9 +97,7 @@ export async function parseWorkshopJson<Value>(
 
   let body: Uint8Array | null | 'too-large';
   try {
-    // Decode a clone so callers may still pass the original request to an SDK
-    // that authenticates the raw body bytes.
-    body = await readBoundedBody(request.clone());
+    body = await readBoundedBody(request);
   } catch {
     return { ok: false, code: 'INVALID_REQUEST', status: 400 };
   }

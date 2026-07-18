@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -77,6 +78,8 @@ export const workshopPackages = pgTable('workshop_packages', {
       workshopPublisherProfiles.publisherId,
     ],
   }).onDelete('restrict'),
+  unique('workshop_packages_record_package_id_unique')
+    .on(table.packageRecordId, table.packageId),
   uniqueIndex('workshop_packages_package_id_unique').on(table.packageId),
   uniqueIndex('workshop_packages_mod_owner_slug_unique')
     .on(table.ownerProfileId, table.slug)

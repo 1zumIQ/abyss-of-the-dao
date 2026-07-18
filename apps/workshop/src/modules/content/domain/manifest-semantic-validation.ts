@@ -1,5 +1,3 @@
-import semver from 'semver';
-
 import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
@@ -15,6 +13,7 @@ import {
   entryIdSchema,
   labelSchema,
 } from './primitives';
+import { hasExplicitPrereleaseComparator } from './semver-policy';
 import {
   type ValidationFindingV1,
   type ValidationLocatorV1,
@@ -114,13 +113,6 @@ function sameMembers(actual: readonly string[], expected: readonly string[]): bo
     && actual.every((value) => expected.includes(value));
 }
 
-function hasPrereleaseComparator(range: string): boolean {
-  return range.split(/\s+|\|\|/u).some((token) => {
-    const parsed = semver.parse(token.replace(/^[<>=~^]+/u, ''));
-    return parsed !== null && parsed.prerelease.length > 0;
-  });
-}
-
 function entryIdFromPath(path: string): string | undefined {
   return path.match(/\/(entry_[^.]+)\.json$/)?.[1];
 }
@@ -198,7 +190,7 @@ export function validateManifestSemanticsV1(
     ['conflicts', payload.conflicts],
   ] as const) {
     for (const [targetId, range] of Object.entries(ranges)) {
-      if (hasPrereleaseComparator(range)) {
+      if (hasExplicitPrereleaseComparator(range)) {
         addIssue(
           'semver_prerelease_range',
           ['payload', relation, targetId],
