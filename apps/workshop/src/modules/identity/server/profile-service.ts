@@ -17,6 +17,8 @@ import {
   derivePublisherId,
 } from './identifiers';
 import type {
+  WorkshopExistingProfileCallback,
+  WorkshopExistingProfileResolution,
   WorkshopProfileMutation,
   WorkshopProfilePersistence,
   WorkshopProfileResolution,
@@ -29,11 +31,20 @@ export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution 
   result: Result;
 }>;
 
+export type WorkshopExistingActorOutcome<Result> = WorkshopExistingProfileResolution & Readonly<{
+  result: Result;
+}>;
+
 export type WorkshopIdentityService<Transaction> = Readonly<{
   readActor: (
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
   ) => Promise<WorkshopActor | null>;
+  withExistingActor: <Result>(
+    session: VerifiedAuthSession,
+    config: WorkshopIdentityKeyConfig,
+    callback: WorkshopExistingProfileCallback<Transaction, Result>,
+  ) => Promise<WorkshopExistingActorOutcome<Result> | null>;
   withMutationActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
@@ -46,23 +57,42 @@ export function createWorkshopIdentityService<Transaction>(
   generateProfileId: WorkshopProfileIdGenerator = uuidv7,
   now: WorkshopIdentityClock = () => new Date(),
 ): WorkshopIdentityService<Transaction> {
-  return Object.freeze({
-    async readActor(rawSession, config) {
-      const session = verifiedAuthSessionSchema.parse(rawSession);
-      const resolution = await persistence.findProfile({
+  function createLookup(
+    rawSession: VerifiedAuthSession,
+    config: WorkshopIdentityKeyConfig,
+  ) {
+    const session = verifiedAuthSessionSchema.parse(rawSession);
+    return Object.freeze({
+      session,
+      lookup: Object.freeze({
         candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
         identitySnapshot: session.identitySnapshot,
         observedAt: now(),
-      });
+      }),
+    });
+  }
+
+  return Object.freeze({
+    async readActor(rawSession, config) {
+      const { lookup } = createLookup(rawSession, config);
+      const resolution = await persistence.findProfile(lookup);
       return resolution?.actor ?? null;
     },
 
+    async withExistingActor(rawSession, config, callback) {
+      const { lookup } = createLookup(rawSession, config);
+      const outcome = await persistence.withExistingProfile(lookup, callback);
+      if (!outcome) return null;
+      return Object.freeze({
+        ...outcome.resolution,
+        result: outcome.result,
+      });
+    },
+
     async withMutationActor(rawSession, config, mutation) {
-      const session = verifiedAuthSessionSchema.parse(rawSession);
+      const { session, lookup } = createLookup(rawSession, config);
       const outcome = await persistence.withMutationProfile({
-        candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
-        identitySnapshot: session.identitySnapshot,
-        observedAt: now(),
+        ...lookup,
         profileId: workshopProfileIdSchema.parse(generateProfileId()),
         publisherId: derivePublisherId(session.principal.subject, config),
       }, async (actor, transaction) => {

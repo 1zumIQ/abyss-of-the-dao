@@ -60,6 +60,9 @@ describe('Workshop identity service', () => {
         capturedLookup = lookup;
         return null;
       },
+      async withExistingProfile() {
+        throw new Error('Existing profile persistence must not be called');
+      },
       async withMutationProfile() {
         throw new Error('Mutation persistence must not be called');
       },
@@ -81,11 +84,83 @@ describe('Workshop identity service', () => {
     });
   });
 
+  it('runs an existing-profile callback with the current actor and transaction', async () => {
+    let capturedLookup: WorkshopProfileLookup | undefined;
+    const generateProfileId = jest.fn(() => profileId);
+    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+      async findProfile() {
+        throw new Error('Detached read persistence must not be called');
+      },
+      async withExistingProfile(lookup, callback) {
+        capturedLookup = lookup;
+        return {
+          resolution: { actor, created: false, lookupKeyRotated: false },
+          result: await callback(actor, transaction),
+        };
+      },
+      async withMutationProfile() {
+        throw new Error('Mutation persistence must not be called');
+      },
+    };
+    const service = createWorkshopIdentityService(
+      persistence,
+      generateProfileId,
+      () => observedAt,
+    );
+
+    await expect(service.withExistingActor(
+      session,
+      config,
+      async (resolvedActor, resolvedTransaction) => ({
+        profileId: resolvedActor.profileId,
+        sameTransaction: resolvedTransaction === transaction,
+      }),
+    )).resolves.toEqual({
+      actor,
+      created: false,
+      lookupKeyRotated: false,
+      result: { profileId, sameTransaction: true },
+    });
+    expect(capturedLookup).toMatchObject({
+      identitySnapshot: session.identitySnapshot,
+      observedAt,
+    });
+    expect(generateProfileId).not.toHaveBeenCalled();
+  });
+
+  it('returns null for a missing existing profile without invoking the callback', async () => {
+    const callback = jest.fn(async () => 'must-not-run');
+    const generateProfileId = jest.fn(() => profileId);
+    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+      async findProfile() {
+        throw new Error('Detached read persistence must not be called');
+      },
+      async withExistingProfile() {
+        return null;
+      },
+      async withMutationProfile() {
+        throw new Error('Mutation persistence must not be called');
+      },
+    };
+    const service = createWorkshopIdentityService(
+      persistence,
+      generateProfileId,
+      () => observedAt,
+    );
+
+    await expect(service.withExistingActor(session, config, callback)).resolves.toBeNull();
+    expect(callback).not.toHaveBeenCalled();
+    expect(generateProfileId).not.toHaveBeenCalled();
+  });
+
   it('runs a persistent mutation with the resolved current actor and transaction', async () => {
     let capturedInput: WorkshopProfileMutationInput | undefined;
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         throw new Error('Read persistence must not be called');
+      },
+      async withExistingProfile() {
+        throw new Error('Existing profile persistence must not be called');
       },
       async withMutationProfile(input, mutation) {
         capturedInput = input;
@@ -136,6 +211,12 @@ describe('Workshop identity service', () => {
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         return { actor: bannedActor, created: false, lookupKeyRotated: false };
+      },
+      async withExistingProfile(_lookup, callback) {
+        return {
+          resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
+          result: await callback(bannedActor, transaction),
+        };
       },
       async withMutationProfile(_input, mutation) {
         return {

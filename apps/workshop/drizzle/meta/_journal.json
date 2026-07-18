@@ -15,6 +15,13 @@
       "when": 1784353531029,
       "tag": "20260718054531_workshop_role_history_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1784359581477,
+      "tag": "20260718072621_workshop-package-slug-length",
+      "breakpoints": true
     }
   ]
 }

@@ -45,6 +45,10 @@ export const workshopPackages = pgTable('workshop_packages', {
     sql`${table.slug} ~ '^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$'`,
   ),
   check(
+    'workshop_packages_slug_length',
+    sql`char_length(${table.slug}) between 1 and 64`,
+  ),
+  check(
     'workshop_packages_owner_shape',
     sql`(
       ${table.type} = 'mod'

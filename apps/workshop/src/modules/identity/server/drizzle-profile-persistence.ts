@@ -28,6 +28,8 @@ import {
   type DerivedDiscordSubjectKeyCandidate,
 } from './identifiers';
 import type {
+  WorkshopExistingProfileCallback,
+  WorkshopExistingProfileOutcome,
   WorkshopProfileCreation,
   WorkshopProfileLookup,
   WorkshopProfilePersistence,
@@ -127,6 +129,19 @@ function validateCreation(creation: WorkshopProfileCreation): WorkshopProfileCre
     profileId: workshopProfileIdSchema.parse(creation.profileId),
     publisherId: workshopActorSchema.shape.publisherId.parse(creation.publisherId),
   });
+}
+
+function rethrowProfilePersistenceError(error: unknown): never {
+  if (findPostgresError(error, {
+    code: '23505',
+    constraint: PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT,
+  })) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Workshop identity key rotation conflicts with another profile',
+    );
+  }
+  throw error;
 }
 
 async function findMatchingProfiles(
@@ -290,16 +305,27 @@ export function createDrizzleProfilePersistence(
           (transaction) => resolveExistingProfile(transaction, lookup),
         ));
       } catch (error) {
-        if (findPostgresError(error, {
-          code: '23505',
-          constraint: PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT,
-        })) {
-          throw new WorkshopIdentityError(
-            'IDENTITY_CONFLICT',
-            'Workshop identity key rotation conflicts with another profile',
-          );
-        }
-        throw error;
+        return rethrowProfilePersistenceError(error);
+      }
+    },
+
+    async withExistingProfile<Result>(
+      rawLookup: WorkshopProfileLookup,
+      callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
+    ): Promise<WorkshopExistingProfileOutcome<Result> | null> {
+      const lookup = validateLookup(rawLookup);
+      try {
+        return await execute((database) => database.transaction(async (transaction) => {
+          const resolution = await resolveExistingProfile(transaction, lookup);
+          if (!resolution) return null;
+          const result = await callback(resolution.actor, transaction);
+          return Object.freeze({
+            resolution: Object.freeze({ ...resolution, created: false as const }),
+            result,
+          });
+        }));
+      } catch (error) {
+        return rethrowProfilePersistenceError(error);
       }
     },
 
@@ -358,16 +384,7 @@ export function createDrizzleProfilePersistence(
         }));
       } catch (error) {
         if (error instanceof WorkshopProfileMutationRollback) throw error.reason;
-        if (findPostgresError(error, {
-          code: '23505',
-          constraint: PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT,
-        })) {
-          throw new WorkshopIdentityError(
-            'IDENTITY_CONFLICT',
-            'Workshop identity key rotation conflicts with another profile',
-          );
-        }
-        throw error;
+        return rethrowProfilePersistenceError(error);
       }
     },
   });

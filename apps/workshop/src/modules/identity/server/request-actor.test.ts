@@ -17,11 +17,13 @@ import {
   type WorkshopIdentityKeyConfig,
 } from './config';
 import type {
+  WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
   WorkshopIdentityService,
 } from './profile-service';
 import {
   commitWorkshopProfileMutation,
+  type WorkshopExistingProfileCallback,
   type WorkshopProfileMutation,
 } from './profile-persistence';
 import { createWorkshopRequestIdentity } from './request-actor';
@@ -69,8 +71,28 @@ function createFakeService() {
     _config: WorkshopIdentityKeyConfig,
   ) => actor);
   let mutationCallCount = 0;
+  let existingActorCallCount = 0;
+  let existingActorSession: VerifiedAuthSession | undefined;
+  let existingActorConfig: WorkshopIdentityKeyConfig | undefined;
+  let existingActorCallback: unknown;
   const service: WorkshopIdentityService<object> = {
     readActor,
+    async withExistingActor<Result>(
+      verifiedSession: VerifiedAuthSession,
+      identityConfig: WorkshopIdentityKeyConfig,
+      callback: WorkshopExistingProfileCallback<object, Result>,
+    ): Promise<WorkshopExistingActorOutcome<Result>> {
+      existingActorCallCount += 1;
+      existingActorSession = verifiedSession;
+      existingActorConfig = identityConfig;
+      existingActorCallback = callback;
+      return {
+        actor,
+        created: false,
+        lookupKeyRotated: false,
+        result: await callback(actor, {}),
+      };
+    },
     async withMutationActor<Result>(
       _session: VerifiedAuthSession,
       _config: WorkshopIdentityKeyConfig,
@@ -89,6 +111,10 @@ function createFakeService() {
   };
   return {
     readActor,
+    existingActorCallCount: () => existingActorCallCount,
+    existingActorSession: () => existingActorSession,
+    existingActorConfig: () => existingActorConfig,
+    existingActorCallback: () => existingActorCallback,
     mutationCallCount: () => mutationCallCount,
     service,
   };
@@ -109,6 +135,65 @@ describe('Workshop request identity composition', () => {
       DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
     })).resolves.toBeNull();
     expect(fake.readActor).not.toHaveBeenCalled();
+  });
+
+  it('keeps existing-profile callbacks primary-only and skips config for embed sessions', async () => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const request = new Request('http://127.0.0.1:3001/workshop/api/dlc', {
+      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+    });
+    const fake = createFakeService();
+    const callback = jest.fn(async () => 'must-not-run');
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+
+    await expect(requestIdentity.withExistingActor(request, callback, {
+      VERCEL_ENV: configEnvironment.VERCEL_ENV,
+      DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
+    })).resolves.toBeNull();
+    expect(callback).not.toHaveBeenCalled();
+    expect(fake.existingActorCallCount()).toBe(0);
+    expect(fake.mutationCallCount()).toBe(0);
+  });
+
+  it('passes an injected environment and verified primary session to an existing actor callback', async () => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const request = new Request('http://127.0.0.1:3001/workshop/api/dlc', {
+      headers: { Cookie: `daoyuan-session-development=${token}` },
+    });
+    const fake = createFakeService();
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+    const callback = async (resolvedActor: WorkshopActor) => resolvedActor.roles;
+
+    await expect(requestIdentity.withExistingActor(
+      request,
+      callback,
+      configEnvironment,
+    )).resolves.toEqual({
+      actor,
+      created: false,
+      lookupKeyRotated: false,
+      result: [],
+    });
+    expect(fake.existingActorCallCount()).toBe(1);
+    expect(fake.existingActorSession()).toEqual({
+      principal: { provider: 'discord', subject: '123456789012345678' },
+      identitySnapshot: {
+        username: 'snow',
+        displayName: 'Snow',
+        avatarHash: null,
+      },
+    });
+    expect(fake.existingActorConfig()).toMatchObject({
+      discordSubjectLookup: {
+        active: { keyVersion: 2 },
+        retained: [{ keyVersion: 1 }],
+      },
+      publisher: { keyVersion: 3 },
+    });
+    expect(fake.existingActorCallback()).toBe(callback);
+    expect(fake.mutationCallCount()).toBe(0);
   });
 
   it('accepts only the shared primary cookie and passes a minimal verified session onward', async () => {

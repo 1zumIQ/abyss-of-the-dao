@@ -1,65 +1,78 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { createBlankAuthoringDraft } from './blank-draft';
 import {
-  createPackageDraftInputSchema,
-  saveAuthoringDraftInputSchema,
+  createPackageDraftCommandSchemaV1,
+  deleteUnpublishedPackageCommandSchemaV1,
+  saveAuthoringDraftCommandSchemaV1,
+  WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
 } from './contracts';
 
-const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const draft = {
-  version: '',
-  displayName: '',
-  summary: '',
-  dependencies: {},
-  conflicts: {},
-  entries: {},
-  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
-  readme: null,
-  styles: {},
-  assets: {},
-};
+const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 
-describe('authoring persistence contracts', () => {
+describe('authoring command contracts', () => {
   it('accepts canonical package slugs only', () => {
     expect(workshopPackageSlugSchema.safeParse('snow_theme').success).toBe(true);
+    expect(workshopPackageSlugSchema.safeParse('s'.repeat(
+      WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(workshopPackageSlugSchema.safeParse('s'.repeat(
+      WORKSHOP_PACKAGE_SLUG_MAX_LENGTH + 1,
+    )).success).toBe(false);
     for (const value of ['Snow', 'snow-theme', '_snow', 'snow__theme']) {
       expect(workshopPackageSlugSchema.safeParse(value).success).toBe(false);
     }
   });
 
-  it('requires a MOD creator to be the immutable owner', () => {
-    expect(createPackageDraftInputSchema.safeParse({
-      type: 'mod',
-      slug: 'snow',
-      ownerProfileId: profileId,
-      publisherId,
-      createdByProfileId: profileId,
-      draft,
+  it('accepts only author-owned fields at the create boundary', () => {
+    expect(createPackageDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { displayName: 'Snow', slug: 'snow' },
     }).success).toBe(true);
-    expect(createPackageDraftInputSchema.safeParse({
-      type: 'mod',
-      slug: 'snow',
-      ownerProfileId: profileId,
-      publisherId,
-      createdByProfileId: '01890d57-02d8-7cc1-98a1-123456789abd',
-      draft,
+    expect(createPackageDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        displayName: 'Snow',
+        slug: 'snow',
+        ownerProfileId: draftId,
+      },
+    }).success).toBe(false);
+    expect(createPackageDraftCommandSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: { displayName: 'Snow', slug: 'snow' },
     }).success).toBe(false);
   });
 
-  it('requires optimistic concurrency metadata for every save', () => {
-    expect(saveAuthoringDraftInputSchema.safeParse({
-      draftId: profileId,
-      expectedRevision: 0,
-      updatedByProfileId: profileId,
-      draft,
+  it('requires revision CAS and a strict current Draft envelope', () => {
+    const draft = createBlankAuthoringDraft('Snow');
+    expect(saveAuthoringDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0, draft },
     }).success).toBe(true);
-    expect(saveAuthoringDraftInputSchema.safeParse({
-      draftId: profileId,
-      expectedRevision: -1,
-      updatedByProfileId: profileId,
-      draft,
+    expect(saveAuthoringDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: -1, draft },
+    }).success).toBe(false);
+    expect(saveAuthoringDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        updatedByProfileId: draftId,
+        draft,
+      },
+    }).success).toBe(false);
+  });
+
+  it('uses a versioned strict hard-delete command', () => {
+    expect(deleteUnpublishedPackageCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { packageRecordId: draftId },
+    }).success).toBe(true);
+    expect(deleteUnpublishedPackageCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { packageRecordId: draftId, actorProfileId: draftId },
     }).success).toBe(false);
   });
 });

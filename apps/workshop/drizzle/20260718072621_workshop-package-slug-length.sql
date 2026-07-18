@@ -1,0 +1,1 @@
+ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_slug_length" CHECK (char_length("workshop_packages"."slug") between 1 and 64);

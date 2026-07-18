@@ -28,6 +28,9 @@ export {
 export {
   commitWorkshopProfileMutation,
   rollbackWorkshopProfileMutation,
+  type WorkshopExistingProfileCallback,
+  type WorkshopExistingProfileOutcome,
+  type WorkshopExistingProfileResolution,
   type WorkshopMutationDecision,
   type WorkshopProfileCreation,
   type WorkshopProfileLookup,
@@ -38,6 +41,7 @@ export {
 } from './profile-persistence';
 export {
   createWorkshopIdentityService,
+  type WorkshopExistingActorOutcome,
   type WorkshopIdentityClock,
   type WorkshopIdentityMutationOutcome,
   type WorkshopIdentityService,

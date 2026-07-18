@@ -63,6 +63,17 @@ describe('Workshop PostgreSQL foundation', () => {
     )).rejects.toThrow('Workshop package identity is immutable');
   });
 
+  it('enforces the same package slug length bound as the authoring contract', async () => {
+    await expect(database.exec(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ac5', 'mod', '${'s'.repeat(65)}',
+        '${profileId}', '${publisherId}', '${profileId}'
+      )
+    `)).rejects.toThrow('workshop_packages_slug_length');
+  });
+
   it('rotates subject lookup keys without permitting profile replacement', async () => {
     const isolatedProfileId = '01890d57-02d8-7cc1-98a1-123456789ac3';
     const isolatedPublisherId = `pub_v1_${'c'.repeat(32)}`;
