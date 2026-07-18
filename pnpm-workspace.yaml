@@ -4,6 +4,8 @@ packages:
   - tooling/*
 
 catalog:
+  '@dagrejs/graphlib': ^4.0.1
+  canonicalize: ^2.1.0
   '@eslint/compat': ^2.1.0
   '@eslint/eslintrc': ^3.3.5
   '@jest/globals': ^30.4.1

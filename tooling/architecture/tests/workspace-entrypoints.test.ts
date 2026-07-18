@@ -49,6 +49,7 @@ describe('workspace package entrypoints', () => {
   });
 
   it.each([
+    ['packages/schema', '### 6.1 `@daoyuan/schema`', '### 6.2 `@daoyuan/config`'],
     ['packages/catalog', '### 6.4 `@daoyuan/catalog`', '### 6.5 `@daoyuan/catalog-data`'],
     ['packages/catalog-data', '### 6.5 `@daoyuan/catalog-data`', '## 7. Auth'],
   ])('documents every public entrypoint for %s', (packagePath, heading, nextHeading) => {

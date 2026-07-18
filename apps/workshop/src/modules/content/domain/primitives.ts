@@ -1,6 +1,7 @@
+import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-export const normalizedTextSchema = z.string()
+export const normalizedTextSchema = wellFormedUnicodeTextSchema
   .refine((value) => value.normalize('NFC') === value, {
     message: 'Text must use NFC normalization',
   })
@@ -8,16 +9,10 @@ export const normalizedTextSchema = z.string()
     message: 'Text must use LF line endings',
   });
 
-export const labelSchema = z.string()
+export const labelSchema = normalizedTextSchema
   .min(1)
   .refine((value) => value === value.trim(), {
     message: 'Label must not have surrounding whitespace',
-  })
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Label must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Label must use LF line endings',
   });
 
 export const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);

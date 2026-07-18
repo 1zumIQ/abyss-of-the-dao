@@ -10,7 +10,8 @@
     "./applause-registry": "./src/applause/applause-character-registry.ts",
     "./paths": "./src/paths.ts",
     "./term-summaries": "./src/terms/generate-term-summaries.ts",
-    "./term-summary-prompt": "./src/terms/term-summary-prompt.ts"
+    "./term-summary-prompt": "./src/terms/term-summary-prompt.ts",
+    "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts"
   },
   "scripts": {
     "build": "pnpm build:data",
@@ -27,11 +28,13 @@
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "canonicalize": "catalog:",
     "cli-progress": "catalog:",
     "image-size": "catalog:",
     "picocolors": "catalog:",
     "server-only": "catalog:",
     "sharp": "catalog:",
+    "semver": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -40,6 +43,7 @@
     "@types/cli-progress": "catalog:",
     "@types/jest": "catalog:",
     "@types/node": "catalog:",
+    "@types/semver": "catalog:",
     "eslint": "catalog:",
     "jest": "catalog:",
     "next": "catalog:",

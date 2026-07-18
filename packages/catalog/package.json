@@ -30,6 +30,7 @@
     "react": "catalog:",
     "react-markdown": "catalog:",
     "remark-breaks": "catalog:",
+    "semver": "catalog:",
     "unified": "catalog:",
     "unist-util-visit": "catalog:",
     "zod": "catalog:"
@@ -44,6 +45,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/semver": "catalog:",
     "eslint": "catalog:",
     "jest": "catalog:",
     "jest-environment-jsdom": "catalog:",

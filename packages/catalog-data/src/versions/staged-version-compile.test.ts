@@ -68,6 +68,7 @@ function stageRegistry(source: string): string {
     '  {',
     "    key: 'v53',",
     "    label: '5.3',",
+    "    coreVersion: '5.3.0',",
     "    sourceFile: 'source.json',",
     '    capabilities: { portraitVariants: true },',
     '  },',

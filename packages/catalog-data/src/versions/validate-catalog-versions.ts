@@ -1,16 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import semver from 'semver';
 import ts from 'typescript';
+import { z } from 'zod';
 import {
   CATALOG_VERSION_POLICY,
   CATALOG_VERSION_REGISTRY,
+  extractDaoYuanCoreVersion,
 } from '@daoyuan/catalog/versioning';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
 
 export type CatalogVersionRegistryEntry = {
   key: string;
   label: string;
+  coreVersion: string;
   sourceFile: string;
   capabilities: { portraitVariants?: unknown };
 };
@@ -40,6 +44,12 @@ const GENERATED_MANIFEST_EXPORTS = [
 const PRODUCTION_SOURCE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs',
 ]);
+
+const catalogSourceNameSchema = z.object({
+  data: z.object({
+    name: z.string(),
+  }),
+});
 
 export function validateCatalogVersions(
   options: CatalogVersionValidationOptions = {},
@@ -72,12 +82,16 @@ export function validateRegistryAndPolicy(
   const errors: string[] = [];
   const keys = registry.map(({ key }) => key);
   const labels = registry.map(({ label }) => label);
+  const coreVersions = registry.map(({ coreVersion }) => coreVersion);
   const sourcePaths = registry.map(({ key, sourceFile }) => (
     path.resolve(projectRoot, 'data', 'catalog', 'versions', key, sourceFile)
   ));
 
   collectDuplicates(keys).forEach((key) => errors.push(`Registry key is duplicated: ${key}`));
   collectDuplicates(labels).forEach((label) => errors.push(`Registry label is duplicated: ${label}`));
+  collectDuplicates(coreVersions).forEach((coreVersion) => (
+    errors.push(`Registry core version is duplicated: ${coreVersion}`)
+  ));
   collectDuplicates(sourcePaths).forEach((sourcePath) => (
     errors.push(`Registry source path is duplicated: ${sourcePath}`)
   ));
@@ -86,6 +100,9 @@ export function validateRegistryAndPolicy(
   for (const registration of registry) {
     if (!/^v\d+$/u.test(registration.key)) {
       errors.push(`Registry key is invalid: ${registration.key}`);
+    }
+    if (!isCanonicalCoreVersion(registration.coreVersion)) {
+      errors.push(`Registry core version is invalid: ${registration.coreVersion}`);
     }
     const versionRoot = path.resolve(versionsRoot, registration.key);
     const sourcePath = path.resolve(versionRoot, registration.sourceFile);
@@ -99,7 +116,11 @@ export function validateRegistryAndPolicy(
   for (let index = 1; index < registry.length; index += 1) {
     const previous = registry[index - 1]!;
     const current = registry[index]!;
-    if (compareVersionLabels(previous.label, current.label) >= 0) {
+    if (
+      isCanonicalCoreVersion(previous.coreVersion)
+      && isCanonicalCoreVersion(current.coreVersion)
+      && semver.compare(previous.coreVersion, current.coreVersion) >= 0
+    ) {
       errors.push(`Registry must be ordered old-to-new: ${previous.key} precedes ${current.key}`);
     }
   }
@@ -147,7 +168,15 @@ export function validateRegistryAndPolicy(
       registration.key,
       registration.sourceFile,
     );
-    if (!isFile(sourcePath)) errors.push(`Missing Catalog source: ${slash(sourcePath)}`);
+    if (!isFile(sourcePath)) {
+      errors.push(`Missing Catalog source: ${slash(sourcePath)}`);
+    } else {
+      errors.push(...validateCatalogSourceCoreVersion(
+        sourcePath,
+        registration.key,
+        registration.coreVersion,
+      ));
+    }
 
     const termSummariesPath = path.resolve(
       projectRoot,
@@ -270,8 +299,38 @@ function readVersionMapPropertyNames(node: ts.Node): string[] {
     .filter((key): key is string => Boolean(key));
 }
 
-function compareVersionLabels(left: string, right: string): number {
-  return left.localeCompare(right, 'en', { numeric: true, sensitivity: 'base' });
+function isCanonicalCoreVersion(value: string): boolean {
+  return /^\d+\.\d+\.\d+$/u.test(value) && semver.valid(value) === value;
+}
+
+function validateCatalogSourceCoreVersion(
+  sourcePath: string,
+  key: string,
+  expectedCoreVersion: string,
+): string[] {
+  let source: unknown;
+  try {
+    source = JSON.parse(fs.readFileSync(sourcePath, 'utf8')) as unknown;
+  } catch {
+    return [`Catalog source is not valid JSON: ${key}`];
+  }
+
+  const decoded = catalogSourceNameSchema.safeParse(source);
+  if (!decoded.success) {
+    return [`Catalog source data.name is missing or invalid: ${key}`];
+  }
+
+  const extraction = extractDaoYuanCoreVersion(decoded.data.data.name);
+  if (!extraction.success) {
+    return [`Catalog source data.name has no canonical DaoYuan core version: ${key}`];
+  }
+  const { coreVersion: sourceCoreVersion } = extraction;
+  if (sourceCoreVersion !== expectedCoreVersion) {
+    return [
+      `Catalog source core version mismatch for ${key}: expected ${expectedCoreVersion}, received ${sourceCoreVersion}`,
+    ];
+  }
+  return [];
 }
 
 function collectDuplicates(values: readonly string[]): string[] {

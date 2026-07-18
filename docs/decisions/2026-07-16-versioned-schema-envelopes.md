@@ -13,7 +13,7 @@
 ## Decision
 
 1. 所有跨信任边界的版本化 JSON 采用 `{ schemaVersion, data }` Envelope。
-2. 新增纯运行时 package `@daoyuan/schema`，只通过 `@daoyuan/schema/versioned-envelope` 暴露通用 codec，不拥有业务 schema。
+2. 新增纯运行时 package `@daoyuan/schema`：通过 `@daoyuan/schema/versioned-envelope` 暴露通用 codec，通过 `@daoyuan/schema/text` 暴露 well-formed Unicode 这一跨领域表示层不变量；不拥有业务 schema。
 3. 业务 schema 跟随领域或 adapter 所有权；历史版本联合和迁移函数与当前 schema 共置。
 4. Decoder 接受受支持的历史版本并返回当前 Envelope；encoder 只输出当前版本。
 5. Zod object 默认允许向后兼容的附加字段并剥离未知字段，不再默认精确匹配 key。

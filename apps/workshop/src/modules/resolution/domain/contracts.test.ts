@@ -1,0 +1,471 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  ResolverVersion,
+  resolverIssueCodeSchemaV1,
+  resolverIssueSchemaV1,
+  resolverRequestCodec,
+  resolverRequestDataSchemaV1,
+  resolverResponseCodec,
+  resolverResponseDataSchemaV1,
+  trustedCatalogSnapshotCodec,
+  trustedCatalogSnapshotDataSchemaV1,
+  type ResolverRequestDataV1,
+  type ResolverResponseDataV1,
+  type TrustedCatalogSnapshotDataV1,
+} from './contracts';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.snow` as const;
+const packageEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const builtinEntryId = 'daoyuan.worldbook.core_lore';
+const artifactSha256 = 'b'.repeat(64);
+const cardManifestHash = `sha256:${'c'.repeat(64)}` as const;
+const blobId = `sha256:${'d'.repeat(64)}` as const;
+
+function createRequest(): ResolverRequestDataV1 {
+  return {
+    cardDataName: '道渊 5.2',
+    enabledComponentIds: ['daoyuan.worldbook.core'],
+    packages: [{
+      id: packageId,
+      selection: {
+        kind: 'pin',
+        version: '1.0.0',
+        artifactSha256,
+      },
+    }],
+    disabledPackages: [],
+    entryPolicies: [{
+      ownerId: 'daoyuan.worldbook.core',
+      policy: {
+        kind: 'preserve-current',
+        source: {
+          kind: 'component',
+          coreVersion: '5.2.0',
+          cardManifestHash,
+        },
+        entries: [{ entryId: builtinEntryId, enabled: true }],
+      },
+    }, {
+      ownerId: packageId,
+      policy: {
+        kind: 'preserve-current',
+        source: {
+          kind: 'package',
+          version: '1.0.0',
+          artifactSha256,
+        },
+        entries: [{ entryId: packageEntryId, enabled: false }],
+      },
+    }],
+  };
+}
+
+function createCatalog(): TrustedCatalogSnapshotDataV1 {
+  return {
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }, {
+        id: 'daoyuan.worldbook.core',
+        required: false,
+        dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+        conflicts: {},
+        entries: [{
+          entryId: builtinEntryId,
+          kind: 'worldbook',
+          defaultEnabled: true,
+        }],
+      }],
+    }],
+    packages: [{
+      availability: 'available',
+      id: packageId,
+      type: 'mod',
+      releases: [{
+        version: '1.0.0',
+        artifactSha256,
+        blobIds: [blobId],
+        dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+        conflicts: {},
+        entries: [{
+          entryId: packageEntryId,
+          kind: 'worldbook',
+          defaultEnabled: true,
+        }],
+      }],
+    }],
+  };
+}
+
+const noCompatibleReleaseIssue = {
+  code: 'NO_COMPATIBLE_RELEASE' as const,
+  message: 'No compatible release was found',
+  decisionTrail: [],
+  dependencyPath: [],
+  packageId,
+};
+
+function createResolvedResponse(): ResolverResponseDataV1 {
+  return {
+    status: 'resolved',
+    resolverVersion: ResolverVersion,
+    core: {
+      id: 'daoyuan.core',
+      version: '5.2.0',
+      cardManifestHash,
+    },
+    components: [{
+      id: 'daoyuan.worldbook.core',
+      required: false,
+      enabled: true,
+      effectiveVersion: '5.2.0',
+    }],
+    packages: [{
+      id: packageId,
+      type: 'mod',
+      version: '1.0.0',
+      artifactSha256,
+      blobIds: [blobId],
+      selection: {
+        kind: 'constrained',
+        rejectedHigherCandidates: [{
+          version: '2.0.0',
+          issues: [noCompatibleReleaseIssue],
+        }],
+      },
+    }],
+    disabledPackages: [],
+    entryStates: [{
+      owner: { kind: 'package', id: packageId },
+      entryId: packageEntryId,
+      kind: 'worldbook',
+      enabled: false,
+    }],
+    loadOrder: [
+      { kind: 'component', id: 'daoyuan.core' },
+      { kind: 'component', id: 'daoyuan.worldbook.core' },
+      { kind: 'package', id: packageId },
+    ],
+  };
+}
+
+describe('resolver request contract', () => {
+  it('round-trips the current envelope and strips same-version additive fields', () => {
+    const request = createRequest();
+    expect(resolverRequestCodec.decodeJson(resolverRequestCodec.encodeJson(request))).toEqual({
+      schemaVersion: 1,
+      data: request,
+    });
+
+    const decoded = resolverRequestCodec.decode({
+      schemaVersion: 1,
+      futureEnvelopeField: true,
+      data: {
+        ...request,
+        futureDataField: true,
+        packages: [{
+          ...request.packages[0],
+          futurePackageField: true,
+          selection: {
+            ...request.packages[0].selection,
+            futureSelectionField: true,
+          },
+        }],
+      },
+    });
+
+    expect(decoded).toEqual({ schemaVersion: 1, data: request });
+  });
+
+  it('rejects future envelopes, duplicate IDs, and an explicit core toggle', () => {
+    expect(resolverRequestCodec.safeDecode({
+      schemaVersion: 2,
+      data: createRequest(),
+    }).success).toBe(false);
+
+    const request = createRequest();
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      enabledComponentIds: [
+        'daoyuan.worldbook.core',
+        'daoyuan.worldbook.core',
+      ],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      packages: [request.packages[0], request.packages[0]],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      enabledComponentIds: ['daoyuan.core'],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      disabledPackages: [{ id: packageId, version: '1.0.0', artifactSha256 }],
+    }).success).toBe(false);
+  });
+
+  it('defaults the additive disabled-package list for existing V1 envelopes', () => {
+    const legacyRequest = { ...createRequest(), disabledPackages: undefined };
+    expect(resolverRequestCodec.decode({
+      schemaVersion: 1,
+      data: legacyRequest,
+    }).data.disabledPackages).toEqual([]);
+  });
+
+  it('supports reset and explicit package-release migration policies', () => {
+    const request = createRequest();
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      packages: [{ id: packageId, selection: { kind: 'solve' } }],
+      entryPolicies: [{
+        ownerId: 'daoyuan.worldbook.core',
+        policy: { kind: 'reset-to-defaults' },
+      }, {
+        ownerId: packageId,
+        policy: {
+          kind: 'migrate-package-release',
+          fromVersion: '1.0.0',
+          fromArtifactSha256: artifactSha256,
+          entries: [{ entryId: packageEntryId, enabled: false }],
+        },
+      }],
+    }).success).toBe(true);
+  });
+});
+
+describe('trusted resolver catalog contract', () => {
+  it('round-trips a strict trusted snapshot', () => {
+    const catalog = createCatalog();
+    expect(trustedCatalogSnapshotCodec.decodeJson(
+      trustedCatalogSnapshotCodec.encodeJson(catalog),
+    )).toEqual({ schemaVersion: 1, data: catalog });
+  });
+
+  it('strips additive envelope fields but rejects additive trusted data', () => {
+    const catalog = createCatalog();
+    expect(trustedCatalogSnapshotCodec.decode({
+      schemaVersion: 1,
+      unexpected: true,
+      data: catalog,
+    })).toEqual({ schemaVersion: 1, data: catalog });
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      packages: [{ ...catalog.packages[0], unexpected: true }],
+    }).success).toBe(false);
+  });
+
+  it('rejects future versions and duplicate trusted identities', () => {
+    const catalog = createCatalog();
+    expect(trustedCatalogSnapshotCodec.safeDecode({
+      schemaVersion: 2,
+      data: catalog,
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      cardManifests: [catalog.cardManifests[0], catalog.cardManifests[0]],
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      packages: [catalog.packages[0], catalog.packages[0]],
+    }).success).toBe(false);
+  });
+
+  it('requires exact package namespaces and a required core component', () => {
+    const catalog = createCatalog();
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      packages: [{ ...catalog.packages[0], type: 'dlc' }],
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      cardManifests: [{
+        ...catalog.cardManifests[0],
+        components: catalog.cardManifests[0].components.slice(1),
+      }],
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      cardManifests: [{
+        ...catalog.cardManifests[0],
+        components: catalog.cardManifests[0].components.map((component) => (
+          component.id === 'daoyuan.worldbook.core'
+            ? { ...component, required: true }
+            : component
+        )),
+      }],
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      cardManifests: [{
+        ...catalog.cardManifests[0],
+        cardManifestHash: 'c'.repeat(64),
+      }],
+    }).success).toBe(false);
+  });
+
+  it('retains immutable releases for soft-deleted package snapshots', () => {
+    const catalog = createCatalog();
+    const releases = catalog.packages[0]?.availability === 'available'
+      ? catalog.packages[0].releases
+      : [];
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      packages: [{
+        availability: 'unavailable',
+        id: packageId,
+        type: 'mod',
+        reason: 'soft_deleted',
+        releases: [],
+      }],
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      packages: [{
+        availability: 'unavailable',
+        id: packageId,
+        type: 'mod',
+        reason: 'not_published',
+        releases: [],
+      }],
+    }).success).toBe(true);
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+      ...catalog,
+      packages: [{
+        availability: 'unavailable',
+        id: packageId,
+        type: 'mod',
+        reason: 'not_published',
+        releases,
+      }],
+    }).success).toBe(false);
+  });
+});
+
+describe('resolver response contract', () => {
+  it('round-trips an exact resolved selection and strips additive wire fields', () => {
+    const response = createResolvedResponse();
+    expect(resolverResponseCodec.decodeJson(
+      resolverResponseCodec.encodeJson(response),
+    )).toEqual({ schemaVersion: 1, data: response });
+
+    if (response.status !== 'resolved') {
+      throw new Error('Expected a resolved fixture');
+    }
+    const decoded = resolverResponseCodec.decode({
+      schemaVersion: 1,
+      futureEnvelopeField: true,
+      data: {
+        ...response,
+        futureResponseField: true,
+        packages: [{ ...response.packages[0], futurePackageField: true }],
+      },
+    });
+    expect(decoded).toEqual({ schemaVersion: 1, data: response });
+
+    const legacyDecoded = resolverResponseCodec.decode({
+      schemaVersion: 1,
+      data: { ...response, disabledPackages: undefined },
+    });
+    expect(legacyDecoded.data.status).toBe('resolved');
+    if (legacyDecoded.data.status !== 'resolved') {
+      throw new Error('Expected a resolved legacy response');
+    }
+    expect(legacyDecoded.data.disabledPackages).toEqual([]);
+  });
+
+  it('rejects duplicate selected nodes and future response envelopes', () => {
+    const response = createResolvedResponse();
+    if (response.status !== 'resolved') {
+      throw new Error('Expected a resolved fixture');
+    }
+    expect(resolverResponseDataSchemaV1.safeParse({
+      ...response,
+      loadOrder: [response.loadOrder[0], response.loadOrder[0]],
+    }).success).toBe(false);
+    expect(resolverResponseDataSchemaV1.safeParse({
+      ...response,
+      packages: [response.packages[0], response.packages[0]],
+    }).success).toBe(false);
+    expect(resolverResponseCodec.safeDecode({
+      schemaVersion: 2,
+      data: response,
+    }).success).toBe(false);
+  });
+
+  it('accepts structured failures and exposes the stable issue-code set', () => {
+    const failed: ResolverResponseDataV1 = {
+      status: 'failed',
+      resolverVersion: ResolverVersion,
+      issues: [{
+        code: 'CARD_NAME_UNRECOGNIZED',
+        message: 'The card name has no supported DaoYuan version',
+        decisionTrail: [],
+        dependencyPath: [],
+        cardDataName: 'unknown card',
+      }],
+    };
+    expect(resolverResponseDataSchemaV1.safeParse(failed).success).toBe(true);
+    expect(resolverIssueCodeSchemaV1.options).toEqual([
+      'CARD_NAME_UNRECOGNIZED',
+      'CORE_VERSION_UNSUPPORTED',
+      'REQUESTED_PACKAGE_UNAVAILABLE',
+      'PINNED_RELEASE_UNAVAILABLE',
+      'DEPENDENCY_TARGET_UNAVAILABLE',
+      'DEPENDENCY_RANGE_UNSATISFIED',
+      'NO_COMPATIBLE_RELEASE',
+      'NODE_CONFLICT',
+      'DEPENDENCY_CYCLE',
+      'CORE_UNREACHABLE',
+      'ENTRY_STATE_MISMATCH',
+    ]);
+  });
+
+  it('encodes unknown requested packages and single-edge self cycles precisely', () => {
+    expect(resolverIssueSchemaV1.safeParse({
+      code: 'REQUESTED_PACKAGE_UNAVAILABLE',
+      message: 'The requested package is unknown',
+      decisionTrail: [],
+      dependencyPath: [],
+      packageId,
+      reason: 'unknown',
+    }).success).toBe(true);
+    expect(resolverIssueSchemaV1.safeParse({
+      code: 'PINNED_RELEASE_UNAVAILABLE',
+      message: 'The pinned artifact does not match',
+      decisionTrail: [],
+      dependencyPath: [],
+      packageId,
+      version: '1.0.0',
+      artifactSha256,
+      reason: 'artifact_mismatch',
+    }).success).toBe(true);
+    expect(resolverIssueSchemaV1.safeParse({
+      code: 'DEPENDENCY_CYCLE',
+      message: 'The package depends on itself',
+      decisionTrail: [{ packageId, version: '1.0.0' }],
+      dependencyPath: [],
+      declarations: [{
+        declaredById: packageId,
+        targetId: packageId,
+        range: '^1.0.0',
+      }],
+    }).success).toBe(true);
+    expect(resolverIssueSchemaV1.safeParse({
+      code: 'ENTRY_STATE_MISMATCH',
+      message: 'The entry snapshot does not match its immutable source',
+      decisionTrail: [{ packageId, version: '1.0.0' }],
+      dependencyPath: [],
+      ownerId: packageId,
+      reason: 'source_mismatch',
+    }).success).toBe(true);
+  });
+});

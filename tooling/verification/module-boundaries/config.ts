@@ -1129,21 +1129,39 @@ const uiEntries: PublicEntryDefinition[] = [
   },
 ];
 
-const schemaEntries: PublicEntryDefinition[] = [{
-  id: 'schema.versioned-envelope',
-  sourceRoot: 'packages/schema/src/versioned-envelope.ts',
-  entryFile: 'packages/schema/src/versioned-envelope.ts',
-  importPath: '@daoyuan/schema/versioned-envelope',
-  runtimeKind: 'browser-safe',
-}];
+const schemaEntries: PublicEntryDefinition[] = [
+  {
+    id: 'schema.text',
+    sourceRoot: 'packages/schema/src/text.ts',
+    entryFile: 'packages/schema/src/text.ts',
+    importPath: '@daoyuan/schema/text',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'schema.versioned-envelope',
+    sourceRoot: 'packages/schema/src/versioned-envelope.ts',
+    entryFile: 'packages/schema/src/versioned-envelope.ts',
+    importPath: '@daoyuan/schema/versioned-envelope',
+    runtimeKind: 'browser-safe',
+  },
+];
 
-const workshopEntries: PublicEntryDefinition[] = [{
-  id: 'workshop.content.domain',
-  sourceRoot: 'apps/workshop/src/modules/content/domain',
-  entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
-  importPath: '@/modules/content/domain',
-  runtimeKind: 'browser-safe',
-}];
+const workshopEntries: PublicEntryDefinition[] = [
+  {
+    id: 'workshop.content.domain',
+    sourceRoot: 'apps/workshop/src/modules/content/domain',
+    entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
+    importPath: '@/modules/content/domain',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.resolution.domain',
+    sourceRoot: 'apps/workshop/src/modules/resolution/domain',
+    entryFile: 'apps/workshop/src/modules/resolution/domain/index.ts',
+    importPath: '@/modules/resolution/domain',
+    runtimeKind: 'browser-safe',
+  },
+];
 
 function wikiPath(value: string): string {
   return value.startsWith('src/') ? `apps/wiki/${value}` : value;
@@ -1214,6 +1232,13 @@ migratedPublicEntries.push(
     importPath: '@daoyuan/catalog-data/term-summary-prompt',
     runtimeKind: 'build',
   },
+  {
+    id: 'catalog-data.workshop-card-manifests',
+    sourceRoot: 'packages/catalog-data/src/workshop/card-manifests',
+    entryFile: 'packages/catalog-data/src/workshop/card-manifests/index.ts',
+    importPath: '@daoyuan/catalog-data/workshop-card-manifests',
+    runtimeKind: 'browser-safe',
+  },
 );
 
 const migratedPrivateAreas = legacyModuleBoundaryConfig.privateAreas
@@ -1232,6 +1257,12 @@ migratedPrivateAreas.push({
   id: 'generated.public',
   sourceRoot: 'packages/catalog-data/generated/public',
   runtimeKind: 'generated',
+});
+
+migratedPrivateAreas.push({
+  id: 'catalog-data.workshop-card-manifest-build',
+  sourceRoot: 'packages/catalog-data/src/workshop/card-manifests/build',
+  runtimeKind: 'build',
 });
 
 const migratedTestSupportEntries = legacyModuleBoundaryConfig.testSupportEntries.map((entry) => (
@@ -1276,13 +1307,22 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.term-summaries', to: 'catalog.character.domain' },
   { from: 'catalog-data.term-summaries', to: 'catalog.lore.domain' },
   { from: 'catalog-data.term-summaries', to: 'catalog.terms.index' },
+  { from: 'catalog-data.workshop-card-manifests', to: 'catalog.versioning' },
+  {
+    from: 'catalog-data.workshop-card-manifest-build',
+    to: 'catalog-data.workshop-card-manifests',
+  },
+  { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog.versioning' },
+  { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog-data.paths' },
+  { from: 'workshop.resolution.domain', to: 'catalog.versioning' },
+  { from: 'workshop.resolution.domain', to: 'workshop.content.domain' },
 ];
 const schemaAllowedEdges = [
   ...migratedPublicEntries,
   ...migratedPrivateAreas,
   ...uiEntries,
   ...workshopEntries,
-].map(({ id: from }) => ({ from, to: 'schema.versioned-envelope' }));
+].flatMap(({ id: from }) => schemaEntries.map(({ id: to }) => ({ from, to })));
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: [
@@ -1311,6 +1351,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/workshop/src/modules',
     'packages/catalog/src',
     'packages/catalog-data/src/server',
+    'packages/catalog-data/src/workshop/card-manifests',
     'packages/catalog-data/generated',
     'packages/schema/src',
     'packages/ui/src',

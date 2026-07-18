@@ -1,0 +1,120 @@
+import {
+  InvalidPublishedCardManifestError,
+  UnsupportedCardCoreVersionError,
+  createPublishedCardManifestLoader,
+} from './loader';
+import {
+  loadPublishedCardManifest,
+  publishedCardCoreVersions,
+} from './published';
+import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
+
+describe('published CardManifest loader', () => {
+  it('loads only an exact, explicitly published core version', async () => {
+    const source = jest.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': source,
+    });
+
+    expect(loader.coreVersions).toEqual(['5.2.0']);
+    expect(loader.has('5.2.0')).toBe(true);
+    expect(loader.has('5.2')).toBe(false);
+    const firstSnapshotPromise = loader.loadSnapshot('5.2.0');
+    expect(loader.loadSnapshot('5.2.0')).toBe(firstSnapshotPromise);
+    await expect(loader.load('5.2.0')).resolves.toEqual(
+      V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+    );
+    await expect(firstSnapshotPromise).resolves.toEqual({
+      cardManifestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      manifest: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+    });
+    await expect(loader.load('5.2')).rejects.toBeInstanceOf(
+      UnsupportedCardCoreVersionError,
+    );
+    await expect(loader.load('v52')).rejects.toBeInstanceOf(
+      UnsupportedCardCoreVersionError,
+    );
+    await expect(loader.load('5.1.0')).rejects.toBeInstanceOf(
+      UnsupportedCardCoreVersionError,
+    );
+    await expect(loader.loadSnapshot('5.2')).rejects.toBeInstanceOf(
+      UnsupportedCardCoreVersionError,
+    );
+    expect(source).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when the source is future-versioned or declares another core', async () => {
+    const futureLoader = createPublishedCardManifestLoader({
+      '5.2.0': async () => ({
+        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+        schemaVersion: 2,
+      }),
+    });
+    const mismatchedLoader = createPublishedCardManifestLoader({
+      '5.1.0': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+    });
+
+    await expect(futureLoader.load('5.2.0')).rejects.toBeInstanceOf(
+      InvalidPublishedCardManifestError,
+    );
+    await expect(mismatchedLoader.load('5.1.0')).rejects.toBeInstanceOf(
+      InvalidPublishedCardManifestError,
+    );
+  });
+
+  it('rejects non-canonical registry keys before serving data', () => {
+    expect(() => createPublishedCardManifestLoader({
+      '5.2': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+    })).toThrow('Invalid published CardManifest registry key: 5.2');
+  });
+
+  it('snapshots the registry instead of observing later caller mutations', async () => {
+    const originalSource = jest.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+    const replacementSource = jest.fn(async () => ({
+      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+      schemaVersion: 2,
+    }));
+    const sources: Record<string, () => unknown | Promise<unknown>> = {
+      '5.2.0': originalSource,
+    };
+    const loader = createPublishedCardManifestLoader(sources);
+
+    sources['5.2.0'] = replacementSource;
+    sources['5.1.0'] = originalSource;
+
+    expect(loader.coreVersions).toEqual(['5.2.0']);
+    expect(loader.has('5.1.0')).toBe(false);
+    await expect(loader.load('5.2.0')).resolves.toEqual(
+      V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+    );
+    expect(originalSource).toHaveBeenCalledTimes(1);
+    expect(replacementSource).not.toHaveBeenCalled();
+  });
+
+  it('caches one deeply immutable snapshot per core version', async () => {
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+    });
+
+    const first = await loader.loadSnapshot('5.2.0');
+    const second = await loader.loadSnapshot('5.2.0');
+
+    expect(second).toBe(first);
+    expect(await loader.load('5.2.0')).toBe(first.manifest);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Object.isFrozen(first.manifest)).toBe(true);
+    expect(Object.isFrozen(first.manifest.components)).toBe(true);
+    expect(Object.isFrozen(first.manifest.components[1]!.dependencies)).toBe(true);
+    expect(Object.isFrozen(first.manifest.entries[0]!.sourceBinding)).toBe(true);
+    expect(() => Object.defineProperty(first.manifest.components[0], 'description', {
+      value: 'mutated',
+    })).toThrow(TypeError);
+  });
+
+  it('does not expose the incomplete v52 testing fixture as published', async () => {
+    expect(publishedCardCoreVersions).toEqual([]);
+    await expect(loadPublishedCardManifest('5.2.0')).rejects.toBeInstanceOf(
+      UnsupportedCardCoreVersionError,
+    );
+  });
+});

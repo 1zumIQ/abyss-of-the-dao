@@ -4,6 +4,7 @@ import {
   CATALOG_VERSION_REGISTRY,
   CONCRETE_VERSION_KEYS,
   DEFAULT_VERSION_KEY,
+  PUBLISHED_CORE_VERSIONS,
   PUBLISHED_VERSION_KEYS,
   REGISTERED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
@@ -11,6 +12,8 @@ import {
   VERSION_LABELS,
   VERSION_SELECTOR_ORDER,
   getCatalogVersionCapabilities,
+  getPublishedVersionKeyByCoreVersion,
+  getRegisteredVersionKeyByCoreVersion,
   normalizeRegisteredVersionKey,
   normalizeVersionKey,
   versionKeyOrDefault,
@@ -34,14 +37,15 @@ describe('Catalog Versioning', () => {
 
   it('keeps buildable registry identity ordered from old to new', () => {
     expect(CATALOG_VERSION_REGISTRY).toEqual([
-      { key: 'v49', label: '4.9', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-      { key: 'v50', label: '5.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-      { key: 'v51', label: '5.1', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-      { key: 'v52', label: '5.2', sourceFile: 'source.json', capabilities: { portraitVariants: true } },
+      { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
+      { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
+      { key: 'v51', label: '5.1', coreVersion: '5.1.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
+      { key: 'v52', label: '5.2', coreVersion: '5.2.0', sourceFile: 'source.json', capabilities: { portraitVariants: true } },
     ]);
     expect(REGISTERED_VERSION_KEYS).toEqual(['v49', 'v50', 'v51', 'v52']);
     expect(CONCRETE_VERSION_KEYS).toEqual(REGISTERED_VERSION_KEYS);
     expect(VERSION_LABELS).toEqual({ v49: '4.9', v50: '5.0', v51: '5.1', v52: '5.2' });
+    expect(PUBLISHED_CORE_VERSIONS).toEqual(['4.9.0', '5.0.0', '5.1.0', '5.2.0']);
   });
 
   it('keeps publication, default, and term-index latest as explicit independent policy', () => {
@@ -71,12 +75,30 @@ describe('Catalog Versioning', () => {
     expect(getCatalogVersionCapabilities('v52').portraitVariants).toBe(true);
   });
 
+  it('looks up only exact published core versions without a default fallback', () => {
+    expect(getPublishedVersionKeyByCoreVersion('5.2.0')).toBe('v52');
+    expect(getPublishedVersionKeyByCoreVersion('5.2')).toBeUndefined();
+    expect(getPublishedVersionKeyByCoreVersion(' 5.2.0 ')).toBeUndefined();
+    expect(getPublishedVersionKeyByCoreVersion('9.9.9')).toBeUndefined();
+    expect(getPublishedVersionKeyByCoreVersion(undefined)).toBeUndefined();
+  });
+
+  it('looks up only exact registered core versions without normalization', () => {
+    expect(getRegisteredVersionKeyByCoreVersion('4.9.0')).toBe('v49');
+    expect(getRegisteredVersionKeyByCoreVersion('5.2.0')).toBe('v52');
+    expect(getRegisteredVersionKeyByCoreVersion('5.2')).toBeUndefined();
+    expect(getRegisteredVersionKeyByCoreVersion(' 5.2.0 ')).toBeUndefined();
+    expect(getRegisteredVersionKeyByCoreVersion('9.9.9')).toBeUndefined();
+    expect(getRegisteredVersionKeyByCoreVersion(undefined)).toBeUndefined();
+  });
+
   it('does not publish a staged Registry entry or change independent policy values', () => {
     const stagedRegistry = [
       ...CATALOG_VERSION_REGISTRY,
       {
         key: 'staged',
         label: 'staged',
+        coreVersion: '5.3.0',
         sourceFile: 'source.json',
         capabilities: { portraitVariants: false },
       },
@@ -84,6 +106,7 @@ describe('Catalog Versioning', () => {
 
     expect(stagedRegistry.at(-1)?.key).toBe('staged');
     expect(CATALOG_VERSION_POLICY.published).not.toContain('staged');
+    expect(getPublishedVersionKeyByCoreVersion('5.3.0')).toBeUndefined();
     expect(deriveVersionSelectorOrder(CATALOG_VERSION_POLICY.published)).toEqual([
       'v52', 'v51', 'v50', 'v49',
     ]);
