@@ -1025,20 +1025,11 @@ describe('Workshop validation and submission migration', () => {
       select status from workshop_package_version_workflows where work_item_id = $1
     `, [workItemId]);
     expect(awaitingReview.rows).toEqual([{ status: 'awaiting_review' }]);
-    await database.exec(`
-      update workshop_package_version_workflows
-      set status = 'approved', updated_at = statement_timestamp()
-      where work_item_id = '${workItemId}';
-      update workshop_package_version_workflows
-      set status = 'publishing', updated_at = statement_timestamp()
-      where work_item_id = '${workItemId}';
-    `);
     await expect(database.exec(`
       update workshop_package_version_workflows
-      set status = 'published', completed_at = statement_timestamp(),
-          updated_at = statement_timestamp()
+      set status = 'approved', updated_at = statement_timestamp()
       where work_item_id = '${workItemId}'
-    `)).rejects.toThrow('publication is unavailable until release facts exist');
+    `)).rejects.toThrow('matching immutable decision');
 
     await database.query('delete from workshop_packages where package_record_id = $1', [
       packageRecordId,

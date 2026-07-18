@@ -2,9 +2,11 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
+  foreignKey,
   index,
   jsonb,
   pgTable,
+  type PgTableExtraConfigValue,
   text,
   timestamp,
   unique,
@@ -15,6 +17,7 @@ import {
 import { workshopWorkItemStatus } from './enums';
 import { workshopPackages } from './packages';
 import { workshopPublisherProfiles } from './profiles';
+import { getWorkshopSubmissionLineageReference } from './references';
 import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
 
 export const workshopPackageVersionWorkflows = pgTable('workshop_package_version_workflows', {
@@ -33,7 +36,7 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
-}, (table) => [
+}, (table): PgTableExtraConfigValue[] => [
   check('workshop_package_version_workflows_work_item_id_v7', uuidV7Check(table.workItemId)),
   check(
     'workshop_package_version_workflows_base_release_id_v7',
@@ -48,10 +51,6 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
     sql`${table.baseReleaseId} is null`,
   ),
   check(
-    'workshop_package_version_workflows_revision_lineage_closed',
-    sql`${table.revisedFromSubmissionId} is null`,
-  ),
-  check(
     'workshop_package_version_workflows_terminal_state',
     sql`(
       ${table.status} in ('rejected', 'published')
@@ -61,9 +60,20 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
       and ${table.completedAt} is null
     )`,
   ),
+  foreignKey({
+    name: 'workshop_package_version_workflows_revised_submission_fk',
+    columns: [table.packageRecordId, table.revisedFromSubmissionId],
+    foreignColumns: [
+      getWorkshopSubmissionLineageReference().packageRecordId,
+      getWorkshopSubmissionLineageReference().submissionId,
+    ],
+  }).onDelete('cascade'),
   uniqueIndex('workshop_package_version_workflows_active_package_unique')
     .on(table.packageRecordId)
     .where(sql`${table.completedAt} is null`),
+  uniqueIndex('workshop_package_version_workflows_revised_submission_unique')
+    .on(table.revisedFromSubmissionId)
+    .where(sql`${table.revisedFromSubmissionId} is not null`),
   unique('workshop_package_version_workflows_package_work_item_unique')
     .on(table.packageRecordId, table.workItemId),
   index('workshop_package_version_workflows_package_created_idx')

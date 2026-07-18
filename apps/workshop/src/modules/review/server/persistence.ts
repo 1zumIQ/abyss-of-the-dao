@@ -1,0 +1,195 @@
+import 'server-only';
+
+import type { ReviewFeedbackV1 } from '@/modules/content/domain';
+import type { WorkshopActor, WorkshopRole } from '@/modules/identity/domain';
+import type {
+  ListReviewQueueQueryV1,
+  ReviewClaimReadModelV1,
+  ReviewDecisionDetailsDataV1,
+  ReviewDecisionReadModelV1,
+  ReviewQueueReadModelV1,
+  ReviewQueueItemV1,
+  WorkshopReviewErrorCode,
+} from '@/modules/review/domain';
+import type {
+  SubmissionContentDataV1,
+  ValidationExecutionReportDataV1,
+} from '@/modules/validation/domain';
+import type { ServerOwnedBlobPathname } from '@/platform/blob';
+
+export type ReviewPersistenceFailure = Readonly<{
+  ok: false;
+  code: WorkshopReviewErrorCode;
+}>;
+
+export type ReviewPersistenceSuccess<Value> = Readonly<{
+  ok: true;
+  value: Value;
+}>;
+
+export type ReviewPersistenceResult<Value> =
+  | ReviewPersistenceSuccess<Value>
+  | ReviewPersistenceFailure;
+
+export type ReviewSubmissionRead = Readonly<{
+  queueItem: ReviewQueueItemV1;
+  baseReleaseId: string | null;
+  workflowStatus: string;
+  contentEnvelope: Readonly<{ schemaVersion: 1; data: SubmissionContentDataV1 }>;
+  content: SubmissionContentDataV1;
+  validationReportEnvelope: Readonly<{
+    schemaVersion: 1;
+    data: ValidationExecutionReportDataV1 & Readonly<{
+      status: 'completed';
+      summary: Readonly<{ gate: 'passed' }>;
+    }>;
+  }>;
+  decision: ReviewDecisionReadModelV1 | null;
+}>;
+
+export type LockedReviewDecisionTarget = ReviewSubmissionRead & Readonly<{
+  reviewerProfileId: string;
+  reviewerEffectiveRole: WorkshopRole;
+}>;
+
+export type AcquireReviewClaimRecord = Readonly<{
+  actor: WorkshopActor;
+  submissionId: string;
+  expectedSnapshotHash: string;
+  claimId: string;
+  auditEventId: string;
+}>;
+
+export type ReleaseReviewClaimRecord = Readonly<{
+  actor: WorkshopActor;
+  submissionId: string;
+  claimId: string;
+  claimGeneration: number;
+  auditEventId: string;
+}>;
+
+export type ReviewClaimMutation = Readonly<{
+  submissionId: string;
+  advisoryClaim: ReviewClaimReadModelV1 | null;
+  changed: boolean;
+}>;
+
+export type LockReviewDecisionRecord = Readonly<{
+  actor: WorkshopActor;
+  submissionId: string;
+  expectedSnapshotHash: string;
+}>;
+
+export type PersistReviewDecisionRecord = Readonly<{
+  target: LockedReviewDecisionTarget;
+  decisionId: string;
+  auditEventId: string;
+  releasePublicationId: string | null;
+  details: ReviewDecisionDetailsDataV1;
+  detailsEnvelope: unknown;
+  detailsHash: string;
+  feedback: readonly Readonly<{
+    value: ReviewFeedbackV1;
+    envelope: unknown;
+    hash: string;
+  }>[];
+}>;
+
+export type ReviewAssetStorageSource = Readonly<{
+  environment: 'preview' | 'production';
+  blobId: string;
+  sha256: string;
+  mimeType: 'image/webp';
+  byteLength: number;
+  width: number;
+  height: number;
+}> & (
+  | Readonly<{
+      kind: 'draft_private';
+      privateObjectId: string;
+      access: 'private';
+      pathname: ServerOwnedBlobPathname;
+      etag: string;
+    }>
+  | Readonly<{
+      kind: 'inherited_release';
+      releaseId: string;
+      assetId: string;
+      access: 'public';
+      /** M12's immutable release adapter resolves the public pathname. */
+      pathname: ServerOwnedBlobPathname | null;
+      etag: string | null;
+    }>
+);
+
+export type ReviewSubmissionAssetRead = Readonly<{
+  submissionId: string;
+  assetId: string;
+  source: ReviewAssetStorageSource;
+}>;
+
+export type ReviewBaselineAddress = Readonly<{
+  packageRecordId: string;
+  baseReleaseId: string;
+}>;
+
+export type ReviewBaselinePort<Transaction> = Readonly<{
+  readBaseline: (
+    transaction: Transaction,
+    address: ReviewBaselineAddress,
+  ) => Promise<SubmissionContentDataV1 | null>;
+}>;
+
+export type ReviewAssetPreviewBytes = Readonly<{
+  bytes: Uint8Array;
+  contentType: 'image/webp';
+  etag: string;
+}>;
+
+/** Storage adapter only; authorization and immutable source binding stay in review. */
+export type ReviewAssetPreviewPort = Readonly<{
+  read: (source: ReviewAssetStorageSource) => Promise<ReviewAssetPreviewBytes>;
+}>;
+
+export interface WorkshopReviewPersistence<Transaction> {
+  listQueue(
+    transaction: Transaction,
+    query: ListReviewQueueQueryV1['data'] & Readonly<{
+      allowedPackageTypes: readonly ('dlc' | 'mod')[];
+    }>,
+  ): Promise<ReviewPersistenceResult<ReviewQueueReadModelV1>>;
+  readSubmission(
+    transaction: Transaction,
+    submissionId: string,
+  ): Promise<ReviewPersistenceResult<ReviewSubmissionRead>>;
+  readSubmissionAsset(
+    transaction: Transaction,
+    submissionId: string,
+    assetId: string,
+  ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>>;
+  acquireClaim(
+    transaction: Transaction,
+    record: AcquireReviewClaimRecord,
+  ): Promise<ReviewPersistenceResult<ReviewClaimMutation>>;
+  releaseClaim(
+    transaction: Transaction,
+    record: ReleaseReviewClaimRecord,
+  ): Promise<ReviewPersistenceResult<ReviewClaimMutation>>;
+  lockDecisionTarget(
+    transaction: Transaction,
+    record: LockReviewDecisionRecord,
+  ): Promise<ReviewPersistenceResult<LockedReviewDecisionTarget>>;
+  persistDecision(
+    transaction: Transaction,
+    record: PersistReviewDecisionRecord,
+  ): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1>>;
+}
+
+export function createInitialReleaseReviewBaselinePort<Transaction>():
+ReviewBaselinePort<Transaction> {
+  return Object.freeze({
+    async readBaseline() {
+      return null;
+    },
+  });
+}

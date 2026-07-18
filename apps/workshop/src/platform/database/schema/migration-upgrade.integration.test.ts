@@ -16,6 +16,9 @@ const preManagedImageMigrationNames = [
 ] as const;
 const managedImageMigrationName = '20260718113737_workshop_managed_images.sql';
 const validationMigrationName = '20260718130137_workshop_validation_submissions.sql';
+const reviewMigrationName = '20260718163706_workshop_review_decisions.sql';
+const reviewClaimLineageMigrationName =
+  '20260718174804_workshop_review_claim_lineage.sql';
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -37,8 +40,13 @@ describe('Workshop managed image migration upgrade', () => {
     const invalidPrivateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac3';
     const assetId = '01890d57-02d8-7cc1-98a1-123456789ac6';
     const normalizationLeaseId = '01890d57-02d8-7cc1-98a1-123456789ac7';
+    const snapshotId = '01890d57-02d8-7cc1-98a1-123456789ae0';
+    const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ae1';
+    const validationClaimToken = '01890d57-02d8-7cc1-98a1-123456789ae2';
+    const submissionId = '01890d57-02d8-7cc1-98a1-123456789ae3';
     const sha256 = 'f'.repeat(64);
     const publisherId = `pub_v1_${'a'.repeat(32)}`;
+    const packageId = `mod:${publisherId}.snow`;
 
     try {
       for (const migrationName of preManagedImageMigrationNames) {
@@ -224,7 +232,7 @@ describe('Workshop managed image migration upgrade', () => {
 
       await applyMigration(database, validationMigrationName);
 
-      const backfilledReference = await database.query<{
+      const initiallyBackfilledReference = await database.query<{
         reference_count: number;
         mutable_reference_count: number;
         quota_released_at: Date | null;
@@ -233,13 +241,316 @@ describe('Workshop managed image migration upgrade', () => {
         from workshop_private_image_objects
         where private_object_id = $1
       `, [invalidPrivateObjectId]);
-      expect(backfilledReference.rows).toEqual([{
+      expect(initiallyBackfilledReference.rows).toEqual([{
         reference_count: 1,
         mutable_reference_count: 1,
         quota_released_at: null,
       }]);
+
+      const upgradedDraftHash = '1'.repeat(64);
+      const snapshotHash = '2'.repeat(64);
+      const catalogHash = '3'.repeat(64);
+      const rulesetManifestHash = '4'.repeat(64);
+      const ruleDefinitionHash = '5'.repeat(64);
+      const reportHash = '6'.repeat(64);
+      const submissionContentHash = '7'.repeat(64);
+      const upgradedDraftEnvelope = {
+        schemaVersion: 1,
+        data: { version: '1.0.0', assets: {} },
+      };
+      const validationSnapshotEnvelope = {
+        schemaVersion: 1,
+        data: {
+          packageRecordId,
+          packageId,
+          packageType: 'mod',
+          workItemId,
+          draftId,
+          revision: 1,
+          sourceDraftHash: upgradedDraftHash,
+          baseRelease: null,
+          draft: upgradedDraftEnvelope,
+          assetSources: {},
+          catalogHash,
+          trustedCatalog: { schemaVersion: 1, data: {} },
+        },
+      };
+      const submissionEnvelope = {
+        schemaVersion: 1,
+        data: {
+          package: { id: packageId, type: 'mod', version: '1.0.0' },
+          entries: {},
+          assets: {},
+        },
+      };
+      const validationReportEnvelope = {
+        schemaVersion: 1,
+        data: {
+          validationRunId,
+          snapshotId,
+          draftId,
+          revision: 1,
+          sourceDraftHash: upgradedDraftHash,
+          snapshotHash,
+          catalogHash,
+          rulesetVersion: 'upgrade-v1',
+          rulesetManifestHash,
+          status: 'completed',
+          findings: [],
+          summary: {
+            errorCount: 0,
+            warningCount: 0,
+            infoCount: 0,
+            gate: 'passed',
+          },
+        },
+      };
+      const rulesetDescriptor = {
+        schemaVersion: 1,
+        data: {
+          rulesetVersion: 'upgrade-v1',
+          manifestHash: rulesetManifestHash,
+          rules: [{
+            ordinal: 0,
+            ruleId: 'upgrade.rule',
+            ruleVersion: 'v1',
+            definitionHash: ruleDefinitionHash,
+            severity: 'error',
+            target: 'snapshot',
+          }],
+        },
+      };
+
+      await database.exec('begin');
+      await database.query(`
+        delete from workshop_draft_private_image_references
+        where draft_id = $1
+      `, [draftId]);
+      await database.query(`
+        update workshop_authoring_drafts
+        set revision = 1, content_envelope = $2::jsonb, content_hash = $3,
+            payload_bytes = 128, updated_at = statement_timestamp()
+        where draft_id = $1
+      `, [draftId, JSON.stringify(upgradedDraftEnvelope), upgradedDraftHash]);
+      await database.query(`
+        update workshop_profile_usage
+        set mutable_draft_bytes = 128, updated_at = statement_timestamp()
+        where profile_id = $1
+      `, [profileId]);
+      await database.exec('commit');
+
+      await database.query(`
+        insert into workshop_validation_rules (rule_id, rule_version, definition_hash)
+        values ('upgrade.rule', 'v1', $1)
+      `, [ruleDefinitionHash]);
+      await database.query(`
+        insert into workshop_validation_rulesets (
+          ruleset_version, manifest_hash, descriptor_envelope
+        ) values ('upgrade-v1', $1, $2::jsonb)
+      `, [rulesetManifestHash, JSON.stringify(rulesetDescriptor)]);
+      await database.exec(`
+        insert into workshop_validation_ruleset_rules (
+          ruleset_version, ordinal, rule_id, rule_version, severity, target
+        ) values ('upgrade-v1', 0, 'upgrade.rule', 'v1', 'error', 'snapshot');
+        update workshop_validation_rulesets
+        set sealed_at = statement_timestamp()
+        where ruleset_version = 'upgrade-v1';
+      `);
+      await database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id
+        ) values ($1, $2, $3, $4, 1, $5, $6, $7::jsonb, 256, $8)
+      `, [
+        snapshotId,
+        packageRecordId,
+        workItemId,
+        draftId,
+        upgradedDraftHash,
+        snapshotHash,
+        JSON.stringify(validationSnapshotEnvelope),
+        profileId,
+      ]);
+      await database.query(`
+        insert into workshop_validation_runs (
+          validation_run_id, snapshot_id, package_record_id, work_item_id,
+          draft_id, revision, snapshot_hash, ruleset_version,
+          ruleset_manifest_hash, created_by_profile_id
+        ) values ($1, $2, $3, $4, $5, 1, $6, 'upgrade-v1', $7, $8)
+      `, [
+        validationRunId,
+        snapshotId,
+        packageRecordId,
+        workItemId,
+        draftId,
+        snapshotHash,
+        rulesetManifestHash,
+        profileId,
+      ]);
+      await database.query(`
+        update workshop_validation_runs
+        set status = 'running', claim_token = $2, claim_generation = 1,
+            attempt_count = 1, claim_acquired_at = statement_timestamp(),
+            claim_expires_at = statement_timestamp() + interval '45 seconds',
+            started_at = statement_timestamp(), updated_at = statement_timestamp()
+        where validation_run_id = $1
+      `, [validationRunId, validationClaimToken]);
+      await database.query(`
+        update workshop_validation_runs
+        set status = 'completed', claim_expires_at = null,
+            report_envelope = $2::jsonb, report_hash = $3,
+            error_count = 0, warning_count = 0, info_count = 0,
+            submission_candidate_envelope = $4::jsonb,
+            submission_content_hash = $5, submission_payload_bytes = 128,
+            completed_at = statement_timestamp(), updated_at = statement_timestamp()
+        where validation_run_id = $1
+      `, [
+        validationRunId,
+        JSON.stringify(validationReportEnvelope),
+        reportHash,
+        JSON.stringify(submissionEnvelope),
+        submissionContentHash,
+      ]);
+
+      await database.exec('begin');
+      await database.query(`
+        update workshop_authoring_drafts
+        set frozen_at = statement_timestamp()
+        where draft_id = $1
+      `, [draftId]);
+      await database.query(`
+        update workshop_package_version_workflows
+        set status = 'submitted', updated_at = statement_timestamp()
+        where work_item_id = $1
+      `, [workItemId]);
+      await database.query(`
+        update workshop_profile_usage
+        set mutable_draft_bytes = 0, updated_at = statement_timestamp()
+        where profile_id = $1
+      `, [profileId]);
+      await database.query(`
+        insert into workshop_submissions (
+          submission_id, package_record_id, package_id, work_item_id, draft_id,
+          revision, snapshot_id, snapshot_hash, validation_run_id,
+          ruleset_version, ruleset_manifest_hash, report_hash, content_envelope,
+          content_hash, payload_bytes, version, submitted_by_profile_id
+        ) values (
+          $1, $2, $3, $4, $5, 1, $6, $7, $8, 'upgrade-v1', $9, $10,
+          $11::jsonb, $12, 128, '1.0.0', $13
+        )
+      `, [
+        submissionId,
+        packageRecordId,
+        packageId,
+        workItemId,
+        draftId,
+        snapshotId,
+        snapshotHash,
+        validationRunId,
+        rulesetManifestHash,
+        reportHash,
+        JSON.stringify(submissionEnvelope),
+        submissionContentHash,
+        profileId,
+      ]);
+      await database.query(`
+        update workshop_package_version_workflows
+        set status = 'awaiting_review', updated_at = statement_timestamp()
+        where work_item_id = $1
+      `, [workItemId]);
+      await database.exec('commit');
+
+      const beforeReviewUpgrade = await database.query<{
+        submission_id: string;
+        validation_run_id: string;
+        status: string;
+      }>(`
+        select submission.submission_id, submission.validation_run_id, workflow.status
+        from workshop_submissions as submission
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = submission.work_item_id
+        where submission.submission_id = $1
+      `, [submissionId]);
+      expect(beforeReviewUpgrade.rows).toEqual([{
+        submission_id: submissionId,
+        validation_run_id: validationRunId,
+        status: 'awaiting_review',
+      }]);
+
+      await applyMigration(database, reviewMigrationName);
+      await applyMigration(database, reviewClaimLineageMigrationName);
+
+      const reviewTables = await database.query<{ table_name: string }>(`
+        select table_name
+        from information_schema.tables
+        where table_schema = 'public'
+          and table_name in (
+            'workshop_submission_review_claims',
+            'workshop_review_decisions',
+            'workshop_review_feedback',
+            'workshop_release_publications'
+          )
+        order by table_name
+      `);
+      expect(reviewTables.rows.map(({ table_name }) => table_name)).toEqual([
+        'workshop_release_publications',
+        'workshop_review_decisions',
+        'workshop_review_feedback',
+        'workshop_submission_review_claims',
+      ]);
+      const reviewForeignKeys = await database.query<{
+        conname: string;
+        condeferrable: boolean;
+        column_count: number;
+      }>(`
+        select conname, condeferrable, cardinality(conkey)::int as column_count
+        from pg_constraint
+        where conname in (
+          'workshop_package_version_workflows_revised_submission_fk',
+          'workshop_review_decisions_audit_fk',
+          'workshop_submission_review_claims_submission_fk'
+        )
+        order by conname
+      `);
+      expect(reviewForeignKeys.rows).toEqual([
+        {
+          conname: 'workshop_package_version_workflows_revised_submission_fk',
+          condeferrable: false,
+          column_count: 2,
+        },
+        {
+          conname: 'workshop_review_decisions_audit_fk',
+          condeferrable: false,
+          column_count: 3,
+        },
+        {
+          conname: 'workshop_submission_review_claims_submission_fk',
+          condeferrable: false,
+          column_count: 7,
+        },
+      ]);
+      const retainedSubmission = await database.query<{
+        submission_id: string;
+        validation_run_id: string;
+        status: string;
+        decision_count: number;
+      }>(`
+        select submission.submission_id, submission.validation_run_id, workflow.status,
+               (select count(*)::int from workshop_review_decisions) as decision_count
+        from workshop_submissions as submission
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = submission.work_item_id
+        where submission.submission_id = $1
+      `, [submissionId]);
+      expect(retainedSubmission.rows).toEqual([{
+        submission_id: submissionId,
+        validation_run_id: validationRunId,
+        status: 'awaiting_review',
+        decision_count: 0,
+      }]);
     } finally {
       await database.close();
     }
-  });
+  }, 30_000);
 });

@@ -168,6 +168,8 @@ describe('versioned schema boundary', () => {
       writeFileSync(goodPath, `
         import { z } from 'zod';
         const payloadSchema = z.object({ name: z.string() });
+        const jsonValueSchema = z.json();
+        const jsonContainerSchema = z.strictObject({ value: jsonValueSchema });
         const NativeResponse = Response;
         const nativeJson = Response.json;
         const stringify = JSON.stringify;
@@ -181,6 +183,9 @@ describe('versioned schema boundary', () => {
         }
         function goodWriter(body: unknown) {
           return Response.json(payloadSchema.parse(body));
+        }
+        function goodJsonSchema(body: unknown) {
+          return jsonContainerSchema.parse(body).value;
         }
         function goodStorage() {
           const raw = window.localStorage.getItem('marker');

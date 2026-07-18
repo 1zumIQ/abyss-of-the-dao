@@ -63,6 +63,26 @@ describe('Workshop database migration', () => {
     );
     expect(migrationSql).toContain('workshop_package_version_workflows_release_lineage_closed');
     expect(migrationSql).toContain('workshop_package_version_workflows_revision_lineage_closed');
+    expect(migrationSql).toContain('workshop_review_decisions');
+    expect(migrationSql).toContain('workshop_submission_review_claims');
+    expect(migrationSql).toContain('workshop_review_feedback');
+    expect(migrationSql).toContain('workshop_release_publications');
+    expect(migrationSql).toContain('workshop_review_decisions_validate_commit');
+    expect(migrationSql).toContain('workshop_review_feedback_validate_commit');
+    expect(migrationSql).toContain('workshop_package_version_workflows_review_commit');
+    expect(migrationSql).toContain('workshop_package_version_workflows_revision_commit');
+    expect(migrationSql).toContain('DEFERRABLE INITIALLY DEFERRED');
+    expect(migrationSql).toMatch(
+      /workshop_package_version_workflows_revised_submission_fk[^\n]+FOREIGN KEY \("package_record_id","revised_from_submission_id"\)[^\n]+workshop_submissions"\("package_record_id","submission_id"\)/u,
+    );
+    expect(migrationSql).toMatch(
+      /workshop_submission_review_claims_submission_fk[^\n]+FOREIGN KEY \("submission_id","package_record_id","work_item_id","snapshot_id","snapshot_hash","package_id","version"\)[^\n]+workshop_submissions"\("submission_id","package_record_id","work_item_id","snapshot_id","snapshot_hash","package_id","version"\)/u,
+    );
+    expect(migrationSql).toContain('workshop_submissions_claim_lineage_unique');
+    expect(migrationSql).not.toMatch(
+      /workshop_review_decisions_audit_fk[^\n]+DEFERRABLE/u,
+    );
+    expect(migrationSql).toContain('workshop_package_version_workflows_guard_delete');
   });
 
   it('keeps mutable draft quota and identity invariants in PostgreSQL', () => {

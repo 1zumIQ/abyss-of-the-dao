@@ -1,0 +1,562 @@
+import { PGlite } from '@electric-sql/pglite';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
+import {
+  projectValidationSnapshotToSubmissionContent,
+} from '@/modules/validation/domain';
+import {
+  encodeSubmissionContent,
+  encodeValidationExecutionReport,
+} from '@/modules/validation/server';
+import {
+  createReviewTestSnapshot as createValidValidationSnapshot,
+} from './test-fixtures';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+
+import {
+  encodeReviewDecisionDetails,
+  encodeReviewFeedback,
+} from './canonical';
+import { createDrizzleWorkshopReviewPersistence } from './drizzle-persistence';
+
+const ids = {
+  owner: '019b1022-8a8e-7a86-96e8-3d458ac37201',
+  reviewer: '019b1022-8a8e-7a86-96e8-3d458ac37202',
+  roleGrant: '019b1022-8a8e-7a86-96e8-3d458ac37203',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac37204',
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac37205',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac37206',
+  snapshot: '019b1022-8a8e-7a86-96e8-3d458ac37207',
+  run: '019b1022-8a8e-7a86-96e8-3d458ac37208',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac37209',
+  claim1: '019b1022-8a8e-7a86-96e8-3d458ac3720a',
+  claim2: '019b1022-8a8e-7a86-96e8-3d458ac3720b',
+  claimAudit1: '019b1022-8a8e-7a86-96e8-3d458ac3720c',
+  claimAudit2: '019b1022-8a8e-7a86-96e8-3d458ac3720d',
+  releaseAudit: '019b1022-8a8e-7a86-96e8-3d458ac3720e',
+  decision: '019b1022-8a8e-7a86-96e8-3d458ac3720f',
+  decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac37210',
+  publication: '019b1022-8a8e-7a86-96e8-3d458ac37211',
+  feedback: '019b1022-8a8e-7a86-96e8-3d458ac37212',
+} as const;
+
+const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
+const reviewerPublisherId = `pub_v1_${'b'.repeat(32)}`;
+const packageId = `mod:${ownerPublisherId}.snow`;
+const snapshotHash = 'a'.repeat(64);
+const rulesetVersion = 'review-adapter-v1';
+const rulesetManifestHash = 'b'.repeat(64);
+
+const reviewer: WorkshopActor = {
+  profileId: ids.reviewer,
+  publisherId: reviewerPublisherId,
+  status: 'active',
+  roles: ['moderator'],
+};
+
+const snapshot = createValidValidationSnapshot();
+const projected = projectValidationSnapshotToSubmissionContent(snapshot);
+if (!projected.success) throw new TypeError('Expected valid submission content');
+const content = {
+  ...projected.data,
+  package: {
+    ...projected.data.package,
+    id: packageId,
+    name: `${ownerPublisherId}.snow`,
+    publisherId: ownerPublisherId,
+  },
+};
+const encodedContent = encodeSubmissionContent(content);
+const report = {
+  validationRunId: ids.run,
+  snapshotId: ids.snapshot,
+  draftId: ids.draft,
+  revision: 0,
+  sourceDraftHash: 'c'.repeat(64),
+  snapshotHash,
+  catalogHash: 'd'.repeat(64),
+  rulesetVersion,
+  rulesetManifestHash,
+  status: 'completed' as const,
+  findings: [],
+  summary: {
+    errorCount: 0,
+    warningCount: 0,
+    infoCount: 0,
+    gate: 'passed' as const,
+  },
+};
+const encodedReport = encodeValidationExecutionReport(report);
+
+let testDatabase: WorkshopPGliteTestDatabase;
+let database: PGlite;
+
+async function seedAwaitingSubmission(): Promise<void> {
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values
+        ($1, $2, $3, 'owner', 'Owner'),
+        ($4, $5, $6, 'reviewer', 'Reviewer')
+    `, [
+      ids.owner,
+      `dsk_v1_${'a'.repeat(64)}`,
+      ownerPublisherId,
+      ids.reviewer,
+      `dsk_v1_${'b'.repeat(64)}`,
+      reviewerPublisherId,
+    ]);
+    await database.query(
+      'insert into workshop_profile_usage (profile_id) values ($1), ($2)',
+      [ids.owner, ids.reviewer],
+    );
+    await database.query(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
+      ) values ($1, $2, 'moderator', 'admin', $2)
+    `, [ids.roleGrant, ids.reviewer]);
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id
+      ) values ($1, 'mod', 'snow', $2, $3, $2)
+    `, [ids.packageRecord, ids.owner, ownerPublisherId]);
+    await database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, status, created_by_profile_id
+      ) values ($1, $2, 'awaiting_review', $3)
+    `, [ids.workItem, ids.packageRecord, ids.owner]);
+    await database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, package_record_id, work_item_id,
+        draft_id, revision, snapshot_hash, ruleset_version,
+        ruleset_manifest_hash, status, claim_token, claim_generation,
+        attempt_count, claim_acquired_at, report_envelope, report_hash,
+        error_count, warning_count, info_count, submission_candidate_envelope,
+        submission_content_hash, submission_payload_bytes, created_by_profile_id,
+        started_at, completed_at
+      ) values (
+        $1, $2, $3, $4, $5, 0, $6, $7, $8, 'completed', $9, 1, 1,
+        now(), $10::jsonb, $11, 0, 0, 0, $12::jsonb, $13, $14, $15,
+        now(), now()
+      )
+    `, [
+      ids.run,
+      ids.snapshot,
+      ids.packageRecord,
+      ids.workItem,
+      ids.draft,
+      snapshotHash,
+      rulesetVersion,
+      rulesetManifestHash,
+      ids.claim1,
+      JSON.stringify(encodedReport.envelope),
+      encodedReport.reportHash,
+      JSON.stringify(encodedContent.envelope),
+      encodedContent.contentHash,
+      encodedContent.payloadBytes,
+      ids.owner,
+    ]);
+    await database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id, draft_id,
+        revision, snapshot_id, snapshot_hash, validation_run_id,
+        ruleset_version, ruleset_manifest_hash, report_hash, content_envelope,
+        content_hash, payload_bytes, version, submitted_by_profile_id, submitted_at
+      ) values (
+        $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11, $12::jsonb,
+        $13, $14, $15, $16, '2026-07-19T00:00:00Z'
+      )
+    `, [
+      ids.submission,
+      ids.packageRecord,
+      packageId,
+      ids.workItem,
+      ids.draft,
+      ids.snapshot,
+      snapshotHash,
+      ids.run,
+      rulesetVersion,
+      rulesetManifestHash,
+      encodedReport.reportHash,
+      JSON.stringify(encodedContent.envelope),
+      encodedContent.contentHash,
+      encodedContent.payloadBytes,
+      content.package.version,
+      ids.owner,
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  database = testDatabase.database;
+  await seedAwaitingSubmission();
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
+}
+
+async function persistApproval() {
+  const persistence = createDrizzleWorkshopReviewPersistence();
+  return inTransaction(async (transaction) => {
+    const locked = await persistence.lockDecisionTarget(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+    });
+    if (!locked.ok) throw new Error(locked.code);
+    const details = { outcome: 'approved' as const, note: 'Reviewed.' };
+    const encoded = encodeReviewDecisionDetails(details);
+    return persistence.persistDecision(transaction, {
+      target: locked.value,
+      decisionId: ids.decision,
+      auditEventId: ids.decisionAudit,
+      releasePublicationId: ids.publication,
+      details,
+      detailsEnvelope: encoded.envelope,
+      detailsHash: encoded.sha256,
+      feedback: [],
+    });
+  });
+}
+
+async function setApprovedPublicationState(
+  workflowStatus: 'approved' | 'publishing' | 'publish_failed' | 'published',
+  publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded',
+): Promise<void> {
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      update workshop_package_version_workflows
+      set status = $1::workshop_work_item_status,
+        completed_at = case
+          when $1::workshop_work_item_status = 'published' then statement_timestamp()
+          else null
+        end
+      where work_item_id = $2
+    `, [workflowStatus, ids.workItem]);
+    await database.query(`
+      update workshop_release_publications
+      set status = $1::workshop_release_publication_status
+      where release_publication_id = $2
+    `, [publicationStatus, ids.publication]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+describe('Drizzle Workshop review persistence', () => {
+  it('validates canonical queue/detail envelopes and fails closed on hash poison', async () => {
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    const queue = await inTransaction((transaction) => persistence.listQueue(transaction, {
+      packageType: 'all',
+      cursor: null,
+      limit: 30,
+      allowedPackageTypes: ['mod'],
+    }));
+    expect(queue).toMatchObject({ ok: true, value: { items: [{ submissionId: ids.submission }] } });
+    const detail = await inTransaction((transaction) => persistence.readSubmission(
+      transaction,
+      ids.submission,
+    ));
+    expect(detail).toMatchObject({
+      ok: true,
+      value: { content: { package: { id: packageId } } },
+    });
+
+    await database.exec('set session_replication_role = replica');
+    await database.exec(`
+      update workshop_submissions
+      set content_hash = '${'f'.repeat(64)}'
+      where submission_id = '${ids.submission}'
+    `);
+    await database.exec('set session_replication_role = origin');
+    const poisonedQueue = await inTransaction((transaction) => persistence.listQueue(
+      transaction,
+      { packageType: 'all', cursor: null, limit: 30, allowedPackageTypes: ['mod'] },
+    ));
+    const poisonedDetail = await inTransaction((transaction) => persistence.readSubmission(
+      transaction,
+      ids.submission,
+    ));
+    expect(poisonedQueue).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    expect(poisonedDetail).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('uses the exact PostgreSQL timestamp in queue keyset cursors', async () => {
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_submissions
+        set submitted_at = '2026-07-19T00:00:00.001200Z'
+        where submission_id = $1
+      `, [ids.submission]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    const firstPage = await inTransaction((transaction) => persistence.listQueue(
+      transaction,
+      { packageType: 'all', cursor: null, limit: 30, allowedPackageTypes: ['mod'] },
+    ));
+    expect(firstPage).toMatchObject({
+      ok: true,
+      value: { items: [{ submittedAt: '2026-07-19T00:00:00.001200Z' }] },
+    });
+
+    const nextPage = await inTransaction((transaction) => persistence.listQueue(
+      transaction,
+      {
+        packageType: 'all',
+        cursor: {
+          submittedAt: '2026-07-19T00:00:00.001500Z',
+          submissionId: ids.submission,
+        },
+        limit: 30,
+        allowedPackageTypes: ['mod'],
+      },
+    ));
+    expect(nextPage).toMatchObject({
+      ok: true,
+      value: { items: [{ submissionId: ids.submission }] },
+    });
+  });
+
+  it('audits claim renewal/release and rejects an old claim fence', async () => {
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    const first = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+      claimId: ids.claim1,
+      auditEventId: ids.claimAudit1,
+    }));
+    expect(first).toMatchObject({
+      ok: true,
+      value: { advisoryClaim: { claimGeneration: 1 } },
+    });
+    const second = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+      claimId: ids.claim2,
+      auditEventId: ids.claimAudit2,
+    }));
+    expect(second).toMatchObject({
+      ok: true,
+      value: { advisoryClaim: { claimGeneration: 2 } },
+    });
+    await expect(inTransaction((transaction) => persistence.releaseClaim(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      claimId: ids.claim1,
+      claimGeneration: 1,
+      auditEventId: ids.releaseAudit,
+    }))).resolves.toEqual({ ok: false, code: 'REVIEW_CLAIM_CONFLICT' });
+    const released = await inTransaction((transaction) => persistence.releaseClaim(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      claimId: ids.claim2,
+      claimGeneration: 2,
+      auditEventId: ids.releaseAudit,
+    }));
+    expect(released).toMatchObject({ ok: true, value: { changed: true } });
+    const audits = await database.query<{ event_type: string }>(`
+      select event_type from workshop_package_audit_events
+      where event_id in ('${ids.claimAudit1}', '${ids.claimAudit2}', '${ids.releaseAudit}')
+      order by event_type
+    `);
+    expect(audits.rows.map(({ event_type }) => event_type)).toEqual([
+      'submission_review_claim_acquire',
+      'submission_review_claim_release',
+      'submission_review_claim_renew',
+    ]);
+  });
+
+  it('fails closed when persisted claim lineage is corrupted', async () => {
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    const acquired = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+      claimId: ids.claim1,
+      auditEventId: ids.claimAudit1,
+    }));
+    expect(acquired).toMatchObject({ ok: true });
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_submission_review_claims
+        set work_item_id = $1
+        where submission_id = $2
+      `, [ids.draft, ids.submission]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    const queue = await inTransaction((transaction) => persistence.listQueue(transaction, {
+      packageType: 'all',
+      cursor: null,
+      limit: 30,
+      allowedPackageTypes: ['mod'],
+    }));
+    const detail = await inTransaction((transaction) => persistence.readSubmission(
+      transaction,
+      ids.submission,
+    ));
+    const renewal = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+      claimId: ids.claim2,
+      auditEventId: ids.claimAudit2,
+    }));
+
+    expect(queue).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    expect(detail).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    expect(renewal).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('atomically persists approval, pending publication, audit, and workflow state', async () => {
+    const decision = await persistApproval();
+    expect(decision).toMatchObject({
+      ok: true,
+      value: {
+        outcome: 'approved',
+        releasePublication: { status: 'pending' },
+      },
+    });
+    const state = await database.query<{
+      status: string;
+      publication_count: number;
+      audit_count: number;
+    }>(`
+      select workflow.status,
+        (select count(*)::int from workshop_release_publications) publication_count,
+        (select count(*)::int from workshop_package_audit_events
+          where event_type = 'submission_review_approved') audit_count
+      from workshop_package_version_workflows workflow
+      where work_item_id = '${ids.workItem}'
+    `);
+    expect(state.rows).toEqual([{
+      status: 'approved',
+      publication_count: 1,
+      audit_count: 1,
+    }]);
+  });
+
+  it('reads every valid approved publication state and rejects mismatched pairs', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    const validStates = [
+      ['approved', 'pending'],
+      ['publishing', 'running'],
+      ['publish_failed', 'failed'],
+      ['published', 'succeeded'],
+    ] as const;
+
+    for (const [workflowStatus, publicationStatus] of validStates) {
+      await setApprovedPublicationState(workflowStatus, publicationStatus);
+      await expect(inTransaction((transaction) => persistence.readSubmission(
+        transaction,
+        ids.submission,
+      ))).resolves.toMatchObject({
+        ok: true,
+        value: {
+          workflowStatus,
+          decision: { outcome: 'approved', releasePublication: { status: publicationStatus } },
+        },
+      });
+    }
+
+    await setApprovedPublicationState('publishing', 'failed');
+    await expect(inTransaction((transaction) => persistence.readSubmission(
+      transaction,
+      ids.submission,
+    ))).resolves.toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('atomically persists rejection feedback without a publication', async () => {
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    const decision = await inTransaction(async (transaction) => {
+      const locked = await persistence.lockDecisionTarget(transaction, {
+        actor: reviewer,
+        submissionId: ids.submission,
+        expectedSnapshotHash: snapshotHash,
+      });
+      if (!locked.ok) throw new Error(locked.code);
+      const feedback = reviewFeedbackSchemaV1.parse({
+        source: 'review',
+        feedbackId: ids.feedback,
+        code: 'review_feedback',
+        message: 'Clarify the summary.',
+        locator: { area: 'package', target: { kind: 'package' }, pointer: '/summary' },
+        relatedLocators: [],
+      });
+      const encodedFeedback = encodeReviewFeedback(feedback);
+      const details = {
+        outcome: 'rejected' as const,
+        reason: 'The summary needs clarification.',
+        feedback: [feedback],
+      };
+      const encoded = encodeReviewDecisionDetails(details);
+      return persistence.persistDecision(transaction, {
+        target: locked.value,
+        decisionId: ids.decision,
+        auditEventId: ids.decisionAudit,
+        releasePublicationId: null,
+        details,
+        detailsEnvelope: encoded.envelope,
+        detailsHash: encoded.sha256,
+        feedback: [{
+          value: feedback,
+          envelope: encodedFeedback.envelope,
+          hash: encodedFeedback.sha256,
+        }],
+      });
+    });
+    expect(decision).toMatchObject({
+      ok: true,
+      value: { outcome: 'rejected', feedback: [{ feedbackId: ids.feedback }] },
+    });
+    const state = await database.query<{
+      status: string;
+      completed: boolean;
+      feedback_count: number;
+      publication_count: number;
+    }>(`
+      select workflow.status, workflow.completed_at is not null completed,
+        (select count(*)::int from workshop_review_feedback) feedback_count,
+        (select count(*)::int from workshop_release_publications) publication_count
+      from workshop_package_version_workflows workflow
+      where work_item_id = '${ids.workItem}'
+    `);
+    expect(state.rows).toEqual([{
+      status: 'rejected',
+      completed: true,
+      feedback_count: 1,
+      publication_count: 0,
+    }]);
+  });
+});

@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  type PgTableExtraConfigValue,
   primaryKey,
   text,
   timestamp,
@@ -29,6 +30,7 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
+import { registerWorkshopSubmissionLineageReference } from './references';
 import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
 
 export const workshopValidationRulesets = pgTable('workshop_validation_rulesets', {
@@ -158,7 +160,7 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
-}, (table) => [
+}, (table): PgTableExtraConfigValue[] => [
   check('workshop_validation_snapshots_id_v7', uuidV7Check(table.snapshotId)),
   check('workshop_validation_snapshots_revision', sql`${table.revision} >= 0`),
   check(
@@ -470,7 +472,7 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
   submittedAt: timestamp('submitted_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
-}, (table) => [
+}, (table): PgTableExtraConfigValue[] => [
   check('workshop_submissions_id_v7', uuidV7Check(table.submissionId)),
   check('workshop_submissions_revision', sql`${table.revision} >= 0`),
   check(
@@ -564,6 +566,15 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
     .on(table.packageRecordId, table.submissionId),
   unique('workshop_submissions_package_submission_snapshot_unique')
     .on(table.packageRecordId, table.submissionId, table.snapshotId),
+  unique('workshop_submissions_claim_lineage_unique').on(
+    table.submissionId,
+    table.packageRecordId,
+    table.workItemId,
+    table.snapshotId,
+    table.snapshotHash,
+    table.packageId,
+    table.version,
+  ),
   unique('workshop_submissions_review_identity_unique').on(
     table.submissionId,
     table.packageRecordId,
@@ -598,6 +609,8 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
   index('workshop_submissions_package_submitted_idx')
     .on(table.packageRecordId, table.submittedAt),
 ]);
+
+registerWorkshopSubmissionLineageReference(workshopSubmissions);
 
 export const workshopSubmissionPrivateImageReferences = pgTable(
   'workshop_submission_private_image_references',

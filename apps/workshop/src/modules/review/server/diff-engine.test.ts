@@ -1,0 +1,342 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  authoringDraftDataSchemaV1,
+  type AuthoringDraftDataV1,
+} from '@/modules/content/domain';
+import {
+  reviewDiffResponseSchemaV1,
+  reviewSubmissionDetailReadModelSchemaV1,
+} from '@/modules/review/domain';
+import {
+  projectValidationSnapshotToSubmissionContent,
+  submissionContentCodec,
+  submissionContentDataSchemaV1,
+  type SubmissionContentDataV1,
+} from '@/modules/validation/domain';
+import {
+  createReviewTestDraft,
+  createReviewTestSnapshot,
+  reviewPrivateAssetSource,
+  reviewTestIds,
+} from './test-fixtures';
+
+import { createReviewDiff } from './diff-engine';
+import { projectSubmissionForReviewDiff } from './diff-projection';
+
+const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
+const secondAssetHash = 'e'.repeat(64);
+
+function withReviewContent(options: Readonly<{
+  version?: string;
+  summary?: string;
+  readme?: string | null;
+  style?: string;
+  styleOrder?: readonly string[];
+  entryOrder?: readonly string[];
+  includeSecondEntry?: boolean;
+  entryContent?: string;
+  assetPath?: string;
+  assetHash?: string;
+  assetLabel?: string;
+  dependencies?: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+}> = {}): SubmissionContentDataV1 {
+  const base = createReviewTestDraft();
+  const firstEntry = base.entries[reviewTestIds.entryId];
+  if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
+  const includeSecondEntry = options.includeSecondEntry ?? true;
+  const secondEntry = {
+    type: 'worldbook' as const,
+    content: {
+      ...firstEntry.content,
+      id: 1,
+      comment: 'Second',
+      content: 'Second entry.',
+    },
+  };
+  const assetHash = options.assetHash ?? 'd'.repeat(64);
+  const assetBlobId = `sha256:${assetHash}`;
+  const styleOrder = [...(options.styleOrder ?? ['assets/theme.css'])];
+  const draft = authoringDraftDataSchemaV1.parse({
+    ...base,
+    version: options.version ?? '1.0.0',
+    summary: options.summary ?? base.summary,
+    dependencies: options.dependencies ?? base.dependencies,
+    conflicts: options.conflicts ?? base.conflicts,
+    readme: options.readme === undefined ? '# Snow\n\nOld line.\n' : options.readme,
+    styles: styleOrder.includes('assets/theme.css')
+      ? { 'assets/theme.css': options.style ?? '.snow { color: white; }\n' }
+      : {},
+    assets: {
+      [reviewTestIds.assetId]: {
+        label: options.assetLabel ?? 'Snow',
+        path: options.assetPath ?? 'assets/snow.webp',
+        blobId: assetBlobId,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: reviewTestIds.privateObjectId,
+          blobId: assetBlobId,
+        },
+      },
+    },
+    entries: {
+      [reviewTestIds.entryId]: {
+        ...firstEntry,
+        content: {
+          ...firstEntry.content,
+          content: options.entryContent ?? firstEntry.content.content,
+        },
+      },
+      ...(includeSecondEntry ? { [secondEntryId]: secondEntry } : {}),
+    },
+    ordering: {
+      worldbookOrder: [...(options.entryOrder ?? (
+        includeSecondEntry
+          ? [reviewTestIds.entryId, secondEntryId]
+          : [reviewTestIds.entryId]
+      ))],
+      regexOrder: [],
+      styleOrder,
+    },
+  } satisfies AuthoringDraftDataV1);
+  const projection = projectValidationSnapshotToSubmissionContent(
+    createReviewTestSnapshot({
+      draft,
+      assetSources: {
+        [reviewTestIds.assetId]: reviewPrivateAssetSource({ sha256: assetHash }),
+      },
+    }),
+  );
+  if (!projection.success) throw new TypeError('Expected valid submission projection');
+  return projection.data;
+}
+
+describe('Workshop review diff projection', () => {
+  it('sorts identity collections without mutating the immutable submission', () => {
+    const submission = withReviewContent();
+    const before = structuredClone(submission);
+
+    const projection = projectSubmissionForReviewDiff(submission);
+
+    expect(projection.entries.map(({ entryId }) => entryId)).toEqual([
+      reviewTestIds.entryId,
+      secondEntryId,
+    ]);
+    expect(projection.assets).toHaveLength(1);
+    expect(submission).toEqual(before);
+  });
+});
+
+describe('Workshop deterministic review diff', () => {
+  it('uses a null baseline for first release and presents complete additions', () => {
+    const current = withReviewContent();
+
+    const diff = createReviewDiff({ baseline: null, current });
+
+    expect(diff.isInitialRelease).toBe(true);
+    expect(diff.baselinePackage).toBeNull();
+    expect(diff.entryChanges).toHaveLength(2);
+    expect(diff.entryChanges.every(({ kind }) => kind === 'added')).toBe(true);
+    expect(diff.assetChanges).toMatchObject([{ kind: 'added' }]);
+    expect(diff.readmeChange).toMatchObject({ kind: 'added' });
+    expect(diff.styleChanges).toMatchObject([{ kind: 'added' }]);
+    expect(JSON.stringify(diff)).not.toContain('"_t"');
+    expect(reviewDiffResponseSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: diff,
+    }).success).toBe(false);
+  });
+
+  it('separates asset rename and content replacement and reports text changes', () => {
+    const baseline = withReviewContent({
+      conflicts: { 'mod:example.old': '^1.0.0' },
+    });
+    const current = withReviewContent({
+      version: '1.1.0',
+      summary: 'A changed summary.',
+      readme: '# Snow\n\nNew line.\n',
+      style: '.snow { color: blue; }\n',
+      entryOrder: [secondEntryId, reviewTestIds.entryId],
+      entryContent: 'Changed entry body.',
+      assetPath: 'assets/winter/snow.webp',
+      assetHash: secondAssetHash,
+      assetLabel: 'Winter snow',
+      dependencies: {
+        'daoyuan.core': '^5.3.0',
+        'mod:example.extra': '^1.0.0',
+      },
+      conflicts: { 'mod:example.blocked': '^2.0.0' },
+    });
+    const beforeBaseline = structuredClone(baseline);
+    const beforeCurrent = structuredClone(current);
+
+    const first = createReviewDiff({ baseline, current });
+    const second = createReviewDiff({ baseline, current });
+
+    expect(first).toEqual(second);
+    expect(first.isInitialRelease).toBe(false);
+    expect(first.packageChanges.map(({ pointer }) => pointer)).toEqual(
+      [...first.packageChanges.map(({ pointer }) => pointer)].sort(),
+    );
+    expect(first.entryChanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'changed',
+        entryId: reviewTestIds.entryId,
+        fields: expect.arrayContaining([
+          expect.objectContaining({ pointer: '/content/content' }),
+        ]),
+      }),
+      expect.objectContaining({ kind: 'changed', moved: true }),
+    ]));
+    expect(first.assetChanges).toEqual([expect.objectContaining({
+      kind: 'changed',
+      assetId: reviewTestIds.assetId,
+      pathChange: {
+        before: 'assets/snow.webp',
+        after: 'assets/winter/snow.webp',
+      },
+      contentChange: {
+        before: `sha256:${'d'.repeat(64)}`,
+        after: `sha256:${secondAssetHash}`,
+      },
+      metadataChanges: [expect.objectContaining({ pointer: '/label' })],
+    })]);
+    expect(first.relationChanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'changed',
+        relation: 'dependency',
+        targetId: 'daoyuan.core',
+      }),
+      expect.objectContaining({
+        kind: 'added',
+        relation: 'dependency',
+        targetId: 'mod:example.extra',
+      }),
+      expect.objectContaining({
+        kind: 'added',
+        relation: 'conflict',
+        targetId: 'mod:example.blocked',
+      }),
+      expect.objectContaining({
+        kind: 'removed',
+        relation: 'conflict',
+        targetId: 'mod:example.old',
+      }),
+    ]));
+    expect(first.readmeChange?.parts.some(({ kind }) => kind === 'added')).toBe(true);
+    expect(first.styleChanges[0]?.parts.some(({ kind }) => kind === 'removed')).toBe(true);
+    expect(baseline).toEqual(beforeBaseline);
+    expect(current).toEqual(beforeCurrent);
+  });
+
+  it('does not mislabel index shifts caused by deletion as moves', () => {
+    const baseline = withReviewContent();
+    const current = withReviewContent({ includeSecondEntry: false });
+
+    const diff = createReviewDiff({ baseline, current });
+
+    expect(diff.entryChanges).toEqual([
+      expect.objectContaining({ kind: 'removed', entryId: secondEntryId }),
+    ]);
+  });
+
+  it('supports empty README and a move-only empty stylesheet without fake text parts', () => {
+    const base = withReviewContent({
+      readme: null,
+      style: '',
+      styleOrder: ['assets/theme.css'],
+    });
+    const secondStyle = 'assets/empty.css';
+    const baseline = submissionContentDataSchemaV1.parse({
+      ...base,
+      styles: { ...base.styles, [secondStyle]: '' },
+      ordering: { ...base.ordering, styleOrder: ['assets/theme.css', secondStyle] },
+    });
+    const current = submissionContentDataSchemaV1.parse({
+      ...baseline,
+      readme: '',
+      ordering: { ...baseline.ordering, styleOrder: [secondStyle, 'assets/theme.css'] },
+    });
+
+    const diff = createReviewDiff({ baseline, current });
+
+    expect(diff.readmeChange).toMatchObject({ kind: 'added', parts: [] });
+    expect(diff.styleChanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ moved: true, parts: [] }),
+    ]));
+  });
+
+  it('returns a zero summary for identical immutable versions', () => {
+    const submission = withReviewContent();
+    expect(createReviewDiff({ baseline: submission, current: submission }).summary).toEqual({
+      packageFieldChanges: 0,
+      relationChanges: 0,
+      entryChanges: 0,
+      assetChanges: 0,
+      textFileChanges: 0,
+    });
+  });
+
+  it('accepts an ownerless DLC in the shared queue detail model', () => {
+    const source = withReviewContent();
+    const content = submissionContentDataSchemaV1.parse({
+      ...source,
+      package: {
+        type: 'dlc',
+        id: 'dlc:daoyuan.snow',
+        name: 'daoyuan.snow',
+        version: '1.0.0',
+        displayName: 'Snow',
+      },
+    });
+    const lineage = {
+      submissionId: '01890d57-02d8-7cc1-98a1-123456789a01',
+      packageRecordId: reviewTestIds.packageRecordId,
+      workItemId: reviewTestIds.workItemId,
+      snapshotId: reviewTestIds.snapshotId,
+      snapshotHash: 'a'.repeat(64),
+      validationRunId: reviewTestIds.validationRunId,
+      rulesetVersion: 'workshop-v1',
+      rulesetManifestHash: 'b'.repeat(64),
+      reportHash: 'c'.repeat(64),
+      contentHash: 'd'.repeat(64),
+      packageId: content.package.id,
+      version: content.package.version,
+    };
+    const validationReport = {
+      schemaVersion: 1 as const,
+      data: {
+        validationRunId: lineage.validationRunId,
+        snapshotId: lineage.snapshotId,
+        draftId: reviewTestIds.draftId,
+        revision: 7,
+        sourceDraftHash: 'e'.repeat(64),
+        snapshotHash: lineage.snapshotHash,
+        catalogHash: 'f'.repeat(64),
+        rulesetVersion: lineage.rulesetVersion,
+        rulesetManifestHash: lineage.rulesetManifestHash,
+        status: 'completed' as const,
+        findings: [],
+        summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' as const },
+      },
+    };
+
+    const detail = reviewSubmissionDetailReadModelSchemaV1.parse({
+      submission: {
+        ...lineage,
+        packageType: 'dlc',
+        displayName: 'Snow',
+        ownerProfileId: null,
+        submittedAt: '2026-07-19T00:00:00.000Z',
+        advisoryClaim: null,
+      },
+      content: submissionContentCodec.encode(content),
+      validationReport,
+      decision: null,
+      diff: createReviewDiff({ baseline: null, current: content }),
+    });
+
+    expect(detail.submission.ownerProfileId).toBeNull();
+  });
+});

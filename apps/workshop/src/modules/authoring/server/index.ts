@@ -50,6 +50,14 @@ export {
   type WorkshopAuthoringService,
   type WorkshopIdGenerator,
 } from './service';
+export {
+  createDraftFromRejectedSubmission,
+  type CreatedRejectedRevisionDraft,
+  type CreateDraftFromRejectedSubmission,
+  type CreateDraftFromRejectedSubmissionRecord,
+  type CreateDraftFromRejectedSubmissionResult,
+  type RejectedRevisionFailureCode,
+} from './rejected-revision';
 
 const workshopAuthoringService = createWorkshopAuthoringService(
   createDrizzleAuthoringPersistence(),

@@ -1,0 +1,710 @@
+import { createHash } from 'node:crypto';
+
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
+import {
+  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  createBlankAuthoringDraft,
+  createDraftEntry,
+  projectRejectedSubmissionToAuthoringDraft,
+} from '@/modules/authoring/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  submissionContentEnvelopeSchemaV1,
+} from '@/modules/validation/domain';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+
+import { decodeAuthoringDraftFromStorage } from './draft-storage';
+import { createDraftFromRejectedSubmission } from './rejected-revision';
+
+const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789a02';
+const reviewerProfileId = '01890d57-02d8-7cc1-98a1-123456789a03';
+const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789a04';
+const sourceWorkItemId = '01890d57-02d8-7cc1-98a1-123456789a05';
+const sourceDraftId = '01890d57-02d8-7cc1-98a1-123456789a06';
+const snapshotId = '01890d57-02d8-7cc1-98a1-123456789a07';
+const validationRunId = '01890d57-02d8-7cc1-98a1-123456789a08';
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789a09';
+const decisionId = '01890d57-02d8-7cc1-98a1-123456789a10';
+const auditEventId = '01890d57-02d8-7cc1-98a1-123456789a11';
+const nextWorkItemId = '01890d57-02d8-7cc1-98a1-123456789a12';
+const nextDraftId = '01890d57-02d8-7cc1-98a1-123456789a13';
+const alternateWorkItemId = '01890d57-02d8-7cc1-98a1-123456789a14';
+const alternateDraftId = '01890d57-02d8-7cc1-98a1-123456789a15';
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a16';
+const privateAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a17';
+const inheritedAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a18';
+const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789a19';
+const sourceUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789a20';
+const baseReleaseId = '01890d57-02d8-7cc1-98a1-123456789a21';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
+const reviewerPublisherId = `pub_v1_${'c'.repeat(32)}`;
+const snapshotHash = 'b'.repeat(64);
+const rulesetManifestHash = 'c'.repeat(64);
+const reportHash = 'd'.repeat(64);
+const detailsHash = 'e'.repeat(64);
+const privateSha256 = 'f'.repeat(64);
+const inheritedSha256 = '1'.repeat(64);
+const privateBlobId = `sha256:${privateSha256}`;
+const inheritedBlobId = `sha256:${inheritedSha256}`;
+const privateByteLength = 4_096;
+
+const ownerActor: WorkshopActor = {
+  profileId: ownerProfileId,
+  publisherId,
+  status: 'active',
+  roles: [],
+};
+const foreignActor: WorkshopActor = {
+  profileId: otherProfileId,
+  publisherId: otherPublisherId,
+  status: 'active',
+  roles: ['admin'],
+};
+
+type SeedOptions = Readonly<{
+  packageType?: 'dlc' | 'mod';
+  decisionOutcome?: 'approved' | 'rejected';
+  workItemStatus?: 'awaiting_review' | 'rejected';
+  mutableDraftBytes?: number;
+  privateBlobBytes?: number;
+  privateBlobReservedBytes?: number;
+  privateObjectSha256?: string;
+}>;
+
+let testDatabase: WorkshopPGliteTestDatabase;
+
+function packageIdentity(packageType: 'dlc' | 'mod') {
+  if (packageType === 'dlc') {
+    return {
+      type: packageType,
+      id: 'dlc:daoyuan.snow',
+      name: 'daoyuan.snow',
+      version: '1.2.3',
+      displayName: 'Snow Workshop',
+    } as const;
+  }
+  return {
+    type: packageType,
+    id: `mod:${publisherId}.snow`,
+    name: `${publisherId}.snow`,
+    version: '1.2.3',
+    displayName: 'Snow Workshop',
+    publisherId,
+  } as const;
+}
+
+function createSubmissionEnvelope(packageType: 'dlc' | 'mod') {
+  const fixtureDraft = createDraftEntry(
+    createBlankAuthoringDraft('Snow Workshop'),
+    { type: 'worldbook', label: 'Snow' },
+    {
+      entryId: () => entryId,
+      regexId: () => '123e4567-e89b-42d3-a456-426614174000',
+      variantId: () => 'variant_01890d57-02d8-7cc1-98a1-123456789a22',
+    },
+  ).draft;
+  const fixtureEntry = fixtureDraft.entries[entryId];
+  if (!fixtureEntry) throw new Error('Validation fixture must contain one entry');
+  return submissionContentEnvelopeSchemaV1.parse({
+    schemaVersion: 1,
+    data: {
+      package: packageIdentity(packageType),
+      summary: 'A rejected package that is ready for revision.',
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: { 'mod:legacy.snow': '<2.0.0' },
+      entries: { [entryId]: fixtureEntry },
+      ordering: {
+        worldbookOrder: [entryId],
+        regexOrder: [],
+        styleOrder: ['assets/theme.css'],
+      },
+      readme: '# Snow\n\n![Portrait](./assets/portrait.webp)\n',
+      styles: {
+        'assets/theme.css': '.snow { background: url("./legacy.webp"); }',
+      },
+      assets: {
+        [privateAssetId]: {
+          label: 'Portrait',
+          path: 'assets/portrait.webp',
+          blobId: privateBlobId,
+          source: {
+            kind: 'draft_private',
+            environment: 'preview',
+            privateObjectId,
+            blobId: privateBlobId,
+            sha256: privateSha256,
+            mimeType: 'image/webp',
+            normalizerVersion: 'sharp-static-webp-v1',
+            width: 64,
+            height: 96,
+            byteLength: privateByteLength,
+          },
+        },
+        [inheritedAssetId]: {
+          label: 'Legacy',
+          path: 'assets/legacy.webp',
+          blobId: inheritedBlobId,
+          source: {
+            kind: 'inherited_release',
+            environment: 'preview',
+            releaseId: baseReleaseId,
+            assetId: inheritedAssetId,
+            blobId: inheritedBlobId,
+            sha256: inheritedSha256,
+            mimeType: 'image/webp',
+            normalizerVersion: 'sharp-static-webp-v1',
+            width: 128,
+            height: 128,
+            byteLength: 8_192,
+          },
+        },
+      },
+    },
+  });
+}
+
+function encodeEnvelope(envelope: unknown) {
+  const canonicalJson = requireCanonicalJson(envelope);
+  const bytes = Buffer.from(canonicalJson, 'utf8');
+  return {
+    contentHash: createHash('sha256').update(bytes).digest('hex'),
+    payloadBytes: bytes.byteLength,
+  };
+}
+
+async function seedRejectedSubmission(options: SeedOptions = {}) {
+  const packageType = options.packageType ?? 'mod';
+  const decisionOutcome = options.decisionOutcome ?? 'rejected';
+  const workItemStatus = options.workItemStatus ?? 'rejected';
+  const envelope = createSubmissionEnvelope(packageType);
+  const encoded = encodeEnvelope(envelope);
+  const packageId = packageIdentity(packageType).id;
+  const objectSha256 = options.privateObjectSha256 ?? privateSha256;
+  const decisionDetails = decisionOutcome === 'rejected'
+    ? {
+        schemaVersion: 1,
+        data: {
+          outcome: decisionOutcome,
+          reason: 'Clarify the package summary.',
+          feedback: [],
+        },
+      }
+    : { schemaVersion: 1, data: { outcome: decisionOutcome, note: null } };
+
+  // M10 only opens rejected lineage. The production base-release table arrives in M12;
+  // dropping the temporary closed-world check here proves this primitive already preserves
+  // inherited sources without creating private references or consuming private quota.
+  await testDatabase.database.exec(`
+    alter table workshop_package_version_workflows
+    drop constraint if exists workshop_package_version_workflows_release_lineage_closed;
+    set session_replication_role = replica;
+  `);
+  try {
+    await testDatabase.database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values
+        ($1, $2, $3, 'owner', 'Owner'),
+        ($4, $5, $6, 'other', 'Other'),
+        ($7, $8, $9, 'reviewer', 'Reviewer')
+    `, [
+      ownerProfileId,
+      `dsk_v1_${'a'.repeat(64)}`,
+      publisherId,
+      otherProfileId,
+      `dsk_v1_${'b'.repeat(64)}`,
+      otherPublisherId,
+      reviewerProfileId,
+      `dsk_v1_${'c'.repeat(64)}`,
+      reviewerPublisherId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_profile_usage (
+        profile_id, mutable_draft_bytes, private_blob_bytes, private_blob_reserved_bytes
+      ) values
+        ($1, $2, $3, $4), ($5, 0, 0, 0), ($6, 0, 0, 0)
+    `, [
+      ownerProfileId,
+      options.mutableDraftBytes ?? 0,
+      options.privateBlobBytes ?? 0,
+      options.privateBlobReservedBytes ?? 0,
+      otherProfileId,
+      reviewerProfileId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id
+      ) values (
+        $1, $2::workshop_package_type, 'snow',
+        case when $2 = 'mod' then $3::uuid else null end,
+        case when $2 = 'mod' then $4 else null end,
+        $3
+      )
+    `, [packageRecordId, packageType, ownerProfileId, publisherId]);
+    await testDatabase.database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, base_release_id, status,
+        created_by_profile_id, completed_at
+      ) values (
+        $1, $2, $3, $4::workshop_work_item_status, $5,
+        case when $4 = 'rejected' then statement_timestamp() else null end
+      )
+    `, [
+      sourceWorkItemId,
+      packageRecordId,
+      baseReleaseId,
+      workItemStatus,
+      ownerProfileId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_package_entry_identities (entry_id, package_record_id)
+      values ($1, $2)
+    `, [entryId.slice('entry_'.length), packageRecordId]);
+    await testDatabase.database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $3), ($2, $3)
+    `, [
+      privateAssetId.slice('asset_'.length),
+      inheritedAssetId.slice('asset_'.length),
+      packageRecordId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id, draft_id,
+        revision, snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_envelope, content_hash,
+        payload_bytes, version, submitted_by_profile_id
+      ) values (
+        $1, $2, $3, $4, $5, 7, $6, $7, $8, 'workshop-v1',
+        $9, $10, $11::jsonb, $12, $13, '1.2.3', $14
+      )
+    `, [
+      submissionId,
+      packageRecordId,
+      packageId,
+      sourceWorkItemId,
+      sourceDraftId,
+      snapshotId,
+      snapshotHash,
+      validationRunId,
+      rulesetManifestHash,
+      reportHash,
+      JSON.stringify(envelope),
+      encoded.contentHash,
+      encoded.payloadBytes,
+      ownerProfileId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_review_decisions (
+        decision_id, submission_id, package_record_id, work_item_id,
+        snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+        outcome, reviewer_profile_id, reviewer_effective_role,
+        details_envelope, details_hash, audit_event_id
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, 'workshop-v1', $8, $9,
+        $10, $11, '1.2.3', $12::workshop_review_decision_outcome,
+        $13, 'admin', $14::jsonb, $15, $16
+      )
+    `, [
+      decisionId,
+      submissionId,
+      packageRecordId,
+      sourceWorkItemId,
+      snapshotId,
+      snapshotHash,
+      validationRunId,
+      rulesetManifestHash,
+      reportHash,
+      encoded.contentHash,
+      packageId,
+      decisionOutcome,
+      reviewerProfileId,
+      JSON.stringify(decisionDetails),
+      detailsHash,
+      auditEventId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id,
+        package_record_id, environment, state, pathname, blob_url, blob_id,
+        sha256, mime_type, normalizer_version, width, height, byte_length,
+        etag, reference_count, mutable_reference_count, quota_released_at
+      ) values (
+        $1, $2, $3, $4, 'preview', 'active', $5,
+        'https://private.example/portrait.webp', $6, $7, 'image/webp',
+        'sharp-static-webp-v1', 64, 96, $8, 'portrait-etag', 1, 0,
+        statement_timestamp()
+      )
+    `, [
+      privateObjectId,
+      sourceUploadIntentId,
+      ownerProfileId,
+      packageRecordId,
+      `packages/${packageRecordId}/drafts/${sourceDraftId}/assets/${privateObjectId}/${objectSha256}.webp`,
+      `sha256:${objectSha256}`,
+      objectSha256,
+      privateByteLength,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_submission_private_image_references (
+        submission_id, snapshot_id, package_record_id, asset_id,
+        private_object_id, blob_id
+      ) values ($1, $2, $3, $4, $5, $6)
+    `, [
+      submissionId,
+      snapshotId,
+      packageRecordId,
+      privateAssetId.slice('asset_'.length),
+      privateObjectId,
+      privateBlobId,
+    ]);
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
+  }
+  return envelope;
+}
+
+function createRevision(
+  actor: WorkshopActor = ownerActor,
+  ids: Readonly<{ workItemId: string; draftId: string }> = {
+    workItemId: nextWorkItemId,
+    draftId: nextDraftId,
+  },
+  expectedSnapshotHash = snapshotHash,
+) {
+  return testDatabase.execute((database) => database.transaction((transaction) => (
+    createDraftFromRejectedSubmission(
+      transaction as WorkshopDatabaseTransaction,
+      {
+        actor,
+        submissionId,
+        expectedSnapshotHash,
+        workItemId: ids.workItemId,
+        draftId: ids.draftId,
+      },
+    )
+  )));
+}
+
+async function readCreationState() {
+  const result = await testDatabase.database.query<{
+    work_item_count: number;
+    draft_count: number;
+    draft_reference_count: number;
+    submission_reference_count: number;
+    object_reference_count: number;
+    object_mutable_reference_count: number;
+    quota_released_at: Date | null;
+    mutable_draft_bytes: bigint;
+    private_blob_bytes: bigint;
+    content_envelope: unknown | null;
+  }>(`
+    select
+      (select count(*)::int from workshop_package_version_workflows
+        where revised_from_submission_id = $1) as work_item_count,
+      (select count(*)::int from workshop_authoring_drafts as draft
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = draft.work_item_id
+        where workflow.revised_from_submission_id = $1) as draft_count,
+      (select count(*)::int from workshop_draft_private_image_references as reference
+        join workshop_authoring_drafts as draft on draft.draft_id = reference.draft_id
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = draft.work_item_id
+        where workflow.revised_from_submission_id = $1) as draft_reference_count,
+      (select count(*)::int from workshop_submission_private_image_references
+        where submission_id = $1) as submission_reference_count,
+      object.reference_count as object_reference_count,
+      object.mutable_reference_count as object_mutable_reference_count,
+      object.quota_released_at,
+      usage.mutable_draft_bytes,
+      usage.private_blob_bytes,
+      (select draft.content_envelope from workshop_authoring_drafts as draft
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = draft.work_item_id
+        where workflow.revised_from_submission_id = $1) as content_envelope
+    from workshop_private_image_objects as object
+    join workshop_profile_usage as usage on usage.profile_id = object.owner_profile_id
+    where object.private_object_id = $2
+  `, [submissionId, privateObjectId], { rowMode: 'object' });
+  const row = result.rows[0];
+  if (!row) throw new Error('Rejected revision state query returned no row');
+  return {
+    workItemCount: Number(row.work_item_count),
+    draftCount: Number(row.draft_count),
+    draftReferenceCount: Number(row.draft_reference_count),
+    submissionReferenceCount: Number(row.submission_reference_count),
+    objectReferenceCount: Number(row.object_reference_count),
+    objectMutableReferenceCount: Number(row.object_mutable_reference_count),
+    quotaReleasedAt: row.quota_released_at,
+    mutableDraftBytes: Number(row.mutable_draft_bytes),
+    privateBlobBytes: Number(row.private_blob_bytes),
+    contentEnvelope: row.content_envelope,
+  };
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('rejected submission authoring revision persistence', () => {
+  it('clones immutable content and lineage while restoring only private mutable refs', async () => {
+    const envelope = await seedRejectedSubmission();
+
+    const created = await createRevision();
+
+    expect(created).toMatchObject({
+      ok: true,
+      changed: true,
+      value: {
+        revisedFromSubmissionId: submissionId,
+        packageRecordId,
+        workItemId: nextWorkItemId,
+        draftId: nextDraftId,
+        revision: 0,
+        createdAt: expect.any(String),
+      },
+    });
+    const state = await readCreationState();
+    expect(decodeAuthoringDraftFromStorage(state.contentEnvelope).data).toEqual(
+      projectRejectedSubmissionToAuthoringDraft(envelope),
+    );
+    expect(state).toMatchObject({
+      workItemCount: 1,
+      draftCount: 1,
+      draftReferenceCount: 1,
+      submissionReferenceCount: 1,
+      objectReferenceCount: 2,
+      objectMutableReferenceCount: 1,
+      quotaReleasedAt: null,
+      privateBlobBytes: privateByteLength,
+    });
+    expect(state.mutableDraftBytes).toBeGreaterThan(0);
+    const lineage = await testDatabase.database.query<{
+      base_release_id: string;
+      revised_from_submission_id: string;
+      status: string;
+      revision: bigint;
+      inherited_refs: number;
+    }>(`
+      select workflow.base_release_id, workflow.revised_from_submission_id,
+        workflow.status, draft.revision,
+        (select count(*)::int from workshop_draft_private_image_references
+          where asset_id = $2) as inherited_refs
+      from workshop_package_version_workflows as workflow
+      join workshop_authoring_drafts as draft on draft.work_item_id = workflow.work_item_id
+      where workflow.work_item_id = $1
+    `, [nextWorkItemId, inheritedAssetId.slice('asset_'.length)], { rowMode: 'object' });
+    expect(lineage.rows[0]).toEqual({
+      base_release_id: baseReleaseId,
+      revised_from_submission_id: submissionId,
+      status: 'draft',
+      revision: 0,
+      inherited_refs: 0,
+    });
+  });
+
+  it('replays the one created revision without double charging refs or quotas', async () => {
+    await seedRejectedSubmission();
+    const first = await createRevision();
+    const replay = await createRevision(ownerActor, {
+      workItemId: alternateWorkItemId,
+      draftId: alternateDraftId,
+    });
+
+    expect(first.ok).toBe(true);
+    expect(replay).toMatchObject({
+      ok: true,
+      changed: false,
+      value: first.ok ? first.value : undefined,
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 1,
+      draftCount: 1,
+      draftReferenceCount: 1,
+      objectReferenceCount: 2,
+      objectMutableReferenceCount: 1,
+      privateBlobBytes: privateByteLength,
+    });
+  });
+
+  it('converges concurrent creation attempts on the package lock', async () => {
+    await seedRejectedSubmission();
+
+    const [first, second] = await Promise.all([
+      createRevision(),
+      createRevision(ownerActor, {
+        workItemId: alternateWorkItemId,
+        draftId: alternateDraftId,
+      }),
+    ]);
+
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(second.value).toEqual(first.value);
+    expect([first.changed, second.changed].sort()).toEqual([false, true]);
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 1,
+      draftCount: 1,
+      draftReferenceCount: 1,
+      objectReferenceCount: 2,
+      objectMutableReferenceCount: 1,
+    });
+  });
+
+  it('requires the active MOD owner even when a foreign actor is admin', async () => {
+    await seedRejectedSubmission();
+
+    await expect(createRevision(foreignActor)).resolves.toEqual({
+      ok: false,
+      code: 'REJECTED_REVISION_FORBIDDEN',
+    });
+    await expect(createRevision({ ...ownerActor, status: 'banned' })).resolves.toEqual({
+      ok: false,
+      code: 'REJECTED_REVISION_FORBIDDEN',
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 0,
+      draftCount: 0,
+      draftReferenceCount: 0,
+      objectReferenceCount: 1,
+      objectMutableReferenceCount: 0,
+      privateBlobBytes: 0,
+    });
+  });
+
+  it('allows only an active admin to create a DLC revision', async () => {
+    await seedRejectedSubmission({ packageType: 'dlc' });
+    const moderator: WorkshopActor = { ...ownerActor, roles: ['moderator'] };
+    const admin: WorkshopActor = { ...ownerActor, roles: ['admin'] };
+
+    await expect(createRevision(moderator)).resolves.toEqual({
+      ok: false,
+      code: 'REJECTED_REVISION_FORBIDDEN',
+    });
+    await expect(createRevision(admin)).resolves.toMatchObject({ ok: true });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 1,
+      draftCount: 1,
+      draftReferenceCount: 1,
+      privateBlobBytes: privateByteLength,
+      mutableDraftBytes: 0,
+    });
+  });
+
+  it('fails closed for stale snapshots and a non-rejected decision outcome', async () => {
+    await seedRejectedSubmission();
+    await expect(createRevision(ownerActor, undefined, '9'.repeat(64))).resolves.toEqual({
+      ok: false,
+      code: 'SUBMISSION_SNAPSHOT_CONFLICT',
+    });
+    expect(await readCreationState()).toMatchObject({ workItemCount: 0, draftCount: 0 });
+
+    await testDatabase.close();
+    testDatabase = await createWorkshopPGliteTestDatabase();
+    await seedRejectedSubmission({ decisionOutcome: 'approved' });
+    await expect(createRevision()).resolves.toEqual({
+      ok: false,
+      code: 'SUBMISSION_NOT_REJECTED',
+    });
+    expect(await readCreationState()).toMatchObject({ workItemCount: 0, draftCount: 0 });
+  });
+
+  it('rolls back cleanly when logical or private author quota is exhausted', async () => {
+    await seedRejectedSubmission({ mutableDraftBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES });
+    await expect(createRevision()).resolves.toEqual({
+      ok: false,
+      code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 0,
+      draftCount: 0,
+      draftReferenceCount: 0,
+      objectReferenceCount: 1,
+      objectMutableReferenceCount: 0,
+      privateBlobBytes: 0,
+      mutableDraftBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+    });
+
+    await testDatabase.close();
+    testDatabase = await createWorkshopPGliteTestDatabase();
+    await seedRejectedSubmission({
+      privateBlobBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+    });
+    await expect(createRevision()).resolves.toEqual({
+      ok: false,
+      code: 'PRIVATE_BLOB_QUOTA_EXCEEDED',
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 0,
+      draftCount: 0,
+      draftReferenceCount: 0,
+      objectReferenceCount: 1,
+      objectMutableReferenceCount: 0,
+      privateBlobBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+      mutableDraftBytes: 0,
+    });
+  });
+
+  it('contains a downstream database failure in its savepoint and rolls back every write', async () => {
+    await seedRejectedSubmission();
+    await testDatabase.database.exec(`
+      create function workshop_test_reject_revision_reference()
+      returns trigger language plpgsql as $$
+      begin
+        raise exception 'injected rejected revision failure';
+      end;
+      $$;
+      create trigger workshop_test_reject_revision_reference
+      before insert on workshop_draft_private_image_references
+      for each row execute function workshop_test_reject_revision_reference();
+    `);
+
+    await expect(createRevision()).resolves.toEqual({
+      ok: false,
+      code: 'REJECTED_REVISION_INFRASTRUCTURE_FAILED',
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 0,
+      draftCount: 0,
+      draftReferenceCount: 0,
+      submissionReferenceCount: 1,
+      objectReferenceCount: 1,
+      objectMutableReferenceCount: 0,
+      quotaReleasedAt: expect.any(Date),
+      privateBlobBytes: 0,
+      mutableDraftBytes: 0,
+    });
+  });
+
+  it('rejects poisoned immutable object evidence without creating a mutable ref', async () => {
+    await seedRejectedSubmission({ privateObjectSha256: '2'.repeat(64) });
+
+    await expect(createRevision()).resolves.toEqual({
+      ok: false,
+      code: 'SUBMISSION_DATA_INVALID',
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 0,
+      draftCount: 0,
+      draftReferenceCount: 0,
+      objectReferenceCount: 1,
+      objectMutableReferenceCount: 0,
+    });
+  });
+});
