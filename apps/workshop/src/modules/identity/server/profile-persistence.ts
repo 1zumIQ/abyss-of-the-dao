@@ -1,0 +1,66 @@
+import 'server-only';
+
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { AuthIdentitySnapshot } from '@daoyuan/auth/contracts';
+
+import type { DerivedDiscordSubjectKeyCandidate } from './identifiers';
+
+export type WorkshopProfileResolution = Readonly<{
+  actor: WorkshopActor;
+  created: boolean;
+  lookupKeyRotated: boolean;
+}>;
+
+export type WorkshopProfileLookup = Readonly<{
+  candidates: readonly DerivedDiscordSubjectKeyCandidate[];
+  identitySnapshot: AuthIdentitySnapshot;
+  observedAt: Date;
+}>;
+
+export type WorkshopProfileCreation = Readonly<{
+  profileId: string;
+  publisherId: string;
+}>;
+
+export type WorkshopProfileMutationInput = WorkshopProfileLookup & WorkshopProfileCreation;
+
+export type WorkshopMutationDecision<Result> =
+  | Readonly<{ status: 'commit'; value: Result }>
+  | Readonly<{ status: 'rollback'; error: unknown }>;
+
+export function commitWorkshopProfileMutation<Result>(
+  value: Result,
+): WorkshopMutationDecision<Result> {
+  return Object.freeze({ status: 'commit', value });
+}
+
+export function rollbackWorkshopProfileMutation(
+  error: unknown,
+): WorkshopMutationDecision<never> {
+  return Object.freeze({ status: 'rollback', error });
+}
+
+export type WorkshopProfileMutation<Transaction, Result> = (
+  actor: WorkshopActor,
+  transaction: Transaction,
+) => Promise<WorkshopMutationDecision<Result>>;
+
+/**
+ * Owns the transaction that resolves a Discord subject to its Workshop profile.
+ * The mutation callback is deliberately transaction-scoped so first-write profile
+ * creation, usage creation and the caller's persistent mutation commit atomically.
+ * Callers must explicitly return commit or rollback, preventing failure-as-data
+ * results from accidentally committing the identity rows.
+ */
+export type WorkshopProfilePersistence<Transaction> = Readonly<{
+  findProfile: (
+    lookup: WorkshopProfileLookup,
+  ) => Promise<WorkshopProfileResolution | null>;
+  withMutationProfile: <Result>(
+    input: WorkshopProfileMutationInput,
+    mutation: WorkshopProfileMutation<Transaction, Result>,
+  ) => Promise<Readonly<{
+    resolution: WorkshopProfileResolution;
+    result: Result;
+  }>>;
+}>;

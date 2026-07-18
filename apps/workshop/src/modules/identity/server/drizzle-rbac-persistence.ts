@@ -1,0 +1,340 @@
+import 'server-only';
+
+import {
+  requireWorkshopCapability,
+  workshopSecurityAuditCodec,
+  WorkshopIdentityError,
+  type WorkshopActor,
+  type WorkshopSecurityAuditData,
+} from '@/modules/identity/domain';
+import {
+  workshopPublisherProfiles,
+  workshopRoleGrants,
+  workshopSecurityAuditEvents,
+} from '@/platform/database/schema';
+import {
+  withWorkshopDb,
+  type WorkshopDatabase,
+  type WorkshopDatabaseExecutor,
+} from '@/platform/database/server';
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+
+import type {
+  WorkshopBootstrapAdminRecord,
+  WorkshopGrantRoleRecord,
+  WorkshopRbacFailure,
+  WorkshopRbacFailureCode,
+  WorkshopRbacPersistence,
+  WorkshopRevokeRoleRecord,
+  WorkshopStatusMutationRecord,
+} from './rbac-persistence';
+
+type WorkshopTransaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
+
+const failure = (code: WorkshopRbacFailureCode): WorkshopRbacFailure => ({
+  ok: false,
+  code,
+});
+
+async function lockAdminMutationContext(
+  transaction: WorkshopTransaction,
+  actorProfileId: string,
+  targetPublisherId: string,
+) {
+  const profiles = await transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      publisherId: workshopPublisherProfiles.publisherId,
+      status: workshopPublisherProfiles.status,
+    })
+    .from(workshopPublisherProfiles)
+    .where(or(
+      eq(workshopPublisherProfiles.profileId, actorProfileId),
+      eq(workshopPublisherProfiles.publisherId, targetPublisherId),
+    ))
+    .orderBy(asc(workshopPublisherProfiles.profileId))
+    .for('update');
+
+  const actorProfile = profiles.find((profile) => profile.profileId === actorProfileId);
+  if (!actorProfile) return failure('FORBIDDEN');
+
+  const activeRoleRows = await transaction
+    .select({ role: workshopRoleGrants.role })
+    .from(workshopRoleGrants)
+    .where(and(
+      eq(workshopRoleGrants.profileId, actorProfileId),
+      isNull(workshopRoleGrants.revokedAt),
+    ))
+    .orderBy(asc(workshopRoleGrants.role))
+    .for('update');
+  const actor: WorkshopActor = {
+    ...actorProfile,
+    roles: activeRoleRows.map(({ role }) => role),
+  };
+
+  try {
+    requireWorkshopCapability(actor, 'manage_roles');
+  } catch (error) {
+    if (error instanceof WorkshopIdentityError && error.code === 'PROFILE_BANNED') {
+      return failure('PROFILE_BANNED');
+    }
+    if (error instanceof WorkshopIdentityError && error.code === 'FORBIDDEN') {
+      return failure('FORBIDDEN');
+    }
+    throw error;
+  }
+
+  const targetProfile = profiles.find(
+    (profile) => profile.publisherId === targetPublisherId,
+  );
+  if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
+  return { ok: true as const, actor, targetProfile };
+}
+
+async function insertSecurityAudit(
+  transaction: WorkshopTransaction,
+  input: Readonly<{
+    eventId: string;
+    actorProfileId: string | null;
+    occurredAt: Date;
+    data: WorkshopSecurityAuditData;
+  }>,
+): Promise<void> {
+  await transaction.insert(workshopSecurityAuditEvents).values({
+    eventId: input.eventId,
+    eventType: `workshop.${input.data.action}`,
+    actorProfileId: input.actorProfileId,
+    subjectProfileId: input.data.subjectProfileId,
+    detailsEnvelope: workshopSecurityAuditCodec.encode(input.data),
+    occurredAt: input.occurredAt,
+  });
+}
+
+export function createDrizzleWorkshopRbacPersistence(
+  execute: WorkshopDatabaseExecutor = withWorkshopDb,
+): WorkshopRbacPersistence {
+  return Object.freeze({
+    async grantRole(record: WorkshopGrantRoleRecord) {
+      return execute((database) => database.transaction(async (transaction) => {
+        const context = await lockAdminMutationContext(
+          transaction,
+          record.actorProfileId,
+          record.targetPublisherId,
+        );
+        if (!context.ok) return context;
+
+        const [existingGrant] = await transaction
+          .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+          .from(workshopRoleGrants)
+          .where(and(
+            eq(workshopRoleGrants.profileId, context.targetProfile.profileId),
+            eq(workshopRoleGrants.role, record.role),
+            isNull(workshopRoleGrants.revokedAt),
+          ))
+          .for('update');
+        if (existingGrant) {
+          return {
+            ok: true as const,
+            value: {
+              targetProfileId: context.targetProfile.profileId,
+              role: record.role,
+              roleGrantId: existingGrant.roleGrantId,
+              changed: false,
+            },
+          };
+        }
+
+        await transaction.insert(workshopRoleGrants).values({
+          roleGrantId: record.roleGrantId,
+          profileId: context.targetProfile.profileId,
+          role: record.role,
+          grantSource: 'admin',
+          grantedAt: record.occurredAt,
+          grantedByProfileId: context.actor.profileId,
+        });
+        await insertSecurityAudit(transaction, {
+          eventId: record.auditEventId,
+          actorProfileId: context.actor.profileId,
+          occurredAt: record.occurredAt,
+          data: {
+            action: 'role_granted',
+            role: record.role,
+            roleGrantId: record.roleGrantId,
+            subjectProfileId: context.targetProfile.profileId,
+          },
+        });
+
+        return {
+          ok: true as const,
+          value: {
+            targetProfileId: context.targetProfile.profileId,
+            role: record.role,
+            roleGrantId: record.roleGrantId,
+            changed: true,
+          },
+        };
+      }));
+    },
+
+    async revokeRole(record: WorkshopRevokeRoleRecord) {
+      return execute((database) => database.transaction(async (transaction) => {
+        const context = await lockAdminMutationContext(
+          transaction,
+          record.actorProfileId,
+          record.targetPublisherId,
+        );
+        if (!context.ok) return context;
+
+        const [activeGrant] = await transaction
+          .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+          .from(workshopRoleGrants)
+          .where(and(
+            eq(workshopRoleGrants.profileId, context.targetProfile.profileId),
+            eq(workshopRoleGrants.role, record.role),
+            isNull(workshopRoleGrants.revokedAt),
+          ))
+          .for('update');
+        if (!activeGrant) {
+          return {
+            ok: true as const,
+            value: {
+              targetProfileId: context.targetProfile.profileId,
+              role: record.role,
+              roleGrantId: null,
+              changed: false,
+            },
+          };
+        }
+
+        await transaction.update(workshopRoleGrants).set({
+          revokedAt: record.occurredAt,
+          revokedByProfileId: context.actor.profileId,
+        }).where(eq(workshopRoleGrants.roleGrantId, activeGrant.roleGrantId));
+        await insertSecurityAudit(transaction, {
+          eventId: record.auditEventId,
+          actorProfileId: context.actor.profileId,
+          occurredAt: record.occurredAt,
+          data: {
+            action: 'role_revoked',
+            role: record.role,
+            roleGrantId: activeGrant.roleGrantId,
+            subjectProfileId: context.targetProfile.profileId,
+          },
+        });
+
+        return {
+          ok: true as const,
+          value: {
+            targetProfileId: context.targetProfile.profileId,
+            role: record.role,
+            roleGrantId: activeGrant.roleGrantId,
+            changed: true,
+          },
+        };
+      }));
+    },
+
+    async setProfileStatus(record: WorkshopStatusMutationRecord) {
+      return execute((database) => database.transaction(async (transaction) => {
+        const context = await lockAdminMutationContext(
+          transaction,
+          record.actorProfileId,
+          record.targetPublisherId,
+        );
+        if (!context.ok) return context;
+        if (context.targetProfile.status === record.status) {
+          return {
+            ok: true as const,
+            value: {
+              targetProfileId: context.targetProfile.profileId,
+              status: record.status,
+              changed: false,
+            },
+          };
+        }
+
+        await transaction.update(workshopPublisherProfiles).set({
+          status: record.status,
+          updatedAt: record.occurredAt,
+        }).where(eq(
+          workshopPublisherProfiles.profileId,
+          context.targetProfile.profileId,
+        ));
+        await insertSecurityAudit(transaction, {
+          eventId: record.auditEventId,
+          actorProfileId: context.actor.profileId,
+          occurredAt: record.occurredAt,
+          data: {
+            action: 'profile_status_changed',
+            previousStatus: context.targetProfile.status,
+            nextStatus: record.status,
+            subjectProfileId: context.targetProfile.profileId,
+          },
+        });
+
+        return {
+          ok: true as const,
+          value: {
+            targetProfileId: context.targetProfile.profileId,
+            status: record.status,
+            changed: true,
+          },
+        };
+      }));
+    },
+
+    async bootstrapAdmin(record: WorkshopBootstrapAdminRecord) {
+      return execute((database) => database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(
+          'LOCK TABLE "public"."workshop_role_grants" IN SHARE ROW EXCLUSIVE MODE',
+        ));
+
+        const [historicalAdminGrant] = await transaction
+          .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+          .from(workshopRoleGrants)
+          .where(eq(workshopRoleGrants.role, 'admin'))
+          .limit(1);
+        if (historicalAdminGrant) return failure('BOOTSTRAP_ALREADY_COMPLETED');
+
+        const [targetProfile] = await transaction
+          .select({
+            profileId: workshopPublisherProfiles.profileId,
+            status: workshopPublisherProfiles.status,
+          })
+          .from(workshopPublisherProfiles)
+          .where(eq(workshopPublisherProfiles.publisherId, record.targetPublisherId))
+          .for('update');
+        if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
+        if (targetProfile.status !== 'active') return failure('PROFILE_BANNED');
+
+        await transaction.insert(workshopRoleGrants).values({
+          roleGrantId: record.roleGrantId,
+          profileId: targetProfile.profileId,
+          role: 'admin',
+          grantSource: 'bootstrap',
+          grantedAt: record.occurredAt,
+          grantedByProfileId: null,
+        });
+        await insertSecurityAudit(transaction, {
+          eventId: record.auditEventId,
+          actorProfileId: null,
+          occurredAt: record.occurredAt,
+          data: {
+            action: 'bootstrap_admin',
+            role: 'admin',
+            roleGrantId: record.roleGrantId,
+            subjectProfileId: targetProfile.profileId,
+          },
+        });
+
+        return {
+          ok: true as const,
+          value: {
+            targetProfileId: targetProfile.profileId,
+            roleGrantId: record.roleGrantId,
+          },
+        };
+      }));
+    },
+  });
+}

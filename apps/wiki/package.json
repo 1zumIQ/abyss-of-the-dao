@@ -27,6 +27,7 @@
     "#test/global-css": "./src/shared/testing/global-css.ts"
   },
   "dependencies": {
+    "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/schema": "workspace:*",

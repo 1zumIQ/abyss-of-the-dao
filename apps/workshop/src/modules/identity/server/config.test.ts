@@ -1,0 +1,169 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  parseWorkshopIdentityKeyConfigSchema,
+  readWorkshopIdentityKeyConfig,
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+  WorkshopIdentityKeyConfigurationError,
+} from './config';
+
+const activeSecret = Buffer.alloc(32, 1).toString('base64');
+const retainedSecret = Buffer.alloc(32, 2).toString('base64');
+const publisherSecret = Buffer.alloc(32, 3).toString('base64');
+
+function validEnvironment(
+  overrides: Readonly<Record<string, string | undefined>> = {},
+): Readonly<Record<string, string | undefined>> {
+  return {
+    [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        active: { keyVersion: 2, key: activeSecret },
+        retained: [{ keyVersion: 1, key: retainedSecret }],
+      },
+    }),
+    [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+      schemaVersion: 1,
+      data: { keyVersion: 3, key: publisherSecret },
+    }),
+    ...overrides,
+  };
+}
+
+describe('Workshop identity key config', () => {
+  it('decodes independent versioned HMAC config without retaining serialized secrets', () => {
+    const config = readWorkshopIdentityKeyConfig(validEnvironment());
+
+    expect(config.discordSubjectLookup.active).toMatchObject({ keyVersion: 2 });
+    expect(config.discordSubjectLookup.retained).toHaveLength(1);
+    expect(config.publisher).toMatchObject({ keyVersion: 3 });
+    expect(config.discordSubjectLookup.active.secretKey.type).toBe('secret');
+    expect(config.discordSubjectLookup.active.secretKey.symmetricKeySize).toBe(32);
+    expect(config.publisher.secretKey.symmetricKeySize).toBe(32);
+    expect(config).not.toHaveProperty('sessionSecret');
+  });
+
+  it('fails closed for future schema versions and reports only variable names', () => {
+    const secretMarker = 'future-secret-must-not-leak';
+    const environment = validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+        schemaVersion: 2,
+        data: {
+          active: { keyVersion: 2, key: activeSecret },
+          retained: [],
+          secretMarker,
+        },
+      }),
+    });
+
+    expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
+      config: null,
+      invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring],
+    });
+
+    try {
+      readWorkshopIdentityKeyConfig(environment);
+      throw new Error('Expected Workshop identity config to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(WorkshopIdentityKeyConfigurationError);
+      expect(String(error)).not.toContain(secretMarker);
+      expect(error).toMatchObject({
+        code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
+        invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring],
+      });
+    }
+  });
+
+  it.each([
+    Buffer.alloc(31).toString('base64'),
+    Buffer.alloc(33).toString('base64'),
+    `${Buffer.alloc(32).toString('base64')} `,
+    Buffer.alloc(32).toString('base64').replace(/=+$/u, ''),
+  ])('rejects a non-canonical 32-byte secret', (invalidSecret) => {
+    const environment = validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+        schemaVersion: 1,
+        data: { keyVersion: 3, key: invalidSecret },
+      }),
+    });
+
+    expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
+      config: null,
+      invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey],
+    });
+  });
+
+  it('rejects duplicate active and retained lookup key versions', () => {
+    const environment = validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          active: { keyVersion: 2, key: activeSecret },
+          retained: [{ keyVersion: 2, key: retainedSecret }],
+        },
+      }),
+    });
+
+    expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
+      config: null,
+      invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring],
+    });
+  });
+
+  it('rejects lookup rotation entries that reuse key material', () => {
+    const environment = validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          active: { keyVersion: 2, key: activeSecret },
+          retained: [{ keyVersion: 1, key: activeSecret }],
+        },
+      }),
+    });
+
+    expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
+      config: null,
+      invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring],
+    });
+  });
+
+  it('rejects retained key versions that are not strictly descending', () => {
+    const environment = validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          active: { keyVersion: 4, key: activeSecret },
+          retained: [
+            { keyVersion: 1, key: retainedSecret },
+            { keyVersion: 2, key: Buffer.alloc(32, 5).toString('base64') },
+          ],
+        },
+      }),
+    });
+
+    expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
+      config: null,
+      invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring],
+    });
+  });
+
+  it.each([activeSecret, retainedSecret])(
+    'rejects publisher key material reused by the Discord subject keyring',
+    (reusedSecret) => {
+      const environment = validEnvironment({
+        [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+          schemaVersion: 1,
+          data: { keyVersion: 3, key: reusedSecret },
+        }),
+      });
+
+      expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
+        config: null,
+        invalidVariables: [
+          WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring,
+          WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey,
+        ],
+      });
+    },
+  );
+});

@@ -1,0 +1,161 @@
+import type { WorkshopActor } from '@/modules/identity/domain';
+import { describe, expect, it, jest } from '@jest/globals';
+
+import {
+  readWorkshopIdentityKeyConfig,
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from './config';
+import type {
+  WorkshopMutationDecision,
+  WorkshopProfileLookup,
+  WorkshopProfileMutationInput,
+  WorkshopProfilePersistence,
+} from './profile-persistence';
+import { commitWorkshopProfileMutation } from './profile-persistence';
+import { createWorkshopIdentityService } from './profile-service';
+
+const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const observedAt = new Date('2026-07-18T08:00:00.000Z');
+const transaction = Object.freeze({ transaction: true });
+const session = {
+  principal: { provider: 'discord' as const, subject: '123456789012345678' },
+  identitySnapshot: {
+    username: 'snow',
+    displayName: 'Snow',
+    avatarHash: 'a_abcdef123456',
+  },
+};
+const actor: WorkshopActor = {
+  profileId,
+  publisherId,
+  status: 'active',
+  roles: [],
+};
+
+function unwrapDecision<Result>(decision: WorkshopMutationDecision<Result>): Result {
+  if (decision.status === 'rollback') throw decision.error;
+  return decision.value;
+}
+
+const config = readWorkshopIdentityKeyConfig({
+  [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+    schemaVersion: 1,
+    data: {
+      active: { keyVersion: 2, key: Buffer.alloc(32, 1).toString('base64') },
+      retained: [{ keyVersion: 1, key: Buffer.alloc(32, 2).toString('base64') }],
+    },
+  }),
+  [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+    schemaVersion: 1,
+    data: { keyVersion: 3, key: Buffer.alloc(32, 3).toString('base64') },
+  }),
+});
+
+describe('Workshop identity service', () => {
+  it('uses lookup-only persistence for reads and does not create a missing profile', async () => {
+    let capturedLookup: WorkshopProfileLookup | undefined;
+    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+      async findProfile(lookup) {
+        capturedLookup = lookup;
+        return null;
+      },
+      async withMutationProfile() {
+        throw new Error('Mutation persistence must not be called');
+      },
+    };
+    const service = createWorkshopIdentityService(
+      persistence,
+      () => profileId,
+      () => observedAt,
+    );
+
+    await expect(service.readActor(session, config)).resolves.toBeNull();
+    expect(capturedLookup).toMatchObject({
+      identitySnapshot: session.identitySnapshot,
+      observedAt,
+      candidates: [
+        { keyVersion: 2, isActive: true },
+        { keyVersion: 1, isActive: false },
+      ],
+    });
+  });
+
+  it('runs a persistent mutation with the resolved current actor and transaction', async () => {
+    let capturedInput: WorkshopProfileMutationInput | undefined;
+    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+      async findProfile() {
+        throw new Error('Read persistence must not be called');
+      },
+      async withMutationProfile(input, mutation) {
+        capturedInput = input;
+        return {
+          resolution: { actor, created: true, lookupKeyRotated: false },
+          result: unwrapDecision(await mutation(actor, transaction)),
+        };
+      },
+    };
+    const service = createWorkshopIdentityService(
+      persistence,
+      () => profileId,
+      () => observedAt,
+    );
+
+    const outcome = await service.withMutationActor(
+      session,
+      config,
+      async (resolvedActor, resolvedTransaction) => commitWorkshopProfileMutation({
+        profileId: resolvedActor.profileId,
+        sameTransaction: resolvedTransaction === transaction,
+      }),
+    );
+
+    expect(capturedInput).toMatchObject({
+      profileId,
+      publisherId: 'pub_v3_63946616ac52ea881682e0572e8d0745',
+      identitySnapshot: session.identitySnapshot,
+      observedAt,
+    });
+    expect(outcome).toEqual({
+      actor,
+      created: true,
+      lookupKeyRotated: false,
+      result: { profileId, sameTransaction: true },
+    });
+  });
+
+  it('preserves a banned actor for reads but denies its mutation callback', async () => {
+    const bannedActor: WorkshopActor = {
+      ...actor,
+      status: 'banned',
+      roles: ['admin'],
+    };
+    const downstreamMutation = jest.fn(async () => (
+      commitWorkshopProfileMutation('should-not-run')
+    ));
+    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+      async findProfile() {
+        return { actor: bannedActor, created: false, lookupKeyRotated: false };
+      },
+      async withMutationProfile(_input, mutation) {
+        return {
+          resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
+          result: unwrapDecision(await mutation(bannedActor, transaction)),
+        };
+      },
+    };
+    const service = createWorkshopIdentityService(
+      persistence,
+      () => profileId,
+      () => observedAt,
+    );
+
+    await expect(service.readActor(session, config)).resolves.toEqual(bannedActor);
+    await expect(service.withMutationActor(
+      session,
+      config,
+      downstreamMutation,
+    )).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    expect(downstreamMutation).not.toHaveBeenCalled();
+  });
+});

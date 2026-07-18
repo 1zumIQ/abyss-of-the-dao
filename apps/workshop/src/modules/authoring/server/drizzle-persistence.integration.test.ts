@@ -1,24 +1,12 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { WorkshopAuthoringError } from '@/modules/authoring/domain';
-import * as schema from '@/platform/database/schema';
-import type {
-  WorkshopDatabase,
-  WorkshopDatabaseExecutor,
-} from '@/platform/database/server';
-import { PGlite } from '@electric-sql/pglite';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { drizzle } from 'drizzle-orm/pglite';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 import { createWorkshopAuthoringService } from './service';
-
-const workshopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
-const migrationDirectory = resolve(workshopRoot, 'drizzle');
-const migrationName = readdirSync(migrationDirectory).find((name) => name.endsWith('.sql'))!;
-const migrationSql = readFileSync(resolve(migrationDirectory, migrationName), 'utf8');
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -38,12 +26,13 @@ const draft = {
   assets: {},
 };
 
-let database: PGlite;
+let testDatabase: WorkshopPGliteTestDatabase;
+let database: WorkshopPGliteTestDatabase['database'];
 let service: ReturnType<typeof createWorkshopAuthoringService>;
 
-beforeAll(async () => {
-  database = new PGlite();
-  await database.exec(migrationSql);
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  database = testDatabase.database;
   await database.exec(`
     insert into workshop_publisher_profiles (
       profile_id, discord_subject_key, publisher_id,
@@ -53,31 +42,31 @@ beforeAll(async () => {
     );
     insert into workshop_profile_usage (profile_id) values ('${profileId}');
   `);
-  const pgliteDatabase = drizzle(database, { schema });
-  const execute: WorkshopDatabaseExecutor = async (operation) => operation(
-    pgliteDatabase as unknown as WorkshopDatabase,
-  );
   const generatedIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   service = createWorkshopAuthoringService(
-    createDrizzleAuthoringPersistence(execute),
+    createDrizzleAuthoringPersistence(testDatabase.execute),
     () => generatedIds.next().value!,
   );
 });
 
-afterAll(async () => {
-  await database.close();
+afterEach(async () => {
+  await testDatabase.close();
 });
+
+async function createInitialDraft() {
+  return service.createPackageDraft({
+    type: 'mod',
+    slug: 'snow',
+    ownerProfileId: profileId,
+    publisherId,
+    createdByProfileId: profileId,
+    draft,
+  });
+}
 
 describe('Drizzle Workshop authoring persistence', () => {
   it('creates package, workflow, draft and quota usage atomically', async () => {
-    await expect(service.createPackageDraft({
-      type: 'mod',
-      slug: 'snow',
-      ownerProfileId: profileId,
-      publisherId,
-      createdByProfileId: profileId,
-      draft,
-    })).resolves.toEqual({
+    await expect(createInitialDraft()).resolves.toEqual({
       packageRecordId,
       packageId: `mod:${publisherId}.snow`,
       workItemId,
@@ -93,6 +82,7 @@ describe('Drizzle Workshop authoring persistence', () => {
   });
 
   it('updates content and quota with one revision CAS', async () => {
+    await createInitialDraft();
     const saved = await service.saveDraft({
       draftId,
       expectedRevision: 0,
@@ -112,6 +102,13 @@ describe('Drizzle Workshop authoring persistence', () => {
   });
 
   it('rolls back an over-quota save without advancing revision', async () => {
+    await createInitialDraft();
+    await service.saveDraft({
+      draftId,
+      expectedRevision: 0,
+      updatedByProfileId: profileId,
+      draft: { ...draft, summary: 'Updated' },
+    });
     await expect(service.saveDraft({
       draftId,
       expectedRevision: 1,

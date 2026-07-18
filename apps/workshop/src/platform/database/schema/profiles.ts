@@ -98,9 +98,16 @@ export const workshopRoleGrants = pgTable('workshop_role_grants', {
     'workshop_role_grants_revocation_pair',
     sql`(${table.revokedAt} is null) = (${table.revokedByProfileId} is null)`,
   ),
+  check(
+    'workshop_role_grants_revoked_after_granted',
+    sql`${table.revokedAt} is null or ${table.revokedAt} >= ${table.grantedAt}`,
+  ),
   uniqueIndex('workshop_role_grants_active_profile_role_unique')
     .on(table.profileId, table.role)
     .where(sql`${table.revokedAt} is null`),
+  uniqueIndex('workshop_role_grants_bootstrap_once_unique')
+    .on(table.grantSource)
+    .where(sql`${table.grantSource} = 'bootstrap'`),
   index('workshop_role_grants_active_role_idx')
     .on(table.role, table.profileId)
     .where(sql`${table.revokedAt} is null`),

@@ -15,3 +15,8 @@ export {
   type WorkshopDatabaseEnvironment,
   type WorkshopRuntimeDatabaseConfig,
 } from './runtime-config';
+export {
+  findPostgresError,
+  type PostgresErrorDetails,
+  type PostgresErrorMatch,
+} from './postgres-errors';

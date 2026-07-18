@@ -1,0 +1,58 @@
+import { publisherIdSchema } from '@/modules/content/domain';
+import { z } from 'zod';
+
+export const workshopProfileIdSchema = z.uuidv7();
+export const workshopRoleGrantIdSchema = z.uuidv7();
+export const workshopSecurityAuditEventIdSchema = z.uuidv7();
+export const workshopProfileStatusSchema = z.enum(['active', 'banned']);
+export const workshopRoleSchema = z.enum(['moderator', 'admin']);
+
+const uniqueRolesSchema = z.array(workshopRoleSchema).max(2).superRefine((roles, context) => {
+  if (new Set(roles).size !== roles.length) {
+    context.addIssue({ code: 'custom', message: 'Workshop roles must be unique' });
+  }
+});
+
+export const workshopActorSchema = z.strictObject({
+  profileId: workshopProfileIdSchema,
+  publisherId: publisherIdSchema,
+  status: workshopProfileStatusSchema,
+  roles: uniqueRolesSchema,
+});
+
+export const workshopCapabilitySchema = z.enum([
+  'create_mod',
+  'edit_owned_mod',
+  'submit_owned_mod',
+  'review_mod',
+  'moderate_packages',
+  'manage_dlc',
+  'manage_roles',
+]);
+
+export const workshopIdentityErrorCodeSchema = z.enum([
+  'AUTHENTICATION_REQUIRED',
+  'PROFILE_BANNED',
+  'FORBIDDEN',
+  'IDENTITY_CONFLICT',
+  'PUBLISHER_ID_COLLISION',
+  'PROFILE_USAGE_MISSING',
+  'TARGET_PROFILE_NOT_FOUND',
+  'BOOTSTRAP_ALREADY_COMPLETED',
+]);
+
+export type WorkshopProfileStatus = z.infer<typeof workshopProfileStatusSchema>;
+export type WorkshopRole = z.infer<typeof workshopRoleSchema>;
+export type WorkshopActor = z.infer<typeof workshopActorSchema>;
+export type WorkshopCapability = z.infer<typeof workshopCapabilitySchema>;
+export type WorkshopIdentityErrorCode = z.infer<typeof workshopIdentityErrorCodeSchema>;
+
+export class WorkshopIdentityError extends Error {
+  constructor(
+    readonly code: WorkshopIdentityErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WorkshopIdentityError';
+  }
+}

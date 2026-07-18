@@ -18,35 +18,17 @@ import {
   workshopProfileUsage,
 } from '@/platform/database/schema';
 import {
+  findPostgresError,
   withWorkshopDb,
   type WorkshopDatabaseExecutor,
 } from '@/platform/database/server';
 import { and, eq, isNull } from 'drizzle-orm';
 
-type PgError = Readonly<{
-  code?: unknown;
-  constraint?: unknown;
-}>;
-
-function isSlugConflict(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 4; depth += 1) {
-    if (typeof current !== 'object' || current === null) return false;
-    const candidate = current as PgError & { cause?: unknown };
-    if (
-      candidate.code === '23505'
-      && [
-        'workshop_packages_package_id_unique',
-        'workshop_packages_mod_owner_slug_unique',
-        'workshop_packages_dlc_slug_unique',
-      ].includes(String(candidate.constraint))
-    ) {
-      return true;
-    }
-    current = candidate.cause;
-  }
-  return false;
-}
+const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
+  'workshop_packages_package_id_unique',
+  'workshop_packages_mod_owner_slug_unique',
+  'workshop_packages_dlc_slug_unique',
+]);
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
@@ -119,7 +101,12 @@ export function createDrizzleAuthoringPersistence(
           return { ok: true as const, value };
         }));
       } catch (error) {
-        if (isSlugConflict(error)) return failure('PACKAGE_SLUG_CONFLICT');
+        if (findPostgresError(error, {
+          code: '23505',
+          constraint: PACKAGE_SLUG_CONSTRAINTS,
+        })) {
+          return failure('PACKAGE_SLUG_CONFLICT');
+        }
         throw error;
       }
     },

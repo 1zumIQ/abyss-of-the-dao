@@ -2,11 +2,12 @@ import {
   authoringDraftDataSchemaV1,
   publisherIdSchema,
 } from '@/modules/content/domain';
+import { workshopProfileIdSchema } from '@/modules/identity/domain';
 import { z } from 'zod';
 
 export const WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES = 8 * 1024 * 1024;
 
-export const workshopProfileIdSchema = z.uuidv7();
+export { workshopProfileIdSchema } from '@/modules/identity/domain';
 export const workshopDraftIdSchema = z.uuidv7();
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();
